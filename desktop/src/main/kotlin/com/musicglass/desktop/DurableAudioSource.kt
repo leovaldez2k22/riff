@@ -9,13 +9,37 @@ internal sealed interface DurableAudioSource {
     data class Local(override val key:String,val bytes:Long,val modified:Long,val sha256:String):DurableAudioSource
     data class Provider(override val key:String,val scope:String="anonymous"):DurableAudioSource
 }
-internal fun describeAudioSource(key:String):DurableAudioSource {
+/**
+ * Describes a playable source. A local file is hashed, unless [prior] is a [DurableAudioSource.Local] for the same
+ * canonical path with the same size and modified time: then its `sha256` is reused and the file is not read
+ * (PLAN.md Task 2.2). Pass a prior only when this process has hashed that file itself; see [syncedAudioSource].
+ * [openStream] exists for tests.
+ */
+internal fun describeAudioSource(key:String,prior:DurableAudioSource?=null,openStream:(File)->java.io.InputStream={it.inputStream()}):DurableAudioSource {
     if(key.startsWith("youtube:")) {require(key.removePrefix("youtube:").matches(Regex("[A-Za-z0-9_-]{11}")));return DurableAudioSource.Provider(key)}
     val file=if(key.startsWith("file:"))File(java.net.URI(key)) else File(key)
     require(file.isFile){"Saved audio file is unavailable"}
+    // Read size and time before hashing: a write during the hash then leaves a stale time, so the next sync re-hashes.
+    val canonical=file.canonicalPath;val bytes=file.length();val modified=file.lastModified()
+    if(prior is DurableAudioSource.Local&&prior.key==canonical&&prior.bytes==bytes&&prior.modified==modified)return prior
     val digest=MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input->val buffer=ByteArray(65536);while(true){val n=input.read(buffer);if(n<0)break;digest.update(buffer,0,n)} }
-    return DurableAudioSource.Local(file.canonicalPath,file.length(),file.lastModified(),digest.digest().joinToString(""){"%02x".format(it)})
+    openStream(file).use { input->val buffer=ByteArray(65536);while(true){val n=input.read(buffer);if(n<0)break;digest.update(buffer,0,n)} }
+    return DurableAudioSource.Local(canonical,bytes,modified,digest.digest().joinToString(""){"%02x".format(it)})
+}
+
+/** Same audio: for a local file, the same path, size and hash; a new modified time alone is not a change. */
+internal fun DurableAudioSource.sameContent(other:DurableAudioSource):Boolean=
+    if(this is DurableAudioSource.Local&&other is DurableAudioSource.Local)key==other.key&&bytes==other.bytes&&sha256==other.sha256 else this==other
+
+/**
+ * The descriptor for a queued source during a queue sync. [trusted] means this process already hashed the file
+ * (at import or an earlier sync), so an unchanged size and time skip the read. Untrusted priors, such as those
+ * restored from the saved session, are verified in full. Throws the existing error if the audio really changed.
+ */
+internal fun syncedAudioSource(key:String,prior:DurableAudioSource?,trusted:Boolean,describe:(String,DurableAudioSource?)->DurableAudioSource):DurableAudioSource{
+    val actual=describe(key,prior?.takeIf{trusted})
+    check(prior==null||prior.sameContent(actual)){"Audio file changed since import; remove and import it again"}
+    return actual
 }
 internal fun DurableAudioSource.toJson():JsonObject=buildJsonObject {
     put("version",1);put("key",key)

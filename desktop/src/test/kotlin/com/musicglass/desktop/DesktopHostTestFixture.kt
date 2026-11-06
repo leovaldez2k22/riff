@@ -14,7 +14,7 @@ internal class DesktopHostTestFixture : ExternalResource() {
             executor=java.util.concurrent.Executor{it.run()},
             audioExecutor=java.util.concurrent.Executor{it.run()},
             initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),
-            describeSource={DurableAudioSource.Provider(it)},
+            describeSource={key,_->DurableAudioSource.Provider(key)},
             enableDataLayer=false, searchProvider={emptyList()}).also{hosts+=it}
     }
     override fun after() {

@@ -16,7 +16,7 @@ class AsyncControllerContractTest {
         val entries=FixtureTracks.all.map{QueueEntry(song=it)};val operations=HeldOperations()
         try{DesktopHost(audioBridge=testAudioBridge(),directory=directory,executor=Executor{it.run()},audioExecutor=operations,
             initialState=HostSnapshot(currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries),
-            describeSource={DurableAudioSource.Provider(it)},enableDataLayer=false,searchProvider={emptyList()}).use{test(it,operations)}}
+            describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=false,searchProvider={emptyList()}).use{test(it,operations)}}
         finally{directory.deleteRecursively()}
     }
     @Test fun pauseWhileQueueIsLoadingCannotBeUndoneByItsLateCompletion()=withHost{host,operations->
@@ -48,7 +48,7 @@ class AsyncControllerContractTest {
         try{
             DesktopHost(audioBridge=testAudioBridge(),directory=directory,executor=Executor{it.run()},audioExecutor=operations,
                 initialState=HostSnapshot(currentTrack=entry.song,currentEntryId=entry.queueId,queueEntries=listOf(entry),playbackPositionMs=65000),
-                describeSource={DurableAudioSource.Provider(it)},enableDataLayer=false,searchProvider={emptyList()}).use{host->
+                describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=false,searchProvider={emptyList()}).use{host->
                 assertTrue(host.snapshot.busy)
                 host.dispatch(DesktopCommand.Quit)
                 assertEquals(65000L,host.snapshot.playbackPositionMs)
