@@ -19,7 +19,7 @@ internal object PhaseTwoHistoryAcceptance {
         DesktopHost(directory=profile).use{host->
             await(host){host.snapshot.initialized};command(host,DesktopCommand.SetVolume(0f));command(host,DesktopCommand.AddFileToQueue(source))
             await(host){!host.snapshot.busy&&host.snapshot.queueEntries.size==1}
-            command(host,DesktopCommand.SetPlaying(true));await(host){host.snapshot.isPlaying&&host.snapshot.playbackPositionMs>=1800&&(host.snapshot.encore?.listenedMs?:0)>=500}
+            command(host,DesktopCommand.SetPlaying(true));await(host){host.snapshot.isPlaying&&host.liveSnapshot.playbackPositionMs>=1800&&(host.snapshot.encore?.listenedMs?:0)>=500}
             command(host,DesktopCommand.SetPlaying(false));await(host){!host.snapshot.isPlaying}
             val before=storedHeard();check(before>0);evidence["realPresentedHeardBeforeClearMs"]=before
             command(host,DesktopCommand.ClearHistory)
@@ -32,8 +32,8 @@ internal object PhaseTwoHistoryAcceptance {
             evidence["heardAfterRestartMs"]=0
             command(host,DesktopCommand.SetPlaying(true));await(host){host.snapshot.isPlaying&&(host.snapshot.encore?.listenedMs?:0)>=1000}
             command(host,DesktopCommand.SetHistoryPrivacy(PrivacyPreferences(saveHistory=false)))
-            delay(300);val disabled=storedHeard();val position=host.snapshot.playbackPositionMs
-            await(host){host.snapshot.isPlaying&&host.snapshot.playbackPositionMs>=position+2500};delay(300)
+            delay(300);val disabled=storedHeard();val position=host.liveSnapshot.playbackPositionMs
+            await(host){host.snapshot.isPlaying&&host.liveSnapshot.playbackPositionMs>=position+2500};delay(300)
             check(storedHeard()==disabled){"History grew while actual hardware playback continued with consent disabled"}
             evidence["heardWhileConsentDisabledMs"]=disabled
             command(host,DesktopCommand.SetHistoryPrivacy(PrivacyPreferences(saveHistory=true)))
@@ -47,7 +47,7 @@ internal object PhaseTwoHistoryAcceptance {
         DesktopHost(directory=profile).use{host->
             await(host){host.snapshot.initialized&&!host.snapshot.busy};check(!host.snapshot.isPlaying)
             check(storedHeard()==evidence.getValue("heardAfterReenabledMs"))
-            check(host.snapshot.historyPrivacy.saveHistory);evidence["finalPausedPositionMs"]=host.snapshot.playbackPositionMs
+            check(host.snapshot.historyPrivacy.saveHistory);evidence["finalPausedPositionMs"]=host.liveSnapshot.playbackPositionMs
         }
         File(output,"acceptance-${profile.name}.json").writeText(buildJsonObject{put("status","PASS");put("muted",true);put("profile",profile.path);evidence.forEach{(key,value)->put(key,value)}}.toString())
         println("REAL_HISTORY_AUTHORITY_PASS "+evidence.toString())

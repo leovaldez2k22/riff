@@ -374,7 +374,7 @@ class NativeAudioIntegrationTest {
                     await{bridge.workerPid!=originalWorker&&!host.snapshot.busy&&!host.snapshot.isPlaying}
                     command(DesktopCommand.AddFileToQueue(File(root,"reference.flac")));await{!host.snapshot.busy}
                     val valid=host.snapshot.queueEntries.last().song;command(DesktopCommand.PlayTrack(valid))
-                    await{host.snapshot.isPlaying&&host.snapshot.currentTrack.id==valid.id&&host.snapshot.playbackPositionMs>=200}
+                    await{host.snapshot.isPlaying&&host.snapshot.currentTrack.id==valid.id&&host.liveSnapshot.playbackPositionMs>=200}
                     val diagnostic=bridge.sendCommand(AudioCommand.QueryDiagnostics(bridge.nextId()))
                     assertTrue(diagnostic.success)
                     val values=kotlinx.serialization.json.Json.parseToJsonElement(checkNotNull(diagnostic.details)).let{it as kotlinx.serialization.json.JsonObject}

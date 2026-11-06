@@ -792,12 +792,38 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
 
 *Done when:* clock ticks don't recompose the shell, `handle()` is gone, all settings persist, and no blocking calls remain on the actor.
 
-- **[ ] Task 3.1: `PlaybackClock` flow**
+- **[x] Task 3.1: `PlaybackClock` flow**
   - **Goal:** Split the clock from state.
   - **Files to Create / Modify / Delete:** Create `$D/host/PlaybackClock.kt`. Modify `$D/DesktopHost.kt:280-294`.
   - **Key Classes, Interfaces & Signatures:** `val clock: StateFlow<PlaybackClock>` (section 1.3).
   - **Implementation Details:** Anchors update `clock`. `HostSnapshot` changes only when the current entry, secondary entry or sleep plan changes. Keep `playbackPositionMs` as a checkpoint for saves, updated at most every 5 s.
   - **Verification Step:** Test: 100 anchors in one track emit zero snapshots.
+  - **Done 7 November 2026:** Clock anchors move `DesktopHost.clock` and no longer publish a `HostSnapshot` within a track.
+    - **The clock:** `host/PlaybackClock.kt` has the section 1.3 data class and `positionAt`, which holds still while paused and moves at the rate while playing. It also has `HostSnapshot.withClock`, which takes the clock's position when both are for the same entry.
+    - **Anchors:** every accepted anchor sets the clock. The snapshot changes only when the current entry, the second entry or the sleep plan changes.
+    - **The host's own changes move the clock** (`followSnapshot`, after every action): a seek, a pick, a restore or a reload sets the clock at once, and a pause or play stops or starts it.
+    - **Plan detail changed: the checkpoint isn't updated by anchors at all.** The plan's own test (zero snapshots for 100 anchors, about 10 s) can't pass with a 5 s anchor checkpoint. Nothing needs one, because:
+      - **Commands:** `dispatch` refreshes the checkpoint from the clock first (`refreshCheckpoint`), and so does `syncAudioQueue`, so Previous, edits and reloads read the current position.
+      - **Saves:** Task 2.13's saves read the clock (`withClock`), so a crash still restores within 5 s.
+    - **Bridge until Task 3.2:**
+      - **Shell:** `Main.kt` gives the shell `state.withClock(clock)`, so the seek bars, dock and lyrics still move. This still recomposes the shell on every tick, as before; Task 3.2 removes it.
+      - **Readers:** the acceptance harnesses, `PhaseThreeSoak` and the unit tests read `host.liveSnapshot` for time, and `PhaseOneAcceptance.waitFor` polls it. The harnesses compile but weren't run (Task 3.8 moves them).
+    - **Tests (`PlaybackClockTest`, 3):**
+      - **100 anchors:** 100 anchors in one track publish 0 snapshots, while the clock updates and moves on by more than 3 s.
+      - **Host changes:** Previous after 3 s restarts the track, so the command saw the clock's position; a seek moves the clock before any anchor; a pause stops it; a pick moves it to the new entry.
+      - **`positionAt` and `withClock`:** checked directly.
+      - **Other suites:** `SessionWriteRateTest` and `HostQueueEditTest` pass with the clock.
+    - **Mutations** (baseline passing, each test confirmed to have run): 4 of 4 caught:
+      - anchors publishing snapshots (111 for 100 anchors)
+      - commands not refreshing the checkpoint (Previous didn't restart)
+      - the clock ignoring the host's own changes (a seek didn't move it)
+      - saves ignoring the clock (restored 0 ms with 5.8 s heard)
+    - **Two test fixes before the lane passed:**
+      - **Intended position:** `AsyncControllerContractTest.crossfadeReloadDuringSeek…` checks the host's intended position after a reload, so it reads `snapshot`, not `liveSnapshot`.
+      - **Race:** `PlaybackClockTest` raced the clock between two reads.
+      - **Stability:** three reruns of both suites, 11 cases each, all passing.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 56 suites, 402 tests, none failed or skipped (the first run failed only the intended-position read above).
+    - **Not run:** no screen check of the bridged shell (screen hold).
 
 - **[ ] Task 3.2: Move position readers to the clock**
   - **Goal:** Only the leaf that shows time recomposes.

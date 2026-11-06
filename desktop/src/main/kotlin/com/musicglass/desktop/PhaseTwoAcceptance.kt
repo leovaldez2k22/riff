@@ -30,11 +30,11 @@ internal object PhaseTwoAcceptance {
             println("Native watcher rename verified")
             report["nativeWatcherRename"]="stable track identity; new source path"
             val current=host.snapshot.libraryTracks.first{it.id==song.id}
-            host.dispatch(DesktopCommand.PlayTrack(current));await{host.snapshot.isPlaying&&host.snapshot.playbackPositionMs>1000}
-            host.dispatch(DesktopCommand.SeekTo(2000));await{host.snapshot.playbackPositionMs>=2000}
+            host.dispatch(DesktopCommand.PlayTrack(current));await{host.snapshot.isPlaying&&host.liveSnapshot.playbackPositionMs>1000}
+            host.dispatch(DesktopCommand.SeekTo(2000));await{host.liveSnapshot.playbackPositionMs>=2000}
             delay(2000);host.dispatch(DesktopCommand.SetPlaying(false));host.awaitIdle().get()
             await{(host.snapshot.encore?.listenedMs?:0)>500};report["presentedListening"]="${host.snapshot.encore?.listenedMs}ms from WASAPI presented frames"
-            savedId=host.snapshot.currentTrack.id;position=host.snapshot.playbackPositionMs
+            savedId=host.snapshot.currentTrack.id;position=host.liveSnapshot.playbackPositionMs
             host.persistPlaybackSnapshot()
             host.dispatch(DesktopCommand.BrowseProvider())
             await(60000){host.snapshot.catalogPage is PageState.Ready}
@@ -49,7 +49,7 @@ internal object PhaseTwoAcceptance {
         // Inject only a transport failure, never response data: offline content must come from the actual prior request.
         DesktopHost(directory=root,catalogGateway={throw java.io.IOException("Injected network loss for offline acceptance")}).use{host->
             await{host.snapshot.initialized};await{host.snapshot.libraryTracks.size==3}
-            check(host.snapshot.currentTrack.id==savedId);check(kotlin.math.abs(host.snapshot.playbackPositionMs-position)<200)
+            check(host.snapshot.currentTrack.id==savedId);check(kotlin.math.abs(host.liveSnapshot.playbackPositionMs-position)<200)
             await{host.snapshot.libraryPlaylists.size==1};host.dispatch(DesktopCommand.OpenPlaylistDetail(host.snapshot.libraryPlaylists.single().id))
             await{host.snapshot.libraryPlaylists.singleOrNull()?.tracks?.size==2}
             host.dispatch(DesktopCommand.BrowseProvider())
@@ -59,7 +59,7 @@ internal object PhaseTwoAcceptance {
             check(reopened.artworkKey==art.artworkKey);check(artwork.networkFetches.get()==0L)
             check(artwork.metadata(reopened.artworkKey!!)!!.dominant==cachedDominant);check(artwork.bitmap(reopened.artworkKey!!)!=null)
             report["offlineCache"]="Actual prior Music page restored after injected transport loss; cover + matching palette reopened with zero HTTP fetches"
-            report["restart"]="SQLite library + duplicate playlist + real source queue restored at ${host.snapshot.playbackPositionMs}ms"
+            report["restart"]="SQLite library + duplicate playlist + real source queue restored at ${host.liveSnapshot.playbackPositionMs}ms"
         }
         DesktopProvider(File(root,"provider")).use{provider->
             val first=provider.searchPage("Daft Punk");check(first.cards.isNotEmpty()){"Public search returned no cards"}

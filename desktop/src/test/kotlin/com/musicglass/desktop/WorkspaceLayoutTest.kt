@@ -61,24 +61,24 @@ class WorkspaceLayoutTest {
     fun hostHandlesPlaybackAndClockAdvancement() {
         val host = hosts.create()
         assertFalse(host.snapshot.isPlaying)
-        assertEquals(0L, host.snapshot.playbackPositionMs)
+        assertEquals(0L, host.liveSnapshot.playbackPositionMs)
 
         host.dispatch(DesktopCommand.TogglePlayPause)
         assertTrue(host.snapshot.isPlaying)
 
         // Step clock by 1.5 seconds
         host.dispatch(DesktopCommand.SeekTo(1500L))
-        assertEquals(1500L, host.snapshot.playbackPositionMs)
+        assertEquals(1500L, host.liveSnapshot.playbackPositionMs)
 
         // Seek to 45 seconds
         host.dispatch(DesktopCommand.SeekTo(45_000L))
-        assertEquals(45_000L, host.snapshot.playbackPositionMs)
+        assertEquals(45_000L, host.liveSnapshot.playbackPositionMs)
 
         // Verify the exact paused clamp; a playing EOF may legitimately transition to the next song.
         host.dispatch(DesktopCommand.SetPlaying(false))
         val duration = host.snapshot.currentTrack.durationMs
         host.dispatch(DesktopCommand.SeekTo(duration + 100_000L))
-        assertEquals(duration, host.snapshot.playbackPositionMs)
+        assertEquals(duration, host.liveSnapshot.playbackPositionMs)
     }
 
     @Test

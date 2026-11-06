@@ -29,7 +29,7 @@ internal object DownloadPlaybackAcceptance {
                 await{host.snapshot.downloads.any{it.job.trackId==song.id&&it.job.state in setOf(DownloadState.Complete,DownloadState.Failed)}}
                 val download=host.snapshot.downloads.single{it.job.trackId==song.id};check(download.job.state==DownloadState.Complete){"Download failed: ${download.job.errorCode}"}
                 bytes=download.job.bytes;sha=checkNotNull(download.job.sha256);check(bytes>0)
-                command(host,DesktopCommand.PlayTrack(song));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>500}
+                command(host,DesktopCommand.PlayTrack(song));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>500}
                 var diagnostic=diagnostics(host);check(diagnostic.getValue("primarySourceKind").jsonPrimitive.content=="local")
                 normalizationKnown=diagnostic["primaryLoudnessDb"] !is JsonNull
                 appliedNormalizationGain=diagnostic.getValue("primaryNormalizationGain").jsonPrimitive.float
@@ -39,7 +39,7 @@ internal object DownloadPlaybackAcceptance {
                 command(host,DesktopCommand.SetNormalization(false));check(diagnostics(host).getValue("primaryNormalizationGain").jsonPrimitive.float==1f)
                 command(host,DesktopCommand.SetNormalization(true));check(diagnostics(host).getValue("normalizationEnabled").jsonPrimitive.boolean);normalizationToggled=true
                 check(diagnostic.getValue("decodedPeak").jsonPrimitive.float>.00001f);check(diagnostic.getValue("underrunFrames").jsonPrimitive.long==0L);localFrames=diagnostic.getValue("presentedFrames").jsonPrimitive.long
-                command(host,DesktopCommand.SeekTo(12000));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=12000};sought=host.snapshot.playbackPositionMs
+                command(host,DesktopCommand.SeekTo(12000));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=12000};sought=host.liveSnapshot.playbackPositionMs
                 command(host,DesktopCommand.SetPlaying(false))
                 command(host,DesktopCommand.RemoveDownload(song.scope,song.id));check(host.snapshot.pendingDownloadRemoval==(song.scope to song.id))
                 command(host,DesktopCommand.UndoDownloadRemoval);check(host.snapshot.pendingDownloadRemoval==null);check(host.snapshot.downloads.single{it.job.trackId==song.id}.job.state==DownloadState.Complete);undo=true
@@ -48,7 +48,7 @@ internal object DownloadPlaybackAcceptance {
                 await{host.snapshot.initialized&&!host.snapshot.busy&&host.snapshot.downloads.any{it.job.trackId==song.id&&it.job.state==DownloadState.Complete}}
                 check(host.snapshot.normalizationEnabled);normalizationRestored=true
                 check(!host.snapshot.isPlaying);command(host,DesktopCommand.SetPlaying(true))
-                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=sought+300}
+                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=sought+300}
                 val diagnostic=diagnostics(host);check(diagnostic.getValue("primarySourceKind").jsonPrimitive.content=="local");check(diagnostic.getValue("underrunFrames").jsonPrimitive.long==0L)
                 restartedFrames=diagnostic.getValue("presentedFrames").jsonPrimitive.long;check(restartedFrames>0)
                 command(host,DesktopCommand.SetPlaying(false));command(host,DesktopCommand.RemoveDownload(song.scope,song.id))

@@ -198,6 +198,32 @@ internal class DesktopHost(
     /** PLAN.md Task 2.10: answers the engine's `NeedSource` requests, in order. */
     private val sourceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffSourceRequests").apply { isDaemon = true } }
     val snapshot get() = mutableState.value
+    /**
+     * PLAN.md Task 3.1: the playing position. Clock anchors update this and not [state], which changes only for the
+     * current or second entry, the sleep plan, or the host's own changes. The snapshot's `playbackPositionMs` is a
+     * checkpoint: commands refresh it from the clock first ([refreshCheckpoint]), and saves read the clock.
+     */
+    private val mutableClock = MutableStateFlow(PlaybackClock(entryId=initialState.currentEntryId,positionMs=initialState.playbackPositionMs,
+        secondaryEntryId=initialState.secondaryEntryId,secondaryPositionMs=initialState.secondaryPositionMs))
+    val clock: StateFlow<PlaybackClock> = mutableClock
+    /** [snapshot] with the clock's position, for readers that show or wait for time until Task 3.2. */
+    internal val liveSnapshot: HostSnapshot get() = mutableState.value.withClock(mutableClock.value)
+    /** The entry and position the clock last took from the snapshot, so only the host's own changes move it. */
+    private var clockEntry: String? = initialState.currentEntryId
+    private var clockPosition: Long = initialState.playbackPositionMs
+    /** Actor. Copies the clock's position into the snapshot checkpoint, before a command reads it. */
+    private fun refreshCheckpoint() {
+        val live=snapshot.withClock(mutableClock.value)
+        if(live!=snapshot){mutableState.value=live;clockEntry=live.currentEntryId;clockPosition=live.playbackPositionMs}
+    }
+    /** Actor, after every action: a position, entry or play state the host set itself moves the clock too. */
+    private fun followSnapshot() {
+        val s=snapshot;val c=mutableClock.value;val playing=s.isPlaying&&!s.isBuffering
+        if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition){
+            clockEntry=s.currentEntryId;clockPosition=s.playbackPositionMs
+            mutableClock.value=PlaybackClock(lastEpoch,s.currentEntryId,s.playbackPositionMs,System.nanoTime(),c.rate,playing,s.secondaryEntryId,s.secondaryPositionMs)
+        }else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing)}
+    }
     val clockAnchor get() = audioBridge.clockAnchor
     val spectrumFrame get() = audioBridge.spectrumFrame
     private var repository: DesktopSessionRepository? = null
@@ -310,16 +336,22 @@ internal class DesktopHost(
             if(!audioOperationPending&&anchor.timelineEpoch>=lastEpoch && anchor.monotonicTimestampNanos>=workerStartedNanos && snapshot.running) {
                 val wasSameEpoch=lastEpoch==anchor.timelineEpoch
                 val previousEntry=snapshot.currentEntryId
-                val previousPosition=snapshot.playbackPositionMs
+                val previousPosition=mutableClock.value.let{if(it.entryId==previousEntry)it.positionMs else snapshot.playbackPositionMs}
                 val previousSleep=snapshot.sleep
                 lastEpoch=anchor.timelineEpoch
                 // PLAN.md Task 2.11: only queue-derived fields wait for a pending pick or an older revision.
                 val queueFields=selectIntent.get()==null&&anchor.queueRevision>=anchorRevisionFloor
                 val entry=snapshot.queueEntries.firstOrNull { it.queueId==anchor.currentEntryId }?.takeIf{queueFields}
                 if(entry!=null) library?.presented(anchor,entry.song)
-                if(entry!=null) mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,
-                    playbackPositionMs=anchor.contentPositionMs,secondaryEntryId=anchor.secondaryEntryId,secondaryPositionMs=anchor.secondaryPositionMs,sleep=anchor.sleep)
-                else if(previousSleep!=anchor.sleep) mutableState.value=snapshot.copy(sleep=anchor.sleep)
+                // PLAN.md Task 3.1: every anchor moves the clock; the snapshot changes only with the entries or the sleep plan.
+                if(entry!=null) mutableClock.value=PlaybackClock(anchor.timelineEpoch,entry.queueId,anchor.contentPositionMs,anchor.monotonicTimestampNanos,
+                    anchor.playbackRate,snapshot.isPlaying&&!snapshot.isBuffering,anchor.secondaryEntryId,anchor.secondaryPositionMs)
+                if(entry!=null&&(entry.queueId!=previousEntry||anchor.secondaryEntryId!=snapshot.secondaryEntryId||previousSleep!=anchor.sleep)) {
+                    mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,
+                        playbackPositionMs=anchor.contentPositionMs,secondaryEntryId=anchor.secondaryEntryId,secondaryPositionMs=anchor.secondaryPositionMs,sleep=anchor.sleep)
+                    clockEntry=entry.queueId;clockPosition=anchor.contentPositionMs
+                }
+                else if(entry==null&&previousSleep!=anchor.sleep) mutableState.value=snapshot.copy(sleep=anchor.sleep)
                 if(previousSleep!=anchor.sleep)persistPlaybackSnapshot()
                 if(entry!=null&&snapshot.isPlaying&&(previousEntry!=entry.queueId||(wasSameEpoch&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
             }
@@ -371,7 +403,7 @@ internal class DesktopHost(
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     private fun enqueue(action: () -> Unit) {
-        try { executor.execute { synchronized(guard) { try { action();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
+        try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
     }
@@ -401,6 +433,7 @@ internal class DesktopHost(
         val ticket=audioOperationGeneration.incrementAndGet()
         audioOperationPending=true
         selectIntent.set(null)
+        refreshCheckpoint()
         val intended=snapshot.copy(isPlaying=false,playWhenReady=play&&snapshot.queueEntries.isNotEmpty(),isBuffering=play,busy=true)
         mutableState.value=intended
         audioBridge.sendCommand(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
@@ -657,7 +690,7 @@ internal class DesktopHost(
     private fun rateFor(song:SongItem)=effectivePlaybackSpeed(snapshot,song)
     fun dispatch(command:DesktopCommand):HostSnapshot {
         check(snapshot.running) { "Desktop host has stopped" }
-        enqueue { handle(command) };return snapshot
+        enqueue { refreshCheckpoint();handle(command) };return snapshot
     }
     private fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
@@ -1023,7 +1056,8 @@ internal class DesktopHost(
      * [SessionTiming.positionIntervalMs] from the playing tick (half a tick early, so the fifth 1 s tick writes, not the sixth). The queue part is rebuilt only when the queue, its sources
      * or the library list is a new object, so a tick doesn't serialize a long queue.
      */
-    private fun persist(value:HostSnapshot,force:Boolean=true) {
+    private fun persist(saved:HostSnapshot,force:Boolean=true) {
+        val value=saved.withClock(mutableClock.value)
         val repo=checkNotNull(repository){"Session storage is unavailable"}
         val cached=queueBody
         val body=if(cached!=null&&cached.entries===value.queueEntries&&cached.sources===value.sourceDescriptors&&cached.library===value.libraryTracks&&cached.revision==value.queueRevision)cached

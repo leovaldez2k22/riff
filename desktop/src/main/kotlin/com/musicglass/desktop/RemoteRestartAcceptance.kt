@@ -30,19 +30,19 @@ internal object RemoteRestartAcceptance {
             stage="late-seek";report("RUNNING")
             DesktopHost(directory=profile).use{host->
                 await{host.snapshot.initialized};command(host,DesktopCommand.SetVolume(0f));command(host,DesktopCommand.PlayCollection(listOf(song)))
-                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>300}
+                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>300}
                 firstPid=host.audioBridge.workerPid;expectedEntry=checkNotNull(host.snapshot.currentEntryId)
                 val began=System.nanoTime();command(host,DesktopCommand.SeekTo(target))
-                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=target+250};seekMillis=(System.nanoTime()-began)/1000000
+                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=target+250};seekMillis=(System.nanoTime()-began)/1000000
                 command(host,DesktopCommand.SetPlaying(false));host.persistPlaybackSnapshot()
-                check(!host.snapshot.isPlaying&&!host.snapshot.playWhenReady);savedPosition=host.snapshot.playbackPositionMs;check(savedPosition>=target)
+                check(!host.snapshot.isPlaying&&!host.snapshot.playWhenReady);savedPosition=host.liveSnapshot.playbackPositionMs;check(savedPosition>=target)
             }
             stage="new-host-restore";report("RUNNING");val began=System.nanoTime()
             DesktopHost(directory=profile).use{host->
                 await{host.snapshot.initialized&&!host.snapshot.busy};reloadMillis=(System.nanoTime()-began)/1000000
                 check(!host.snapshot.isPlaying&&!host.snapshot.playWhenReady)
                 check(host.snapshot.currentTrack.id==song.id&&host.snapshot.currentEntryId==expectedEntry&&host.snapshot.queueEntries.single().queueId==expectedEntry)
-                restoredPosition=host.snapshot.playbackPositionMs;check(kotlin.math.abs(restoredPosition-savedPosition)<=1)
+                restoredPosition=host.liveSnapshot.playbackPositionMs;check(kotlin.math.abs(restoredPosition-savedPosition)<=1)
                 check(host.audioBridge.workerPid!=firstPid){"Original worker was reused across the restart boundary"}
                 stage="resume-restored-stream";report("RUNNING");command(host,DesktopCommand.SetPlaying(true))
                 await{host.snapshot.isPlaying&&!host.snapshot.busy}

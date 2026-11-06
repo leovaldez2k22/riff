@@ -22,9 +22,9 @@ internal object PlaybackSpeedAcceptance {
                     val after=checkNotNull(host.clockAnchor.value);val media=after.contentPositionMs-before.contentPositionMs;val hardware=after.samplesRendered-before.samplesRendered
                     val error=kotlin.math.abs(media-hardware*rate/48.0);check(error<3){"Source/hardware clock rate mismatch: $rate / $error ms"}
                     val epoch=after.timelineEpoch;host.dispatch(DesktopCommand.SeekTo(2000));host.awaitIdle().get()
-                    await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=2000&&host.clockAnchor.value?.let{it.timelineEpoch>epoch&&it.playbackRate==rate}==true}
+                    await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=2000&&host.clockAnchor.value?.let{it.timelineEpoch>epoch&&it.playbackRate==rate}==true}
                     val data=diagnostics(host);check(data.getValue("playbackRate").jsonPrimitive.float==rate);check(data.getValue("underrunFrames").jsonPrimitive.long==0L);check(data.getValue("decodedPeak").jsonPrimitive.float>.00001f);check(host.audioBridge.workerPid==worker)
-                    cases+=buildJsonObject{put("rate",rate);put("hardwareFrames",hardware);put("mediaDeltaMs",media);put("clockErrorMs",error);put("seekPositionMs",host.snapshot.playbackPositionMs);put("tempoHandles",data.getValue("tempoHandles"))};report("RUNNING")
+                    cases+=buildJsonObject{put("rate",rate);put("hardwareFrames",hardware);put("mediaDeltaMs",media);put("clockErrorMs",error);put("seekPositionMs",host.liveSnapshot.playbackPositionMs);put("tempoHandles",data.getValue("tempoHandles"))};report("RUNNING")
                 }
                 host.dispatch(DesktopCommand.SetPlaying(false));host.awaitIdle().get()
             }
