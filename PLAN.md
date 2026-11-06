@@ -843,12 +843,31 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** the UI suites (`WorkspaceLayoutTest`, `RenderingContractTest`) and `PlaybackClockTest` pass, 18 cases. `verify.py --lane desktop --offline`: PASS_LOCAL, 57 suites, 403 tests, none failed or skipped.
     - **Not run:** no screen check (screen hold). The dock, mini player and focused player were not seen moving.
 
-- **[ ] Task 3.3: Stable catalog**
+- **[x] Task 3.3: Stable catalog**
   - **Goal:** Stop rebuilding on recomposition.
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt:347`, `$D/DesktopCatalog.kt`.
   - **Key Classes, Interfaces & Signatures:** `remember(tracks, playlists) { DesktopCatalog(...) }`; better, derive it on `Dispatchers.Default` and expose `StateFlow<DesktopCatalog>`.
   - **Implementation Details:** Replace the O(artists×albums) filter with a map. Don't run grouping on the UI thread. Switch to `compositionLocalOf` if only some readers need it.
   - **Verification Step:** Count constructor calls over 100 clock ticks: at most 1.
+  - **Done 7 November 2026:** The catalog is built by the host, off the UI thread, only when its lists change.
+    - **The flow (the plan's "better" option):** `DesktopHost.catalog: StateFlow<DesktopCatalog>` maps `state` through `distinctUntilChanged` on the identity of its six inputs (library, search results, playlists, detail tracks, kind, id). It is built with `flowOn(Dispatchers.Default)` and started eagerly. `Main.kt` collects it and provides it through the existing `LocalDesktopCatalog`; no reader changed.
+    - **Why identity:** a snapshot change elsewhere doesn't compare long lists, and a new list object rebuilds it.
+    - **The map:** each artist's album ids now come from one `groupBy` over the albums, not one filter per artist.
+    - **Count:** `DesktopCatalog.constructed` counts builds.
+    - **Not changed:** `staticCompositionLocalOf` stays. Every catalog reader takes the whole catalog, and it now changes only with the library.
+    - **Tests (`CatalogStabilityTest`):**
+      - **Ticks:** over 100 clock anchors during playback, at most one build, and the catalog is the same object. A volume change doesn't rebuild it either.
+      - **Albums:** each artist lists exactly its own albums.
+      - The count is over host ticks, not Compose recompositions; Task 3.4 adds the offscreen tests that can count those.
+    - **Mutations** (baseline passing, each test confirmed to have run): 2 of 2 caught:
+      - rebuilding on every snapshot (the volume change rebuilt it)
+      - artists listing every album
+    - **A Task 3.1 test fix, found by this lane:**
+      - **Cause:** Task 3.1's rename of position reads sent two more `AsyncControllerContractTest` checks of the host's intended position (after a paused seek, and after Quit) to `liveSnapshot`. One of them failed once when an anchor landed.
+      - **Fix:** both read `snapshot` again, as the crossfade-reload check already did.
+      - **Stability:** three reruns of that suite.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 58 suites, 405 tests, none failed or skipped (the first run failed only the Task 3.1 test read above).
+    - **Not run:** no screen check (screen hold).
 
 - **[ ] Task 3.4: Offscreen recomposition tests**
   - **Goal:** Guard Invariant 1 without a window.

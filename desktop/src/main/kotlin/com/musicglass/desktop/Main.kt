@@ -63,6 +63,8 @@ fun main(args: Array<String>) {
             val hostSnapshot by host.state.collectAsState()
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
+            // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
+            val desktopCatalog by host.catalog.collectAsState()
             LaunchedEffect(host){val link=args.firstOrNull{parseYouTubeLink(it)!=null};if(link!=null){host.state.first{it.initialized};host.dispatch(DesktopCommand.OpenYouTubeLink(link))}}
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }
@@ -344,7 +346,7 @@ fun main(args: Array<String>) {
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
-                    LocalDesktopCatalog provides DesktopCatalog(hostSnapshot.libraryTracks,hostSnapshot.searchResults,hostSnapshot.libraryPlaylists,hostSnapshot.collectionTracks,hostSnapshot.collectionKind,hostSnapshot.collectionId),
+                    LocalDesktopCatalog provides desktopCatalog,
                     LocalRiffBackdrop provides globalBackdrop,
                     LocalPageBackdrop provides globalBackdrop,
                     LocalMotionPolicy provides MotionPolicy(hostSnapshot.reducedMotion || windowState.isMinimized, 1f),
