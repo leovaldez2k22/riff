@@ -7,6 +7,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.*
 import com.musicglass.desktop.automix.*
 
+/** PLAN.md Task 2.7: frames (5 ms at 48 kHz) over which an aborted blend ramps both decks to their new levels. */
+private const val ABORT_FRAMES=240
+
 /** Two actual decoder decks, Float32 DSP and native output. No generated-source fallback. */
 internal class DesktopDualDeckMixer(
     private val outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
@@ -142,7 +145,30 @@ internal class DesktopDualDeckMixer(
     private var recoveryGain=1.0
     private var recoveryStep=0.0
     private var recoveryFrames=0
-    private fun resetTransitionGain(){primaryMixGain=1.0;recoveryGain=1.0;recoveryFrames=0;invalidateBlend()}
+    private fun resetTransitionGain(){primaryMixGain=1.0;secondaryMixGain=0.0;recoveryGain=1.0;recoveryFrames=0;fadeSuppressed=false;invalidateBlend()}
+    // PLAN.md Task 2.7: the incoming deck of an aborted blend fades out over ABORT_FRAMES instead of being cut.
+    private var secondaryMixGain=0.0
+    private var fadingOut:BufferedAudioDeck?=null
+    private var fadeOutEq=CanonicalFloatEqualizer()
+    private var fadeOutGain=0.0
+    private var fadeOutStep=0.0
+    private var fadeOutFrames=0
+    /** After an aborted blend no new fade starts on the same outgoing track: a new next would enter part-way up. */
+    private var fadeSuppressed=false
+    private fun dropFadeOut(){fadingOut?.close();fadingOut=null;fadeOutFrames=0;fadeOutGain=0.0;fadeOutEq.reset()}
+    /**
+     * PLAN.md Task 2.7: the entry that is fading in was removed. Like [rejectNext] without its fault: the outgoing
+     * level ramps back to full and the incoming one down to silence, both over [ABORT_FRAMES], so neither jumps.
+     * The outgoing track then plays to its end and hands over without a fade.
+     */
+    private fun abortBlend(reason:String){
+        val incoming=deckB?:return
+        if(primaryMixGain<1.0){recoveryGain=primaryMixGain;recoveryFrames=ABORT_FRAMES;recoveryStep=(1.0-recoveryGain)/ABORT_FRAMES}
+        dropFadeOut()
+        fadingOut=incoming;fadeOutGain=secondaryMixGain;fadeOutFrames=ABORT_FRAMES;fadeOutStep=fadeOutGain/ABORT_FRAMES
+        val eq=secondaryEq;secondaryEq=fadeOutEq;fadeOutEq=eq;secondaryEq.reset()
+        invalidateBlend();deckB=null;deckBEntry=null;secondaryMixGain=0.0;fadeSuppressed=true;blendReason=reason
+    }
     /** A speculative next source cannot tear down valid current playback. Stop at its boundary; do not silently skip. */
     private fun rejectNext(next:BufferedAudioDeck){
         if(deckB!==next)return
@@ -225,7 +251,13 @@ internal class DesktopDualDeckMixer(
         return control{
             if(revision<=maxOf(window.revision,pendingPatch?.revision?:-1))return@control false
             check(deckA!=null){"No queue is loaded; send LoadQueue first"}
-            if(blendStarted){pendingPatch=patch;return@control true}
+            if(blendStarted){
+                if(deckBEntry!=null&&deckBEntry !in patch.ids){
+                    // PLAN.md Task 2.7: the incoming entry was removed mid-blend. Abort it, then apply the patch now.
+                    abortBlend("NEXT_REMOVED");applyPendingSettings();pendingPatch=null;window=patched(patch);replaceNext()
+                }else pendingPatch=patch
+                return@control true
+            }
             pendingPatch=null;window=patched(patch)
             if(replaceNext())analysePair()
             true
@@ -312,7 +344,7 @@ internal class DesktopDualDeckMixer(
             if (startPositionMs > 0) a?.seekTo(startPositionMs * 48)
             control {
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
-                playing = false; output?.setPlaying(false);outputActive=false; output?.reset()
+                playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
                 window=window.loaded(trackIds,startIndex);pendingPatch=null;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
@@ -364,7 +396,7 @@ internal class DesktopDualDeckMixer(
             val actualFrame=checkNotNull(deckA).seekTo(positionMs * 48)
             seekSecondary(0)
             control {
-                output?.reset(); rendered = 0; spans.clear(); currentPosition = actualFrame/48
+                output?.reset();dropFadeOut(); rendered = 0; spans.clear(); currentPosition = actualFrame/48
                 check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();applyPendingSettings();applyPendingPatch();replaceNext(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
             }
         } catch (t: Exception) { control { playing = false }; throw t }
@@ -372,7 +404,7 @@ internal class DesktopDualDeckMixer(
     fun configureCanonicalDsp(configuration:EqualizerConfig,boost:Float,trim:Float,normalize:Boolean=false){
         require(boost.isFinite()&&boost in 1f..3f&&trim.isFinite()&&trim in .1f..1f)
         val target=prepareEqualizer(configuration)
-        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);dsp.configure(FloatArray(10),false);dsp.gain=boost*trim}
+        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);fadeOutEq.configure(target);dsp.configure(FloatArray(10),false);dsp.gain=boost*trim}
     }
     fun configureDsp() = control {
         canonicalDsp=false
@@ -422,7 +454,7 @@ internal class DesktopDualDeckMixer(
                 // A stalled incoming decoder must freeze both timelines, not fade A into zeroes.
                 var requested=1024
                 val candidate=deckB
-                val fadeAllowed=isCrossfadeEnabled&&pairIsMusic()&&sleep.mode!=SleepMode.Tracks&&sleep.mode!=SleepMode.Queue&&candidate!=null&&primary.knownDurationMs>0
+                val fadeAllowed=!fadeSuppressed&&isCrossfadeEnabled&&pairIsMusic()&&sleep.mode!=SleepMode.Tracks&&sleep.mode!=SleepMode.Queue&&candidate!=null&&primary.knownDurationMs>0
                 val planned=if(fadeAllowed)selectedBlend(primary,checkNotNull(candidate))else null
                 val plannedEnd=planned?.renderer?.endFrame
                 if(fadeAllowed){
@@ -476,7 +508,7 @@ internal class DesktopDualDeckMixer(
                 val next = deckB
                 var secondaryId: String? = null
                 val secondaryStart = next?.contentFrame ?: 0
-                if (isCrossfadeEnabled && pairIsMusic() && sleep.mode!=SleepMode.Tracks&&sleep.mode!=SleepMode.Queue && next != null && primary.knownDurationMs > 0) {
+                if (!fadeSuppressed && isCrossfadeEnabled && pairIsMusic() && sleep.mode!=SleepMode.Tracks&&sleep.mode!=SleepMode.Queue && next != null && primary.knownDurationMs > 0) {
                     val remaining = primary.knownDurationMs * 48 - start
                     val fade = crossfadeDurationMs * 48L;val fadeRateUnits=kotlin.math.round(primary.playbackRate*100).toLong()
                     if (if(planned!=null)plannedActive else remaining in 1..fade) {
@@ -490,11 +522,13 @@ internal class DesktopDualDeckMixer(
                             checkNotNull(planned).renderer.render(a,b,count,got,start,primaryEq,secondaryEq,primary.sourceChannels==2,next.sourceChannels==2,volume)
                             val p=((start+count-planned.renderer.startFrame).toDouble()/(planned.renderer.endFrame-planned.renderer.startFrame)).coerceIn(0.0,1.0)
                             primaryMixGain=if(planned.kind==TransitionKind.Echo)1.0 else cos(p*PI/2)
+                            // An approximation: the renderer's own incoming curve is not exposed. Used only if this blend is aborted.
+                            secondaryMixGain=sin(p*PI/2)
                         }
                         else if (got > 0) blendStarted=true
                         if (got > 0 && !plannedActive) for (frame in 0 until count) {
                             val progress = (1.0 - (remaining - frame*fadeRateUnits/100).toDouble() / fade).coerceIn(0.0, 1.0)
-                            primaryMixGain=cos(progress*PI/2)
+                            primaryMixGain=cos(progress*PI/2);secondaryMixGain=sin(progress*PI/2)
                             for (ch in 0..1) a[frame*2+ch] = (a[frame*2+ch]*cos(progress*PI/2) + (if(frame<got)b[frame*2+ch] else 0f)*sin(progress*PI/2)).toFloat()
                         }
                     }
@@ -504,6 +538,17 @@ internal class DesktopDualDeckMixer(
                     recoveryGain=(recoveryGain+recoveryStep).coerceAtMost(1.0)
                     for(ch in 0..1)a[frame*2+ch]=(a[frame*2+ch]*recoveryGain).toFloat()
                     recoveryFrames--;if(recoveryFrames==0)primaryMixGain=1.0
+                }
+                fadingOut?.let{deck->
+                    // Mixed after the recovery ramp, which applies to the outgoing track only.
+                    val got=try{deck.readInto(b,count).coerceAtLeast(0)}catch(_:java.io.IOException){0}
+                    if(got>0){deck.normalize(b,got,normalizationEnabled);if(canonicalDsp)fadeOutEq.process(b,got,deck.sourceChannels==2)}
+                    for(frame in 0 until count){
+                        if(fadeOutFrames==0)break
+                        fadeOutGain=(fadeOutGain-fadeOutStep).coerceAtLeast(0.0);fadeOutFrames--
+                        if(frame<got)for(ch in 0..1)a[frame*2+ch]=(a[frame*2+ch]+b[frame*2+ch]*fadeOutGain).toFloat()
+                    }
+                    if(fadeOutFrames==0)dropFadeOut()
                 }
                 decodedFrames+=count
                 for(index in 0 until count*2)decodedPeak=maxOf(decodedPeak,kotlin.math.abs(a[index]))
@@ -536,7 +581,7 @@ internal class DesktopDualDeckMixer(
             running = false; playing = false
             if(failed){val failure=generateSequence<Throwable>(t){it.cause}.filterIsInstance<AudioOperationException>().firstOrNull();onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),failure?.code?:"AUDIO_ENGINE_FAILED",failure?.message?:"Audio decoding or output failed; check the file, connection or Windows audio device",true))}
         } finally {
-            try{output?.close()}finally{try{producerScheduling?.close()}finally{deckA?.close();deckB?.close()}}
+            try{output?.close()}finally{try{producerScheduling?.close()}finally{deckA?.close();deckB?.close();fadingOut?.close()}}
         }
     }
     override fun close(){
