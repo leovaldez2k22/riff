@@ -470,7 +470,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Tests:** `QueuePatchContractTest`'s `Harness.edit` sends the new commands when only repeat or crossfade changes. `repeatToggle…` and `crossfadeToggle…` are un-ignored and pass. Two tests are added: a repeat change made inside a 12 s crossfade still hands e1 to e2, and 200 rapid toggles keep playing with no reset, with only the last mode counting. With the deferral removed, the first of these failed ("entry after e1 expected e2 but was e1").
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 323 tests, 0 failed, 6 skipped (the patch tests, until Task 2.5). **Native** (`nativeBackgroundTest`) was not run; it needs the main checkout's corpus. The host still reloads for these toggles; that is the host-side planner, Task 2.9.
 
-- **[ ] Task 2.5: `patchQueue` in the mixer**
+- **[x] Task 2.5: `patchQueue` in the mixer**
   - **Goal:** Change the queue around playing audio.
   - **Files to Create / Modify / Delete:** Create `$D/audio/QueueWindow.kt`. Modify `$D/DesktopDualDeckMixer.kt`, `$D/DesktopAudioRuntime.kt`, `$T/QueuePatchContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:**
@@ -481,6 +481,22 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     ```
   - **Implementation Details:** Algorithm in section 4, Risk 1. Key points: compare the wanted next entry with `deckB`'s entry ID. If they differ and no blend has started, invalidate the blend, close `deckB`, and open the new one on the long-operations thread. Set `nextOpening` so the end-of-track branch at line 370 waits instead of stopping. Ignore older revisions.
   - **Verification Step:** All `QueuePatchContractTest` cases pass, plus a race test patching 1,000 times during playback with a slow-opening decoder.
+  - **Plan corrected (the code disagreed):** a new next deck is created inside the mixer step, not on the long-operations thread, and there is no `nextOpening`. Creating a `BufferedAudioDeck` never blocks: its decoder opens on the deck's own `RiffDecodeDeck` thread. A deck whose decoder is still opening is already "opening": if the current track ends first, the handoff happens and the existing `count == 0` path buffers until the first frames arrive. A separate flag and an off-thread open would add a second install path for no gain. Section 4, Risk 1, is updated to match.
+  - **Done 6 November 2026:** `QueueWindow` (`$D/audio/QueueWindow.kt`, flat package like the rest of the engine) holds the entries, the playing index and the revision. The mixer keeps `window`, `deckAEntry`, `deckBEntry` and `pendingPatch`; `queue` and `queueIndex` are now read-only views of the window.
+    - **`patchQueue`** runs in one `control {}`. It returns false for a revision not newer than both the window's and a stored patch's, and the runtime answers `{"applied":false}` without changing anything. It refuses a patch before any `LoadQueue`. During a mixing transition it stores the patch (newest wins) and applies it at handoff, at seek and at a rejected next. Otherwise it applies the window and calls `replaceNext`, which does nothing if the wanted next entry is already `deckBEntry`; if not, it drops the blend plan, closes `deckB` and creates the new deck.
+    - **Which entry is current:** the playing entry wins over the patch's `current` if it is still in the list (a host that has not seen the last handoff yet). If it was removed, it plays to its end and the queue continues after the patch's `current`. Removing the playing entry outright is `SelectEntry`, Task 2.8.
+    - **Handoff by identity**, which the plan put in Task 2.6, had to come now: once a patch can move entries, `nextIndex()` no longer says what `deckB` holds. At handoff the window moves to `deckBEntry` (at the expected index if it holds that entry, so a reloaded queue with a repeated id still moves forward). Spans, transition hints, the blend analysis and the anchor's secondary entry all use `deckAEntry`/`deckBEntry`.
+    - **Also changed:** `setRepeatMode` is now a single `control {}` that calls `replaceNext`. Task 2.4's open-on-caller-then-retry step is gone, for the same reason as the correction above. A seek now applies a stored repeat change to the next deck; before, it changed the mode but kept the old next deck. `ClockAnchor.queueRevision` is filled in. A reload keeps the revision, so a patch older than the reload is still refused.
+    - **Tests:**
+      - `QueueWindowTest` has 7 tests.
+      - `QueuePatchContractTest`'s `Harness.edit` sends `PrepareSource` for new entries and `PatchQueue` for a new order. All six ignored tests are un-ignored and pass.
+      - Five tests are added: stale revisions; a patch before any queue; a patch inside a 12 s crossfade, where e1 still hands to e2 and e4, not e3, then follows e2; 1,000 patches during playback with a 20 ms decoder open, after which only 2 decoders are open, e2 follows, and none are left after shutdown; and 1,000 patches across a handoff with a lagging `current`, where the next entry plays without a reset or a new epoch.
+      - `PhaseOneProtocolSafetyTest` now expects only `SelectEntry` to be rejected.
+      - Each of these mutations made a test fail: applying a patch during a blend, dropping the stale check, not closing the replaced next deck, and a positional handoff.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 335 tests, 0 failed, 0 skipped, on the third run. The machine was not idle (qBittorrent was running). The first run failed two library timing benchmarks (a 50k query at 345 ms against 100 ms, and an FTS warm p95 of 17.6 ms against 10 ms); both pass when run alone, and neither touches audio. The second run failed `AsyncControllerContractTest.crossfadeReloadDuringSeek…` (position 1,106 against 1,000), which passed 15 of 15 times when run alone. That is a race the test already had: on reload, `TestPcmOutput` marks about 4,800 frames as presented the moment playback starts, so a clock anchor sent before the host reads the `SetPlaying` result reports about 1,100 ms. Not fixed here. **Native** (`nativeBackgroundTest`) was not run; it needs the main checkout's corpus.
+    - **Not done:**
+      - The host still sends `LoadQueue` for every edit until Task 2.9.
+      - Sources prepared for entries that a patch later removes are kept until the next `LoadQueue` or cancel. Pruning them on a patch could drop a source that a newer patch, sent before a stored one is applied, still needs. Lazy preparation is Task 2.10.
 
 - **[ ] Task 2.6: Handoff by identity, opening off-thread**
   - **Goal:** Make handoff correct after patches and keep decoder creation off the mixer thread.
@@ -488,6 +504,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** `private var deckBEntry: String?`, `private fun requestNextDeck(id: String)`.
   - **Implementation Details:** At handoff set the index from `deckBEntry`, not `nextIndex()`. Replace `deckB = deck(next)` (line 378) with `requestNextDeck`. Result arrives by `commands.offer`; a stale result is closed. If the track ends while the next deck is still opening, enter the existing buffering state instead of stopping.
   - **Verification Step:** Tests: next opens slowly at the boundary and produces buffering, then continues; a removed next never plays; **Native** passes.
+  - **Update from Task 2.5:** the handoff by `deckBEntry` is already in place (patches needed it), and `requestNextDeck` is not needed, because creating a deck never blocks (see Task 2.5's correction). What is left is this task's verification: the dedicated boundary tests in `AudioEngineContractTest` and the **Native** run.
 
 - **[ ] Task 2.7: Removing the entry that is fading in**
   - **Goal:** Define the hardest patch case.
@@ -1322,28 +1339,26 @@ These three could cause a dead end. All approaches are proposals until their tas
 ```text
 State owned only by the mixer thread:
   window: QueueWindow        deckA, deckAEntry        deckB, deckBEntry
-  nextOpening: String?       pendingPatch: Patch?     blendStarted
+  pendingPatch: Patch?       blendStarted
 
 patchQueue(rev, ids, current), run inside control {}:
   if rev <= window.revision: return                       // stale
   if blendStarted:
       if deckBEntry not in ids: abortBlend()              // ramp over 240 frames
       else: pendingPatch = Patch(rev, ids, current); return
-  window = window.applied(ids, current, rev)
+  window = window.applied(ids, deckAEntry if in ids else current, rev)
   want = window.next(repeat)
   if want == deckBEntry: return                           // common case, nothing audible changes
   invalidateBlend(); close deckB; deckB = null; deckBEntry = null
-  if want != null: requestNextDeck(want)
-
-requestNextDeck(id), off the mixer thread:
-  nextOpening = id; open and prime the decoder
-  commands.offer { if nextOpening == id: install, analysePair(); else close it }
+  if want != null: deckB = deck(want); deckBEntry = want  // never blocks: the decoder opens on the deck's thread
 
 End of primary track:
   if deckB != null: hand off; index comes from deckBEntry; apply pendingPatch
-  else if nextOpening != null: enter buffering, no stop
+                    (a deck still opening hands off anyway, then buffers until its first frames)
   else: finish draining and stop                          // genuine end of queue
 ```
+
+*Changed in Task 2.5:* the first version opened the next deck off the mixer thread (`requestNextDeck`, `nextOpening`). That isn't needed: creating a `BufferedAudioDeck` doesn't block, and a still-opening deck already buffers at the boundary.
 
 **Why it works.** Every change runs on one thread between blocks, so there's no lock in the audio path. Output is never reset, and the epoch doesn't change, so the clock stays continuous. `queueId`s are unique, so duplicate songs are safe. Opening a deck can't stall audio.
 

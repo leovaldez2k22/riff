@@ -100,7 +100,8 @@ class PhaseOneProtocolSafetyTest {
         DesktopAudioRuntime({},{TestPcmOutput()},TestDecoderFactory).use{runtime->
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.7",0)).success)
             assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.8",0)).success)
-            for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
+            // PatchQueue is applied since Task 2.5 (QueuePatchContractTest); SelectEntry waits for Task 2.8.
+            for(command in listOf(AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)
                 assertFalse(result.success,"$command")
                 assertTrue(result.details.orEmpty().contains("AUDIO_COMMAND_REJECTED"))
