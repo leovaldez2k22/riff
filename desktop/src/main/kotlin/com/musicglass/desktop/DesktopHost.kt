@@ -187,7 +187,8 @@ internal class DesktopHost(
     private val audioExecutor:java.util.concurrent.Executor=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue(2),{r->Thread(r,"RiffAudioOperations").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
     private val enableDataLayer:Boolean = true,
     private val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
-    private val searchProvider: (suspend (String) -> List<SongItem>)? = null
+    private val searchProvider: (suspend (String) -> List<SongItem>)? = null,
+    private val sessionTiming: SessionTiming = SessionTiming()
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutableState = MutableStateFlow(initialState)
@@ -256,6 +257,16 @@ internal class DesktopHost(
     private var workerStartedNanos = 0L
     private val recoveryTimes = java.util.ArrayDeque<Long>()
     private val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"RiffCheckpoint").apply { isDaemon=true } }
+    /** PLAN.md Task 2.13: every durable session write runs here, in order. Position writes are conflated into one pending slot. */
+    private val sessionWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r,"RiffSessionWriter").apply { isDaemon=true } }
+    private val pendingPosition = java.util.concurrent.atomic.AtomicReference<SavedPosition?>()
+    private class QueueBody(val entries:Any,val sources:Any,val library:Any,val revision:Long,val json:Map<String,JsonElement>)
+    private var queueBody:QueueBody?=null
+    private var savedBody:QueueBody?=null
+    private var savedSettings:String?=null
+    private var savedPosition:SavedPosition?=null
+    private var savedPositionNanos=0L
+    internal val sessionRepository:DesktopSessionRepository? get()=repository
     private val guard = Any()
     init {
         enqueue {
@@ -357,7 +368,7 @@ internal class DesktopHost(
             catch(_:Exception){mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")}
             finally{recoveryAttempt.set(false)}
         }},2,2,java.util.concurrent.TimeUnit.SECONDS)
-        timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { persistPlaybackSnapshot() } },1,1,java.util.concurrent.TimeUnit.SECONDS)
+        timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     private fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();if(snapshot.running&&library!=null)mutableState.value=snapshot.copy(isCurrentTrackSaved=library!!.playlists.isSaved(snapshot.currentTrack.id)) } catch(t:Exception) {
@@ -649,6 +660,7 @@ internal class DesktopHost(
                     scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
                     if(publicCatalogProvider.isInitialized())publicCatalogProvider.value.close()
                     downloads?.close();downloads=null;if(downloadProvider.isInitialized())downloadProvider.value.close()
+                    sessionWriter.shutdown();sessionWriter.awaitTermination(10,java.util.concurrent.TimeUnit.SECONDS)
                     library?.close();library=null;audioBridge.close();repository?.close();repository=null;timer.shutdownNow()
                     mutableState.value=snapshot.copy(running=false);(executor as? java.util.concurrent.ExecutorService)?.shutdown()
                 }
@@ -988,11 +1000,23 @@ internal class DesktopHost(
     private fun sendDsp() {
         call(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
     }
-    private fun persist(value:HostSnapshot) {
-        val json=kotlinx.serialization.json.buildJsonObject {
-            put("sources",JsonArray(value.sourceDescriptors.filterKeys{key->value.queueEntries.any{it.song.playbackSource==key}}.values.map{it.toJson()}))
-            put("schema",1);put("revision",value.queueRevision);put("current",value.currentEntryId?.let(::JsonPrimitive)?:JsonNull)
-            put("position",value.playbackPositionMs);put("secondary",value.secondaryEntryId?.let(::JsonPrimitive)?:JsonNull);put("secondaryPosition",value.secondaryPositionMs)
+    /**
+     * PLAN.md Task 2.13. The queue and settings checkpoint is written only when its contents change. Otherwise only the
+     * position row is written: when [force]d (commands, pause, exit) or on a track change, and at most every
+     * [SessionTiming.positionIntervalMs] from the playing tick (half a tick early, so the fifth 1 s tick writes, not the sixth). The queue part is rebuilt only when the queue, its sources
+     * or the library list is a new object, so a tick doesn't serialize a long queue.
+     */
+    private fun persist(value:HostSnapshot,force:Boolean=true) {
+        val repo=checkNotNull(repository){"Session storage is unavailable"}
+        val cached=queueBody
+        val body=if(cached!=null&&cached.entries===value.queueEntries&&cached.sources===value.sourceDescriptors&&cached.library===value.libraryTracks&&cached.revision==value.queueRevision)cached
+            else QueueBody(value.queueEntries,value.sourceDescriptors,value.libraryTracks,value.queueRevision,buildJsonObject {
+                put("sources",JsonArray(value.sourceDescriptors.filterKeys{key->value.queueEntries.any{it.song.playbackSource==key}}.values.map{it.toJson()}))
+                put("queue",JsonArray(value.queueEntries.map{entry->buildJsonObject{put("entry",entry.queueId);put("song",entry.song.toSessionJson())}}))
+                if(!enableDataLayer)put("library",JsonArray(value.libraryTracks.map{it.toSessionJson()}))
+            }).also{queueBody=it}
+        val settings=kotlinx.serialization.json.buildJsonObject {
+            put("schema",1);put("revision",value.queueRevision)
             put("volume",value.volume);put("repeat",value.repeatMode.name);put("shuffle",value.isShuffle);put("seed",value.shuffleSeed)
             put("unshuffled",JsonArray(value.unshuffledOrder.map(::JsonPrimitive)))
             put("sleep",buildJsonObject{put("mode",value.sleep.mode.name);put("deadline",value.sleep.deadlineMs);put("left",value.sleep.songsLeft);put("fade",value.sleep.fadeMs)})
@@ -1000,10 +1024,27 @@ internal class DesktopHost(
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
             put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled)
-            put("queue",JsonArray(value.queueEntries.map{entry->buildJsonObject{put("entry",entry.queueId);put("song",entry.song.toSessionJson())}}))
-            if(!enableDataLayer)put("library",JsonArray(value.libraryTracks.map{it.toSessionJson()}))
         }
-        checkNotNull(repository){"Session storage is unavailable"}.save(json,value.queueRevision)
+        val settingsText=settings.toString()
+        val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs)
+        val now=System.nanoTime()
+        if(body!==savedBody||settingsText!=savedSettings) {
+            val json=JsonObject(settings+body.json+mapOf("current" to (value.currentEntryId?.let(::JsonPrimitive)?:JsonNull),"position" to JsonPrimitive(value.playbackPositionMs),
+                "secondary" to (value.secondaryEntryId?.let(::JsonPrimitive)?:JsonNull),"secondaryPosition" to JsonPrimitive(value.secondaryPositionMs)))
+            pendingPosition.set(null)
+            try{sessionWriter.submit(java.util.concurrent.Callable{repo.saveQueue(value.queueRevision,json)}).get()}
+            catch(error:java.util.concurrent.ExecutionException){throw error.cause?:error}
+            savedBody=body;savedSettings=settingsText;savedPosition=position;savedPositionNanos=now
+            return
+        }
+        if(position==savedPosition||position.entryId==null)return
+        if(!force&&position.entryId==savedPosition?.entryId&&now-savedPositionNanos<(sessionTiming.positionIntervalMs-sessionTiming.tickMs/2)*1_000_000)return
+        savedPosition=position;savedPositionNanos=now
+        if(pendingPosition.getAndSet(position)==null)sessionWriter.execute{
+            val next=pendingPosition.getAndSet(null)?:return@execute
+            try{repo.savePosition(next.revision,checkNotNull(next.entryId),next.positionMs,next.secondaryId,next.secondaryMs)}
+            catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="The playing position could not be saved: ${error.message?.take(160)}")}}
+        }
     }
     fun persistPlaybackSnapshot() {persist(snapshot)}
     private fun restore(json:JsonObject) {
@@ -1039,3 +1080,7 @@ internal class DesktopHost(
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
     }
 }
+
+/** PLAN.md Task 2.13: how often the playing tick runs and how often it may write the position. Tests shorten both. */
+internal data class SessionTiming(val tickMs: Long = 1_000, val positionIntervalMs: Long = 5_000)
+internal data class SavedPosition(val revision: Long, val entryId: String?, val positionMs: Long, val secondaryId: String?, val secondaryMs: Long)

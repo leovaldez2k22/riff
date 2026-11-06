@@ -11,7 +11,14 @@ internal object DesktopPaths {
         ?: "${System.getProperty("user.home")}/.riff/desktop-preview")
 }
 
-/** FULL-synchronous SQLite checkpoint. No URI leases, tokens or signed URLs are serialized. */
+/**
+ * FULL-synchronous SQLite checkpoint. No URI leases, tokens or signed URLs are serialized.
+ *
+ * PLAN.md Task 2.13: the queue and settings checkpoint is written only when it changes. The playing position has its own
+ * small row ([savePosition]); [load] lays it over the checkpoint's own position when both are for the same queue
+ * revision. A checkpoint save clears the row, so a row on disk is always newer than the checkpoint beside it. Sessions
+ * saved before this have no row and load as before.
+ */
 internal class DesktopSessionRepository(directory: File) : AutoCloseable {
     private val driver: JdbcSqliteDriver
     private val db: DesktopSessionDb
@@ -19,7 +26,7 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         check(directory.mkdirs() || directory.isDirectory) { "Cannot create desktop session directory" }
         driver = JdbcSqliteDriver("jdbc:sqlite:${File(directory, "session.sqlite").absolutePath}")
         val version=driver.executeQuery(null,"PRAGMA user_version",{cursor->cursor.next();QueryResult.Value(cursor.getLong(0)?:0)},0).value
-        if(version>2) {driver.close();error("Session database was written by a newer app version")}
+        if(version>3) {driver.close();error("Session database was written by a newer app version")}
         driver.execute(null, "PRAGMA journal_mode=WAL", 0)
         driver.execute(null, "PRAGMA synchronous=FULL", 0)
         driver.execute(null, "PRAGMA busy_timeout=5000", 0)
@@ -28,12 +35,31 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
             { cursor -> cursor.next(); QueryResult.Value(cursor.getLong(0) == 1L) }, 0).value
         if (!exists) DesktopSessionDb.Schema.create(driver)
         driver.execute(null,"CREATE TABLE IF NOT EXISTS command_receipt(command_id TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,payload_sha256 TEXT NOT NULL,committed_ms INTEGER NOT NULL)",0)
-        driver.execute(null,"PRAGMA user_version=2",0)
+        driver.execute(null,"CREATE TABLE IF NOT EXISTS session_position(scope TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,entry_id TEXT NOT NULL,position_ms INTEGER NOT NULL,secondary_id TEXT,secondary_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL)",0)
+        driver.execute(null,"PRAGMA user_version=3",0)
         db = DesktopSessionDb(driver)
     }
+    /** Durable writes since open, for the write-rate tests. */
+    val queueWrites = java.util.concurrent.atomic.AtomicLong()
+    val positionWrites = java.util.concurrent.atomic.AtomicLong()
     @Synchronized fun load(): JsonObject? = db.sessionQueries.readCheckpoint("default").executeAsOneOrNull()?.let {
         check(it.payload.length <= 8 * 1024 * 1024) { "Session checkpoint exceeds limit" }
-        Json.parseToJsonElement(it.payload).jsonObject.also { value -> check(value["schema"]?.jsonPrimitive?.int == 1) { "Unsupported session version" } }
+        val value = Json.parseToJsonElement(it.payload).jsonObject.also { value -> check(value["schema"]?.jsonPrimitive?.int == 1) { "Unsupported session version" } }
+        val position = db.sessionQueries.readPosition("default").executeAsOneOrNull()?.takeIf { row -> row.revision == it.revision }
+            ?: return@let value
+        JsonObject(value + mapOf("current" to JsonPrimitive(position.entry_id), "position" to JsonPrimitive(position.position_ms),
+            "secondary" to (position.secondary_id?.let(::JsonPrimitive) ?: JsonNull), "secondaryPosition" to JsonPrimitive(position.secondary_ms)))
+    }
+    /** Writes the queue and settings checkpoint; see [save]. */
+    fun saveQueue(revision: Long, snapshot: JsonObject): String = save(snapshot, revision)
+    /** Writes the playing position for queue [revision]. A position for any other revision than the saved checkpoint's is dropped. */
+    @Synchronized fun savePosition(revision: Long, entryId: String, positionMs: Long, secondaryId: String? = null, secondaryMs: Long = 0) {
+        require(entryId.length in 1..256 && (secondaryId == null || secondaryId.length in 1..256))
+        db.transaction {
+            if (db.sessionQueries.readCheckpoint("default").executeAsOneOrNull()?.revision != revision) return@transaction
+            db.sessionQueries.writePosition("default", revision, entryId, positionMs.coerceAtLeast(0), secondaryId, secondaryMs.coerceAtLeast(0), System.currentTimeMillis())
+            positionWrites.incrementAndGet()
+        }
     }
     @Synchronized fun save(value: JsonObject, revision: Long, commandId: String = java.util.UUID.randomUUID().toString()): String {
         val text = value.toString()
@@ -47,6 +73,8 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
             check(current == null || current.revision <= revision) { "A newer queue checkpoint exists" }
             val now=System.currentTimeMillis()
             db.sessionQueries.writeCheckpoint("default", revision, text, now)
+            db.sessionQueries.clearPosition("default")
+            queueWrites.incrementAndGet()
             db.sessionQueries.writeReceipt(commandId,revision,digest,now)
             db.sessionQueries.pruneReceipts()
         }

@@ -25,3 +25,22 @@ INSERT INTO command_receipt(command_id,revision,payload_sha256,committed_ms) VAL
 
 pruneReceipts:
 DELETE FROM command_receipt WHERE command_id NOT IN (SELECT command_id FROM command_receipt ORDER BY committed_ms DESC LIMIT 1024);
+
+CREATE TABLE session_position (
+    scope TEXT NOT NULL PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    entry_id TEXT NOT NULL,
+    position_ms INTEGER NOT NULL,
+    secondary_id TEXT,
+    secondary_ms INTEGER NOT NULL,
+    updated_ms INTEGER NOT NULL
+);
+
+readPosition:
+SELECT revision, entry_id, position_ms, secondary_id, secondary_ms FROM session_position WHERE scope = ?;
+
+writePosition:
+INSERT OR REPLACE INTO session_position(scope, revision, entry_id, position_ms, secondary_id, secondary_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+clearPosition:
+DELETE FROM session_position WHERE scope = ?;
