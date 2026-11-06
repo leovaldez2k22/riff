@@ -96,11 +96,11 @@ class PhaseOneProtocolSafetyTest {
         for(tag in listOf(0x00,0x10,0x14,0x7F,0xFF))assertFailsWith<IOException>("tag $tag"){decode(frame(tag.toByte()){writeLong(1)})}
     }
 
-    @Test fun a27ClientIsRefusedAndNewCommandsAreRejectedUntilImplemented() {
+    @Test fun a27ClientIsRefusedAndUnimplementedCommandsAreRejected() {
         DesktopAudioRuntime({},{TestPcmOutput()},TestDecoderFactory).use{runtime->
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.7",0)).success)
             assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.8",0)).success)
-            for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"),AudioCommand.SetRepeatMode(5,RepeatMode.One),AudioCommand.SetCrossfade(6,true))){
+            for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)
                 assertFalse(result.success,"$command")
                 assertTrue(result.details.orEmpty().contains("AUDIO_COMMAND_REJECTED"))

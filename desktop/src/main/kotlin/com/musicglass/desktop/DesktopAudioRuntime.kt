@@ -68,7 +68,8 @@ internal class DesktopAudioRuntime(
             }
             is AudioCommand.Shutdown -> mixer.setPlaying(false)
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
-            is AudioCommand.SetRepeatMode,is AudioCommand.SetCrossfade -> error("${command::class.simpleName} is not applied until PLAN.md Task 2.4")
+            is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)
             is AudioCommand.PatchQueue -> error("PatchQueue is not applied until PLAN.md Task 2.5")
             is AudioCommand.SelectEntry -> error("SelectEntry is not applied until PLAN.md Task 2.8")
         }

@@ -147,7 +147,7 @@ internal class DesktopDualDeckMixer(
     private fun rejectNext(next:BufferedAudioDeck){
         if(deckB!==next)return
         if(primaryMixGain<1.0){recoveryGain=primaryMixGain;recoveryFrames=240;recoveryStep=(1.0-recoveryGain)/240}
-        invalidateBlend();deckB=null;next.close();secondaryEq.reset()
+        invalidateBlend();applyPendingSettings();deckB=null;next.close();secondaryEq.reset()
         onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),"NEXT_TRACK_UNAVAILABLE","The next track is unavailable. The current track will finish; choose another track to continue.",true))
     }
     private fun seekSecondary(frame:Long){
@@ -164,7 +164,69 @@ internal class DesktopDualDeckMixer(
     private var sleepDraining=false
     fun configureSleep(plan:SleepPlan)=control{sleep=plan.restored(System.currentTimeMillis());sleepGeneration++;sleepDraining=false;emitClockAnchor()}
     private var repeatMode = RepeatMode.Off
-    private fun nextIndex(): Int? = when { repeatMode==RepeatMode.One -> queueIndex; queueIndex+1<queue.size -> queueIndex+1; repeatMode==RepeatMode.All && queue.isNotEmpty() -> 0; else -> null }
+    private fun nextIndexFor(mode:RepeatMode): Int? = when { mode==RepeatMode.One -> queueIndex; queueIndex+1<queue.size -> queueIndex+1; mode==RepeatMode.All && queue.isNotEmpty() -> 0; else -> null }
+    private fun nextIndex(): Int? = nextIndexFor(repeatMode)
+    // PLAN.md Task 2.4: settings that arrive while a transition is mixing wait for its handoff (the plan is immutable).
+    private var pendingRepeat:RepeatMode?=null
+    private var pendingCrossfade:Pair<Boolean,Int>?=null
+    /** Mixer thread only. Applies stored settings once no transition is mixing (handoff, seek, rejected next). */
+    private fun applyPendingSettings(){
+        pendingRepeat?.let{repeatMode=it};pendingRepeat=null
+        pendingCrossfade?.let{(enabled,duration)->isCrossfadeEnabled=enabled;crossfadeDurationMs=duration};pendingCrossfade=null
+    }
+    /**
+     * PLAN.md Task 2.4: change crossfade without reloading. Outside a transition it applies at once and drops any
+     * prepared blend plan; during one it is stored and applied at handoff.
+     */
+    fun setCrossfade(enabled:Boolean,durationMs:Int=2000){
+        require(durationMs in 1000..12000)
+        control{
+            if(blendStarted)pendingCrossfade=enabled to durationMs
+            else{
+                pendingCrossfade=null
+                if(enabled!=isCrossfadeEnabled||durationMs!=crossfadeDurationMs){isCrossfadeEnabled=enabled;crossfadeDurationMs=durationMs;invalidateBlend();analysePair()}
+            }
+        }
+    }
+    private sealed interface RepeatStep{
+        data object Done:RepeatStep
+        data class Open(val entry:String?,val a:BufferedAudioDeck?,val b:BufferedAudioDeck?,val queue:List<String>,val index:Int,val mode:RepeatMode):RepeatStep
+    }
+    /**
+     * PLAN.md Task 2.4: change repeat without reloading. If the next entry stays the same, only the mode changes.
+     * If it changes, the new next deck is opened on the calling thread, not the mixer thread, and swapped in only if
+     * nothing moved meanwhile (otherwise it is closed and the step retried). During a transition the mode is stored and
+     * applied at handoff. Task 2.5 generalises the "next changed" path for queue patches.
+     */
+    fun setRepeatMode(mode:RepeatMode){
+        for(attempt in 0 until 3){
+            val step=control<RepeatStep>{
+                if(blendStarted){pendingRepeat=mode;return@control RepeatStep.Done}
+                pendingRepeat=null
+                val before=nextIndex()?.let{queue[it]};val after=nextIndexFor(mode)?.let{queue[it]}
+                if(before==after){repeatMode=mode;RepeatStep.Done}
+                else RepeatStep.Open(after,deckA,deckB,queue,queueIndex,repeatMode)
+            }
+            if(step !is RepeatStep.Open)return
+            val opened=step.entry?.let{deck(it)}
+            val installed=try{control{
+                val unchanged=deckA===step.a&&deckB===step.b&&queue===step.queue&&queueIndex==step.index&&repeatMode==step.mode&&!blendStarted
+                if(unchanged){
+                    repeatMode=mode;invalidateBlend();deckB?.close();deckB=opened;secondaryEq.reset();analysePair()
+                }
+                unchanged
+            }}catch(error:Throwable){opened?.close();throw error}
+            if(installed)return
+            opened?.close()
+        }
+        // Still moving after three tries: decide and open in one step. Opening a deck doesn't block (it decodes on its own thread).
+        control{
+            if(blendStarted){pendingRepeat=mode;return@control}
+            pendingRepeat=null
+            val before=nextIndex()?.let{queue[it]};repeatMode=mode;val after=nextIndex()?.let{queue[it]}
+            if(before!=after){invalidateBlend();deckB?.close();deckB=after?.let{deck(it)};secondaryEq.reset();analysePair()}
+        }
+    }
     private val operationGeneration=AtomicLong()
     private val playbackIntent=AtomicLong()
     private var decodedFrames=0L
@@ -231,7 +293,7 @@ internal class DesktopDualDeckMixer(
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
-                queue = trackIds.toList(); queueIndex = startIndex;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat; rendered = 0; spans.clear()
+                queue = trackIds.toList(); queueIndex = startIndex;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
                 epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false
             }
@@ -285,7 +347,7 @@ internal class DesktopDualDeckMixer(
             seekSecondary(0)
             control {
                 output?.reset(); rendered = 0; spans.clear(); currentPosition = actualFrame/48
-                check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
+                check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();applyPendingSettings(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
             }
         } catch (t: Exception) { control { playing = false }; throw t }
     }
@@ -373,7 +435,7 @@ internal class DesktopDualDeckMixer(
                         playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}; emitClockAnchor()
                         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition)); continue
                     }
-                    deckA?.close(); deckA = deckB; deckB = null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq;secondaryEq.reset();resetTransitionGain(); queueIndex=checkNotNull(nextIndex());cycle++;if(sleep.mode==SleepMode.Tracks&&sleep.songsLeft>1)sleep=sleep.copy(songsLeft=sleep.songsLeft-1)
+                    deckA?.close(); deckA = deckB; deckB = null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq;secondaryEq.reset();resetTransitionGain(); queueIndex=checkNotNull(nextIndex());applyPendingSettings();cycle++;if(sleep.mode==SleepMode.Tracks&&sleep.songsLeft>1)sleep=sleep.copy(songsLeft=sleep.songsLeft-1)
                     val next = nextIndex()?.let{queue[it]}
                     if (next != null) deckB = deck(next)
                     analysePair()
@@ -409,7 +471,8 @@ internal class DesktopDualDeckMixer(
                             val p=((start+count-planned.renderer.startFrame).toDouble()/(planned.renderer.endFrame-planned.renderer.startFrame)).coerceIn(0.0,1.0)
                             primaryMixGain=if(planned.kind==TransitionKind.Echo)1.0 else cos(p*PI/2)
                         }
-                        else if (got > 0) for (frame in 0 until count) {
+                        else if (got > 0) blendStarted=true
+                        if (got > 0 && !plannedActive) for (frame in 0 until count) {
                             val progress = (1.0 - (remaining - frame*fadeRateUnits/100).toDouble() / fade).coerceIn(0.0, 1.0)
                             primaryMixGain=cos(progress*PI/2)
                             for (ch in 0..1) a[frame*2+ch] = (a[frame*2+ch]*cos(progress*PI/2) + (if(frame<got)b[frame*2+ch] else 0f)*sin(progress*PI/2)).toFloat()
