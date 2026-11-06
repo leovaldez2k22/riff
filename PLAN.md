@@ -674,12 +674,45 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - A seek the host sends before it has taken in a track change (Task 2.10 note) still applies to the entry it shows.
       - Prepared sources are still not pruned from the engine on a patch; the host's `sentSources` is.
 
-- **[ ] Task 2.12: Per-track speed without a reload**
+- **[x] Task 2.12: Per-track speed without a reload**
   - **Goal:** Changing speed doesn't restart the queue.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt`, `$D/TempoDecoder.kt`, `$D/DesktopHost.kt:576`, `$T/PlaybackSpeedContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `data class SetEntryRate(requestId, entryId, rate)`, `fun setEntryRate(id: String, rate: Float)`.
   - **Implementation Details:** Tempo is fixed per decoder today, and `playbackRate` refuses changes while playing. Open a new tempo deck at the current content position off-thread, then swap it in with a 20 ms crossfade. Clock anchors must carry the new `rateUnits` from the swap frame.
   - **Verification Step:** `:desktop:playbackSpeedAcceptance` passes, and a test shows content position continuous across the swap within a stated tolerance.
+  - **Done 7 November 2026:** Changing speed no longer reloads the queue. The playing track switches to the new speed with a 20 ms crossfade, and the next track reopens at it.
+    - **Protocol 2.10** (`riff-audio/2.10`): `SetEntryRate(requestId, entryId, rate)` as planned, tag `0x15`. The entry id and the rate (0.5 to 2 in 0.05 steps) are checked on both encode and decode. A 2.9 host is refused. `phase-3-status.md` now notes 2.9 (missed in Task 2.10) and 2.10, and that no soak covers either.
+    - **Plan detail added: the call returns at once.** It is neither inline nor a worker long operation: a long operation would cancel an in-flight load or select, and waiting inline would block the worker's command reader. The swap of the playing deck runs on the mixer's own `RiffRateSwap` thread. A newer call for the **same entry** supersedes an unfinished one. A shared counter was tried first, and `HostQueueEditTest` caught it: the host sends one call per entry, so the later calls cancelled the swap of the playing one.
+    - **The swap:**
+      - **Open:** a new deck opens ahead of the playing position, by about attempt × 250 ms of playback, or exactly at it when paused.
+      - **Wait:** the mixer swaps it in when the old deck reaches that point, polled every 1 ms.
+      - **Install:** it drops from the new deck the content the old one overshot, fades the old deck out through the Task 2.7 fade-out path over 960 frames (20 ms), and ramps the new one in.
+      - **Unchanged:** the epoch and the output. Spans, and so anchors, carry the new rate from the swap frame.
+      - **Retries:** if the new deck arrives late it is retried, up to 5 times; a seek during the wait retries from the new position.
+      - **Next entry:** if it is the entry whose speed changed and no blend has started, it simply reopens.
+      - **Not swapped:** during a started blend, the rate waits for the entry's next open. In the last second of a track, the old speed finishes it.
+      - **Opening rate:** `deckRates` records the rate each deck was opened at, because a deck's own `playbackRate` reads 1 until its decoder opens.
+    - **`TempoDecoder.kt` unchanged.** A deck still has one fixed tempo; the swap replaces the deck. The mixer and `DesktopAudioRuntime` gain a `tempo` seam, defaulting to `TempoDecoder`. The test-only `SkippingTempo` advances content at the rate without native SoundTouch, so swaps can be tested in-process.
+    - **Host:** `SetPlaybackSpeed` goes through `liveOrReload`. It sends `SetEntryRate` for each entry the engine has (the prepared ones plus the current one) of the kind whose speed changed, music or episode. Entries sent later carry the rate in `PrepareSources`. While a load or seek is pending it reloads, as before.
+    - **Tests:**
+      - **`PlaybackSpeedContractTest`, two new tests.**
+        - **The playing entry:** every anchor step's content movement matches the audio presented over it, at 1× before the swap, 1.5× after, and between them across it, **within 20 ms (the stated tolerance)**. The epoch is the same, the output is neither reset nor paused, there is no transition or fault, and the track opens exactly once more. Another entry's rate sent straight after does not cancel the swap.
+        - **The next entry and a paused swap:** the next entry reopens at 2×; a swap while paused resumes at its paused place; playing into the next entry runs at 2×.
+      - **`HostQueueEditTest`:** 1.5× and back to 1× through the host, with no reload, the same epoch and the position advancing.
+      - **`PhaseOneProtocolSafetyTest`:** 2.10, its round trip, and bad rates and ids refused on both sides.
+      - **Stability:** three reruns of both suites, all passing.
+    - **Mutations** (baseline passing, each test confirmed to have run): 6 of 7 caught.
+      - Caught:
+        - the host reloading
+        - swapping without waiting (content jumped 986 ms over 533 ms heard)
+        - the shared counter
+        - the next entry not reopened
+        - a paused swap that leads
+        - the playing entry never swapped
+      - Survived: **dropping no overshoot.** The overshoot is at most one 1 ms poll: about 10 ms of content at the tests' 10× speed, about 1 ms at real speed. That is inside the tolerance, and anchors cannot show where the swap frame was. The skip matters only if the swap thread is delayed.
+    - **Not tested:** the crossfade's audio. No unit test reads output samples, so a hard cut would pass.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 54 suites, 393 tests, none failed or skipped.
+    - **Not run:** `:desktop:playbackSpeedAcceptance` and Native. Both need the native build and the sound device, which the owner chose to skip (Task 2.6). The acceptance is this task's own verification step, so it is owed before release, together with the Native runs owed since Task 2.4.
 
 - **[ ] Task 2.13: Separate position saves from queue saves**
   - **Goal:** End the full-queue durable write each second.

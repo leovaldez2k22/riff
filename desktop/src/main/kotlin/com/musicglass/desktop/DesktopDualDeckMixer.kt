@@ -9,6 +9,8 @@ import com.musicglass.desktop.automix.*
 
 /** PLAN.md Task 2.7: frames (5 ms at 48 kHz) over which an aborted blend ramps both decks to their new levels. */
 private const val ABORT_FRAMES=240
+/** PLAN.md Task 2.12: a speed change crossfades the old deck into the new one over 20 ms. */
+private const val RATE_SWAP_FRAMES=960
 
 /** Two actual decoder decks, Float32 DSP and native output. No generated-source fallback. */
 internal class DesktopDualDeckMixer(
@@ -21,7 +23,9 @@ internal class DesktopDualDeckMixer(
     val onFault: (AudioEvent.Fault) -> Unit = {},
     val onPlaybackState: (AudioEvent.PlaybackStateChanged) -> Unit = {},
     val onNeedSource: (AudioEvent.NeedSource) -> Unit = {},
-    private val analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix")
+    private val analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
+    /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch ([TempoDecoder]). */
+    private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) }
 ) : AutoCloseable {
     val equalizer = DesktopEqualizer()
     val volumeBoost = DesktopVolumeBoost()
@@ -37,6 +41,9 @@ internal class DesktopDualDeckMixer(
     private val ownedDeckGuard=Any()
     private val ownedDecks=linkedSetOf<BufferedAudioDeck>()
     private val sourceRates=java.util.concurrent.ConcurrentHashMap<String,Float>()
+    /** The rate each deck was opened at. A deck's own `playbackRate` reads 1 until its decoder has opened. */
+    private val deckRates=java.util.Collections.synchronizedMap(java.util.WeakHashMap<BufferedAudioDeck,Float>())
+    private fun rateOf(deck:BufferedAudioDeck)=deckRates[deck]?:deck.playbackRate
     private fun deck(entry:String,input:AnalysisFileLease?=null,originalKind:String?=null,loudness:Double?=null):BufferedAudioDeck=synchronized(ownedDeckGuard){
         check(running){"Audio engine closed before decoder creation"}
         val rate=sourceRates[entry]?:playbackRate
@@ -48,9 +55,10 @@ internal class DesktopDualDeckMixer(
                 override val loudnessDb=loudness
                 override fun retainAnalysisInput()=retained.retain()
             }
-            if(rate==1f)decoded else TempoDecoder(decoded,rate)
+            if(rate==1f)decoded else tempo(decoded,rate)
         }){deck->try{retained?.close()}finally{synchronized(ownedDeckGuard){ownedDecks.remove(deck)}}}}catch(error:Throwable){retained?.close();throw error}
         ownedDecks.add(deck);if(deck.isTerminated)ownedDecks.remove(deck)
+        deckRates[deck]=rate
         deck
     }
     private val defaultTransitionHints=TransitionHints()
@@ -352,6 +360,83 @@ internal class DesktopDualDeckMixer(
             else{awaitingSource=want;requestSource(want)}
         }
         return true
+    }
+    // --- PLAN.md Task 2.12: a new speed for an entry, without a reload ---
+    private val rateGeneration=java.util.concurrent.atomic.AtomicLong()
+    /** The newest call per entry: a call supersedes an unfinished one for the same entry only. */
+    private val rateGenerations=java.util.concurrent.ConcurrentHashMap<String,Long>()
+    private fun rateCurrent(id:String,generation:Long)=rateGenerations[id]==generation
+    private val rateSwaps=java.util.concurrent.Executors.newSingleThreadExecutor{r->Thread(r,"RiffRateSwap").apply{isDaemon=true}}
+    private val rateScratch=FloatArray(2048)
+    private enum class RateSwap{Swapped,Wait,Late,Abandon}
+    /**
+     * [id] plays at [rate] from now on. Returns at once; a newer call for the same entry supersedes an unfinished one.
+     *
+     * The next deck, if it is [id] and not fading in, reopens at the new rate. The playing deck, if it is [id], is
+     * replaced off the mixer thread: a new deck opens a little ahead of the playing position, the mixer swaps it in
+     * when the old deck reaches that point, drops the frames it has overshot, and crossfades over
+     * [RATE_SWAP_FRAMES]. The content position therefore carries on across the swap, the epoch and the output are
+     * unchanged, and spans (so clock anchors) carry the new rate from the swap frame. During a started blend the
+     * rate waits for the entry's next open. Near the end of the track (the last second) the old speed finishes it.
+     */
+    fun setEntryRate(id:String,rate:Float){
+        require(id.isNotBlank());val checked=checkedPlaybackRate(rate)
+        val generation=rateGeneration.incrementAndGet();rateGenerations[id]=generation
+        val current=control{
+            sourceRates[id]=checked
+            val next=deckB
+            if(deckBEntry==id&&!blendStarted&&next!=null&&rateOf(next)!=checked){deckBEntry=null;if(replaceNext())analysePair()}
+            deckA?.takeIf{deckAEntry==id&&!blendStarted&&rateOf(it)!=checked}
+        }
+        if(current!=null)rateSwaps.execute{try{swapRate(id,current,checked,generation)}catch(_:Exception){}}
+    }
+    /** [rateSwaps] thread. See [setEntryRate]. A seek during the wait retries from the new position. */
+    private fun swapRate(id:String,old:BufferedAudioDeck,rate:Float,generation:Long){
+        val units=kotlin.math.round(rate*100).toLong()
+        val oldUnits=kotlin.math.round(rateOf(old)*100).toLong()
+        for(attempt in 1..5){
+            if(!rateCurrent(id,generation)||!running)return
+            // Ahead by about attempt x 250 ms of playback: roughly what an open and a seek take.
+            val lead=if(playing&&!buffering)12_000L*attempt*oldUnits/100 else 0L
+            val start=old.contentFrame+lead
+            val length=old.knownDurationMs*48
+            if(length>0&&start>=length-48_000)return
+            val replacement=deck(id)
+            var installed=false
+            try{
+                replacement.durationMs
+                replacement.seekTo(start)
+                val deadline=System.nanoTime()+3_000_000_000L
+                while(System.nanoTime()<deadline){
+                    if(!rateCurrent(id,generation))return
+                    when(control{installRate(id,old,replacement,start,units)}){
+                        RateSwap.Swapped->{installed=true;return}
+                        RateSwap.Abandon->return
+                        RateSwap.Late->break
+                        RateSwap.Wait->Thread.sleep(1)
+                    }
+                }
+            }finally{if(!installed)replacement.close()}
+        }
+    }
+    /** Mixer thread. Swaps [replacement] (positioned at [start]) in for [old] once [old] has reached [start]. */
+    private fun installRate(id:String,old:BufferedAudioDeck,replacement:BufferedAudioDeck,start:Long,units:Long):RateSwap{
+        if(deckA!==old||deckAEntry!=id||blendStarted)return RateSwap.Abandon
+        val at=old.contentFrame
+        if(at<start)return if(playing&&!buffering)RateSwap.Wait else RateSwap.Late
+        // The old deck went past [start]: drop the same stretch of content from the new one.
+        var skip=((at-start)*100/units).toInt()
+        if(skip>replacement.availableFrames)return RateSwap.Late
+        while(skip>0){val got=replacement.readInto(rateScratch,minOf(skip,1024));if(got<=0)return RateSwap.Late;skip-=got}
+        dropFadeOut()
+        if(playing){
+            fadingOut=old;fadeOutGain=1.0;fadeOutFrames=RATE_SWAP_FRAMES;fadeOutStep=1.0/RATE_SWAP_FRAMES
+            val eq=primaryEq;primaryEq=fadeOutEq;fadeOutEq=eq;primaryEq.reset()
+        }else old.close()
+        deckA=replacement
+        recoveryGain=0.0;recoveryFrames=RATE_SWAP_FRAMES;recoveryStep=1.0/RATE_SWAP_FRAMES
+        invalidateBlend();analysePair();emitClockAnchor()
+        return RateSwap.Swapped
     }
     // --- PLAN.md Task 2.10: lazy sources ---
     /**
@@ -710,6 +795,7 @@ internal class DesktopDualDeckMixer(
         }
     }
     override fun close(){
+        rateSwaps.shutdownNow()
         val closing=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()};blendAnalysis?.close();thread.interrupt();fft.interrupt();thread.join(5000);fft.join(1000)
         check(!thread.isAlive){"Mixer shutdown did not complete within five seconds"}
         // Transition retirement stays nonblocking; final shutdown waits for actual decoder/native ownership release.

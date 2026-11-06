@@ -42,3 +42,18 @@ internal val TestDecoderFactory=PcmDecoderFactory { source ->
     }
 }
 internal fun testAudioBridge()=DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory) })
+/**
+ * PLAN.md Task 2.12, test only: a tempo stage without native SoundTouch. Each output frame is the source frame at
+ * `n x rate`, so content time advances at [playbackRate] per output frame, as through [TempoDecoder]. Not audio-quality.
+ */
+internal class SkippingTempo(private val source: PcmDecoder, override val playbackRate: Float) : PcmDecoder by source {
+    private val input = FloatArray(8192 * 2)
+    override fun read(target: FloatArray, frames: Int): Int {
+        val wanted = kotlin.math.round(frames * playbackRate).toInt().coerceIn(1, 8192)
+        val got = source.read(input, wanted)
+        if (got <= 0) return got
+        val out = if (got == wanted) frames else (got / playbackRate).toInt().coerceIn(1, frames)
+        for (i in 0 until out) { val from = minOf((i * playbackRate).toInt(), got - 1); target[i * 2] = input[from * 2]; target[i * 2 + 1] = input[from * 2 + 1] }
+        return out
+    }
+}

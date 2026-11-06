@@ -37,6 +37,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_SET_CROSSFADE:Byte=0x13
     /** Protocol 2.9 (PLAN.md Task 2.10). */
     const val TAG_CMD_PREPARE_SOURCES:Byte=0x14
+    /** Protocol 2.10 (PLAN.md Task 2.12). */
+    const val TAG_CMD_SET_ENTRY_RATE:Byte=0x15
 
     const val TAG_RESULT: Byte = 0x10
 
@@ -139,6 +141,7 @@ internal object AudioIpcTransport {
                 dataOut.writeFloat(checkedPlaybackRate(cmd.playbackRate))
                 writeTransitionHints(dataOut,cmd.transitionHints)
             }
+            is AudioCommand.SetEntryRate -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_ENTRY_RATE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.entryId);dataOut.writeFloat(cmd.rate)}
             is AudioCommand.PrepareSources -> {
                 checkedQueueCommand(cmd);baos.write(TAG_CMD_PREPARE_SOURCES.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeInt(cmd.sources.size)
                 for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints)}
@@ -183,6 +186,7 @@ internal object AudioIpcTransport {
             TAG_CMD_SELECT_ENTRY -> checkedQueueCommand(AudioCommand.SelectEntry(dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readLong()))
             TAG_CMD_SET_REPEAT -> {val request=dataIn.readLong();val name=dataIn.readUTF();AudioCommand.SetRepeatMode(request,RepeatMode.entries.firstOrNull{it.name==name}?:throw IOException("Unknown repeat mode"))}
             TAG_CMD_SET_CROSSFADE -> checkedQueueCommand(AudioCommand.SetCrossfade(dataIn.readLong(),dataIn.readBoolean(),dataIn.readInt()))
+            TAG_CMD_SET_ENTRY_RATE -> checkedQueueCommand(AudioCommand.SetEntryRate(dataIn.readLong(),dataIn.readUTF(),dataIn.readFloat()))
             TAG_CMD_HANDSHAKE -> AudioCommand.Handshake(
                 requestId = dataIn.readLong(),
                 clientBuild = dataIn.readUTF(),
