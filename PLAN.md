@@ -426,12 +426,13 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
 
 *Done when:* add, remove, reorder, shuffle, repeat and crossfade changes cause no output reset and no epoch change, and Next doesn't hash anything.
 
-- **[ ] Task 2.1: Write the failing queue-edit tests first**
+- **[x] Task 2.1: Write the failing queue-edit tests first**
   - **Goal:** Pin the behaviour before changing it.
   - **Files to Create / Modify / Delete:** Create `$T/QueuePatchContractTest.kt`. Modify `$T/TestAudioRuntime.kt`.
   - **Key Classes, Interfaces & Signatures:** A counting `PcmOutput` fake with `resetCount`, `setPlayingCalls`.
   - **Implementation Details:** Cover: repeat toggle, crossfade toggle, add at end, add next, remove later entry, reorder later entries, duplicate occurrences, 5,000-entry queue. Assert no reset, same epoch, position still advancing. Add `@Ignore` with this task's ID until 2.5 lands, so the suite stays green. No test may use a generated-tone source on a release path.
   - **Verification Step:** Temporarily un-ignored, every test fails against today's code for the expected reason.
+  - **Done 6 November 2026:** `TestPcmOutput` (in `TestAudioRuntime.kt`) now records `resetCount` and `setPlayingCalls`; existing tests are unaffected. `QueuePatchContractTest` has 8 tests driving `DesktopAudioRuntime` through commands: repeat toggle, crossfade on and off, add at end, add next, remove the next entry, reorder later entries, duplicate occurrences (the current entry is the second occurrence of a recording, the earlier one is removed and a third is added next), and a 4,999-entry queue grown to 5,000 and then reordered. Each edit must leave the output unreset, the epoch the same and the output unpaused, and the position must keep advancing on the same entry with no fault. The structural cases and repeat also play to the end of the current entry and check which entry comes next, because a patch that keeps playing but loses the order would otherwise pass. Every edit goes through one function, `Harness.edit`. Today it sends what `DesktopHost.syncAudioQueue` sends (cancel, prepare sources, `LoadQueue` at the current position, play), so Tasks 2.4 and 2.5 change only that function to the new commands. The `@Ignore` reasons name the task that removes them: 2.4 for repeat and crossfade, 2.5 for the rest. **Verification:** un-ignored, all 8 failed on their first check, "the queue edit reset the output" (0 → 1). As a check on the harness itself, with the three interruption checks switched off, all 8 passed on today's code, next-entry checks included. Sources are the test-only `TestDecoderFactory`. `verify.py --lane desktop`: PASS_LOCAL, 308 tests, 0 failed, the 8 new ones listed as skipped.
 
 - **[ ] Task 2.2: Stop hashing files on each sync**
   - **Goal:** Next and queue edits stop re-reading every local file.

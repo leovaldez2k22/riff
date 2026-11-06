@@ -2,16 +2,22 @@ package com.musicglass.desktop
 
 import java.io.File
 
-/** Explicit component-test doubles. Production has no generated decoder or silent sink selection. */
+/**
+ * Explicit component-test doubles. Production has no generated decoder or silent sink selection.
+ * [resetCount] and [setPlayingCalls] record what the mixer asked of the output (PLAN.md Task 2.1): a queue edit
+ * must leave both untouched.
+ */
 internal class TestPcmOutput : PcmOutput {
     override val sampleRate=48000
     override val channels=2
     @Volatile private var presented=0L
     private var submitted=0L
     private var playing=false
+    val resetCount=java.util.concurrent.atomic.AtomicInteger()
+    val setPlayingCalls=java.util.concurrent.CopyOnWriteArrayList<Boolean>()
     override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int {Thread.sleep(2);submitted+=frames;if(playing)presented=submitted;return frames}
-    override fun setPlaying(playing:Boolean){this.playing=playing;if(playing)presented=submitted}
-    override fun reset(){presented=0;submitted=0}
+    override fun setPlaying(playing:Boolean){setPlayingCalls+=playing;this.playing=playing;if(playing)presented=submitted}
+    override fun reset(){resetCount.incrementAndGet();presented=0;submitted=0}
     override fun presentedFrames()=presented
     override fun close(){}
 }
