@@ -1,6 +1,6 @@
 """Verify packaged production separation and record native PE imports/digests."""
 from pathlib import Path
-import zipfile,struct,json,hashlib
+import zipfile,struct,json,hashlib,re
 root=Path.cwd();image=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview';app=image/'app'
 for exe in ('Riff Desktop Preview.exe','RiffAudioWorker.exe'):assert (image/exe).is_file()
 for cfg in ('Riff Desktop Preview.cfg','RiffAudioWorker.cfg'):
@@ -35,7 +35,9 @@ def imports(path):
    if not any(descriptor):break
    position=rva(descriptor[3]);result.append(data[position:data.index(b'\0',position)].decode('ascii'))
  return sorted(result)
-report={'workerProtocol':'riff-audio/2.7','native':{}}
+# The protocol the packaged worker speaks, read from the source so the report can't go stale.
+protocol=re.search(r'BUILD_ID = "(riff-audio/[0-9.]+)"',(root/'desktop/src/main/kotlin/com/musicglass/desktop/AudioContract.kt').read_text(encoding='utf-8')).group(1)
+report={'workerProtocol':protocol,'native':{}}
 for path in (app/'native').glob('*.dll'):
  report['native'][path.name]={'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'imports':imports(path)}
 required={'riff_audio.dll','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}

@@ -30,6 +30,11 @@ internal object AudioIpcTransport {
     const val TAG_CMD_CANCEL:Byte=0x0D
 
     const val TAG_CMD_CANONICAL_DSP:Byte=0x0E
+    // Protocol 2.8 (PLAN.md Task 2.3). 0x10 is the result tag, so these continue at 0x0F and 0x11.
+    const val TAG_CMD_PATCH_QUEUE:Byte=0x0F
+    const val TAG_CMD_SELECT_ENTRY:Byte=0x11
+    const val TAG_CMD_SET_REPEAT:Byte=0x12
+    const val TAG_CMD_SET_CROSSFADE:Byte=0x13
 
     const val TAG_RESULT: Byte = 0x10
 
@@ -61,6 +66,13 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (cmd) {
+            is AudioCommand.PatchQueue -> {
+                checkedQueueCommand(cmd);baos.write(TAG_CMD_PATCH_QUEUE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision)
+                dataOut.writeInt(cmd.entryIds.size);cmd.entryIds.forEach(dataOut::writeUTF);dataOut.writeUTF(cmd.currentEntryId)
+            }
+            is AudioCommand.SelectEntry -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SELECT_ENTRY.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision);dataOut.writeUTF(cmd.entryId);dataOut.writeLong(cmd.positionMs)}
+            is AudioCommand.SetRepeatMode -> {baos.write(TAG_CMD_SET_REPEAT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.name)}
+            is AudioCommand.SetCrossfade -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_CROSSFADE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled);dataOut.writeInt(cmd.durationMs)}
             is AudioCommand.Handshake -> {
                 baos.write(TAG_CMD_HANDSHAKE.toInt())
                 dataOut.writeLong(cmd.requestId)
@@ -155,6 +167,15 @@ internal object AudioIpcTransport {
         val tag = dataIn.readByte()
 
         val command=when (tag) {
+            TAG_CMD_PATCH_QUEUE -> {
+                val request=dataIn.readLong();val revision=dataIn.readLong();val size=dataIn.readInt()
+                // Bound the count before allocating; checkedQueueCommand then checks every id.
+                require(size in 1..AudioProtocol.MAX_QUEUE_ENTRIES){"Invalid queue size"}
+                checkedQueueCommand(AudioCommand.PatchQueue(request,revision,List(size){dataIn.readUTF()},dataIn.readUTF()))
+            }
+            TAG_CMD_SELECT_ENTRY -> checkedQueueCommand(AudioCommand.SelectEntry(dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readLong()))
+            TAG_CMD_SET_REPEAT -> {val request=dataIn.readLong();val name=dataIn.readUTF();AudioCommand.SetRepeatMode(request,RepeatMode.entries.firstOrNull{it.name==name}?:throw IOException("Unknown repeat mode"))}
+            TAG_CMD_SET_CROSSFADE -> checkedQueueCommand(AudioCommand.SetCrossfade(dataIn.readLong(),dataIn.readBoolean(),dataIn.readInt()))
             TAG_CMD_HANDSHAKE -> AudioCommand.Handshake(
                 requestId = dataIn.readLong(),
                 clientBuild = dataIn.readUTF(),
@@ -301,6 +322,7 @@ internal object AudioIpcTransport {
                 evt.secondaryEntryId?.let { dataOut.writeUTF(it) }
                 dataOut.writeLong(evt.secondaryPositionMs)
                 writeSleep(dataOut,evt.sleep)
+                dataOut.writeLong(evt.queueRevision)
             }
             is AudioEvent.TrackTransition -> {
                 baos.write(TAG_EVT_TRANSITION.toInt())
@@ -413,7 +435,8 @@ internal object AudioIpcTransport {
                 currentEntryId = if(dataIn.readBoolean()) dataIn.readUTF() else null,
                 secondaryEntryId = if(dataIn.readBoolean()) dataIn.readUTF() else null,
                 secondaryPositionMs = dataIn.readLong(),
-                sleep=readSleep(dataIn)
+                sleep=readSleep(dataIn),
+                queueRevision = dataIn.readLong()
             )
             TAG_EVT_TRANSITION -> AudioEvent.TrackTransition(
                 sequenceNumber = dataIn.readLong(),
