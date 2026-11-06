@@ -556,7 +556,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Mutations** (re-run with the corrected script, baselines passing): no ramp-in, no output reset, cutting the old audio before an unprepared pick is ready, no supersede check, and accepting a stale select. Each makes its test fail.
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 343 tests, 0 failed, 0 skipped. **Native** not run (owner's choice, as for Tasks 2.6 and 2.7).
 
-- **[ ] Task 2.9: Pure queue planner in the host**
+- **[x] Task 2.9: Pure queue planner in the host**
   - **Goal:** Decide the cheapest command from old and new state.
   - **Files to Create / Modify / Delete:** Create `$D/host/QueuePlanner.kt`, `$T/QueuePlannerTest.kt`.
   - **Key Classes, Interfaces & Signatures:**
@@ -567,6 +567,24 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     ```
   - **Implementation Details:** No side effects and no Compose types. `Reload` only for: cold start, worker restart, a changed source of the current entry.
   - **Verification Step:** Table tests for each user action, including duplicate songs and empty queues.
+  - **Done 6 November 2026:** `planAudio` (`$D/host/QueuePlanner.kt`, flat package like the rest of the host) is a pure function. It has no side effects and uses no Compose types. `DesktopHost` does not call it yet; that is Task 2.11.
+    - **Input, which the plan left undefined:** `QueueView` holds the entry ids, the current entry, the position for a select, the source key of each entry (`SongItem.playbackSource`), and `engine: EngineQueue` (`Cold`, `Restarted` or `Loaded`), which is how a cold start and a worker restart are expressed. `QueueView.of(entries, current, position)` builds one from the host's `QueueEntry` list.
+    - **Plan corrected (the signature could not express two cases):**
+      - Removing the current entry, or Play now, changes both the list and the current entry. A select alone would fail, because its entry is not in the engine's list yet. A fifth result, `PatchThenSelect`, covers this.
+      - `Patch` also carries `prepare`: the entries that are new to the engine or whose source key changed, so the host knows which need `PrepareSource`.
+    - **The rules:**
+      - Same list and same current entry: `None`. Seeking, repeat and crossfade are separate commands.
+      - Same list, new current entry: `Select`.
+      - New list, same current entry: `Patch`.
+      - Both changed: `PatchThenSelect`. The patch names the new current entry, since the old one may be gone.
+      - `Reload` for the plan's three cases: a cold start (including filling an empty queue), a worker restart, and a changed source of a current entry that stays current (by key, or the `sourcesChanged` flag).
+      - `Reload` also covers three cases a patch cannot express: an emptied queue (loading it is how the engine stops), duplicate entry ids (the host's are UUIDs, so this would be a host bug), and no valid current entry.
+    - **Tests:** `QueuePlannerTest` has 35 rows. They cover play next, add to end, add several, remove earlier, remove next, reorder, move current, shuffle, undo, next, previous, pick, pick at a position, restart (`None`), remove current (middle and last), Play now, replacing the queue with an album (still a patch and a select), duplicate songs under distinct ids, duplicate ids, current and other changed sources, clearing, empty to empty, empty to full, cold start, worker restart, a missing current entry, a 5,000-entry edit, purity, and building a view from host entries.
+    - **Mutations** (each test confirmed to have run, with a passing baseline): ignoring a changed source key, preparing only new ids, select without the patch, ignoring a worker restart, and patching an empty engine. Each makes its row fail.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 378 tests, 0 failed, 0 skipped.
+    - **Not done:**
+      - Task 2.11 has to use the planner.
+      - When the next entry's source changes, `Patch.prepare` names it, but the engine keeps the next deck it already opened, because the entry id is unchanged. Task 2.10 (lazy sources) or 2.11 must reopen it, or the host must treat it like a removal and re-add.
 
 - **[ ] Task 2.10: Lazy source preparation**
   - **Goal:** Stop sending one IPC round per queue entry.
