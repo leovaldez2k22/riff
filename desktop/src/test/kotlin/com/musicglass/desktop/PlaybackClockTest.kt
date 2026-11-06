@@ -102,3 +102,38 @@ class PlaybackPositionReadersTest {
         assertEquals(emptyList(), readers, "composable files reading HostSnapshot.playbackPositionMs instead of the clock")
     }
 }
+
+/** PLAN.md Task 3.3: the catalog is built by the host when its lists change, not per tick or recomposition. */
+class CatalogStabilityTest {
+    @Test
+    fun aHundredClockTicksBuildTheCatalogAtMostOnce() {
+        val bridge = DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit, { TestPcmOutput() }, PcmDecoderFactory { source -> TestDecoderFactory.open(source) }) })
+        val queue = FixtureTracks.all.mapIndexed { i, song -> QueueEntry("q$i", song) }
+        val directory = kotlin.io.path.createTempDirectory("riff-catalog-").toFile()
+        val host = DesktopHost(audioBridge = bridge, directory = directory,
+            initialState = HostSnapshot(currentTrack = queue[0].song, currentEntryId = "q0", queueEntries = queue, libraryTracks = FixtureTracks.all),
+            describeSource = { key, _ -> DurableAudioSource.Provider(key) }, enableDataLayer = false, searchProvider = { emptyList() })
+        fun await(what: String, condition: () -> Boolean) { val deadline = System.nanoTime() + 30_000_000_000; while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; Thread.sleep(2) } }
+        try {
+            await("the catalog") { host.catalog.value.all.size == FixtureTracks.all.size && host.snapshot.initialized && !host.snapshot.busy }
+            host.dispatch(DesktopCommand.SetPlaying(true))
+            await("playback") { host.snapshot.isPlaying && !host.snapshot.busy && host.clock.value.positionMs > 300 }
+            Thread.sleep(300); host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS)
+            val built = DesktopCatalog.constructed.get(); val catalog = host.catalog.value
+            var seen = 0; var last: Any? = null
+            await("100 clock anchors") { val anchor = bridge.clockAnchor.value; if (anchor != null && anchor !== last) { last = anchor; seen++ }; seen >= 100 }
+            assertTrue(DesktopCatalog.constructed.get() - built <= 1, "${DesktopCatalog.constructed.get() - built} catalog builds over 100 ticks")
+            assertSame(catalog, host.catalog.value)
+            // A snapshot change that touches none of its lists doesn't rebuild it either.
+            host.dispatch(DesktopCommand.SetVolume(0.5f)); host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS); Thread.sleep(200)
+            assertSame(catalog, host.catalog.value, "a volume change rebuilt the catalog")
+        } finally { host.close(); directory.deleteRecursively() }
+    }
+
+    @Test
+    fun artistsListTheirOwnAlbums() {
+        val catalog = DesktopCatalog(FixtureTracks.all)
+        assertTrue(catalog.artists.isNotEmpty())
+        for (artist in catalog.artists) assertEquals(catalog.albums.filter { it.artist == artist.name }.map { it.id }, artist.albums, artist.name)
+    }
+}

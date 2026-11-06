@@ -11,6 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 
@@ -206,6 +211,16 @@ internal class DesktopHost(
     private val mutableClock = MutableStateFlow(PlaybackClock(entryId=initialState.currentEntryId,positionMs=initialState.playbackPositionMs,
         secondaryEntryId=initialState.secondaryEntryId,secondaryPositionMs=initialState.secondaryPositionMs))
     val clock: StateFlow<PlaybackClock> = mutableClock
+    /**
+     * PLAN.md Task 3.3: the catalog, rebuilt on `Dispatchers.Default` only when one of its source lists is a new object.
+     * Identity, not equality, so a snapshot change elsewhere doesn't compare long lists either.
+     */
+    val catalog: StateFlow<DesktopCatalog> by lazy {
+        state.distinctUntilChanged{a,b->a.libraryTracks===b.libraryTracks&&a.searchResults===b.searchResults&&a.libraryPlaylists===b.libraryPlaylists&&
+            a.collectionTracks===b.collectionTracks&&a.collectionKind==b.collectionKind&&a.collectionId==b.collectionId}
+            .map{DesktopCatalog(it.libraryTracks,it.searchResults,it.libraryPlaylists,it.collectionTracks,it.collectionKind,it.collectionId)}
+            .flowOn(Dispatchers.Default).stateIn(scope,SharingStarted.Eagerly,DesktopCatalog())
+    }
     /** [snapshot] with the clock's position, for readers that show or wait for time until Task 3.2. */
     internal val liveSnapshot: HostSnapshot get() = mutableState.value.withClock(mutableClock.value)
     /** The entry and position the clock last took from the snapshot, so only the host's own changes move it. */
