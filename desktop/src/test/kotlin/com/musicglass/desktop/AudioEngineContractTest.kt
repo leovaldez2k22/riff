@@ -246,4 +246,75 @@ class AudioEngineContractTest {
 
         mixer.close()
     }
+
+    // --- PLAN.md Task 2.6: handoff by entry at a track boundary ---
+
+    /** A runtime on test audio that records every event, with an optional gate on opening one source. */
+    private class BoundaryRig(private val gated: String? = null) : AutoCloseable {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val output = TestPcmOutput()
+        val events = java.util.concurrent.CopyOnWriteArrayList<AudioEvent>()
+        private val ids = java.util.concurrent.atomic.AtomicLong()
+        val runtime = DesktopAudioRuntime({ events += it }, { output }, PcmDecoderFactory { source ->
+            if (source == gated) check(gate.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "gate never opened" }
+            TestDecoderFactory.open(source)
+        })
+        fun run(command: AudioCommand) = runtime.execute(command).also { check(it.success) { "${command::class.simpleName}: ${it.error}" } }
+        fun id() = ids.incrementAndGet()
+        fun start(entries: List<Pair<String, String>>, positionMs: Long, crossfade: Boolean = false) {
+            entries.forEach { (entry, track) -> run(AudioCommand.PrepareSource(id(), entry, track, 0)) }
+            run(AudioCommand.LoadQueue(id(), entries.map { it.first }, 0, positionMs, 0, crossfade))
+            run(AudioCommand.SetPlaying(id(), true))
+        }
+        inline fun <reified T : AudioEvent> all() = events.filterIsInstance<T>()
+        fun await(what: String, seconds: Long = 15, condition: () -> Boolean) {
+            val deadline = System.nanoTime() + seconds * 1_000_000_000
+            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what; last anchor ${all<AudioEvent.ClockAnchor>().lastOrNull()}" }; Thread.sleep(5) }
+        }
+        override fun close() = runtime.close()
+    }
+
+    private fun duration(track: String) = FixtureTracks.all.first { it.id == track }.durationMs
+
+    @Test
+    fun aNextDeckStillOpeningAtTheBoundaryBuffersThenContinues() = BoundaryRig(gated = "track-2").use { rig ->
+        // About two seconds of e1 are left (a fifth of a second at test speed); e2's decoder cannot open until the gate opens.
+        rig.start(listOf("e1" to "track-1", "e2" to "track-2"), duration("track-1") - 2_000)
+        val resets = rig.output.resetCount.get()
+        rig.await("buffering at the boundary") { rig.all<AudioEvent.BufferingState>().any { it.isBuffering } }
+        // Buffering, not stopped: e1 has ended but nothing has moved on, and nothing reported the end of the queue.
+        Thread.sleep(200)
+        assertTrue(rig.all<AudioEvent.TrackTransition>().isEmpty(), "a transition before e2 had audio")
+        val epoch = rig.all<AudioEvent.ClockAnchor>().last().timelineEpoch
+        rig.gate.countDown()
+        rig.await("the transition to e2") { rig.all<AudioEvent.TrackTransition>().isNotEmpty() }
+        val transition = rig.all<AudioEvent.TrackTransition>().single()
+        assertEquals("e1", transition.completedTrackId); assertEquals("e2", transition.nextTrackId)
+        assertFalse(transition.isGapless, "a handoff that waited for its decoder is not gapless")
+        rig.await("e2 playing past 1 s") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e2" && it.contentPositionMs > 1_000 } == true }
+        val last = rig.all<AudioEvent.BufferingState>().last()
+        assertFalse(last.isBuffering, "buffering did not end")
+        assertTrue(rig.all<AudioEvent.PlaybackStateChanged>().last().isPlaying, "playback did not resume")
+        assertEquals(resets, rig.output.resetCount.get(), "the boundary reset the output")
+        assertEquals(epoch, rig.all<AudioEvent.ClockAnchor>().last().timelineEpoch, "the boundary started a new timeline")
+        assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun aRemovedNextNeverPlays() {
+        for (crossfade in listOf(false, true)) BoundaryRig().use { rig ->
+            // The crossfade (2 s) would begin about 2 s in, so the patch lands before it.
+            rig.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3"), duration("track-1") - 4_000, crossfade)
+            rig.await("e2 prepared as next") { rig.all<AudioEvent.ClockAnchor>().any { it.currentEntryId == "e1" } }
+            val patched = rig.run(AudioCommand.PatchQueue(rig.id(), 1, listOf("e1", "e3"), "e1"))
+            assertTrue(patched.details.orEmpty().contains("\"applied\":true"), patched.details)
+            rig.await("e1 to hand over") { rig.all<AudioEvent.TrackTransition>().isNotEmpty() }
+            rig.await("e3 playing past 1 s") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e3" && it.contentPositionMs > 1_000 } == true }
+            assertEquals(listOf("e1" to "e3"), rig.all<AudioEvent.TrackTransition>().map { it.completedTrackId to it.nextTrackId }, "crossfade=$crossfade")
+            val heard = rig.all<AudioEvent.ClockAnchor>().flatMap { listOfNotNull(it.currentEntryId, it.secondaryEntryId) }.toSet()
+            assertFalse("e2" in heard, "e2 was heard (crossfade=$crossfade): $heard")
+            if (crossfade) assertTrue("e3" in rig.all<AudioEvent.ClockAnchor>().mapNotNull { it.secondaryEntryId }, "e3 did not fade in")
+            assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
+        }
+    }
 }

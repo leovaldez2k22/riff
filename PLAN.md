@@ -498,13 +498,19 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - The host still sends `LoadQueue` for every edit until Task 2.9.
       - Sources prepared for entries that a patch later removes are kept until the next `LoadQueue` or cancel. Pruning them on a patch could drop a source that a newer patch, sent before a stored one is applied, still needs. Lazy preparation is Task 2.10.
 
-- **[ ] Task 2.6: Handoff by identity, opening off-thread**
+- **[x] Task 2.6: Handoff by identity, opening off-thread**
   - **Goal:** Make handoff correct after patches and keep decoder creation off the mixer thread.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt` (lines 376-379), `$T/AudioEngineContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `private var deckBEntry: String?`, `private fun requestNextDeck(id: String)`.
   - **Implementation Details:** At handoff set the index from `deckBEntry`, not `nextIndex()`. Replace `deckB = deck(next)` (line 378) with `requestNextDeck`. Result arrives by `commands.offer`; a stale result is closed. If the track ends while the next deck is still opening, enter the existing buffering state instead of stopping.
   - **Verification Step:** Tests: next opens slowly at the boundary and produces buffering, then continues; a removed next never plays; **Native** passes.
   - **Update from Task 2.5:** the handoff by `deckBEntry` is already in place (patches needed it), and `requestNextDeck` is not needed, because creating a deck never blocks (see Task 2.5's correction). What is left is this task's verification: the dedicated boundary tests in `AudioEngineContractTest` and the **Native** run.
+  - **Done 6 November 2026:** no mixer change; this task added the boundary tests to `AudioEngineContractTest`.
+    - **A next deck still opening at the boundary:** the next decoder's open is held by a gate. At the end of e1, the engine buffers instead of stopping, reports no transition, and keeps its output and timeline. When the gate opens, it moves to e2 (reported as not gapless), playback resumes and e2's position advances.
+    - **A removed next never plays:** e2 is removed while it is the prepared next deck, with crossfade off and on. e1 hands over to e3, and no clock anchor ever names e2, either as current or fading in. With crossfade on, e3 fades in.
+    - **Mutations:** each made a test fail. One left the old next deck in place after a patch. The other stopped at the boundary when the next deck had no audio yet.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 337 tests, 0 failed, 0 skipped.
+    - **Not run:** **Native** (`nativeBackgroundTest`). In this worktree it needs a link to the main checkout's `.toolchain`, a DLL build and a generated corpus, and two of its tests play through the real sound device. The owner chose on 6 November to skip it and record it here. It is still owed for Tasks 2.4 to 2.6.
 
 - **[ ] Task 2.7: Removing the entry that is fading in**
   - **Goal:** Define the hardest patch case.
