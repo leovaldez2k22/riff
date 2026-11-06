@@ -825,12 +825,23 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 56 suites, 402 tests, none failed or skipped (the first run failed only the intended-position read above).
     - **Not run:** no screen check of the bridged shell (screen hold).
 
-- **[ ] Task 3.2: Move position readers to the clock**
+- **[x] Task 3.2: Move position readers to the clock**
   - **Goal:** Only the leaf that shows time recomposes.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDock.kt`, `$D/MiniPlayer.kt`, `$D/InspectorPane.kt`, `$D/WorkspaceStages.kt`, `$D/LyricsPresentationClock.kt`, `$D/QueueInspectorProjection.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun rememberPlaybackPosition(clock: StateFlow<PlaybackClock>): State<Long>`.
   - **Implementation Details:** Seek bars read in the draw phase by a lambda, not as a parameter, so a tick doesn't recompose them.
   - **Verification Step:** Compiles with `playbackPositionMs` no longer read from UI; a grep test enforces it.
+  - **Done 7 November 2026:** The shell no longer reads the position, so a clock tick doesn't recompose it.
+    - **The leaf:** `rememberPlaybackPosition(clock)` (in `host/PlaybackClock.kt`) gives a `State<Long>`. `Main.kt` passes it down; it no longer gives the shell `withClock`, which was Task 3.1's bridge.
+    - **Readers:** `DesktopDock`, `MiniPlayerContent`, `FocusedPlayerStage` and both `InspectorPane` functions take `position: State<Long>` instead of `positionMs: Long`, and read it at their top. A tick recomposes those composables, not the shell.
+    - **Lyrics:** the clocks in `InspectorPane` and `MiniPlayer` fall back to this position, not the snapshot's.
+    - **OS timeline:** it is fed by collecting `host.clock` (Task 3.13 adds the 4 Hz sampling).
+    - **Grep test:** `PlaybackPositionReadersTest` fails if any main-source file with a `@Composable` contains `playbackPositionMs`. A mutant that read it again in `Main.kt` failed it.
+    - **Not done:**
+      - **Seek bars:** they don't yet read in the draw phase through a lambda. Each reader reads the State in composition, so the dock or mini player recomposes on a tick (not the shell). Moving the slider and labels into their own small composables, or into draw-phase reads, is left for Task 3.4, whose offscreen recomposition tests can measure it.
+      - **Files with no position parameter:** `LyricsPresentationClock.kt` and `QueueInspectorProjection.kt` didn't read the snapshot position, so they are unchanged.
+    - **Checks:** the UI suites (`WorkspaceLayoutTest`, `RenderingContractTest`) and `PlaybackClockTest` pass, 18 cases. `verify.py --lane desktop --offline`: PASS_LOCAL, 57 suites, 403 tests, none failed or skipped.
+    - **Not run:** no screen check (screen hold). The dock, mini player and focused player were not seen moving.
 
 - **[ ] Task 3.3: Stable catalog**
   - **Goal:** Stop rebuilding on recomposition.

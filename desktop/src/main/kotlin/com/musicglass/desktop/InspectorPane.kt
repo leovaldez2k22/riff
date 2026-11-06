@@ -55,7 +55,7 @@ internal fun InspectorPane(
     queueEntries: List<QueueEntry> = remember(queue) { queue.map { QueueEntry(song = it) } },
     queueRevision: Long = 0L,
     currentEntryId: String? = null,
-    positionMs: Long,
+    position: State<Long>,
     font: FontFamily,
     lastRemovedItem: Pair<Int, QueueEntry>? = null,
     onSelectTab: (InspectorTab) -> Unit,
@@ -73,6 +73,8 @@ internal fun InspectorPane(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+    val positionMs by position
     val backdrop = rememberRiffBackdrop()
 
     Column(
@@ -155,7 +157,7 @@ internal fun InspectorPane(
                 InspectorTab.Lyrics -> {
                     LyricsView(
                         currentTrack = currentTrack,
-                        positionMs = positionMs,
+                        position = position,
                         font = font,
                         onSeek = onSeek
                     )
@@ -563,10 +565,12 @@ private fun ActionMiniIcon(
 @Composable
 internal fun LyricsView(
     currentTrack: SongItem,
-    positionMs: Long,
+    position: State<Long>,
     font: FontFamily,
     onSeek: (Long) -> Unit
 ) {
+    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+    val positionMs by position
     val host=LocalDesktopHost.current
     val hostState=host?.state?.collectAsState()?.value
     LaunchedEffect(currentTrack.id,currentTrack.scope){host?.dispatch(DesktopCommand.LoadLyrics)}
@@ -574,7 +578,7 @@ internal fun LyricsView(
     LaunchedEffect(host,currentTrack.id){while(true)withFrameNanos{frameNanos=System.nanoTime()}}
     val position:()->Long={
         val snapshot=host?.snapshot
-        LyricsPresentationClock.position(host?.clockAnchor?.value,snapshot?.currentEntryId,snapshot?.isPlaying==true&&!snapshot.isBuffering,frameNanos,snapshot?.playbackPositionMs?:positionMs,currentTrack.durationMs)+(hostState?.lyricsState as? LyricsLoadState.Loaded)?.offsetMs.orZero()
+        LyricsPresentationClock.position(host?.clockAnchor?.value,snapshot?.currentEntryId,snapshot?.isPlaying==true&&!snapshot.isBuffering,frameNanos,positionMs,currentTrack.durationMs)+(hostState?.lyricsState as? LyricsLoadState.Loaded)?.offsetMs.orZero()
     }
     val loaded=(hostState?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{hostState.lyricsTrackId==currentTrack.id}
     val lyrics=remember(loaded,currentTrack.lyrics){loaded?.document?.let{if(it.timed)withInstrumentalGaps(it.lines)else it.lines}?:currentTrack.lyrics}

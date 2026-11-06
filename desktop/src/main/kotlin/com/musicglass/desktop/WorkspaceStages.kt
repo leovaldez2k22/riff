@@ -669,7 +669,7 @@ internal fun FocusedPlayerStage(
     currentTrack: SongItem,
     isPlaying: Boolean,
     isBuffering: Boolean = false,
-    positionMs: Long,
+    position: State<Long>,
     font: FontFamily,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -678,6 +678,8 @@ internal fun FocusedPlayerStage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+    val positionMs by position
     Row(
         modifier = modifier.fillMaxSize().padding(32.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp)
@@ -765,7 +767,7 @@ internal fun FocusedPlayerStage(
             Box(Modifier.weight(1f)) {
                 LyricsView(
                     currentTrack = currentTrack,
-                    positionMs = positionMs,
+                    position = position,
                     font = font,
                     onSeek = onSeek
                 )
