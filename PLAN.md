@@ -586,12 +586,50 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - Task 2.11 has to use the planner.
       - When the next entry's source changes, `Patch.prepare` names it, but the engine keeps the next deck it already opened, because the entry id is unchanged. Task 2.10 (lazy sources) or 2.11 must reopen it, or the host must treat it like a removal and re-add.
 
-- **[ ] Task 2.10: Lazy source preparation**
+- **[x] Task 2.10: Lazy source preparation**
   - **Goal:** Stop sending one IPC round per queue entry.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopHost.kt`, `$D/AudioContract.kt`, `$D/AudioIpcTransport.kt`, `$D/DesktopDualDeckMixer.kt`.
   - **Key Classes, Interfaces & Signatures:** `data class PrepareSources(requestId, val sources: List<PreparedSource>)`, with `const val PREPARE_WINDOW = 3`.
   - **Implementation Details:** Prepare current plus the next few. The mixer asks when it needs one it lacks through a new reliable event `NeedSource(entryId)`, and buffers meanwhile. Vocal hints still only go to the current pair.
   - **Verification Step:** Test: a 5,000-entry load sends at most 3 sources, and reaching entry 4 fetches on demand with no skipped entry.
+  - **Done 6 November 2026:**
+    - **Protocol 2.9** (`riff-audio/2.9`): command `PrepareSources` (tag `0x14`, 1 to `MAX_PREPARED_SOURCES` = 64 sources, distinct valid entry ids, non-blank URLs, checked on both encode and decode) and event `NeedSource(entryId)` (tag `0x26`). `PreparedSource` carries what `PrepareSource` carried. Clients older than 2.9 are refused.
+    - **Host:** `syncAudioQueue` sends one `PrepareSources` for the current entry and the next two (wrapping only for repeat All), instead of one `PrepareSource` per queue entry. The genre lookup covers only that window; vocal spans still go only to the current pair. `prepareOnDemand` answers a `NeedSource` with the requested entry and the two after it, refreshed from the library; an entry no longer queued is ignored, and a failure shows as the notification message.
+    - **Its own thread for requests (`RiffSourceRequests`):** `audioExecutor` keeps two queued tasks and drops the oldest, so a request sent through it could drop a pending load, or be dropped itself. `DesktopAudioBridge.needSource` is a `SharedFlow` (not conflated like the state flows), so no request is lost.
+    - **Engine:**
+      - When the next entry has no source, the mixer sends `NeedSource` once and keeps playing.
+      - If the current entry ends before the source arrives, it buffers (`BufferingState` true, not a stop), and when the source arrives the next deck opens and playback continues.
+      - A load or select whose own entry has no source asks for it and waits, up to 30 s, giving up early if a newer operation supersedes it, then fails with `SOURCE_UNAVAILABLE`.
+    - **Plan detail added (compatibility):** lazy mode starts with the first `PrepareSources` batch. Before one, an entry id with no source is still opened as a path, as before. Tests, the acceptance tools and the Native tests load files that way.
+    - **Engine bug found and fixed:** `setPlaying(true)` waited for the output to start, but if a seek or load had already restarted it, nothing started it again. The caller (the host's state thread, after a seek) blocked for the full 30 s and took no anchors meanwhile. It now answers at once when the output is already running. This may also explain the rare `AsyncControllerContractTest` overshoot seen in Task 2.5; that is not verified.
+    - **Tests:**
+      - `AudioEngineContractTest`, three new tests:
+        - A source asked for at the boundary buffers, then plays: one request for e3, no transition and no repeat request while waiting, then e2 → e3 and a request for e4.
+        - A load and a select wait for their sources.
+        - Without a batch, an entry id is still its own path, and nothing is requested.
+      - `LazySourceHostTest`, through the real host and an in-process engine:
+        - A 5,000-entry load sends three sources (q0 to q2).
+        - Playing to the end of q2 asks for q3 once; the host sends q3 to q5, and q2 hands over to q3 with no entry skipped.
+        - At most six sources are sent in all, and there is no notification.
+      - `PhaseOneProtocolSafetyTest`: protocol 2.9, round trips of both new messages (including a 64-source batch), and batches out of bounds are refused on both sides.
+    - **Mutations** (baseline passing, each test confirmed to have run): 9 of 10 caught.
+      - Caught:
+        - no lazy mode
+        - never asking
+        - stopping instead of buffering
+        - not opening an arrived source
+        - a load that does not wait
+        - a select that does not wait
+        - a window of 4
+        - the host ignoring requests
+        - removing the `setPlaying` fix (the host test then fails 5 of 5 runs)
+      - Survived: asking on every call. It is equivalent under current code, because `replaceNext` already returns early while it waits for the same entry. The once-only set is a guard.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 384 tests, 0 failed, 0 skipped.
+    - **Not run:** Native, as for Tasks 2.4 to 2.9.
+    - **Not done:**
+      - A seek the host sends before it has taken in a track change still applies to the entry it believes is current. The host test waits for the host to catch up before seeking. Task 2.11 routes host actions and is where this belongs.
+      - The Task 2.9 note still stands: a changed source of the already-opened next entry is not reopened. It is now limited to the three prepared entries. Task 2.11 has to treat it as a removal and re-add, or send `PrepareSources` and reopen.
+      - Prepared sources are still not pruned on a patch.
 
 - **[ ] Task 2.11: Route host actions through the planner**
   - **Goal:** The user-visible fix.
