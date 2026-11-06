@@ -7,8 +7,11 @@ package com.musicglass.desktop
 
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
-    const val MINOR_VERSION = 7
-    const val BUILD_ID = "riff-audio/2.7"
+    const val MINOR_VERSION = 8
+    const val BUILD_ID = "riff-audio/2.8"
+    /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
+    const val MAX_QUEUE_ENTRIES = 5000
+    const val MAX_ENTRY_ID_BYTES = 256
 }
 
 /** Envelope for commands sent from Desktop Host to the Audio Engine. */
@@ -88,6 +91,37 @@ internal sealed interface AudioCommand {
     data class SetCanonicalDSP(override val requestId:Long,val equalizer:EqualizerConfig,val boost:Float=1f,val trim:Float=1f,val normalize:Boolean=false):AudioCommand
     data class ProbeMedia(override val requestId:Long,val source:String):AudioCommand
     data class Shutdown(override val requestId: Long) : AudioCommand
+
+    // Protocol 2.8 (PLAN.md Task 2.3): incremental queue commands. Defined on the wire only; the engine applies them
+    // from Tasks 2.4 (repeat, crossfade), 2.5 (patch) and 2.8 (select). Until then the runtime rejects them.
+    /** The queue around the playing entry changed. [revision] orders patches; older ones are ignored. */
+    data class PatchQueue(override val requestId: Long, val revision: Long, val entryIds: List<String>, val currentEntryId: String) : AudioCommand
+    /** Play [entryId] from [positionMs]: Next, Previous or a pick. */
+    data class SelectEntry(override val requestId: Long, val revision: Long, val entryId: String, val positionMs: Long = 0) : AudioCommand
+    data class SetRepeatMode(override val requestId: Long, val mode: RepeatMode) : AudioCommand
+    data class SetCrossfade(override val requestId: Long, val enabled: Boolean, val durationMs: Int = 2000) : AudioCommand
+}
+
+/** Bounds shared by the encoder and the decoder, so an out-of-range 2.8 command can be neither sent nor accepted. */
+internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
+    fun entryId(id: String) = require(id.isNotBlank() && id.toByteArray(Charsets.UTF_8).size <= AudioProtocol.MAX_ENTRY_ID_BYTES) { "Invalid queue entry id" }
+    when (command) {
+        is AudioCommand.PatchQueue -> {
+            require(command.revision >= 0) { "Invalid queue revision" }
+            require(command.entryIds.size in 1..AudioProtocol.MAX_QUEUE_ENTRIES) { "Invalid queue size" }
+            command.entryIds.forEach(::entryId)
+            require(command.entryIds.toSet().size == command.entryIds.size) { "Duplicate queue entry id" }
+            require(command.currentEntryId in command.entryIds) { "Current entry is not in the queue" }
+        }
+        is AudioCommand.SelectEntry -> {
+            require(command.revision >= 0) { "Invalid queue revision" }
+            entryId(command.entryId)
+            require(command.positionMs in 0..86_400_000) { "Invalid position" }
+        }
+        is AudioCommand.SetCrossfade -> require(command.durationMs in 1000..12000) { "Invalid crossfade duration" }
+        else -> {}
+    }
+    return command
 }
 
 /** Acknowledgement result for commands. */
@@ -125,7 +159,9 @@ internal sealed interface AudioEvent {
         val currentEntryId: String? = null,
         val secondaryEntryId: String? = null,
         val secondaryPositionMs: Long = 0L,
-        val sleep:SleepPlan=SleepPlan()
+        val sleep:SleepPlan=SleepPlan(),
+        /** The last applied [AudioCommand.PatchQueue] or [AudioCommand.SelectEntry] revision (protocol 2.8). */
+        val queueRevision: Long = 0
     ) : AudioEvent
 
     data class TrackTransition(
