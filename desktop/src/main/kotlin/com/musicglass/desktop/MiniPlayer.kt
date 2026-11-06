@@ -30,7 +30,7 @@ internal fun MiniPlayerContent(
     currentTrack: SongItem,
     isPlaying: Boolean,
     isBuffering: Boolean = false,
-    positionMs: Long,
+    position: State<Long>,
     volume: Float,
     isExpanded: Boolean,
     isAlwaysOnTop: Boolean = false,
@@ -45,6 +45,8 @@ internal fun MiniPlayerContent(
     onRestoreMain: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+    val positionMs by position
     val backdrop = rememberRiffBackdrop()
 
     Column(
@@ -241,7 +243,7 @@ internal fun MiniPlayerContent(
             val loaded=(state?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{state.lyricsTrackId==currentTrack.id}
             var frameNanos by remember(currentTrack.id){mutableLongStateOf(System.nanoTime())}
             LaunchedEffect(host,currentTrack.id){while(true)withFrameNanos{frameNanos=System.nanoTime()}}
-            val presented=LyricsPresentationClock.position(host?.clockAnchor?.value,state?.currentEntryId,state?.isPlaying==true&&!state.isBuffering,frameNanos,state?.playbackPositionMs?:positionMs,currentTrack.durationMs)
+            val presented=LyricsPresentationClock.position(host?.clockAnchor?.value,state?.currentEntryId,state?.isPlaying==true&&!state.isBuffering,frameNanos,positionMs,currentTrack.durationMs)
             val lyricLines=remember(loaded?.document){loaded?.document?.let{if(it.timed)withInstrumentalGaps(it.lines)else it.lines}.orEmpty()}
             val currentLine=miniLyricText(loaded,presented,lyricLines)
             Box(

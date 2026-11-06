@@ -39,7 +39,7 @@ internal fun DesktopDock(
     currentTrack: SongItem,
     isPlaying: Boolean,
     isBuffering: Boolean = false,
-    positionMs: Long,
+    position: State<Long>,
     volume: Float,
     isShuffle: Boolean,
     repeatMode: RepeatMode,
@@ -57,6 +57,8 @@ internal fun DesktopDock(
     onOpenFocusedPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+    val positionMs by position
     val backdrop = rememberRiffBackdrop()
 
     Box(

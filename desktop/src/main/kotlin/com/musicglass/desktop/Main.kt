@@ -60,9 +60,9 @@ fun main(args: Array<String>) {
     try {
         application {
             val host = remember { DesktopHost() }
-            val stateSnapshot by host.state.collectAsState();val playbackClock by host.clock.collectAsState()
-            // PLAN.md Task 3.1 bridge: the shell still takes the clock's position until Task 3.2 moves the time readers to the clock.
-            val hostSnapshot=remember(stateSnapshot,playbackClock){stateSnapshot.withClock(playbackClock)}
+            val hostSnapshot by host.state.collectAsState()
+            // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
+            val playbackPosition=rememberPlaybackPosition(host.clock)
             LaunchedEffect(host){val link=args.firstOrNull{parseYouTubeLink(it)!=null};if(link!=null){host.state.first{it.initialized};host.dispatch(DesktopCommand.OpenYouTubeLink(link))}}
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }
@@ -155,11 +155,9 @@ fun main(args: Array<String>) {
                 )
             }
 
-            LaunchedEffect(hostSnapshot.playbackPositionMs, hostSnapshot.currentTrack.durationMs) {
-                osCoordinator.updateTimeline(
-                    hostSnapshot.playbackPositionMs,
-                    hostSnapshot.currentTrack.durationMs
-                )
+            LaunchedEffect(host, hostSnapshot.currentTrack.durationMs) {
+                val durationMs = hostSnapshot.currentTrack.durationMs
+                host.clock.collect { clock -> osCoordinator.updateTimeline(clock.positionMs, durationMs) }
             }
 
             val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
@@ -524,7 +522,7 @@ fun main(args: Array<String>) {
                                                 currentTrack = hostSnapshot.currentTrack,
                                                 isPlaying = hostSnapshot.playWhenReady,
                                                 isBuffering = hostSnapshot.isBuffering,
-                                                positionMs = hostSnapshot.playbackPositionMs,
+                                                position = playbackPosition,
                                                 font = font,
                                                 onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
                                                 onNext = { host.dispatch(DesktopCommand.NextTrack) },
@@ -570,7 +568,7 @@ fun main(args: Array<String>) {
                                                 queueEntries = hostSnapshot.queueEntries,
                                                 currentEntryId = hostSnapshot.currentEntryId,
                                                 queueRevision = hostSnapshot.queueRevision,
-                                                positionMs = hostSnapshot.playbackPositionMs,
+                                                position = playbackPosition,
                                                 font = font,
                                                 lastRemovedItem = hostSnapshot.lastRemovedQueueItem,
                                                 onSelectTab = { host.dispatch(DesktopCommand.ToggleInspector(it)) },
@@ -611,7 +609,7 @@ fun main(args: Array<String>) {
                                         queueEntries = hostSnapshot.queueEntries,
                                         currentEntryId = hostSnapshot.currentEntryId,
                                         queueRevision = hostSnapshot.queueRevision,
-                                        positionMs = hostSnapshot.playbackPositionMs,
+                                        position = playbackPosition,
                                         font = font,
                                         lastRemovedItem = hostSnapshot.lastRemovedQueueItem,
                                         onSelectTab = { host.dispatch(DesktopCommand.ToggleInspector(it)) },
@@ -637,7 +635,7 @@ fun main(args: Array<String>) {
                                 currentTrack = hostSnapshot.currentTrack,
                                 isPlaying = hostSnapshot.playWhenReady,
                                                 isBuffering = hostSnapshot.isBuffering,
-                                positionMs = hostSnapshot.playbackPositionMs,
+                                position = playbackPosition,
                                 volume = hostSnapshot.volume,
                                 isShuffle = hostSnapshot.isShuffle,
                                 repeatMode = hostSnapshot.repeatMode,
@@ -660,7 +658,7 @@ fun main(args: Array<String>) {
                                 currentTrack = hostSnapshot.currentTrack,
                                 isPlaying = hostSnapshot.playWhenReady,
                                                 isBuffering = hostSnapshot.isBuffering,
-                                positionMs = hostSnapshot.playbackPositionMs,
+                                position = playbackPosition,
                                 volume = hostSnapshot.volume,
                                 isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded,
                                 isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,

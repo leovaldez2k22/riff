@@ -89,3 +89,16 @@ class PlaybackClockTest {
         assertEquals(10, snapshot.withClock(clock.copy(entryId = "other")).playbackPositionMs)
     }
 }
+
+/** PLAN.md Task 3.2: the UI reads time from the clock. No file with a composable reads the snapshot's position checkpoint. */
+class PlaybackPositionReadersTest {
+    @Test
+    fun noComposableFileReadsTheSnapshotPosition() {
+        val root = listOf(java.io.File("src/main/kotlin"), java.io.File("desktop/src/main/kotlin")).first { it.isDirectory }
+        val files = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        val composables = files.filter { "@Composable" in it.readText() }
+        assertTrue(composables.size > 10, "found only ${composables.size} composable files under ${root.absolutePath}")
+        val readers = composables.filter { "playbackPositionMs" in it.readText() }.map { it.name }
+        assertEquals(emptyList(), readers, "composable files reading HostSnapshot.playbackPositionMs instead of the clock")
+    }
+}

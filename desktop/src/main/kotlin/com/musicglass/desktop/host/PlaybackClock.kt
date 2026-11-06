@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.runtime.collectAsState
+
 /**
  * PLAN.md Task 3.1 (section 1.3): the playing position, split from [HostSnapshot]. Clock anchors update only this, so
  * a tick doesn't publish a new snapshot. [positionMs] is the content position at [anchorNanos] (`System.nanoTime`).
@@ -21,3 +23,10 @@ internal fun PlaybackClock.positionAt(nowNanos: Long): Long =
 internal fun HostSnapshot.withClock(clock: PlaybackClock): HostSnapshot =
     if (clock.entryId == null || clock.entryId != currentEntryId) this
     else copy(playbackPositionMs = clock.positionMs, secondaryEntryId = clock.secondaryEntryId, secondaryPositionMs = clock.secondaryPositionMs)
+
+/** PLAN.md Task 3.2: the playing position for the one composable that shows it. Reading `.value` recomposes only that reader. */
+@androidx.compose.runtime.Composable
+internal fun rememberPlaybackPosition(clock: kotlinx.coroutines.flow.StateFlow<PlaybackClock>): androidx.compose.runtime.State<Long> {
+    val current = clock.collectAsState()
+    return androidx.compose.runtime.remember(current) { androidx.compose.runtime.derivedStateOf { current.value.positionMs } }
+}
