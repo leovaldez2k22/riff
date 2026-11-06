@@ -73,20 +73,20 @@ internal class DesktopDualDeckMixer(
         blendRevision++;blendAnalysis?.cancel();preparedBlend=null;blendStarted=false;blendReason=if(blendMode==BlendMode.Crossfade)"CROSSFADE"else"ANALYSIS_PENDING"
         primaryEq.blendShelves(0f,0f);secondaryEq.blendShelves(0f,0f)
     }
-    private fun pairIsMusic():Boolean=(queue.getOrNull(queueIndex)?.let{transitionHints[it]}?:defaultTransitionHints).isMusic&&
-        (nextIndex()?.let{transitionHints[queue[it]]}?:defaultTransitionHints).isMusic
+    private fun pairIsMusic():Boolean=(deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic&&
+        (deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic
     private fun smartEligible(a:BufferedAudioDeck,b:BufferedAudioDeck):Boolean{
-        val first=queue.getOrNull(queueIndex)?.let{transitionHints[it]}?:defaultTransitionHints
-        val second=nextIndex()?.let{transitionHints[queue[it]]}?:defaultTransitionHints
+        val first=deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints
+        val second=deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints
         return blendMode!=BlendMode.Crossfade&&a.playbackRate==1f&&b.playbackRate==1f&&first.isMusic&&second.isMusic&&!first.classical&&!second.classical&&
             !albumInOrder(first.album,first.trackNumber,second.album,second.trackNumber)
     }
     private fun analysePair(){
         val a=deckA?:return;val b=deckB?:return;val owner=blendAnalysis?:return
         if(!isCrossfadeEnabled||!smartEligible(a,b))return
-        val revision=blendRevision;val mode=blendMode;val incomingId=nextIndex()?.let{queue[it]}?:return
-        val first=queue.getOrNull(queueIndex)?.let{transitionHints[it]}?:defaultTransitionHints
-        val second=nextIndex()?.let{transitionHints[queue[it]]}?:defaultTransitionHints
+        val revision=blendRevision;val mode=blendMode;val incomingId=deckBEntry?:return
+        val first=deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints
+        val second=deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints
         val normalize=normalizationEnabled
         owner.prepare(a,b,mode){analysed->
             val gainA=normalizationGain(normalize,a.loudnessDb);val gainB=normalizationGain(normalize,b.loudnessDb)
@@ -147,7 +147,10 @@ internal class DesktopDualDeckMixer(
     private fun rejectNext(next:BufferedAudioDeck){
         if(deckB!==next)return
         if(primaryMixGain<1.0){recoveryGain=primaryMixGain;recoveryFrames=240;recoveryStep=(1.0-recoveryGain)/240}
-        invalidateBlend();applyPendingSettings();deckB=null;next.close();secondaryEq.reset()
+        val rejected=deckBEntry
+        invalidateBlend();applyPendingSettings();applyPendingPatch();deckB=null;deckBEntry=null;next.close();secondaryEq.reset()
+        // A stored patch or repeat change may have moved on from the failed entry; open what now follows. Never retry it here.
+        if(window.next(repeatMode)!=rejected&&replaceNext())analysePair()
         onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),"NEXT_TRACK_UNAVAILABLE","The next track is unavailable. The current track will finish; choose another track to continue.",true))
     }
     private fun seekSecondary(frame:Long){
@@ -155,8 +158,16 @@ internal class DesktopDualDeckMixer(
         try{next.seekTo(frame)}catch(error:Exception){control{rejectNext(next)}}
     }
 
-    private var queue = emptyList<String>()
-    private var queueIndex = 0
+    /** PLAN.md Task 2.5: the host's queue, as last loaded or patched. Mixer thread writes; other threads only read. */
+    @Volatile private var window=QueueWindow()
+    private val queue:List<String> get()=window.entries
+    private val queueIndex:Int get()=window.index
+    /** The entry each deck plays. Decks are matched to the queue by entry, never by position, so a patch can move them. */
+    private var deckAEntry:String?=null
+    private var deckBEntry:String?=null
+    private class QueuePatch(val revision:Long,val ids:List<String>,val current:String)
+    /** A patch that arrived while a transition was mixing; applied at handoff, like the stored settings. */
+    private var pendingPatch:QueuePatch?=null
     private var sleep=SleepPlan()
     private var sleepGeneration=0L
     private var cycle=0L
@@ -164,8 +175,7 @@ internal class DesktopDualDeckMixer(
     private var sleepDraining=false
     fun configureSleep(plan:SleepPlan)=control{sleep=plan.restored(System.currentTimeMillis());sleepGeneration++;sleepDraining=false;emitClockAnchor()}
     private var repeatMode = RepeatMode.Off
-    private fun nextIndexFor(mode:RepeatMode): Int? = when { mode==RepeatMode.One -> queueIndex; queueIndex+1<queue.size -> queueIndex+1; mode==RepeatMode.All && queue.isNotEmpty() -> 0; else -> null }
-    private fun nextIndex(): Int? = nextIndexFor(repeatMode)
+    private fun nextIndex(): Int? = window.nextIndex(repeatMode)
     // PLAN.md Task 2.4: settings that arrive while a transition is mixing wait for its handoff (the plan is immutable).
     private var pendingRepeat:RepeatMode?=null
     private var pendingCrossfade:Pair<Boolean,Int>?=null
@@ -188,44 +198,56 @@ internal class DesktopDualDeckMixer(
             }
         }
     }
-    private sealed interface RepeatStep{
-        data object Done:RepeatStep
-        data class Open(val entry:String?,val a:BufferedAudioDeck?,val b:BufferedAudioDeck?,val queue:List<String>,val index:Int,val mode:RepeatMode):RepeatStep
+    /**
+     * PLAN.md Task 2.4: change repeat without reloading. If the next entry stays the same, only the mode changes; if
+     * it changes, the next deck is replaced (see [replaceNext]). During a transition the mode is stored and applied
+     * at handoff. Task 2.5 replaced Task 2.4's open-off-thread-then-retry step: opening a deck never blocks.
+     */
+    fun setRepeatMode(mode:RepeatMode)=control{
+        if(blendStarted){pendingRepeat=mode;return@control}
+        pendingRepeat=null;repeatMode=mode
+        if(replaceNext())analysePair()
     }
     /**
-     * PLAN.md Task 2.4: change repeat without reloading. If the next entry stays the same, only the mode changes.
-     * If it changes, the new next deck is opened on the calling thread, not the mixer thread, and swapped in only if
-     * nothing moved meanwhile (otherwise it is closed and the step retried). During a transition the mode is stored and
-     * applied at handoff. Task 2.5 generalises the "next changed" path for queue patches.
+     * PLAN.md Task 2.5: apply a host queue edit around the audio that is playing. Nothing is reset, paused or
+     * reloaded. Returns false for a revision that is not newer than the last one (stale, ignored).
+     *
+     * The playing entry stays the playing entry whatever [current] says: if it is still in [ids], the window is
+     * placed on it (the host may not have seen the last handoff yet); if it was removed, it plays to its end and the
+     * queue goes on after [current]. Removing the playing entry outright is `SelectEntry` (Task 2.8).
+     *
+     * While a transition is mixing, its plan is immutable: the patch is stored and applied at handoff, the newest
+     * revision winning. Removing the entry that is fading in is Task 2.7.
      */
-    fun setRepeatMode(mode:RepeatMode){
-        for(attempt in 0 until 3){
-            val step=control<RepeatStep>{
-                if(blendStarted){pendingRepeat=mode;return@control RepeatStep.Done}
-                pendingRepeat=null
-                val before=nextIndex()?.let{queue[it]};val after=nextIndexFor(mode)?.let{queue[it]}
-                if(before==after){repeatMode=mode;RepeatStep.Done}
-                else RepeatStep.Open(after,deckA,deckB,queue,queueIndex,repeatMode)
-            }
-            if(step !is RepeatStep.Open)return
-            val opened=step.entry?.let{deck(it)}
-            val installed=try{control{
-                val unchanged=deckA===step.a&&deckB===step.b&&queue===step.queue&&queueIndex==step.index&&repeatMode==step.mode&&!blendStarted
-                if(unchanged){
-                    repeatMode=mode;invalidateBlend();deckB?.close();deckB=opened;secondaryEq.reset();analysePair()
-                }
-                unchanged
-            }}catch(error:Throwable){opened?.close();throw error}
-            if(installed)return
-            opened?.close()
+    fun patchQueue(revision:Long,ids:List<String>,current:String):Boolean{
+        require(revision>=0&&ids.isNotEmpty()&&current in ids){"A queue patch needs a non-negative revision and must contain its current entry"}
+        val patch=QueuePatch(revision,ids.toList(),current)
+        return control{
+            if(revision<=maxOf(window.revision,pendingPatch?.revision?:-1))return@control false
+            check(deckA!=null){"No queue is loaded; send LoadQueue first"}
+            if(blendStarted){pendingPatch=patch;return@control true}
+            pendingPatch=null;window=patched(patch)
+            if(replaceNext())analysePair()
+            true
         }
-        // Still moving after three tries: decide and open in one step. Opening a deck doesn't block (it decodes on its own thread).
-        control{
-            if(blendStarted){pendingRepeat=mode;return@control}
-            pendingRepeat=null
-            val before=nextIndex()?.let{queue[it]};repeatMode=mode;val after=nextIndex()?.let{queue[it]}
-            if(before!=after){invalidateBlend();deckB?.close();deckB=after?.let{deck(it)};secondaryEq.reset();analysePair()}
-        }
+    }
+    fun queueRevision()=window.revision
+    /** Mixer thread. The window after [patch], kept on the entry that is actually playing. */
+    private fun patched(patch:QueuePatch):QueueWindow=window.applied(patch.ids,deckAEntry?.takeIf{it in patch.ids}?:patch.current,patch.revision)
+    /** Mixer thread. Applies a patch stored during a transition, once nothing is mixing. */
+    private fun applyPendingPatch(){val patch=pendingPatch?:return;pendingPatch=null;window=patched(patch)}
+    /**
+     * Mixer thread. Makes deckB the entry that follows the playing one. If it already is, nothing happens (false).
+     * Otherwise any prepared blend is dropped and the old next deck closed. The new deck is created here: creating
+     * one never blocks, because its decoder opens on the deck's own thread. If that decoder is still opening when the
+     * current track ends, the handoff happens anyway and the engine buffers until the first frames arrive.
+     */
+    private fun replaceNext():Boolean{
+        val want=if(sleepDraining)null else window.next(repeatMode)
+        if(want==deckBEntry)return false
+        invalidateBlend();deckB?.close();deckB=null;deckBEntry=null;secondaryEq.reset()
+        if(want!=null){deckB=deck(want);deckBEntry=want}
+        return true
     }
     private val operationGeneration=AtomicLong()
     private val playbackIntent=AtomicLong()
@@ -234,7 +256,7 @@ internal class DesktopDualDeckMixer(
     fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceRates.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
     fun diagnostics()=control{kotlinx.serialization.json.buildJsonObject{
         put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
-        put("primaryIsMusic",kotlinx.serialization.json.JsonPrimitive((queue.getOrNull(queueIndex)?.let{transitionHints[it]}?:defaultTransitionHints).isMusic))
+        put("primaryIsMusic",kotlinx.serialization.json.JsonPrimitive((deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic))
         put("normalizationEnabled",kotlinx.serialization.json.JsonPrimitive(normalizationEnabled));put("primaryLoudnessDb",deckA?.loudnessDb?.let{kotlinx.serialization.json.JsonPrimitive(it)}?:kotlinx.serialization.json.JsonNull);put("primaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckA?.loudnessDb)));put("secondaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckB?.loudnessDb)))
         put("tempoHandles",kotlinx.serialization.json.JsonPrimitive(NativeAudio.tempoHandleCount()));put("playbackRate",kotlinx.serialization.json.JsonPrimitive(deckA?.playbackRate?:1f))
         put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.incomingStartMs?:-1))
@@ -291,9 +313,9 @@ internal class DesktopDualDeckMixer(
             control {
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset()
-                deckA?.close(); deckB?.close(); deckA = a; deckB = null
+                deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
-                queue = trackIds.toList(); queueIndex = startIndex;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
+                window=window.loaded(trackIds,startIndex);pendingPatch=null;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
                 epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false
             }
@@ -304,11 +326,7 @@ internal class DesktopDualDeckMixer(
             control{emitClockAnchor()}
         } catch (t: Exception) { a?.close(); throw t }
     }
-    private fun prepareNext() {
-        val id = nextIndex()?.let{queue[it]} ?: return
-        val next = deck(id)
-        control { deckB?.close(); deckB = next;analysePair() }
-    }
+    private fun prepareNext() = control { if(replaceNext())analysePair() }
     fun setPlaying(value: Boolean) {
         playbackIntent.incrementAndGet()
         val ack=CompletableFuture<Unit>()
@@ -347,7 +365,7 @@ internal class DesktopDualDeckMixer(
             seekSecondary(0)
             control {
                 output?.reset(); rendered = 0; spans.clear(); currentPosition = actualFrame/48
-                check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();applyPendingSettings(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
+                check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();applyPendingSettings();applyPendingPatch();replaceNext(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
             }
         } catch (t: Exception) { control { playing = false }; throw t }
     }
@@ -381,9 +399,9 @@ internal class DesktopDualDeckMixer(
             }
         }
         val span = spans.firstOrNull()
-        val pendingSecondary=if(span==null && isCrossfadeEnabled && (deckB?.contentFrame?:0)>0)nextIndex()?.let{queue[it]} else null
+        val pendingSecondary=if(span==null && isCrossfadeEnabled && (deckB?.contentFrame?:0)>0)deckBEntry else null
         val secondaryPosition = if(span?.secondaryId != null) (span.secondaryStart + (presented-span.start).coerceIn(0,span.end-span.start)*span.secondaryRateUnits/100)/48 else if(pendingSecondary!=null)(deckB?.contentFrame?:0)/48 else 0
-        val anchor=AudioEvent.ClockAnchor(sequence.incrementAndGet(), epoch.get(), currentPosition, System.nanoTime(), 48000, presented, ((rendered-presented).coerceAtLeast(0)/48f), (span?.rateUnits?:kotlin.math.round((deckA?.playbackRate?:1f)*100).toLong())/100f, currentId, span?.secondaryId?:pendingSecondary, secondaryPosition,if(sleep.mode==SleepMode.Tracks&&span!=null&&span.sleepGeneration==sleepGeneration&&span.sleepRemaining>0)sleep.copy(songsLeft=span.sleepRemaining)else sleep)
+        val anchor=AudioEvent.ClockAnchor(sequence.incrementAndGet(), epoch.get(), currentPosition, System.nanoTime(), 48000, presented, ((rendered-presented).coerceAtLeast(0)/48f), (span?.rateUnits?:kotlin.math.round((deckA?.playbackRate?:1f)*100).toLong())/100f, currentId, span?.secondaryId?:pendingSecondary, secondaryPosition,if(sleep.mode==SleepMode.Tracks&&span!=null&&span.sleepGeneration==sleepGeneration&&span.sleepRemaining>0)sleep.copy(songsLeft=span.sleepRemaining)else sleep,queueRevision=window.revision)
         latestAnchor=anchor;onClockAnchor(anchor)
     }
     private fun loop() {
@@ -428,16 +446,18 @@ internal class DesktopDualDeckMixer(
                 }
                 val count = if(plannedEnd!=null&&start>=plannedEnd)-1 else primary.readInto(a, requested)
                 if (count < 0) {
-                    if(!sleepDraining&&((sleep.mode==SleepMode.Tracks&&sleep.songsLeft==1)||(sleep.mode==SleepMode.Queue&&queueIndex==queue.lastIndex))){deckB?.close();deckB=null;sleepDraining=true}
+                    if(!sleepDraining&&((sleep.mode==SleepMode.Tracks&&sleep.songsLeft==1)||(sleep.mode==SleepMode.Queue&&queueIndex==queue.lastIndex))){deckB?.close();deckB=null;deckBEntry=null;sleepDraining=true}
                     if (deckB == null) {
                         if(!outputActive && rendered>0)startOutput()
                         if (out.presentedFrames() < rendered) { Thread.sleep(2); emitClockAnchor(); continue }
                         playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}; emitClockAnchor()
                         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition)); continue
                     }
-                    deckA?.close(); deckA = deckB; deckB = null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq;secondaryEq.reset();resetTransitionGain(); queueIndex=checkNotNull(nextIndex());applyPendingSettings();cycle++;if(sleep.mode==SleepMode.Tracks&&sleep.songsLeft>1)sleep=sleep.copy(songsLeft=sleep.songsLeft-1)
-                    val next = nextIndex()?.let{queue[it]}
-                    if (next != null) deckB = deck(next)
+                    // PLAN.md Task 2.5: the handoff follows deckB's entry, not a position, so patches can move it.
+                    val handed=checkNotNull(deckBEntry){"The next deck has no entry"}
+                    deckA?.close(); deckA = deckB; deckB = null;deckAEntry=handed;deckBEntry=null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq;secondaryEq.reset();resetTransitionGain()
+                    window=window.at(handed,nextIndex())?:window;applyPendingSettings();applyPendingPatch();cycle++;if(sleep.mode==SleepMode.Tracks&&sleep.songsLeft>1)sleep=sleep.copy(songsLeft=sleep.songsLeft-1)
+                    replaceNext()
                     analysePair()
                     continue
                 }
@@ -463,7 +483,7 @@ internal class DesktopDualDeckMixer(
                         val got = try{next.readInto(b,count)}catch(error:java.io.IOException){rejectNext(next);0}
                         if(got>0)next.normalize(b,got,normalizationEnabled)
                         if(got>0&&canonicalDsp&&!plannedActive)secondaryEq.process(b,got,next.sourceChannels==2)
-                        if(got > 0) secondaryId = nextIndex()?.let{queue[it]}
+                        if(got > 0) secondaryId = deckBEntry
                         if(got>0)check(got==count){"Incoming decoder availability changed during a blend"}
                         if(got>0&&plannedActive){
                             blendStarted=true
@@ -495,7 +515,7 @@ internal class DesktopDualDeckMixer(
                 }
                 val gain=if(remaining==Long.MAX_VALUE)1f else sleepFadeGain(remaining,if(sleep.mode==SleepMode.Deadline)sleep.fadeMs else minOf(sleep.fadeMs,primary.durationMs))
                 dsp.volume = volume*gain; dsp.process(a, count)
-                spans.addLast(Span(rendered, rendered + count, queue[queueIndex], start, secondaryId, secondaryStart,cycle,sleepGeneration,sleep.songsLeft,kotlin.math.round(primary.playbackRate*100).toLong(),kotlin.math.round((next?.playbackRate?:1f)*100).toLong()))
+                spans.addLast(Span(rendered, rendered + count, checkNotNull(deckAEntry), start, secondaryId, secondaryStart,cycle,sleepGeneration,sleep.songsLeft,kotlin.math.round(primary.playbackRate*100).toLong(),kotlin.math.round((next?.playbackRate?:1f)*100).toLong()))
                 var sent = 0
                 while (sent < count && running) {
                     val accepted = out.write(a, sent, count - sent)

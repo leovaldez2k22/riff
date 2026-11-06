@@ -1,6 +1,8 @@
 package com.musicglass.desktop
 
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.test.*
 
@@ -9,15 +11,29 @@ import kotlin.test.*
  * start a new timeline epoch or pause, and the position must keep advancing on the same entry. Afterwards the
  * engine must still go on to the right next entry.
  *
- * Every edit goes through [Harness.edit]. A repeat or crossfade change on an unchanged queue sends `SetRepeatMode`
- * or `SetCrossfade` (Task 2.4). Any other change still sends what `DesktopHost.syncAudioQueue` sends (cancel,
- * prepare sources, `LoadQueue` at the current position, play), which reloads, so those tests fail on their first
- * check and stay ignored until Task 2.5 replaces that path with `PatchQueue`.
+ * Every edit goes through [Harness.edit]: new entries get `PrepareSource`, a changed order sends `PatchQueue` with
+ * the next revision (Task 2.5), and repeat or crossfade changes send `SetRepeatMode` or `SetCrossfade` (Task 2.4).
+ * `DesktopHost.syncAudioQueue` still reloads with `LoadQueue` until Task 2.9 moves the host onto these commands.
  *
  * Sources are the test-only [TestDecoderFactory] (a generated waveform); nothing here runs on a release path.
  */
 class QueuePatchContractTest {
-    private class Harness : AutoCloseable {
+    /** The test decoder, but every open takes [openMs] (interruptible), and open decoders are counted so a leak shows. */
+    private class SlowDecoders(private val openMs: Long) : PcmDecoderFactory {
+        val live = AtomicInteger()
+        val opened = AtomicInteger()
+        override fun open(source: String): PcmDecoder {
+            Thread.sleep(openMs)
+            val decoder = TestDecoderFactory.open(source)
+            opened.incrementAndGet(); live.incrementAndGet()
+            val closed = AtomicBoolean()
+            return object : PcmDecoder by decoder {
+                override fun close() { if (closed.compareAndSet(false, true)) live.decrementAndGet(); decoder.close() }
+            }
+        }
+    }
+
+    private class Harness(decoders: PcmDecoderFactory = TestDecoderFactory) : AutoCloseable {
         val output = TestPcmOutput()
         private val ids = AtomicLong()
         @Volatile var anchor: AudioEvent.ClockAnchor? = null
@@ -31,10 +47,11 @@ class QueuePatchContractTest {
                 is AudioEvent.Fault -> faults += event
                 else -> {}
             }
-        }, { check(created++ == 0) { "The engine opened a second output" }; output }, TestDecoderFactory)
+        }, { check(created++ == 0) { "The engine opened a second output" }; output }, decoders)
         /** Entry id to fixture track id, as the host prepares them. */
         private val sources = linkedMapOf<String, String>()
         private var order = emptyList<String>()
+        private var revision = 0L
         var crossfade = false
             private set
         var repeat = RepeatMode.Off
@@ -55,20 +72,15 @@ class QueuePatchContractTest {
 
         /** The one place a queue edit is sent. See the class comment. */
         fun edit(order: List<String>, current: String, added: Map<String, String> = emptyMap(), crossfade: Boolean = this.crossfade, repeat: RepeatMode = this.repeat) {
-            sources += added
-            if (order == this.order && added.isEmpty() && checkNotNull(anchor).currentEntryId == current) {
-                if (repeat != this.repeat) run(AudioCommand.SetRepeatMode(ids.incrementAndGet(), repeat))
-                if (crossfade != this.crossfade) run(AudioCommand.SetCrossfade(ids.incrementAndGet(), crossfade))
-                this.crossfade = crossfade; this.repeat = repeat
-                return
+            added.forEach { (entry, track) -> sources[entry] = track; run(AudioCommand.PrepareSource(ids.incrementAndGet(), entry, track, 0)) }
+            if (order != this.order || checkNotNull(anchor).currentEntryId != current) {
+                val result = run(AudioCommand.PatchQueue(ids.incrementAndGet(), ++revision, order, current))
+                check(result.details.orEmpty().contains("\"applied\":true")) { "the patch was not applied: ${result.details}" }
+                this.order = order
             }
-            this.order = order
+            if (repeat != this.repeat) run(AudioCommand.SetRepeatMode(ids.incrementAndGet(), repeat))
+            if (crossfade != this.crossfade) run(AudioCommand.SetCrossfade(ids.incrementAndGet(), crossfade))
             this.crossfade = crossfade; this.repeat = repeat
-            val position = checkNotNull(anchor).also { check(it.currentEntryId == current) }.contentPositionMs
-            run(AudioCommand.CancelPendingOperation(ids.incrementAndGet()))
-            order.forEach { entry -> run(AudioCommand.PrepareSource(ids.incrementAndGet(), entry, checkNotNull(sources[entry]), 0)) }
-            run(AudioCommand.LoadQueue(ids.incrementAndGet(), order, order.indexOf(current), position, 0, crossfade, repeat))
-            run(AudioCommand.SetPlaying(ids.incrementAndGet(), true))
         }
 
         /** Applies [change] and checks the audio was not interrupted. */
@@ -150,35 +162,35 @@ class QueuePatchContractTest {
         h.assertNext("e1", "e1")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun addAtEndKeepsPlaying() = Harness().use { h ->
         h.start(listOf("e1" to "track-1", "e2" to "track-2"), "e1", nearEnd("track-1"))
         h.assertUninterrupted("e1") { edit(listOf("e1", "e2", "e3"), "e1", mapOf("e3" to "track-3")) }
         h.assertNext("e1", "e2")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun addNextKeepsPlayingAndPlaysTheAddedEntryNext() = Harness().use { h ->
         h.start(listOf("e1" to "track-1", "e2" to "track-2"), "e1", nearEnd("track-1"))
         h.assertUninterrupted("e1") { edit(listOf("e1", "e3", "e2"), "e1", mapOf("e3" to "track-3")) }
         h.assertNext("e1", "e3")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun removingTheNextEntryKeepsPlayingAndSkipsIt() = Harness().use { h ->
         h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3"), "e1", nearEnd("track-1"))
         h.assertUninterrupted("e1") { edit(listOf("e1", "e3"), "e1") }
         h.assertNext("e1", "e3")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun reorderingLaterEntriesKeepsPlayingAndFollowsTheNewOrder() = Harness().use { h ->
         h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3", "e4" to "track-4"), "e1", nearEnd("track-1"))
         h.assertUninterrupted("e1") { edit(listOf("e1", "e4", "e2", "e3"), "e1") }
         h.assertNext("e1", "e4")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun duplicateOccurrencesStayDistinct() = Harness().use { h ->
         // e1, e3 and the added e5 are the same recording. The current entry is the second occurrence, e3.
         h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-1", "e4" to "track-3"), "e3", nearEnd("track-1"))
@@ -187,7 +199,7 @@ class QueuePatchContractTest {
         h.assertNext("e3", "e5")
     }
 
-    @Test @Ignore("PLAN.md Task 2.1: fails until Task 2.5 (queue patches)")
+    @Test
     fun editsToAFiveThousandEntryQueueKeepPlaying() = Harness().use { h ->
         val tracks = FixtureTracks.all.map { it.id }
         val entries = (0 until 4_999).map { "e$it" to tracks[it % tracks.size] }
@@ -195,5 +207,91 @@ class QueuePatchContractTest {
         val order = entries.map { it.first }
         h.assertUninterrupted("e2000") { edit(order + "e4999", "e2000", mapOf("e4999" to "track-1")) }
         h.assertUninterrupted("e2000") { edit(order.take(2001) + "e4999" + order.drop(2001), "e2000") }
+    }
+
+    // --- PLAN.md Task 2.5: revisions, transitions and races ---
+
+    private fun AudioResult.applied() = details.orEmpty().contains("\"applied\":true")
+
+    @Test
+    fun staleRevisionsAreIgnored() = Harness().use { h ->
+        h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3"), "e1", nearEnd("track-1"))
+        h.assertUninterrupted("e1") {
+            assertTrue(run(AudioCommand.PatchQueue(200, 5, listOf("e1", "e3", "e2"), "e1")).applied())
+            // Older and equal revisions succeed as commands but change nothing.
+            assertFalse(run(AudioCommand.PatchQueue(201, 4, listOf("e1", "e2", "e3"), "e1")).applied())
+            assertFalse(run(AudioCommand.PatchQueue(202, 5, listOf("e1", "e2", "e3"), "e1")).applied())
+        }
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (h.anchor?.queueRevision != 5L) { check(System.nanoTime() < deadline) { "the clock anchor did not report revision 5" }; Thread.sleep(5) }
+        h.assertNext("e1", "e3")
+    }
+
+    @Test
+    fun aPatchBeforeAnyQueueIsRefused() = Harness().use { h ->
+        val result = h.runtime.execute(AudioCommand.PatchQueue(1, 1, listOf("e1"), "e1"))
+        assertFalse(result.success)
+        assertTrue(result.error.orEmpty().contains("No queue is loaded"), result.error)
+    }
+
+    @Test
+    fun aPatchDuringACrossfadeAppliesAfterTheHandoff() = Harness().use { h ->
+        h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3", "e4" to "track-4"), "e1", duration("track-1") - 14_000)
+        h.run(AudioCommand.SetCrossfade(100, true, 12_000))
+        val deadline = System.nanoTime() + 10_000_000_000
+        while (h.anchor?.secondaryEntryId != "e2") { check(System.nanoTime() < deadline) { "the crossfade did not start" }; Thread.sleep(2) }
+        val resets = h.output.resetCount.get()
+        // Applied now, this would make e3 follow e1. The mixing transition keeps its plan, so e2 still follows e1.
+        assertTrue(h.run(AudioCommand.PatchQueue(101, 1, listOf("e1", "e3", "e2", "e4"), "e1")).applied())
+        h.assertNext("e1", "e2")
+        assertEquals(resets, h.output.resetCount.get())
+        // At the handoff the stored patch applied: e4 follows e2 (not e3, the old order).
+        h.awaitPosition("e2", 0)
+        h.run(AudioCommand.Seek(102, duration("track-2") - 3_000, h.epoch() + 1))
+        h.assertNext("e2", "e4")
+        assertEquals(emptyList(), h.faults.toList())
+    }
+
+    @Test
+    fun aThousandPatchesDuringPlaybackWithSlowDecoders() {
+        val decoders = SlowDecoders(20)
+        Harness(decoders).use { h ->
+            h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3"), "e1", 30_000)
+            val orders = listOf(listOf("e1", "e3", "e2"), listOf("e1", "e2", "e3"))
+            h.assertUninterrupted("e1") { repeat(1_000) { run(AudioCommand.PatchQueue(10_000L + it, it + 1L, orders[it % 2], "e1")) } }
+            // Every replaced next deck was closed: once the interrupted opens finish, only the current and next decoders are open.
+            val settle = System.nanoTime() + 5_000_000_000
+            while (decoders.live.get() > 2) { check(System.nanoTime() < settle) { "${decoders.live.get()} decoders open after the patches" }; Thread.sleep(10) }
+            // The last patch (revision 1000) put e2 next. Each patch swapped the next deck, still opening or not.
+            h.run(AudioCommand.Seek(20_000, duration("track-1") - 3_000, h.epoch() + 1))
+            h.assertNext("e1", "e2")
+            assertEquals(emptyList(), h.faults.toList())
+            assertTrue(decoders.opened.get() < 1_010, "decoders opened: ${decoders.opened.get()}")
+        }
+        assertEquals(0, decoders.live.get(), "decoders left open after shutdown")
+    }
+
+    @Test
+    fun aThousandPatchesAcrossAHandoffWithSlowDecoders() {
+        val decoders = SlowDecoders(20)
+        Harness(decoders).use { h ->
+            // The boundary is about a third of a second away: the handoff lands in the middle of the patches. The
+            // patches keep naming e1 as current, as a host that has not seen the handoff yet would.
+            h.start(listOf("e1" to "track-1", "e2" to "track-2", "e3" to "track-3"), "e1", duration("track-1") - 3_000)
+            val resets = h.output.resetCount.get()
+            val epoch = h.epoch()
+            val orders = listOf(listOf("e1", "e3", "e2"), listOf("e1", "e2", "e3"))
+            repeat(1_000) { h.run(AudioCommand.PatchQueue(10_000L + it, it + 1L, orders[it % 2], "e1")) }
+            val deadline = System.nanoTime() + 30_000_000_000
+            while (h.transitions.none { it.completedTrackId == "e1" }) { check(System.nanoTime() < deadline) { "e1 did not end" }; Thread.sleep(5) }
+            val next = h.transitions.first { it.completedTrackId == "e1" }.nextTrackId
+            assertTrue(next == "e2" || next == "e3", "e1 handed over to $next")
+            // A handoff to a deck that is still opening buffers (a pause is allowed); it must not reset or stop.
+            h.awaitPosition(next, 2_000)
+            assertEquals(resets, h.output.resetCount.get())
+            assertEquals(epoch, h.epoch())
+            assertEquals(emptyList(), h.faults.toList())
+        }
+        assertEquals(0, decoders.live.get(), "decoders left open after shutdown")
     }
 }
