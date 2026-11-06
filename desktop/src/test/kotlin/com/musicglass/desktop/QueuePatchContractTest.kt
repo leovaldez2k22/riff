@@ -294,4 +294,108 @@ class QueuePatchContractTest {
         }
         assertEquals(0, decoders.live.get(), "decoders left open after shutdown")
     }
+
+    // --- PLAN.md Task 2.7: removing the entry that is fading in ---
+
+    /**
+     * Constant-level sources (`dc:<level>:<durationMs>`) and an output that keeps the left channel, so a level jump
+     * shows up as a jump between two consecutive samples.
+     */
+    private class LevelRig : AutoCloseable {
+        private val captured = java.util.ArrayList<Float>()
+        private val lock = Any()
+        val output = object : PcmOutput {
+            override val sampleRate = 48000
+            override val channels = 2
+            @Volatile private var presented = 0L
+            private var submitted = 0L
+            private var playing = false
+            override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int {
+                Thread.sleep(2)
+                synchronized(lock) { for (frame in 0 until frames) captured += samples[(offsetFrames + frame) * 2] }
+                submitted += frames; if (playing) presented = submitted
+                return frames
+            }
+            override fun setPlaying(playing: Boolean) { this.playing = playing; if (playing) presented = submitted }
+            override fun reset() { presented = 0; submitted = 0 }
+            override fun presentedFrames() = presented
+            override fun close() {}
+        }
+        val events = CopyOnWriteArrayList<AudioEvent>()
+        val runtime = DesktopAudioRuntime({ events += it }, { output }, PcmDecoderFactory { source ->
+            val (_, level, length) = source.split(":")
+            object : PcmDecoder {
+                override val durationMs = length.toLong()
+                private var frame = 0L
+                override fun read(target: FloatArray, frames: Int): Int {
+                    val count = minOf(frames.toLong(), durationMs * 48 - frame).coerceAtLeast(0).toInt()
+                    for (i in 0 until count * 2) target[i] = level.toFloat()
+                    frame += count; return count
+                }
+                override fun seek(frame: Long): Long { this.frame = frame; return frame }
+                override fun close() {}
+            }
+        })
+        private val ids = AtomicLong()
+        fun id() = ids.incrementAndGet()
+        fun run(command: AudioCommand) = runtime.execute(command).also { check(it.success) { "${command::class.simpleName}: ${it.error}" } }
+        fun samples(): FloatArray = synchronized(lock) { captured.toFloatArray() }
+        fun anchor() = events.filterIsInstance<AudioEvent.ClockAnchor>().lastOrNull()
+        fun await(what: String, condition: () -> Boolean) {
+            val deadline = System.nanoTime() + 15_000_000_000
+            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what; last anchor ${anchor()}" }; Thread.sleep(2) }
+        }
+        /** Plays [entries] (id to level) from 6 s into 20 s sources, with a 12 s crossfade from 8 s, and waits until 3 s into it. */
+        fun startMidFade(entries: List<Pair<String, Float>>) {
+            entries.forEach { (entry, level) -> run(AudioCommand.PrepareSource(id(), entry, "dc:$level:20000", 0)) }
+            run(AudioCommand.LoadQueue(id(), entries.map { it.first }, 0, 6_000, 0, false))
+            run(AudioCommand.SetCrossfade(id(), true, 12_000))
+            run(AudioCommand.SetPlaying(id(), true))
+            await("3 s into the crossfade") { anchor()?.let { it.secondaryEntryId == entries[1].first && it.secondaryPositionMs >= 3_000 } == true }
+        }
+        override fun close() = runtime.close()
+    }
+
+    /** The level of [entry] at the output: the source level times the default volume (0.8). */
+    private fun heard(level: Float) = level * .8f
+
+    @Test
+    fun removingTheEntryThatIsFadingInRampsBothDecksWithoutAJump() = LevelRig().use { rig ->
+        rig.startMidFade(listOf("e1" to .5f, "e2" to -.4f, "e3" to .25f))
+        assertTrue(rig.run(AudioCommand.PatchQueue(rig.id(), 1, listOf("e1", "e3"), "e1")).details.orEmpty().contains("\"applied\":true"))
+        // About one second of audio after the patch, still well before e1 ends (it has about 11 s left).
+        val after = rig.samples().size
+        rig.await("a second of audio after the patch") { rig.samples().size > after + 48_000 }
+        val samples = rig.samples()
+        val anchorsBefore = rig.events.filterIsInstance<AudioEvent.ClockAnchor>().size
+        check(rig.events.none { it is AudioEvent.TrackTransition }) { "e1 ended before the check" }
+        // The patch landed mid-fade: the mix had moved well away from e1 alone (0.4) toward e2 (-0.32).
+        assertTrue(samples.take(after).min() < heard(.5f) - .1f, "the crossfade had not started: lowest ${samples.take(after).min()}")
+        // No jump: a hard cut of e2 here would change the level by about 0.1 in one sample.
+        val jump = (1 until samples.size).maxOf { kotlin.math.abs(samples[it] - samples[it - 1]) }
+        assertTrue(jump < .01f, "largest sample-to-sample change $jump")
+        // Afterwards e1 is back at full level and e2 is gone.
+        for (value in samples.takeLast(4_800)) assertEquals(heard(.5f), value, 1e-4f)
+        // e1 then hands over to e3 at its end, without a fade (a new fade would enter part-way up).
+        rig.await("e1 to end") { rig.events.any { it is AudioEvent.TrackTransition } }
+        val transitions = rig.events.filterIsInstance<AudioEvent.TrackTransition>()
+        assertEquals("e3", transitions.single().nextTrackId)
+        // e2 never became current, and once the audio after the patch was out, it was no longer fading in either.
+        val anchors = rig.events.filterIsInstance<AudioEvent.ClockAnchor>()
+        assertTrue(anchors.none { it.currentEntryId == "e2" }, "e2 played")
+        assertTrue(anchors.drop(anchorsBefore).none { it.secondaryEntryId == "e2" }, "e2 was still fading in")
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun removingTheOnlyEntryAfterTheFadeLetsTheCurrentOneFinish() = LevelRig().use { rig ->
+        rig.startMidFade(listOf("e1" to .5f, "e2" to -.4f))
+        rig.run(AudioCommand.PatchQueue(rig.id(), 1, listOf("e1"), "e1"))
+        rig.await("playback to stop at the end of e1") { rig.events.filterIsInstance<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == false && rig.anchor()?.contentPositionMs?.let { it >= 19_000 } == true }
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.TrackTransition>())
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+        val samples = rig.samples()
+        val jump = (1 until samples.size).maxOf { kotlin.math.abs(samples[it] - samples[it - 1]) }
+        assertTrue(jump < .01f, "largest sample-to-sample change $jump")
+    }
 }

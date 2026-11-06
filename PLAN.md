@@ -512,12 +512,23 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 337 tests, 0 failed, 0 skipped.
     - **Not run:** **Native** (`nativeBackgroundTest`). In this worktree it needs a link to the main checkout's `.toolchain`, a DLL build and a generated corpus, and two of its tests play through the real sound device. The owner chose on 6 November to skip it and record it here. It is still owed for Tasks 2.4 to 2.6.
 
-- **[ ] Task 2.7: Removing the entry that is fading in**
+- **[x] Task 2.7: Removing the entry that is fading in**
   - **Goal:** Define the hardest patch case.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt`, `$T/QueuePatchContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `private fun abortBlend(reason: String)`, built on `rejectNext` without its fault event.
   - **Implementation Details:** If the incoming entry goes away mid-blend, ramp incoming down and outgoing back over 240 frames using the existing `recoveryGain`. Other patches during a blend are stored and applied at handoff. If the current entry is removed, the host sends `SelectEntry` instead.
   - **Verification Step:** PCM test: no sample jump above a set threshold at the abort point, and the outgoing level returns to 1.0.
+  - **Plan corrected (the code disagreed):**
+    - **The incoming deck fades out.** "Built on `rejectNext`" would cut it: `rejectNext` closes the deck at once, so a mid-fade abort would step the output by the incoming level, which is the jump this task forbids. `abortBlend` keeps the removed deck alive for 240 frames and mixes it in while its level falls to zero; then it is closed. The outgoing track ramps up over the same 240 frames, using `recoveryGain` as planned.
+    - **No new fade after an abort.** If a new next entry were allowed to fade in, it would enter part-way up the fade curve, which is another jump. So after an abort the outgoing track plays to its end and hands over without a fade; a seek or the handoff clears this.
+  - **Done 6 November 2026:**
+    - **When it runs:** `patchQueue` during a mixing blend calls `abortBlend("NEXT_REMOVED")` if the patch drops the incoming entry. It then applies stored settings and the patch at once, and opens the new next deck. A blend whose incoming entry stays is still stored for the handoff (Task 2.5).
+    - **The faded-out deck** gets its own equalizer instance (a third one, configured with the other two), so its sound does not change for its last 5 ms. Its normalization still applies. A load or seek drops it.
+    - **Approximation:** the mixer tracks the incoming level to start the ramp from. For the plain crossfade it is exact (sin of the fade progress). For Smart and Automix plans it is sin of the plan's progress, because the renderer does not expose its own curve. A real abort mid-Smart-blend could therefore step by the difference. Not measured, because the unit runtime has no analysis model.
+    - **Tests:**
+      - Two `QueuePatchContractTest` tests use constant-level sources (e1 +0.5, e2 −0.4, e3 +0.25) and an output that keeps the samples. Removing e2 3 s into a 12 s crossfade: before the patch the mix was well below e1 alone; afterwards no sample-to-sample change is 0.01 or more, the output is back at e1's full level (0.4 after volume) within 1e-4, e2 never becomes current, and e1 hands to e3. Removing the only next entry: e1 finishes and playback stops, with no transition and no jump.
+      - Mutations, each failing the first test: a hard cut of the incoming deck (failed on the jump assertion itself), no outgoing ramp, a new fade allowed after the abort, and storing the patch instead of aborting.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 339 tests, 0 failed, 0 skipped. **Native** not run (owner's choice, as for Task 2.6).
 
 - **[ ] Task 2.8: `SelectEntry` for Next, Previous and picks**
   - **Goal:** Next is fast and reuses the prepared deck.
@@ -1350,7 +1361,7 @@ State owned only by the mixer thread:
 patchQueue(rev, ids, current), run inside control {}:
   if rev <= window.revision: return                       // stale
   if blendStarted:
-      if deckBEntry not in ids: abortBlend()              // ramp over 240 frames
+      if deckBEntry not in ids: abortBlend(); apply now   // both decks ramp over 240 frames; no new fade this track
       else: pendingPatch = Patch(rev, ids, current); return
   window = window.applied(ids, deckAEntry if in ids else current, rev)
   want = window.next(repeat)
