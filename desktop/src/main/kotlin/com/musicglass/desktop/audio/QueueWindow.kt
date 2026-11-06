@@ -40,6 +40,14 @@ internal class QueueWindow private constructor(val entries: List<String>, val in
         return QueueWindow(ids.toList(), at, revision)
     }
 
+    /** A select (`SelectEntry`): the same list with [entry] playing, at [revision] (not older than this one). */
+    fun selected(entry: String, revision: Long): QueueWindow {
+        require(revision >= this.revision) { "Queue revision $revision is older than ${this.revision}" }
+        val at = entries.indexOf(entry)
+        require(at >= 0) { "The selected entry is not in the queue" }
+        return QueueWindow(entries, at, revision)
+    }
+
     /**
      * A full reload (`LoadQueue`). The revision is kept, so a patch older than the reload is still refused.
      * `LoadQueue` never required unique ids, so a reload does not either; [at] copes with repeats.

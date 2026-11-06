@@ -492,7 +492,9 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - `QueuePatchContractTest`'s `Harness.edit` sends `PrepareSource` for new entries and `PatchQueue` for a new order. All six ignored tests are un-ignored and pass.
       - Five tests are added: stale revisions; a patch before any queue; a patch inside a 12 s crossfade, where e1 still hands to e2 and e4, not e3, then follows e2; 1,000 patches during playback with a 20 ms decoder open, after which only 2 decoders are open, e2 follows, and none are left after shutdown; and 1,000 patches across a handoff with a lagging `current`, where the next entry plays without a reset or a new epoch.
       - `PhaseOneProtocolSafetyTest` now expects only `SelectEntry` to be rejected.
-      - Each of these mutations made a test fail: applying a patch during a blend, dropping the stale check, not closing the replaced next deck, and a positional handoff.
+      - Mutations. *Corrected in Task 2.8:* the first record of these checks was wrong. Its script ran Gradle through `cmd /c gradlew.bat`, which could not find the file, so every mutation "failed" without a test running. Only Task 2.7's hard cut had been confirmed by hand. All were re-run in Task 2.8 with a script that requires each test to have run and failed, after a passing baseline; the results are below.
+        - Caught: applying a patch during a blend ("entry after e1 expected e2 but was e3"); dropping the stale check (the window refuses revision 4 after 5); not closing the replaced next deck ("1002 decoders open after the patches").
+        - **Not caught: a positional handoff.** It is equivalent under the current code: whenever `deckB` exists it holds the window's next entry, because a patch replaces it whenever that changes, and patches and repeat changes during a blend are stored. So position and identity cannot disagree; the identity handoff guards that rule rather than changing behaviour today.
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 335 tests, 0 failed, 0 skipped, on the third run. The machine was not idle (qBittorrent was running). The first run failed two library timing benchmarks (a 50k query at 345 ms against 100 ms, and an FTS warm p95 of 17.6 ms against 10 ms); both pass when run alone, and neither touches audio. The second run failed `AsyncControllerContractTest.crossfadeReloadDuringSeek…` (position 1,106 against 1,000), which passed 15 of 15 times when run alone. That is a race the test already had: on reload, `TestPcmOutput` marks about 4,800 frames as presented the moment playback starts, so a clock anchor sent before the host reads the `SetPlaying` result reports about 1,100 ms. Not fixed here. **Native** (`nativeBackgroundTest`) was not run; it needs the main checkout's corpus.
     - **Not done:**
       - The host still sends `LoadQueue` for every edit until Task 2.9.
@@ -508,7 +510,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Done 6 November 2026:** no mixer change; this task added the boundary tests to `AudioEngineContractTest`.
     - **A next deck still opening at the boundary:** the next decoder's open is held by a gate. At the end of e1, the engine buffers instead of stopping, reports no transition, and keeps its output and timeline. When the gate opens, it moves to e2 (reported as not gapless), playback resumes and e2's position advances.
     - **A removed next never plays:** e2 is removed while it is the prepared next deck, with crossfade off and on. e1 hands over to e3, and no clock anchor ever names e2, either as current or fading in. With crossfade on, e3 fades in.
-    - **Mutations:** each made a test fail. One left the old next deck in place after a patch. The other stopped at the boundary when the next deck had no audio yet.
+    - **Mutations:** *Corrected in Task 2.8:* the first record of these checks was wrong. Its script ran Gradle through `cmd /c gradlew.bat`, which could not find the file, so every mutation "failed" without a test running. Only Task 2.7's hard cut had been confirmed by hand. All were re-run in Task 2.8 with a script that requires each test to have run and failed, after a passing baseline; the results are below. Both are caught: leaving the old next deck in place after a patch (e3 never plays) and stopping at the boundary when the next deck has no audio yet (no buffering).
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 337 tests, 0 failed, 0 skipped.
     - **Not run:** **Native** (`nativeBackgroundTest`). In this worktree it needs a link to the main checkout's `.toolchain`, a DLL build and a generated corpus, and two of its tests play through the real sound device. The owner chose on 6 November to skip it and record it here. It is still owed for Tasks 2.4 to 2.6.
 
@@ -527,15 +529,32 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Approximation:** the mixer tracks the incoming level to start the ramp from. For the plain crossfade it is exact (sin of the fade progress). For Smart and Automix plans it is sin of the plan's progress, because the renderer does not expose its own curve. A real abort mid-Smart-blend could therefore step by the difference. Not measured, because the unit runtime has no analysis model.
     - **Tests:**
       - Two `QueuePatchContractTest` tests use constant-level sources (e1 +0.5, e2 −0.4, e3 +0.25) and an output that keeps the samples. Removing e2 3 s into a 12 s crossfade: before the patch the mix was well below e1 alone; afterwards no sample-to-sample change is 0.01 or more, the output is back at e1's full level (0.4 after volume) within 1e-4, e2 never becomes current, and e1 hands to e3. Removing the only next entry: e1 finishes and playback stops, with no transition and no jump.
-      - Mutations, each failing the first test: a hard cut of the incoming deck (failed on the jump assertion itself), no outgoing ramp, a new fade allowed after the abort, and storing the patch instead of aborting.
+      - Mutations. *Corrected in Task 2.8:* the first record of these checks was wrong. Its script ran Gradle through `cmd /c gradlew.bat`, which could not find the file, so every mutation "failed" without a test running. Only Task 2.7's hard cut had been confirmed by hand. All were re-run in Task 2.8 with a script that requires each test to have run and failed, after a passing baseline; the results are below. All four fail the first test: a hard cut of the incoming deck (largest change 0.139), no outgoing ramp (0.035), a new fade allowed after the abort (0.043), and storing the patch instead of aborting (level 0.17 instead of 0.4).
     - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 339 tests, 0 failed, 0 skipped. **Native** not run (owner's choice, as for Task 2.6).
 
-- **[ ] Task 2.8: `SelectEntry` for Next, Previous and picks**
+- **[x] Task 2.8: `SelectEntry` for Next, Previous and picks**
   - **Goal:** Next is fast and reuses the prepared deck.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt`, `$D/DesktopAudioRuntime.kt`, `$D/AudioWorkerMain.kt`, `$T/AudioEngineContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun selectEntry(revision: Long, id: String, positionMs: Long)`.
   - **Implementation Details:** If `id` is `deckBEntry`, swap it in with a short ramp and a new epoch, then reset output so nothing old is heard. Otherwise open it on `longOperations`, leaving the old audio playing until it's ready. Add to the worker's long-operation dispatch at `AudioWorkerMain.kt`, replacing any earlier select.
   - **Verification Step:** Timing test with fixture decoders: prepared Next reaches first new audio within a stated bound, recorded not assumed. **Native** passes.
+  - **Done 6 November 2026:** `selectEntry(revision, id, positionMs)` returns whether it applied and whether it reused the prepared deck. The runtime answers `{"applied", "reusedNext", "queueRevision"}`. The worker runs `SelectEntry` on `longOperations` with `LoadQueue` and `Seek`, so a newer one cancels an older one.
+    - **Prepared Next:** if `id` is `deckBEntry`, the position is 0 and that deck has not been read yet, it is swapped in within one `control {}`. The swap resets the output, so nothing old is heard after it, and starts a new epoch. The new audio ramps in from silence over 240 frames. The equalizers swap with the decks.
+    - **Anything else** (another entry, a position, the current entry again): the deck is opened and positioned on the calling thread while the old audio plays on, then swapped in the same way. A newer select, load or seek supersedes it (`operationGeneration`), and a deck that is not installed is closed.
+    - **In both cases:**
+      - Play or pause is unchanged.
+      - No `TrackTransition` is sent, because a jump is not a transition; a reload already behaves this way.
+      - A blend in progress ends. Stored settings and the stored patch apply first, and then the next deck follows the new entry.
+    - **Revisions (a choice the plan left open):** a select older than the queue's revision is ignored, with `applied:false`. An equal one is accepted, because a select moves the current entry within the same list, and it sets the window's revision. The selected entry must be in the queue; otherwise the command fails.
+    - **Measured** (`aPreparedNextIsSwappedInFastAndOnlyNewAudioIsHeard`): from sending `SelectEntry` to the output starting, 11 prepared Nexts took 14 to 19 ms (16, 18, 14, 19, 14, 15, 17, 17, 15, 16, 18). The stated bound is **100 ms**. This uses the test output, which takes about 10 ms to fill the 4,800 frames that start playback, and no device latency. Each time, the first sample after the reset belongs to the new entry and ramps in from under 5% of its level.
+    - **Other tests:**
+      - An unprepared pick whose decoder is held closed leaves e1 playing, with no reset and its position advancing, until it opens.
+      - A select at 5 s while paused stays paused, and the prepared next is still reused afterwards.
+      - Stale and unknown selects change nothing.
+      - A pick still opening is superseded by a later select.
+      - `PhaseOneProtocolSafetyTest` now expects both 2.8 commands to be refused cleanly before any queue is loaded.
+    - **Mutations** (re-run with the corrected script, baselines passing): no ramp-in, no output reset, cutting the old audio before an unprepared pick is ready, no supersede check, and accepting a stale select. Each makes its test fail.
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 343 tests, 0 failed, 0 skipped. **Native** not run (owner's choice, as for Tasks 2.6 and 2.7).
 
 - **[ ] Task 2.9: Pure queue planner in the host**
   - **Goal:** Decide the cheapest command from old and new state.
