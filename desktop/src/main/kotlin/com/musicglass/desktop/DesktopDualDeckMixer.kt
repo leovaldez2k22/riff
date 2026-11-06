@@ -436,10 +436,14 @@ internal class DesktopDualDeckMixer(
         try {deck.durationMs;return deck} catch(t:Throwable){deck.close();throw t}
     }
     fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){
-        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);transitionHints[trackId]=checkedTransitionHints(hints);sources[trackId]=streamUrl
+        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);transitionHints[trackId]=checkedTransitionHints(hints)
+        val previous=sources.put(trackId,streamUrl)
         requestedSources.remove(trackId)
         // PLAN.md Task 2.10: the engine was waiting for this one as its next entry.
         if(awaitingSource==trackId&&running)control{if(awaitingSource==trackId&&replaceNext())analysePair()}
+        // PLAN.md Task 2.11: the next entry's source changed after its deck opened. Reopen it, unless it is already
+        // fading in (a blend that started keeps the audio it started with).
+        else if(previous!=null&&previous!=streamUrl&&running)control{if(deckBEntry==trackId&&!blendStarted){deckBEntry=null;if(replaceNext())analysePair()}}
     }
     fun loadQueue(trackIds: List<String>, startIndex: Int = 0, startPositionMs: Long = 0, secondaryPositionMs: Long = 0, crossfade: Boolean = false, repeat: RepeatMode = RepeatMode.Off) {
         require(startPositionMs in 0..86_400_000 && secondaryPositionMs in 0..86_400_000)

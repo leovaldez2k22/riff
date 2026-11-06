@@ -255,7 +255,9 @@ class AudioEngineContractTest {
         val output = TestPcmOutput()
         val events = java.util.concurrent.CopyOnWriteArrayList<AudioEvent>()
         private val ids = java.util.concurrent.atomic.AtomicLong()
+        val opened = java.util.concurrent.CopyOnWriteArrayList<String>()
         val runtime = DesktopAudioRuntime({ events += it }, { output }, PcmDecoderFactory { source ->
+            opened += source
             if (source == gated) check(gate.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "gate never opened" }
             TestDecoderFactory.open(source)
         })
@@ -531,5 +533,25 @@ class AudioEngineContractTest {
         rig.run(AudioCommand.SetPlaying(rig.id(), true))
         rig.await("track-2 to play") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "track-2" && it.contentPositionMs > 500 } == true }
         assertEquals(emptyList(), rig.all<AudioEvent.NeedSource>())
+    }
+
+    // --- PLAN.md Task 2.11: a changed source of the opened next entry ---
+
+    @Test
+    fun aNewSourceForTheOpenedNextEntryReopensIt() = BoundaryRig().use { rig ->
+        rig.run(AudioCommand.PrepareSources(rig.id(), listOf(PreparedSource("e1", "track-1"), PreparedSource("e2", "track-2"))))
+        rig.run(AudioCommand.LoadQueue(rig.id(), listOf("e1", "e2"), 0, 0))
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("e2 to open") { "track-2" in rig.opened }
+        rig.run(AudioCommand.PrepareSources(rig.id(), listOf(PreparedSource("e2", "track-3"))))
+        rig.await("e2 to reopen on its new source") { "track-3" in rig.opened }
+        val epoch = rig.all<AudioEvent.ClockAnchor>().last().timelineEpoch
+        rig.run(AudioCommand.Seek(rig.id(), duration("track-1") - 1_000, epoch + 1))
+        rig.await("e2 to play") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e2" && it.contentPositionMs > 500 } == true }
+        // e2 played from its new source: the old one was opened once, before the change, and never again.
+        assertEquals(1, rig.opened.count { it == "track-2" })
+        assertEquals(1, rig.opened.count { it == "track-3" })
+        assertTrue(rig.opened.indexOf("track-3") > rig.opened.indexOf("track-2"))
+        assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
     }
 }

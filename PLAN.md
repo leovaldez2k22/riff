@@ -631,12 +631,48 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - The Task 2.9 note still stands: a changed source of the already-opened next entry is not reopened. It is now limited to the three prepared entries. Task 2.11 has to treat it as a removal and re-add, or send `PrepareSources` and reopen.
       - Prepared sources are still not pruned on a patch.
 
-- **[ ] Task 2.11: Route host actions through the planner**
+- **[x] Task 2.11: Route host actions through the planner**
   - **Goal:** The user-visible fix.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopHost.kt` (lines 347-404, 556, 570, 576, and the add, remove, reorder, undo, shuffle branches), `$T/PhaseOneControllerRegressionTest.kt`, `$T/AsyncControllerContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `private fun applyQueue(old: HostSnapshot, new: HostSnapshot)`.
   - **Implementation Details:** Keep `syncAudioQueue` for `Reload` only. Patches don't set `audioOperationPending`, so anchors keep flowing. Ignore anchors whose `queueRevision` is older only for queue-derived fields. Actions no longer call `CancelPendingOperation`, which stops playback at `mixer:172`.
   - **Verification Step:** Un-ignore every remaining 2.1 test. Run **Native** and `:desktop:playbackIntentAcceptance`.
+  - **Done 7 November 2026:** These host actions no longer reload or cancel: add, remove, reorder, move, undo, shuffle on and off, Play now, pick a queue entry, Next, Previous, play a collection, repeat and crossfade. Each becomes a `PatchQueue`, a `SelectEntry`, both, or the live `SetRepeatMode` / `SetCrossfade`.
+    - **Plan corrected: `applyQueue(intent)`, not `applyQueue(old, new)`.** The host's old snapshot is not what the engine holds: the engine moves to the next entry on its own, and the host's state can lag it. So the host keeps `engineView`, the `QueueView` the engine last confirmed (set after each `LoadQueue`, patch and select; `Cold` after a failed load, `Restarted` after a worker restart). The engine's current entry is its latest anchor, if that anchor is not older than the last load or select. An edit while the host still shows the previous track therefore patches around the track that is actually playing, instead of sending playback back.
+    - **Picks are intents.** A pick, Next, Previous, Play now or removing the playing entry records the chosen entry (`SelectIntent`). Until the engine has it, anchors do not move the host's current entry or position. After the select, anchors older than its revision are ignored for those fields only; sleep state still follows every anchor. Picking the entry that is already playing restarts it, as the reload did. A pick while paused starts playback, as before.
+    - **Where commands run.** Patches and selects run on `audioExecutor`, so they are serialized with loads and seeks. That executor keeps two tasks and drops the oldest. Each task therefore plans again from the newest state when it runs, so a dropped one costs nothing. A task that runs while a load or seek is pending does nothing, and that operation's completion runs the queue check (`checkQueue`) instead. Revisions come from a host counter that only grows. A refused or failed patch or select falls back to a reload.
+    - **Still reloads:**
+      - the planner's `Reload` cases (cold start, worker restart, a changed source of the current entry, an emptied queue)
+      - any queue action while a load or seek is pending, which keeps the races that `AsyncControllerContractTest` pins
+      - speed changes (Task 2.12)
+    - **Sources:** a patch or select sends `PrepareSources` only for what the engine lacks: the new window, plus entries whose source changed. Durable descriptors for songs new to the queue are made on `audioExecutor`, which a reload used to do for every entry.
+    - **Engine:** a new source for the next entry, after its deck opened, now reopens that deck, unless it is already fading in. This closes the Task 2.9 note.
+    - **Tests:**
+      - `HostQueueEditTest`, through the real host and an in-process engine:
+        - Ten edits that keep the current entry: move, remove, undo, reorder, remove, repeat, crossfade on and off, shuffle on and off. Each gives no `LoadQueue`, no cancel, no output reset or pause, the same epoch, the position still advancing, and the host not busy. The engine then plays the host's new order.
+        - Picks and Next are selects with no reload, and the host never shows the old entry again. A pick while paused plays. Removing the playing entry selects without a reload. Picking the playing entry restarts it. A collection is a patch and a select.
+        - A pick whose source opens slowly (400 ms) never shows the old entry.
+        - Clearing the queue still reloads.
+        - A dropped task, and a task skipped behind a seek, still leave the engine with the host's queue.
+      - `AudioEngineContractTest`: a new source for the opened next entry reopens it.
+      - `PhaseOneControllerRegressionTest` and `AsyncControllerContractTest` pass unchanged; the plan expected to modify them.
+      - No 2.1 test was still ignored: Task 2.5 had un-ignored them all.
+    - **Mutations** (baseline passing, each test confirmed to have run): 9 of 9 caught.
+      - edits that reload
+      - anchors not held for a pick (needed the slow-pick test; with fast opens it survived)
+      - a pick never cleared
+      - a paused pick staying paused
+      - no restart of the playing entry
+      - no queue check after a seek
+      - repeat that reloads
+      - crossfade that reloads
+      - a changed next entry not reopened
+    - **Checks:** `verify.py --lane desktop`: PASS_LOCAL, 390 tests, 0 failed, 0 skipped.
+    - **Not run:** Native and `:desktop:playbackIntentAcceptance`. Both need the native library build and the real sound device, which the owner chose to skip (Task 2.6). Both are owed before release, together with the Native runs owed since Task 2.4.
+    - **Not done:**
+      - Removing the playing entry still moves to the first entry of the queue, not the next one, as before this task. It is now a select, not a reload. Changing which entry it picks is a behaviour decision for the owner.
+      - A seek the host sends before it has taken in a track change (Task 2.10 note) still applies to the entry it shows.
+      - Prepared sources are still not pruned from the engine on a patch; the host's `sentSources` is.
 
 - **[ ] Task 2.12: Per-track speed without a reload**
   - **Goal:** Changing speed doesn't restart the queue.
