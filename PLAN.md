@@ -714,12 +714,41 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 54 suites, 393 tests, none failed or skipped.
     - **Not run:** `:desktop:playbackSpeedAcceptance` and Native. Both need the native build and the sound device, which the owner chose to skip (Task 2.6). The acceptance is this task's own verification step, so it is owed before release, together with the Native runs owed since Task 2.4.
 
-- **[ ] Task 2.13: Separate position saves from queue saves**
+- **[x] Task 2.13: Separate position saves from queue saves**
   - **Goal:** End the full-queue durable write each second.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopSessionRepository.kt`, `desktop/src/main/sqldelight/` (new migration), `$D/DesktopHost.kt:335`. Create `$T/SessionWriteRateTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun saveQueue(revision: Long, snapshot: JsonObject)`, `fun savePosition(revision: Long, entryId: String, positionMs: Long)`.
   - **Implementation Details:** Queue row only when its revision changes. Position row at most every 5 s while playing, plus at pause, track change and exit, on `RiffSessionWriter`, conflated. Keep crash recovery at last saved position, and keep old sessions readable.
   - **Verification Step:** Process-death test restores within 5 s of position. Count: 60 s of playback with a 5,000-entry queue writes the queue zero times.
+  - **Done 7 November 2026:** Playback no longer rewrites the queue. The 1 s tick writes only a small position row, at most every 5 s.
+    - **Storage:** a new `session_position` table (one row: queue revision, entry, position, and the crossfade's second entry and position), created on open for older databases. `user_version` is now 3, so an older build refuses the database, as it did at 2. `savePosition` keeps the plan's signature, plus optional second-entry arguments, and drops a row whose revision isn't the checkpoint's. `load` lays the row over the checkpoint's own position, so `restore` is unchanged and a session with no row loads as before. Every checkpoint save clears the row, so a row on disk is always newer than its checkpoint.
+    - **Plan detail changed: the checkpoint is written when its contents change, not only when the revision changes.** The checkpoint also holds settings (volume, equalizer, sleep and others) that change without a new revision. The host compares the settings text and the queue part. The queue part is rebuilt only when the queue, sources or library list is a new object, so a tick doesn't serialize a 5,000-entry queue either.
+    - **Writes:** all session writes run in order on `RiffSessionWriter`. Checkpoint saves wait for it, as before; position writes don't, and share one conflated slot. Commands (pause, seek and others), a track change and Quit write the position at once. Quit drains the writer before closing the database.
+    - **Plan detail added: the tick writes half a tick early.** With 1 s ticks, a strict 5 s check would only write on the sixth tick, so a crash could lose up to 6 s. The tick now writes once 4.5 s have passed, which is every fifth tick in steady playback. **At real speed a crash loses at most about 5 s**, plus any delay to the tick. `SessionTiming` sets the tick and interval, and the tests shorten both.
+    - **Tests (`SessionWriteRateTest`, 5):**
+      - **Long queue:** 6 s of the 10×-speed rig (about 60 ticks of 100 ms) with a 5,000-entry queue: the queue is written 0 times, and the position 5 to 19 times.
+      - **Process death:** twelve times during playback, a second connection reads what a new process would restore, then the heard position; the saved one is never ahead and never more than 5 s behind.
+      - **Pause, pick and exit:** each writes the position at once, with the tick set to 60 s, and none rewrites the queue.
+      - **Settings and edits:** a volume change and an edit still write the checkpoint.
+      - **The row:** only its own revision is laid over; a checkpoint of the same revision clears it; a session without one still loads.
+      - **Stability:** three reruns with `AsyncControllerContractTest` and `PhaseOneStorageAndRangeTest`, 18 cases each, all passing. That came after two fixes:
+        - **Read order:** the process-death test first read the heard position and then the saved one, so a save landing in between made it flaky. It now reads the saved one first.
+        - **Interval:** a 400 ms rig interval left too little room for scheduling delay, which 10× speed magnifies, so it is now 250 ms.
+    - **Mutations** (baseline passing, each test confirmed to have run): 7 of 8 caught.
+      - Caught:
+        - the tick writing the queue (64 writes)
+        - no interval (57 position writes)
+        - the tick never writing the position
+        - `load` ignoring the row
+        - a checkpoint keeping an older row
+        - a stale revision written
+        - a pause not written at once
+      - Survived: **Quit not draining the writer** (`shutdownNow`). The final write is usually already running when Quit stops the writer, so the test can't tell. Recorded, not fixed.
+    - **Lane fix, a test-rig problem found on the way:** the first lane failed `AudioEngineContractTest.aPreparedNextIsSwappedInFastAndOnlyNewAudioIsHeard` at 169 ms against its 100 ms bound.
+      - **Not a regression:** the same suite at the Task 2.11 and 2.12 commits gave about 93 ms per Next. The test alone gave 15 to 20 ms, as Task 2.8 recorded.
+      - **Cause:** the rig's fake output slept 2 ms on every write, including the pre-roll before the start. In a full run those sleeps lasted about 15 ms each (the Windows timer), so filling the 4,800 pre-roll frames took about 90 ms.
+      - **Fix:** the rig now paces writes only while playing, as a device buffer does. Three suite runs, all passing, gave 0 to 18 ms. Nothing in the engine changed.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 55 suites, 398 tests, none failed or skipped (the first run failed only the rig problem above).
 
 - **[ ] Task 2.14: Remove the query from `enqueue`**
   - **Goal:** No SQLite read for each clock anchor.

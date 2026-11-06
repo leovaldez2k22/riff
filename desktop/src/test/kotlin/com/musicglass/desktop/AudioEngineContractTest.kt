@@ -340,7 +340,9 @@ class AudioEngineContractTest {
             private var submitted = 0L
             private var playing = false
             override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int {
-                Thread.sleep(2)
+                // Paced only while playing, like a device buffer: pre-roll fills at once. A sleep before the start made the
+                // prepared-Next measurement depend on the Windows timer (2 ms sleeps lasting up to about 15 ms in a full run).
+                if (playing) Thread.sleep(2)
                 if (submitted == 0L && frames > 0) firstAfterReset = samples[offsetFrames * 2]
                 if (frames > 0) lastWritten = samples[(offsetFrames + frames - 1) * 2]
                 submitted += frames; if (playing) presented = submitted
