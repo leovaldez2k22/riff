@@ -293,3 +293,12 @@ So that a dead run can't read as RUNNING again:
 ## Protocol 2.8 (6 November 2026, PLAN.md Task 2.3)
 
 The worker protocol is now **`riff-audio/2.8`**. It adds `PatchQueue`, `SelectEntry`, `SetRepeatMode` and `SetCrossfade`, and the clock anchor carries a `queueRevision`. The new commands exist on the wire only: the runtime rejects them with "not applied until PLAN.md Task 2.x" until Tasks 2.4, 2.5 and 2.8 implement them, and the host doesn't send them yet. A 2.7 host is refused at the handshake. **No soak covers protocol 2.8.** The only eight-hour PASS is the frozen protocol-2.5 runtime, and every earlier soak, pilot and frozen runtime ran 2.3 to 2.7; none of them certifies the current worker. A new endurance run belongs after Phase 2's audio changes, not before.
+
+## Protocols 2.9 and 2.10 (6 and 7 November 2026, PLAN.md Tasks 2.10 and 2.12)
+
+The worker protocol is now **`riff-audio/2.10`**. Task 2.10 should have added the 2.9 note here; it was missed and is added now.
+
+- **2.9 (Task 2.10)** added the `PrepareSources` command (several entries' sources in one message) and the `NeedSource` event (the engine asks for an entry it has no source for, and buffers until the source arrives).
+- **2.10 (Task 2.12)** adds `SetEntryRate`: a new speed for one entry without a reload.
+
+Older hosts are refused at the handshake. **No soak covers 2.9 or 2.10**; the last soak evidence above is for older protocols.

@@ -13,7 +13,7 @@ class HostQueueEditTest {
         val sent = CopyOnWriteArrayList<AudioCommand>()
         val outputs = CopyOnWriteArrayList<TestPcmOutput>()
         val bridge = DesktopAudioBridge(runtimeFactory = { emit ->
-            DesktopAudioRuntime(emit, { TestPcmOutput().also { outputs += it } }, PcmDecoderFactory { source -> if (source == slowSource) Thread.sleep(400); TestDecoderFactory.open(source) })
+            DesktopAudioRuntime(emit, { TestPcmOutput().also { outputs += it } }, PcmDecoderFactory { source -> if (source == slowSource) Thread.sleep(400); TestDecoderFactory.open(source) }, tempo = { decoder, rate -> SkippingTempo(decoder, rate) })
         }, onCommand = { sent += it })
         val tracks = FixtureTracks.all
         val queue = List(entries) { QueueEntry("q$it", tracks[it % tracks.size]) }
@@ -51,7 +51,7 @@ class HostQueueEditTest {
             host.dispatch(command); idle()
             val wanted = expected(before)
             if (wanted != null) assertEquals(wanted, ids(), "$command") else assertEquals(before.toSet(), ids().toSet(), "$command")
-            await("$command to reach the engine") { (sent.lastOrNull { it is AudioCommand.PatchQueue } as AudioCommand.PatchQueue?)?.entryIds == ids() || command is DesktopCommand.ToggleRepeat || command is DesktopCommand.SetCrossfadeEnabled }
+            await("$command to reach the engine") { (sent.lastOrNull { it is AudioCommand.PatchQueue } as AudioCommand.PatchQueue?)?.entryIds == ids() || command is DesktopCommand.ToggleRepeat || command is DesktopCommand.SetCrossfadeEnabled || command is DesktopCommand.SetPlaybackSpeed }
             val later = anchor().contentPositionMs
             await("$command: the position to keep advancing") { anchor().contentPositionMs > later + 100 }
             assertEquals(loads, count(AudioCommand.LoadQueue::class.java), "$command reloaded the queue")
@@ -84,6 +84,11 @@ class HostQueueEditTest {
         rig.patch(DesktopCommand.ToggleRepeat) { it }
         rig.patch(DesktopCommand.SetCrossfadeEnabled(true)) { it }
         rig.patch(DesktopCommand.SetCrossfadeEnabled(false)) { it }
+        // PLAN.md Task 2.12: speed is live too.
+        rig.patch(DesktopCommand.SetPlaybackSpeed(1.5f)) { it }
+        rig.await("the engine at 1.5x") { rig.anchor().playbackRate == 1.5f }
+        rig.patch(DesktopCommand.SetPlaybackSpeed(1f)) { it }
+        rig.await("the engine at 1x") { rig.anchor().playbackRate == 1f }
         // Shuffle keeps the current entry first and the same entries; the order is random.
         rig.patch(DesktopCommand.ToggleShuffle) { null }
         assertEquals("q0", rig.ids().first())

@@ -7,8 +7,8 @@ package com.musicglass.desktop
 
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
-    const val MINOR_VERSION = 9
-    const val BUILD_ID = "riff-audio/2.9"
+    const val MINOR_VERSION = 10
+    const val BUILD_ID = "riff-audio/2.10"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -117,6 +117,10 @@ internal sealed interface AudioCommand {
     // Protocol 2.9 (PLAN.md Task 2.10): lazy sources. The host sends a few at a time; the engine asks for the rest.
     /** Several entries' sources in one message. */
     data class PrepareSources(override val requestId: Long, val sources: List<PreparedSource>) : AudioCommand
+
+    // Protocol 2.10 (PLAN.md Task 2.12): a new speed for one entry, applied without a reload.
+    /** [rate] in 0.05 steps from 0.5 to 2. The current entry switches with a 20 ms crossfade; the next one reopens. */
+    data class SetEntryRate(override val requestId: Long, val entryId: String, val rate: Float) : AudioCommand
 }
 
 /** Bounds shared by the encoder and the decoder, so an out-of-range 2.8 command can be neither sent nor accepted. */
@@ -136,6 +140,7 @@ internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
             require(command.positionMs in 0..86_400_000) { "Invalid position" }
         }
         is AudioCommand.SetCrossfade -> require(command.durationMs in 1000..12000) { "Invalid crossfade duration" }
+        is AudioCommand.SetEntryRate -> { entryId(command.entryId); checkedPlaybackRate(command.rate) }
         is AudioCommand.PrepareSources -> {
             require(command.sources.size in 1..AudioProtocol.MAX_PREPARED_SOURCES) { "Invalid source batch size" }
             command.sources.forEach { entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" } }

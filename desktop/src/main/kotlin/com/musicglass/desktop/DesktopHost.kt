@@ -756,7 +756,16 @@ internal class DesktopHost(
                 val rate=checkedPlaybackRate(command.rate)
                 if(snapshot.currentTrack.durationMs>14400000L&&rate!=1f)throw TempoDurationLimitException()
                 mutableState.value=if(snapshot.currentTrack.isEpisode)snapshot.copy(episodePlaybackRate=rate)else snapshot.copy(musicPlaybackRate=rate)
-                persistPlaybackSnapshot();syncAudioQueue(snapshot.playWhenReady)
+                persistPlaybackSnapshot()
+                // PLAN.md Task 2.12: the entries the engine already has, of the kind whose speed changed, take the new
+                // rate live (the current one with a 20 ms crossfade). Entries it is sent later carry it in PrepareSources.
+                liveOrReload{
+                    val episode=snapshot.currentTrack.isEpisode
+                    val known=sentSources.keys+listOfNotNull(snapshot.currentEntryId)
+                    snapshot.queueEntries.filter{it.queueId in known&&it.song.isEpisode==episode}.forEach{entry->
+                        call(AudioCommand.SetEntryRate(audioBridge.nextId(),entry.queueId,rateFor(entry.song)))
+                    }
+                }
             }
             is DesktopCommand.SetEqualizer -> {val config=checkedEqualizer(command.configuration);mutableState.value=snapshot.copy(equalizerConfig=config,eqPreset=config.preset);sendDsp();persistPlaybackSnapshot()}
             is DesktopCommand.SetEqPreset -> {

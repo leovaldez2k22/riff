@@ -33,9 +33,9 @@ class PhaseOneProtocolSafetyTest {
         return ByteArrayOutputStream().also{DataOutputStream(it).apply{writeInt(payload.size);write(payload);flush()}}.toByteArray()
     }
 
-    @Test fun protocolIs29() {
-        // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource.
-        assertEquals("riff-audio/2.9",AudioProtocol.BUILD_ID)
+    @Test fun protocolIs210() {
+        // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource; 2.10 (Task 2.12) added SetEntryRate.
+        assertEquals("riff-audio/2.10",AudioProtocol.BUILD_ID)
         assertEquals("riff-audio/${AudioProtocol.MAJOR_VERSION}.${AudioProtocol.MINOR_VERSION}",AudioProtocol.BUILD_ID)
     }
 
@@ -94,14 +94,15 @@ class PhaseOneProtocolSafetyTest {
     }
 
     @Test fun unknownCommandTagsAreRejected() {
-        for(tag in listOf(0x00,0x10,0x15,0x7F,0xFF))assertFailsWith<IOException>("tag $tag"){decode(frame(tag.toByte()){writeLong(1)})}
+        for(tag in listOf(0x00,0x10,0x16,0x7F,0xFF))assertFailsWith<IOException>("tag $tag"){decode(frame(tag.toByte()){writeLong(1)})}
     }
 
     @Test fun olderClientsAreRefusedAndQueueCommandsNeedAQueue() {
         DesktopAudioRuntime({},{TestPcmOutput()},TestDecoderFactory).use{runtime->
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.7",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.8",0)).success)
-            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.9",0)).success)
+            assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.9",0)).success)
+            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.10",0)).success)
             // PatchQueue (Task 2.5) and SelectEntry (Task 2.8) are applied now; before any queue they are refused cleanly.
             for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)
@@ -137,5 +138,18 @@ class PhaseOneProtocolSafetyTest {
         assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_PREPARE_SOURCES){writeLong(1);writeInt(Int.MAX_VALUE)})}
         assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_PREPARE_SOURCES){writeLong(1);writeInt(0)})}
         assertFailsWith<IllegalArgumentException>{AudioIpcTransport.writeEvent(DataOutputStream(ByteArrayOutputStream()),AudioEvent.NeedSource(1,1,""))}
+    }
+
+    // --- Protocol 2.10 (PLAN.md Task 2.12) ---
+
+    @Test fun entryRatesRoundTripAndBadRatesAreNeitherSentNorAccepted() {
+        for(command in listOf(AudioCommand.SetEntryRate(5,"entry-1",1.5f),AudioCommand.SetEntryRate(6,"é".repeat(128),.5f),AudioCommand.SetEntryRate(7,"e",2f)))
+            assertEquals(command,decode(encode(command)))
+        for(rate in listOf(.45f,2.05f,1.123f,Float.NaN))assertFailsWith<IllegalArgumentException>("rate $rate"){encode(AudioCommand.SetEntryRate(8,"e",rate))}
+        assertFailsWith<IllegalArgumentException>{encode(AudioCommand.SetEntryRate(9," ",1f))}
+        assertFailsWith<IllegalArgumentException>{encode(AudioCommand.SetEntryRate(9,"x".repeat(257),1f))}
+        // Hand-built frames: the decoder applies the same bounds.
+        assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_SET_ENTRY_RATE){writeLong(1);writeUTF("e");writeFloat(3f)})}
+        assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_SET_ENTRY_RATE){writeLong(1);writeUTF("");writeFloat(1f)})}
     }
 }

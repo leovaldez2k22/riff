@@ -6,12 +6,14 @@ import kotlinx.serialization.json.*
 internal class DesktopAudioRuntime(
     emit: (AudioEvent) -> Unit,
     outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
-    decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) }
+    decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
+    /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch. */
+    tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) }
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
     private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
         onClockAnchor = emit, onSpectrumFrame = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit)
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
@@ -46,6 +48,7 @@ internal class DesktopAudioRuntime(
             }
             is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints)}
             is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
+            is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> details=mixer.diagnostics().toString()
             is AudioCommand.ProbeMedia -> {
