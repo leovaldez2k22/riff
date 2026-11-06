@@ -183,7 +183,7 @@ internal class DesktopHost(
     private val directory: File = DesktopPaths.root,
     private val executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffController").apply { isDaemon = true } },
     initialState: HostSnapshot = HostSnapshot(),
-    private val describeSource: (String) -> DurableAudioSource = ::describeAudioSource,
+    private val describeSource: (String, DurableAudioSource?) -> DurableAudioSource = { key, prior -> describeAudioSource(key, prior) },
     private val audioExecutor:java.util.concurrent.Executor=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue(2),{r->Thread(r,"RiffAudioOperations").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
     private val enableDataLayer:Boolean = true,
     private val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
@@ -191,6 +191,8 @@ internal class DesktopHost(
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutableState = MutableStateFlow(initialState)
+    /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
+    private val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState
     val snapshot get() = mutableState.value
     val clockAnchor get() = audioBridge.clockAnchor
@@ -358,8 +360,9 @@ internal class DesktopHost(
                 val entries=intended.queueEntries.map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it))}}?:entry}
                 entries.distinctBy{it.song.playbackSource}.forEach{entry->
                     if(ticket!=audioOperationGeneration.get())return@execute
-                    val actual=describeSource(entry.song.playbackSource);val prior=descriptors[entry.song.playbackSource]
-                    check(prior==null||prior==actual){"Audio file changed since import; remove and import it again"};descriptors[entry.song.playbackSource]=actual
+                    // PLAN.md Task 2.2: an unchanged file this process already hashed is not read again; this runs on audioExecutor.
+                    val key=entry.song.playbackSource
+                    descriptors[key]=syncedAudioSource(key,descriptors[key],key in hashedSources,describeSource);hashedSources+=key
                 }
                 val index=entries.indexOfFirst{it.queueId==intended.currentEntryId}.coerceAtLeast(0)
                 val pairIds=listOfNotNull(entries.getOrNull(index)?.queueId,entries.getOrNull(index+1)?.queueId).toSet()
@@ -537,7 +540,7 @@ internal class DesktopHost(
                     val tags=metadata.details?.let{Json.parseToJsonElement(it).jsonObject}
                     SongItem(path,tags?.get("title")?.jsonPrimitive?.contentOrNull?:command.file.nameWithoutExtension,tags?.get("artist")?.jsonPrimitive?.contentOrNull?:"Unknown artist",tags?.get("album")?.jsonPrimitive?.contentOrNull?:"",duration(metadata)?:0,Color(0xFF181A22),IntArray(36){0xFF181A22.toInt()},emptyList())
                 }
-                val source=describeSource(path)
+                val source=describeSource(path,null);hashedSources+=path
                 mutableState.value=snapshot.copy(libraryTracks=if(library==null)snapshot.libraryTracks.filterNot{it.id==song.id}+song else snapshot.libraryTracks,sourceDescriptors=snapshot.sourceDescriptors+(path to source))
                 commitQueue(snapshot.queueEntries+QueueEntry(song=song))
                 mutableState.value=snapshot.copy(notificationMessage="Added ${command.file.name}")
