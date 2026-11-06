@@ -194,6 +194,8 @@ internal class DesktopHost(
     /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
     private val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState
+    /** PLAN.md Task 2.10: answers the engine's `NeedSource` requests, in order. */
+    private val sourceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffSourceRequests").apply { isDaemon = true } }
     val snapshot get() = mutableState.value
     val clockAnchor get() = audioBridge.clockAnchor
     val spectrumFrame get() = audioBridge.spectrumFrame
@@ -302,6 +304,9 @@ internal class DesktopHost(
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
             }
         } } }
+        // PLAN.md Task 2.10: the engine reached an entry the load did not prepare.
+        // Its own thread: audioExecutor keeps two tasks and drops the oldest, which could lose a request or a load.
+        scope.launch { audioBridge.needSource.collect { need -> try { sourceExecutor.execute { prepareOnDemand(need.entryId) } } catch (_: java.util.concurrent.RejectedExecutionException) {} } }
         scope.launch {audioBridge.bufferingState.collect {event->if(event!=null)enqueue {
             if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending)
         }}}
@@ -365,19 +370,10 @@ internal class DesktopHost(
                     descriptors[key]=syncedAudioSource(key,descriptors[key],key in hashedSources,describeSource);hashedSources+=key
                 }
                 val index=entries.indexOfFirst{it.queueId==intended.currentEntryId}.coerceAtLeast(0)
-                val pairIds=listOfNotNull(entries.getOrNull(index)?.queueId,entries.getOrNull(index+1)?.queueId).toSet()
-                // Cache-only, bounded lookup; a large queue must not trigger thousands of SQLite projections.
-                val names=entries.asSequence().flatMap{com.musicglass.desktop.automix.artistNames(it.song.artist).asSequence()}.distinct().take(200).toList()
-                val cachedGenres=library?.genres?.cached(entries.map{it.song.scope}.distinct(),names).orEmpty()
-                val document=(intended.lyricsState as? LyricsLoadState.Loaded)?.document?.takeIf{it.timed}
-                val cachedVocals=document?.let{com.musicglass.desktop.automix.vocalSpans(it.lines)}.orEmpty().filter{it.first>=0&&it.last>=it.first&&it.last<=86400000}.take(8192)
-                entries.forEach{entry->
-                    if(ticket!=audioOperationGeneration.get())return@execute
-                    val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
-                    val vocals=if(entry.queueId in pairIds&&intended.lyricsTrackId==entry.song.id)cachedVocals else emptyList()
-                    val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
-                    send(AudioCommand.PrepareSource(audioBridge.nextId(),entry.queueId,downloads?.playbackSourceFor(entry.song)?:entry.song.playbackSource,0,rateFor(entry.song),facts))
-                }
+                // PLAN.md Task 2.10: only the current entry and the next few; the engine asks for the rest (NeedSource).
+                val window=sourceWindow(entries,index,intended.repeatMode)
+                if(ticket!=audioOperationGeneration.get())return@execute
+                if(window.isNotEmpty())send(AudioCommand.PrepareSources(audioBridge.nextId(),preparedSources(window,entries,index,intended)))
                 if(ticket!=audioOperationGeneration.get())return@execute
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
@@ -404,6 +400,46 @@ internal class DesktopHost(
                 }
             }catch(error:Exception){enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
         }
+    }
+    /** PLAN.md Task 2.10: entry [index] and the ones after it, [AudioProtocol.PREPARE_WINDOW] in all (wrapping for repeat all). */
+    private fun sourceWindow(entries:List<QueueEntry>,index:Int,repeat:RepeatMode):List<QueueEntry>{
+        if(entries.isEmpty())return emptyList()
+        val count=minOf(AudioProtocol.PREPARE_WINDOW,entries.size)
+        return (0 until count).mapNotNull{offset->
+            val at=index+offset
+            if(at<entries.size)entries[at] else if(repeat==RepeatMode.All)entries[at%entries.size] else null
+        }.distinctBy{it.queueId}
+    }
+    /**
+     * The engine's view of [window]. Transition hints use a cached, bounded genre lookup, and vocal spans go only to the
+     * current pair ([index] and the entry after it), from the loaded lyrics of the current song.
+     */
+    private fun preparedSources(window:List<QueueEntry>,entries:List<QueueEntry>,index:Int,state:HostSnapshot):List<PreparedSource>{
+        val pairIds=listOfNotNull(entries.getOrNull(index)?.queueId,entries.getOrNull(index+1)?.queueId).toSet()
+        val names=window.asSequence().flatMap{com.musicglass.desktop.automix.artistNames(it.song.artist).asSequence()}.distinct().take(200).toList()
+        val cachedGenres=library?.genres?.cached(window.map{it.song.scope}.distinct(),names).orEmpty()
+        val document=(state.lyricsState as? LyricsLoadState.Loaded)?.document?.takeIf{it.timed}
+        val cachedVocals=document?.let{com.musicglass.desktop.automix.vocalSpans(it.lines)}.orEmpty().filter{it.first>=0&&it.last>=it.first&&it.last<=86400000}.take(8192)
+        return window.map{entry->
+            val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
+            val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id)cachedVocals else emptyList()
+            val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
+            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:entry.song.playbackSource,0,rateFor(entry.song),facts)
+        }
+    }
+    /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
+    private fun prepareOnDemand(entryId:String){
+        try{
+            val state=snapshot
+            val entries=state.queueEntries
+            val at=entries.indexOfFirst{it.queueId==entryId}
+            if(at<0)return
+            val current=entries.indexOfFirst{it.queueId==state.currentEntryId}.coerceAtLeast(0)
+            // Only the few entries sent are refreshed from the library, not the whole queue.
+            val window=sourceWindow(entries,at,state.repeatMode).map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it))}}?:entry}
+            val result=audioBridge.sendCommand(AudioCommand.PrepareSources(audioBridge.nextId(),preparedSources(window,entries,current,state)))
+            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=result.error?.take(180)?:"The next track could not be prepared")}
+        }catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=error.message?.take(180)?:"The next track could not be prepared")}}
     }
     private fun loadLyrics(force:Boolean=false){
         val repository=lyricsRepository?:return
@@ -833,6 +869,7 @@ internal class DesktopHost(
             libraryTracks=json["library"]?.jsonArray?.map{songFromSession(it.jsonObject)}?:emptyList(),isPlaying=false)
     }
     override fun close() {
+        sourceExecutor.shutdownNow()
         if(snapshot.running) {
             val done=java.util.concurrent.CompletableFuture<Unit>()
             executor.execute { synchronized(guard) { try { handle(DesktopCommand.Quit);done.complete(Unit) } catch(t:Exception){done.completeExceptionally(t)} } }

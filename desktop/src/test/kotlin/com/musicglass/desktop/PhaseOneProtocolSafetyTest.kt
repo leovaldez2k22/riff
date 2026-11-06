@@ -33,8 +33,9 @@ class PhaseOneProtocolSafetyTest {
         return ByteArrayOutputStream().also{DataOutputStream(it).apply{writeInt(payload.size);write(payload);flush()}}.toByteArray()
     }
 
-    @Test fun protocolIs28() {
-        assertEquals("riff-audio/2.8",AudioProtocol.BUILD_ID)
+    @Test fun protocolIs29() {
+        // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource.
+        assertEquals("riff-audio/2.9",AudioProtocol.BUILD_ID)
         assertEquals("riff-audio/${AudioProtocol.MAJOR_VERSION}.${AudioProtocol.MINOR_VERSION}",AudioProtocol.BUILD_ID)
     }
 
@@ -93,13 +94,14 @@ class PhaseOneProtocolSafetyTest {
     }
 
     @Test fun unknownCommandTagsAreRejected() {
-        for(tag in listOf(0x00,0x10,0x14,0x7F,0xFF))assertFailsWith<IOException>("tag $tag"){decode(frame(tag.toByte()){writeLong(1)})}
+        for(tag in listOf(0x00,0x10,0x15,0x7F,0xFF))assertFailsWith<IOException>("tag $tag"){decode(frame(tag.toByte()){writeLong(1)})}
     }
 
-    @Test fun a27ClientIsRefusedAndUnimplementedCommandsAreRejected() {
+    @Test fun olderClientsAreRefusedAndQueueCommandsNeedAQueue() {
         DesktopAudioRuntime({},{TestPcmOutput()},TestDecoderFactory).use{runtime->
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.7",0)).success)
-            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.8",0)).success)
+            assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.8",0)).success)
+            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.9",0)).success)
             // PatchQueue (Task 2.5) and SelectEntry (Task 2.8) are applied now; before any queue they are refused cleanly.
             for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)
@@ -107,5 +109,33 @@ class PhaseOneProtocolSafetyTest {
                 assertTrue(result.error.orEmpty().contains("No queue is loaded"),result.error)
             }
         }
+    }
+
+    // --- Protocol 2.9 (PLAN.md Task 2.10) ---
+
+    @Test fun preparedSourcesAndNeedSourceRoundTrip() {
+        val hints=com.musicglass.desktop.automix.TransitionHints(true,true,"Album",listOf(0L..1000L))
+        val batch=AudioCommand.PrepareSources(7,listOf(PreparedSource("a","file.flac"),PreparedSource("é".repeat(128),"youtube:x",99,1.5f,hints)))
+        assertEquals(batch,decode(encode(batch)))
+        val largest=AudioCommand.PrepareSources(8,List(AudioProtocol.MAX_PREPARED_SOURCES){PreparedSource("e$it","s$it")})
+        assertEquals(largest,decode(encode(largest)))
+        val need=AudioEvent.NeedSource(3,4,"entry-9")
+        val bytes=ByteArrayOutputStream().also{AudioIpcTransport.writeEvent(DataOutputStream(it),need)}.toByteArray()
+        assertEquals(need,AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(bytes))))
+    }
+
+    @Test fun outOfBoundsSourceBatchesCanBeNeitherSentNorAccepted() {
+        val bad=listOf(
+            AudioCommand.PrepareSources(1,emptyList()),
+            AudioCommand.PrepareSources(1,List(AudioProtocol.MAX_PREPARED_SOURCES+1){PreparedSource("e$it","s")}),
+            AudioCommand.PrepareSources(1,listOf(PreparedSource("a","s"),PreparedSource("a","t"))),
+            AudioCommand.PrepareSources(1,listOf(PreparedSource(" ","s"))),
+            AudioCommand.PrepareSources(1,listOf(PreparedSource("x".repeat(AudioProtocol.MAX_ENTRY_ID_BYTES+1),"s"))),
+            AudioCommand.PrepareSources(1,listOf(PreparedSource("a"," "))),
+        )
+        for(command in bad)assertFailsWith<IllegalArgumentException>("encoder accepted $command"){encode(command)}
+        assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_PREPARE_SOURCES){writeLong(1);writeInt(Int.MAX_VALUE)})}
+        assertFailsWith<IllegalArgumentException>{decode(frame(AudioIpcTransport.TAG_CMD_PREPARE_SOURCES){writeLong(1);writeInt(0)})}
+        assertFailsWith<IllegalArgumentException>{AudioIpcTransport.writeEvent(DataOutputStream(ByteArrayOutputStream()),AudioEvent.NeedSource(1,1,""))}
     }
 }

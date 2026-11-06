@@ -41,4 +41,4 @@ internal val TestDecoderFactory=PcmDecoderFactory { source ->
         override fun close(){}
     }
 }
-internal fun testAudioBridge()=DesktopAudioBridge { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory) }
+internal fun testAudioBridge()=DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory) })

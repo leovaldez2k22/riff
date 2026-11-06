@@ -7,12 +7,25 @@ package com.musicglass.desktop
 
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
-    const val MINOR_VERSION = 8
-    const val BUILD_ID = "riff-audio/2.8"
+    const val MINOR_VERSION = 9
+    const val BUILD_ID = "riff-audio/2.9"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
+    /** PLAN.md Task 2.10: a load prepares the current entry and the next ones up to this many sources in all. */
+    const val PREPARE_WINDOW = 3
+    /** Wire bound for one `PrepareSources` batch. */
+    const val MAX_PREPARED_SOURCES = 64
 }
+
+/** One entry's source, as `PrepareSource` carries it (PLAN.md Task 2.10 batches them in `PrepareSources`). */
+internal data class PreparedSource(
+    val entryId: String,
+    val streamUrl: String,
+    val expiryEpochMs: Long = 0,
+    val playbackRate: Float = 1f,
+    val transitionHints: com.musicglass.desktop.automix.TransitionHints = com.musicglass.desktop.automix.TransitionHints()
+)
 
 /** Envelope for commands sent from Desktop Host to the Audio Engine. */
 internal sealed interface AudioCommand {
@@ -100,6 +113,10 @@ internal sealed interface AudioCommand {
     data class SelectEntry(override val requestId: Long, val revision: Long, val entryId: String, val positionMs: Long = 0) : AudioCommand
     data class SetRepeatMode(override val requestId: Long, val mode: RepeatMode) : AudioCommand
     data class SetCrossfade(override val requestId: Long, val enabled: Boolean, val durationMs: Int = 2000) : AudioCommand
+
+    // Protocol 2.9 (PLAN.md Task 2.10): lazy sources. The host sends a few at a time; the engine asks for the rest.
+    /** Several entries' sources in one message. */
+    data class PrepareSources(override val requestId: Long, val sources: List<PreparedSource>) : AudioCommand
 }
 
 /** Bounds shared by the encoder and the decoder, so an out-of-range 2.8 command can be neither sent nor accepted. */
@@ -119,6 +136,11 @@ internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
             require(command.positionMs in 0..86_400_000) { "Invalid position" }
         }
         is AudioCommand.SetCrossfade -> require(command.durationMs in 1000..12000) { "Invalid crossfade duration" }
+        is AudioCommand.PrepareSources -> {
+            require(command.sources.size in 1..AudioProtocol.MAX_PREPARED_SOURCES) { "Invalid source batch size" }
+            command.sources.forEach { entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" } }
+            require(command.sources.map { it.entryId }.toSet().size == command.sources.size) { "Duplicate source entry id" }
+        }
         else -> {}
     }
     return command
@@ -203,5 +225,12 @@ internal sealed interface AudioEvent {
         val errorCode: String,
         val message: String,
         val isRecoverable: Boolean
+    ) : AudioEvent
+
+    /** Protocol 2.9 (PLAN.md Task 2.10): the engine needs [entryId]'s source and buffers until it arrives. Reliable. */
+    data class NeedSource(
+        override val sequenceNumber: Long,
+        override val timelineEpoch: Long,
+        val entryId: String
     ) : AudioEvent
 }

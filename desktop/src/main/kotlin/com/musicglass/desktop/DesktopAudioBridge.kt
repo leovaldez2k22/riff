@@ -9,7 +9,9 @@ import kotlinx.coroutines.flow.StateFlow
 /** Persistent worker connection. A missing/crashed worker never selects in-process playback. */
 internal class DesktopAudioBridge(
     private val workerClassPath:String=System.getProperty("java.class.path"),
-    private val runtimeFactory: (((AudioEvent) -> Unit) -> DesktopAudioRuntime)? = null
+    private val runtimeFactory: (((AudioEvent) -> Unit) -> DesktopAudioRuntime)? = null,
+    /** Sees every command before it is sent. Tests count with it (PLAN.md Task 2.10); production passes nothing. */
+    private val onCommand: (AudioCommand) -> Unit = {}
 ) : AutoCloseable {
     private val ids = AtomicLong()
     private val pending = ConcurrentHashMap<Long, CompletableFuture<AudioResult>>()
@@ -31,6 +33,9 @@ internal class DesktopAudioBridge(
     val faultEvent: StateFlow<AudioEvent.Fault?> = mutableFault
     private val mutableBuffering=MutableStateFlow<AudioEvent.BufferingState?>(null)
     val bufferingState:StateFlow<AudioEvent.BufferingState?> = mutableBuffering
+    /** PLAN.md Task 2.10: requests for a source, one event each (not conflated like the state flows above). */
+    private val mutableNeedSource = kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.NeedSource>(extraBufferCapacity = 64)
+    val needSource: kotlinx.coroutines.flow.SharedFlow<AudioEvent.NeedSource> = mutableNeedSource
     private val mutablePlayback = MutableStateFlow<AudioEvent.PlaybackStateChanged?>(null)
     val playbackState: StateFlow<AudioEvent.PlaybackStateChanged?> = mutablePlayback
     private fun event(value: AudioEvent) {
@@ -41,6 +46,7 @@ internal class DesktopAudioBridge(
             is AudioEvent.Fault -> mutableFault.value = value
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
             is AudioEvent.BufferingState -> mutableBuffering.value=value
+            is AudioEvent.NeedSource -> check(mutableNeedSource.tryEmit(value)) { "Source request queue full" }
             else -> Unit
         }
     }
@@ -79,6 +85,7 @@ internal class DesktopAudioBridge(
         }, "RiffWorkerReader").apply { isDaemon = true; start() }
     }
     fun sendCommand(command: AudioCommand): AudioResult = try {
+        onCommand(command)
         ensureWorker()
         local?.let { return it.execute(command) }
         val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done

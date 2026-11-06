@@ -20,6 +20,7 @@ internal class DesktopDualDeckMixer(
     val onBufferingState: (AudioEvent.BufferingState) -> Unit = {},
     val onFault: (AudioEvent.Fault) -> Unit = {},
     val onPlaybackState: (AudioEvent.PlaybackStateChanged) -> Unit = {},
+    val onNeedSource: (AudioEvent.NeedSource) -> Unit = {},
     private val analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix")
 ) : AutoCloseable {
     val equalizer = DesktopEqualizer()
@@ -296,6 +297,7 @@ internal class DesktopDualDeckMixer(
             }else SelectStep.Open
         }
         if(step is SelectStep.Done)return step.selection
+        awaitSource(id,operation)
         val opened=deck(id)
         var installed=false
         try{
@@ -341,10 +343,44 @@ internal class DesktopDualDeckMixer(
      */
     private fun replaceNext():Boolean{
         val want=if(sleepDraining)null else window.next(repeatMode)
-        if(want==deckBEntry)return false
-        invalidateBlend();deckB?.close();deckB=null;deckBEntry=null;secondaryEq.reset()
-        if(want!=null){deckB=deck(want);deckBEntry=want}
+        if(want==deckBEntry){if(want==null)awaitingSource=null;return false}
+        // Still waiting for the same entry's source: nothing to change.
+        if(deckB==null&&want!=null&&want==awaitingSource&&!hasSource(want))return false
+        invalidateBlend();deckB?.close();deckB=null;deckBEntry=null;secondaryEq.reset();awaitingSource=null
+        if(want!=null){
+            if(hasSource(want)){deckB=deck(want);deckBEntry=want}
+            else{awaitingSource=want;requestSource(want)}
+        }
         return true
+    }
+    // --- PLAN.md Task 2.10: lazy sources ---
+    /**
+     * Set by the first `PrepareSources` batch. From then on an entry without a source is asked for (`NeedSource`)
+     * instead of being opened as a path. Before it, an entry id with no source is its own path, as it always was:
+     * tests and acceptance tools load files that way.
+     */
+    @Volatile private var lazySources=false
+    /** The next entry whose source was asked for; the engine buffers at the boundary until it arrives. */
+    @Volatile private var awaitingSource:String?=null
+    /** Entries already asked for, so each is asked once until its source arrives or the queue is reloaded. */
+    private val requestedSources=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private fun hasSource(id:String)=!lazySources||sources.containsKey(id)
+    private fun requestSource(id:String){if(requestedSources.add(id))onNeedSource(AudioEvent.NeedSource(sequence.incrementAndGet(),epoch.get(),id))}
+    /** Caller thread (load and select). Asks for [id]'s source and waits for it, unless [operation] is superseded. */
+    private fun awaitSource(id:String,operation:Long){
+        if(hasSource(id))return
+        requestSource(id)
+        val deadline=System.nanoTime()+30_000_000_000
+        while(!hasSource(id)){
+            check(operation==operationGeneration.get()){"Audio operation was superseded while waiting for a source"}
+            if(System.nanoTime()>deadline){requestedSources.remove(id);throw java.io.IOException("SOURCE_UNAVAILABLE: the host did not provide a source for entry $id")}
+            Thread.sleep(5)
+        }
+    }
+    /** PLAN.md Task 2.10: several sources at once; turns lazy sources on. A source the engine was waiting for opens now. */
+    fun prepareSources(prepared:List<PreparedSource>){
+        lazySources=true
+        prepared.forEach{prepareSource(it.entryId,it.streamUrl,it.playbackRate,it.transitionHints)}
     }
     private val operationGeneration=AtomicLong()
     private val playbackIntent=AtomicLong()
@@ -399,11 +435,17 @@ internal class DesktopDualDeckMixer(
         val deck=deck(entry)
         try {deck.durationMs;return deck} catch(t:Throwable){deck.close();throw t}
     }
-    fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);transitionHints[trackId]=checkedTransitionHints(hints);sources[trackId]=streamUrl}
+    fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){
+        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);transitionHints[trackId]=checkedTransitionHints(hints);sources[trackId]=streamUrl
+        requestedSources.remove(trackId)
+        // PLAN.md Task 2.10: the engine was waiting for this one as its next entry.
+        if(awaitingSource==trackId&&running)control{if(awaitingSource==trackId&&replaceNext())analysePair()}
+    }
     fun loadQueue(trackIds: List<String>, startIndex: Int = 0, startPositionMs: Long = 0, secondaryPositionMs: Long = 0, crossfade: Boolean = false, repeat: RepeatMode = RepeatMode.Off) {
         require(startPositionMs in 0..86_400_000 && secondaryPositionMs in 0..86_400_000)
         require(trackIds.size <= 5000 && (trackIds.isEmpty() || startIndex in trackIds.indices))
         val operation=operationGeneration.get()
+        trackIds.getOrNull(startIndex)?.let{awaitSource(it,operation)}
         val a = trackIds.getOrNull(startIndex)?.let(::open)
         try {
             if (startPositionMs > 0) a?.seekTo(startPositionMs * 48)
@@ -412,7 +454,7 @@ internal class DesktopDualDeckMixer(
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
-                window=window.loaded(trackIds,startIndex);pendingPatch=null;cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
+                window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
                 epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false
             }
@@ -434,6 +476,9 @@ internal class DesktopDualDeckMixer(
             } }
             playing=value
             if(!value) { output?.setPlaying(false);outputActive=false;buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,currentPosition));emitClockAnchor();ack.complete(Unit) }
+            // Already sounding (a seek or load restarted the output first): nothing will start it again, so answer now.
+            // Waiting here blocked the host's state thread for the full 30 s (found by LazySourceHostTest, Task 2.10).
+            else if(outputActive)ack.complete(Unit)
             else {
                 startAck=ack
                 if(rendered>(output?.presentedFrames()?:0))startOutput()
@@ -545,9 +590,20 @@ internal class DesktopDualDeckMixer(
                 if (count < 0) {
                     if(!sleepDraining&&((sleep.mode==SleepMode.Tracks&&sleep.songsLeft==1)||(sleep.mode==SleepMode.Queue&&queueIndex==queue.lastIndex))){deckB?.close();deckB=null;deckBEntry=null;sleepDraining=true}
                     if (deckB == null) {
-                        if(!outputActive && rendered>0)startOutput()
+                        if(!outputActive && rendered>0 && !buffering)startOutput()
                         if (out.presentedFrames() < rendered) { Thread.sleep(2); emitClockAnchor(); continue }
-                        playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}; emitClockAnchor()
+                        if(awaitingSource!=null){
+                            // PLAN.md Task 2.10: the next entry exists but its source has not arrived. Buffer; do not stop.
+                            if(!buffering){
+                                out.setPlaying(false);outputActive=false;buffering=true;starvedSinceTransition=true;emitClockAnchor()
+                                onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,currentPosition))
+                                onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition))
+                            }
+                            Thread.sleep(3);continue
+                        }
+                        playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}
+                        if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,currentPosition))}
+                        emitClockAnchor()
                         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition)); continue
                     }
                     // PLAN.md Task 2.5: the handoff follows deckB's entry, not a position, so patches can move it.

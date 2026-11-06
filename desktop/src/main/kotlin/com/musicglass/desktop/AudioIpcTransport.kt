@@ -35,6 +35,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_SELECT_ENTRY:Byte=0x11
     const val TAG_CMD_SET_REPEAT:Byte=0x12
     const val TAG_CMD_SET_CROSSFADE:Byte=0x13
+    /** Protocol 2.9 (PLAN.md Task 2.10). */
+    const val TAG_CMD_PREPARE_SOURCES:Byte=0x14
 
     const val TAG_RESULT: Byte = 0x10
 
@@ -44,6 +46,7 @@ internal object AudioIpcTransport {
     const val TAG_EVT_BUFFERING: Byte = 0x23
     const val TAG_EVT_SPECTRUM: Byte = 0x24
     const val TAG_EVT_FAULT: Byte = 0x25
+    const val TAG_EVT_NEED_SOURCE: Byte = 0x26
 
     private fun writeSleep(out:DataOutputStream,plan:SleepPlan){out.writeInt(plan.mode.ordinal);out.writeLong(plan.deadlineMs);out.writeInt(plan.songsLeft);out.writeLong(plan.fadeMs)}
     private fun readSleep(input:DataInputStream)=SleepPlan(SleepMode.entries.getOrNull(input.readInt())?:throw IOException("Unknown sleep mode"),input.readLong(),input.readInt(),input.readLong())
@@ -135,6 +138,10 @@ internal object AudioIpcTransport {
                 dataOut.writeLong(cmd.expiryEpochMs)
                 dataOut.writeFloat(checkedPlaybackRate(cmd.playbackRate))
                 writeTransitionHints(dataOut,cmd.transitionHints)
+            }
+            is AudioCommand.PrepareSources -> {
+                checkedQueueCommand(cmd);baos.write(TAG_CMD_PREPARE_SOURCES.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeInt(cmd.sources.size)
+                for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints)}
             }
             is AudioCommand.CancelPendingOperation -> {baos.write(TAG_CMD_CANCEL.toInt());dataOut.writeLong(cmd.requestId)}
             is AudioCommand.QueryDiagnostics -> {baos.write(TAG_CMD_DIAGNOSTICS.toInt());dataOut.writeLong(cmd.requestId)}
@@ -234,6 +241,11 @@ internal object AudioIpcTransport {
                 playbackRate = checkedPlaybackRate(dataIn.readFloat()),
                 transitionHints = readTransitionHints(dataIn)
             )
+            TAG_CMD_PREPARE_SOURCES -> {
+                val request=dataIn.readLong();val count=dataIn.readInt()
+                require(count in 1..AudioProtocol.MAX_PREPARED_SOURCES){"Invalid source batch size"}
+                checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn))}))
+            }
             TAG_CMD_CANCEL -> AudioCommand.CancelPendingOperation(dataIn.readLong())
             TAG_CMD_DIAGNOSTICS -> AudioCommand.QueryDiagnostics(dataIn.readLong())
             TAG_CMD_SLEEP -> AudioCommand.SetSleepTimer(dataIn.readLong(),readSleep(dataIn))
@@ -356,6 +368,10 @@ internal object AudioIpcTransport {
                 dataOut.writeUTF(evt.message)
                 dataOut.writeBoolean(evt.isRecoverable)
             }
+            is AudioEvent.NeedSource -> {
+                require(evt.entryId.isNotBlank() && evt.entryId.toByteArray(Charsets.UTF_8).size <= AudioProtocol.MAX_ENTRY_ID_BYTES) { "Invalid queue entry id" }
+                baos.write(TAG_EVT_NEED_SOURCE.toInt());dataOut.writeLong(evt.sequenceNumber);dataOut.writeLong(evt.timelineEpoch);dataOut.writeUTF(evt.entryId)
+            }
         }
 
         dataOut.flush()
@@ -469,6 +485,8 @@ internal object AudioIpcTransport {
                 message = dataIn.readUTF(),
                 isRecoverable = dataIn.readBoolean()
             )
+            TAG_EVT_NEED_SOURCE -> AudioEvent.NeedSource(dataIn.readLong(), dataIn.readLong(), dataIn.readUTF().also {
+                require(it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= AudioProtocol.MAX_ENTRY_ID_BYTES) { "Invalid queue entry id" } })
             else -> throw IOException("Unknown event tag: $tag")
         }
     }

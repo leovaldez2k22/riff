@@ -11,7 +11,7 @@ internal class DesktopAudioRuntime(
     private val decoderFactory = decoderFactory
     private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
         onClockAnchor = emit, onSpectrumFrame = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit)
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
@@ -45,6 +45,7 @@ internal class DesktopAudioRuntime(
                 mixer.configureDsp()
             }
             is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints)}
+            is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> details=mixer.diagnostics().toString()
             is AudioCommand.ProbeMedia -> {

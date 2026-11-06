@@ -474,4 +474,62 @@ class AudioEngineContractTest {
         assertEquals("e2", rig.anchor()!!.currentEntryId)
         assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
     }
+
+    // --- PLAN.md Task 2.10: lazy sources in the engine ---
+
+    @Test
+    fun aSourceAskedForAtTheBoundaryBuffersThenPlays() = BoundaryRig().use { rig ->
+        fun prepare(vararg pairs: Pair<String, String>) = rig.run(AudioCommand.PrepareSources(rig.id(), pairs.map { (entry, track) -> PreparedSource(entry, track) }))
+        prepare("e1" to "track-1", "e2" to "track-2")
+        rig.run(AudioCommand.LoadQueue(rig.id(), listOf("e1", "e2", "e3", "e4"), 0, duration("track-1") - 2_000))
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("e2 to play") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.currentEntryId == "e2" }
+        // e2 is playing and e3 is next, but has no source: the engine asks for it, and only for it.
+        rig.await("a request for e3") { rig.all<AudioEvent.NeedSource>().isNotEmpty() }
+        assertEquals(listOf("e3"), rig.all<AudioEvent.NeedSource>().map { it.entryId })
+        // Reach the end of e2 without answering: buffering, not stopping.
+        val epoch = rig.all<AudioEvent.ClockAnchor>().last().timelineEpoch
+        rig.run(AudioCommand.Seek(rig.id(), duration("track-2") - 1_000, epoch + 1))
+        rig.await("buffering at the end of e2") { rig.all<AudioEvent.BufferingState>().lastOrNull()?.isBuffering == true }
+        Thread.sleep(300)
+        assertEquals(listOf("e1" to "e2"), rig.all<AudioEvent.TrackTransition>().map { it.completedTrackId to it.nextTrackId })
+        assertEquals(listOf("e3"), rig.all<AudioEvent.NeedSource>().map { it.entryId }, "asked again while waiting")
+        prepare("e3" to "track-3")
+        rig.await("e2 to hand over") { rig.all<AudioEvent.TrackTransition>().size == 2 }
+        assertEquals("e3", rig.all<AudioEvent.TrackTransition>().last().nextTrackId)
+        rig.await("e3 to play past 1 s") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e3" && it.contentPositionMs > 1_000 } == true }
+        assertFalse(rig.all<AudioEvent.BufferingState>().last().isBuffering)
+        rig.await("a request for e4") { rig.all<AudioEvent.NeedSource>().size == 2 }
+        assertEquals("e4", rig.all<AudioEvent.NeedSource>().last().entryId)
+        assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun aLoadAndASelectWaitForTheSourcesTheyNeed() = BoundaryRig().use { rig ->
+        rig.run(AudioCommand.PrepareSources(rig.id(), listOf(PreparedSource("e2", "track-2"))))
+        // The current entry has no source: the load asks for it and waits.
+        val load = java.util.concurrent.CompletableFuture.supplyAsync { rig.runtime.execute(AudioCommand.LoadQueue(rig.id(), listOf("e1", "e2", "e3"), 0, 0)) }
+        rig.await("a request for e1") { rig.all<AudioEvent.NeedSource>().any { it.entryId == "e1" } }
+        assertFalse(load.isDone)
+        rig.run(AudioCommand.PrepareSources(rig.id(), listOf(PreparedSource("e1", "track-1"))))
+        assertTrue(load.get(15, java.util.concurrent.TimeUnit.SECONDS).success)
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        // A pick without a source does the same.
+        val pick = java.util.concurrent.CompletableFuture.supplyAsync { rig.runtime.execute(AudioCommand.SelectEntry(rig.id(), 0, "e3")) }
+        rig.await("a request for e3") { rig.all<AudioEvent.NeedSource>().any { it.entryId == "e3" } }
+        rig.run(AudioCommand.PrepareSources(rig.id(), listOf(PreparedSource("e3", "track-3"))))
+        val picked = pick.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(picked.success && picked.flag("applied"), "${picked.error} ${picked.details}")
+        rig.await("e3 to play") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e3" && it.contentPositionMs > 500 } == true }
+        assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun withoutABatchAnEntryWithNoSourceIsStillItsOwnPath() = BoundaryRig().use { rig ->
+        // Before any PrepareSources, nothing is asked for: the entry id is the path, as before protocol 2.9.
+        rig.run(AudioCommand.LoadQueue(rig.id(), listOf("track-1", "track-2"), 0, duration("track-1") - 2_000))
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("track-2 to play") { rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "track-2" && it.contentPositionMs > 500 } == true }
+        assertEquals(emptyList(), rig.all<AudioEvent.NeedSource>())
+    }
 }
