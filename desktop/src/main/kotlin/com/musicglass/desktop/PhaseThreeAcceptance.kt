@@ -37,7 +37,7 @@ internal object PhaseThreeAcceptance {
             report["automaticLyrics"]="Local authored LRC loaded at actual playback start with Lyrics closed"
             await(host,20){!host.snapshot.isPlaying&&!host.snapshot.playWhenReady&&host.snapshot.sleep.mode==SleepMode.Off}
             check(host.snapshot.currentTrack.id==host.snapshot.queueEntries[1].song.id)
-            check(host.snapshot.playbackPositionMs>=3000)
+            check(host.liveSnapshot.playbackPositionMs>=3000)
             report["stopAfterTwo"]="Actual MP3 then 96 kHz FLAC through WASAPI; repeat-all did not override stop count"
             command(host,DesktopCommand.ToggleRepeat) // Repeat One.
             command(host,DesktopCommand.PlayTrack(first!!));await(host){host.snapshot.isPlaying&&!host.snapshot.busy}
@@ -64,7 +64,7 @@ internal object PhaseThreeAcceptance {
             val selected=checkNotNull(cards.firstOrNull{it.videoId!=null&&it.title.contains("Never Gonna Give You Up",true)&&it.subtitle.contains("Rick Astley",true)}){"Live catalog did not return the expected recording"}
             val song=selected.song()
             command(host,DesktopCommand.PlayCollection(listOf(song,first!!)))
-            await(host,120){host.snapshot.isPlaying&&host.snapshot.playbackPositionMs>500}
+            await(host,120){host.snapshot.isPlaying&&host.liveSnapshot.playbackPositionMs>500}
             await(host,60){host.snapshot.lyricsTrackId==song.id&&host.snapshot.lyricsState !is LyricsLoadState.Loading}
             val offered=host.snapshot.lyricsState
             if(offered is LyricsLoadState.Ambiguous){
@@ -78,8 +78,8 @@ internal object PhaseThreeAcceptance {
             check(lyrics.document.lines.isNotEmpty())
             report["liveAutomaticLyrics"]="Real resolved catalog track playing through worker; ${lyrics.document.source}, ${lyrics.document.lines.size} lines, timed=${lyrics.document.timed}, without opening Lyrics"
             command(host,DesktopCommand.SetPlaying(false))
-            command(host,DesktopCommand.SeekTo(65000));await(host,90){!host.snapshot.busy&&host.snapshot.playbackPositionMs==65000L}
-            command(host,DesktopCommand.SetPlaying(true));await(host,30){host.snapshot.isPlaying&&host.snapshot.playbackPositionMs>65300}
+            command(host,DesktopCommand.SeekTo(65000));await(host,90){!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs==65000L}
+            command(host,DesktopCommand.SetPlaying(true));await(host,30){host.snapshot.isPlaying&&host.liveSnapshot.playbackPositionMs>65300}
             command(host,DesktopCommand.SetPlaying(false));host.persistPlaybackSnapshot()
             report["realRemoteSeek"]="Resolved actual provider audio, decoded seek beyond 65 seconds, hardware-presented progress resumed"
             val diagnostic=host.audioBridge.sendCommand(AudioCommand.QueryDiagnostics(host.audioBridge.nextId()));check(diagnostic.success)
@@ -103,7 +103,7 @@ internal object PhaseThreeAcceptance {
             command(host,DesktopCommand.SetSearchQuery("daft punk"));delay(500);check(host.snapshot.suggestions.isEmpty)
             report["suggestionsPrivacy"]="Disabled suggestions clear immediately; submitted query stored in current authority scope"
             command(host,DesktopCommand.OpenYouTubeLink("https://youtu.be/dQw4w9WgXcQ?t=65"))
-            await(host,120){host.snapshot.isPlaying&&host.snapshot.currentTrack.id=="youtube:dQw4w9WgXcQ"&&host.snapshot.playbackPositionMs>=65000}
+            await(host,120){host.snapshot.isPlaying&&host.snapshot.currentTrack.id=="youtube:dQw4w9WgXcQ"&&host.liveSnapshot.playbackPositionMs>=65000}
             check(host.snapshot.queueEntries.size==1&&host.snapshot.currentTrack.title.isNotBlank())
             command(host,DesktopCommand.SetPlaying(false))
             report["liveLink"]="Allowlisted link resolved actual extractor title/author and decoded playback from 65 seconds"

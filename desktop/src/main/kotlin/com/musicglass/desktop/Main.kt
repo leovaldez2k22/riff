@@ -60,7 +60,9 @@ fun main(args: Array<String>) {
     try {
         application {
             val host = remember { DesktopHost() }
-            val hostSnapshot by host.state.collectAsState()
+            val stateSnapshot by host.state.collectAsState();val playbackClock by host.clock.collectAsState()
+            // PLAN.md Task 3.1 bridge: the shell still takes the clock's position until Task 3.2 moves the time readers to the clock.
+            val hostSnapshot=remember(stateSnapshot,playbackClock){stateSnapshot.withClock(playbackClock)}
             LaunchedEffect(host){val link=args.firstOrNull{parseYouTubeLink(it)!=null};if(link!=null){host.state.first{it.initialized};host.dispatch(DesktopCommand.OpenYouTubeLink(link))}}
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }

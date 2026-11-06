@@ -24,7 +24,7 @@ internal object RemotePlaybackEnduranceAcceptance {
                 suspend fun await(test:()->Boolean){withTimeout(90000){while(!test()){check(host.snapshot.running);delay(25)}}}
                 suspend fun command(value:DesktopCommand){host.dispatch(value);host.awaitIdle().get()}
                 await{host.snapshot.initialized};command(DesktopCommand.SetVolume(0f));command(DesktopCommand.PlayCollection(listOf(song)))
-                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>200}
+                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>200}
                 val pid=host.audioBridge.workerPid;val started=System.nanoTime();var last=host.clockAnchor.value;var lastProgress=started;var nextReport=started;var sought=false
                 while(System.nanoTime()-started<seconds*1000000000L){
                     delay(50);val now=System.nanoTime();val anchor=host.clockAnchor.value
@@ -34,7 +34,7 @@ internal object RemotePlaybackEnduranceAcceptance {
                     if(anchor!=null&&prior!=null&&anchor.timelineEpoch==prior.timelineEpoch&&anchor.samplesRendered>=prior.samplesRendered){val delta=anchor.samplesRendered-prior.samplesRendered;heard+=delta;if(delta>0)lastProgress=now}
                     last=anchor;check(now-lastProgress<15000000000L){"No genuine hardware progress for 15 seconds"}
                     if(!sought&&now-started>=60000000000L){
-                        val began=System.nanoTime();command(DesktopCommand.SeekTo(65000));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=65000}
+                        val began=System.nanoTime();command(DesktopCommand.SeekTo(65000));await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=65000}
                         seekMs=(System.nanoTime()-began)/1000000;sought=true
                     }
                     elapsedMs=(System.nanoTime()-started)/1000000

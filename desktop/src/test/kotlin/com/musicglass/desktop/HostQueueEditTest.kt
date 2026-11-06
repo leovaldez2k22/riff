@@ -117,7 +117,7 @@ class HostQueueEditTest {
             assertEquals(loads, rig.count(AudioCommand.LoadQueue::class.java), "$command reloaded the queue")
             assertEquals(selects + 1, rig.count(AudioCommand.SelectEntry::class.java))
             // Once the engine has the pick, the host follows its anchors again.
-            rig.await("the host to follow $target") { rig.host.snapshot.currentEntryId == target && rig.host.snapshot.playbackPositionMs > 300 }
+            rig.await("the host to follow $target") { rig.host.snapshot.currentEntryId == target && rig.host.liveSnapshot.playbackPositionMs > 300 }
             assertNull(rig.host.snapshot.notificationMessage)
         }
         pick(DesktopCommand.PlayQueueEntry("q3", rig.host.snapshot.queueRevision), "q3")
@@ -190,7 +190,7 @@ class HostQueueEditTest {
         rig.start()
         rig.host.dispatch(DesktopCommand.PlayQueueEntry("q3", rig.host.snapshot.queueRevision)); rig.idle()
         val seen = CopyOnWriteArrayList<String?>()
-        rig.await("q3 to play") { seen += rig.host.snapshot.currentEntryId; rig.anchor().currentEntryId == "q3" && rig.host.snapshot.playbackPositionMs > 300 }
+        rig.await("q3 to play") { seen += rig.host.snapshot.currentEntryId; rig.anchor().currentEntryId == "q3" && rig.host.liveSnapshot.playbackPositionMs > 300 }
         assertEquals(listOf("q3"), seen.distinct(), "the host went back to the old entry while the pick was opening")
         assertEquals(1, rig.count(AudioCommand.LoadQueue::class.java))
     }

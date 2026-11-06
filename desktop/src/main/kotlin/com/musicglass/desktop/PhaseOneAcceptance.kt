@@ -18,7 +18,7 @@ internal object PhaseOneAcceptance {
         fun DesktopHost.command(c:DesktopCommand):HostSnapshot { dispatch(c);return awaitIdle().get(150,TimeUnit.SECONDS).also { check(it.notificationMessage==null || it.notificationMessage.startsWith("Added ")) { it.notificationMessage.orEmpty() } } }
         fun waitFor(host:DesktopHost,seconds:Long,predicate:(HostSnapshot)->Boolean) {
             val until=System.nanoTime()+seconds*1_000_000_000
-            while(!predicate(host.snapshot)) { check(System.nanoTime()<until) { "Acceptance timeout: ${host.snapshot.notificationMessage}" };check(host.snapshot.notificationMessage==null||host.snapshot.notificationMessage!!.startsWith("Added ")) { host.snapshot.notificationMessage.orEmpty() };Thread.sleep(100) }
+            while(!predicate(host.liveSnapshot)) { check(System.nanoTime()<until) { "Acceptance timeout: ${host.snapshot.notificationMessage}" };check(host.snapshot.notificationMessage==null||host.snapshot.notificationMessage!!.startsWith("Added ")) { host.snapshot.notificationMessage.orEmpty() };Thread.sleep(100) }
         }
         val results=mutableListOf<JsonObject>()
         DesktopHost(directory=directory).use { host ->
@@ -39,8 +39,8 @@ internal object PhaseOneAcceptance {
                     val last=host.snapshot.queueEntries.last().queueId
                     host.command(DesktopCommand.MoveQueueEntryToPosition(last,1))
                     check(host.snapshot.queueEntries.map{it.queueId}.distinct().size==3)
-                    check(host.snapshot.playbackPositionMs==1234L)
-                    results+=buildJsonObject{put("local",true);put("position",host.snapshot.playbackPositionMs);put("duplicates",true);put("queueRevision",host.snapshot.queueRevision)}
+                    check(host.liveSnapshot.playbackPositionMs==1234L)
+                    results+=buildJsonObject{put("local",true);put("position",host.liveSnapshot.playbackPositionMs);put("duplicates",true);put("queueRevision",host.snapshot.queueRevision)}
                 }
                 "remote" -> {
                     val songs=runBlocking { DesktopProvider(File(directory,"provider")).use { it.search("Rick Astley Never Gonna Give You Up") } }
@@ -64,7 +64,7 @@ internal object PhaseOneAcceptance {
                     while(host.snapshot.currentEntryId==remoteId) {
                         check(System.nanoTime()<deadline){"Remote full-track transition timeout"}
                         check(host.snapshot.notificationMessage==null || host.snapshot.notificationMessage!!.startsWith("Added ")){host.snapshot.notificationMessage.orEmpty()}
-                        if(System.nanoTime()-heartbeat>30_000_000_000){println("RIFF_ACCEPTANCE_REMOTE_PROGRESS ms=${host.snapshot.playbackPositionMs}");heartbeat=System.nanoTime()}
+                        if(System.nanoTime()-heartbeat>30_000_000_000){println("RIFF_ACCEPTANCE_REMOTE_PROGRESS ms=${host.liveSnapshot.playbackPositionMs}");heartbeat=System.nanoTime()}
                         Thread.sleep(100)
                     }
                     waitFor(host,15){it.isPlaying&&it.playbackPositionMs>200}
@@ -111,7 +111,7 @@ internal object PhaseOneAcceptance {
                     check(!host.snapshot.isPlaying);check(queue==host.snapshot.queueEntries.map{it.queueId})
                     check(host.audioBridge.workerPid!=oldPid)
                     host.command(DesktopCommand.DismissNotification());host.command(DesktopCommand.SetPlaying(true))
-                    val saved=host.snapshot.playbackPositionMs;waitFor(host,15){it.playbackPositionMs>saved+200}
+                    val saved=host.liveSnapshot.playbackPositionMs;waitFor(host,15){it.playbackPositionMs>saved+200}
                     host.command(DesktopCommand.SetPlaying(false));host.command(DesktopCommand.SeekTo(1234))
                     results+=buildJsonObject{put("workerKilled",true);put("recoveredPaused",true);put("genuineResume",true)}
                 }

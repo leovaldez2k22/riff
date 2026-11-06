@@ -77,8 +77,8 @@ class SessionWriteRateTest {
         rig.host.dispatch(DesktopCommand.SetPlaying(false))
         rig.await("the pause") { !rig.host.snapshot.isPlaying }
         rig.host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS)
-        rig.await("the paused position to be saved") { rig.restoredNow().getValue("position").jsonPrimitive.long == rig.host.snapshot.playbackPositionMs }
-        assertTrue(rig.host.snapshot.playbackPositionMs > 300)
+        rig.await("the paused position to be saved") { rig.restoredNow().getValue("position").jsonPrimitive.long == rig.host.liveSnapshot.playbackPositionMs }
+        assertTrue(rig.host.liveSnapshot.playbackPositionMs > 300)
         rig.host.dispatch(DesktopCommand.PlayQueueEntry("q2", rig.host.snapshot.queueRevision))
         rig.await("q2 to play") { rig.bridge.clockAnchor.value?.currentEntryId == "q2" && rig.host.snapshot.currentEntryId == "q2" && !rig.host.snapshot.busy }
         rig.await("the track change to be saved") { rig.restoredNow().getValue("current").jsonPrimitive.content == "q2" }

@@ -51,7 +51,7 @@ class AsyncControllerContractTest {
                 describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=false,searchProvider={emptyList()}).use{host->
                 assertTrue(host.snapshot.busy)
                 host.dispatch(DesktopCommand.Quit)
-                assertEquals(65000L,host.snapshot.playbackPositionMs)
+                assertEquals(65000L,host.liveSnapshot.playbackPositionMs)
             }
             DesktopSessionRepository(directory).use{db->
                 val saved=assertNotNull(db.load())
@@ -63,7 +63,7 @@ class AsyncControllerContractTest {
         operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));assertTrue(host.snapshot.isPlaying)
         host.dispatch(DesktopCommand.SeekTo(2500));assertTrue(host.snapshot.busy)
         host.dispatch(DesktopCommand.SetPlaying(false));assertFalse(host.snapshot.playWhenReady)
-        operations.drain();assertFalse(host.snapshot.isPlaying);assertFalse(host.snapshot.playWhenReady);assertEquals(2500L,host.snapshot.playbackPositionMs)
+        operations.drain();assertFalse(host.snapshot.isPlaying);assertFalse(host.snapshot.playWhenReady);assertEquals(2500L,host.liveSnapshot.playbackPositionMs)
     }
 
     @Test fun crossfadeReloadDuringSeekPreservesTheDesiredPlayingState()=withHost{host,operations->

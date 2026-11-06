@@ -21,7 +21,7 @@ internal object PlaybackIntentAcceptance {
                 host.dispatch(DesktopCommand.SeekTo(destination))
                 if(index%3==0)host.dispatch(DesktopCommand.ToggleRepeat)else host.dispatch(DesktopCommand.SetCrossfadeEnabled(index%2==0))
                 host.awaitIdle().get()
-                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.snapshot.playbackPositionMs>=destination}
+                await{host.snapshot.isPlaying&&!host.snapshot.busy&&host.liveSnapshot.playbackPositionMs>=destination}
                 check(host.snapshot.playWhenReady);check(host.audioBridge.workerPid==worker){"Worker restarted instead of preserving intent"}
                 val anchor=checkNotNull(host.clockAnchor.value)
                 await{host.clockAnchor.value?.let{it.timelineEpoch==anchor.timelineEpoch&&it.samplesRendered>=anchor.samplesRendered+4800}==true}
