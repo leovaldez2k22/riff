@@ -77,4 +77,37 @@ class PhaseTwoIntegrationTest {
         val page=parseDesktopCatalogPage(kotlinx.serialization.json.Json.parseToJsonElement("""{"musicPlaylistShelfRenderer":{"contents":[$row,$row],"continuations":[{"nextContinuationData":{"continuation":"exact-token"}}]}}"""))
         assertEquals(2,page.cards.size);assertEquals("exact-token",page.next);assertEquals("dQw4w9WgXcQ",page.cards.first().videoId)
     }
+
+    /** PLAN.md Task 2.14: clock anchors no longer read the saved state; a track change and a save toggle still do. */
+    @Test fun clockAnchorsDoNotReadTheSavedStateButLikesAndTrackChangesDo() {
+        val directory=kotlin.io.path.createTempDirectory("riff-saved-state-").toFile()
+        val bridge=DesktopAudioBridge(runtimeFactory={emit->DesktopAudioRuntime(emit,{TestPcmOutput()},PcmDecoderFactory{source->TestDecoderFactory.open(source)})})
+        val queue=FixtureTracks.all.mapIndexed{i,song->QueueEntry("q$i",song)}
+        val host=DesktopHost(audioBridge=bridge,directory=directory,
+            initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=queue[0].song,currentEntryId="q0",queueEntries=queue),
+            describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=true,searchProvider={emptyList()})
+        fun await(what:String,condition:()->Boolean){val deadline=System.nanoTime()+30_000_000_000;while(!condition()){check(System.nanoTime()<deadline){"timed out waiting for $what"};Thread.sleep(5)}}
+        fun idle()=host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)
+        try {
+            await("the host to start"){host.snapshot.initialized&&!host.snapshot.busy}
+            host.dispatch(DesktopCommand.SetPlaying(true))
+            await("q0 to play"){bridge.clockAnchor.value?.currentEntryId=="q0"&&host.snapshot.isPlaying&&!host.snapshot.busy}
+            // Let the startup library projection land before counting.
+            Thread.sleep(500);idle()
+            val lookups=host.savedLookups.get()
+            var anchors=0;var last:Any?=null
+            await("100 clock anchors"){val anchor=bridge.clockAnchor.value;if(anchor!=null&&anchor!==last){last=anchor;anchors++};anchors>=100}
+            idle()
+            assertEquals(lookups,host.savedLookups.get(),"$anchors clock anchors read the saved state")
+            assertFalse(host.snapshot.isCurrentTrackSaved)
+            host.dispatch(DesktopCommand.ToggleSavedTrack(host.snapshot.currentTrack));idle()
+            assertTrue(host.snapshot.isCurrentTrackSaved,"a Like did not update the saved state")
+            host.dispatch(DesktopCommand.ToggleSavedTrack(host.snapshot.currentTrack));idle()
+            assertFalse(host.snapshot.isCurrentTrackSaved,"removing the Like did not update the saved state")
+            val beforePick=host.savedLookups.get()
+            host.dispatch(DesktopCommand.PlayQueueEntry("q2",host.snapshot.queueRevision))
+            await("q2 to play"){host.snapshot.currentEntryId=="q2"&&!host.snapshot.busy};idle()
+            assertTrue(host.savedLookups.get()>beforePick,"a track change did not read the saved state")
+        } finally { host.close();directory.deleteRecursively() }
+    }
 }

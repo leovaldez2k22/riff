@@ -274,7 +274,7 @@ internal class DesktopHost(
             val saved=repository?.load()
             saved?.let { restore(it) }
             if(enableDataLayer){
-                library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
+                library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true;if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id)})
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
                 if(saved!=null)library!!.migrate(saved.toString(),snapshot.libraryTracks)
@@ -371,9 +371,26 @@ internal class DesktopHost(
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     private fun enqueue(action: () -> Unit) {
-        try { executor.execute { synchronized(guard) { try { action();if(snapshot.running&&library!=null)mutableState.value=snapshot.copy(isCurrentTrackSaved=library!!.playlists.isSaved(snapshot.currentTrack.id)) } catch(t:Exception) {
+        try { executor.execute { synchronized(guard) { try { action();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
+    }
+    /**
+     * PLAN.md Task 2.14: the current track's saved state is read from SQLite only when the track changes or the library
+     * did ([savedStateDirty]: a save toggle, or a projection whose playlists changed), not after every clock anchor. Projections
+     * also arrive for history during playback, so an unchanged playlist list doesn't count.
+     */
+    private var savedStateFor:String?=null
+    private var savedStateDirty=true
+    /** Saved-state reads since start, for the tests. */
+    internal val savedLookups=java.util.concurrent.atomic.AtomicLong()
+    private fun refreshSavedState() {
+        val data=library?:return
+        val id=snapshot.currentTrack.id
+        savedLookups.incrementAndGet()
+        val saved=data.playlists.isSaved(id)
+        savedStateFor=id;savedStateDirty=false
+        if(snapshot.isCurrentTrackSaved!=saved)mutableState.value=snapshot.copy(isCurrentTrackSaved=saved)
     }
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> {
         val result=java.util.concurrent.CompletableFuture<HostSnapshot>();executor.execute { result.complete(snapshot) };return result
@@ -919,7 +936,7 @@ internal class DesktopHost(
             is DesktopCommand.ToggleSavedTrack -> {
                 check(command.track.id.isNotBlank()){"Choose a track first"}
                 val data=checkNotNull(library){"Library storage is unavailable"}
-                val saved=data.playlists.toggleSaved(command.track.record())
+                val saved=data.playlists.toggleSaved(command.track.record());savedStateDirty=true
                 mutableState.value=snapshot.copy(notificationMessage=if(saved)"Saved locally"else"Removed from local saved tracks")
             }
             is DesktopCommand.DownloadTrack -> {

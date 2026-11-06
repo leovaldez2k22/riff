@@ -750,12 +750,29 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - **Fix:** the rig now paces writes only while playing, as a device buffer does. Three suite runs, all passing, gave 0 to 18 ms. Nothing in the engine changed.
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 55 suites, 398 tests, none failed or skipped (the first run failed only the rig problem above).
 
-- **[ ] Task 2.14: Remove the query from `enqueue`**
+- **[x] Task 2.14: Remove the query from `enqueue`**
   - **Goal:** No SQLite read for each clock anchor.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopHost.kt:338`, `$T/PhaseTwoIntegrationTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `private fun refreshSavedState()`.
   - **Implementation Details:** Call it on track change and after library changes only.
   - **Verification Step:** Counting repository test: 100 anchors, zero `isSaved` calls. Save state still updates after Like.
+  - **Done 7 November 2026:** Clock anchors no longer read SQLite.
+    - **When it reads:** `enqueue` calls `refreshSavedState()` only when the current track's id differs from the last one read, or when `savedStateDirty` is set. `ToggleSavedTrack` sets it, and so does a library projection whose playlists differ from the snapshot's.
+    - **Plan detail added: not every projection.** Library projections also arrive during playback (history), so marking every one dirty still read the saved state about 10 times per 100 anchors. Saved state is playlist membership, so only a change to the projected playlists counts.
+      - **Limit:** an outside change that adds and removes the same number of tracks to the saved list, while it isn't the open playlist, leaves the projection equal and isn't seen until the next track change.
+    - **Counting:** `PlaylistRepository` is a final class in `:desktop-data`, so the count is taken at the host's one call site (`savedLookups`), not by a counting repository.
+    - **Test (`PhaseTwoIntegrationTest.clockAnchorsDoNotReadTheSavedStateButLikesAndTrackChangesDo`):** a host with the data layer on a temporary directory, so it never touches the owner's library.
+      - **Anchors:** 100 distinct clock anchors cause 0 reads.
+      - **Like:** a Like and its removal each update `isCurrentTrackSaved`.
+      - **Track change:** a pick reads it again.
+      - It takes about 20 to 30 s, because anchors arrive at their own pace.
+    - **Stability:** three reruns with `AsyncControllerContractTest`, 15 cases each, all passing.
+    - **Mutations** (baseline passing, test confirmed to have run): 4 of 4 caught:
+      - reading after every action (144 reads)
+      - a Like not marking dirty
+      - a track change not read
+      - every projection marking dirty (22 reads)
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 55 suites, 399 tests, none failed or skipped.
 
 - **[ ] Task 2.15: Measure and fix cold seek**
   - **Goal:** Replace the 48-second cold seek on a remote stream.
