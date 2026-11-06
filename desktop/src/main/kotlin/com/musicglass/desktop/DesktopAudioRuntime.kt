@@ -75,7 +75,11 @@ internal class DesktopAudioRuntime(
                 val applied=mixer.patchQueue(command.revision,command.entryIds,command.currentEntryId)
                 details=buildJsonObject{put("applied",applied);put("queueRevision",mixer.queueRevision())}.toString()
             }
-            is AudioCommand.SelectEntry -> error("SelectEntry is not applied until PLAN.md Task 2.8")
+            is AudioCommand.SelectEntry -> {
+                // PLAN.md Task 2.8. A stale revision succeeds without changing anything; "applied" says which happened.
+                val selection=mixer.selectEntry(command.revision,command.entryId,command.positionMs)
+                details=buildJsonObject{put("applied",selection.applied);put("reusedNext",selection.reusedNext);put("queueRevision",mixer.queueRevision())}.toString()
+            }
         }
         AudioResult(command.requestId, true, mixer.getTimelineEpoch(), details = details)
     } catch (t: Throwable) {

@@ -317,4 +317,161 @@ class AudioEngineContractTest {
             assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
         }
     }
+
+    // --- PLAN.md Task 2.8: SelectEntry ---
+
+    /**
+     * Constant-level sources (`dc:<level>:<durationMs>`, one source may be gated) and an output that records when it
+     * is reset and started, and the left-channel level written since the last reset.
+     */
+    private class SelectRig(private val gated: String? = null) : AutoCloseable {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val events = java.util.concurrent.CopyOnWriteArrayList<AudioEvent>()
+        val resets = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        val starts = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        @Volatile var firstAfterReset = Float.NaN
+        @Volatile var lastWritten = Float.NaN
+        val output = object : PcmOutput {
+            override val sampleRate = 48000
+            override val channels = 2
+            @Volatile private var presented = 0L
+            private var submitted = 0L
+            private var playing = false
+            override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int {
+                Thread.sleep(2)
+                if (submitted == 0L && frames > 0) firstAfterReset = samples[offsetFrames * 2]
+                if (frames > 0) lastWritten = samples[(offsetFrames + frames - 1) * 2]
+                submitted += frames; if (playing) presented = submitted
+                return frames
+            }
+            override fun setPlaying(playing: Boolean) { if (playing && !this.playing) starts += System.nanoTime(); this.playing = playing; if (playing) presented = submitted }
+            override fun reset() { resets += System.nanoTime(); presented = 0; submitted = 0 }
+            override fun presentedFrames() = presented
+            override fun close() {}
+        }
+        val runtime = DesktopAudioRuntime({ events += it }, { output }, PcmDecoderFactory { source ->
+            if (source == gated) check(gate.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "gate never opened" }
+            val (_, level, length) = source.split(":")
+            object : PcmDecoder {
+                override val durationMs = length.toLong()
+                private var frame = 0L
+                override fun read(target: FloatArray, frames: Int): Int {
+                    val count = minOf(frames.toLong(), durationMs * 48 - frame).coerceAtLeast(0).toInt()
+                    for (i in 0 until count * 2) target[i] = level.toFloat()
+                    frame += count; return count
+                }
+                override fun seek(frame: Long): Long { this.frame = frame; return frame }
+                override fun close() {}
+            }
+        })
+        private val ids = java.util.concurrent.atomic.AtomicLong()
+        fun id() = ids.incrementAndGet()
+        fun run(command: AudioCommand) = runtime.execute(command).also { check(it.success) { "${command::class.simpleName}: ${it.error}" } }
+        fun anchor() = events.filterIsInstance<AudioEvent.ClockAnchor>().lastOrNull()
+        fun await(what: String, seconds: Long = 15, condition: () -> Boolean) {
+            val deadline = System.nanoTime() + seconds * 1_000_000_000
+            while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what; last anchor ${anchor()}" }; Thread.sleep(1) }
+        }
+        /** Entry `e<i>` has level `levels[i]` (i from 1) and lasts 60 s. Starts e1 at 10 s, playing. */
+        fun start(levels: List<Float>) {
+            levels.forEachIndexed { index, level -> run(AudioCommand.PrepareSource(id(), "e${index + 1}", "dc:$level:60000", 0)) }
+            run(AudioCommand.LoadQueue(id(), levels.indices.map { "e${it + 1}" }, 0, 10_000))
+            run(AudioCommand.SetPlaying(id(), true))
+            await("e1 to play") { anchor()?.let { it.currentEntryId == "e1" && it.contentPositionMs > 10_200 } == true }
+        }
+        override fun close() = runtime.close()
+    }
+
+    private fun AudioResult.flag(name: String) = details.orEmpty().contains("\"$name\":true")
+
+    /** PLAN.md Task 2.8 bound, from the measurements recorded there: a prepared Next is audible within this. */
+    private val preparedNextBoundMs = 100L
+
+    @Test
+    fun aPreparedNextIsSwappedInFastAndOnlyNewAudioIsHeard() = SelectRig().use { rig ->
+        // Alternating levels, so each entry's audio is recognisable at the output.
+        val levels = List(12) { if (it % 2 == 0) .5f else -.4f }
+        rig.start(levels)
+        val latencies = mutableListOf<Long>()
+        for (target in 2..12) {
+            val epoch = rig.anchor()!!.timelineEpoch
+            val starts = rig.starts.size
+            val begin = System.nanoTime()
+            val result = rig.run(AudioCommand.SelectEntry(rig.id(), 0, "e$target"))
+            assertTrue(result.flag("applied") && result.flag("reusedNext"), "e$target: ${result.details}")
+            rig.await("e$target to be audible") { rig.starts.size > starts }
+            latencies += (rig.starts[starts] - begin) / 1_000_000
+            // The output was reset at the swap, so the first sample after it is the new entry's, ramping in from near silence.
+            val heard = levels[target - 1] * .8f
+            assertTrue(rig.firstAfterReset * heard > 0 && kotlin.math.abs(rig.firstAfterReset) < kotlin.math.abs(heard) * .05f, "e$target first sample ${rig.firstAfterReset} (not ramping in from silence)")
+            rig.await("e$target at full level") { kotlin.math.abs(rig.lastWritten - heard) < 1e-4f }
+            rig.await("an anchor for e$target") { rig.anchor()?.let { it.currentEntryId == "e$target" && it.timelineEpoch > epoch } == true }
+            Thread.sleep(50)
+        }
+        println("PLAN.md Task 2.8 prepared Next, select to output start (ms): $latencies; max ${latencies.max()}")
+        assertTrue(latencies.max() <= preparedNextBoundMs, "prepared Next latencies $latencies exceed $preparedNextBoundMs ms")
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.TrackTransition>(), "a jump is not a track transition")
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun anUnpreparedPickKeepsTheOldAudioUntilItIsReady() = SelectRig(gated = "dc:0.25:60000").use { rig ->
+        rig.start(listOf(.5f, -.4f, .1f, .25f))
+        val resets = rig.resets.size
+        val pick = java.util.concurrent.CompletableFuture.supplyAsync { rig.runtime.execute(AudioCommand.SelectEntry(rig.id(), 0, "e4")) }
+        // While e4's decoder cannot open, e1 keeps playing: no reset, and its position keeps advancing.
+        val before = rig.anchor()!!.contentPositionMs
+        rig.await("e1 to keep advancing") { rig.anchor()!!.let { it.currentEntryId == "e1" && it.contentPositionMs > before + 1_000 } }
+        assertEquals(resets, rig.resets.size, "the old audio was cut before the pick was ready")
+        assertFalse(pick.isDone)
+        rig.gate.countDown()
+        val result = pick.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(result.success && result.flag("applied") && !result.flag("reusedNext"), "${result.error} ${result.details}")
+        rig.await("e4 to play") { rig.anchor()?.let { it.currentEntryId == "e4" && it.contentPositionMs > 200 } == true }
+        rig.await("e4 at full level") { kotlin.math.abs(rig.lastWritten - .2f) < 1e-4f }
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+    }
+
+    @Test
+    fun aSelectAtAPositionKeepsPauseAndThePreparedNextFollows() = SelectRig().use { rig ->
+        rig.start(listOf(.5f, -.4f, .1f))
+        rig.run(AudioCommand.SetPlaying(rig.id(), false))
+        val starts = rig.starts.size
+        // Previous-style: restart e1 part-way in, while paused.
+        val result = rig.run(AudioCommand.SelectEntry(rig.id(), 0, "e1", 5_000))
+        assertTrue(result.flag("applied") && !result.flag("reusedNext"), result.details)
+        Thread.sleep(200)
+        assertEquals(starts, rig.starts.size, "a select while paused started the output")
+        assertEquals("e1", rig.anchor()!!.currentEntryId)
+        assertTrue(rig.anchor()!!.contentPositionMs in 5_000..5_100, "position ${rig.anchor()!!.contentPositionMs}")
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("e1 to play from 5 s") { rig.anchor()?.let { it.currentEntryId == "e1" && it.contentPositionMs > 5_200 } == true }
+        // The next deck is still e2: selecting it reuses it.
+        assertTrue(rig.run(AudioCommand.SelectEntry(rig.id(), 0, "e2")).flag("reusedNext"))
+    }
+
+    @Test
+    fun staleUnknownAndSupersededSelectsChangeNothing() = SelectRig(gated = "dc:0.25:60000").use { rig ->
+        rig.start(listOf(.5f, -.4f, .1f, .25f))
+        assertTrue(rig.run(AudioCommand.PatchQueue(rig.id(), 5, listOf("e1", "e2", "e3", "e4"), "e1")).flag("applied"))
+        val epoch = rig.anchor()!!.timelineEpoch
+        // Older than the queue: ignored.
+        val stale = rig.run(AudioCommand.SelectEntry(rig.id(), 4, "e2"))
+        assertFalse(stale.flag("applied"), stale.details)
+        // Not in the queue: refused.
+        val unknown = rig.runtime.execute(AudioCommand.SelectEntry(rig.id(), 5, "e9"))
+        assertFalse(unknown.success); assertTrue(unknown.error.orEmpty().contains("not in the queue"), unknown.error)
+        Thread.sleep(100)
+        assertEquals("e1", rig.anchor()!!.currentEntryId); assertEquals(epoch, rig.anchor()!!.timelineEpoch)
+        // A pick still opening is superseded by a later select, which wins.
+        val slow = java.util.concurrent.CompletableFuture.supplyAsync { rig.runtime.execute(AudioCommand.SelectEntry(rig.id(), 5, "e4")) }
+        Thread.sleep(100)
+        assertTrue(rig.run(AudioCommand.SelectEntry(rig.id(), 5, "e2")).flag("reusedNext"))
+        rig.gate.countDown()
+        val superseded = slow.get(15, java.util.concurrent.TimeUnit.SECONDS)
+        assertFalse(superseded.success); assertTrue(superseded.error.orEmpty().contains("superseded"), superseded.error)
+        Thread.sleep(200)
+        assertEquals("e2", rig.anchor()!!.currentEntryId)
+        assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+    }
 }

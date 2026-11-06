@@ -264,6 +264,71 @@ internal class DesktopDualDeckMixer(
         }
     }
     fun queueRevision()=window.revision
+    /** What [selectEntry] did: false if its revision was stale, and whether it reused the prepared next deck. */
+    data class Selection(val applied:Boolean,val reusedNext:Boolean)
+    private sealed interface SelectStep{
+        data class Done(val selection:Selection):SelectStep
+        data object Open:SelectStep
+    }
+    /**
+     * PLAN.md Task 2.8: play [id] from [positionMs] now (Next, Previous, a pick). [id] must be in the queue.
+     *
+     * If [id] is the prepared next deck, still at its start, it is swapped in at once. Otherwise its deck is opened on
+     * the calling thread (the worker's long-operation thread) while the old audio keeps playing, and swapped in when
+     * it is ready. Either way the swap starts a new timeline epoch, resets the output so nothing old is heard after it,
+     * and ramps the new audio in over [ABORT_FRAMES]. Play or pause is unchanged. A jump is not a track transition, so
+     * no `TrackTransition` is sent, as with a reload.
+     *
+     * A revision older than the queue's is stale (ignored, applied=false). An equal one is accepted: a select moves
+     * the current entry within the same list. A newer select or reload supersedes one that is still opening.
+     */
+    fun selectEntry(revision:Long,id:String,positionMs:Long=0):Selection{
+        require(revision>=0&&id.isNotBlank()&&positionMs in 0..86_400_000)
+        val operation=operationGeneration.incrementAndGet()
+        val step=control<SelectStep>{
+            if(revision<maxOf(window.revision,pendingPatch?.revision?:-1))return@control SelectStep.Done(Selection(false,false))
+            check(deckA!=null){"No queue is loaded; send LoadQueue first"}
+            settleForSelect()
+            check(id in window.entries){"The selected entry is not in the queue"}
+            val prepared=deckB
+            if(id==deckBEntry&&positionMs==0L&&prepared!=null&&prepared.contentFrame==0L){
+                installSelected(prepared,id,revision);SelectStep.Done(Selection(true,true))
+            }else SelectStep.Open
+        }
+        if(step is SelectStep.Done)return step.selection
+        val opened=deck(id)
+        var installed=false
+        try{
+            opened.durationMs
+            if(positionMs>0)opened.seekTo(positionMs*48)
+            return control{
+                check(operation==operationGeneration.get()){"Select was superseded"}
+                if(revision<window.revision)return@control Selection(false,false)
+                settleForSelect()
+                check(id in window.entries){"The selected entry left the queue while it was opening"}
+                installSelected(opened,id,revision);installed=true
+                Selection(true,false)
+            }
+        }finally{if(!installed)opened.close()}
+    }
+    /** Mixer thread. A select ends any transition: stored settings and the stored patch apply first. */
+    private fun settleForSelect(){
+        if(blendStarted||pendingPatch!=null){invalidateBlend();applyPendingSettings();applyPendingPatch()}
+    }
+    /** Mixer thread. Makes [selected] the playing deck of [id]; see [selectEntry]. */
+    private fun installSelected(selected:BufferedAudioDeck,id:String,revision:Long){
+        output?.setPlaying(false);outputActive=false;output?.reset();dropFadeOut()
+        if(deckB===selected){deckB=null;deckBEntry=null;val oldEq=primaryEq;primaryEq=secondaryEq;secondaryEq=oldEq}
+        deckA?.close();deckA=selected;deckAEntry=id
+        window=window.selected(id,revision)
+        rendered=0;spans.clear();cycle++;anchorTrack=id;anchorCycle=cycle;sleepDraining=false
+        currentId=id;currentPosition=selected.contentFrame/48
+        epoch.incrementAndGet();dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain()
+        transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false
+        // The new audio starts from silence: ramp it in rather than start at full level.
+        recoveryGain=0.0;recoveryFrames=ABORT_FRAMES;recoveryStep=1.0/ABORT_FRAMES
+        replaceNext();analysePair();emitClockAnchor()
+    }
     /** Mixer thread. The window after [patch], kept on the entry that is actually playing. */
     private fun patched(patch:QueuePatch):QueueWindow=window.applied(patch.ids,deckAEntry?.takeIf{it in patch.ids}?:patch.current,patch.revision)
     /** Mixer thread. Applies a patch stored during a transition, once nothing is mixing. */

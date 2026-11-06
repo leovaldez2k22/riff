@@ -46,7 +46,8 @@ internal object AudioWorkerMain {
                 while (running.get()) {
                     val command = try { AudioIpcTransport.readCommand(input) } catch (_: EOFException) { break }
                     if(command is AudioCommand.CancelPendingOperation&&handshake){activeOperation?.cancel(true)}
-                    if(handshake&&(command is AudioCommand.LoadQueue||command is AudioCommand.Seek)){
+                    if(handshake&&(command is AudioCommand.LoadQueue||command is AudioCommand.Seek||command is AudioCommand.SelectEntry)){
+                        // PLAN.md Task 2.8: a select may open a decoder, so it runs here too, replacing any earlier one.
                         activeOperation?.cancel(true);longOperations.purge()
                         val delivered=AtomicBoolean()
                         fun deliver(result:AudioResult){if(delivered.compareAndSet(false,true))check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}
