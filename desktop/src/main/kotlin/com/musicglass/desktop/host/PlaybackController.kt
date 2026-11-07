@@ -1,0 +1,179 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+
+/**
+ * PLAN.md Task 3.6: transport, the play commands, and the sound settings the engine applies. Moved from
+ * `DesktopHost.handle` without a behaviour change. It runs on the host's actor, like every command.
+ */
+internal class PlaybackController(private val host: HostContext) {
+    fun handle(command: DesktopCommand.Playback) {
+        with(host) {
+            when (command) {
+                is DesktopCommand.SetPlaying -> setPlaying(command.isPlaying)
+                DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
+                is DesktopCommand.SeekTo -> seek(command.positionMs)
+                DesktopCommand.NextTrack -> advance(true)
+                DesktopCommand.PreviousTrack -> if (snapshot.playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                is DesktopCommand.PlayPlaylist -> {
+                    val data = checkNotNull(library) { "Library unavailable" }
+                    val count = data.playlists.count(Scopes.LOCAL, command.id)
+                    require(count <= 5000) { "This playlist has $count entries; the queue supports 5,000. Play a loaded page or select a smaller collection." }
+                    val tracks = data.playlists.entries(Scopes.LOCAL, command.id, 5000).map { data.song(it.track) }
+                    handle(DesktopCommand.PlayCollection(tracks))
+                }
+                is DesktopCommand.PlayQueueEntry -> if (command.expectedRevision == snapshot.queueRevision) {
+                    snapshot.queueEntries.firstOrNull { it.queueId == command.entryId }?.let { entry -> select(entry) }
+                }
+                is DesktopCommand.PlayTrack -> {
+                    cancelLinkedResolution()
+                    val entry = snapshot.queueEntries.firstOrNull { it.song.id == command.track.id && it.song.scope == command.track.scope }
+                    if (entry == null) {
+                        val added = QueueEntry(song = command.track)
+                        commitQueue(snapshot.queueEntries + added, added.queueId, 0, true)
+                    } else {
+                        select(entry, cancelLink = false)
+                    }
+                }
+                is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) {
+                    cancelLinkedResolution()
+                    val entries = command.tracks.map { QueueEntry(song = it) }
+                    commitQueue(entries, entries[command.startIndex.coerceIn(entries.indices)].queueId, 0, true)
+                }
+                DesktopCommand.ToggleRepeat -> {
+                    val mode = RepeatMode.entries[(snapshot.repeatMode.ordinal + 1) % RepeatMode.entries.size]
+                    mutableState.value = snapshot.copy(repeatMode = mode)
+                    persistPlaybackSnapshot()
+                    liveOrReload { call(AudioCommand.SetRepeatMode(audioBridge.nextId(), mode)) }
+                }
+                is DesktopCommand.SetVolume -> {
+                    require(command.fraction.isFinite())
+                    call(AudioCommand.SetVolume(audioBridge.nextId(), command.fraction.coerceIn(0f, 1f)))
+                    mutableState.value = snapshot.copy(volume = command.fraction.coerceIn(0f, 1f))
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.SetSleepTimer -> {
+                    val plan = command.plan.restored(System.currentTimeMillis())
+                    call(AudioCommand.SetSleepTimer(audioBridge.nextId(), plan))
+                    mutableState.value = snapshot.copy(sleep = plan)
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.SetCrossfadeEnabled -> {
+                    mutableState.value = snapshot.copy(crossfadeEnabled = command.enabled)
+                    persistPlaybackSnapshot()
+                    liveOrReload { call(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled)) }
+                }
+                is DesktopCommand.SetPlaybackSpeed -> {
+                    if (command.expectedEntry != null && command.expectedEntry != snapshot.currentEntryId) return
+                    val rate = checkedPlaybackRate(command.rate)
+                    if (snapshot.currentTrack.durationMs > 14400000L && rate != 1f) throw TempoDurationLimitException()
+                    mutableState.value = if (snapshot.currentTrack.isEpisode) snapshot.copy(episodePlaybackRate = rate) else snapshot.copy(musicPlaybackRate = rate)
+                    persistPlaybackSnapshot()
+                    // PLAN.md Task 2.12: the entries the engine already has, of the kind whose speed changed, take the new
+                    // rate live (the current one with a 20 ms crossfade). Entries it is sent later carry it in PrepareSources.
+                    liveOrReload {
+                        val episode = snapshot.currentTrack.isEpisode
+                        val known = sentSources.keys + listOfNotNull(snapshot.currentEntryId)
+                        snapshot.queueEntries.filter { it.queueId in known && it.song.isEpisode == episode }.forEach { entry ->
+                            call(AudioCommand.SetEntryRate(audioBridge.nextId(), entry.queueId, rateFor(entry.song)))
+                        }
+                    }
+                }
+                is DesktopCommand.SetEqualizer -> {
+                    val config = checkedEqualizer(command.configuration)
+                    mutableState.value = snapshot.copy(equalizerConfig = config, eqPreset = config.preset)
+                    sendDsp()
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.SetEqPreset -> {
+                    val config = if (command.preset in EQ_PRESETS) EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(command.preset), preset = command.preset)
+                        else migrateLegacyEqualizer(command.preset)
+                    handle(DesktopCommand.SetEqualizer(config))
+                }
+                is DesktopCommand.SetNormalization -> {
+                    mutableState.value = snapshot.copy(normalizationEnabled = command.enabled)
+                    sendDsp()
+                    persistPlaybackSnapshot()
+                }
+                is DesktopCommand.SetVolumeBoost -> {
+                    mutableState.value = snapshot.copy(volumeBoost = command.enabled)
+                    sendDsp()
+                    persistPlaybackSnapshot()
+                }
+            }
+        }
+    }
+
+    /** Plays [entry] from the start: a pick from the queue, Next, Previous, or Play on a track already queued. */
+    private fun HostContext.select(entry: QueueEntry, cancelLink: Boolean = true) {
+        if (cancelLink) cancelLinkedResolution()
+        mutableState.value = snapshot.copy(currentEntryId = entry.queueId, currentTrack = entry.song, playbackPositionMs = 0, secondaryEntryId = null, secondaryPositionMs = 0, playWhenReady = true)
+        persistPlaybackSnapshot()
+        applyQueue(HostContext.SelectIntent(entry.queueId, 0))
+    }
+
+    private fun HostContext.seek(positionMs: Long) {
+        check(snapshot.currentEntryId != null) { "Choose a track first" }
+        val target = if (snapshot.currentTrack.durationMs > 0) positionMs.coerceIn(0, snapshot.currentTrack.durationMs) else positionMs.coerceAtLeast(0)
+        if (audioOperationPending) {
+            mutableState.value = snapshot.copy(playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
+            persistPlaybackSnapshot()
+            syncAudioQueue(snapshot.playWhenReady)
+            return
+        }
+        val ticket = audioOperationGeneration.incrementAndGet()
+        val requestedEpoch = lastEpoch + 1
+        audioOperationPending = true
+        mutableState.value = snapshot.copy(isPlaying = false, busy = true, playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
+        persistPlaybackSnapshot()
+        audioExecutor.execute {
+            val result = audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(), target, requestedEpoch))
+            enqueue {
+                if (ticket != audioOperationGeneration.get() || !snapshot.running) return@enqueue
+                audioOperationPending = false
+                check(result.success) { result.error ?: "Seek failed" }
+                lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
+                val actual = result.details?.let { Json.parseToJsonElement(it).jsonObject["positionMs"]?.jsonPrimitive?.long } ?: target
+                mutableState.value = snapshot.copy(playbackPositionMs = actual, secondaryEntryId = null, secondaryPositionMs = 0, busy = false)
+                applyPlaybackResult(call(AudioCommand.SetPlaying(audioBridge.nextId(), snapshot.playWhenReady)), snapshot.playWhenReady)
+                persistPlaybackSnapshot()
+                checkQueue()
+            }
+        }
+    }
+
+    private fun HostContext.advance(next: Boolean) {
+        cancelLinkedResolution()
+        if (snapshot.queueEntries.isEmpty()) return
+        val index = snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.currentEntryId }.coerceAtLeast(0)
+        val target = index + if (next) 1 else -1
+        if (target !in snapshot.queueEntries.indices) {
+            if (snapshot.repeatMode != RepeatMode.All) {
+                setPlaying(false)
+                return
+            }
+        }
+        select(snapshot.queueEntries[(target + snapshot.queueEntries.size) % snapshot.queueEntries.size], cancelLink = false)
+    }
+
+    /**
+     * PLAN.md Task 2.11: a setting the engine takes live. While a load or seek is pending, or if the engine refuses,
+     * it reloads as before: the pending load carries the old value.
+     */
+    private fun HostContext.liveOrReload(command: () -> Unit) {
+        if (audioOperationPending || engineView.engine != EngineQueue.Loaded) {
+            mutableState.value = snapshot.copy(busy = true, secondaryEntryId = null, secondaryPositionMs = 0)
+            syncAudioQueue(snapshot.playWhenReady)
+            return
+        }
+        try {
+            command()
+        } catch (error: Exception) {
+            syncAudioQueue(snapshot.playWhenReady)
+        }
+    }
+}
