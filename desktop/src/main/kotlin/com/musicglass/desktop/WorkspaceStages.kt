@@ -787,17 +787,14 @@ internal fun SettingsStage(
     eqPreset: String,
     volumeBoost: Boolean,
     crossfadeEnabled: Boolean,
-    moodFilter: String?,
     font: FontFamily,
     onSetGlassQuality: (GlassQuality) -> Unit,
     onSetReducedMotion: (Boolean) -> Unit,
     onSetEqPreset: (String) -> Unit = {},
     onSetVolumeBoost: (Boolean) -> Unit = {},
     onSetCrossfade: (Boolean) -> Unit,
-    onSetMoodFilter: (String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val moods = listOf("Energize", "Focus", "Chill", "Uplift", "Sleep")
     val eqPresets = DesktopEqPresets.names
 
     LazyColumn(
@@ -807,30 +804,12 @@ internal fun SettingsStage(
         item {
             Label("Settings", font, Color.White, size = 34)
             Spacer(Modifier.height(4.dp))
-            Label("Visual physics, appearance, moods, and audio DSP preferences", font, RiffDesign.muted, size = 15)
+            Label("Visual physics, appearance, and audio DSP preferences", font, RiffDesign.muted, size = 15)
         }
 
         item { HistoryPrivacyTools(font) }
         item { SleepTimerTools(font) }
-        // Mood Filter Section
-        item {
-            Label("LISTENING MOOD", font, RiffDesign.muted, size = 13)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                moods.forEach { mood ->
-                    val isSelected = moodFilter == mood
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) RiffDesign.pink else Color.White.copy(alpha = 0.08f))
-                            .clickable { onSetMoodFilter(if (isSelected) null else mood) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Label(mood, font, if (isSelected) Color.White else RiffDesign.muted, size = 14)
-                    }
-                }
-            }
-        }
+        // PLAN.md Task 3.5: the mood filter was removed (nothing read it); Task 6.4 brings moods back working.
 
         // Look and feel Section
         item {

@@ -1,0 +1,128 @@
+package com.musicglass.desktop
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.float
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** PLAN.md Task 3.5: every setting survives a restart, an unreadable file falls back with a notice, old sessions import. */
+class SettingsStoreTest {
+    @get:Rule internal val hosts = DesktopHostTestFixture()
+    @get:Rule val folder = TemporaryFolder()
+
+    private val preset = EQ_PRESETS.keys.first { it != "Flat" }
+    private val changed = DesktopSettings(
+        glassQuality = GlassQuality.Frost, reducedMotion = true, closeToTray = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
+        alwaysOnTop = true, crossfadeEnabled = true,
+        equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
+        eqPreset = preset, volumeBoost = true, normalizationEnabled = true, episodePlaybackRate = 1.5f,
+        searchSuggestionsEnabled = false, lyricsRomanMode = LyricsRomanMode.Both,
+    )
+
+    @Test fun roundTripKeepsEveryField() {
+        val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
+        fields.forEach { it.isAccessible = true }
+        assertEquals(14, fields.size, "a new setting needs a value here")
+        assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
+        assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
+        val directory = folder.newFolder()
+        runBlocking { SettingsStore(directory).update { changed } }
+        val loaded = SettingsStore(directory).load()
+        assertEquals(SettingsLoad.Loaded(changed), loaded)
+        assertEquals(DesktopSettings.VERSION, Json.parseToJsonElement(File(directory, SettingsStore.FILE_NAME).readText()).jsonObject.getValue("version").jsonPrimitive.int)
+        assertEquals(listOf(SettingsStore.FILE_NAME), directory.list()!!.toList(), "a write leaves no temporary file")
+    }
+
+    @Test fun unknownFieldsAreIgnoredAndABadFieldTakesItsDefault() {
+        val json = Json.parseToJsonElement("""{"version":9,"someLaterSetting":{"x":1},"glassQuality":"Hologram","reducedMotion":true,
+            "sidebarWidthDp":5000,"inspectorWidthDp":"wide","episodeRate":99,"equalizer":"broken"}""").jsonObject
+        val settings = DesktopSettings.fromJson(json)
+        assertEquals(DesktopSettings(reducedMotion = true, sidebarWidthDp = WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat(),
+            episodePlaybackRate = settings.episodePlaybackRate), settings)
+        assertTrue(settings.episodePlaybackRate in 0.25f..4f, "the rate is checked: ${settings.episodePlaybackRate}")
+    }
+
+    @Test fun everySettingSurvivesARestart() {
+        val directory = folder.newFolder()
+        hosts.create(directory).use { host ->
+            host.dispatch(DesktopCommand.SetGlassQuality(GlassQuality.Frost))
+            host.dispatch(DesktopCommand.SetReducedMotion(true))
+            host.dispatch(DesktopCommand.SetSidebarWidth(300f))
+            host.dispatch(DesktopCommand.SetInspectorWidth(300f))
+            host.dispatch(DesktopCommand.SetAlwaysOnTop(true))
+            host.dispatch(DesktopCommand.SetCrossfadeEnabled(true))
+            host.dispatch(DesktopCommand.SetEqPreset(preset))
+            host.dispatch(DesktopCommand.SetVolumeBoost(true))
+            host.dispatch(DesktopCommand.SetNormalization(true))
+            host.dispatch(DesktopCommand.SetSearchSuggestions(true))
+        }
+        hosts.create(directory).use { host ->
+            val s = host.state.value
+            assertEquals(GlassQuality.Frost, s.glassQuality); assertTrue(s.reducedMotion)
+            assertEquals(300f, s.sidebarWidthDp); assertEquals(300f, s.inspectorWidthDp); assertTrue(s.isAlwaysOnTop)
+            assertTrue(s.crossfadeEnabled); assertEquals(preset, s.eqPreset); assertEquals(preset, s.equalizerConfig.preset)
+            assertTrue(s.volumeBoost); assertTrue(s.normalizationEnabled)
+            assertTrue(s.searchSuggestionsEnabled, "the fixture starts with suggestions off; the saved setting wins")
+            assertEquals(null, s.notificationMessage)
+        }
+    }
+
+    @Test fun anOldSessionIsImported() {
+        val directory = folder.newFolder()
+        hosts.create(directory).use { host ->
+            host.dispatch(DesktopCommand.SetCrossfadeEnabled(true))
+            host.dispatch(DesktopCommand.SetVolumeBoost(true))
+            host.dispatch(DesktopCommand.SetEqPreset(preset))
+            host.dispatch(DesktopCommand.SetGlassQuality(GlassQuality.Solid))
+        }
+        // A build from before this store: the session holds the audio preferences, and there is no settings file.
+        assertTrue(File(directory, SettingsStore.FILE_NAME).delete())
+        hosts.create(directory).use { host ->
+            val s = host.state.value
+            assertTrue(s.crossfadeEnabled); assertTrue(s.volumeBoost); assertEquals(preset, s.eqPreset)
+            assertEquals(GlassQuality.Full, s.glassQuality, "the session never held glass quality")
+        }
+        val file = (SettingsStore(directory).load() as SettingsLoad.Loaded).settings
+        assertTrue(file.crossfadeEnabled && file.volumeBoost && file.eqPreset == preset, "the import became the settings file: $file")
+    }
+
+    @Test fun anUnreadableFileFallsBackWithANotice() {
+        val directory = folder.newFolder()
+        hosts.create(directory).use { it.dispatch(DesktopCommand.SetCrossfadeEnabled(true)) }
+        File(directory, SettingsStore.FILE_NAME).writeText("{ not json")
+        hosts.create(directory).use { host ->
+            val s = host.state.value
+            assertTrue(s.notificationMessage.orEmpty().startsWith("Settings could not be read"), "notice: ${s.notificationMessage}")
+            assertTrue(s.crossfadeEnabled, "the session's settings are used")
+        }
+        val backup = assertNotNull(directory.listFiles()!!.singleOrNull { it.name.startsWith("${SettingsStore.FILE_NAME}.corrupt-") })
+        assertEquals("{ not json", backup.readText(), "the unreadable file is kept")
+        assertTrue(SettingsStore(directory).load() is SettingsLoad.Loaded, "a readable file replaced it")
+    }
+
+    @Test fun aFailedWriteKeepsTheOldFileAndNoTemporary() {
+        val directory = folder.newFolder()
+        val blocker = File(directory, SettingsStore.FILE_NAME).apply { mkdir(); File(this, "x").writeText("x") }
+        val failure = runCatching { runBlocking { SettingsStore(directory).update { changed } } }
+        assertTrue(failure.isFailure, "replacing a non-empty folder must fail")
+        assertTrue(blocker.isDirectory && File(blocker, "x").exists(), "the old entry is untouched")
+        assertTrue(directory.listFiles()!!.none { it.name.startsWith("settings-") }, "the temporary file is removed")
+    }
+
+    @Test fun aSidebarDragWritesTheLastWidth() {
+        val directory = folder.newFolder()
+        hosts.create(directory).use { host -> (0..60).forEach { host.dispatch(DesktopCommand.SetSidebarWidth(200f + it)) } }
+        val json = Json.parseToJsonElement(File(directory, SettingsStore.FILE_NAME).readText()).jsonObject
+        assertEquals(260f, json.getValue("sidebarWidthDp").jsonPrimitive.float)
+        assertTrue(directory.listFiles()!!.none { it.name.startsWith("settings-") }, "no temporary file is left")
+    }
+}

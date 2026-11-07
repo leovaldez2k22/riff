@@ -56,7 +56,6 @@ internal sealed interface DesktopCommand {
     data class SetSidebarWidth(val widthDp: Float) : DesktopCommand
     data class SetInspectorWidth(val widthDp: Float) : DesktopCommand
     data class SetAlwaysOnTop(val enabled: Boolean) : DesktopCommand
-    data class SetMoodFilter(val mood: String?) : DesktopCommand
     data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null):DesktopCommand
     data class SetEqualizer(val configuration:EqualizerConfig):DesktopCommand
     data class SetEqPreset(val preset: String) : DesktopCommand
@@ -165,7 +164,6 @@ internal data class HostSnapshot(
     val sidebarWidthDp: Float = 224f,
     val inspectorWidthDp: Float = 360f,
     val isAlwaysOnTop: Boolean = false,
-    val moodFilter: String? = null,
     val musicPlaybackRate:Float=1f,
     val episodePlaybackRate:Float=1f,
     val eqPreset: String = "Flat",
@@ -301,6 +299,10 @@ internal class DesktopHost(
     /** PLAN.md Task 2.13: every durable session write runs here, in order. Position writes are conflated into one pending slot. */
     private val sessionWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r,"RiffSessionWriter").apply { isDaemon=true } }
     private val pendingPosition = java.util.concurrent.atomic.AtomicReference<SavedPosition?>()
+    /** PLAN.md Task 3.5: the preferences file. Writes run on [sessionWriter], conflated like the position. */
+    private val settingsStore = SettingsStore(directory)
+    private val pendingSettings = java.util.concurrent.atomic.AtomicReference<DesktopSettings?>()
+    private var lastSettings:DesktopSettings?=null
     private class QueueBody(val entries:Any,val sources:Any,val library:Any,val revision:Long,val json:Map<String,JsonElement>)
     private var queueBody:QueueBody?=null
     private var savedBody:QueueBody?=null
@@ -314,6 +316,7 @@ internal class DesktopHost(
             repository = DesktopSessionRepository(directory)
             val saved=repository?.load()
             saved?.let { restore(it) }
+            loadSettings()
             if(enableDataLayer){
                 library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true;if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id)})
@@ -705,7 +708,34 @@ internal class DesktopHost(
     private fun rateFor(song:SongItem)=effectivePlaybackSpeed(snapshot,song)
     fun dispatch(command:DesktopCommand):HostSnapshot {
         check(snapshot.running) { "Desktop host has stopped" }
-        enqueue { refreshCheckpoint();handle(command) };return snapshot
+        enqueue { refreshCheckpoint();try{handle(command)}finally{if(snapshot.running)saveSettings()} };return snapshot
+    }
+    /**
+     * PLAN.md Task 3.5: settings from `settings.json`, laid over what the session restored. With no file yet, the
+     * session's values (the fields [persist] wrote before this store) become the first file. An unreadable file is
+     * moved aside and the same import is used, with a notice.
+     */
+    private fun loadSettings() {
+        when(val loaded=settingsStore.load()) {
+            is SettingsLoad.Loaded -> {mutableState.value=snapshot.withSettings(loaded.settings);lastSettings=loaded.settings}
+            SettingsLoad.Missing -> saveSettings()
+            is SettingsLoad.Corrupt -> {
+                mutableState.value=snapshot.copy(notificationMessage="Settings could not be read (${loaded.reason}), so the last session's settings are in use."+
+                    (loaded.backup?.let{" The unreadable file was kept as ${it.name}."}?:""))
+                saveSettings()
+            }
+        }
+    }
+    /** PLAN.md Task 3.5: writes the settings when a command changed them. A sidebar drag sends many; only the latest is written. */
+    private fun saveSettings() {
+        val next=DesktopSettings.from(snapshot,settingsStore.settings.value.closeToTray)
+        if(next==lastSettings)return
+        lastSettings=next
+        if(pendingSettings.getAndSet(next)==null)try{sessionWriter.execute{
+            val latest=pendingSettings.getAndSet(null)?:return@execute
+            try{runBlocking{settingsStore.update{latest}}}
+            catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")}}
+        }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
     private fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
@@ -951,7 +981,6 @@ internal class DesktopHost(
             DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
             is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)
             is DesktopCommand.SetGlassQuality -> mutableState.value=snapshot.copy(glassQuality=command.quality)
-            is DesktopCommand.SetMoodFilter -> mutableState.value=snapshot.copy(moodFilter=command.mood)
             is DesktopCommand.SetSleepTimer -> {
                 val plan=command.plan.restored(System.currentTimeMillis())
                 call(AudioCommand.SetSleepTimer(audioBridge.nextId(),plan));mutableState.value=snapshot.copy(sleep=plan);persistPlaybackSnapshot()

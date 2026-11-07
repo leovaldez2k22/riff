@@ -169,14 +169,12 @@ internal fun ColumnScope.DesktopWorkspace(
                             eqPreset = hostSnapshot.eqPreset,
                             volumeBoost = hostSnapshot.volumeBoost,
                             crossfadeEnabled = hostSnapshot.crossfadeEnabled,
-                            moodFilter = hostSnapshot.moodFilter,
                             font = font,
                             onSetGlassQuality = { host.dispatch(DesktopCommand.SetGlassQuality(it)) },
                             onSetReducedMotion = { host.dispatch(DesktopCommand.SetReducedMotion(it)) },
                             onSetEqPreset = { host.dispatch(DesktopCommand.SetEqPreset(it)) },
                             onSetVolumeBoost = { host.dispatch(DesktopCommand.SetVolumeBoost(it)) },
-                            onSetCrossfade = {host.dispatch(DesktopCommand.SetCrossfadeEnabled(it))},
-                            onSetMoodFilter = { host.dispatch(DesktopCommand.SetMoodFilter(it)) }
+                            onSetCrossfade = {host.dispatch(DesktopCommand.SetCrossfadeEnabled(it))}
                         )
                         WorkspaceRoute.Encore -> EncoreStage(
                             font = font
