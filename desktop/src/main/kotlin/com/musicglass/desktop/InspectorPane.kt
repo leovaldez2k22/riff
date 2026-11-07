@@ -73,8 +73,8 @@ internal fun InspectorPane(
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
-    val positionMs by position
+    // PLAN.md Task 3.4: the pane passes the position on to the lyrics, which read it; the pane itself never does.
+    recompositionProbe("inspector")
     val backdrop = rememberRiffBackdrop()
 
     Column(

@@ -171,7 +171,7 @@ Android APIs map to these. Everything marked "in place" is already in the build,
 | Unicode | ICU | icu4j 78.3 | In place |
 | Win32 | n/a | JNA 5.19.1 | In place |
 | Media session | MediaSession | WinRT SMTC through new `riff_windows.dll` | **New**, Task 4.2 decides the build route |
-| Offscreen UI tests | Compose test | `compose.desktop.uiTestJUnit4` | **New, test only** |
+| Offscreen UI tests | Compose `ImageComposeScene` | already in `ui-desktop` | Not needed: Task 3.4 used `ImageComposeScene` instead of `uiTestJUnit4` |
 | Icons | material-icons-extended | Ported vector subset, no dependency | **New source**, Task 5.5 |
 
 **Version note to resolve in Task 1.7.** The docs say InnerTubeX 0.7.2, but `gradle/libs.versions.toml:36` now says 0.11.2. Because desktop shares that catalog entry, an Android upgrade changes desktop's provider too.
@@ -183,8 +183,7 @@ Android APIs map to these. Everything marked "in place" is already in the build,
 val generateCanonicalTokens = tasks.register("generateCanonicalTokens") { /* section 2.1 */ }
 kotlin.sourceSets.main { kotlin.srcDir(layout.buildDirectory.dir("generated/riffTokens")) }
 
-// Task 3.4: offscreen Compose tests, no visible window
-dependencies { testImplementation(compose.desktop.uiTestJUnit4) }
+// Task 3.4: offscreen Compose tests, no visible window. Done with ImageComposeScene (ui-desktop), no new dependency.
 
 // Task 3.8: harnesses leave the shipped jar
 val acceptance by sourceSets.creating {
@@ -869,12 +868,30 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 58 suites, 405 tests, none failed or skipped (the first run failed only the Task 3.1 test read above).
     - **Not run:** no screen check (screen hold).
 
-- **[ ] Task 3.4: Offscreen recomposition tests**
+- **[x] Task 3.4: Offscreen recomposition tests**
   - **Goal:** Guard Invariant 1 without a window.
   - **Files to Create / Modify / Delete:** Modify `desktop/build.gradle.kts`. Create `$T/ShellRecompositionTest.kt`.
   - **Key Classes, Interfaces & Signatures:** A test-only `SideEffect` counter around the shell regions, with `runComposeUiTest`.
   - **Implementation Details:** Offscreen means no visible window, so this respects the hold. Confirm that on this machine before relying on it.
   - **Verification Step:** With a fake host ticking 100 anchors: shell, sidebar, stage and inspector count zero extra recompositions, and only the dock time leaf counts more. Confirm no window appears by checking `Window.getWindows()` stays empty.
+  - **Done 7 November 2026:** A clock tick now recomposes only the dock's time row, and a test proves it without a window.
+    - **No new dependency (differs from the plan):** `runComposeUiTest` would have needed `compose.desktop.uiTestJUnit4`, which would mean new artifacts and checksums. `ImageComposeScene` from `ui-desktop`, already on the classpath, composes and draws into an offscreen image. `desktop/build.gradle.kts` is unchanged, and section 1's dependency table and Gradle snippet now say so.
+    - **The workspace moved out of `main()` (not in the plan's file list):** the shell sat inline in `Window { }` beside window-only code (title bar drag area, native chrome, window state), so a test couldn't compose it. The block below the title bar (sidebar, stage, inspector, dock, mini player) is now `ColumnScope.DesktopWorkspace(...)` in `DesktopWorkspace.kt`. A script confirmed all 250 lines are the same as at `057eab1`, apart from indentation. `main()` calls it with the same values.
+    - **Dock time leaf:** the dock read the position inside inline `Row`/`Column` content, so every tick recomposed the whole dock. The timeline row (time, seek bar, keyboard seeking, length) is now `DockTimeline(position, durationMs, font, onSeek)`, unchanged apart from `currentTrack.durationMs` becoming `durationMs`.
+    - **Unused reads removed:** `InspectorPane` and `FocusedPlayerStage` declared `val positionMs by position` but never read it; they only pass the State on to the lyrics. The stale Task 3.2 comments went with them.
+    - **Probes:** `recompositionProbe(region)` is an inline composable whose `SideEffect` reports to `RecompositionProbes.listener`, null in the app. The regions are `shell`, `sidebar`, `stage` (`HomeStage`, `FocusedPlayerStage`), `inspector`, `dock` and `dock-time`.
+    - **Tests (`ShellRecompositionTest`):**
+      - Two cases, Home with the Queue inspector and the focused player with the Lyrics inspector, both at 1440x900 with the inspector docked.
+      - After 30 settling frames, 100 clock anchors through `rememberPlaybackPosition` (as in `main()`) give `dock-time` exactly 100 and every other region 0.
+      - `Window.getWindows()` is empty before and after, so no window opened on this machine.
+      - The host's snapshot is held still; that anchors leave it alone is `PlaybackClockTest`'s job.
+    - **Mutations** (baseline passing, results read from the JUnit XML): 4 of 4 caught. A position read in each of the dock (dock 100), the shell (shell 100), the inspector (inspector 100) and the focused stage (stage 100, failing the focused-player case only). The restored code passed.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 59 suites, 407 tests, none failed or skipped.
+    - **Not done:**
+      - `MiniPlayerContent` still reads the position at its top, so in mini mode a tick recomposes the whole mini player. It is the same fix as the dock, but the plan's check doesn't cover it.
+      - The lyrics paths were measured without loaded lyrics (the fixture has none).
+      - No count over host-driven recompositions with real audio; Task 3.3 counts catalog builds over host ticks.
+    - **Not run:** no screen check (screen hold).
 
 - **[ ] Task 3.5: Settings store**
   - **Goal:** Every setting survives a restart.

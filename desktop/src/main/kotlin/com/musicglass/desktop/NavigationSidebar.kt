@@ -31,6 +31,7 @@ internal fun NavigationSidebar(
     onNavigate: (WorkspaceRoute) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    recompositionProbe("sidebar")
     val backdrop = rememberRiffBackdrop()
     Column(
         modifier = modifier
