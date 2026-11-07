@@ -31,7 +31,8 @@ class HostQueueEditTest {
                 Thread.sleep(5)
             }
         }
-        fun idle() { host.awaitIdle().get(20, java.util.concurrent.TimeUnit.SECONDS) }
+        // The lane may be held here, so this waits for the actor only.
+        fun idle() { host.awaitActor().get(20, java.util.concurrent.TimeUnit.SECONDS) }
         fun anchor() = checkNotNull(bridge.clockAnchor.value)
         fun ids() = host.snapshot.queueEntries.map { it.queueId }
         fun count(type: Class<*>) = sent.count { type.isInstance(it) }

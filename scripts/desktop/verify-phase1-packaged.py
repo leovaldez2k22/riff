@@ -1,13 +1,18 @@
-"""Run the actual packaged player and worker; artifacts are isolated below the workspace."""
+"""Run the actual packaged player and worker; artifacts are isolated below the workspace.
+
+Needs a test image (PLAN.md Task 3.8): build it with -PriffAcceptanceImage=true :desktop:createDistributable.
+The journeys run through its RiffAcceptance launcher; the release image has no acceptance entry point."""
 from pathlib import Path
 import subprocess,json,time,os,signal,ctypes,sqlite3,sys
 root=Path.cwd().resolve();image=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview'
 state=root/'artifacts/desktop/phase1/final-journey';corpus=root/'artifacts/desktop/phase1/corpus'
 assert state.resolve().is_relative_to(root)
 state.mkdir(parents=True,exist_ok=True)
+launcher=image/'RiffAcceptance.exe'
+assert launcher.is_file(),'No RiffAcceptance.exe: build a test image with -PriffAcceptanceImage=true'
 def command(mode):
     print('START',mode,flush=True)
-    result=subprocess.run([str(image/'Riff Desktop Preview.exe'),'--phase1-acceptance',str(state),str(corpus),mode],timeout=600)
+    result=subprocess.run([str(launcher),'--phase1-acceptance',str(state),str(corpus),mode],timeout=600)
     if result.returncode:
         error=state/'acceptance-failure.txt'
         raise RuntimeError(error.read_text() if error.exists() else f'Launcher exit {result.returncode}')
@@ -30,7 +35,7 @@ def kill_owned(pid):
 if not (state/'local-acceptance.json').exists():command('local')
 command('restore');command('worker-crash');command('dsp-session')
 print('START crash-hold',flush=True)
-process=subprocess.Popen([str(image/'Riff Desktop Preview.exe'),'--phase1-acceptance',str(state),str(corpus),'crash-hold'])
+process=subprocess.Popen([str(launcher),'--phase1-acceptance',str(state),str(corpus),'crash-hold'])
 marker=state/'crash-ready.json'
 try:
     deadline=time.monotonic()+45

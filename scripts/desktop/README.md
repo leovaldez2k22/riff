@@ -7,13 +7,13 @@ Implements UPDATE-06 against [contract revision 2](../../docs/desktop/update-tru
 Use the existing Node installation (tested Node 24.19.0 / OpenSSL 3.5.7), JDK 21 and current standalone desktop jars. Build first with the repository's cached toolchain:
 
 ```powershell
-.\gradlew.bat -PriffDesktop=true :desktop:test :desktop:createDistributable --offline --console=plain
+.\gradlew.bat -PriffDesktop=true -PriffAcceptanceImage=true :desktop:test :desktop:createDistributable --offline --console=plain
 node scripts/desktop/sign-update-manifest.cjs --payload <exact-payload-file> --key-id <approved-key-id> --private-key <external-pkcs8-der-file> --public-key <expected-spki-der-file> --output <new-envelope-file> --java <jdk-21-java.exe> --validator-app <rebuilt-Riff-Desktop-Preview-directory>
 ```
 
 Quote paths containing spaces. All flags are explicit, with no endpoint/channel/version/sequence defaults. --public-key is optional but recommended to catch key selection mistakes. Private key must be an unencrypted, canonical PKCS#8 DER Ed25519 key; encrypted/PEM/RSA/EC/Ed448 forms are not supported. Public expectation is the exact canonical 44-byte SPKI DER. This tool provides no key generation, custody, passphrase handling, hardware-token support or key conversion. Keep production material outside the checkout and use an owner-approved custody workflow. Test-only RFC material is public and unsuitable for any real release.
 
---validator-app is the rebuilt distribution containing app/*.jar. --java is a trusted local JDK 21 java.exe; the stripped application runtime does not include a Java command launcher. The tool starts the separate com.musicglass.desktop.UpdateManifestValidationMain class directly, never UI Main or an unknown-argument fallback. It reads exact bounded bytes on stdin, invokes the same Kotlin schema reader as authenticated parsing and returns only a protocol marker/error or SHA-256 of syntax-valid bytes. No trust registry, user data, manifest, offer or network is initialized. Missing/old validator classes or mismatched output fail closed. Use trusted jars built from the reviewed contract; this is not a sandbox against a replaced local validator/JDK.
+--validator-app is the rebuilt distribution containing app/*.jar. Since PLAN.md Task 3.8 the validator class is a harness, so it is only in a test image (`-PriffAcceptanceImage=true`, as above); a release image fails closed with VALIDATOR_ERROR. --java is a trusted local JDK 21 java.exe; the stripped application runtime does not include a Java command launcher. The tool starts the separate com.musicglass.desktop.UpdateManifestValidationMain class directly, never UI Main or an unknown-argument fallback. It reads exact bounded bytes on stdin, invokes the same Kotlin schema reader as authenticated parsing and returns only a protocol marker/error or SHA-256 of syntax-valid bytes. No trust registry, user data, manifest, offer or network is initialized. Missing/old validator classes or mismatched output fail closed. Use trusted jars built from the reviewed contract; this is not a sandbox against a replaced local validator/JDK.
 
 Syntax validation completes before private-key reading/signing. Node does not duplicate JSON/schema parsing. Bytes are read once (maximum 65536), not trimmed/reformatted/decoded/reserialized. Domain, big-endian lengths and Ed25519 preimage are independently assembled in Node; signature is verified locally before output. Envelope is exactly five fields with canonical padded standard Base64 and one final LF. Payload bytes, including any final LF/whitespace, remain unchanged. No URL is fetched.
 
@@ -79,7 +79,7 @@ try {
 }
 ```
 
-Verify emitted bytes equal release-corpus/valid/envelope.json. Then invoke the rebuilt executable's existing `--verify-update-fixture test-rfc8032-01 <release-corpus/public-key.der> <reproduced-envelope.json>` diagnostic, with paths quoted; this verifies opaque authentication only. `UpdateReleaseVectorsTest` separately checks those identical bytes through full coordinator policy. Exact actual invocation/exit evidence is in the Module 6 result and signer-run.json/packaged-results.json artifacts.
+Verify emitted bytes equal release-corpus/valid/envelope.json. Then invoke the test image's `RiffAcceptance.exe --verify-update-fixture test-rfc8032-01 <release-corpus/public-key.der> <reproduced-envelope.json>` diagnostic, with paths quoted; this verifies opaque authentication only. `UpdateReleaseVectorsTest` separately checks those identical bytes through full coordinator policy. Exact actual invocation/exit evidence is in the Module 6 result and signer-run.json/packaged-results.json artifacts.
 
 ## Real codec acceptance inputs
 
