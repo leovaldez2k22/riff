@@ -75,10 +75,16 @@ internal class HostContext(
     /** Actor, after every action: a position, entry or play state the host set itself moves the clock too. */
     internal fun followSnapshot() {
         val s=snapshot;val c=mutableClock.value;val playing=s.isPlaying&&!s.isBuffering
-        if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition){
-            clockEntry=s.currentEntryId;clockPosition=s.playbackPositionMs
-            mutableClock.value=PlaybackClock(lastEpoch,s.currentEntryId,s.playbackPositionMs,System.nanoTime(),c.rate,playing,s.secondaryEntryId,s.secondaryPositionMs)
-        }else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing)}
+        if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition)moveClockToSnapshot()
+        else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing)}
+    }
+    /** Actor. The clock takes the snapshot's entry and position, anchored now. */
+    internal fun moveClockToSnapshot() {
+        val s = snapshot
+        clockEntry = s.currentEntryId
+        clockPosition = s.playbackPositionMs
+        mutableClock.value = PlaybackClock(lastEpoch, s.currentEntryId, s.playbackPositionMs, System.nanoTime(), mutableClock.value.rate,
+            s.isPlaying && !s.isBuffering, s.secondaryEntryId, s.secondaryPositionMs)
     }
     val clockAnchor get() = audioBridge.clockAnchor
     val spectrumFrame get() = audioBridge.spectrumFrame
@@ -628,6 +634,9 @@ internal class HostContext(
             currentEntryId=entry?.queueId?:snapshot.currentEntryId,currentTrack=entry?.song?:snapshot.currentTrack,
             secondaryEntryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull,
             secondaryPositionMs=details?.get("secondaryPositionMs")?.jsonPrimitive?.long?:0,isBuffering=false,busy=false)
+        // The engine's own report is newer than any anchor the actor has taken, so the clock takes it now: saves read
+        // the clock, and the save right after this (pause, seek, exit) must not write an older anchor's position.
+        moveClockToSnapshot()
     }
     internal fun sendDsp() {
         call(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))

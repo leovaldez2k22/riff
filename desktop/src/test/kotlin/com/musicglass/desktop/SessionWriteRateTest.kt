@@ -90,6 +90,22 @@ class SessionWriteRateTest {
         assertTrue(restored.getValue("position").jsonPrimitive.long > 2_000, "exit did not save the position: $restored")
     }
 
+    /**
+     * The exit save holds the position the engine stopped at, not the clock's last anchor. Nothing saves after Quit,
+     * so an anchor still queued behind it can't correct the file later. Five rounds, as the gap is one anchor interval.
+     */
+    @Test
+    fun exitSavesWhereTheEngineStopped() = repeat(5) { round ->
+        Rig(3, SessionTiming(tickMs = 60_000, positionIntervalMs = 60_000)).use { rig ->
+            rig.start()
+            rig.await("q0 to pass 1 s") { rig.anchor().contentPositionMs > 1_000 }
+            rig.host.close()
+            val stopped = rig.host.snapshot.playbackPositionMs
+            assertTrue(stopped > 1_000, "round $round: the stop result carries the position ($stopped)")
+            assertEquals(stopped, rig.restoredNow().getValue("position").jsonPrimitive.long, "round $round: the exit save holds the engine's stop position")
+        }
+    }
+
     @Test
     fun aSettingChangeStillWritesTheCheckpoint() = Rig(5, SessionTiming(tickMs = 100, positionIntervalMs = 400)).use { rig ->
         rig.start()
