@@ -8,12 +8,12 @@ import java.io.File
 
 /** Transport-independent application boundary commands for desktop UI. */
 internal sealed interface DesktopCommand {
-    data object ShowMain : DesktopCommand
+    data object ShowMain : Shell
     data object Quit : DesktopCommand
-    data class SetReducedMotion(val enabled: Boolean) : DesktopCommand
-    data class SetGlassQuality(val quality: GlassQuality) : DesktopCommand
-    data class SetRoute(val route: WorkspaceRoute) : DesktopCommand
-    data object NavigateBack : DesktopCommand
+    data class SetReducedMotion(val enabled: Boolean) : Shell
+    data class SetGlassQuality(val quality: GlassQuality) : Shell
+    data class SetRoute(val route: WorkspaceRoute) : Shell
+    data object NavigateBack : Shell
     data object TogglePlayPause : Playback
     data class SetPlaying(val isPlaying: Boolean) : Playback
     data class SeekTo(val positionMs: Long) : Playback
@@ -22,8 +22,8 @@ internal sealed interface DesktopCommand {
     data object ToggleShuffle : Queue
     data object ToggleRepeat : Playback
     data class SetVolume(val fraction: Float) : Playback
-    data class ToggleInspector(val tab: InspectorTab) : DesktopCommand
-    data class SetWindowMode(val mode: WindowMode) : DesktopCommand
+    data class ToggleInspector(val tab: InspectorTab) : Shell
+    data class SetWindowMode(val mode: WindowMode) : Shell
     data class PlayPlaylist(val id:String): Playback
     data class PlayTrack(val track: SongItem) : Playback
     data class PlayQueueEntry(val entryId:String,val expectedRevision:Long): Playback
@@ -35,23 +35,23 @@ internal sealed interface DesktopCommand {
     data class RemoveQueueEntry(val queueId: String) : Queue
     data object UndoQueueAction : Queue
     data class AddFileToQueue(val file: File) : Queue
-    data class DismissNotification(val dummy: Unit = Unit) : DesktopCommand
+    data class DismissNotification(val dummy: Unit = Unit) : Shell
     data class SetSearchQuery(val query: String) : Provider
     data class SubmitSearch(val query:String): Provider
     data class OpenYouTubeLink(val text:String): Provider
     data class SetSearchSuggestions(val enabled:Boolean): Provider
-    data class SetSidebarWidth(val widthDp: Float) : DesktopCommand
-    data class SetInspectorWidth(val widthDp: Float) : DesktopCommand
-    data class SetAlwaysOnTop(val enabled: Boolean) : DesktopCommand
+    data class SetSidebarWidth(val widthDp: Float) : Shell
+    data class SetInspectorWidth(val widthDp: Float) : Shell
+    data class SetAlwaysOnTop(val enabled: Boolean) : Shell
     data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null): Playback
     data class SetEqualizer(val configuration:EqualizerConfig): Playback
     data class SetEqPreset(val preset: String) : Playback
     data class SetVolumeBoost(val enabled: Boolean) : Playback
     data class SetNormalization(val enabled:Boolean): Playback
     data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
-    data class OpenAlbumDetail(val albumId: String) : DesktopCommand
-    data class OpenArtistDetail(val artistId: String) : DesktopCommand
-    data class OpenPlaylistDetail(val playlistId: String) : DesktopCommand
+    data class OpenAlbumDetail(val albumId: String) : Shell
+    data class OpenArtistDetail(val artistId: String) : Shell
+    data class OpenPlaylistDetail(val playlistId: String) : Shell
     data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null): Provider
     data class LocalCollectionPage(val offset:Long): Library
@@ -79,7 +79,7 @@ internal sealed interface DesktopCommand {
     data object LoadLyrics: Lyrics
     data class SelectLyricsCandidate(val id:String): Lyrics
     data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null): Lyrics
-    data object OpenFocusedPlayer : DesktopCommand
+    data object OpenFocusedPlayer : Shell
     /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
     sealed interface Playback : DesktopCommand
     /** PLAN.md Task 3.6: queue edits; [QueueCommands] handles them. */
@@ -90,6 +90,8 @@ internal sealed interface DesktopCommand {
     sealed interface Provider : DesktopCommand
     /** PLAN.md Task 3.6: lyrics for the current track; [LyricsCommands] handles them. */
     sealed interface Lyrics : DesktopCommand
+    /** PLAN.md Task 3.6: the window, navigation, the inspector and appearance; [ShellCommands] handles them. */
+    sealed interface Shell : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */

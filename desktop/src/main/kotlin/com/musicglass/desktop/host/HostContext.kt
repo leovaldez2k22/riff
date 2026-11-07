@@ -159,6 +159,7 @@ internal class HostContext(
     private val libraryCommands = LibraryCommands(this)
     private val providerCommands = ProviderCommands(this)
     private val lyricsCommands = LyricsCommands(this)
+    private val shellCommands = ShellCommands(this)
     init {
         enqueue {
             repository = DesktopSessionRepository(directory)
@@ -561,52 +562,50 @@ internal class HostContext(
             catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")}}
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
-    internal fun handle(command:DesktopCommand) {
-        if(!snapshot.running)return
-        when(command) {
-            is DesktopCommand.Lyrics -> lyricsCommands.handle(command)
-            is DesktopCommand.Provider -> providerCommands.handle(command)
-            is DesktopCommand.Library -> libraryCommands.handle(command)
-            is DesktopCommand.Queue -> queue.handle(command)
+    /** PLAN.md Task 3.6: routes [command] to its group's controller. Quit stays here: it shuts the actor down. */
+    internal fun handle(command: DesktopCommand) {
+        if (!snapshot.running) return
+        when (command) {
             is DesktopCommand.Playback -> playback.handle(command)
-            DesktopCommand.Quit -> {
-                try {
-                    val pendingAtQuit=audioOperationPending
-                    audioOperationGeneration.incrementAndGet();audioBridge.sendCommand(AudioCommand.CancelPendingOperation(audioBridge.nextId()));(audioExecutor as? java.util.concurrent.ExecutorService)?.shutdownNow()
-                    val stopped=audioBridge.sendCommand(AudioCommand.SetPlaying(audioBridge.nextId(),false))
-                    // An empty/older worker timeline cannot replace the pending durable queue/seek target.
-                    if(stopped.success&&!pendingAtQuit)applyPlaybackResult(stopped,false)
-                    else mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false)
-                    if(repository!=null)persistPlaybackSnapshot()
-                    if(!stopped.success)mutableState.value=snapshot.copy(notificationMessage=stopped.error)
-                } finally {
-                    mutableState.value=snapshot.copy(running=false)
-                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
-                    if(publicCatalogProvider.isInitialized())publicCatalogProvider.value.close()
-                    downloads?.close();downloads=null;if(downloadProvider.isInitialized())downloadProvider.value.close()
-                    sessionWriter.shutdown();sessionWriter.awaitTermination(10,java.util.concurrent.TimeUnit.SECONDS)
-                    library?.close();library=null;audioBridge.close();repository?.close();repository=null;timer.shutdownNow()
-                    mutableState.value=snapshot.copy(running=false);(executor as? java.util.concurrent.ExecutorService)?.shutdown()
-                }
-            }
-            DesktopCommand.ShowMain -> mutableState.value=snapshot.copy(windowMode=WindowMode.Main,currentRoute=snapshot.savedRouteBeforeMini,inspectorTab=snapshot.savedInspectorTabBeforeMini)
-            is DesktopCommand.SetRoute -> mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=command.route)
-            DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
-            is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)
-            is DesktopCommand.SetGlassQuality -> mutableState.value=snapshot.copy(glassQuality=command.quality)
-            is DesktopCommand.ToggleInspector -> {mutableState.value=snapshot.copy(inspectorTab=if(snapshot.inspectorTab==command.tab)InspectorTab.None else command.tab);if(snapshot.inspectorTab==InspectorTab.Lyrics)loadLyrics()}
-            is DesktopCommand.SetWindowMode -> mutableState.value=if(command.mode!=WindowMode.Main&&snapshot.windowMode==WindowMode.Main) snapshot.copy(windowMode=command.mode,savedRouteBeforeMini=snapshot.currentRoute,savedInspectorTabBeforeMini=snapshot.inspectorTab) else snapshot.copy(windowMode=command.mode)
-            is DesktopCommand.SetAlwaysOnTop -> mutableState.value=snapshot.copy(isAlwaysOnTop=command.enabled)
-            is DesktopCommand.SetSidebarWidth -> mutableState.value=snapshot.copy(sidebarWidthDp=command.widthDp.coerceIn(WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.toFloat(),WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat()))
-            is DesktopCommand.SetInspectorWidth -> mutableState.value=snapshot.copy(inspectorWidthDp=command.widthDp.coerceIn(WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH.toFloat(),WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH.toFloat()))
-            is DesktopCommand.OpenAlbumDetail -> {mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.AlbumDetail,activeAlbumId=command.albumId);loadCollection("album",command.albumId)}
-            is DesktopCommand.OpenArtistDetail -> {mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.ArtistDetail,activeArtistId=command.artistId);loadCollection("artist",command.artistId)}
-            is DesktopCommand.OpenPlaylistDetail -> {mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.PlaylistDetail,activePlaylistId=command.playlistId);library?.selectPlaylist(command.playlistId)}
-            DesktopCommand.OpenFocusedPlayer -> mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.FocusedPlayer)
-            is DesktopCommand.DismissNotification -> {
-                snapshot.pendingDownloadRemoval?.let{downloads?.remove(it.first,it.second)}
-                downloadRemovalGeneration++;mutableState.value=snapshot.copy(notificationMessage=null,pendingDownloadRemoval=null)
-            }
+            is DesktopCommand.Queue -> queue.handle(command)
+            is DesktopCommand.Library -> libraryCommands.handle(command)
+            is DesktopCommand.Provider -> providerCommands.handle(command)
+            is DesktopCommand.Lyrics -> lyricsCommands.handle(command)
+            is DesktopCommand.Shell -> shellCommands.handle(command)
+            DesktopCommand.Quit -> quit()
+        }
+    }
+
+    /** Stops playback, saves the session, then closes everything; the actor accepts no command after this. */
+    private fun quit() {
+        try {
+            val pendingAtQuit = audioOperationPending
+            audioOperationGeneration.incrementAndGet()
+            audioBridge.sendCommand(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
+            (audioExecutor as? java.util.concurrent.ExecutorService)?.shutdownNow()
+            val stopped = audioBridge.sendCommand(AudioCommand.SetPlaying(audioBridge.nextId(), false))
+            // An empty/older worker timeline cannot replace the pending durable queue/seek target.
+            if (stopped.success && !pendingAtQuit) applyPlaybackResult(stopped, false)
+            else mutableState.value = snapshot.copy(isPlaying = false, playWhenReady = false, isBuffering = false, busy = false)
+            if (repository != null) persistPlaybackSnapshot()
+            if (!stopped.success) mutableState.value = snapshot.copy(notificationMessage = stopped.error)
+        } finally {
+            mutableState.value = snapshot.copy(running = false)
+            scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
+            downloads?.close()
+            downloads = null
+            if (downloadProvider.isInitialized()) downloadProvider.value.close()
+            sessionWriter.shutdown()
+            sessionWriter.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)
+            library?.close()
+            library = null
+            audioBridge.close()
+            repository?.close()
+            repository = null
+            timer.shutdownNow()
+            mutableState.value = snapshot.copy(running = false)
+            (executor as? java.util.concurrent.ExecutorService)?.shutdown()
         }
     }
     internal fun cancelLinkedResolution(){
