@@ -123,6 +123,8 @@ internal class HostContext(
     internal val linkGeneration=java.util.concurrent.atomic.AtomicLong()
     internal val searchGeneration=java.util.concurrent.atomic.AtomicLong()
     internal val audioOperationGeneration=java.util.concurrent.atomic.AtomicLong()
+    /** Lane tasks and file imports started and not yet finished; [awaitIdle] waits for it to reach zero. */
+    internal val inFlight=java.util.concurrent.atomic.AtomicInteger()
     /**
      * PLAN.md Task 3.7: goes up whenever the host sets a new desired entry or position (a load, a seek, a pick). A play
      * or pause answer sent under an older value arrives after that newer intent, so it may not move the entry or position.
@@ -317,15 +319,46 @@ internal class HostContext(
         savedStateFor=id;savedStateDirty=false
         if(snapshot.isCurrentTrackSaved!=saved)mutableState.value=snapshot.copy(isCurrentTrackSaved=saved)
     }
-    fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> {
+    /** Completes on the actor once every command queued before it has run. Worker calls they started may still be out. */
+    internal fun awaitActor(): java.util.concurrent.CompletableFuture<HostSnapshot> {
         val result=java.util.concurrent.CompletableFuture<HostSnapshot>();executor.execute { result.complete(snapshot) };return result
+    }
+    /**
+     * Completes when the host has settled: the actor is empty and no lane task or file import is out ([inFlight]). This
+     * is what it meant before PLAN.md Task 3.7, when worker calls ran on the actor. A continuation may start more work,
+     * so after seeing zero it flushes the actor and checks again. Waits on its own thread, never the actor's.
+     */
+    fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> {
+        val result=java.util.concurrent.CompletableFuture<HostSnapshot>()
+        kotlin.concurrent.thread(isDaemon=true,name="RiffAwaitIdle") {
+            try {
+                while(true) {
+                    awaitActor().get()
+                    if(inFlight.get()==0) {
+                        val settled=awaitActor().get()
+                        if(inFlight.get()==0) { result.complete(settled); break }
+                    }
+                    Thread.sleep(2)
+                }
+            } catch(t:Throwable) { result.completeExceptionally(t) }
+        }
+        return result
+    }
+    /** Counts a coroutine that hands its result to the actor (a file import) in [inFlight] until it ends. */
+    internal fun tracked(start: () -> kotlinx.coroutines.Job): kotlinx.coroutines.Job {
+        inFlight.incrementAndGet()
+        val job=try { start() } catch(t:Throwable) { inFlight.decrementAndGet(); throw t }
+        job.invokeOnCompletion { inFlight.decrementAndGet() }
+        return job
     }
     /**
      * PLAN.md Task 3.7, actor: runs [block] on the audio lane ([audioExecutor]), in order with every other worker call.
      * The actor never waits on the worker; whatever the block learns comes back through [enqueue].
      */
     internal fun onLane(block: () -> Unit) {
-        try { audioExecutor.execute(block) } catch (_: java.util.concurrent.RejectedExecutionException) {}
+        inFlight.incrementAndGet()
+        try { audioExecutor.execute { try { block() } finally { inFlight.decrementAndGet() } } }
+        catch (_: java.util.concurrent.RejectedExecutionException) { inFlight.decrementAndGet() }
     }
     /**
      * PLAN.md Task 3.7, actor: sends [command] on the audio lane. A successful result moves [lastEpoch] and goes to
@@ -466,7 +499,7 @@ internal class HostContext(
         when(planFor(snapshot,selectIntent.get())){
             is AudioPlan.Reload->syncAudioQueue(snapshot.playWhenReady)
             AudioPlan.None->selectIntent.set(null)
-            else->audioExecutor.execute{reconcile()}
+            else->onLane{reconcile()}
         }
     }
     /** Host thread, after an audio operation: if the queue changed while it ran (or a patch was dropped), apply it now. */
@@ -721,7 +754,7 @@ internal class HostContext(
     /** PLAN.md Task 3.7: actor. Runs after the file imports queued so far ([importChain]) have reached the actor. */
     internal fun afterImports(action: () -> Unit) {
         val previous = importChain
-        importChain = scope.launch { previous?.join(); enqueue(action) }
+        importChain = tracked { scope.launch { previous?.join(); enqueue(action) } }
     }
     /** PLAN.md Task 3.7: library imports, chained so files join the queue in the order they were added. Actor only. */
     internal var importChain: kotlinx.coroutines.Job? = null

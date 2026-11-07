@@ -26,6 +26,22 @@ dependencies {
     testImplementation(kotlin("test-junit"))
 }
 
+// PLAN.md Task 3.8: harnesses leave the shipped jar. They build from src/acceptance, see the module's internals, and
+// run only through the JavaExec tasks below, stageSoakRuntime, or a test image (-PriffAcceptanceImage=true).
+val acceptance by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+}
+kotlin.target.compilations.getByName("acceptance").associateWith(kotlin.target.compilations.getByName("main"))
+val acceptanceImage = providers.gradleProperty("riffAcceptanceImage").map { it.toBoolean() }.getOrElse(false)
+val acceptanceJar = tasks.register<Jar>("acceptanceJar") {
+    archiveBaseName.set("riff-acceptance")
+    from(acceptance.output)
+}
+// A test image packages the harness jar (Compose packages main's runtime classpath) and gets a RiffAcceptance
+// launcher (createDistributable below); a release image never has either.
+if (acceptanceImage) dependencies { runtimeOnly(files(acceptanceJar)) }
+
 val copyRiffFont = tasks.register<Copy>("copyRiffFont") {
     from(rootProject.file("app/src/main/res/font/inter_variable.ttf"))
     into(layout.buildDirectory.dir("generated/riffResources/fonts"))
@@ -171,7 +187,7 @@ tasks.register<Test>("nativeAudioTest") {
     systemProperty("riff.corpus.dir", rootProject.file("artifacts/desktop/phase1/corpus").absolutePath)
 }
 tasks.register<JavaExec>("probeDesktopProvider") {
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.DesktopProviderProbe")
     args(rootProject.file("artifacts/desktop/phase1/provider-probe").absolutePath, "dQw4w9WgXcQ")
 }
@@ -189,6 +205,8 @@ val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {
 tasks.named("nativeAudioTest") { dependsOn(buildDesktopNative) }
 tasks.matching { it.name == "createDistributable" }.configureEach {
     dependsOn(buildDesktopNative)
+    // A release image and a test image share one output folder, so switching kinds must rebuild it.
+    inputs.property("riffAcceptanceImage", acceptanceImage)
     inputs.dir(layout.buildDirectory.dir("native"))
     inputs.files(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
@@ -206,6 +224,10 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         cfg.writeText(content)
         image.resolve("Riff Desktop Preview.exe").copyTo(image.resolve("RiffAudioWorker.exe"), overwrite = true)
         appDir.resolve("RiffAudioWorker.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
+        if (acceptanceImage) {
+            image.resolve("Riff Desktop Preview.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
+            appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
+        }
     }
 }
 tasks.withType<JavaExec>().configureEach {
@@ -220,14 +242,14 @@ val prepareNativeCorpus=tasks.register<Exec>("prepareNativeCorpus") {
 tasks.named("nativeAudioTest") { dependsOn(prepareNativeCorpus) }
 
 tasks.register<JavaExec>("phaseTwoAcceptance") {
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PhaseTwoAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase2/acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus").absolutePath)
 }
 
 tasks.register<JavaExec>("phaseTwoCatalogProbe") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PhaseTwoCatalogProbe")
     args(rootProject.file("artifacts/desktop/phase2/catalog-probe").absolutePath)
 }
@@ -247,13 +269,13 @@ tasks.register<Test>("nativeCodecTest") {
 }
 
 tasks.register("stageSoakRuntime") {
-    dependsOn(tasks.jar,":desktop-data:jar",buildDesktopNative)
+    dependsOn(tasks.jar,"acceptanceClasses",":desktop-data:jar",buildDesktopNative)
     doLast {
         val root=rootProject.file("artifacts/desktop/phase3/soak").apply{mkdirs()}
         val destination=Files.createTempDirectory(root.toPath(),"runtime-").toFile()
         val libraries=destination.resolve("lib").apply{mkdirs()}
         val classes=destination.resolve("classes").apply{mkdirs()}
-        sourceSets.main.get().runtimeClasspath.files.filter{it.exists()}.forEach{entry->if(entry.isDirectory)copy{from(entry);into(classes)}else entry.copyTo(libraries.resolve(entry.name))}
+        acceptance.runtimeClasspath.files.filter{it.exists()}.forEach{entry->if(entry.isDirectory)copy{from(entry);into(classes)}else entry.copyTo(libraries.resolve(entry.name))}
         copy{from(layout.buildDirectory.dir("native"));include("riff_audio.dll","avutil-60.dll","swresample-6.dll","avcodec-62.dll","avformat-62.dll","codec-capabilities.json");into(destination.resolve("native"))}
         val evidence=destination.resolve("evidence").apply{mkdirs()}
         fun quote(value:String)="\""+value.replace("\\","\\\\").replace("\"","\\\"")+"\""
@@ -268,35 +290,35 @@ tasks.register("stageSoakRuntime") {
 }
 
 tasks.register<JavaExec>("phaseThreeAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PhaseThreeAcceptance")
     dependsOn(buildDesktopNative,prepareCodecCorpus)
     args(rootProject.file("artifacts/desktop/phase3/corpus").absolutePath,rootProject.file("artifacts/desktop/phase3/acceptance").absolutePath)
 }
 
 tasks.register<JavaExec>("remoteStreamDecodeAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemoteStreamDecodeAcceptance")
     dependsOn(buildDesktopNative)
     args(rootProject.file("artifacts/desktop/phase3/remote-full-decode").absolutePath,"khnokW3Mw24")
 }
 
 tasks.register<JavaExec>("phaseTwoHistoryAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PhaseTwoHistoryAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/history-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
 }
 
 tasks.register<JavaExec>("remotePlaybackEnduranceAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemotePlaybackEnduranceAcceptance")
     dependsOn(buildDesktopNative)
     args(rootProject.file("artifacts/desktop/phase3/remote-playback-endurance").absolutePath,"khnokW3Mw24","180")
 }
 
 tasks.register<JavaExec>("codecLifecycleAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.CodecLifecycleAcceptance")
     dependsOn(buildDesktopNative,prepareCodecCorpus)
     args(rootProject.file("artifacts/desktop/phase3/corpus").absolutePath,rootProject.file("artifacts/desktop/phase3/codec-lifecycle.json").absolutePath)
@@ -313,7 +335,7 @@ tasks.register<JavaExec>("recorderHandleDiagnostic") {
 
 
 tasks.register<JavaExec>("downloadPlaybackAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.DownloadPlaybackAcceptance")
     dependsOn(buildDesktopNative)
     maxHeapSize="256m"
@@ -322,7 +344,7 @@ tasks.register<JavaExec>("downloadPlaybackAcceptance") {
 
 
 tasks.register<JavaExec>("playbackIntentAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PlaybackIntentAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/playback-intent-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
@@ -330,7 +352,7 @@ tasks.register<JavaExec>("playbackIntentAcceptance") {
 
 
 tasks.register<JavaExec>("canonicalEqualizerAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.CanonicalEqualizerAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/canonical-equalizer-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
@@ -338,7 +360,7 @@ tasks.register<JavaExec>("canonicalEqualizerAcceptance") {
 
 
 tasks.register<JavaExec>("playbackSpeedAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.PlaybackSpeedAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/playback-speed-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
@@ -361,7 +383,7 @@ tasks.register<Test>("nativeBackgroundTest") {
 
 
 tasks.register<JavaExec>("episodeSpeedAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.EpisodeSpeedAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/episode-speed-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
@@ -369,7 +391,7 @@ tasks.register<JavaExec>("episodeSpeedAcceptance") {
 
 
 tasks.register<JavaExec>("encorePlaybackAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.EncorePlaybackAcceptance")
     dependsOn(buildDesktopNative,prepareNativeCorpus)
     args(rootProject.file("artifacts/desktop/phase3/encore-playback-acceptance").absolutePath,rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath)
@@ -377,7 +399,7 @@ tasks.register<JavaExec>("encorePlaybackAcceptance") {
 
 
 tasks.register<JavaExec>("genreLookupAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.GenreLookupAcceptance")
     args(rootProject.file("artifacts/desktop/phase3/genre-lookup-acceptance").absolutePath)
 }
@@ -393,7 +415,7 @@ val copyDesktopBeatModel=tasks.register<Copy>("copyDesktopBeatModel"){
 tasks.processResources{dependsOn(copyDesktopBeatModel)}
 
 tasks.register<JavaExec>("automixAnalysisAcceptance"){
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.automix.DesktopAutomixAnalysisAcceptance")
     maxHeapSize="256m"
     args(rootProject.file("artifacts/automix/pcm").absolutePath,rootProject.file("artifacts/desktop/phase3/automix-analysis").absolutePath)
@@ -415,7 +437,7 @@ tasks.register<Test>("automixRecordedTest") {
 }
 
 tasks.register<JavaExec>("remoteRestartAcceptance") {
-    classpath=sourceSets.main.get().runtimeClasspath
+    classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemoteRestartAcceptance")
     dependsOn(buildDesktopNative)
     args(rootProject.file("artifacts/desktop/phase3/remote-restart-acceptance").absolutePath,"khnokW3Mw24")

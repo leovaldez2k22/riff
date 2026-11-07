@@ -75,8 +75,11 @@ class AsyncControllerContractTest {
         host.dispatch(DesktopCommand.SeekTo(2500));operations.runOne()
         host.dispatch(DesktopCommand.SeekTo(60000))
         operations.runOne()
-        assertEquals(60000L,host.snapshot.playbackPositionMs,"the first seek's late Play answer moved the position")
-        operations.drain();assertEquals(60000L,host.snapshot.playbackPositionMs);assertTrue(host.snapshot.isPlaying);assertFalse(host.snapshot.busy)
+        // A range, not 60000 exactly: the engine really plays, so clock anchors may move it on (one lane run saw 60106).
+        // The stale answer would put it back near 2500.
+        val afterSeek=60000L..62000L
+        assertTrue(host.snapshot.playbackPositionMs in afterSeek,"the first seek's late Play answer moved the position to ${host.snapshot.playbackPositionMs}")
+        operations.drain();assertTrue(host.snapshot.playbackPositionMs in afterSeek,"position ${host.snapshot.playbackPositionMs}");assertTrue(host.snapshot.isPlaying);assertFalse(host.snapshot.busy)
     }
     @Test fun crossfadeReloadDuringSeekPreservesTheDesiredPlayingState()=withHost{host,operations->
         operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));assertTrue(host.snapshot.playWhenReady)

@@ -41,7 +41,8 @@ class ActorNonBlockingTest {
             host.dispatch(DesktopCommand.SetGlassQuality(GlassQuality.Frost))
             val dispatched = (System.nanoTime() - started) / 1_000_000
             assertTrue(dispatched < 500, "three dispatches took $dispatched ms")
-            val idle = host.awaitIdle().get(2, TimeUnit.SECONDS)
+            // The worker still holds Play, so the host isn't idle: wait for the actor only.
+            val idle = host.awaitActor().get(2, TimeUnit.SECONDS)
             assertEquals(WorkspaceRoute.Library, idle.currentRoute, "the actor applied the route while the worker slept")
             assertEquals(0.3f, idle.volume)
             assertEquals(GlassQuality.Frost, idle.glassQuality)
@@ -54,6 +55,23 @@ class ActorNonBlockingTest {
             release.countDown()
             host.close()
             directory.deleteRecursively()
+        }
+    }
+
+    /**
+     * `awaitIdle` means settled, as before Task 3.7: it waits for the worker's answer and its continuation, not only for
+     * the actor. The packaged acceptance (Task 3.8) found it returning before a file import had reached the queue.
+     */
+    @Test
+    fun awaitIdleWaitsForTheWorkersAnswer() {
+        val bridge = DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit, { TestPcmOutput() }, TestDecoderFactory) }, onCommand = { command ->
+            if (command is AudioCommand.SetPlaying && command.isPlaying) Thread.sleep(500)
+        })
+        withHost(bridge, inline = false) { host ->
+            host.dispatch(DesktopCommand.SetPlaying(true))
+            val idle = host.awaitIdle().get(10, TimeUnit.SECONDS)
+            assertTrue(idle.isPlaying, "awaitIdle returned before Play's answer")
+            assertFalse(idle.busy)
         }
     }
 
@@ -132,11 +150,9 @@ class ActorNonBlockingTest {
             // Shutdown joins in close(), bounded by a timeout.
             "DesktopDownloads.kt" to 1,
             "DesktopLibraryController.kt" to 1,
-            // Developer harness mains; Task 3.8 moves them out of main.
-            "PhaseThreeSoak.kt" to 1,
-            "PhaseTwoCatalogProbe.kt" to 1,
         )
-        val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" && !it.name.contains("Acceptance") }
+        // Task 3.8 moved the harnesses to src/acceptance, so every file in main counts.
+        val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .associate { file -> file.name to file.readLines().count { line -> "runBlocking" in line && !line.trimStart().startsWith("import ") } }
             .filterValues { it > 0 }
         assertEquals(allowed, found, "runBlocking outside the allowed list (or an allowed use was removed; update the list)")

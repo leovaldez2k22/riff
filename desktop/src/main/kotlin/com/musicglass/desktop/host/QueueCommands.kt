@@ -56,7 +56,7 @@ internal class QueueCommands(private val host: HostContext) {
         val data = library
         if (data != null) {
             val previous = importChain
-            importChain = scope.launch(Dispatchers.IO) {
+            importChain = tracked { scope.launch(Dispatchers.IO) {
                 previous?.join()
                 val imported = try {
                     data.import(file) to describeSource(path, null)
@@ -67,7 +67,7 @@ internal class QueueCommands(private val host: HostContext) {
                     return@launch
                 }
                 enqueue { if (snapshot.running) added(file, path, imported.first, imported.second) }
-            }
+            } }
             return
         }
         onLane {

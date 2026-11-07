@@ -54,6 +54,8 @@ internal class DesktopHost(
 
     fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command)
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle()
+    /** Tests whose audio lane is held: the actor has run what was queued, worker calls may still be out. */
+    internal fun awaitActor(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitActor()
     fun persistPlaybackSnapshot() = context.persistPlaybackSnapshot()
     override fun close() = context.close()
 }

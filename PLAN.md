@@ -1005,12 +1005,39 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - `afterImports` orders the legacy-queue restore only after library imports; a probe without the library isn't waited for.
     - **Not run:** no screen check (screen hold).
 
-- **[ ] Task 3.8: Move harnesses out of main**
+- **[x] Task 3.8: Move harnesses out of main**
   - **Goal:** Ship only the product.
   - **Files to Create / Modify / Delete:** Move the files listed in section 1.1 to `desktop/src/acceptance/kotlin/com/musicglass/desktop/`. Modify `desktop/build.gradle.kts`, `$D/Main.kt:48-57`, `scripts/desktop/verify-phase1-packaged.py`, `scripts/desktop/audit-phase1-package.py`.
   - **Key Classes, Interfaces & Signatures:** `-PriffAcceptanceImage=true` builds a test image with a `RiffAcceptance` launcher.
   - **Implementation Details:** Packaged acceptance needs a packaged entry point today, so it gets a test image instead of flags in `main()`. Every `JavaExec` task uses the new classpath.
   - **Verification Step:** A release image's jar has no `*Acceptance` classes (audit script checks it), and the test image still passes `verify-phase1-packaged.py`.
+  - **Done (7 November 2026):**
+    - **The move:** the 20 files of section 1.1 are in `desktop/src/acceptance/kotlin` (`git mv`, so history follows them).
+      - The `acceptance` source set sees main's output and classpath, and is associated with main, so the harnesses keep their access to `internal` code.
+      - The 17 `JavaExec` tasks and `stageSoakRuntime` use `acceptance.runtimeClasspath`. The two `riff.test.production.classpath` properties stay on main: they are the classpath the native tests give the worker.
+    - **The test image:** `-PriffAcceptanceImage=true :desktop:createDistributable` adds the harness jar (`acceptanceJar`) and a `RiffAcceptance.exe` launcher, made like `RiffAudioWorker.exe`, whose main class is the new `RiffAcceptance` object.
+      - The plan's sketch had the image built with Compose's `fromFiles`. Compose ignored it in its default setup, so the jar is added to main's runtime classpath for a test-image build only.
+      - The flag is an input of `createDistributable`, because both kinds of image share one output folder. Without that, switching kinds was "up to date".
+    - **`Main.kt`:** the product no longer takes `--phase1-acceptance` or `--verify-update-fixture`; `RiffAcceptance` does.
+    - **Scripts:**
+      - `verify-phase1-packaged.py` and `verify-phase1-negative.py` launch `RiffAcceptance.exe` and stop with a clear message if the image has none.
+      - `audit-phase1-package.py` fails on harness classes in any jar and on the `RiffAcceptance` launcher, so it now passes a release image only.
+      - `scripts/desktop/README.md`: the update signer's `--validator-app` must be a test image, because `UpdateManifestValidationMain` moved; a release image fails closed with `VALIDATOR_ERROR`. The fixture check runs through `RiffAcceptance.exe`.
+    - **A Task 3.7 regression, found by the packaged journey and fixed here:** after 3.7, `awaitIdle()` waited only for the actor, not for the worker answers and file imports it started. The journey added three files and found an empty queue.
+      - `awaitIdle()` means settled again, as before 3.7: a count of lane tasks and imports out (`inFlight`) must reach zero, and it checks again after flushing the actor. It waits on its own thread.
+      - Tests that hold the lane on purpose use the new internal `awaitActor()`: `HostQueueEditTest`'s `idle()` and the 30 s slow-worker test.
+      - Test: `ActorNonBlockingTest.awaitIdleWaitsForTheWorkersAnswer`. Mutations: `awaitIdle` as actor-only, and lane tasks not counted; both killed.
+      - The 3.7 lane didn't catch it: the unit tests use inline executors or poll for a condition.
+    - **Tests:** new `HarnessPlacementTest` (no harness in main, no acceptance flag in `Main.kt`, the launcher and harnesses in `src/acceptance`). The `runBlocking` grep test lost its two harness entries and now reads every file in main.
+    - **Checks:**
+      - Release image: `audit-phase1-package.py` PASS (no harness classes, no launcher).
+      - Test image: the audit fails as intended, and its class check alone finds all 20 harnesses and the launcher in the harness jar.
+      - Test image: `verify-phase1-packaged.py` PASS (local, restore, worker crash, DSP session, process kill and restore), and `verify-phase1-negative.py` PASS with the right reasons (worker unavailable, `UnsatisfiedLinkError`). The first run, before the `awaitIdle` fix, failed both on the queue check.
+      - `verify.py --lane desktop --offline`: PASS_LOCAL, 62 suites, 424 tests, none failed or skipped.
+      - The run before it failed 1 test, Task 3.7's `aLatePlayAnswerCannotUndoANewerSeek`: it expected exactly 60000 ms, but the engine really plays and a clock anchor moved it to 60106. It now accepts 60000–62000 ms (a stale answer would give about 2500); 5 of 5 runs passed, and it still fails with the `positionOwner` check disabled.
+    - **Worktree set-up:** the native build reads `.toolchain/desktop-native`, which only the main checkout had. The worktree's ignored `.toolchain` holds junctions to the main checkout's Zig, FFmpeg and JDK, and its own copy of the download manifest, so the build writes only inside the worktree.
+    - **Not done:** `RecompositionProbe.kt` and `DesktopProviderProbe` stay in main; section 1.1 doesn't list them. The docs that describe packaged runs before this task (for example `phase-3-night-acceptance.md`) are records and weren't changed.
+    - **Not run:** no screen check (screen hold). The packaged journey opens no window; it played the local corpus at 10% volume. The `--remote` journey wasn't run.
 
 - **[ ] Task 3.9: Delete dead code**
   - **Goal:** Remove what's unreachable.

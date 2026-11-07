@@ -1,8 +1,12 @@
-"""Verify packaged production separation and record native PE imports/digests."""
+"""Verify packaged production separation and record native PE imports/digests.
+
+Audits a release image: a test image (-PriffAcceptanceImage=true) fails, by design (PLAN.md Task 3.8)."""
 from pathlib import Path
 import zipfile,struct,json,hashlib,re
 root=Path.cwd();image=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview';app=image/'app'
 for exe in ('Riff Desktop Preview.exe','RiffAudioWorker.exe'):assert (image/exe).is_file()
+assert not (image/'RiffAcceptance.exe').exists() and not (app/'RiffAcceptance.cfg').exists(),'Test image: the acceptance launcher is present'
+harness=re.compile(r'(Acceptance|Soak|CatalogProbe|VerificationProbe|ValidationMain)(\$.*)?\.class$')
 for cfg in ('Riff Desktop Preview.cfg','RiffAudioWorker.cfg'):
  text=(app/cfg).read_text();assert '-Driff.native.dir=$APPDIR/native' in text
  assert not '.toolchain' in text
@@ -11,6 +15,8 @@ for jar in app.glob('*.jar'):
  with zipfile.ZipFile(jar) as archive:
   entries=archive.namelist()
   assert not any(name.split('/')[-1].startswith(('FixtureTracks','SyntheticTrackSource','ArtworkDeckFixture','GalleryKt','DesktopAudioBackend','DesktopDatabase')) for name in entries), f'Production fixture/old fallback in {jar.name}'
+  leaked=[name for name in entries if name.startswith('com/musicglass/') and harness.search(name.split('/')[-1])]
+  assert not leaked,f'Harness classes in {jar.name}: {leaked[:5]}'
   assert not any(name.endswith(('.mp3','.flac','.m4a','.webm','.aac','.opus','.ogg','.wav','.f32')) for name in entries),f'Acceptance media bundled in {jar.name}'
 expected_license=(root/'licenses/ICU4J-78.3-LICENSE.txt').read_bytes()
 assert expected_license.startswith(b'UNICODE LICENSE V3')
@@ -43,4 +49,4 @@ for path in (app/'native').glob('*.dll'):
 required={'riff_audio.dll','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
 assert set(report['native'])==required
 (root/'artifacts/desktop/phase1/package-audit.json').write_text(json.dumps(report,indent=2))
-print('PACKAGED_PHASE1_AUDIT_PASS',len(report['native']),'native libraries; no production fixtures, generated audio or development JVM path')
+print('PACKAGED_PHASE1_AUDIT_PASS',len(report['native']),'native libraries; no production fixtures, harnesses, generated audio or development JVM path')

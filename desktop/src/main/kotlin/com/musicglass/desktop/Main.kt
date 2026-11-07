@@ -45,16 +45,6 @@ fun main(args: Array<String>) {
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
         kotlin.system.exitProcess(if (version == null) 2 else 0)
     }
-    if (args.firstOrNull() == "--verify-update-fixture") { UpdateVerificationProbe.run(args); return }
-    if (args.firstOrNull() == "--phase1-acceptance") {
-        try { PhaseOneAcceptance.run(args) }
-        catch(t:Throwable) {
-            val root=java.io.File(args.getOrElse(1){"."})
-            if(root.path.contains("phase1",ignoreCase=true)) { root.mkdirs();root.resolve("acceptance-failure.txt").writeText(t.stackTraceToString()) }
-            kotlin.system.exitProcess(1)
-        }
-        return
-    }
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
     try {
