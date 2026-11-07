@@ -157,6 +157,7 @@ internal class HostContext(
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
     private val libraryCommands = LibraryCommands(this)
+    private val providerCommands = ProviderCommands(this)
     init {
         enqueue {
             repository = DesktopSessionRepository(directory)
@@ -573,6 +574,7 @@ internal class HostContext(
     internal fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
         when(command) {
+            is DesktopCommand.Provider -> providerCommands.handle(command)
             is DesktopCommand.Library -> libraryCommands.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
             is DesktopCommand.Playback -> playback.handle(command)
@@ -597,84 +599,6 @@ internal class HostContext(
                 }
             }
             DesktopCommand.ShowMain -> mutableState.value=snapshot.copy(windowMode=WindowMode.Main,currentRoute=snapshot.savedRouteBeforeMini,inspectorTab=snapshot.savedInspectorTabBeforeMini)
-            is DesktopCommand.OpenYouTubeLink -> {
-                val target=parseYouTubeLink(command.text)?:error("Unsupported YouTube link")
-                val ticket=linkGeneration.incrementAndGet();linkJob?.cancel();val token=accounts.token.value
-                if(target is DesktopSharedTarget.Collection){handle(DesktopCommand.BrowseProvider(target.browseId));return}
-                target as DesktopSharedTarget.Song
-                mutableState.value=snapshot.copy(notificationMessage="Resolving the linked recording…")
-                linkJob=scope.launch(Dispatchers.IO){
-                    try{
-                        val stream=publicCatalogProvider.value.resolve(target.videoId)
-                        val metadata=checkNotNull(stream.mediaMetadata){"Provider returned no track metadata"}
-                        val title=checkNotNull(metadata.title?.takeIf{it.isNotBlank()}){"Provider returned no track title"}
-                        val song=EmptyDesktopTrack.copy(id="youtube:${target.videoId}",title=title,artist=metadata.author.orEmpty(),durationMs=(metadata.durationSeconds?:0)*1000L,scope=Scopes.GUEST,artworkUrl=providerArtworkUrl(target.videoId))
-                        enqueue{if(ticket==linkGeneration.get()&&accounts.isCurrent(token)){
-                            val entry=QueueEntry(song=song);mutableState.value=snapshot.copy(notificationMessage=null)
-                            commitQueue(listOf(entry),entry.queueId,if(song.durationMs>0)target.startMs.coerceAtMost(song.durationMs)else target.startMs,true)
-                        }}
-                    }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-                    catch(error:Exception){enqueue{if(ticket==linkGeneration.get()&&accounts.isCurrent(token))mutableState.value=snapshot.copy(notificationMessage="The linked recording could not be opened (${error.javaClass.simpleName})")}}
-                }
-            }
-            is DesktopCommand.SetSearchSuggestions -> {
-                suggestionsJob?.cancel();mutableState.value=snapshot.copy(searchSuggestionsEnabled=command.enabled,suggestions=SearchSuggestions());persistPlaybackSnapshot()
-                if(command.enabled&&snapshot.searchQuery.isNotBlank())handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
-            }
-            is DesktopCommand.SubmitSearch -> {
-                val query=command.query.trim().take(200);if(query.isBlank())return
-                if(parseYouTubeLink(command.query)!=null){handle(DesktopCommand.OpenYouTubeLink(command.query));return}
-                val scope=accounts.token.value.scope
-                val recent=(listOf(query)+snapshot.recentSearches[scope].orEmpty()).distinct().take(20)
-                mutableState.value=snapshot.copy(recentSearches=(snapshot.recentSearches+ (scope to recent)).entries.toList().takeLast(20).associate{it.toPair()})
-                persistPlaybackSnapshot();handle(DesktopCommand.SetSearchQuery(query))
-            }
-            is DesktopCommand.SetSearchQuery -> {
-                val query=command.query.take(200);val generation=searchGeneration.incrementAndGet()
-                mutableState.value=snapshot.copy(searchQuery=query,searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=if(query.isBlank())null else "Searching…")
-                searchJob?.cancel();suggestionsJob?.cancel()
-                if(query.isNotBlank()){
-                    val token=accounts.token.value
-                    fun current()=generation==searchGeneration.get()&&accounts.isCurrent(token)
-                    if(snapshot.searchSuggestionsEnabled)suggestionsJob=scope.launch(Dispatchers.IO){
-                        try{delay(SEARCH_SUGGESTIONS_DEBOUNCE_MS);val suggestions=publicCatalogProvider.value.suggestions(query.take(100));enqueue{if(current()&&snapshot.searchSuggestionsEnabled)mutableState.value=snapshot.copy(suggestions=suggestions)}}
-                        catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){enqueue{if(current())mutableState.value=snapshot.copy(suggestions=SearchSuggestions())}}
-                    }
-                    searchJob=scope.launch {
-                        try {delay(450);val local=library?.search(query).orEmpty();enqueue{if(current())mutableState.value=snapshot.copy(searchResults=local)}
-                            val response=if(searchProvider==null)publicCatalogProvider.value.searchResults(query)else null
-                            val remote=response?.tracks?:checkNotNull(searchProvider).invoke(query);if(!current())return@launch
-                            val results=library?.saveProvider(remote){current()}?:remote
-                            enqueue{if(current())mutableState.value=snapshot.copy(searchResults=(local+results).distinctBy{it.scope to it.id},searchCards=response?.cards.orEmpty(),searchTopResult=response?.topResult,searchStatus=null)}
-                        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-                        catch(t:Exception){enqueue{if(current())mutableState.value=snapshot.copy(searchStatus="Provider unavailable; showing matching local/cached tracks",notificationMessage="Provider search failed (${t.javaClass.simpleName})")}}
-                    }
-                }
-            }
-            is DesktopCommand.BrowseProvider -> {
-                catalogJob?.cancel();val token=accounts.token.value
-                val existing=if(command.cursor!=null)(snapshot.catalogPage as? PageState.Ready)?.items.orEmpty()else emptyList()
-                mutableState.value=snapshot.copy(currentRoute=WorkspaceRoute.Discover,catalogPage=PageState.Loading,catalogRequest=command)
-                catalogJob=scope.launch(Dispatchers.IO){
-                    val cache=library?.store?.let(::CatalogCacheRepository)
-                    val key="${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}"
-                    try {
-                        val page=catalogGateway?.invoke(command)?:publicCatalogProvider.value.let{provider->command.query?.let{provider.searchPage(it,command.cursor)}?:command.radioVideoId?.let{provider.recommendations(it,command.cursor)}?:provider.catalog(command.id,command.cursor,command.params)}
-                        if(!accounts.isCurrent(token))return@launch
-                        page.raw?.let{cache?.put(token.scope,key,command.cursor,it,page.next)}
-                        enqueue{if(accounts.isCurrent(token)&&snapshot.catalogRequest==command)mutableState.value=snapshot.copy(catalogTitle=page.title.ifBlank{"Discover"},catalogPage=if(page.cards.isEmpty()&&existing.isEmpty())PageState.Empty else PageState.Ready(existing+page.cards,page.next))}
-                    }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
-                    catch(error:Exception){
-                        if(!accounts.isCurrent(token))return@launch
-                        val saved=cache?.get(token.scope,key,command.cursor)
-                        val page=saved?.let{parseDesktopCatalogPage(Json.parseToJsonElement(it.payload))}
-                        enqueue{if(accounts.isCurrent(token)&&snapshot.catalogRequest==command)mutableState.value=snapshot.copy(catalogPage=if(page!=null)PageState.Ready(existing+page.cards,page.next,true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed(error.message?.take(160)?:"Catalog unavailable",true))}
-                    }
-                }
-            }
-            DesktopCommand.SignIn -> {authenticationJob?.cancel();authenticationJob=scope.launch{try{authentication.signIn();enqueue{mutableState.value=snapshot.copy(notificationMessage="YouTube read-only session verified. Music private-account integration remains unavailable.")}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage=error.message?.take(160))}}}
-            }
-            DesktopCommand.SignOut -> scope.launch{authenticationJob?.cancel();authentication.signOut();linkJob?.cancel();linkGeneration.incrementAndGet();searchJob?.cancel();catalogJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet();lyricsJob?.cancel();enqueue{mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Idle,lyricsTrackId=null,suggestions=SearchSuggestions(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,catalogPage=PageState.Empty,notificationMessage="Signed out")}}
             is DesktopCommand.SetRoute -> mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=command.route)
             DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
             is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)

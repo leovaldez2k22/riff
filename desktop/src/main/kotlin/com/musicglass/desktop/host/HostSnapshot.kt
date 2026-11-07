@@ -36,10 +36,10 @@ internal sealed interface DesktopCommand {
     data object UndoQueueAction : Queue
     data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : DesktopCommand
-    data class SetSearchQuery(val query: String) : DesktopCommand
-    data class SubmitSearch(val query:String):DesktopCommand
-    data class OpenYouTubeLink(val text:String):DesktopCommand
-    data class SetSearchSuggestions(val enabled:Boolean):DesktopCommand
+    data class SetSearchQuery(val query: String) : Provider
+    data class SubmitSearch(val query:String): Provider
+    data class OpenYouTubeLink(val text:String): Provider
+    data class SetSearchSuggestions(val enabled:Boolean): Provider
     data class SetSidebarWidth(val widthDp: Float) : DesktopCommand
     data class SetInspectorWidth(val widthDp: Float) : DesktopCommand
     data class SetAlwaysOnTop(val enabled: Boolean) : DesktopCommand
@@ -53,7 +53,7 @@ internal sealed interface DesktopCommand {
     data class OpenArtistDetail(val artistId: String) : DesktopCommand
     data class OpenPlaylistDetail(val playlistId: String) : DesktopCommand
     data class RegisterLibraryRoot(val directory:File): Library
-    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null):DesktopCommand
+    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null): Provider
     data class LocalCollectionPage(val offset:Long): Library
     data class PlaylistPage(val id:String,val offset:Long): Library
     data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean): Library
@@ -66,8 +66,8 @@ internal sealed interface DesktopCommand {
     data class RemovePlaylistEntry(val id:String,val entryId:String): Library
     data class ReorderPlaylist(val id:String,val entries:List<String>): Library
     data class SetHistoryPrivacy(val preferences:PrivacyPreferences): Library
-    data object SignIn:DesktopCommand
-    data object SignOut:DesktopCommand
+    data object SignIn: Provider
+    data object SignOut: Provider
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
     data object ClearHistory: Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
@@ -86,6 +86,8 @@ internal sealed interface DesktopCommand {
     sealed interface Queue : DesktopCommand
     /** PLAN.md Task 3.6: the local library, playlists, history, saved tracks and downloads; [LibraryCommands] handles them. */
     sealed interface Library : DesktopCommand
+    /** PLAN.md Task 3.6: search, shared links, catalog browsing and the account; [ProviderCommands] handles them. */
+    sealed interface Provider : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */
