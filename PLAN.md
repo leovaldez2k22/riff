@@ -919,18 +919,50 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - A 61-step sidebar drag writes the last width.
       - `DesktopHostTestFixture.create(directory)` can now restart a host on the same folder.
     - **Mutations** (baseline passing, results read from the JUnit XML): 11 of 11 meaningful mutants caught. They covered: load ignoring the file, no save after a command, no import, no notice, no width clamp, no backup, `withSettings` dropping a field, a lost key, an unchecked rate, and a kept temporary file. Two others were equivalent: copy-then-delete in place of move, and a fixed temporary name. The restored code passed.
-    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 415 tests.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 414 tests (corrected in Task 3.6; this note first said 415).
       - On the first run, `SessionWriteRateTest.pauseTrackChangeAndExitWriteThePositionAtOnce` failed once: the worker's stop reported 1962 ms after the test's anchor estimate had passed 2000 ms. That is a timing edge in the test, not this change, which doesn't touch the position.
       - The test then passed 3 of 3 alone, and the lane rerun passed.
     - **Not done:** `SetLyricsPreferences` and the episode rate aren't driven through host commands in the restart test (the fixture has no data layer and plays no episode); they are covered by the round trip.
     - **Not run:** no screen check (screen hold).
 
-- **[ ] Task 3.6: Split `handle()`**
+- **[x] Task 3.6: Split `handle()`**
   - **Goal:** Replace the 290-line branch.
-  - **Files to Create / Modify / Delete:** Create `$D/host/PlaybackController.kt`, `$D/host/LibraryCommands.kt`, `$D/host/HostSnapshot.kt`. Modify `$D/DesktopHost.kt`.
+  - **Files to Create / Modify / Delete:** Create `$D/host/HostContext.kt`, `$D/host/HostSnapshot.kt`, `$D/host/PlaybackController.kt`, `$D/host/QueueCommands.kt`, `$D/host/LibraryCommands.kt`, `$D/host/ProviderCommands.kt`, `$D/host/LyricsCommands.kt`, `$D/host/ShellCommands.kt`. Modify `$D/DesktopHost.kt`.
   - **Key Classes, Interfaces & Signatures:** `internal class PlaybackController(private val host: HostContext) { fun handle(c: DesktopCommand.Playback) }`, with a `sealed interface` per command group.
   - **Implementation Details:** Behaviour-preserving only. Move code in small commits, one command group each. Keep the actor's single thread. Reformat `;`-chained statements in what you touch.
   - **Verification Step:** **Unit** unchanged in count and green, and `DesktopHost.kt` under 300 lines.
+  - **Done 7 November 2026:** `DesktopHost.kt` went from 1181 lines to 55, and `handle()` is now a router over six command groups.
+    - **Commits:** seven, `72c8c2c` to `0f1061c`, each one green on the desktop lane with 414 tests.
+    - **More files than the plan listed (differs from the plan):** the plan named a `HostContext` but no file for it, and three controllers for six groups.
+      - `HostContext.kt` holds the actor's state and the work the groups share: engine sync, saving, startup, and the engine listeners.
+      - The plan's `HostSnapshot.kt` holds `DesktopCommand`, `HostSnapshot`, `SessionTiming` and `SavedPosition`, moved unchanged.
+      - `DesktopHost` is the API the UI and tests use, delegating to the context. It keeps a `mutableState` field on the same flow, because `AsyncControllerContractTest` reads it by reflection.
+    - **Groups:** each command implements one sealed group interface, so the router's `when` fails to compile if a command has no group.
+      - `Playback` → `PlaybackController`: transport, play commands, volume, repeat, sleep, and the sound settings.
+      - `Queue` → `QueueCommands`.
+      - `Library` → `LibraryCommands`: library pages, playlists, history, Encore, saved tracks and downloads.
+      - `Provider` → `ProviderCommands`: search, suggestions, shared links, catalog, sign-in and sign-out.
+      - `Lyrics` → `LyricsCommands`.
+      - `Shell` → `ShellCommands`: window, navigation, inspector, appearance, dismissing a notice.
+      - `Quit` stays in the context as `quit()`, because it shuts the actor down.
+    - **How the code moved:** each controller runs its branches inside `with(host)`, so the moved code reads as before.
+      - Helpers only one group used went with it: `advance`, `liveOrReload`, `move` and `remove`.
+      - `loadCollection` and `loadLyrics` became `HostContext` extensions in their group's file, because the engine listeners and navigation call them too.
+      - The `HostContext` members became `internal` instead of `private`. The class is internal, so nothing outside `:desktop` sees more.
+      - Two repeats were folded together: the "play this entry from the start" block (pick, Play on a queued track, Next, Previous) is `select()`, and the three "show this lyrics result if the track is still current" blocks are `showLyrics()`.
+    - **Checking nothing was lost:**
+      - A script cut each group's branches out of `handle()` and saved them. For every group, the identifiers and strings in the cut text were counted against the new controller.
+      - The only shortfalls were the intended ones: `command.x` becoming a parameter, the local `scope` in `SubmitSearch` renamed to `account`, and the two folded repeats.
+      - Quit's body was checked line for line before it was reformatted.
+    - **Reformatting:** the moved handlers and `quit()` have one statement per line. Code that stayed in `HostContext` (engine sync, `persist`, startup, listeners) keeps its `;` chains, because it was moved, not edited.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 60 suites, 414 tests, none failed or skipped, the same count as before the task.
+      - On one run (and once during Task 3.5), `SessionWriteRateTest.pauseTrackChangeAndExitWriteThePositionAtOnce` failed, and a rerun passed. Both times the save held 1962 ms.
+      - The cause predates this task. At exit, `quit()` applies the engine's stop result, which has the true position, but `persist()` then calls `withClock(clock)` and replaces it with the clock's last processed anchor (Task 3.1, `a29eb9a`).
+      - When a newer anchor is still queued behind Quit, the save is up to one anchor interval behind. This task only moved that code, so the fix is left for a change of its own.
+    - **Not done:**
+      - `HostContext.kt` is still 715 lines; the plan asked only for `handle()` and `DesktopHost.kt`.
+      - The exit-position bug above.
+    - **Not run:** no screen check (screen hold). No mutation run: this task changes no behaviour, and the unchanged 414 tests are its check.
 
 - **[ ] Task 3.7: No blocking on the actor**
   - **Goal:** A slow worker can't freeze the app.
