@@ -14,20 +14,20 @@ internal sealed interface DesktopCommand {
     data class SetGlassQuality(val quality: GlassQuality) : DesktopCommand
     data class SetRoute(val route: WorkspaceRoute) : DesktopCommand
     data object NavigateBack : DesktopCommand
-    data object TogglePlayPause : DesktopCommand
-    data class SetPlaying(val isPlaying: Boolean) : DesktopCommand
-    data class SeekTo(val positionMs: Long) : DesktopCommand
-    data object NextTrack : DesktopCommand
-    data object PreviousTrack : DesktopCommand
+    data object TogglePlayPause : Playback
+    data class SetPlaying(val isPlaying: Boolean) : Playback
+    data class SeekTo(val positionMs: Long) : Playback
+    data object NextTrack : Playback
+    data object PreviousTrack : Playback
     data object ToggleShuffle : DesktopCommand
-    data object ToggleRepeat : DesktopCommand
-    data class SetVolume(val fraction: Float) : DesktopCommand
+    data object ToggleRepeat : Playback
+    data class SetVolume(val fraction: Float) : Playback
     data class ToggleInspector(val tab: InspectorTab) : DesktopCommand
     data class SetWindowMode(val mode: WindowMode) : DesktopCommand
-    data class PlayPlaylist(val id:String):DesktopCommand
-    data class PlayTrack(val track: SongItem) : DesktopCommand
-    data class PlayQueueEntry(val entryId:String,val expectedRevision:Long):DesktopCommand
-    data class PlayCollection(val tracks: List<SongItem>, val startIndex: Int = 0) : DesktopCommand
+    data class PlayPlaylist(val id:String): Playback
+    data class PlayTrack(val track: SongItem) : Playback
+    data class PlayQueueEntry(val entryId:String,val expectedRevision:Long): Playback
+    data class PlayCollection(val tracks: List<SongItem>, val startIndex: Int = 0) : Playback
     data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : DesktopCommand
     data class ReorderQueueByEntryId(val entryId: String, val moveUp: Boolean, val expectedRevision: Long? = null) : DesktopCommand
     data class MoveQueueEntryToPosition(val entryId: String, val targetIndex: Int, val expectedRevision: Long? = null) : DesktopCommand
@@ -43,12 +43,12 @@ internal sealed interface DesktopCommand {
     data class SetSidebarWidth(val widthDp: Float) : DesktopCommand
     data class SetInspectorWidth(val widthDp: Float) : DesktopCommand
     data class SetAlwaysOnTop(val enabled: Boolean) : DesktopCommand
-    data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null):DesktopCommand
-    data class SetEqualizer(val configuration:EqualizerConfig):DesktopCommand
-    data class SetEqPreset(val preset: String) : DesktopCommand
-    data class SetVolumeBoost(val enabled: Boolean) : DesktopCommand
-    data class SetNormalization(val enabled:Boolean):DesktopCommand
-    data class SetCrossfadeEnabled(val enabled: Boolean) : DesktopCommand
+    data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null): Playback
+    data class SetEqualizer(val configuration:EqualizerConfig): Playback
+    data class SetEqPreset(val preset: String) : Playback
+    data class SetVolumeBoost(val enabled: Boolean) : Playback
+    data class SetNormalization(val enabled:Boolean): Playback
+    data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
     data class OpenAlbumDetail(val albumId: String) : DesktopCommand
     data class OpenArtistDetail(val artistId: String) : DesktopCommand
     data class OpenPlaylistDetail(val playlistId: String) : DesktopCommand
@@ -70,7 +70,7 @@ internal sealed interface DesktopCommand {
     data object SignOut:DesktopCommand
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod):DesktopCommand
     data object ClearHistory:DesktopCommand
-    data class SetSleepTimer(val plan:SleepPlan):DesktopCommand
+    data class SetSleepTimer(val plan:SleepPlan): Playback
     data class ToggleSavedTrack(val track:SongItem):DesktopCommand
     data class DownloadTrack(val track:SongItem):DesktopCommand
     data class PauseDownload(val scope:String,val id:String,val paused:Boolean):DesktopCommand
@@ -80,6 +80,8 @@ internal sealed interface DesktopCommand {
     data class SelectLyricsCandidate(val id:String):DesktopCommand
     data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null):DesktopCommand
     data object OpenFocusedPlayer : DesktopCommand
+    /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
+    sealed interface Playback : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */

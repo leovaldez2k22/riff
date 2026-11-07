@@ -26,30 +26,30 @@ import kotlinx.coroutines.delay
  */
 internal class HostContext(
     val audioBridge: DesktopAudioBridge = DesktopAudioBridge(),
-    private val directory: File = DesktopPaths.root,
-    private val executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffController").apply { isDaemon = true } },
+    internal val directory: File = DesktopPaths.root,
+    internal val executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffController").apply { isDaemon = true } },
     initialState: HostSnapshot = HostSnapshot(),
-    private val describeSource: (String, DurableAudioSource?) -> DurableAudioSource = { key, prior -> describeAudioSource(key, prior) },
-    private val audioExecutor:java.util.concurrent.Executor=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue(2),{r->Thread(r,"RiffAudioOperations").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
-    private val enableDataLayer:Boolean = true,
-    private val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
-    private val searchProvider: (suspend (String) -> List<SongItem>)? = null,
-    private val sessionTiming: SessionTiming = SessionTiming()
+    internal val describeSource: (String, DurableAudioSource?) -> DurableAudioSource = { key, prior -> describeAudioSource(key, prior) },
+    internal val audioExecutor:java.util.concurrent.Executor=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue(2),{r->Thread(r,"RiffAudioOperations").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
+    internal val enableDataLayer:Boolean = true,
+    internal val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
+    internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
+    internal val sessionTiming: SessionTiming = SessionTiming()
 ) : AutoCloseable {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
     /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
-    private val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    internal val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState
     /** PLAN.md Task 2.10: answers the engine's `NeedSource` requests, in order. */
-    private val sourceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffSourceRequests").apply { isDaemon = true } }
+    internal val sourceExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffSourceRequests").apply { isDaemon = true } }
     val snapshot get() = mutableState.value
     /**
      * PLAN.md Task 3.1: the playing position. Clock anchors update this and not [state], which changes only for the
      * current or second entry, the sleep plan, or the host's own changes. The snapshot's `playbackPositionMs` is a
      * checkpoint: commands refresh it from the clock first ([refreshCheckpoint]), and saves read the clock.
      */
-    private val mutableClock = MutableStateFlow(PlaybackClock(entryId=initialState.currentEntryId,positionMs=initialState.playbackPositionMs,
+    internal val mutableClock = MutableStateFlow(PlaybackClock(entryId=initialState.currentEntryId,positionMs=initialState.playbackPositionMs,
         secondaryEntryId=initialState.secondaryEntryId,secondaryPositionMs=initialState.secondaryPositionMs))
     val clock: StateFlow<PlaybackClock> = mutableClock
     /**
@@ -65,15 +65,15 @@ internal class HostContext(
     /** [snapshot] with the clock's position, for readers that show or wait for time until Task 3.2. */
     internal val liveSnapshot: HostSnapshot get() = mutableState.value.withClock(mutableClock.value)
     /** The entry and position the clock last took from the snapshot, so only the host's own changes move it. */
-    private var clockEntry: String? = initialState.currentEntryId
-    private var clockPosition: Long = initialState.playbackPositionMs
+    internal var clockEntry: String? = initialState.currentEntryId
+    internal var clockPosition: Long = initialState.playbackPositionMs
     /** Actor. Copies the clock's position into the snapshot checkpoint, before a command reads it. */
-    private fun refreshCheckpoint() {
+    internal fun refreshCheckpoint() {
         val live=snapshot.withClock(mutableClock.value)
         if(live!=snapshot){mutableState.value=live;clockEntry=live.currentEntryId;clockPosition=live.playbackPositionMs}
     }
     /** Actor, after every action: a position, entry or play state the host set itself moves the clock too. */
-    private fun followSnapshot() {
+    internal fun followSnapshot() {
         val s=snapshot;val c=mutableClock.value;val playing=s.isPlaying&&!s.isBuffering
         if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition){
             clockEntry=s.currentEntryId;clockPosition=s.playbackPositionMs
@@ -82,9 +82,9 @@ internal class HostContext(
     }
     val clockAnchor get() = audioBridge.clockAnchor
     val spectrumFrame get() = audioBridge.spectrumFrame
-    private var repository: DesktopSessionRepository? = null
-    private var library:DesktopLibraryController?=null
-    private val emptyGenreState=MutableStateFlow<GenreLookupState>(GenreLookupState.Idle)
+    internal var repository: DesktopSessionRepository? = null
+    internal var library:DesktopLibraryController?=null
+    internal val emptyGenreState=MutableStateFlow<GenreLookupState>(GenreLookupState.Idle)
     val genreLookupState:StateFlow<GenreLookupState> get()=library?.genres?.state?:emptyGenreState
     suspend fun encoreGenreFacts(names:List<String>):Map<String,List<String>> = kotlinx.coroutines.withContext(Dispatchers.IO){library?.genres?.cached(listOf(Scopes.LOCAL,Scopes.GUEST),names)?:emptyMap()}
 
@@ -99,61 +99,62 @@ internal class HostContext(
     fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):kotlinx.coroutines.flow.Flow<com.musicglass.data.encore.EncoreSummary?> =
         library?.observeEncore(period)?:kotlinx.coroutines.flow.flowOf(null)
 
-    private var downloads:DesktopDownloads?=null
-    private var downloadRemovalGeneration=0L
-    private val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"))}
-    private val lyricsLookup=DesktopLyricsLookup()
-    private var lyricsRepository:SyncedLyricsRepository?=null
-    private var lyricsJob:kotlinx.coroutines.Job?=null
+    internal var downloads:DesktopDownloads?=null
+    internal var downloadRemovalGeneration=0L
+    internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"))}
+    internal val lyricsLookup=DesktopLyricsLookup()
+    internal var lyricsRepository:SyncedLyricsRepository?=null
+    internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork
     val accounts=AccountSessionCoordinator()
-    private val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"))}
-    private val authentication=DesktopAuthenticationCoordinator(directory,accounts)
+    internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"))}
+    internal val authentication=DesktopAuthenticationCoordinator(directory,accounts)
     val isAuthenticationConfigured get()=authentication.configured
-    private var authenticationJob:kotlinx.coroutines.Job?=null
-    private var catalogJob:kotlinx.coroutines.Job?=null
-    private var searchJob: kotlinx.coroutines.Job? = null
-    private var suggestionsJob:kotlinx.coroutines.Job?=null
-    private var linkJob:kotlinx.coroutines.Job?=null
-    private val linkGeneration=java.util.concurrent.atomic.AtomicLong()
-    private val searchGeneration=java.util.concurrent.atomic.AtomicLong()
-    private val audioOperationGeneration=java.util.concurrent.atomic.AtomicLong()
-    @Volatile private var audioOperationPending=false
-    private var lastEpoch = 0L
+    internal var authenticationJob:kotlinx.coroutines.Job?=null
+    internal var catalogJob:kotlinx.coroutines.Job?=null
+    internal var searchJob: kotlinx.coroutines.Job? = null
+    internal var suggestionsJob:kotlinx.coroutines.Job?=null
+    internal var linkJob:kotlinx.coroutines.Job?=null
+    internal val linkGeneration=java.util.concurrent.atomic.AtomicLong()
+    internal val searchGeneration=java.util.concurrent.atomic.AtomicLong()
+    internal val audioOperationGeneration=java.util.concurrent.atomic.AtomicLong()
+    @Volatile internal var audioOperationPending=false
+    internal var lastEpoch = 0L
     // --- PLAN.md Task 2.11: queue changes go through planAudio ---
     /** What the engine has confirmed: its entries, their source keys, and whether it holds a queue at all. */
-    @Volatile private var engineView=QueueView(emptyList(),null,engine=EngineQueue.Cold)
+    @Volatile internal var engineView=QueueView(emptyList(),null,engine=EngineQueue.Cold)
     /** The epoch of the engine's last load or select; anchors older than it say nothing about its current entry. */
-    @Volatile private var engineEpoch=0L
+    @Volatile internal var engineEpoch=0L
     /** Entry id to the stream URL last sent to the engine for it, so a patch sends only what the engine lacks. */
-    @Volatile private var sentSources:Map<String,String> = emptyMap()
+    @Volatile internal var sentSources:Map<String,String> = emptyMap()
     /** Revisions of `PatchQueue` and `SelectEntry`. Only grows, so the engine never takes one as stale wrongly. */
-    private val engineRevision=java.util.concurrent.atomic.AtomicLong()
+    internal val engineRevision=java.util.concurrent.atomic.AtomicLong()
     /** Anchors from before the last applied select carry an older revision: their current entry and position are ignored. */
-    @Volatile private var anchorRevisionFloor=0L
+    @Volatile internal var anchorRevisionFloor=0L
     /** A track the user chose (a pick, Next, Previous, Play now, the current entry removed). Until the engine has it, anchors do not move the current entry back. */
-    private data class SelectIntent(val entryId:String,val positionMs:Long)
-    private val selectIntent=java.util.concurrent.atomic.AtomicReference<SelectIntent?>(null)
-    @Volatile private var deviceRecoveryPending=false
-    private val recoveryAttempt=java.util.concurrent.atomic.AtomicBoolean()
-    private var workerStartedNanos = 0L
-    private val recoveryTimes = java.util.ArrayDeque<Long>()
-    private val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"RiffCheckpoint").apply { isDaemon=true } }
+    internal data class SelectIntent(val entryId:String,val positionMs:Long)
+    internal val selectIntent=java.util.concurrent.atomic.AtomicReference<SelectIntent?>(null)
+    @Volatile internal var deviceRecoveryPending=false
+    internal val recoveryAttempt=java.util.concurrent.atomic.AtomicBoolean()
+    internal var workerStartedNanos = 0L
+    internal val recoveryTimes = java.util.ArrayDeque<Long>()
+    internal val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"RiffCheckpoint").apply { isDaemon=true } }
     /** PLAN.md Task 2.13: every durable session write runs here, in order. Position writes are conflated into one pending slot. */
-    private val sessionWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r,"RiffSessionWriter").apply { isDaemon=true } }
-    private val pendingPosition = java.util.concurrent.atomic.AtomicReference<SavedPosition?>()
+    internal val sessionWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r,"RiffSessionWriter").apply { isDaemon=true } }
+    internal val pendingPosition = java.util.concurrent.atomic.AtomicReference<SavedPosition?>()
     /** PLAN.md Task 3.5: the preferences file. Writes run on [sessionWriter], conflated like the position. */
-    private val settingsStore = SettingsStore(directory)
-    private val pendingSettings = java.util.concurrent.atomic.AtomicReference<DesktopSettings?>()
-    private var lastSettings:DesktopSettings?=null
-    private class QueueBody(val entries:Any,val sources:Any,val library:Any,val revision:Long,val json:Map<String,JsonElement>)
-    private var queueBody:QueueBody?=null
-    private var savedBody:QueueBody?=null
-    private var savedSettings:String?=null
-    private var savedPosition:SavedPosition?=null
-    private var savedPositionNanos=0L
+    internal val settingsStore = SettingsStore(directory)
+    internal val pendingSettings = java.util.concurrent.atomic.AtomicReference<DesktopSettings?>()
+    internal var lastSettings:DesktopSettings?=null
+    internal class QueueBody(val entries:Any,val sources:Any,val library:Any,val revision:Long,val json:Map<String,JsonElement>)
+    internal var queueBody:QueueBody?=null
+    internal var savedBody:QueueBody?=null
+    internal var savedSettings:String?=null
+    internal var savedPosition:SavedPosition?=null
+    internal var savedPositionNanos=0L
     internal val sessionRepository:DesktopSessionRepository? get()=repository
-    private val guard = Any()
+    internal val guard = Any()
+    private val playback = PlaybackController(this)
     init {
         enqueue {
             repository = DesktopSessionRepository(directory)
@@ -263,7 +264,7 @@ internal class HostContext(
         }},2,2,java.util.concurrent.TimeUnit.SECONDS)
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
-    private fun enqueue(action: () -> Unit) {
+    internal fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
@@ -273,11 +274,11 @@ internal class HostContext(
      * did ([savedStateDirty]: a save toggle, or a projection whose playlists changed), not after every clock anchor. Projections
      * also arrive for history during playback, so an unchanged playlist list doesn't count.
      */
-    private var savedStateFor:String?=null
-    private var savedStateDirty=true
+    internal var savedStateFor:String?=null
+    internal var savedStateDirty=true
     /** Saved-state reads since start, for the tests. */
     internal val savedLookups=java.util.concurrent.atomic.AtomicLong()
-    private fun refreshSavedState() {
+    internal fun refreshSavedState() {
         val data=library?:return
         val id=snapshot.currentTrack.id
         savedLookups.incrementAndGet()
@@ -288,9 +289,9 @@ internal class HostContext(
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> {
         val result=java.util.concurrent.CompletableFuture<HostSnapshot>();executor.execute { result.complete(snapshot) };return result
     }
-    private fun call(command: AudioCommand): AudioResult = audioBridge.sendCommand(command).also { check(it.success) { it.error ?: "Audio command failed" };lastEpoch=maxOf(lastEpoch,it.appliedStateRevision) }
-    private fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
-    private fun syncAudioQueue(play:Boolean) {
+    internal fun call(command: AudioCommand): AudioResult = audioBridge.sendCommand(command).also { check(it.success) { it.error ?: "Audio command failed" };lastEpoch=maxOf(lastEpoch,it.appliedStateRevision) }
+    internal fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
+    internal fun syncAudioQueue(play:Boolean) {
         val ticket=audioOperationGeneration.incrementAndGet()
         audioOperationPending=true
         selectIntent.set(null)
@@ -347,7 +348,7 @@ internal class HostContext(
         }
     }
     /** PLAN.md Task 2.10: entry [index] and the ones after it, [AudioProtocol.PREPARE_WINDOW] in all (wrapping for repeat all). */
-    private fun sourceWindow(entries:List<QueueEntry>,index:Int,repeat:RepeatMode):List<QueueEntry>{
+    internal fun sourceWindow(entries:List<QueueEntry>,index:Int,repeat:RepeatMode):List<QueueEntry>{
         if(entries.isEmpty())return emptyList()
         val count=minOf(AudioProtocol.PREPARE_WINDOW,entries.size)
         return (0 until count).mapNotNull{offset->
@@ -359,7 +360,7 @@ internal class HostContext(
      * The engine's view of [window]. Transition hints use a cached, bounded genre lookup, and vocal spans go only to the
      * current pair ([index] and the entry after it), from the loaded lyrics of the current song.
      */
-    private fun preparedSources(window:List<QueueEntry>,entries:List<QueueEntry>,index:Int,state:HostSnapshot):List<PreparedSource>{
+    internal fun preparedSources(window:List<QueueEntry>,entries:List<QueueEntry>,index:Int,state:HostSnapshot):List<PreparedSource>{
         val pairIds=listOfNotNull(entries.getOrNull(index)?.queueId,entries.getOrNull(index+1)?.queueId).toSet()
         val names=window.asSequence().flatMap{com.musicglass.desktop.automix.artistNames(it.song.artist).asSequence()}.distinct().take(200).toList()
         val cachedGenres=library?.genres?.cached(window.map{it.song.scope}.distinct(),names).orEmpty()
@@ -373,7 +374,7 @@ internal class HostContext(
         }
     }
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
-    private fun prepareOnDemand(entryId:String){
+    internal fun prepareOnDemand(entryId:String){
         try{
             val state=snapshot
             val entries=state.queueEntries
@@ -394,7 +395,7 @@ internal class HostContext(
      * [syncAudioQueue]; everything else is a patch or a select on [audioExecutor], which sets no pending operation,
      * so anchors keep flowing.
      */
-    private fun applyQueue(intent:SelectIntent?=null){
+    internal fun applyQueue(intent:SelectIntent?=null){
         if(intent!=null)selectIntent.set(intent)
         if(audioOperationPending){syncAudioQueue(snapshot.playWhenReady);return}
         when(planFor(snapshot,selectIntent.get())){
@@ -404,11 +405,11 @@ internal class HostContext(
         }
     }
     /** Host thread, after an audio operation: if the queue changed while it ran (or a patch was dropped), apply it now. */
-    private fun checkQueue(){
+    internal fun checkQueue(){
         if(snapshot.running&&!audioOperationPending&&engineView.engine==EngineQueue.Loaded&&(selectIntent.get()!=null||planFor(snapshot,null)!=AudioPlan.None))applyQueue()
     }
     /** The entry the engine is on: its latest anchor if that is current, otherwise what it last confirmed. */
-    private fun engineCurrent(view:QueueView):String?{
+    internal fun engineCurrent(view:QueueView):String?{
         val anchor=audioBridge.clockAnchor.value
         return anchor?.currentEntryId?.takeIf{anchor.timelineEpoch>=engineEpoch&&anchor.queueRevision>=anchorRevisionFloor&&anchor.monotonicTimestampNanos>=workerStartedNanos&&it in view.entryIds}?:view.currentEntryId
     }
@@ -417,7 +418,7 @@ internal class HostContext(
      * so an edit made while the host still shows the previous track does not send playback back to it. A pick of
      * the entry already playing restarts it, as a reload did before.
      */
-    private fun planFor(state:HostSnapshot,intent:SelectIntent?):AudioPlan{
+    internal fun planFor(state:HostSnapshot,intent:SelectIntent?):AudioPlan{
         val view=engineView
         val engineCur=engineCurrent(view)
         val ids=state.queueEntries.mapTo(HashSet(state.queueEntries.size*2)){it.queueId}
@@ -432,7 +433,7 @@ internal class HostContext(
      * [audioExecutor]. Plans again from the newest state, so a task the executor drops costs nothing: the next one,
      * or [checkQueue] after the operation that displaced it, does the same work. A failure falls back to a reload.
      */
-    private fun reconcile(){
+    internal fun reconcile(){
         if(audioOperationPending||!snapshot.running)return
         val state=snapshot;val intent=selectIntent.get()
         try{
@@ -475,7 +476,7 @@ internal class HostContext(
      * [audioExecutor]. Sends the sources a patch or select needs: the window from [centre], and entries in [changed]
      * the engine already has under another source. An entry whose source the engine already has is not sent again.
      */
-    private fun prepareForEngine(state:HostSnapshot,centre:String,changed:List<String>){
+    internal fun prepareForEngine(state:HostSnapshot,centre:String,changed:List<String>){
         val entries=state.queueEntries
         val index=entries.indexOfFirst{it.queueId==centre}.coerceAtLeast(0)
         val sent=sentSources
@@ -490,13 +491,13 @@ internal class HostContext(
         sentSources=sent.filterKeys{it in ids}+prepared.associate{it.entryId to it.streamUrl}
     }
     /** [audioExecutor]. Durable descriptors for songs new to the queue, which a reload used to make for every entry. */
-    private fun describeNewSources(state:HostSnapshot){
+    internal fun describeNewSources(state:HostSnapshot){
         val known=state.sourceDescriptors
         val added=state.queueEntries.asSequence().map{it.song.playbackSource}.distinct().filter{it !in known}.toList()
             .associateWith{key->syncedAudioSource(key,null,key in hashedSources,describeSource).also{hashedSources+=key}}
         if(added.isNotEmpty())enqueue{if(snapshot.running){mutableState.value=snapshot.copy(sourceDescriptors=snapshot.sourceDescriptors+added);persistPlaybackSnapshot()}}
     }
-    private fun loadLyrics(force:Boolean=false){
+    internal fun loadLyrics(force:Boolean=false){
         val repository=lyricsRepository?:return
         val song=snapshot.currentTrack;if(song.id.isEmpty())return
         if(!force&&snapshot.lyricsTrackId==song.id&&(lyricsJob?.isActive==true||snapshot.lyricsState is LyricsLoadState.Loaded))return
@@ -507,7 +508,7 @@ internal class HostContext(
             enqueue{if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope&&accounts.isCurrent(token))mutableState.value=snapshot.copy(lyricsState=if(result is LyricsLoadState.Loaded)result.copy(romanMode=snapshot.lyricsRomanMode,romanized=snapshot.lyricsRomanMode!=LyricsRomanMode.Original)else result)}
         }
     }
-    private fun loadCollection(kind:String,id:String,offset:Long=0){
+    internal fun loadCollection(kind:String,id:String,offset:Long=0){
         val data=library?:return
         require(offset>=0)
         mutableState.value=snapshot.copy(collectionKind=kind,collectionId=id,collectionTracks=emptyList(),collectionOffset=offset,collectionState=PageState.Loading)
@@ -520,7 +521,7 @@ internal class HostContext(
 
         }
     }
-    private fun hydrateArtwork(entries:List<QueueEntry>){
+    internal fun hydrateArtwork(entries:List<QueueEntry>){
         val data=library?:return
         val token=accounts.token.value
         scope.launch(Dispatchers.IO){entries.distinctBy{it.song.scope to it.song.id}.filter{it.song.artworkKey==null}.forEach{entry->
@@ -534,7 +535,7 @@ internal class HostContext(
             }}
         }}
     }
-    private fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=snapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
+    internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=snapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
         require(entries.size<=5000 && entries.map{it.queueId}.toSet().size==entries.size){"Queue exceeds the supported size or repeats an occurrence identity"}
         val previous=snapshot.currentEntryId
         val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull()
@@ -548,7 +549,7 @@ internal class HostContext(
         applyQueue(selected?.takeIf{it.queueId!=previous}?.let{SelectIntent(it.queueId,candidate.playbackPositionMs)})
         hydrateArtwork(entries)
     }
-    private fun rateFor(song:SongItem)=effectivePlaybackSpeed(snapshot,song)
+    internal fun rateFor(song:SongItem)=effectivePlaybackSpeed(snapshot,song)
     fun dispatch(command:DesktopCommand):HostSnapshot {
         check(snapshot.running) { "Desktop host has stopped" }
         enqueue { refreshCheckpoint();try{handle(command)}finally{if(snapshot.running)saveSettings()} };return snapshot
@@ -558,7 +559,7 @@ internal class HostContext(
      * session's values (the fields [persist] wrote before this store) become the first file. An unreadable file is
      * moved aside and the same import is used, with a notice.
      */
-    private fun loadSettings() {
+    internal fun loadSettings() {
         when(val loaded=settingsStore.load()) {
             is SettingsLoad.Loaded -> {mutableState.value=snapshot.withSettings(loaded.settings);lastSettings=loaded.settings}
             SettingsLoad.Missing -> saveSettings()
@@ -570,7 +571,7 @@ internal class HostContext(
         }
     }
     /** PLAN.md Task 3.5: writes the settings when a command changed them. A sidebar drag sends many; only the latest is written. */
-    private fun saveSettings() {
+    internal fun saveSettings() {
         val next=DesktopSettings.from(snapshot,settingsStore.settings.value.closeToTray)
         if(next==lastSettings)return
         lastSettings=next
@@ -580,9 +581,10 @@ internal class HostContext(
             catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")}}
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
-    private fun handle(command:DesktopCommand) {
+    internal fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
         when(command) {
+            is DesktopCommand.Playback -> playback.handle(command)
             DesktopCommand.Quit -> {
                 try {
                     val pendingAtQuit=audioOperationPending
@@ -604,55 +606,6 @@ internal class HostContext(
                 }
             }
             DesktopCommand.ShowMain -> mutableState.value=snapshot.copy(windowMode=WindowMode.Main,currentRoute=snapshot.savedRouteBeforeMini,inspectorTab=snapshot.savedInspectorTabBeforeMini)
-            is DesktopCommand.SetPlaying -> setPlaying(command.isPlaying)
-            DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
-            is DesktopCommand.SeekTo -> {
-                check(snapshot.currentEntryId!=null){"Choose a track first"}
-                val target=if(snapshot.currentTrack.durationMs>0)command.positionMs.coerceIn(0,snapshot.currentTrack.durationMs) else command.positionMs.coerceAtLeast(0)
-                if(audioOperationPending){mutableState.value=snapshot.copy(playbackPositionMs=target,secondaryEntryId=null,secondaryPositionMs=0);persistPlaybackSnapshot();syncAudioQueue(snapshot.playWhenReady);return}
-                val ticket=audioOperationGeneration.incrementAndGet();val requestedEpoch=lastEpoch+1
-                audioOperationPending=true;mutableState.value=snapshot.copy(isPlaying=false,busy=true,playbackPositionMs=target,secondaryEntryId=null,secondaryPositionMs=0);persistPlaybackSnapshot()
-                audioExecutor.execute{
-                    val result=audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(),target,requestedEpoch))
-                    enqueue{
-                        if(ticket!=audioOperationGeneration.get()||!snapshot.running)return@enqueue
-                        audioOperationPending=false
-                        check(result.success){result.error?:"Seek failed"};lastEpoch=maxOf(lastEpoch,result.appliedStateRevision)
-                        val actual=result.details?.let{Json.parseToJsonElement(it).jsonObject["positionMs"]?.jsonPrimitive?.long}?:target
-                        mutableState.value=snapshot.copy(playbackPositionMs=actual,secondaryEntryId=null,secondaryPositionMs=0,busy=false)
-                        applyPlaybackResult(call(AudioCommand.SetPlaying(audioBridge.nextId(),snapshot.playWhenReady)),snapshot.playWhenReady)
-                        persistPlaybackSnapshot()
-                        checkQueue()
-                    }
-                }
-            }
-            DesktopCommand.NextTrack -> advance(true)
-            DesktopCommand.PreviousTrack -> if(snapshot.playbackPositionMs>3000)handle(DesktopCommand.SeekTo(0)) else advance(false)
-            is DesktopCommand.PlayPlaylist -> {
-                val data=checkNotNull(library){"Library unavailable"}
-                val count=data.playlists.count(Scopes.LOCAL,command.id)
-                require(count<=5000){"This playlist has $count entries; the queue supports 5,000. Play a loaded page or select a smaller collection."}
-                val tracks=data.playlists.entries(Scopes.LOCAL,command.id,5000).map{data.song(it.track)}
-                handle(DesktopCommand.PlayCollection(tracks))
-            }
-            is DesktopCommand.PlayQueueEntry -> if(command.expectedRevision==snapshot.queueRevision){
-                snapshot.queueEntries.firstOrNull{it.queueId==command.entryId}?.let{entry->
-                    cancelLinkedResolution()
-                    mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,playbackPositionMs=0,secondaryEntryId=null,secondaryPositionMs=0,playWhenReady=true)
-                    persistPlaybackSnapshot();applyQueue(SelectIntent(entry.queueId,0))
-                }
-            }
-            is DesktopCommand.PlayTrack -> {
-                cancelLinkedResolution()
-                var entry=snapshot.queueEntries.firstOrNull{it.song.id==command.track.id&&it.song.scope==command.track.scope}
-                if(entry==null) {entry=QueueEntry(song=command.track);commitQueue(snapshot.queueEntries+entry,entry.queueId,0,true)}
-                else { mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,playbackPositionMs=0,secondaryEntryId=null,secondaryPositionMs=0,playWhenReady=true);persistPlaybackSnapshot();applyQueue(SelectIntent(entry.queueId,0)) }
-            }
-            is DesktopCommand.PlayCollection -> if(command.tracks.isNotEmpty()) {
-                cancelLinkedResolution()
-                val entries=command.tracks.map{QueueEntry(song=it)}
-                commitQueue(entries,entries[command.startIndex.coerceIn(entries.indices)].queueId,0,true)
-            }
             is DesktopCommand.AddFileToQueue -> {
                 check(snapshot.queueEntries.size<5000){"Queue limit is 5,000 tracks"}
                 check(command.file.isFile){"Audio file is unavailable"}
@@ -679,11 +632,6 @@ internal class HostContext(
                 val entries=snapshot.queueEntries.toMutableList();entries.add(at.coerceIn(0,entries.size),entry);commitQueue(entries)
                 mutableState.value=snapshot.copy(lastRemovedQueueItem=null)
             }
-            DesktopCommand.ToggleRepeat -> {
-                val mode=RepeatMode.entries[(snapshot.repeatMode.ordinal+1)%RepeatMode.entries.size]
-                mutableState.value=snapshot.copy(repeatMode=mode);persistPlaybackSnapshot()
-                liveOrReload{call(AudioCommand.SetRepeatMode(audioBridge.nextId(),mode))}
-            }
             DesktopCommand.ToggleShuffle -> {
                 val enabled=!snapshot.isShuffle;val seed=if(enabled)java.security.SecureRandom().nextLong()else snapshot.shuffleSeed
                 mutableState.value=snapshot.copy(isShuffle=enabled,shuffleSeed=seed,unshuffledOrder=if(enabled)snapshot.queueEntries.map{it.queueId}else snapshot.unshuffledOrder)
@@ -696,34 +644,6 @@ internal class HostContext(
                     commitQueue(snapshot.queueEntries.sortedBy{order[it.queueId]?:Int.MAX_VALUE})
                 }
             }
-            is DesktopCommand.SetVolume -> {require(command.fraction.isFinite());call(AudioCommand.SetVolume(audioBridge.nextId(),command.fraction.coerceIn(0f,1f)));mutableState.value=snapshot.copy(volume=command.fraction.coerceIn(0f,1f));persistPlaybackSnapshot()}
-            is DesktopCommand.SetCrossfadeEnabled -> {
-                mutableState.value=snapshot.copy(crossfadeEnabled=command.enabled);persistPlaybackSnapshot()
-                liveOrReload{call(AudioCommand.SetCrossfade(audioBridge.nextId(),command.enabled))}
-            }
-            is DesktopCommand.SetPlaybackSpeed -> {
-                if(command.expectedEntry!=null&&command.expectedEntry!=snapshot.currentEntryId)return
-                val rate=checkedPlaybackRate(command.rate)
-                if(snapshot.currentTrack.durationMs>14400000L&&rate!=1f)throw TempoDurationLimitException()
-                mutableState.value=if(snapshot.currentTrack.isEpisode)snapshot.copy(episodePlaybackRate=rate)else snapshot.copy(musicPlaybackRate=rate)
-                persistPlaybackSnapshot()
-                // PLAN.md Task 2.12: the entries the engine already has, of the kind whose speed changed, take the new
-                // rate live (the current one with a 20 ms crossfade). Entries it is sent later carry it in PrepareSources.
-                liveOrReload{
-                    val episode=snapshot.currentTrack.isEpisode
-                    val known=sentSources.keys+listOfNotNull(snapshot.currentEntryId)
-                    snapshot.queueEntries.filter{it.queueId in known&&it.song.isEpisode==episode}.forEach{entry->
-                        call(AudioCommand.SetEntryRate(audioBridge.nextId(),entry.queueId,rateFor(entry.song)))
-                    }
-                }
-            }
-            is DesktopCommand.SetEqualizer -> {val config=checkedEqualizer(command.configuration);mutableState.value=snapshot.copy(equalizerConfig=config,eqPreset=config.preset);sendDsp();persistPlaybackSnapshot()}
-            is DesktopCommand.SetEqPreset -> {
-                val config=if(command.preset in EQ_PRESETS)EqualizerConfig(enabled=true,mode=EqMode.Manual,manual=EQ_PRESETS.getValue(command.preset),preset=command.preset)else migrateLegacyEqualizer(command.preset)
-                handle(DesktopCommand.SetEqualizer(config))
-            }
-            is DesktopCommand.SetNormalization -> {mutableState.value=snapshot.copy(normalizationEnabled=command.enabled);sendDsp();persistPlaybackSnapshot()}
-            is DesktopCommand.SetVolumeBoost -> {mutableState.value=snapshot.copy(volumeBoost=command.enabled);sendDsp();persistPlaybackSnapshot()}
             is DesktopCommand.OpenYouTubeLink -> {
                 val target=parseYouTubeLink(command.text)?:error("Unsupported YouTube link")
                 val ticket=linkGeneration.incrementAndGet();linkJob?.cancel();val token=accounts.token.value
@@ -824,10 +744,6 @@ internal class HostContext(
             DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
             is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)
             is DesktopCommand.SetGlassQuality -> mutableState.value=snapshot.copy(glassQuality=command.quality)
-            is DesktopCommand.SetSleepTimer -> {
-                val plan=command.plan.restored(System.currentTimeMillis())
-                call(AudioCommand.SetSleepTimer(audioBridge.nextId(),plan));mutableState.value=snapshot.copy(sleep=plan);persistPlaybackSnapshot()
-            }
             DesktopCommand.LoadLyrics -> loadLyrics(true)
             is DesktopCommand.SelectLyricsCandidate -> {
                 val candidate=(snapshot.lyricsState as? LyricsLoadState.Ambiguous)?.candidates?.singleOrNull{it.id==command.id}?:error("That lyrics choice is no longer current")
@@ -884,11 +800,11 @@ internal class HostContext(
             }
         }
     }
-    private fun cancelLinkedResolution(){
+    internal fun cancelLinkedResolution(){
         linkGeneration.incrementAndGet();linkJob?.cancel()
         if(snapshot.notificationMessage=="Resolving the linked recording…")mutableState.value=snapshot.copy(notificationMessage=null)
     }
-    private fun setPlaying(value:Boolean,deviceRetry:Boolean=false) {
+    internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false) {
         if(!deviceRetry){deviceRecoveryPending=false;if(!value)cancelLinkedResolution()}
         if(value&&snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())handle(DesktopCommand.SetSleepTimer(SleepPlan()))
         if(audioOperationPending){mutableState.value=snapshot.copy(playWhenReady=value,isBuffering=value);if(!value)call(AudioCommand.SetPlaying(audioBridge.nextId(),false));return}
@@ -896,7 +812,7 @@ internal class HostContext(
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val applied=call(AudioCommand.SetPlaying(audioBridge.nextId(),value));applyPlaybackResult(applied,value);persistPlaybackSnapshot()
     }
-    private fun applyPlaybackResult(result:AudioResult,fallback:Boolean) {
+    internal fun applyPlaybackResult(result:AudioResult,fallback:Boolean) {
         val details=result.details?.let{Json.parseToJsonElement(it).jsonObject}
         val entry=details?.get("entryId")?.jsonPrimitive?.contentOrNull?.let{id->snapshot.queueEntries.firstOrNull{it.queueId==id}}
         mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback,
@@ -905,36 +821,16 @@ internal class HostContext(
             secondaryEntryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull,
             secondaryPositionMs=details?.get("secondaryPositionMs")?.jsonPrimitive?.long?:0,isBuffering=false,busy=false)
     }
-    private fun advance(next:Boolean) {
-        cancelLinkedResolution()
-        if(snapshot.queueEntries.isEmpty())return
-        val index=snapshot.queueEntries.indexOfFirst{it.queueId==snapshot.currentEntryId}.coerceAtLeast(0)
-        val target=index+if(next)1 else -1
-        if(target !in snapshot.queueEntries.indices) {
-            if(snapshot.repeatMode!=RepeatMode.All){setPlaying(false);return}
-        }
-        val entry=snapshot.queueEntries[(target+snapshot.queueEntries.size)%snapshot.queueEntries.size]
-        mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,playbackPositionMs=0,secondaryEntryId=null,secondaryPositionMs=0,playWhenReady=true)
-        persistPlaybackSnapshot();applyQueue(SelectIntent(entry.queueId,0))
-    }
-    /**
-     * PLAN.md Task 2.11: a setting the engine takes live. While a load or seek is pending, or if the engine refuses,
-     * it reloads as before: the pending load carries the old value.
-     */
-    private fun liveOrReload(command:()->Unit){
-        if(audioOperationPending||engineView.engine!=EngineQueue.Loaded){mutableState.value=snapshot.copy(busy=true,secondaryEntryId=null,secondaryPositionMs=0);syncAudioQueue(snapshot.playWhenReady);return}
-        try{command()}catch(error:Exception){syncAudioQueue(snapshot.playWhenReady)}
-    }
-    private fun move(from:Int,to:Int) {
+    internal fun move(from:Int,to:Int) {
         if(from !in snapshot.queueEntries.indices||to !in snapshot.queueEntries.indices||from==to)return
         val list=snapshot.queueEntries.toMutableList();list.add(to,list.removeAt(from));commitQueue(list)
     }
-    private fun remove(index:Int) {
+    internal fun remove(index:Int) {
         if(index !in snapshot.queueEntries.indices)return
         val list=snapshot.queueEntries.toMutableList();val entry=list.removeAt(index)
         commitQueue(list);mutableState.value=snapshot.copy(lastRemovedQueueItem=index to entry)
     }
-    private fun sendDsp() {
+    internal fun sendDsp() {
         call(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
     }
     /**
@@ -943,7 +839,7 @@ internal class HostContext(
      * [SessionTiming.positionIntervalMs] from the playing tick (half a tick early, so the fifth 1 s tick writes, not the sixth). The queue part is rebuilt only when the queue, its sources
      * or the library list is a new object, so a tick doesn't serialize a long queue.
      */
-    private fun persist(saved:HostSnapshot,force:Boolean=true) {
+    internal fun persist(saved:HostSnapshot,force:Boolean=true) {
         val value=saved.withClock(mutableClock.value)
         val repo=checkNotNull(repository){"Session storage is unavailable"}
         val cached=queueBody
@@ -985,7 +881,7 @@ internal class HostContext(
         }
     }
     fun persistPlaybackSnapshot() {persist(snapshot)}
-    private fun restore(json:JsonObject) {
+    internal fun restore(json:JsonObject) {
         val entries=json.getValue("queue").jsonArray.map{el->val obj=el.jsonObject;QueueEntry(obj.getValue("entry").jsonPrimitive.content,songFromSession(obj.getValue("song").jsonObject))}
         check(entries.map{it.queueId}.toSet().size==entries.size){"Duplicate saved queue identities"}
         val current=json["current"]?.jsonPrimitive?.contentOrNull
