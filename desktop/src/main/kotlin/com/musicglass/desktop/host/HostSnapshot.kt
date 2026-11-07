@@ -19,7 +19,7 @@ internal sealed interface DesktopCommand {
     data class SeekTo(val positionMs: Long) : Playback
     data object NextTrack : Playback
     data object PreviousTrack : Playback
-    data object ToggleShuffle : DesktopCommand
+    data object ToggleShuffle : Queue
     data object ToggleRepeat : Playback
     data class SetVolume(val fraction: Float) : Playback
     data class ToggleInspector(val tab: InspectorTab) : DesktopCommand
@@ -28,13 +28,13 @@ internal sealed interface DesktopCommand {
     data class PlayTrack(val track: SongItem) : Playback
     data class PlayQueueEntry(val entryId:String,val expectedRevision:Long): Playback
     data class PlayCollection(val tracks: List<SongItem>, val startIndex: Int = 0) : Playback
-    data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : DesktopCommand
-    data class ReorderQueueByEntryId(val entryId: String, val moveUp: Boolean, val expectedRevision: Long? = null) : DesktopCommand
-    data class MoveQueueEntryToPosition(val entryId: String, val targetIndex: Int, val expectedRevision: Long? = null) : DesktopCommand
-    data class RemoveFromQueue(val trackId: String) : DesktopCommand
-    data class RemoveQueueEntry(val queueId: String) : DesktopCommand
-    data object UndoQueueAction : DesktopCommand
-    data class AddFileToQueue(val file: File) : DesktopCommand
+    data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : Queue
+    data class ReorderQueueByEntryId(val entryId: String, val moveUp: Boolean, val expectedRevision: Long? = null) : Queue
+    data class MoveQueueEntryToPosition(val entryId: String, val targetIndex: Int, val expectedRevision: Long? = null) : Queue
+    data class RemoveFromQueue(val trackId: String) : Queue
+    data class RemoveQueueEntry(val queueId: String) : Queue
+    data object UndoQueueAction : Queue
+    data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : DesktopCommand
     data class SetSearchQuery(val query: String) : DesktopCommand
     data class SubmitSearch(val query:String):DesktopCommand
@@ -82,6 +82,8 @@ internal sealed interface DesktopCommand {
     data object OpenFocusedPlayer : DesktopCommand
     /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
     sealed interface Playback : DesktopCommand
+    /** PLAN.md Task 3.6: queue edits; [QueueCommands] handles them. */
+    sealed interface Queue : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */
