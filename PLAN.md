@@ -958,10 +958,14 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 60 suites, 414 tests, none failed or skipped, the same count as before the task.
       - On one run (and once during Task 3.5), `SessionWriteRateTest.pauseTrackChangeAndExitWriteThePositionAtOnce` failed, and a rerun passed. Both times the save held 1962 ms.
       - The cause predates this task. At exit, `quit()` applies the engine's stop result, which has the true position, but `persist()` then calls `withClock(clock)` and replaces it with the clock's last processed anchor (Task 3.1, `a29eb9a`).
-      - When a newer anchor is still queued behind Quit, the save is up to one anchor interval behind. This task only moved that code, so the fix is left for a change of its own.
+      - When a newer anchor is still queued behind Quit, the save is up to one anchor interval behind.
+    - **Exit-position fix (a separate commit after the split):** `applyPlaybackResult` now moves the clock to the engine's reported position at once (`moveClockToSnapshot`, which `followSnapshot` also uses), so the save that follows a pause, a seek or Quit writes that position.
+      - Before, the clock caught up only after the command, which is too late for Quit, because nothing saves after it.
+      - The test is `SessionWriteRateTest.exitSavesWhereTheEngineStopped`: five rounds of play past 1 s, then close, and the saved position must equal the stop result's.
+      - Before the fix it failed in the first round (stopped at 1088 ms, saved 1045 ms). After it, it passed 4 of 4 runs.
+      - The lane: PASS_LOCAL, 415 tests (the split's 414 plus this one).
     - **Not done:**
       - `HostContext.kt` is still 715 lines; the plan asked only for `handle()` and `DesktopHost.kt`.
-      - The exit-position bug above.
     - **Not run:** no screen check (screen hold). No mutation run: this task changes no behaviour, and the unchanged 414 tests are its check.
 
 - **[ ] Task 3.7: No blocking on the actor**
