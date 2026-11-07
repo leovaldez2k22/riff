@@ -1,0 +1,70 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * PLAN.md Task 3.6: lyrics for the current track. A result is applied only while the same track is current and the
+ * account hasn't changed. Moved from `DesktopHost.handle` without a behaviour change.
+ */
+internal class LyricsCommands(private val host: HostContext) {
+    fun handle(command: DesktopCommand.Lyrics) {
+        with(host) {
+            when (command) {
+                DesktopCommand.LoadLyrics -> loadLyrics(true)
+                is DesktopCommand.SelectLyricsCandidate -> {
+                    val candidate = (snapshot.lyricsState as? LyricsLoadState.Ambiguous)?.candidates?.singleOrNull { it.id == command.id } ?: error("That lyrics choice is no longer current")
+                    val repository = checkNotNull(lyricsRepository)
+                    val song = snapshot.currentTrack
+                    val token = accounts.token.value
+                    lyricsJob?.cancel()
+                    mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading)
+                    lyricsJob = scope.launch(Dispatchers.IO) {
+                        val result = repository.accept(song, candidate.raw, candidate.format, candidate.source, candidate.url)
+                        enqueue { showLyrics(song, token, result) }
+                    }
+                }
+                is DesktopCommand.SetLyricsPreferences -> lyricsRepository?.let { repository ->
+                    val song = snapshot.currentTrack
+                    val token = accounts.token.value
+                    val mode = command.mode ?: snapshot.lyricsRomanMode
+                    mutableState.value = snapshot.copy(lyricsRomanMode = mode)
+                    persistPlaybackSnapshot()
+                    scope.launch(Dispatchers.IO) {
+                        val result = repository.preferences(song, command.offsetMs, mode != LyricsRomanMode.Original, mode)
+                        enqueue { showLyrics(song, token, result) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Actor. Loads the current track's lyrics unless they are loaded or loading already; [force] reloads them. */
+internal fun HostContext.loadLyrics(force: Boolean = false) {
+    val repository = lyricsRepository ?: return
+    val song = snapshot.currentTrack
+    if (song.id.isEmpty()) return
+    if (!force && snapshot.lyricsTrackId == song.id && (lyricsJob?.isActive == true || snapshot.lyricsState is LyricsLoadState.Loaded)) return
+    val token = accounts.token.value
+    lyricsJob?.cancel()
+    mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading, lyricsTrackId = song.id)
+    lyricsJob = scope.launch(Dispatchers.IO) {
+        val result = try {
+            lyricsLookup.load(song, repository)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            LyricsLoadState.Failed(error.message?.take(180) ?: "Lyrics unavailable")
+        }
+        enqueue { showLyrics(song, token, result) }
+    }
+}
+
+/** Actor. Shows [result] in the current roman mode, if [song] is still current under the same account. */
+private fun HostContext.showLyrics(song: SongItem, token: AccountToken, result: LyricsLoadState) {
+    if (snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope && accounts.isCurrent(token)) {
+        mutableState.value = snapshot.copy(lyricsState = if (result is LyricsLoadState.Loaded) result.copy(romanMode = snapshot.lyricsRomanMode, romanized = snapshot.lyricsRomanMode != LyricsRomanMode.Original) else result)
+    }
+}

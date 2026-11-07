@@ -158,6 +158,7 @@ internal class HostContext(
     private val queue = QueueCommands(this)
     private val libraryCommands = LibraryCommands(this)
     private val providerCommands = ProviderCommands(this)
+    private val lyricsCommands = LyricsCommands(this)
     init {
         enqueue {
             repository = DesktopSessionRepository(directory)
@@ -500,17 +501,6 @@ internal class HostContext(
             .associateWith{key->syncedAudioSource(key,null,key in hashedSources,describeSource).also{hashedSources+=key}}
         if(added.isNotEmpty())enqueue{if(snapshot.running){mutableState.value=snapshot.copy(sourceDescriptors=snapshot.sourceDescriptors+added);persistPlaybackSnapshot()}}
     }
-    internal fun loadLyrics(force:Boolean=false){
-        val repository=lyricsRepository?:return
-        val song=snapshot.currentTrack;if(song.id.isEmpty())return
-        if(!force&&snapshot.lyricsTrackId==song.id&&(lyricsJob?.isActive==true||snapshot.lyricsState is LyricsLoadState.Loaded))return
-        val token=accounts.token.value
-        lyricsJob?.cancel();mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Loading,lyricsTrackId=song.id)
-        lyricsJob=scope.launch(Dispatchers.IO){
-            val result=try{lyricsLookup.load(song,repository)}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){LyricsLoadState.Failed(error.message?.take(180)?:"Lyrics unavailable")}
-            enqueue{if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope&&accounts.isCurrent(token))mutableState.value=snapshot.copy(lyricsState=if(result is LyricsLoadState.Loaded)result.copy(romanMode=snapshot.lyricsRomanMode,romanized=snapshot.lyricsRomanMode!=LyricsRomanMode.Original)else result)}
-        }
-    }
     internal fun hydrateArtwork(entries:List<QueueEntry>){
         val data=library?:return
         val token=accounts.token.value
@@ -574,6 +564,7 @@ internal class HostContext(
     internal fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
         when(command) {
+            is DesktopCommand.Lyrics -> lyricsCommands.handle(command)
             is DesktopCommand.Provider -> providerCommands.handle(command)
             is DesktopCommand.Library -> libraryCommands.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
@@ -603,22 +594,6 @@ internal class HostContext(
             DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
             is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)
             is DesktopCommand.SetGlassQuality -> mutableState.value=snapshot.copy(glassQuality=command.quality)
-            DesktopCommand.LoadLyrics -> loadLyrics(true)
-            is DesktopCommand.SelectLyricsCandidate -> {
-                val candidate=(snapshot.lyricsState as? LyricsLoadState.Ambiguous)?.candidates?.singleOrNull{it.id==command.id}?:error("That lyrics choice is no longer current")
-                val repository=checkNotNull(lyricsRepository);val song=snapshot.currentTrack;val token=accounts.token.value
-                lyricsJob?.cancel();mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Loading)
-                lyricsJob=scope.launch(Dispatchers.IO){
-                    val result=repository.accept(song,candidate.raw,candidate.format,candidate.source,candidate.url)
-                    enqueue{if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope&&accounts.isCurrent(token))mutableState.value=snapshot.copy(lyricsState=if(result is LyricsLoadState.Loaded)result.copy(romanMode=snapshot.lyricsRomanMode,romanized=snapshot.lyricsRomanMode!=LyricsRomanMode.Original)else result)}
-                }
-            }
-            is DesktopCommand.SetLyricsPreferences -> lyricsRepository?.let{repository->
-                val song=snapshot.currentTrack;val token=accounts.token.value
-                val mode=command.mode?:snapshot.lyricsRomanMode
-                mutableState.value=snapshot.copy(lyricsRomanMode=mode);persistPlaybackSnapshot()
-                scope.launch(Dispatchers.IO){val result=repository.preferences(song,command.offsetMs,mode!=LyricsRomanMode.Original,mode);enqueue{if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope&&accounts.isCurrent(token))mutableState.value=snapshot.copy(lyricsState=if(result is LyricsLoadState.Loaded)result.copy(romanMode=snapshot.lyricsRomanMode,romanized=snapshot.lyricsRomanMode!=LyricsRomanMode.Original)else result)}}
-            }
             is DesktopCommand.ToggleInspector -> {mutableState.value=snapshot.copy(inspectorTab=if(snapshot.inspectorTab==command.tab)InspectorTab.None else command.tab);if(snapshot.inspectorTab==InspectorTab.Lyrics)loadLyrics()}
             is DesktopCommand.SetWindowMode -> mutableState.value=if(command.mode!=WindowMode.Main&&snapshot.windowMode==WindowMode.Main) snapshot.copy(windowMode=command.mode,savedRouteBeforeMini=snapshot.currentRoute,savedInspectorTabBeforeMini=snapshot.inspectorTab) else snapshot.copy(windowMode=command.mode)
             is DesktopCommand.SetAlwaysOnTop -> mutableState.value=snapshot.copy(isAlwaysOnTop=command.enabled)
