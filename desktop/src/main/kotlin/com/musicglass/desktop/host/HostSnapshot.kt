@@ -76,9 +76,9 @@ internal sealed interface DesktopCommand {
     data class PauseDownload(val scope:String,val id:String,val paused:Boolean): Library
     data class RemoveDownload(val scope:String,val id:String): Library
     data object UndoDownloadRemoval: Library
-    data object LoadLyrics:DesktopCommand
-    data class SelectLyricsCandidate(val id:String):DesktopCommand
-    data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null):DesktopCommand
+    data object LoadLyrics: Lyrics
+    data class SelectLyricsCandidate(val id:String): Lyrics
+    data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null): Lyrics
     data object OpenFocusedPlayer : DesktopCommand
     /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
     sealed interface Playback : DesktopCommand
@@ -88,6 +88,8 @@ internal sealed interface DesktopCommand {
     sealed interface Library : DesktopCommand
     /** PLAN.md Task 3.6: search, shared links, catalog browsing and the account; [ProviderCommands] handles them. */
     sealed interface Provider : DesktopCommand
+    /** PLAN.md Task 3.6: lyrics for the current track; [LyricsCommands] handles them. */
+    sealed interface Lyrics : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */
