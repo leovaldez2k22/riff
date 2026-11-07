@@ -3,7 +3,6 @@ package com.musicglass.desktop
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import com.musicglass.data.*
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.joinAll
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
@@ -30,7 +29,7 @@ internal class HostContext(
     internal val executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffController").apply { isDaemon = true } },
     initialState: HostSnapshot = HostSnapshot(),
     internal val describeSource: (String, DurableAudioSource?) -> DurableAudioSource = { key, prior -> describeAudioSource(key, prior) },
-    internal val audioExecutor:java.util.concurrent.Executor=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.LinkedBlockingQueue(2),{r->Thread(r,"RiffAudioOperations").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
+    internal val audioExecutor:java.util.concurrent.Executor,
     internal val enableDataLayer:Boolean = true,
     internal val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
     internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
@@ -124,6 +123,11 @@ internal class HostContext(
     internal val linkGeneration=java.util.concurrent.atomic.AtomicLong()
     internal val searchGeneration=java.util.concurrent.atomic.AtomicLong()
     internal val audioOperationGeneration=java.util.concurrent.atomic.AtomicLong()
+    /**
+     * PLAN.md Task 3.7: goes up whenever the host sets a new desired entry or position (a load, a seek, a pick). A play
+     * or pause answer sent under an older value arrives after that newer intent, so it may not move the entry or position.
+     */
+    internal val positionOwner=java.util.concurrent.atomic.AtomicLong()
     @Volatile internal var audioOperationPending=false
     internal var lastEpoch = 0L
     // --- PLAN.md Task 2.11: queue changes go through planAudio ---
@@ -185,18 +189,24 @@ internal class HostContext(
                     if(record?.artworkKey!=null){val cached=data.song(record);entry.copy(song=entry.song.copy(artworkKey=cached.artworkKey,artworkUrl=cached.artworkUrl,dominantColor=cached.dominantColor,deckMesh=cached.deckMesh))}else entry
                 }
                 val selected=restored.firstOrNull{it.queueId==snapshot.currentEntryId}?.song?:snapshot.currentTrack
-                selected.artworkKey?.let{key->runBlocking(Dispatchers.IO){data.artwork.bitmap(key)}}
+                // PLAN.md Task 3.7: warmed in the background; the actor no longer waits for the decode.
+                selected.artworkKey?.let{key->scope.launch(Dispatchers.IO){runCatching{data.artwork.bitmap(key)}}}
                 mutableState.value=snapshot.copy(queueEntries=restored,currentTrack=selected)
                 library!!.refresh()
             }
-            call(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
+            audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
                     LegacySessionImporter.inspect(File(System.getProperty("user.home"),".riff/db"),directory)?.let{old->
                         old.paths.forEach{handle(DesktopCommand.AddFileToQueue(File(it)))}
-                        val current=snapshot.queueEntries.first{it.song.id==old.current}
-                        mutableState.value=snapshot.copy(currentEntryId=current.queueId,currentTrack=current.song,playbackPositionMs=old.positionMs)
-                        persistPlaybackSnapshot()
+                        // PLAN.md Task 3.7: imports finish in the background, in order; pick the current entry after the last.
+                        afterImports{
+                            try{
+                                val current=snapshot.queueEntries.first{it.song.id==old.current}
+                                mutableState.value=snapshot.copy(currentEntryId=current.queueId,currentTrack=current.song,playbackPositionMs=old.positionMs)
+                                persistPlaybackSnapshot()
+                            }catch(t:Exception){mutableState.value=snapshot.copy(notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
+                        }
                     }
                 }catch(t:Exception){mutableState.value=snapshot.copy(notificationMessage="Legacy queue was preserved for review: ${t.message?.take(160)}")}
             }
@@ -238,7 +248,7 @@ internal class HostContext(
             }
         } } }
         // PLAN.md Task 2.10: the engine reached an entry the load did not prepare.
-        // Its own thread: audioExecutor keeps two tasks and drops the oldest, which could lose a request or a load.
+        // Its own thread: a request must not wait on the audio lane while it holds a long load.
         scope.launch { audioBridge.needSource.collect { need -> try { sourceExecutor.execute { prepareOnDemand(need.entryId) } } catch (_: java.util.concurrent.RejectedExecutionException) {} } }
         scope.launch {audioBridge.bufferingState.collect {event->if(event!=null)enqueue {
             if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending)
@@ -259,8 +269,12 @@ internal class HostContext(
                 if(recoveryTimes.size<3) {
                     recoveryTimes.addLast(now);workerStartedNanos=System.nanoTime();lastEpoch=0
                     engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
-                    audioBridge.restartWorker()
-                    call(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
+                    // PLAN.md Task 3.7: the restart and handshake run on the lane, ahead of the reload queued after them.
+                    onLane{
+                        try{audioBridge.restartWorker()}
+                        catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}
+                    }
+                    audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
                     syncAudioQueue(resumeSource)
                     deviceRecoveryPending=resumeDevice
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=resumeDevice||resumeSource,isBuffering=resumeDevice||resumeSource,notificationMessage=if(resumeSource)"Reopening the new provider representation at the last heard position"else if(resumeDevice)"Waiting for a Windows audio endpoint; Pause cancels recovery"else"${fault.message}. Audio restarted and is paused; press Play to resume.")
@@ -269,11 +283,17 @@ internal class HostContext(
         } } }
         timer.scheduleAtFixedRate({if(snapshot.running&&deviceRecoveryPending&&recoveryAttempt.compareAndSet(false,true))enqueue{
             try{if(deviceRecoveryPending&&snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis()){deviceRecoveryPending=false;handle(DesktopCommand.SetSleepTimer(SleepPlan()));setPlaying(false);return@enqueue}
-                if(deviceRecoveryPending&&!snapshot.busy){setPlaying(true,true);deviceRecoveryPending=false;mutableState.value=snapshot.copy(notificationMessage="Playback resumed on the Windows default audio endpoint")}}
-            catch(_:Exception){mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")}
+                // PLAN.md Task 3.7: the play result comes back later. Success ends recovery; failure keeps it waiting for the next try.
+                if(deviceRecoveryPending&&!snapshot.busy)setPlaying(true,true,
+                    failed={recoveryWaiting()},
+                    played={if(deviceRecoveryPending){deviceRecoveryPending=false;mutableState.value=snapshot.copy(notificationMessage="Playback resumed on the Windows default audio endpoint")}})}
+            catch(_:Exception){recoveryWaiting()}
             finally{recoveryAttempt.set(false)}
         }},2,2,java.util.concurrent.TimeUnit.SECONDS)
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    private fun recoveryWaiting() {
+        mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")
     }
     internal fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
@@ -300,24 +320,49 @@ internal class HostContext(
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> {
         val result=java.util.concurrent.CompletableFuture<HostSnapshot>();executor.execute { result.complete(snapshot) };return result
     }
-    internal fun call(command: AudioCommand): AudioResult = audioBridge.sendCommand(command).also { check(it.success) { it.error ?: "Audio command failed" };lastEpoch=maxOf(lastEpoch,it.appliedStateRevision) }
+    /**
+     * PLAN.md Task 3.7, actor: runs [block] on the audio lane ([audioExecutor]), in order with every other worker call.
+     * The actor never waits on the worker; whatever the block learns comes back through [enqueue].
+     */
+    internal fun onLane(block: () -> Unit) {
+        try { audioExecutor.execute(block) } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
+    /**
+     * PLAN.md Task 3.7, actor: sends [command] on the audio lane. A successful result moves [lastEpoch] and goes to
+     * [then] on the actor. A failure goes to [failed], or else becomes the notice, as a failed call did before.
+     */
+    internal fun audio(command: AudioCommand, failed: ((String) -> Unit)? = null, then: (AudioResult) -> Unit = {}) = onLane {
+        val result = audioBridge.sendCommand(command)
+        enqueue {
+            if (!snapshot.running) return@enqueue
+            if (!result.success) {
+                val error = result.error ?: "Audio command failed"
+                if (failed != null) failed(error) else error(error)
+                return@enqueue
+            }
+            lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
+            then(result)
+        }
+    }
     internal fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
     internal fun syncAudioQueue(play:Boolean) {
         val ticket=audioOperationGeneration.incrementAndGet()
+        positionOwner.incrementAndGet()
         audioOperationPending=true
         selectIntent.set(null)
         refreshCheckpoint()
         val intended=snapshot.copy(isPlaying=false,playWhenReady=play&&snapshot.queueEntries.isNotEmpty(),isBuffering=play,busy=true)
         mutableState.value=intended
-        audioBridge.sendCommand(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
-        audioExecutor.execute{
+        // Posted, not queued: it cancels the long operation the lane may be waiting on.
+        audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
+        onLane{
             fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{check(it.success){it.error?:"Audio operation failed"}}
             try{
-                if(ticket!=audioOperationGeneration.get())return@execute
+                if(ticket!=audioOperationGeneration.get())return@onLane
                 val descriptors=intended.sourceDescriptors.toMutableMap()
                 val entries=intended.queueEntries.map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it))}}?:entry}
                 entries.distinctBy{it.song.playbackSource}.forEach{entry->
-                    if(ticket!=audioOperationGeneration.get())return@execute
+                    if(ticket!=audioOperationGeneration.get())return@onLane
                     // PLAN.md Task 2.2: an unchanged file this process already hashed is not read again; this runs on audioExecutor.
                     val key=entry.song.playbackSource
                     descriptors[key]=syncedAudioSource(key,descriptors[key],key in hashedSources,describeSource);hashedSources+=key
@@ -325,10 +370,10 @@ internal class HostContext(
                 val index=entries.indexOfFirst{it.queueId==intended.currentEntryId}.coerceAtLeast(0)
                 // PLAN.md Task 2.10: only the current entry and the next few; the engine asks for the rest (NeedSource).
                 val window=sourceWindow(entries,index,intended.repeatMode)
-                if(ticket!=audioOperationGeneration.get())return@execute
+                if(ticket!=audioOperationGeneration.get())return@onLane
                 val prepared=if(window.isNotEmpty())preparedSources(window,entries,index,intended)else emptyList()
                 if(prepared.isNotEmpty())send(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
-                if(ticket!=audioOperationGeneration.get())return@execute
+                if(ticket!=audioOperationGeneration.get())return@onLane
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
@@ -349,11 +394,17 @@ internal class HostContext(
                         entry.copy(song=if(entry.queueId==selectedId&&length!=null)merged.copy(durationMs=length)else merged)
                     }
                     mutableState.value=snapshot.copy(queueEntries=updated,currentTrack=updated.getOrNull(index)?.song?:EmptyDesktopTrack,sourceDescriptors=descriptors)
-                    sendDsp();call(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep));call(AudioCommand.SetVolume(audioBridge.nextId(),snapshot.volume))
-                    val wanted=snapshot.playWhenReady&&updated.isNotEmpty()
-                    if(wanted)applyPlaybackResult(call(AudioCommand.SetPlaying(audioBridge.nextId(),true)),true)
-                    mutableState.value=snapshot.copy(playWhenReady=snapshot.isPlaying,isBuffering=false,busy=false)
-                    checkQueue()
+                    // PLAN.md Task 3.7: the same follow-ups as before, on the lane in this order; the results come back here.
+                    sendDsp()
+                    audio(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
+                    audioBridge.post(AudioCommand.SetVolume(audioBridge.nextId(),snapshot.volume))
+                    fun settle(){
+                        mutableState.value=snapshot.copy(playWhenReady=snapshot.isPlaying,isBuffering=false,busy=false)
+                        checkQueue()
+                    }
+                    val owner=positionOwner.get()
+                    if(snapshot.playWhenReady&&updated.isNotEmpty())audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);settle()}
+                    else settle()
                 }
             }catch(error:Exception){engineView=engineView.copy(engine=EngineQueue.Cold);enqueue{if(ticket==audioOperationGeneration.get()&&snapshot.running){audioOperationPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=error.message?.take(180)?:"Audio queue could not load")}}}
         }
@@ -407,7 +458,10 @@ internal class HostContext(
      * so anchors keep flowing.
      */
     internal fun applyQueue(intent:SelectIntent?=null){
-        if(intent!=null)selectIntent.set(intent)
+        if(intent!=null){
+            selectIntent.set(intent)
+            positionOwner.incrementAndGet()
+        }
         if(audioOperationPending){syncAudioQueue(snapshot.playWhenReady);return}
         when(planFor(snapshot,selectIntent.get())){
             is AudioPlan.Reload->syncAudioQueue(snapshot.playWhenReady)
@@ -441,7 +495,7 @@ internal class HostContext(
         return when(plan){AudioPlan.None->restart;is AudioPlan.Patch->AudioPlan.PatchThenSelect(plan,restart);else->plan}
     }
     /**
-     * [audioExecutor]. Plans again from the newest state, so a task the executor drops costs nothing: the next one,
+     * [audioExecutor]. Plans again from the newest state, so an extra or late task costs nothing: the next one,
      * or [checkQueue] after the operation that displaced it, does the same work. A failure falls back to a reload.
      */
     internal fun reconcile(){
@@ -476,8 +530,8 @@ internal class HostContext(
             enqueue{
                 if(!snapshot.running)return@enqueue
                 lastEpoch=maxOf(lastEpoch,selectEpoch)
-                if(select!=null&&snapshot.playWhenReady&&!snapshot.isPlaying&&!snapshot.isBuffering)applyPlaybackResult(call(AudioCommand.SetPlaying(audioBridge.nextId(),true)),true)
-                checkQueue()
+                if(select!=null&&snapshot.playWhenReady&&!snapshot.isPlaying&&!snapshot.isBuffering)positionOwner.get().let{owner->audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);checkQueue()}}
+                else checkQueue()
             }
         }catch(error:Exception){
             enqueue{if(snapshot.running&&!audioOperationPending)syncAudioQueue(snapshot.playWhenReady)}
@@ -564,7 +618,7 @@ internal class HostContext(
         lastSettings=next
         if(pendingSettings.getAndSet(next)==null)try{sessionWriter.execute{
             val latest=pendingSettings.getAndSet(null)?:return@execute
-            try{runBlocking{settingsStore.update{latest}}}
+            try{settingsStore.replace(latest)}
             catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Settings could not be saved: ${error.message?.take(160)}")}}
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
@@ -587,9 +641,11 @@ internal class HostContext(
         try {
             val pendingAtQuit = audioOperationPending
             audioOperationGeneration.incrementAndGet()
-            audioBridge.sendCommand(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
+            audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
             (audioExecutor as? java.util.concurrent.ExecutorService)?.shutdownNow()
-            val stopped = audioBridge.sendCommand(AudioCommand.SetPlaying(audioBridge.nextId(), false))
+            // PLAN.md Task 3.7: the actor's one wait on the worker. Exit needs the stop position to save it, and nothing
+            // runs after Quit, so it waits here, for at most QUIT_STOP_SECONDS; a worker that doesn't answer is stopped unsaved.
+            val stopped = audioBridge.sendCommand(AudioCommand.SetPlaying(audioBridge.nextId(), false), QUIT_STOP_SECONDS)
             // An empty/older worker timeline cannot replace the pending durable queue/seek target.
             if (stopped.success && !pendingAtQuit) applyPlaybackResult(stopped, false)
             else mutableState.value = snapshot.copy(isPlaying = false, playWhenReady = false, isBuffering = false, busy = false)
@@ -618,16 +674,37 @@ internal class HostContext(
         linkGeneration.incrementAndGet();linkJob?.cancel()
         if(snapshot.notificationMessage=="Resolving the linked recording…")mutableState.value=snapshot.copy(notificationMessage=null)
     }
-    internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false) {
-        if(!deviceRetry){deviceRecoveryPending=false;if(!value)cancelLinkedResolution()}
+    /**
+     * Actor. Asks the engine to play or pause. PLAN.md Task 3.7: the result comes back through the lane; [played] runs
+     * after it is applied, and [failed] replaces the usual notice when the engine refuses.
+     */
+    internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        if(!deviceRetry){
+            deviceRecoveryPending=false
+            if(!value)cancelLinkedResolution()
+        }
         if(value&&snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())handle(DesktopCommand.SetSleepTimer(SleepPlan()))
-        if(audioOperationPending){mutableState.value=snapshot.copy(playWhenReady=value,isBuffering=value);if(!value)call(AudioCommand.SetPlaying(audioBridge.nextId(),false));return}
+        if(audioOperationPending){
+            mutableState.value=snapshot.copy(playWhenReady=value,isBuffering=value)
+            if(!value)audio(AudioCommand.SetPlaying(audioBridge.nextId(),false))
+            return
+        }
         check(!value||snapshot.currentEntryId!=null){"Import or find a track first"}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
-        val applied=call(AudioCommand.SetPlaying(audioBridge.nextId(),value));applyPlaybackResult(applied,value);persistPlaybackSnapshot()
+        val owner=positionOwner.get()
+        audio(AudioCommand.SetPlaying(audioBridge.nextId(),value),failed){
+            applyPlaybackResult(it,value,owner)
+            persistPlaybackSnapshot()
+            played()
+        }
     }
-    internal fun applyPlaybackResult(result:AudioResult,fallback:Boolean) {
+    /** Actor. Takes the engine's answer to a play or pause; [owner] is [positionOwner] when it was sent (null: current). */
+    internal fun applyPlaybackResult(result:AudioResult,fallback:Boolean,owner:Long?=null) {
         val details=result.details?.let{Json.parseToJsonElement(it).jsonObject}
+        if(owner!=null&&owner!=positionOwner.get()){
+            mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback)
+            return
+        }
         val entry=details?.get("entryId")?.jsonPrimitive?.contentOrNull?.let{id->snapshot.queueEntries.firstOrNull{it.queueId==id}}
         mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback,
             playbackPositionMs=details?.get("positionMs")?.jsonPrimitive?.long?:snapshot.playbackPositionMs,
@@ -639,8 +716,16 @@ internal class HostContext(
         moveClockToSnapshot()
     }
     internal fun sendDsp() {
-        call(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
+        audio(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
     }
+    /** PLAN.md Task 3.7: actor. Runs after the file imports queued so far ([importChain]) have reached the actor. */
+    internal fun afterImports(action: () -> Unit) {
+        val previous = importChain
+        importChain = scope.launch { previous?.join(); enqueue(action) }
+    }
+    /** PLAN.md Task 3.7: library imports, chained so files join the queue in the order they were added. Actor only. */
+    internal var importChain: kotlinx.coroutines.Job? = null
+    companion object { const val QUIT_STOP_SECONDS = 5L }
     /**
      * PLAN.md Task 2.13. The queue and settings checkpoint is written only when its contents change. Otherwise only the
      * position row is written: when [force]d (commands, pause, exit) or on a track change, and at most every

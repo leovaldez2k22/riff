@@ -84,17 +84,42 @@ internal class DesktopAudioBridge(
             }
         }, "RiffWorkerReader").apply { isDaemon = true; start() }
     }
-    fun sendCommand(command: AudioCommand): AudioResult = try {
+    /**
+     * Sends [command] and waits for its result, at most [timeoutSeconds] (by default 5 s for Shutdown, 180 s for
+     * LoadQueue, 120 s otherwise). PLAN.md Task 3.7: the host calls this only from its audio lane, never its actor.
+     */
+    fun sendCommand(command: AudioCommand, timeoutSeconds: Long? = null): AudioResult = try {
         onCommand(command)
         ensureWorker()
         local?.let { return it.execute(command) }
         val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done
         try {
             synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), command) }
-            done.get(when(command){is AudioCommand.Shutdown->5;is AudioCommand.LoadQueue->180;else->120}, TimeUnit.SECONDS)
+            done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS)
         } finally { pending.remove(command.requestId) }
     } catch (t: Exception) {
         AudioResult(command.requestId, false, 0, "Audio worker unavailable (${t.javaClass.simpleName})")
+    }
+
+    private val postedVolume = java.util.concurrent.atomic.AtomicReference<AudioCommand.SetVolume?>()
+    private val poster = Executors.newSingleThreadExecutor { r -> Thread(r, "RiffAudioPost").apply { isDaemon = true } }
+    /**
+     * PLAN.md Task 3.7: sends [command] without waiting, on its own thread, and drops the result. For commands that must
+     * not queue behind a long operation (CancelPendingOperation) and for volume, where only the latest matters: a
+     * volume posted while an earlier one waits replaces it. Nothing is sent when the worker isn't running. The
+     * in-process runtime of tests runs it at once, so tests stay deterministic.
+     */
+    fun post(command: AudioCommand) {
+        if (runtimeFactory != null) { sendCommand(command); return }
+        if (command is AudioCommand.SetVolume && postedVolume.getAndSet(command) != null) return
+        try {
+            poster.execute {
+                val next = if (command is AudioCommand.SetVolume) postedVolume.getAndSet(null) ?: return@execute else command
+                if (synchronized(lifecycle) { closed || worker?.isAlive != true }) return@execute
+                onCommand(next)
+                runCatching { synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), next) } }
+            }
+        } catch (_: RejectedExecutionException) {}
     }
     /** Fault recovery recreates only this app's owned worker; the controller replays durable intent paused. */
     fun restartWorker() = synchronized(lifecycle) {
@@ -109,6 +134,7 @@ internal class DesktopAudioBridge(
     fun nextId(): Long = ids.incrementAndGet()
     override fun close() = synchronized(lifecycle) {
         if (closed) return@synchronized
+        poster.shutdownNow()
         if (worker?.isAlive == true) sendCommand(AudioCommand.Shutdown(nextId()))
         closed = true; local?.close(); output?.close()
         worker?.let { if (!it.waitFor(5, TimeUnit.SECONDS)) { it.destroy(); if (!it.waitFor(2, TimeUnit.SECONDS)) it.destroyForcibly() } }
