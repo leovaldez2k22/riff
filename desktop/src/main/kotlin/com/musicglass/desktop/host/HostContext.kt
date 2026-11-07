@@ -156,6 +156,7 @@ internal class HostContext(
     internal val guard = Any()
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
+    private val libraryCommands = LibraryCommands(this)
     init {
         enqueue {
             repository = DesktopSessionRepository(directory)
@@ -509,19 +510,6 @@ internal class HostContext(
             enqueue{if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope&&accounts.isCurrent(token))mutableState.value=snapshot.copy(lyricsState=if(result is LyricsLoadState.Loaded)result.copy(romanMode=snapshot.lyricsRomanMode,romanized=snapshot.lyricsRomanMode!=LyricsRomanMode.Original)else result)}
         }
     }
-    internal fun loadCollection(kind:String,id:String,offset:Long=0){
-        val data=library?:return
-        require(offset>=0)
-        mutableState.value=snapshot.copy(collectionKind=kind,collectionId=id,collectionTracks=emptyList(),collectionOffset=offset,collectionState=PageState.Loading)
-        scope.launch(Dispatchers.IO){
-            try{
-                val tracks=data.store.collection(Scopes.LOCAL,kind,id,500,offset).map(data::song)
-                val count=data.store.collectionCount(Scopes.LOCAL,kind,id)
-                enqueue{if(snapshot.running&&snapshot.collectionId==id&&snapshot.collectionKind==kind&&snapshot.collectionOffset==offset)mutableState.value=snapshot.copy(collectionTracks=tracks,collectionCount=count,collectionState=if(count==0L)PageState.NotFound else PageState.Ready(tracks))}
-            }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{if(snapshot.collectionId==id&&snapshot.collectionOffset==offset)mutableState.value=snapshot.copy(collectionState=PageState.Failed(error.message?:"Collection unavailable",true))}}
-
-        }
-    }
     internal fun hydrateArtwork(entries:List<QueueEntry>){
         val data=library?:return
         val token=accounts.token.value
@@ -585,6 +573,7 @@ internal class HostContext(
     internal fun handle(command:DesktopCommand) {
         if(!snapshot.running)return
         when(command) {
+            is DesktopCommand.Library -> libraryCommands.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
             is DesktopCommand.Playback -> playback.handle(command)
             DesktopCommand.Quit -> {
@@ -683,27 +672,9 @@ internal class HostContext(
                     }
                 }
             }
-            is DesktopCommand.RegisterLibraryRoot -> checkNotNull(library){"Library storage is unavailable"}.register(command.directory)
-            is DesktopCommand.LocalCollectionPage -> snapshot.collectionKind?.let{kind->snapshot.collectionId?.let{id->loadCollection(kind,id,command.offset)}}
-            is DesktopCommand.PlaylistPage -> library?.selectPlaylist(command.id,command.offset)
-            is DesktopCommand.MovePlaylistOccurrence -> library?.playlists?.moveBy(Scopes.LOCAL,command.id,command.entry,command.up)
-            DesktopCommand.PreviousLibraryPage -> library?.previousPage()
-            DesktopCommand.LoadMoreLibrary -> library?.loadMore()
-            is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL,command.title)
-            is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(Scopes.LOCAL,command.id,command.title)
-            is DesktopCommand.DeletePlaylist -> library?.playlists?.delete(Scopes.LOCAL,command.id)
-            is DesktopCommand.AddToPlaylist -> library?.playlists?.add(Scopes.LOCAL,command.id,command.track.record())
-            is DesktopCommand.RemovePlaylistEntry -> library?.playlists?.remove(Scopes.LOCAL,command.id,command.entryId)
-            is DesktopCommand.ReorderPlaylist -> library?.playlists?.reorder(Scopes.LOCAL,command.id,command.entries)
-            is DesktopCommand.SetHistoryPrivacy -> library?.setHistoryPrivacy(command.preferences)
             DesktopCommand.SignIn -> {authenticationJob?.cancel();authenticationJob=scope.launch{try{authentication.signIn();enqueue{mutableState.value=snapshot.copy(notificationMessage="YouTube read-only session verified. Music private-account integration remains unavailable.")}}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage=error.message?.take(160))}}}
             }
             DesktopCommand.SignOut -> scope.launch{authenticationJob?.cancel();authentication.signOut();linkJob?.cancel();linkGeneration.incrementAndGet();searchJob?.cancel();catalogJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet();lyricsJob?.cancel();enqueue{mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Idle,lyricsTrackId=null,suggestions=SearchSuggestions(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,catalogPage=PageState.Empty,notificationMessage="Signed out")}}
-            is DesktopCommand.MarkEncoreStorySeen -> {
-                val key="${command.period.range}:${command.period.start}"
-                mutableState.value=snapshot.copy(encoreSeen=(snapshot.encoreSeen+key).toList().takeLast(256).toSet());persistPlaybackSnapshot()
-            }
-            DesktopCommand.ClearHistory -> {library?.clearHistory();mutableState.value=snapshot.copy(encoreSeen=emptySet());persistPlaybackSnapshot()}
             is DesktopCommand.SetRoute -> mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=command.route)
             DesktopCommand.NavigateBack -> mutableState.value=snapshot.copy(currentRoute=snapshot.previousRoute?:WorkspaceRoute.Home,previousRoute=null)
             is DesktopCommand.SetReducedMotion -> mutableState.value=snapshot.copy(reducedMotion=command.enabled)
@@ -733,31 +704,6 @@ internal class HostContext(
             is DesktopCommand.OpenArtistDetail -> {mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.ArtistDetail,activeArtistId=command.artistId);loadCollection("artist",command.artistId)}
             is DesktopCommand.OpenPlaylistDetail -> {mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.PlaylistDetail,activePlaylistId=command.playlistId);library?.selectPlaylist(command.playlistId)}
             DesktopCommand.OpenFocusedPlayer -> mutableState.value=snapshot.copy(previousRoute=snapshot.currentRoute,currentRoute=WorkspaceRoute.FocusedPlayer)
-            is DesktopCommand.ToggleSavedTrack -> {
-                check(command.track.id.isNotBlank()){"Choose a track first"}
-                val data=checkNotNull(library){"Library storage is unavailable"}
-                val saved=data.playlists.toggleSaved(command.track.record());savedStateDirty=true
-                mutableState.value=snapshot.copy(notificationMessage=if(saved)"Saved locally"else"Removed from local saved tracks")
-            }
-            is DesktopCommand.DownloadTrack -> {
-                checkNotNull(downloads){"Downloads need local storage"}
-                if(snapshot.pendingDownloadRemoval==downloads!!.keyFor(command.track)){
-                    downloadRemovalGeneration++;mutableState.value=snapshot.copy(pendingDownloadRemoval=null,notificationMessage="Download kept")
-                }
-                downloads!!.request(command.track)
-            }
-            is DesktopCommand.PauseDownload -> if(command.paused)downloads?.pause(command.scope,command.id)else downloads?.resume(command.scope,command.id)
-            is DesktopCommand.RemoveDownload -> {
-                val manager=checkNotNull(downloads)
-                val job=manager.repository.get(command.scope,command.id)
-                if(job?.state==DownloadState.Complete){
-                    snapshot.pendingDownloadRemoval?.let{manager.remove(it.first,it.second)}
-                    val pending=command.scope to command.id;val generation=++downloadRemovalGeneration
-                    mutableState.value=snapshot.copy(pendingDownloadRemoval=pending,notificationMessage="Download removed")
-                    timer.schedule({enqueue{if(snapshot.running&&generation==downloadRemovalGeneration){manager.remove(pending.first,pending.second);mutableState.value=snapshot.copy(pendingDownloadRemoval=null,notificationMessage=null)}}},4,java.util.concurrent.TimeUnit.SECONDS)
-                }else manager.remove(command.scope,command.id)
-            }
-            DesktopCommand.UndoDownloadRemoval -> {downloadRemovalGeneration++;mutableState.value=snapshot.copy(pendingDownloadRemoval=null,notificationMessage="Download kept")}
             is DesktopCommand.DismissNotification -> {
                 snapshot.pendingDownloadRemoval?.let{downloads?.remove(it.first,it.second)}
                 downloadRemovalGeneration++;mutableState.value=snapshot.copy(notificationMessage=null,pendingDownloadRemoval=null)
