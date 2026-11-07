@@ -132,11 +132,17 @@ internal class SettingsStore(directory: File) {
 
     /** Applies [transform] and writes the result when it changed. Returns the settings now in force. */
     suspend fun update(transform: (DesktopSettings) -> DesktopSettings): DesktopSettings = mutex.withLock {
-        val current = mutableSettings.value
-        val next = transform(current)
-        if (next != current || !file.exists()) withContext(Dispatchers.IO) { write(next) }
+        withContext(Dispatchers.IO) { synchronized(lock) { apply(transform(mutableSettings.value)) } }
+    }
+
+    /** PLAN.md Task 3.7: the same as [update], for a thread that may block (the host's session writer) and isn't a coroutine. */
+    fun replace(next: DesktopSettings): DesktopSettings = synchronized(lock) { apply(next) }
+
+    private val lock = Any()
+    private fun apply(next: DesktopSettings): DesktopSettings {
+        if (next != mutableSettings.value || !file.exists()) write(next)
         mutableSettings.value = next
-        next
+        return next
     }
 
     private fun write(settings: DesktopSettings) {

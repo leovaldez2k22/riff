@@ -16,7 +16,11 @@ internal class DesktopHost(
     executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffController").apply { isDaemon = true } },
     initialState: HostSnapshot = HostSnapshot(),
     describeSource: (String, DurableAudioSource?) -> DurableAudioSource = { key, prior -> describeAudioSource(key, prior) },
-    audioExecutor: java.util.concurrent.Executor = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS, java.util.concurrent.LinkedBlockingQueue(2), { r -> Thread(r, "RiffAudioOperations").apply { isDaemon = true } }, java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy()),
+    /**
+     * PLAN.md Task 3.7: the audio lane. Every worker call runs here in order and none is dropped (it used to keep two
+     * tasks and drop the oldest). A load, seek or patch that a newer one replaced skips itself by its ticket.
+     */
+    audioExecutor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "RiffAudioOperations").apply { isDaemon = true } },
     enableDataLayer: Boolean = true,
     catalogGateway: (suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage)? = null,
     searchProvider: (suspend (String) -> List<SongItem>)? = null,

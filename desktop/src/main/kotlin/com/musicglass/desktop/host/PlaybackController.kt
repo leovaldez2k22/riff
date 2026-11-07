@@ -48,24 +48,26 @@ internal class PlaybackController(private val host: HostContext) {
                     val mode = RepeatMode.entries[(snapshot.repeatMode.ordinal + 1) % RepeatMode.entries.size]
                     mutableState.value = snapshot.copy(repeatMode = mode)
                     persistPlaybackSnapshot()
-                    liveOrReload { call(AudioCommand.SetRepeatMode(audioBridge.nextId(), mode)) }
+                    liveOrReload { listOf(AudioCommand.SetRepeatMode(audioBridge.nextId(), mode)) }
                 }
                 is DesktopCommand.SetVolume -> {
                     require(command.fraction.isFinite())
-                    call(AudioCommand.SetVolume(audioBridge.nextId(), command.fraction.coerceIn(0f, 1f)))
+                    // PLAN.md Task 3.7: fire-and-forget and latest-wins, so a slider drag never queues behind the worker.
+                    audioBridge.post(AudioCommand.SetVolume(audioBridge.nextId(), command.fraction.coerceIn(0f, 1f)))
                     mutableState.value = snapshot.copy(volume = command.fraction.coerceIn(0f, 1f))
                     persistPlaybackSnapshot()
                 }
                 is DesktopCommand.SetSleepTimer -> {
                     val plan = command.plan.restored(System.currentTimeMillis())
-                    call(AudioCommand.SetSleepTimer(audioBridge.nextId(), plan))
-                    mutableState.value = snapshot.copy(sleep = plan)
-                    persistPlaybackSnapshot()
+                    audio(AudioCommand.SetSleepTimer(audioBridge.nextId(), plan)) {
+                        mutableState.value = snapshot.copy(sleep = plan)
+                        persistPlaybackSnapshot()
+                    }
                 }
                 is DesktopCommand.SetCrossfadeEnabled -> {
                     mutableState.value = snapshot.copy(crossfadeEnabled = command.enabled)
                     persistPlaybackSnapshot()
-                    liveOrReload { call(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled)) }
+                    liveOrReload { listOf(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled)) }
                 }
                 is DesktopCommand.SetPlaybackSpeed -> {
                     if (command.expectedEntry != null && command.expectedEntry != snapshot.currentEntryId) return
@@ -78,8 +80,8 @@ internal class PlaybackController(private val host: HostContext) {
                     liveOrReload {
                         val episode = snapshot.currentTrack.isEpisode
                         val known = sentSources.keys + listOfNotNull(snapshot.currentEntryId)
-                        snapshot.queueEntries.filter { it.queueId in known && it.song.isEpisode == episode }.forEach { entry ->
-                            call(AudioCommand.SetEntryRate(audioBridge.nextId(), entry.queueId, rateFor(entry.song)))
+                        snapshot.queueEntries.filter { it.queueId in known && it.song.isEpisode == episode }.map { entry ->
+                            AudioCommand.SetEntryRate(audioBridge.nextId(), entry.queueId, rateFor(entry.song))
                         }
                     }
                 }
@@ -118,6 +120,7 @@ internal class PlaybackController(private val host: HostContext) {
 
     private fun HostContext.seek(positionMs: Long) {
         check(snapshot.currentEntryId != null) { "Choose a track first" }
+        positionOwner.incrementAndGet()
         val target = if (snapshot.currentTrack.durationMs > 0) positionMs.coerceIn(0, snapshot.currentTrack.durationMs) else positionMs.coerceAtLeast(0)
         if (audioOperationPending) {
             mutableState.value = snapshot.copy(playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
@@ -130,7 +133,7 @@ internal class PlaybackController(private val host: HostContext) {
         audioOperationPending = true
         mutableState.value = snapshot.copy(isPlaying = false, busy = true, playbackPositionMs = target, secondaryEntryId = null, secondaryPositionMs = 0)
         persistPlaybackSnapshot()
-        audioExecutor.execute {
+        onLane {
             val result = audioBridge.sendCommand(AudioCommand.Seek(audioBridge.nextId(), target, requestedEpoch))
             enqueue {
                 if (ticket != audioOperationGeneration.get() || !snapshot.running) return@enqueue
@@ -139,9 +142,13 @@ internal class PlaybackController(private val host: HostContext) {
                 lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
                 val actual = result.details?.let { Json.parseToJsonElement(it).jsonObject["positionMs"]?.jsonPrimitive?.long } ?: target
                 mutableState.value = snapshot.copy(playbackPositionMs = actual, secondaryEntryId = null, secondaryPositionMs = 0, busy = false)
-                applyPlaybackResult(call(AudioCommand.SetPlaying(audioBridge.nextId(), snapshot.playWhenReady)), snapshot.playWhenReady)
-                persistPlaybackSnapshot()
-                checkQueue()
+                val play = snapshot.playWhenReady
+                val owner = positionOwner.get()
+                audio(AudioCommand.SetPlaying(audioBridge.nextId(), play)) {
+                    applyPlaybackResult(it, play, owner)
+                    persistPlaybackSnapshot()
+                    checkQueue()
+                }
             }
         }
     }
@@ -164,16 +171,26 @@ internal class PlaybackController(private val host: HostContext) {
      * PLAN.md Task 2.11: a setting the engine takes live. While a load or seek is pending, or if the engine refuses,
      * it reloads as before: the pending load carries the old value.
      */
-    private fun HostContext.liveOrReload(command: () -> Unit) {
+    private fun HostContext.liveOrReload(commands: () -> List<AudioCommand>) {
         if (audioOperationPending || engineView.engine != EngineQueue.Loaded) {
             mutableState.value = snapshot.copy(busy = true, secondaryEntryId = null, secondaryPositionMs = 0)
             syncAudioQueue(snapshot.playWhenReady)
             return
         }
-        try {
-            command()
-        } catch (error: Exception) {
-            syncAudioQueue(snapshot.playWhenReady)
+        // PLAN.md Task 3.7: sent on the lane, in order; the first refusal stops the rest and reloads, as a throw did.
+        val sending = commands()
+        onLane {
+            var epoch = 0L
+            val refused = sending.any { command ->
+                val result = audioBridge.sendCommand(command)
+                epoch = maxOf(epoch, result.appliedStateRevision)
+                !result.success
+            }
+            enqueue {
+                if (!snapshot.running) return@enqueue
+                lastEpoch = maxOf(lastEpoch, epoch)
+                if (refused) syncAudioQueue(snapshot.playWhenReady)
+            }
         }
     }
 }

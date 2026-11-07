@@ -2,7 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -52,13 +52,41 @@ internal class QueueCommands(private val host: HostContext) {
         check(file.isFile) { "Audio file is unavailable" }
         if (enableDataLayer) checkNotNull(library) { "Library storage is unavailable; resolve the storage error before importing" }
         val path = file.canonicalPath
-        val song = library?.let { runBlocking(Dispatchers.IO) { it.import(file) } } ?: run {
-            val metadata = call(AudioCommand.ProbeMedia(audioBridge.nextId(), path))
-            val tags = metadata.details?.let { Json.parseToJsonElement(it).jsonObject }
-            SongItem(path, tags?.get("title")?.jsonPrimitive?.contentOrNull ?: file.nameWithoutExtension, tags?.get("artist")?.jsonPrimitive?.contentOrNull ?: "Unknown artist",
-                tags?.get("album")?.jsonPrimitive?.contentOrNull ?: "", duration(metadata) ?: 0, Color(0xFF181A22), IntArray(36) { 0xFF181A22.toInt() }, emptyList())
+        // PLAN.md Task 3.7: the import, the probe and the file hash run off the actor; the queue changes when they return.
+        val data = library
+        if (data != null) {
+            val previous = importChain
+            importChain = scope.launch(Dispatchers.IO) {
+                previous?.join()
+                val imported = try {
+                    data.import(file) to describeSource(path, null)
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    enqueue { throw error }
+                    return@launch
+                }
+                enqueue { if (snapshot.running) added(file, path, imported.first, imported.second) }
+            }
+            return
         }
-        val source = describeSource(path, null)
+        onLane {
+            val metadata = audioBridge.sendCommand(AudioCommand.ProbeMedia(audioBridge.nextId(), path))
+            val source = if (metadata.success) runCatching { describeSource(path, null) } else null
+            enqueue {
+                if (!snapshot.running) return@enqueue
+                check(metadata.success) { metadata.error ?: "Audio command failed" }
+                lastEpoch = maxOf(lastEpoch, metadata.appliedStateRevision)
+                val tags = metadata.details?.let { Json.parseToJsonElement(it).jsonObject }
+                val song = SongItem(path, tags?.get("title")?.jsonPrimitive?.contentOrNull ?: file.nameWithoutExtension, tags?.get("artist")?.jsonPrimitive?.contentOrNull ?: "Unknown artist",
+                    tags?.get("album")?.jsonPrimitive?.contentOrNull ?: "", duration(metadata) ?: 0, Color(0xFF181A22), IntArray(36) { 0xFF181A22.toInt() }, emptyList())
+                added(file, path, song, checkNotNull(source).getOrThrow())
+            }
+        }
+    }
+
+    /** Actor: the imported or probed [song] joins the queue. */
+    private fun HostContext.added(file: java.io.File, path: String, song: SongItem, source: DurableAudioSource) {
         hashedSources += path
         mutableState.value = snapshot.copy(libraryTracks = if (library == null) snapshot.libraryTracks.filterNot { it.id == song.id } + song else snapshot.libraryTracks,
             sourceDescriptors = snapshot.sourceDescriptors + (path to source))

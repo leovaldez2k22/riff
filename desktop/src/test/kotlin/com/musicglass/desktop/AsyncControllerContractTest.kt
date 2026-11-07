@@ -10,6 +10,7 @@ class AsyncControllerContractTest {
         val pending=ArrayDeque<Runnable>()
         override fun execute(command:Runnable){pending.add(command)}
         fun drain(){while(pending.isNotEmpty())pending.removeFirst().run()}
+        fun runOne(){pending.removeFirst().run()}
     }
     private fun withHost(test:(DesktopHost,HeldOperations)->Unit){
         val directory=kotlin.io.path.createTempDirectory("riff-actor-race-").toFile()
@@ -60,12 +61,23 @@ class AsyncControllerContractTest {
         }finally{directory.deleteRecursively()}
     }
     @Test fun pauseDuringSeekRemainsAuthoritativeWhenTheSeekCompletes()=withHost{host,operations->
-        operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));assertTrue(host.snapshot.isPlaying)
+        // PLAN.md Task 3.7: Play's answer is a lane task too, so it is confirmed when the lane drains.
+        operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));operations.drain();assertTrue(host.snapshot.isPlaying)
         host.dispatch(DesktopCommand.SeekTo(2500));assertTrue(host.snapshot.busy)
         host.dispatch(DesktopCommand.SetPlaying(false));assertFalse(host.snapshot.playWhenReady)
         operations.drain();assertFalse(host.snapshot.isPlaying);assertFalse(host.snapshot.playWhenReady);assertEquals(2500L,host.snapshot.playbackPositionMs)
     }
 
+    @Test fun aLatePlayAnswerCannotUndoANewerSeek()=withHost{host,operations->
+        // PLAN.md Task 3.7: the first seek's completion sends Play on the lane; a second seek is asked before that Play
+        // answers. The answer carries the engine's old position, which may not replace the newer target.
+        operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));operations.drain();assertTrue(host.snapshot.isPlaying)
+        host.dispatch(DesktopCommand.SeekTo(2500));operations.runOne()
+        host.dispatch(DesktopCommand.SeekTo(60000))
+        operations.runOne()
+        assertEquals(60000L,host.snapshot.playbackPositionMs,"the first seek's late Play answer moved the position")
+        operations.drain();assertEquals(60000L,host.snapshot.playbackPositionMs);assertTrue(host.snapshot.isPlaying);assertFalse(host.snapshot.busy)
+    }
     @Test fun crossfadeReloadDuringSeekPreservesTheDesiredPlayingState()=withHost{host,operations->
         operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));assertTrue(host.snapshot.playWhenReady)
         host.dispatch(DesktopCommand.SeekTo(1000));assertTrue(host.snapshot.busy);assertFalse(host.snapshot.isPlaying)

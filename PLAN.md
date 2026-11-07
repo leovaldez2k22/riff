@@ -210,7 +210,7 @@ nativeDistributions { packageName = "Riff" }   // and every literal "Riff Deskto
 |---|---|---|---|
 | UI | Compose main (`Dispatchers.Main`, AWT EDT) | Compose, tray AWT objects | File, database, IPC, hashing |
 | Host actor | `RiffController`, one thread, exposed as `hostDispatcher` | Apply commands, publish state, short database reads | `runBlocking`, waiting on the worker |
-| Audio operations | `RiffAudioOperations`, one coroutine with a conflated channel | Awaited IPC, descriptor checks | Touching state except through the actor |
+| Audio operations | `RiffAudioOperations`, one thread running tasks in order (Task 3.7) | Awaited IPC, descriptor checks | Touching state except through the actor |
 | Background | `Dispatchers.IO.limitedParallelism(4)` | Provider, lyrics, artwork, scans | Holding the actor |
 | Session writer | `RiffSessionWriter`, one thread | SQLite session commits | Blocking the actor |
 | WinRT owner | `RiffMediaSession`, one COM MTA thread | All SMTC calls | Touching Kotlin state directly; it only posts primitive events |
@@ -968,12 +968,42 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - `HostContext.kt` is still 715 lines; the plan asked only for `handle()` and `DesktopHost.kt`.
     - **Not run:** no screen check (screen hold). No mutation run: this task changes no behaviour, and the unchanged 414 tests are its check.
 
-- **[ ] Task 3.7: No blocking on the actor**
+- **[x] Task 3.7: No blocking on the actor**
   - **Goal:** A slow worker can't freeze the app.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopHost.kt` (lines 260, 535, 569 and others), `$D/DesktopAudioBridge.kt`, `$D/AudioWorkerMain.kt:41`, `$D/DesktopProvider.kt:123`.
   - **Key Classes, Interfaces & Signatures:** `suspend fun send(command: AudioCommand): AudioResult`; `fun post(command: AudioCommand)` for fire-and-forget volume.
   - **Implementation Details:** Replace `DiscardOldestPolicy` executor with a conflated coroutine channel. Volume is latest-wins. Remove `runBlocking` from production paths, and the host's tickets stay as they are.
   - **Verification Step:** Test with a worker fake that sleeps 30 s: `dispatch` returns immediately and UI state still updates. A grep test finds no `runBlocking` in main outside `acceptance`.
+  - **Done (7 November 2026):**
+    - **The audio lane:** every worker call the actor made now runs on `audioExecutor`, and its result comes back to the actor with `enqueue`.
+      - In production the lane is one thread, `RiffAudioOperations`, which runs tasks in order and never drops one.
+      - This differs from the plan's "conflated coroutine channel" (owner's choice, "one ordered lane"). A conflated channel keeps only the newest item, but a load, a seek and a play must all reach the engine in order; dropping one loses a command. The host's tickets already make late answers harmless, so nothing needs to be dropped.
+      - `sendCommand` stays a blocking call; it only blocks the lane, never the actor. The plan's `suspend fun send` wasn't needed.
+      - `HostContext.audio(command, failed, then)` sends on the lane and runs `then` on the actor when the engine accepts. A refusal goes to `failed`, or becomes the notice as a throw did before. It replaces the old `call()`.
+    - **Fire-and-forget:** `DesktopAudioBridge.post()` sends without an answer, on its own thread (`RiffAudioPost`), so it never waits behind a long load.
+      - Used for volume (latest-wins: a slider drag sends only the newest value still waiting) and for cancelling a pending operation.
+    - **Quit** still waits for the engine's stop, so the saved position is where it stopped, but at most `QUIT_STOP_SECONDS` (5 s).
+    - **`runBlocking` removed from the app process** (owner's choice, "app process only"):
+      - The settings save uses `SettingsStore.replace`; `update` now does its file work on the IO dispatcher.
+      - Adding files: with the library, the import runs on IO, one after another (`importChain`); without it, the probe runs on the lane.
+      - The artwork preload at start-up runs on IO.
+    - **Allowed `runBlocking`, each with its reason (listed in the grep test):**
+      - `AudioWorkerMain.kt` (1): the worker process, not the app.
+      - `DesktopProvider.kt` (2): renewing a stream URL after a 403 happens inside a synchronous byte-source read, on a decoder or download thread, never the actor; and the provider's command-line probe. This differs from my proposal before the task, which counted the renewal as removable: it can't be without making the byte source asynchronous.
+      - `DesktopDownloads.kt` and `DesktopLibraryController.kt` (1 each): joins in `close()`, bounded by a timeout.
+      - `PhaseThreeSoak.kt` and `PhaseTwoCatalogProbe.kt` (1 each): developer mains, which Task 3.8 moves out.
+    - **A new race, found by the lane and fixed:** with Play's answer now arriving later, a seek's own Play could answer after a newer seek and put the old position back (`PlaybackClockTest` reset to 0 after `SeekTo(60000)`).
+      - `positionOwner` goes up at every load, seek and pick. A play or pause answer sent under an older value updates only "playing or not", never the entry or position.
+      - Test: `AsyncControllerContractTest.aLatePlayAnswerCannotUndoANewerSeek`. It fails with the check disabled.
+    - **Tests:**
+      - New `ActorNonBlockingTest`: a worker that holds Play for 30 s, while three dispatches return in under 500 ms and route, volume and glass change; a refused live setting reloads the queue; device recovery waits through a refused Play and ends with its notice when Play works; and the grep test.
+      - Changed: tests that checked a play answer at once now wait for the lane (`HostQueueEditTest` pause, `AsyncControllerContractTest` pause during a seek). `aDroppedPatchTaskCostsNothing` became `anExtraPatchTaskCostsNothing`, because the lane no longer drops tasks.
+      - Mutations: 6 of 6 killed (worker call on the actor, `runBlocking` back, refused setting not reloading, recovery never ending, recovery's refusal as a plain notice, play answer not applied), plus the `positionOwner` check.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 61 suites, 420 tests, none failed or skipped.
+    - **Not done:**
+      - No test for the volume latest-wins: it is a timing property of `post`'s thread.
+      - `afterImports` orders the legacy-queue restore only after library imports; a probe without the library isn't waited for.
+    - **Not run:** no screen check (screen hold).
 
 - **[ ] Task 3.8: Move harnesses out of main**
   - **Goal:** Ship only the product.

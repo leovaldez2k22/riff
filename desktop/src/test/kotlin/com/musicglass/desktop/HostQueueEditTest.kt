@@ -124,7 +124,8 @@ class HostQueueEditTest {
         pick(DesktopCommand.NextTrack, "q4")
         pick(DesktopCommand.PlayQueueEntry("q1", rig.host.snapshot.queueRevision), "q1")
         // A pick while paused starts playback, as a reload did.
-        rig.host.dispatch(DesktopCommand.SetPlaying(false)); rig.idle(); assertFalse(rig.host.snapshot.isPlaying)
+        // PLAN.md Task 3.7: the engine's answer comes back through the audio lane, after the actor is idle.
+        rig.host.dispatch(DesktopCommand.SetPlaying(false)); rig.await("the pause") { !rig.host.snapshot.isPlaying }
         pick(DesktopCommand.PlayQueueEntry("q2", rig.host.snapshot.queueRevision), "q2")
         // Removing the playing entry selects the first one, as before, without a reload.
         rig.patchless { rig.host.dispatch(DesktopCommand.RemoveQueueEntry("q2")) }
@@ -156,28 +157,30 @@ class HostQueueEditTest {
     }
 
     @Test
-    fun aDroppedPatchTaskCostsNothing() {
-        // The host's real executor keeps two tasks and drops the oldest. Hold them instead and drop one by hand.
+    fun anExtraPatchTaskCostsNothing() {
+        // PLAN.md Task 3.7: the audio lane runs every task in order and drops none (before, it kept two and dropped the
+        // oldest). Two edits queue two patch tasks; the first applies the newest queue, and the second finds nothing to do.
         val held = java.util.ArrayDeque<Runnable>()
         val operations = java.util.concurrent.Executor { synchronized(held) { held.add(it) } }
         fun runAll() { while (true) { val next = synchronized(held) { held.pollFirst() } ?: break; next.run() } }
+        /** Runs the lane and the actor until neither has work left. */
+        fun Rig.settle() { do { runAll(); idle() } while (synchronized(held) { held.isNotEmpty() }) }
         Rig(5, operations).use { rig ->
             rig.await("the load to be queued") { synchronized(held) { held.isNotEmpty() } }
-            runAll(); rig.idle(); rig.await("the load") { !rig.host.snapshot.busy }
+            rig.settle(); rig.await("the load") { !rig.host.snapshot.busy }; rig.settle()
             rig.host.dispatch(DesktopCommand.MoveQueueEntryToPosition("q4", 1)); rig.idle()
             rig.host.dispatch(DesktopCommand.RemoveQueueEntry("q2")); rig.idle()
             assertEquals(2, synchronized(held) { held.size })
-            synchronized(held) { held.pollFirst() } // dropped, as DiscardOldestPolicy would
-            runAll(); rig.idle()
+            rig.settle()
             val patch = rig.sent.last { it is AudioCommand.PatchQueue } as AudioCommand.PatchQueue
             assertEquals(listOf("q0", "q4", "q1", "q3"), patch.entryIds)
             assertEquals(rig.ids(), patch.entryIds)
-            assertEquals(1, rig.sent.count { it is AudioCommand.PatchQueue }, "the remaining task applies the newest queue once")
+            assertEquals(1, rig.sent.count { it is AudioCommand.PatchQueue }, "the first task applies the newest queue once; the second sends nothing")
             // A patch whose task runs while a seek is pending is skipped; the seek applies it when it completes.
             rig.host.dispatch(DesktopCommand.MoveQueueEntryToPosition("q3", 1)); rig.idle()
             rig.host.dispatch(DesktopCommand.SeekTo(1_000)); rig.idle()
             assertEquals(2, synchronized(held) { held.size })
-            runAll(); rig.idle(); runAll(); rig.idle()
+            rig.settle()
             assertEquals(listOf("q0", "q3", "q4", "q1"), rig.ids())
             assertEquals(rig.ids(), (rig.sent.last { it is AudioCommand.PatchQueue } as AudioCommand.PatchQueue).entryIds)
             assertEquals(1, rig.count(AudioCommand.LoadQueue::class.java))
