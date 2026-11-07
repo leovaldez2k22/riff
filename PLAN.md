@@ -893,12 +893,37 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - No count over host-driven recompositions with real audio; Task 3.3 counts catalog builds over host ticks.
     - **Not run:** no screen check (screen hold).
 
-- **[ ] Task 3.5: Settings store**
+- **[x] Task 3.5: Settings store**
   - **Goal:** Every setting survives a restart.
-  - **Files to Create / Modify / Delete:** Create `$D/host/SettingsStore.kt`, `$T/SettingsStoreTest.kt`. Modify `$D/DesktopHost.kt:791-807`.
-  - **Key Classes, Interfaces & Signatures:** `@Serializable data class DesktopSettings(val glassQuality: GlassQuality, val reducedMotion: Boolean, val closeToTray: Boolean, /* ... */)`, `suspend fun update(transform: (DesktopSettings) -> DesktopSettings)`.
+  - **Files to Create / Modify / Delete:** Create `$D/host/SettingsStore.kt`, `$T/SettingsStoreTest.kt`. Modify `$D/DesktopHost.kt` (`init`, `dispatch`, and the new `loadSettings`/`saveSettings`; the plan's `:791-807` was `persist()`, which no longer matched).
+  - **Key Classes, Interfaces & Signatures:** `data class DesktopSettings(val glassQuality: GlassQuality, val reducedMotion: Boolean, val closeToTray: Boolean, /* ... */)`, `suspend fun update(transform: (DesktopSettings) -> DesktopSettings)`.
   - **Implementation Details:** Atomic file write in `DesktopPaths`, unknown fields ignored, a version field. Import the fields `persist()` writes today. Remove the mood filter from settings for now; Task 6.4 brings it back working.
   - **Verification Step:** Round trip, corrupt-file fallback with a notice, and old session import.
+  - **Done 7 November 2026:** Glass quality, reduced motion, both pane widths and always-on-top used to be lost on restart. They now survive it, along with the audio and lyrics preferences.
+    - **No `@Serializable` (differs from the plan):** the Kotlin serialization compiler plugin isn't applied to `:desktop`, and adding it would be a new dependency. `DesktopSettings.toJson`/`fromJson` are written by hand with `kotlinx.serialization.json`, which is already used, in the same style as the session JSON.
+    - **The file:** `settings.json` in the host directory (`DesktopPaths.root` in the app), with `"version":1`. It is written to a temporary file in the same folder and then moved into place (`ATOMIC_MOVE`, or `REPLACE_EXISTING` where atomic moves aren't supported), so a crash leaves the old file or the new one. Writes are skipped when nothing changed.
+    - **Reading is lenient:** every field is optional. A missing or invalid field takes its default, widths are clamped to the layout limits, the episode rate goes through `checkedPlaybackRate`, and unknown keys are ignored.
+    - **What moved and what didn't:** the store holds glass quality, reduced motion, close-to-tray, sidebar and inspector widths, always-on-top, crossfade, equalizer and preset, volume boost, normalization, episode rate, search suggestions and lyrics roman mode. Volume, repeat, shuffle, seed, the unshuffled order, the sleep timer, recent searches and Encore's seen list stay in the session because they belong to the queue or history. `persist()` still writes the old audio keys into the session, so an older build can read its own file.
+    - **Host wiring:** `init` loads after the session restore. After each command, `dispatch` saves when the settings differ from the last saved ones. Saves go through an `AtomicReference`, so a sidebar drag ends up writing only the last width, and they run on `sessionWriter`, which Quit drains. A failed save shows "Settings could not be saved: …".
+    - **Old session import:** with no `settings.json`, the values the session restored become the first file.
+    - **Corrupt file:** it is moved aside to `settings.json.corrupt-<millis>` so later saves can't destroy it. The notice reads "Settings could not be read (…), so the last session's settings are in use", and a new file is written from those settings. The fallback is the session's values, not pure defaults, because those are what the user last had.
+    - **`closeToTray`** is stored for Task 4.10; the snapshot has no field for it yet, so the host carries it over unchanged.
+    - **Mood filter removed:** nothing read it. The command, the snapshot field and the Settings section are gone.
+    - **Tests (`SettingsStoreTest`, 7):**
+      - A round trip in which every field (checked by reflection) differs from its default.
+      - Unknown, invalid and out-of-range fields.
+      - Ten setting commands survive a host restart.
+      - Old session import.
+      - Corrupt-file fallback with the notice and the backup.
+      - A failed write leaves the old entry and no temporary file.
+      - A 61-step sidebar drag writes the last width.
+      - `DesktopHostTestFixture.create(directory)` can now restart a host on the same folder.
+    - **Mutations** (baseline passing, results read from the JUnit XML): 11 of 11 meaningful mutants caught. They covered: load ignoring the file, no save after a command, no import, no notice, no width clamp, no backup, `withSettings` dropping a field, a lost key, an unchecked rate, and a kept temporary file. Two others were equivalent: copy-then-delete in place of move, and a fixed temporary name. The restored code passed.
+    - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 415 tests.
+      - On the first run, `SessionWriteRateTest.pauseTrackChangeAndExitWriteThePositionAtOnce` failed once: the worker's stop reported 1962 ms after the test's anchor estimate had passed 2000 ms. That is a timing edge in the test, not this change, which doesn't touch the position.
+      - The test then passed 3 of 3 alone, and the lane rerun passed.
+    - **Not done:** `SetLyricsPreferences` and the episode rate aren't driven through host commands in the restart test (the fixture has no data layer and plays no episode); they are covered by the round trip.
+    - **Not run:** no screen check (screen hold).
 
 - **[ ] Task 3.6: Split `handle()`**
   - **Goal:** Replace the 290-line branch.

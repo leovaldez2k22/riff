@@ -1,0 +1,165 @@
+package com.musicglass.desktop
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+/**
+ * PLAN.md Task 3.5: the user's preferences, kept apart from the queue so every one of them survives a restart. Before
+ * this, glass quality, reduced motion, the pane widths and always-on-top were never saved, and the audio preferences
+ * rode in the queue checkpoint ([DesktopHost.persist] still writes them there, so an older build can read its session).
+ *
+ * The file is JSON with a [VERSION] field. Every field is optional: a missing or invalid one takes its default, and
+ * unknown ones are ignored, so a newer build's file still loads. [closeToTray] is stored for Task 4.10, which uses it.
+ */
+internal data class DesktopSettings(
+    val glassQuality: GlassQuality = GlassQuality.Full,
+    val reducedMotion: Boolean = false,
+    val closeToTray: Boolean = false,
+    val sidebarWidthDp: Float = WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.toFloat(),
+    val inspectorWidthDp: Float = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.toFloat(),
+    val alwaysOnTop: Boolean = false,
+    val crossfadeEnabled: Boolean = false,
+    val equalizer: EqualizerConfig = EqualizerConfig(),
+    val eqPreset: String = "Flat",
+    val volumeBoost: Boolean = false,
+    val normalizationEnabled: Boolean = false,
+    val episodePlaybackRate: Float = 1f,
+    val searchSuggestionsEnabled: Boolean = true,
+    val lyricsRomanMode: LyricsRomanMode = LyricsRomanMode.Original,
+) {
+    fun toJson(): JsonObject = buildJsonObject {
+        put("version", VERSION)
+        put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray)
+        put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
+        put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
+        put("volumeBoost", volumeBoost); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
+        put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
+    }
+
+    companion object {
+        const val VERSION = 1
+
+        /** Reads what [toJson] writes. Each field falls back to its default on its own; nothing here throws. */
+        fun fromJson(json: JsonObject): DesktopSettings {
+            val d = DesktopSettings()
+            fun <T> field(key: String, read: (JsonPrimitive) -> T?): T? = runCatching { json[key]?.jsonPrimitive?.let(read) }.getOrNull()
+            fun width(key: String, min: Int, max: Int, default: Float) =
+                field(key) { it.floatOrNull }?.takeIf { it.isFinite() }?.coerceIn(min.toFloat(), max.toFloat()) ?: default
+            return DesktopSettings(
+                glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
+                reducedMotion = field("reducedMotion") { it.booleanOrNull } ?: d.reducedMotion,
+                closeToTray = field("closeToTray") { it.booleanOrNull } ?: d.closeToTray,
+                sidebarWidthDp = width("sidebarWidthDp", WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH, WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH, d.sidebarWidthDp),
+                inspectorWidthDp = width("inspectorWidthDp", WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH, WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH, d.inspectorWidthDp),
+                alwaysOnTop = field("alwaysOnTop") { it.booleanOrNull } ?: d.alwaysOnTop,
+                crossfadeEnabled = field("crossfade") { it.booleanOrNull } ?: d.crossfadeEnabled,
+                equalizer = runCatching { json["equalizer"]?.jsonObject?.let(::equalizerFromJson) }.getOrNull() ?: d.equalizer,
+                eqPreset = field("eqPreset") { it.contentOrNull?.take(64) } ?: d.eqPreset,
+                volumeBoost = field("volumeBoost") { it.booleanOrNull } ?: d.volumeBoost,
+                normalizationEnabled = field("normalize") { it.booleanOrNull } ?: d.normalizationEnabled,
+                episodePlaybackRate = field("episodeRate") { it.floatOrNull?.let(::checkedPlaybackRate) } ?: d.episodePlaybackRate,
+                searchSuggestionsEnabled = field("searchSuggestions") { it.booleanOrNull } ?: d.searchSuggestionsEnabled,
+                lyricsRomanMode = field("lyricsRomanMode") { p -> LyricsRomanMode.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.lyricsRomanMode,
+            )
+        }
+
+        /** The settings a snapshot holds; [closeToTray] has no snapshot field yet (Task 4.10), so it is carried over. */
+        fun from(snapshot: HostSnapshot, closeToTray: Boolean) = DesktopSettings(
+            glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = closeToTray,
+            sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
+            crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
+            volumeBoost = snapshot.volumeBoost, normalizationEnabled = snapshot.normalizationEnabled,
+            episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled,
+            lyricsRomanMode = snapshot.lyricsRomanMode,
+        )
+    }
+}
+
+/** [this] snapshot with [settings] applied. */
+internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
+    glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
+    inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,
+    equalizerConfig = settings.equalizer, eqPreset = settings.eqPreset, volumeBoost = settings.volumeBoost,
+    normalizationEnabled = settings.normalizationEnabled, episodePlaybackRate = settings.episodePlaybackRate,
+    searchSuggestionsEnabled = settings.searchSuggestionsEnabled, lyricsRomanMode = settings.lyricsRomanMode,
+)
+
+/** What [SettingsStore.load] found on disk. */
+internal sealed interface SettingsLoad {
+    data class Loaded(val settings: DesktopSettings) : SettingsLoad
+    /** No file yet: the first start of a build with this store. The caller imports from the old session. */
+    data object Missing : SettingsLoad
+    /** The file could not be read as settings. It was moved aside to [backup] so a later save cannot destroy it. */
+    data class Corrupt(val reason: String, val backup: File?) : SettingsLoad
+}
+
+/**
+ * PLAN.md Task 3.5: `settings.json` in the host's directory ([DesktopPaths.root] in the app). Writes go to a temporary
+ * file in the same directory, which then replaces the old one in one move, so a crash leaves the old file or the new
+ * one, never half of either. [update] runs one change at a time.
+ */
+internal class SettingsStore(directory: File) {
+    val file = File(directory, FILE_NAME)
+    private val mutex = Mutex()
+    private val mutableSettings = MutableStateFlow(DesktopSettings())
+    val settings: StateFlow<DesktopSettings> = mutableSettings
+
+    fun load(): SettingsLoad {
+        if (!file.exists()) return SettingsLoad.Missing
+        val parsed = runCatching { Json.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject }
+        val json = parsed.getOrNull()
+            ?: return SettingsLoad.Corrupt(parsed.exceptionOrNull()?.message?.take(160) ?: "not a JSON object", moveAside())
+        return SettingsLoad.Loaded(DesktopSettings.fromJson(json).also { mutableSettings.value = it })
+    }
+
+    /** Applies [transform] and writes the result when it changed. Returns the settings now in force. */
+    suspend fun update(transform: (DesktopSettings) -> DesktopSettings): DesktopSettings = mutex.withLock {
+        val current = mutableSettings.value
+        val next = transform(current)
+        if (next != current || !file.exists()) withContext(Dispatchers.IO) { write(next) }
+        mutableSettings.value = next
+        next
+    }
+
+    private fun write(settings: DesktopSettings) {
+        val directory = checkNotNull(file.parentFile)
+        check(directory.mkdirs() || directory.isDirectory) { "Cannot create the settings directory" }
+        val temporary = File.createTempFile("settings-", ".tmp", directory)
+        try {
+            temporary.writeText(settings.toJson().toString() + "\n", Charsets.UTF_8)
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun moveAside(): File? = runCatching {
+        val backup = File(file.parentFile, "$FILE_NAME.corrupt-${System.currentTimeMillis()}")
+        Files.move(file.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        backup
+    }.getOrNull()
+
+    companion object { const val FILE_NAME = "settings.json" }
+}

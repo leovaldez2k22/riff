@@ -8,9 +8,10 @@ internal class DesktopHostTestFixture : ExternalResource() {
     private val temporary = TemporaryFolder()
     private val hosts = mutableListOf<DesktopHost>()
     override fun before() { temporary.create() }
-    fun create(): DesktopHost {
+    /** A host on a new folder, or on [directory] to start again where a closed host left off (Task 3.5). */
+    fun create(directory: java.io.File = temporary.newFolder()): DesktopHost {
         val entries=FixtureTracks.all.map{QueueEntry(song=it)}
-        return DesktopHost(audioBridge=testAudioBridge(),directory=temporary.newFolder(),
+        return DesktopHost(audioBridge=testAudioBridge(),directory=directory,
             executor=java.util.concurrent.Executor{it.run()},
             audioExecutor=java.util.concurrent.Executor{it.run()},
             initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),
