@@ -45,6 +45,7 @@ internal fun HomeStage(
     onOpenArtist: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    recompositionProbe("stage")
     val catalog = LocalDesktopCatalog.current
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
@@ -678,8 +679,8 @@ internal fun FocusedPlayerStage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
-    val positionMs by position
+    // PLAN.md Task 3.4: the stage passes the position on to the lyrics, which read it; the stage itself never does.
+    recompositionProbe("stage")
     Row(
         modifier = modifier.fillMaxSize().padding(32.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp)

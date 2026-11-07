@@ -57,8 +57,7 @@ internal fun DesktopDock(
     onOpenFocusedPlayer: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
-    val positionMs by position
+    recompositionProbe("dock")
     val backdrop = rememberRiffBackdrop()
 
     Box(
@@ -228,101 +227,9 @@ internal fun DesktopDock(
 
                 Spacer(Modifier.height(4.dp))
 
-                // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility)
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Label(formatDuration(positionMs), font, RiffDesign.muted, size = 12)
-                    Spacer(Modifier.width(10.dp))
-
-                    var isDraggingSeek by remember { mutableStateOf(false) }
-                    var dragProgress by remember { mutableFloatStateOf(0f) }
-                    var isSeekFocused by remember { mutableStateOf(false) }
-
-                    val progressFraction = if (isDraggingSeek) dragProgress
-                    else (positionMs.toFloat() / currentTrack.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(24.dp)
-                            .onFocusChanged { isSeekFocused = it.isFocused }
-                            .focusable()
-                            .semantics {
-                                progressBarRangeInfo = ProgressBarRangeInfo(
-                                    current = positionMs.toFloat(),
-                                    range = 0f..currentTrack.durationMs.toFloat()
-                                )
-                                contentDescription = "Playback seek slider. Current position: ${formatDuration(positionMs)} of ${formatDuration(currentTrack.durationMs)}. Use Left and Right arrow keys to seek."
-                            }
-                            .onKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown) {
-                                    val stepMs = if (keyEvent.isShiftPressed) 15_000L else 5_000L
-                                    when (keyEvent.key) {
-                                        Key.DirectionLeft -> {
-                                            onSeek((positionMs - stepMs).coerceAtLeast(0L))
-                                            true
-                                        }
-                                        Key.DirectionRight -> {
-                                            onSeek((positionMs + stepMs).coerceAtMost(currentTrack.durationMs))
-                                            true
-                                        }
-                                        Key.MoveHome -> {
-                                            onSeek(0L)
-                                            true
-                                        }
-                                        Key.MoveEnd -> {
-                                            onSeek(currentTrack.durationMs)
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                } else false
-                            }
-                            .pointerInput(currentTrack.durationMs) {
-                                detectTapGestures { offset ->
-                                    val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                    onSeek((frac * currentTrack.durationMs).toLong())
-                                }
-                            }
-                            .pointerInput(currentTrack.durationMs) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { offset ->
-                                        isDraggingSeek = true
-                                        dragProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                    },
-                                    onDragEnd = {
-                                        isDraggingSeek = false
-                                        val targetMs = (dragProgress * currentTrack.durationMs).toLong()
-                                        onSeek(targetMs)
-                                    },
-                                    onDragCancel = { isDraggingSeek = false },
-                                    onHorizontalDrag = { change, _ ->
-                                        dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                    }
-                                )
-                            }
-                            .then(
-                                if (isSeekFocused) Modifier.border(1.dp, RiffDesign.pink, RoundedCornerShape(4.dp))
-                                else Modifier
-                            ),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) 8.dp else 4.dp)) {
-                            val corner = CornerRadius(size.height / 2)
-                            drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = corner)
-                            drawRoundRect(
-                                color = if (isDraggingSeek) RiffDesign.pink else Color.White,
-                                size = Size(size.width * progressFraction, size.height),
-                                cornerRadius = corner
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(10.dp))
-                    Label(formatDuration(currentTrack.durationMs), font, RiffDesign.muted, size = 12)
-                }
+                // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
+                // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
+                DockTimeline(position, currentTrack.durationMs, font, onSeek)
             }
 
             Spacer(Modifier.width(16.dp))
@@ -514,5 +421,110 @@ private fun DockIconButton(
             else -> RiffDesign.muted
         }
         icon(color)
+    }
+}
+
+/**
+ * The dock's time, seek bar and length: the one part of the dock that reads [position], so a clock tick recomposes
+ * only this (PLAN.md Task 3.4).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFamily, onSeek: (Long) -> Unit) {
+    recompositionProbe("dock-time")
+    val positionMs by position
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Label(formatDuration(positionMs), font, RiffDesign.muted, size = 12)
+        Spacer(Modifier.width(10.dp))
+
+        var isDraggingSeek by remember { mutableStateOf(false) }
+        var dragProgress by remember { mutableFloatStateOf(0f) }
+        var isSeekFocused by remember { mutableStateOf(false) }
+
+        val progressFraction = if (isDraggingSeek) dragProgress
+        else (positionMs.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp)
+                .onFocusChanged { isSeekFocused = it.isFocused }
+                .focusable()
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = positionMs.toFloat(),
+                        range = 0f..durationMs.toFloat()
+                    )
+                    contentDescription = "Playback seek slider. Current position: ${formatDuration(positionMs)} of ${formatDuration(durationMs)}. Use Left and Right arrow keys to seek."
+                }
+                .onKeyEvent { keyEvent ->
+                    if (keyEvent.type == KeyEventType.KeyDown) {
+                        val stepMs = if (keyEvent.isShiftPressed) 15_000L else 5_000L
+                        when (keyEvent.key) {
+                            Key.DirectionLeft -> {
+                                onSeek((positionMs - stepMs).coerceAtLeast(0L))
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                onSeek((positionMs + stepMs).coerceAtMost(durationMs))
+                                true
+                            }
+                            Key.MoveHome -> {
+                                onSeek(0L)
+                                true
+                            }
+                            Key.MoveEnd -> {
+                                onSeek(durationMs)
+                                true
+                            }
+                            else -> false
+                        }
+                    } else false
+                }
+                .pointerInput(durationMs) {
+                    detectTapGestures { offset ->
+                        val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        onSeek((frac * durationMs).toLong())
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { offset ->
+                            isDraggingSeek = true
+                            dragProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            isDraggingSeek = false
+                            val targetMs = (dragProgress * durationMs).toLong()
+                            onSeek(targetMs)
+                        },
+                        onDragCancel = { isDraggingSeek = false },
+                        onHorizontalDrag = { change, _ ->
+                            dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        }
+                    )
+                }
+                .then(
+                    if (isSeekFocused) Modifier.border(1.dp, RiffDesign.pink, RoundedCornerShape(4.dp))
+                    else Modifier
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) 8.dp else 4.dp)) {
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = corner)
+                drawRoundRect(
+                    color = if (isDraggingSeek) RiffDesign.pink else Color.White,
+                    size = Size(size.width * progressFraction, size.height),
+                    cornerRadius = corner
+                )
+            }
+        }
+
+        Spacer(Modifier.width(10.dp))
+        Label(formatDuration(durationMs), font, RiffDesign.muted, size = 12)
     }
 }
