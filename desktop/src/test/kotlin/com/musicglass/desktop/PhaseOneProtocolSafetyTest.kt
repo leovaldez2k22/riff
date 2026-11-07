@@ -16,10 +16,11 @@ class PhaseOneProtocolSafetyTest {
         DesktopAudioRuntime({}, {TestPcmOutput()},TestDecoderFactory).use {runtime->
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/old",0)).success)
             assertTrue(runtime.execute(AudioCommand.Handshake(2,AudioProtocol.BUILD_ID,0)).success)
-            val unsupported=runtime.execute(AudioCommand.SetPlaybackRate(3,2.05f))
+            // PLAN.md Task 3.9: speed is set per entry (SetEntryRate); the old engine-wide SetPlaybackRate is gone.
+            val unsupported=runtime.execute(AudioCommand.SetEntryRate(3,"entry",2.05f))
             assertFalse(unsupported.success);assertTrue(unsupported.details.orEmpty().contains("AUDIO_COMMAND_REJECTED"))
             // Configuration acknowledgement only; actual tempo decoding has separate native/real-media acceptance.
-            assertTrue(runtime.execute(AudioCommand.SetPlaybackRate(4,2f)).success)
+            assertTrue(runtime.execute(AudioCommand.SetEntryRate(4,"entry",2f)).success)
         }
     }
 
@@ -33,9 +34,10 @@ class PhaseOneProtocolSafetyTest {
         return ByteArrayOutputStream().also{DataOutputStream(it).apply{writeInt(payload.size);write(payload);flush()}}.toByteArray()
     }
 
-    @Test fun protocolIs210() {
-        // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource; 2.10 (Task 2.12) added SetEntryRate.
-        assertEquals("riff-audio/2.10",AudioProtocol.BUILD_ID)
+    @Test fun protocolIs211() {
+        // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource; 2.10 (Task 2.12) added SetEntryRate;
+        // 2.11 (Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame.
+        assertEquals("riff-audio/2.11",AudioProtocol.BUILD_ID)
         assertEquals("riff-audio/${AudioProtocol.MAJOR_VERSION}.${AudioProtocol.MINOR_VERSION}",AudioProtocol.BUILD_ID)
     }
 
@@ -102,7 +104,8 @@ class PhaseOneProtocolSafetyTest {
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.7",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.8",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.9",0)).success)
-            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.10",0)).success)
+            assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.10",0)).success)
+            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.11",0)).success)
             // PatchQueue (Task 2.5) and SelectEntry (Task 2.8) are applied now; before any queue they are refused cleanly.
             for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)

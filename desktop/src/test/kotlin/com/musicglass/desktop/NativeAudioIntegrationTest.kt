@@ -258,8 +258,7 @@ class NativeAudioIntegrationTest {
         val root=File(checkNotNull(System.getProperty("riff.corpus.dir")))
         val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
         val clocks=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.ClockAnchor>()
-        val spectra=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.FeatureSpectrumFrame>()
-        DesktopDualDeckMixer(onFault={faults.add(it)},onClockAnchor={clocks.add(it)},onSpectrumFrame={spectra.add(it)}).use { mixer ->
+        DesktopDualDeckMixer(onFault={faults.add(it)},onClockAnchor={clocks.add(it)}).use { mixer ->
             mixer.volume=.12f
             mixer.prepareSource("actual", File(root,"reference.flac").absolutePath)
             mixer.loadQueue(listOf("actual"));mixer.setPlaying(true)
@@ -267,7 +266,6 @@ class NativeAudioIntegrationTest {
             mixer.seek(1000);Thread.sleep(1200);mixer.setPlaying(false)
             assertTrue(faults.isEmpty(),faults.toString())
             assertTrue(clocks.any { it.samplesRendered>0 && it.contentPositionMs>200 })
-            assertTrue(spectra.any { frame -> frame.bins.any { it>0 } },"No genuine post-DSP spectrum")
         }
         val result=recording.get(10,java.util.concurrent.TimeUnit.SECONDS)
         val rate=(result ushr 32).toInt();val frames=result.toInt()
@@ -364,7 +362,7 @@ class NativeAudioIntegrationTest {
             val previousData=System.getProperty("riff.data.dir")
             val profile=File(directory,"real-host");System.setProperty("riff.data.dir",profile.path)
             try{kotlinx.coroutines.runBlocking{
-                val bridge=DesktopAudioBridge(workerClassPath=checkNotNull(System.getProperty("riff.test.production.classpath")))
+                val bridge=DesktopAudioBridge(workerClassPath=File(checkNotNull(System.getProperty("riff.test.production.classpath.file"))).readText())
                 DesktopHost(audioBridge=bridge,directory=profile).use{host->
                     suspend fun await(test:()->Boolean){kotlinx.coroutines.withTimeout(30000){while(!test()){check(host.snapshot.running);kotlinx.coroutines.delay(25)}}}
                     suspend fun command(value:DesktopCommand){host.dispatch(value);host.awaitIdle().get()}
@@ -549,10 +547,12 @@ class NativeAudioIntegrationTest {
         val actual=java.util.Collections.synchronizedList(mutableListOf<FloatArray>());val submittedFrames=java.util.concurrent.atomic.AtomicLong();val ended=java.util.concurrent.CountDownLatch(1);val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
         val tap=object:PcmOutput{
             override val sampleRate=48000;override val channels=2
-            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{actual+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submittedFrames.addAndGet(frames.toLong());return frames}
-            override fun setPlaying(playing:Boolean){}
-            override fun reset(){submittedFrames.set(0);actual.clear()}
-            override fun presentedFrames()=submittedFrames.get()
+            // Like a device: frames count as played only while playing (PLAN.md Task 3.9; reporting every written frame as played kept the mixer from ever starting).
+            @Volatile var active=false;val presented=java.util.concurrent.atomic.AtomicLong()
+            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{actual+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submittedFrames.addAndGet(frames.toLong());if(active)presented.set(submittedFrames.get());return frames}
+            override fun setPlaying(playing:Boolean){active=playing;if(playing)presented.set(submittedFrames.get())}
+            override fun reset(){submittedFrames.set(0);actual.clear();presented.set(0);active=false}
+            override fun presentedFrames()=presented.get()
             override fun close(){}
         }
         DesktopDualDeckMixer(outputFactory={tap},onFault={faults+=it;ended.countDown()},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
@@ -579,10 +579,12 @@ class NativeAudioIntegrationTest {
         val actual=java.util.Collections.synchronizedList(mutableListOf<FloatArray>());val submittedFrames=java.util.concurrent.atomic.AtomicLong();val ended=java.util.concurrent.CountDownLatch(1);val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
         val tap=object:PcmOutput{
             override val sampleRate=48000;override val channels=2
-            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{actual+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submittedFrames.addAndGet(frames.toLong());return frames}
-            override fun setPlaying(playing:Boolean){}
-            override fun reset(){submittedFrames.set(0);actual.clear()}
-            override fun presentedFrames()=submittedFrames.get()
+            // Like a device: frames count as played only while playing (PLAN.md Task 3.9; reporting every written frame as played kept the mixer from ever starting).
+            @Volatile var active=false;val presented=java.util.concurrent.atomic.AtomicLong()
+            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{actual+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submittedFrames.addAndGet(frames.toLong());if(active)presented.set(submittedFrames.get());return frames}
+            override fun setPlaying(playing:Boolean){active=playing;if(playing)presented.set(submittedFrames.get())}
+            override fun reset(){submittedFrames.set(0);actual.clear();presented.set(0);active=false}
+            override fun presentedFrames()=presented.get()
             override fun close(){}
         }
         DesktopDualDeckMixer(outputFactory={tap},decoderFactory=factory,onFault={faults+=it;ended.countDown()},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")ended.countDown()}).use{mixer->
@@ -613,10 +615,12 @@ class NativeAudioIntegrationTest {
         val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
         val output=object:PcmOutput{
             override val sampleRate=48000;override val channels=2
-            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{chunks+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submitted.addAndGet(frames.toLong());return frames}
-            override fun setPlaying(playing:Boolean){}
-            override fun reset(){submitted.set(0);chunks.clear()}
-            override fun presentedFrames()=submitted.get()
+            // Like a device: frames count as played only while playing (PLAN.md Task 3.9; reporting every written frame as played kept the mixer from ever starting).
+            @Volatile var active=false;val presented=java.util.concurrent.atomic.AtomicLong()
+            override fun write(samples:FloatArray,offsetFrames:Int,frames:Int):Int{chunks+=samples.copyOfRange(offsetFrames*2,(offsetFrames+frames)*2);submitted.addAndGet(frames.toLong());if(active)presented.set(submitted.get());return frames}
+            override fun setPlaying(playing:Boolean){active=playing;if(playing)presented.set(submitted.get())}
+            override fun reset(){submitted.set(0);chunks.clear();presented.set(0);active=false}
+            override fun presentedFrames()=presented.get()
             override fun close(){}
         }
         DesktopDualDeckMixer(outputFactory={output},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")finished.countDown()},onFault={faults+=it;finished.countDown()}).use{mixer->

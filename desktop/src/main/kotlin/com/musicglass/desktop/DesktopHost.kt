@@ -38,7 +38,6 @@ internal class DesktopHost(
     /** [snapshot] with the clock's position. */
     internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot
     val clockAnchor get() = context.clockAnchor
-    val spectrumFrame get() = context.spectrumFrame
     val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository
     val accounts: AccountSessionCoordinator get() = context.accounts

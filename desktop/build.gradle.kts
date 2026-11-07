@@ -177,12 +177,25 @@ sqldelight {
 
 
 tasks.test { exclude("**/NativeAudioIntegrationTest*","**/DownloadIntegrationTest*") }
+// The native tests start child JVMs on these classpaths. Passed as files, not as -D values: two full classpaths on the
+// test JVM's own command line exceed Windows' 32K limit from a worktree's longer path (found in PLAN.md Task 3.9).
+fun Test.childClasspaths() {
+    val runtime = sourceSets.test.get().runtimeClasspath
+    val production = sourceSets.main.get().runtimeClasspath
+    val directory = layout.buildDirectory.dir("native-test-classpaths/$name").get().asFile
+    systemProperty("riff.test.runtime.classpath.file", directory.resolve("runtime.txt").absolutePath)
+    systemProperty("riff.test.production.classpath.file", directory.resolve("production.txt").absolutePath)
+    doFirst {
+        directory.mkdirs()
+        directory.resolve("runtime.txt").writeText(runtime.asPath)
+        directory.resolve("production.txt").writeText(production.asPath)
+    }
+}
 tasks.register<Test>("nativeAudioTest") {
-    systemProperty("riff.test.production.classpath",sourceSets.main.get().runtimeClasspath.asPath)
+    childClasspaths()
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     filter { includeTestsMatching("com.musicglass.desktop.NativeAudioIntegrationTest");includeTestsMatching("com.musicglass.desktop.DownloadIntegrationTest") }
-    systemProperty("riff.test.runtime.classpath",sourceSets.test.get().runtimeClasspath.asPath)
     systemProperty("riff.native.dir", layout.buildDirectory.dir("native").get().asFile.absolutePath)
     systemProperty("riff.corpus.dir", rootProject.file("artifacts/desktop/phase1/corpus").absolutePath)
 }
@@ -374,8 +387,7 @@ tasks.register<Test>("nativeBackgroundTest") {
         includeTestsMatching("com.musicglass.desktop.DownloadIntegrationTest")
         excludeTestsMatching("*.actualDualDeckPipelineReachesWindowsLoopback")
     }
-    systemProperty("riff.test.runtime.classpath",sourceSets.test.get().runtimeClasspath.asPath)
-    systemProperty("riff.test.production.classpath",sourceSets.main.get().runtimeClasspath.asPath)
+    childClasspaths()
     systemProperty("riff.native.dir",layout.buildDirectory.dir("native").get().asFile.absolutePath)
     systemProperty("riff.corpus.dir",rootProject.file("artifacts/desktop/phase1/corpus").absolutePath)
     dependsOn(buildDesktopNative,prepareNativeCorpus)

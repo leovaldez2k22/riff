@@ -2,7 +2,6 @@ package com.musicglass.desktop
 
 /**
  * Cross-platform contracts for desktop OS integrations (SMTC, System Tray, Power, Shortcuts, Presence).
- * Conforms to Section 5.3 of reports/Riff Windows desktop architecture.md.
  */
 
 enum class OSPlaybackStatus {

@@ -25,8 +25,6 @@ internal class DesktopAudioBridge(
     private var local: DesktopAudioRuntime? = null
     private val mutableClock = MutableStateFlow<AudioEvent.ClockAnchor?>(null)
     val clockAnchor: StateFlow<AudioEvent.ClockAnchor?> = mutableClock
-    private val mutableSpectrum = MutableStateFlow<AudioEvent.FeatureSpectrumFrame?>(null)
-    val spectrumFrame: StateFlow<AudioEvent.FeatureSpectrumFrame?> = mutableSpectrum
     private val mutableTransition = MutableStateFlow<AudioEvent.TrackTransition?>(null)
     val trackTransition: StateFlow<AudioEvent.TrackTransition?> = mutableTransition
     private val mutableFault = MutableStateFlow<AudioEvent.Fault?>(null)
@@ -41,7 +39,6 @@ internal class DesktopAudioBridge(
     private fun event(value: AudioEvent) {
         when (value) {
             is AudioEvent.ClockAnchor -> mutableClock.value = value
-            is AudioEvent.FeatureSpectrumFrame -> mutableSpectrum.value = value
             is AudioEvent.TrackTransition -> mutableTransition.value = value
             is AudioEvent.Fault -> mutableFault.value = value
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
@@ -128,7 +125,7 @@ internal class DesktopAudioBridge(
         output?.runCatching { close() };output=null
         worker?.let { it.destroy();if(!it.waitFor(2,TimeUnit.SECONDS))it.destroyForcibly().waitFor(2,TimeUnit.SECONDS) }
         worker=null;local?.close();local=null
-        mutableClock.value=null;mutableSpectrum.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null
+        mutableClock.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null
         ensureWorker()
     }
     fun nextId(): Long = ids.incrementAndGet()

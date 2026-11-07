@@ -6,7 +6,6 @@ import java.io.File
 
 /**
  * Persisted window placement, mode, and geometry record.
- * Conforms to M2 desktop ergonomics requirements.
  */
 internal data class WindowGeometryRecord(
     val mainWidth: Float = 1280f,

@@ -17,7 +17,6 @@ internal object AudioWorkerMain {
         val running = AtomicBoolean(true)
         val reliable = ArrayBlockingQueue<AudioIpcTransport.IpcMessage>(256)
         val latestClock = AtomicReference<AudioEvent.ClockAnchor?>()
-        val latestSpectrum = AtomicReference<AudioEvent.FeatureSpectrumFrame?>()
         val output = DataOutputStream(BufferedOutputStream(System.out))
         val writer = Thread({
             try {
@@ -27,7 +26,6 @@ internal object AudioWorkerMain {
                         is AudioIpcTransport.IpcMessage.Event -> AudioIpcTransport.writeEvent(output, message.event)
                     } }
                     latestClock.getAndSet(null)?.let { AudioIpcTransport.writeEvent(output, it) }
-                    latestSpectrum.getAndSet(null)?.let { AudioIpcTransport.writeEvent(output, it) }
                 }
             } catch (_: Exception) { running.set(false) }
         }, "RiffWorkerEvents").apply { isDaemon = true; start() }
@@ -35,7 +33,6 @@ internal object AudioWorkerMain {
             DesktopProvider(File(DesktopPaths.root, "provider")).use { provider ->
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> latestClock.set(event)
-                is AudioEvent.FeatureSpectrumFrame -> latestSpectrum.set(event)
                 else -> check(reliable.offer(AudioIpcTransport.IpcMessage.Event(event))) { "Worker event queue full" }
             } }, decoderFactory = PcmDecoderFactory { source ->
                 if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })

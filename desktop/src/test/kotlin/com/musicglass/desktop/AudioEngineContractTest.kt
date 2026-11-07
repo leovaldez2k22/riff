@@ -12,74 +12,6 @@ import kotlin.test.*
 class AudioEngineContractTest {
 
     @Test
-    fun equalizerProcessesPcmWithoutClippingOrNan() {
-        val eq = DesktopEqualizer()
-        eq.configure(rate = 44100, channelCount = 2)
-
-        // Generate synthetic stereo 440Hz sine wave PCM
-        val samples = ShortArray(4410 * 2) { i ->
-            (sin(2.0 * Math.PI * 440.0 * (i / 2) / 44100.0) * 16000.0).toInt().toShort()
-        }
-
-        // Boost 500Hz band by +6 dB
-        eq.bandsDb[4] = 6.0f
-        val processed = eq.process(samples)
-
-        assertEquals(samples.size, processed.size)
-        for (sample in processed) {
-            assertTrue(sample.toInt() in -32768..32767)
-        }
-
-        // Bass cut turns down low end
-        eq.bassCutDb = 12.0f
-        val bassCutProcessed = eq.process(samples)
-        assertNotNull(bassCutProcessed)
-    }
-
-    @Test
-    fun volumeBoostAndLimiterPreventClipping() {
-        val booster = DesktopVolumeBoost()
-        booster.targetGain = 2.5f // 2.5x amplification
-        booster.reset()
-
-        // Generate near-full-scale input samples
-        val loudSamples = ShortArray(2000) { 20000.toShort() }
-        val boosted = booster.process(loudSamples, sampleRate = 44100, channels = 2)
-
-        for (sample in boosted) {
-            assertTrue(abs(sample.toInt()) <= 32767, "Sample must not exceed 16-bit range")
-        }
-
-        // Normalization trim reduces gain
-        booster.trim = 0.5f
-        booster.reset()
-        val quietSamples = ShortArray(100) { 1000.toShort() }
-        val trimmed = booster.process(quietSamples, sampleRate = 44100, channels = 2)
-        assertEquals((1000 * 2.5f * 0.5f).toInt().toShort(), trimmed.last())
-    }
-
-    @Test
-    fun echoProducesDecayingFeedbackTail() {
-        val echo = DesktopEcho()
-        echo.configure(rate = 44100, channels = 2)
-        echo.enabled = true
-        echo.delayMs = 10 // 10ms delay for fast test
-        echo.feedback = 0.5f
-
-        val impulse = ShortArray(441 * 2) // 10ms impulse block
-        impulse[0] = 10000.toShort()
-        impulse[1] = 10000.toShort()
-
-        val out1 = echo.process(impulse, sampleRate = 44100, channels = 2)
-        assertEquals(10000.toShort(), out1[0])
-
-        // Second block has input silence; echo feedback must appear!
-        val silence = ShortArray(441 * 2)
-        val out2 = echo.process(silence, sampleRate = 44100, channels = 2)
-        assertTrue(out2.any { it > 0 }, "Echo feedback must appear after delay period")
-    }
-
-    @Test
     fun audioBridgeHandlesCommandsAndClockAnchors() {
         val bridge = testAudioBridge()
         val hsResult = bridge.sendCommand(AudioCommand.Handshake(bridge.nextId(), AudioProtocol.BUILD_ID, 12345L))
@@ -106,7 +38,6 @@ class AudioEngineContractTest {
         assertNotNull(updatedAnchor)
         assertEquals(2000L, updatedAnchor.contentPositionMs)
 
-        // Post-DSP spectrum delivery is verified by the real native end-to-end lane.
         bridge.close()
     }
 
@@ -130,25 +61,6 @@ class AudioEngineContractTest {
         resolver.invalidate(trackId = "track-1")
         val result3 = resolver.resolveStream("track-1")
         assertTrue(result3.isSuccess)
-    }
-
-    @Test
-    fun fftProduces256BinsAndCalculatesRms() {
-        // Silence input
-        val silence = ShortArray(1024)
-        val (silenceBins, silenceRms) = DesktopFFT.analyze(silence, channels = 2)
-        assertEquals(256, silenceBins.size)
-        assertEquals(0.0f, silenceRms)
-        assertTrue(silenceBins.all { it.toInt() == 0 })
-
-        // 1000 Hz sine wave input
-        val sineWave = ShortArray(1024 * 2) { i ->
-            (sin(2.0 * Math.PI * 1000.0 * (i / 2) / 44100.0) * 20000.0).toInt().toShort()
-        }
-        val (sineBins, sineRms) = DesktopFFT.analyze(sineWave, channels = 2)
-        assertEquals(256, sineBins.size)
-        assertTrue(sineRms > 0.3f, "RMS of 20000 amplitude sine wave must be > 0.3")
-        assertTrue(sineBins.any { it > 0 }, "FFT must detect frequency energy")
     }
 
     @Test
@@ -181,16 +93,6 @@ class AudioEngineContractTest {
         )
         AudioIpcTransport.writeEvent(dos, clockAnchor)
 
-        // 5. FeatureSpectrumFrame Event
-        val spectrum = AudioEvent.FeatureSpectrumFrame(
-            sequenceNumber = 501L,
-            timelineEpoch = 2L,
-            sampleTimestampNanos = 1000000000L,
-            bins = ShortArray(256) { it.toShort() },
-            peakRms = 0.75f
-        )
-        AudioIpcTransport.writeEvent(dos, spectrum)
-
         // Read and verify back
         val bais = ByteArrayInputStream(baos.toByteArray())
         val dis = DataInputStream(bais)
@@ -215,12 +117,6 @@ class AudioEngineContractTest {
         assertEquals(clockAnchor.sequenceNumber, readAnchor.sequenceNumber)
         assertEquals(clockAnchor.contentPositionMs, readAnchor.contentPositionMs)
         assertEquals(clockAnchor.samplesRendered, readAnchor.samplesRendered)
-
-        val readSpectrum = AudioIpcTransport.readEvent(dis) as AudioEvent.FeatureSpectrumFrame
-        assertEquals(spectrum.sequenceNumber, readSpectrum.sequenceNumber)
-        assertEquals(spectrum.peakRms, readSpectrum.peakRms)
-        assertEquals(256, readSpectrum.bins.size)
-        assertEquals(100.toShort(), readSpectrum.bins[100])
     }
 
     @Test

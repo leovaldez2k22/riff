@@ -229,7 +229,7 @@ fun main(args: Array<String>) {
                 LaunchedEffect(nativeChrome) { withFrameNanos { }; nativeChrome?.refreshChildren() }
 
                 // Playback clock is authoritatively driven by DesktopAudioBridge and DesktopDualDeckMixer,
-                // completely decoupled from the Compose UI frame loop (Section 4.1).
+                // completely decoupled from the Compose UI frame loop.
 
                 val font = remember { interFamily(14f) }
                 val searchFocusRequester = remember { FocusRequester() }

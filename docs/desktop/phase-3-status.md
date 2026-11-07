@@ -302,3 +302,7 @@ The worker protocol is now **`riff-audio/2.10`**. Task 2.10 should have added th
 - **2.10 (Task 2.12)** adds `SetEntryRate`: a new speed for one entry without a reload.
 
 Older hosts are refused at the handshake. **No soak covers 2.9 or 2.10**; the last soak evidence above is for older protocols.
+
+## Protocol 2.11 (7 November 2026, PLAN.md Task 3.9)
+
+The worker protocol is now **`riff-audio/2.11`**. It removes three messages nothing used: `SetPlaybackRate` (speed is per entry, `SetEntryRate`), `SetDSPConfig` (the host sends `SetCanonicalDSP`) and the `FeatureSpectrumFrame` event (no screen showed it). Their tags (commands `0x06`, `0x07`, event `0x24`) are now unknown and fail the frame. Older hosts are refused at the handshake. **No soak covers 2.11.**

@@ -82,14 +82,29 @@ internal fun equalizerFromJson(value:JsonObject)=checkedEqualizer(EqualizerConfi
     EqMode.entries.single{it.key==value.getValue("mode").jsonPrimitive.content},
     value.getValue("x").jsonPrimitive.int,value.getValue("y").jsonPrimitive.int,value.getValue("focused").jsonPrimitive.boolean,
     value.getValue("manual").jsonArray.map{it.jsonPrimitive.float},value.getValue("preset").jsonPrimitive.content,value.getValue("balance").jsonPrimitive.float))
+/**
+ * The 10-band curves of the old desktop presets (formerly `DesktopEqPresets`, deleted in PLAN.md Task 3.9). Only
+ * [migrateLegacyEqualizer] reads them, to turn a saved old preset name into a canonical manual curve.
+ */
+/** The old curves' band centres in Hz (formerly in `DesktopDSP.kt`). */
+private val LEGACY_EQ_CENTERS = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+private val LEGACY_DESKTOP_EQ=mapOf(
+    "Flat" to FloatArray(10),
+    "Bass Boost" to floatArrayOf(6f,5f,4f,2f,0f,0f,0f,0f,0f,0f),
+    "Vocal" to floatArrayOf(-2f,-1f,0f,2f,4f,4f,2f,1f,0f,-1f),
+    "Acoustic" to floatArrayOf(3f,2f,0f,2f,3f,2f,3f,4f,3f,2f),
+    "Club" to floatArrayOf(0f,0f,3f,4f,4f,4f,3f,0f,0f,0f),
+    "Rock" to floatArrayOf(4f,3f,2f,1f,-1f,-2f,0f,2f,3f,4f),
+    "Electronic" to floatArrayOf(5f,4f,1f,0f,-1f,2f,3f,4f,4f,3f)
+)
 internal fun migrateLegacyEqualizer(name:String):EqualizerConfig {
     if(name=="Flat")return EqualizerConfig()
     val preset=EQ_PRESETS.keys.firstOrNull{it.equals(name,true)}
     if(preset!=null)return EqualizerConfig(enabled=true,mode=EqMode.Manual,manual=EQ_PRESETS.getValue(preset),preset=preset)
-    val old=DesktopEqPresets.bands(name)
+    val old=checkNotNull(LEGACY_DESKTOP_EQ[name]){"Unknown desktop EQ preset"}
     val manual=EqLayout.manualFrequencies.map{frequency->
-        val upper=EQ_CENTERS.indexOfFirst{it>=frequency}.coerceAtLeast(1);val lower=upper-1
-        val mix=ln(frequency/EQ_CENTERS[lower])/ln(EQ_CENTERS[upper]/EQ_CENTERS[lower]);(old[lower]+mix*(old[upper]-old[lower])).coerceIn(-12f,12f)
+        val upper=LEGACY_EQ_CENTERS.indexOfFirst{it>=frequency}.coerceAtLeast(1);val lower=upper-1
+        val mix=ln(frequency/LEGACY_EQ_CENTERS[lower])/ln(LEGACY_EQ_CENTERS[upper]/LEGACY_EQ_CENTERS[lower]);(old[lower]+mix*(old[upper]-old[lower])).coerceIn(-12f,12f)
     }
     return EqualizerConfig(enabled=true,mode=EqMode.Manual,manual=manual,preset="Custom")
 }
