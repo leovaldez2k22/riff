@@ -45,7 +45,7 @@ internal data class CacheResource(
 /**
  * 256 MiB LRU audio disk cache managing collision-resistant SHA-256 filenames,
  * sparse byte range coverage, and strict byte-budget eviction.
- * Preserves Media3 SimpleCache semantics without leaking expiring URLs (Section 5.2).
+ * Preserves Media3 SimpleCache semantics without leaking expiring URLs.
  */
 internal class DesktopAudioCache(
     private val cacheDir: File,

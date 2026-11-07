@@ -23,7 +23,6 @@ import java.awt.Cursor
 
 /**
  * Draggable, keyboard-adjustable pane divider with accessibility semantics and focus indicators.
- * Conforms to M2 desktop ergonomics requirements.
  */
 @Composable
 internal fun WorkspaceDivider(
@@ -37,7 +36,6 @@ internal fun WorkspaceDivider(
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    var isHovered by remember { mutableStateOf(false) }
 
     val cursor = remember { PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)) }
 
@@ -104,7 +102,6 @@ internal fun WorkspaceDivider(
                 .background(
                     when {
                         isFocused -> RiffDesign.pink
-                        isHovered -> Color.White.copy(alpha = 0.35f)
                         else -> Color.White.copy(alpha = 0.08f)
                     }
                 )

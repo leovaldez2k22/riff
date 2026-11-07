@@ -86,7 +86,6 @@ internal class HostContext(
             s.isPlaying && !s.isBuffering, s.secondaryEntryId, s.secondaryPositionMs)
     }
     val clockAnchor get() = audioBridge.clockAnchor
-    val spectrumFrame get() = audioBridge.spectrumFrame
     internal var repository: DesktopSessionRepository? = null
     internal var library:DesktopLibraryController?=null
     internal val emptyGenreState=MutableStateFlow<GenreLookupState>(GenreLookupState.Idle)

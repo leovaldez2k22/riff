@@ -17,7 +17,6 @@ internal class DesktopDualDeckMixer(
     private val outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
     private val decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
     val onClockAnchor: (AudioEvent.ClockAnchor) -> Unit = {},
-    val onSpectrumFrame: (AudioEvent.FeatureSpectrumFrame) -> Unit = {},
     val onTrackTransition: (AudioEvent.TrackTransition) -> Unit = {},
     val onBufferingState: (AudioEvent.BufferingState) -> Unit = {},
     val onFault: (AudioEvent.Fault) -> Unit = {},
@@ -27,9 +26,6 @@ internal class DesktopDualDeckMixer(
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch ([TempoDecoder]). */
     private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) }
 ) : AutoCloseable {
-    val equalizer = DesktopEqualizer()
-    val volumeBoost = DesktopVolumeBoost()
-    val echo = DesktopEcho()
     private val dsp = FloatDesktopDsp()
     private var canonicalDsp=false
     private var normalizationEnabled=false
@@ -46,7 +42,7 @@ internal class DesktopDualDeckMixer(
     private fun rateOf(deck:BufferedAudioDeck)=deckRates[deck]?:deck.playbackRate
     private fun deck(entry:String,input:AnalysisFileLease?=null,originalKind:String?=null,loudness:Double?=null):BufferedAudioDeck=synchronized(ownedDeckGuard){
         check(running){"Audio engine closed before decoder creation"}
-        val rate=sourceRates[entry]?:playbackRate
+        val rate=sourceRates[entry]?:1f
         val retained=input?.retain()
         val deck=try{BufferedAudioDeck(retained?.file?.path?:sources[entry]?:entry,PcmDecoderFactory{path->
             val opened=decoderFactory.open(path)
@@ -140,8 +136,6 @@ internal class DesktopDualDeckMixer(
     @Volatile private var currentId: String? = null
     @Volatile var volume = .8f
         set(value) { require(value.isFinite() && value in 0f..1f); field = value }
-    var playbackRate: Float = 1f
-        set(value) { check(!playing){"Pause before changing the default decoder speed"};field=checkedPlaybackRate(value) }
     @Volatile var isCrossfadeEnabled = false
     var crossfadeDurationMs = 2000
     @Volatile private var output: PcmOutput? = null
@@ -492,24 +486,8 @@ internal class DesktopDualDeckMixer(
     fun checkpoint()=latestAnchor
     private data class Span(val start: Long, val end: Long, val id: String, val sourceFrame: Long, val secondaryId: String? = null, val secondaryStart: Long = 0,val cycle:Long=0,val sleepGeneration:Long=0,val sleepRemaining:Int=0,val rateUnits:Long=100,val secondaryRateUnits:Long=100)
     private val spans = java.util.ArrayDeque<Span>()
-    private class AnalysisSlot { val samples=ShortArray(1024);var frame=0L;var epoch=0L;@Volatile var ready=false }
-    private val analysisSlots=Array(24){AnalysisSlot()}
-    private var analysisIndex=0
     private var startAck: CompletableFuture<Unit>? = null
     private val thread = Thread({ loop() }, "RiffFloatMixer").apply { isDaemon = true; start() }
-    private val fft = Thread({
-        while (running) {
-            val presented=try{output?.presentedFrames()?:0}catch(_:AudioDeviceLostException){Thread.sleep(20);continue}
-            for(slot in analysisSlots) if(slot.ready && (slot.epoch!=epoch.get() || slot.frame<=presented)) {
-                if(slot.epoch==epoch.get()) {
-                    val result=DesktopFFT.analyze(slot.samples,2)
-                    onSpectrumFrame(AudioEvent.FeatureSpectrumFrame(sequence.incrementAndGet(),slot.epoch,System.nanoTime(),result.first,result.second))
-                }
-                slot.ready=false
-            }
-            try { Thread.sleep(20) } catch (_: InterruptedException) { break }
-        }
-    }, "RiffPostDspAnalysis").apply { isDaemon = true; start() }
     private fun <T> control(action: () -> T): T {
         check(running) { "Audio engine closed" }
         val done = CompletableFuture<T>()
@@ -603,12 +581,7 @@ internal class DesktopDualDeckMixer(
     fun configureCanonicalDsp(configuration:EqualizerConfig,boost:Float,trim:Float,normalize:Boolean=false){
         require(boost.isFinite()&&boost in 1f..3f&&trim.isFinite()&&trim in .1f..1f)
         val target=prepareEqualizer(configuration)
-        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);fadeOutEq.configure(target);dsp.configure(FloatArray(10),false);dsp.gain=boost*trim}
-    }
-    fun configureDsp() = control {
-        canonicalDsp=false
-        dsp.configure(equalizer.bandsDb.copyOf(), equalizer.enabled)
-        dsp.gain = volumeBoost.targetGain * volumeBoost.trim
+        control{canonicalDsp=true;normalizationEnabled=normalize;primaryEq.configure(target);secondaryEq.configure(target);fadeOutEq.configure(target);dsp.gain=boost*trim}
     }
     fun getCurrentPositionMs() = currentPosition
     fun getCurrentTrackId() = currentId
@@ -679,7 +652,9 @@ internal class DesktopDualDeckMixer(
                 if (count < 0) {
                     if(!sleepDraining&&((sleep.mode==SleepMode.Tracks&&sleep.songsLeft==1)||(sleep.mode==SleepMode.Queue&&queueIndex==queue.lastIndex))){deckB?.close();deckB=null;deckBEntry=null;sleepDraining=true}
                     if (deckB == null) {
-                        if(!outputActive && rendered>0 && !buffering)startOutput()
+                        // Play out what was rendered, even after a stall: below the 4,800-frame restart margin nothing
+                        // else restarts the output, and the queue never ended (found in PLAN.md Task 3.9).
+                        if(!outputActive && rendered>0 && (!buffering || rendered>out.presentedFrames()))startOutput()
                         if (out.presentedFrames() < rendered) { Thread.sleep(2); emitClockAnchor(); continue }
                         if(awaitingSource!=null){
                             // PLAN.md Task 2.10: the next entry exists but its source has not arrived. Buffer; do not stop.
@@ -778,11 +753,6 @@ internal class DesktopDualDeckMixer(
                 }
                 rendered += count
                 if(!outputActive && rendered-out.presentedFrames()>=4800)startOutput()
-                val slot=analysisSlots[analysisIndex]
-                if(!slot.ready && count>=512) {
-                    for(i in slot.samples.indices)slot.samples[i]=(a[i]*32767).toInt().coerceIn(-32768,32767).toShort()
-                    slot.frame=rendered;slot.epoch=epoch.get();slot.ready=true;analysisIndex=(analysisIndex+1)%analysisSlots.size
-                }
                 if (System.nanoTime() - lastAnchor > 100_000_000) { lastAnchor = System.nanoTime(); emitClockAnchor() }
             }
         } catch (t: Throwable) {
@@ -796,7 +766,7 @@ internal class DesktopDualDeckMixer(
     }
     override fun close(){
         rateSwaps.shutdownNow()
-        val closing=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()};blendAnalysis?.close();thread.interrupt();fft.interrupt();thread.join(5000);fft.join(1000)
+        val closing=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()};blendAnalysis?.close();thread.interrupt();thread.join(5000)
         check(!thread.isAlive){"Mixer shutdown did not complete within five seconds"}
         // Transition retirement stays nonblocking; final shutdown waits for actual decoder/native ownership release.
         val deadline=System.nanoTime()+5000000000L

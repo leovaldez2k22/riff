@@ -5,7 +5,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * High-level coordinator managing Windows OS integrations:
  * SMTC, notification tray, power locks, global shortcuts, and presence.
- * Conforms to Section 5.3 of reports/Riff Windows desktop architecture.md.
  */
 internal class DesktopOSCoordinator(
     val smtc: SMTCAdapter = WindowsSMTCAdapter(),

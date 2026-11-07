@@ -399,7 +399,6 @@ private fun DockIconButton(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
-    var isHovered by remember { mutableStateOf(false) }
     var isFocused by remember { mutableStateOf(false) }
 
     Box(
@@ -417,7 +416,7 @@ private fun DockIconButton(
         contentAlignment = Alignment.Center
     ) {
         val color = when {
-            isHovered || isFocused -> Color.White
+            isFocused -> Color.White
             else -> RiffDesign.muted
         }
         icon(color)

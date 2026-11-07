@@ -2,13 +2,13 @@ package com.musicglass.desktop
 
 /**
  * Milestone 3: Typed IPC Command and Event Protocol between persistent Desktop Host and Audio Engine.
- * Conforms to Section 4.4 of Riff Windows desktop architecture.
  */
 
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
-    const val MINOR_VERSION = 10
-    const val BUILD_ID = "riff-audio/2.10"
+    /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
+    const val MINOR_VERSION = 11
+    const val BUILD_ID = "riff-audio/2.11"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -62,32 +62,6 @@ internal sealed interface AudioCommand {
         override val requestId: Long,
         val volume: Float // 0.0f .. 1.0f
     ) : AudioCommand
-
-    data class SetPlaybackRate(
-        override val requestId: Long,
-        val rate: Float // 0.5f .. 2.0f
-    ) : AudioCommand
-
-    data class SetDSPConfig(
-        override val requestId: Long,
-        val equalizerEnabled: Boolean,
-        val eqBandsDb: FloatArray,
-        val volumeBoostGain: Float, // 1.0f .. 3.0f
-        val normalizeTrim: Float,   // <= 1.0f
-        val bassCutDb: Float = 0f
-    ) : AudioCommand {
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is SetDSPConfig) return false
-            return requestId == other.requestId &&
-                   equalizerEnabled == other.equalizerEnabled &&
-                   eqBandsDb.contentEquals(other.eqBandsDb) &&
-                   volumeBoostGain == other.volumeBoostGain &&
-                   normalizeTrim == other.normalizeTrim &&
-                   bassCutDb == other.bassCutDb
-        }
-        override fun hashCode(): Int = requestId.hashCode()
-    }
 
     data class PrepareSource(
         override val requestId: Long,
@@ -205,24 +179,6 @@ internal sealed interface AudioEvent {
         val isBuffering: Boolean,
         val bufferedPositionMs: Long
     ) : AudioEvent
-
-    data class FeatureSpectrumFrame(
-        override val sequenceNumber: Long,
-        override val timelineEpoch: Long,
-        val sampleTimestampNanos: Long,
-        val bins: ShortArray, // 256 uint16 FFT magnitude bins
-        val peakRms: Float
-    ) : AudioEvent {
-        override fun equals(other: Any?): Boolean {
-            if (this === other) return true
-            if (other !is FeatureSpectrumFrame) return false
-            return sequenceNumber == other.sequenceNumber &&
-                   sampleTimestampNanos == other.sampleTimestampNanos &&
-                   bins.contentEquals(other.bins) &&
-                   peakRms == other.peakRms
-        }
-        override fun hashCode(): Int = sequenceNumber.hashCode()
-    }
 
     data class Fault(
         override val sequenceNumber: Long,

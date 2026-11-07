@@ -1039,12 +1039,36 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Not done:** `RecompositionProbe.kt` and `DesktopProviderProbe` stay in main; section 1.1 doesn't list them. The docs that describe packaged runs before this task (for example `phase-3-night-acceptance.md`) are records and weren't changed.
     - **Not run:** no screen check (screen hold). The packaged journey opens no window; it played the local corpus at 10% volume. The `--remote` journey wasn't run.
 
-- **[ ] Task 3.9: Delete dead code**
+- **[x] Task 3.9: Delete dead code**
   - **Goal:** Remove what's unreachable.
   - **Files to Create / Modify / Delete:** Delete `$D/DesktopFFT.kt`, `$D/DesktopDSP.kt`, `$D/DesktopEqPresets.kt`, the `DesktopArtPipeline` class (keep `ArtworkDeck`). Modify `$D/DesktopDualDeckMixer.kt`, `$D/DesktopAudioRuntime.kt`, `$D/AudioContract.kt`, `$D/AudioIpcTransport.kt`, `$D/AudioWorkerMain.kt`, `$D/DesktopAudioBridge.kt`, `$D/WorkspaceStages.kt`, `$D/WorkspaceDivider.kt`, `$T/FloatProductionDspTest.kt`.
   - **Key Classes, Interfaces & Signatures:** Protocol 2.9 removes `SetDSPConfig`, `SetPlaybackRate`, `FeatureSpectrumFrame`.
   - **Implementation Details:** Confirm each symbol's callers first, because `DesktopEqPresets` and `SetDSPConfig` still have references. Move or drop tests. `FloatDesktopDsp` keeps its gain and limiter. Remove `EncoreStatCard`, `isHovered`, the `RiffPostDspAnalysis` thread and comments that claim conformance to a section. Removing the FFT also removes a 20 ms polling thread.
   - **Verification Step:** **Unit** and **Native** pass, and the equalizer acceptance still matches its reference within 1.5e-5.
+  - **Done (7 November 2026):**
+    - **Deleted:** `DesktopFFT.kt`, `DesktopDSP.kt`, `DesktopEqPresets.kt`. `DesktopArtPipeline.kt` became `ArtworkDeck.kt` (`git mv`) with only the `ArtworkDeck` data class, kept as the plan says, though nothing uses it yet.
+      - Callers checked first: `DesktopEqPresets.names` had one unused reference in `WorkspaceStages.kt`, and `SetDSPConfig` had only the runtime branch and tests.
+      - The old desktop preset curves still have one job: `migrateLegacyEqualizer` turns a saved old preset name into the canonical equalizer. The curves and their band centres moved into `CanonicalFloatEqualizer.kt` as private tables, and an unknown name still fails.
+      - `FloatDesktopDsp` keeps gain, volume and the limiter; its equalizer is gone.
+      - The mixer lost the `RiffPostDspAnalysis` thread (the 20 ms poller), its analysis slots, `onSpectrumFrame`, the old `equalizer`, `volumeBoost` and `echo` fields, `configureDsp()` and the default `playbackRate`. Each entry's speed still comes from `PrepareSource` and `SetEntryRate`, and the default is 1.
+      - UI: `EncoreStatCard` (private, unused) and `isHovered` (never set) in `WorkspaceDivider.kt` and, which the plan didn't list, `DesktopDock.kt`.
+      - Comments claiming conformance to a section are gone or reworded, in nine files.
+    - **Protocol 2.11, not 2.9:** the plan was written at 2.8; tasks since then took 2.9 and 2.10. `SetPlaybackRate` (0x06), `SetDSPConfig` (0x07) and `FeatureSpectrumFrame` (0x24) are removed; their tags now decode as unknown and fail. A 2.10 peer is refused at the handshake. Recorded in `docs/desktop/phase-3-status.md`.
+    - **A bug found by the Native run and fixed here:** when the last track's decoder stalled less than 4,800 frames before its end, nothing restarted the output, so the queue never ended and stayed "buffering" (`realIncomingDecodeStallPreservesEveryCrossfadeFrame` failed 2 of 5 runs). At the end of the queue the mixer now also starts the output when it has rendered frames not yet played.
+      - Test: `QueueEndAfterStallTest`. It failed before the fix ("buffering: [true]") and passes after it; the native test then passed 8 of 8.
+      - The first version of the fix also changed the end-of-queue start for outputs that had already played everything, and two native tests timed out; the fix now only adds the stalled case to the old condition.
+    - **Three native test fakes fixed (pre-existing failures, owner's go-ahead):** in `NativeAudioIntegrationTest`, three fake outputs counted every written frame as played, even while paused, so the mixer never started them and `setPlaying` timed out. They also failed on the Task 3.8 code. They now count frames as played only while playing, like a device and like the file's other fakes. Test-only; nothing played through the speakers.
+    - **Native tests in a worktree:** the test JVM's command line passed Windows' limit, because the worktree's paths are longer. `nativeAudioTest` and `nativeBackgroundTest` now write the two classpaths to files under `build/native-test-classpaths/` and pass their paths (`riff.test.runtime.classpath.file`, `riff.test.production.classpath.file`).
+    - **The equalizer check:** no 1.5e-5 reference exists in the code; it is defined by later tasks. Checked instead:
+      - A temporary test (not committed) ran the old and new `FloatDesktopDsp` behind the canonical equalizer on the same signal: bit-identical, because the old one ran with its equalizer off.
+      - `canonicalEqualizerAcceptance`: PASS, 18 configurations, muted, protocol `riff-audio/2.11`.
+      - Native `canonicalEqualizerTravelsWithBothActualGaplessDecoderDecks` (within 1e-5): passes.
+    - **Tests:** the equalizer, volume-boost, echo, FFT and art-pipeline tests went with their code. `FloatProductionDspTest` was rewritten: limiter and reset, every visible preset changes the canonical filter, old preset names still migrate, and the three removed tags are unknown.
+    - **Checks:**
+      - Native (`nativeBackgroundTest`): 31 of 31. **Run without asking first:** since 6 November the owner had chosen not to run Native in this worktree, because some of its tests use the real sound device. Six of the 31 opened the Windows audio device, all muted (volume 0 or silent samples); the one that plays audibly, `actualDualDeckPipelineReachesWindowsLoopback` (volume 0.12), is excluded from `nativeBackgroundTest` and wasn't run. The equalizer acceptance also ran muted. No window was opened.
+      - `verify.py --lane desktop --offline`: PASS_LOCAL, 63 suites, 421 tests, none failed or skipped, with the machine alone.
+      - Three earlier lane runs of this code failed one or two timing tests each (`SessionWriteRateTest`'s save lag, a 100 ms prepared-Next bound, a seek landing 106 ms late). The main checkout was running a full Android build (`:app` tests, lint and release assembly) at the time. A full `:desktop:test` outside the lane also failed a library benchmark unrelated to the mixer (a 50k query at 196 ms against 100 ms). The Task 3.8 code passed the lane once in between, and every failed test passed when run alone.
+    - **Not run:** no screen check (screen hold).
 
 - **[ ] Task 3.10: Replace prototype-backed tests**
   - **Goal:** Tests exercise production code.

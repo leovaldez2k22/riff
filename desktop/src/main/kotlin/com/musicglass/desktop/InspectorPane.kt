@@ -45,7 +45,6 @@ import kotlinx.coroutines.launch
 /**
  * Inspector pane providing Queue management (pointer dragging, revision safety,
  * Alt+Up/Down, multiselect, context menus, Undo) and real-time synchronized karaoke Lyrics.
- * Conforms to M2 workspace ergonomics specification.
  */
 @Composable
 internal fun InspectorPane(

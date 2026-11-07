@@ -96,7 +96,7 @@ class DownloadIntegrationTest {
             val dir=kotlin.io.path.createTempDirectory("riff-download-kill-").toFile()
             try{
                 val javaExecutable=File(System.getProperty("java.home"),"bin/java.exe")
-                val child=ProcessBuilder(javaExecutable.path,"-Driff.native.dir="+checkNotNull(System.getProperty("riff.native.dir")),"-cp",checkNotNull(System.getProperty("riff.test.runtime.classpath")),DownloadHaltProbe::class.java.name,dir.path,recording.path,checkpoint.name).redirectErrorStream(true).redirectOutput(File(dir,"child.log")).start()
+                val child=ProcessBuilder(javaExecutable.path,"-Driff.native.dir="+checkNotNull(System.getProperty("riff.native.dir")),"-cp",File(checkNotNull(System.getProperty("riff.test.runtime.classpath.file"))).readText(),DownloadHaltProbe::class.java.name,dir.path,recording.path,checkpoint.name).redirectErrorStream(true).redirectOutput(File(dir,"child.log")).start()
                 try{assertTrue(child.waitFor(40,java.util.concurrent.TimeUnit.SECONDS),"Commit probe stalled: $checkpoint");assertEquals(74,child.exitValue(),File(dir,"child.log").readText())}finally{if(child.isAlive)child.destroyForcibly().waitFor()}
                 SqliteLibraryRepository(File(dir,"library")).use{store->
                     val requests=AtomicInteger()

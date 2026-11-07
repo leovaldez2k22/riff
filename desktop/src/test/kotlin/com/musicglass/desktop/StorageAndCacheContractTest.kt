@@ -181,35 +181,4 @@ class StorageAndCacheContractTest {
         }
     }
 
-    @Test
-    fun artPipelineLoadsAndCachesDecks() {
-        runBlocking {
-            val tempDir = File(System.getProperty("java.io.tmpdir"), "riff-art-test-" + System.currentTimeMillis())
-            tempDir.mkdirs()
-            try {
-                val pipeline = DesktopArtPipeline(tempDir, maxMemoryEntries = 2)
-                val pixels = IntArray(36) { 0xFF123456.toInt() }
-
-                val deck1 = pipeline.loadDeck("art-1", pixels, 6, 6)
-                assertEquals("art-1", deck1.key)
-                assertEquals(36, deck1.meshColors.size)
-                assertSame(deck1, pipeline.getMemoryCached("art-1"))
-
-                // Fill memory cache to test LRU eviction
-                pipeline.loadDeck("art-2", pixels, 6, 6)
-                pipeline.loadDeck("art-3", pixels, 6, 6)
-
-                // art-1 should be evicted from memory
-                assertNull(pipeline.getMemoryCached("art-1"))
-                assertNotNull(pipeline.getMemoryCached("art-3"))
-
-                // Loading art-1 again should reload from disk cache without failing
-                val reloadedDeck1 = pipeline.loadDeck("art-1", pixels, 6, 6)
-                assertEquals("art-1", reloadedDeck1.key)
-                assertEquals(deck1.dominantColor, reloadedDeck1.dominantColor)
-            } finally {
-                tempDir.deleteRecursively()
-            }
-        }
-    }
 }

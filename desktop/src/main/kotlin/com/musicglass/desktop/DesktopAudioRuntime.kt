@@ -12,7 +12,7 @@ internal class DesktopAudioRuntime(
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
     private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
-        onClockAnchor = emit, onSpectrumFrame = emit, onTrackTransition = emit,
+        onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
@@ -36,16 +36,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Seek -> {mixer.seek(command.positionMs, command.timelineEpoch);details=buildJsonObject{put("positionMs",mixer.getCurrentPositionMs())}.toString()}
             is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
             is AudioCommand.SetVolume -> mixer.volume = command.volume
-            is AudioCommand.SetPlaybackRate -> mixer.playbackRate = command.rate
             is AudioCommand.SetCanonicalDSP -> mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize)
-            is AudioCommand.SetDSPConfig -> {
-                require(command.eqBandsDb.size==10 && command.volumeBoostGain.isFinite() && command.volumeBoostGain in 1f..3f && command.normalizeTrim.isFinite() && command.normalizeTrim in .1f..1f && command.bassCutDb==0f){"Unsupported DSP parameter or range"}
-                command.eqBandsDb.copyInto(mixer.equalizer.bandsDb)
-                mixer.equalizer.enabled = command.equalizerEnabled
-                mixer.volumeBoost.targetGain = command.volumeBoostGain
-                mixer.volumeBoost.trim = command.normalizeTrim
-                mixer.configureDsp()
-            }
             is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints)}
             is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
             is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate)

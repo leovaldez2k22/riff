@@ -9,7 +9,6 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * High-performance framed IPC transport for AudioCommand, AudioResult, and AudioEvent.
  * Uses 4-byte big-endian framing with strict payload limits (1 MiB max) and monotonic sequencing.
- * Conforms to Section 4.4 of Riff Windows desktop architecture.
  */
 internal object AudioIpcTransport {
     const val MAX_FRAME_SIZE = 1024 * 1024 // 1 MiB maximum frame size
@@ -20,8 +19,7 @@ internal object AudioIpcTransport {
     const val TAG_CMD_SET_PLAYING: Byte = 0x03
     const val TAG_CMD_SEEK: Byte = 0x04
     const val TAG_CMD_SET_VOLUME: Byte = 0x05
-    const val TAG_CMD_SET_RATE: Byte = 0x06
-    const val TAG_CMD_SET_DSP: Byte = 0x07
+    // 0x06 (SetPlaybackRate), 0x07 (SetDSPConfig) and event 0x24 (FeatureSpectrumFrame) were removed in 2.11; an old frame is an unknown tag.
     const val TAG_CMD_PREPARE_SOURCE: Byte = 0x08
     const val TAG_CMD_SHUTDOWN: Byte = 0x09
     const val TAG_CMD_PROBE_MEDIA: Byte = 0x0A
@@ -46,7 +44,6 @@ internal object AudioIpcTransport {
     const val TAG_EVT_CLOCK_ANCHOR: Byte = 0x21
     const val TAG_EVT_TRANSITION: Byte = 0x22
     const val TAG_EVT_BUFFERING: Byte = 0x23
-    const val TAG_EVT_SPECTRUM: Byte = 0x24
     const val TAG_EVT_FAULT: Byte = 0x25
     const val TAG_EVT_NEED_SOURCE: Byte = 0x26
 
@@ -110,21 +107,6 @@ internal object AudioIpcTransport {
                 baos.write(TAG_CMD_SET_VOLUME.toInt())
                 dataOut.writeLong(cmd.requestId)
                 dataOut.writeFloat(cmd.volume)
-            }
-            is AudioCommand.SetPlaybackRate -> {
-                baos.write(TAG_CMD_SET_RATE.toInt())
-                dataOut.writeLong(cmd.requestId)
-                dataOut.writeFloat(cmd.rate)
-            }
-            is AudioCommand.SetDSPConfig -> {
-                baos.write(TAG_CMD_SET_DSP.toInt())
-                dataOut.writeLong(cmd.requestId)
-                dataOut.writeBoolean(cmd.equalizerEnabled)
-                dataOut.writeInt(cmd.eqBandsDb.size)
-                for (b in cmd.eqBandsDb) dataOut.writeFloat(b)
-                dataOut.writeFloat(cmd.volumeBoostGain)
-                dataOut.writeFloat(cmd.normalizeTrim)
-                dataOut.writeFloat(cmd.bassCutDb)
             }
             is AudioCommand.SetCanonicalDSP -> {
                 baos.write(TAG_CMD_CANONICAL_DSP.toInt());dataOut.writeLong(cmd.requestId)
@@ -215,22 +197,6 @@ internal object AudioIpcTransport {
                 requestId = dataIn.readLong(),
                 volume = dataIn.readFloat()
             )
-            TAG_CMD_SET_RATE -> AudioCommand.SetPlaybackRate(
-                requestId = dataIn.readLong(),
-                rate = dataIn.readFloat()
-            )
-            TAG_CMD_SET_DSP -> {
-                val reqId = dataIn.readLong()
-                val eqEnabled = dataIn.readBoolean()
-                val count = dataIn.readInt()
-                require(count == 10) { "Invalid equalizer band count" }
-                val bands = FloatArray(count)
-                for (i in 0 until count) bands[i] = dataIn.readFloat()
-                val boost = dataIn.readFloat()
-                val trim = dataIn.readFloat()
-                val bassCut = dataIn.readFloat()
-                AudioCommand.SetDSPConfig(reqId, eqEnabled, bands, boost, trim, bassCut)
-            }
             TAG_CMD_CANONICAL_DSP -> {
                 val request=dataIn.readLong();val enabled=dataIn.readBoolean();val mode=EqMode.entries.getOrNull(dataIn.readInt())?:throw IOException("Invalid equalizer mode")
                 val x=dataIn.readInt();val y=dataIn.readInt();val focused=dataIn.readBoolean();val manual=List(7){dataIn.readFloat()};val preset=dataIn.readUTF();val balance=dataIn.readFloat()
@@ -355,15 +321,6 @@ internal object AudioIpcTransport {
                 dataOut.writeBoolean(evt.isBuffering)
                 dataOut.writeLong(evt.bufferedPositionMs)
             }
-            is AudioEvent.FeatureSpectrumFrame -> {
-                baos.write(TAG_EVT_SPECTRUM.toInt())
-                dataOut.writeLong(evt.sequenceNumber)
-                dataOut.writeLong(evt.timelineEpoch)
-                dataOut.writeLong(evt.sampleTimestampNanos)
-                dataOut.writeFloat(evt.peakRms)
-                dataOut.writeInt(evt.bins.size)
-                for (b in evt.bins) dataOut.writeShort(b.toInt())
-            }
             is AudioEvent.Fault -> {
                 baos.write(TAG_EVT_FAULT.toInt())
                 dataOut.writeLong(evt.sequenceNumber)
@@ -471,17 +428,6 @@ internal object AudioIpcTransport {
                 isBuffering = dataIn.readBoolean(),
                 bufferedPositionMs = dataIn.readLong()
             )
-            TAG_EVT_SPECTRUM -> {
-                val seq = dataIn.readLong()
-                val epoch = dataIn.readLong()
-                val stamp = dataIn.readLong()
-                val rms = dataIn.readFloat()
-                val binCount = dataIn.readInt()
-                require(binCount == 256) { "Invalid spectrum size" }
-                val bins = ShortArray(binCount)
-                for (i in 0 until binCount) bins[i] = dataIn.readShort()
-                AudioEvent.FeatureSpectrumFrame(seq, epoch, stamp, bins, rms)
-            }
             TAG_EVT_FAULT -> AudioEvent.Fault(
                 sequenceNumber = dataIn.readLong(),
                 timelineEpoch = dataIn.readLong(),

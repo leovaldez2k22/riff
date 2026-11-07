@@ -795,8 +795,6 @@ internal fun SettingsStage(
     onSetCrossfade: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val eqPresets = DesktopEqPresets.names
-
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
@@ -1143,25 +1141,5 @@ private fun StageStateView(
             Spacer(Modifier.height(6.dp))
             Label(message, font, RiffDesign.muted, size = 14)
         }
-    }
-}
-
-@Composable
-private fun EncoreStatCard(
-    number: String,
-    label: String,
-    font: FontFamily,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
-            .padding(20.dp)
-    ) {
-        Label(number, font, RiffDesign.pink, size = 34)
-        Spacer(Modifier.height(4.dp))
-        Label(label, font, RiffDesign.muted, size = 14)
     }
 }
