@@ -1,0 +1,172 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.graphics.Color
+import com.musicglass.data.*
+import java.io.File
+
+// PLAN.md Task 3.6: the host's command and state types, moved unchanged from DesktopHost.kt.
+
+/** Transport-independent application boundary commands for desktop UI. */
+internal sealed interface DesktopCommand {
+    data object ShowMain : DesktopCommand
+    data object Quit : DesktopCommand
+    data class SetReducedMotion(val enabled: Boolean) : DesktopCommand
+    data class SetGlassQuality(val quality: GlassQuality) : DesktopCommand
+    data class SetRoute(val route: WorkspaceRoute) : DesktopCommand
+    data object NavigateBack : DesktopCommand
+    data object TogglePlayPause : DesktopCommand
+    data class SetPlaying(val isPlaying: Boolean) : DesktopCommand
+    data class SeekTo(val positionMs: Long) : DesktopCommand
+    data object NextTrack : DesktopCommand
+    data object PreviousTrack : DesktopCommand
+    data object ToggleShuffle : DesktopCommand
+    data object ToggleRepeat : DesktopCommand
+    data class SetVolume(val fraction: Float) : DesktopCommand
+    data class ToggleInspector(val tab: InspectorTab) : DesktopCommand
+    data class SetWindowMode(val mode: WindowMode) : DesktopCommand
+    data class PlayPlaylist(val id:String):DesktopCommand
+    data class PlayTrack(val track: SongItem) : DesktopCommand
+    data class PlayQueueEntry(val entryId:String,val expectedRevision:Long):DesktopCommand
+    data class PlayCollection(val tracks: List<SongItem>, val startIndex: Int = 0) : DesktopCommand
+    data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : DesktopCommand
+    data class ReorderQueueByEntryId(val entryId: String, val moveUp: Boolean, val expectedRevision: Long? = null) : DesktopCommand
+    data class MoveQueueEntryToPosition(val entryId: String, val targetIndex: Int, val expectedRevision: Long? = null) : DesktopCommand
+    data class RemoveFromQueue(val trackId: String) : DesktopCommand
+    data class RemoveQueueEntry(val queueId: String) : DesktopCommand
+    data object UndoQueueAction : DesktopCommand
+    data class AddFileToQueue(val file: File) : DesktopCommand
+    data class DismissNotification(val dummy: Unit = Unit) : DesktopCommand
+    data class SetSearchQuery(val query: String) : DesktopCommand
+    data class SubmitSearch(val query:String):DesktopCommand
+    data class OpenYouTubeLink(val text:String):DesktopCommand
+    data class SetSearchSuggestions(val enabled:Boolean):DesktopCommand
+    data class SetSidebarWidth(val widthDp: Float) : DesktopCommand
+    data class SetInspectorWidth(val widthDp: Float) : DesktopCommand
+    data class SetAlwaysOnTop(val enabled: Boolean) : DesktopCommand
+    data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null):DesktopCommand
+    data class SetEqualizer(val configuration:EqualizerConfig):DesktopCommand
+    data class SetEqPreset(val preset: String) : DesktopCommand
+    data class SetVolumeBoost(val enabled: Boolean) : DesktopCommand
+    data class SetNormalization(val enabled:Boolean):DesktopCommand
+    data class SetCrossfadeEnabled(val enabled: Boolean) : DesktopCommand
+    data class OpenAlbumDetail(val albumId: String) : DesktopCommand
+    data class OpenArtistDetail(val artistId: String) : DesktopCommand
+    data class OpenPlaylistDetail(val playlistId: String) : DesktopCommand
+    data class RegisterLibraryRoot(val directory:File):DesktopCommand
+    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null):DesktopCommand
+    data class LocalCollectionPage(val offset:Long):DesktopCommand
+    data class PlaylistPage(val id:String,val offset:Long):DesktopCommand
+    data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean):DesktopCommand
+    data object PreviousLibraryPage:DesktopCommand
+    data object LoadMoreLibrary:DesktopCommand
+    data class CreatePlaylist(val title:String):DesktopCommand
+    data class RenamePlaylist(val id:String,val title:String):DesktopCommand
+    data class DeletePlaylist(val id:String):DesktopCommand
+    data class AddToPlaylist(val id:String,val track:SongItem):DesktopCommand
+    data class RemovePlaylistEntry(val id:String,val entryId:String):DesktopCommand
+    data class ReorderPlaylist(val id:String,val entries:List<String>):DesktopCommand
+    data class SetHistoryPrivacy(val preferences:PrivacyPreferences):DesktopCommand
+    data object SignIn:DesktopCommand
+    data object SignOut:DesktopCommand
+    data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod):DesktopCommand
+    data object ClearHistory:DesktopCommand
+    data class SetSleepTimer(val plan:SleepPlan):DesktopCommand
+    data class ToggleSavedTrack(val track:SongItem):DesktopCommand
+    data class DownloadTrack(val track:SongItem):DesktopCommand
+    data class PauseDownload(val scope:String,val id:String,val paused:Boolean):DesktopCommand
+    data class RemoveDownload(val scope:String,val id:String):DesktopCommand
+    data object UndoDownloadRemoval:DesktopCommand
+    data object LoadLyrics:DesktopCommand
+    data class SelectLyricsCandidate(val id:String):DesktopCommand
+    data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null):DesktopCommand
+    data object OpenFocusedPlayer : DesktopCommand
+}
+
+/** Complete snapshot of desktop application state. */
+internal data class HostSnapshot(
+    val protocolMajor: Int = 2,
+    val running: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val glassQuality: GlassQuality = GlassQuality.Full,
+    val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
+    val previousRoute: WorkspaceRoute? = null,
+    val windowMode: WindowMode = WindowMode.Main,
+    val savedRouteBeforeMini: WorkspaceRoute = WorkspaceRoute.Home,
+    val savedInspectorTabBeforeMini: InspectorTab = InspectorTab.None,
+    val inspectorTab: InspectorTab = InspectorTab.None,
+    val currentTrack: SongItem = EmptyDesktopTrack,
+    val isPlaying: Boolean = false,
+    val playWhenReady: Boolean = false,
+    val isBuffering: Boolean = false,
+    val playbackPositionMs: Long = 0L,
+    val volume: Float = 0.8f,
+    val isShuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.Off,
+    val queueEntries: List<QueueEntry> = emptyList(),
+    val queueRevision: Long = 0L,
+    val currentEntryId: String? = null,
+    val secondaryEntryId: String? = null,
+    val secondaryPositionMs: Long = 0L,
+    val crossfadeEnabled: Boolean = false,
+    val initialized: Boolean = false,
+    val busy: Boolean = false,
+    val isCurrentTrackSaved:Boolean=false,
+    val downloads:List<DesktopDownloadItem> = emptyList(),
+    val pendingDownloadRemoval:Pair<String,String>?=null,
+    val libraryTracks: List<SongItem> = emptyList(),
+    val libraryCount:Long=0,
+    val libraryOffset:Long=0,
+    val collectionTracks:List<SongItem> = emptyList(),
+    val collectionState:PageState<SongItem> = PageState.Empty,
+    val searchStatus:String?=null,
+    val suggestions:SearchSuggestions=SearchSuggestions(),
+    val searchSuggestionsEnabled:Boolean=true,
+    val recentSearches:Map<String,List<String>> = emptyMap(),
+    val sleep:SleepPlan=SleepPlan(),
+    val lyricsState:LyricsLoadState=LyricsLoadState.Idle,
+    val lyricsTrackId:String?=null,
+    val lyricsRomanMode:LyricsRomanMode=LyricsRomanMode.Original,
+    val collectionKind:String?=null,
+    val collectionId:String?=null,
+    val collectionOffset:Long=0,
+    val collectionCount:Long=0,
+    val catalogPage:PageState<ProviderHomeCard> = PageState.Empty,
+    val catalogTitle:String="Discover",
+    val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
+    val libraryPlaylists:List<PlaylistItem> = emptyList(),
+    val scanStatus:String?=null,
+    val scanIssues:List<Pair<String,String>> = emptyList(),
+    val encore:EncoreSummary?=null,
+    val encoreSeen:Set<String> = emptySet(),
+    val historyPrivacy:PrivacyPreferences=PrivacyPreferences(),
+    val sourceDescriptors: Map<String, DurableAudioSource> = emptyMap(),
+    val searchResults: List<SongItem> = emptyList(),
+    val searchCards: List<ProviderHomeCard> = emptyList(),
+    val searchTopResult: ProviderHomeCard? = null,
+    val shuffleSeed: Long = 0L,
+    val unshuffledOrder: List<String> = emptyList(),
+    val lastRemovedQueueItem: Pair<Int, QueueEntry>? = null,
+    val notificationMessage: String? = null,
+    val searchQuery: String = "",
+    val sidebarWidthDp: Float = 224f,
+    val inspectorWidthDp: Float = 360f,
+    val isAlwaysOnTop: Boolean = false,
+    val musicPlaybackRate:Float=1f,
+    val episodePlaybackRate:Float=1f,
+    val eqPreset: String = "Flat",
+    val equalizerConfig:EqualizerConfig=EqualizerConfig(),
+    val volumeBoost: Boolean = false,
+    val normalizationEnabled:Boolean=false,
+    val activeAlbumId: String? = null,
+    val activeArtistId: String? = null,
+    val activePlaylistId: String? = null
+) {
+    /** Backward compatible queue access for legacy callers and tests. */
+    val queue: List<SongItem> get() = queueEntries.map { it.song }
+}
+
+internal val EmptyDesktopTrack = SongItem("", "Choose a track", "", "", 0L, Color(0xFF181A22), IntArray(36) { 0xFF181A22.toInt() }, emptyList())
+
+/** PLAN.md Task 2.13: how often the playing tick runs and how often it may write the position. Tests shorten both. */
+internal data class SessionTiming(val tickMs: Long = 1_000, val positionIntervalMs: Long = 5_000)
+internal data class SavedPosition(val revision: Long, val entryId: String?, val positionMs: Long, val secondaryId: String?, val secondaryMs: Long)
