@@ -52,30 +52,30 @@ internal sealed interface DesktopCommand {
     data class OpenAlbumDetail(val albumId: String) : DesktopCommand
     data class OpenArtistDetail(val artistId: String) : DesktopCommand
     data class OpenPlaylistDetail(val playlistId: String) : DesktopCommand
-    data class RegisterLibraryRoot(val directory:File):DesktopCommand
+    data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null):DesktopCommand
-    data class LocalCollectionPage(val offset:Long):DesktopCommand
-    data class PlaylistPage(val id:String,val offset:Long):DesktopCommand
-    data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean):DesktopCommand
-    data object PreviousLibraryPage:DesktopCommand
-    data object LoadMoreLibrary:DesktopCommand
-    data class CreatePlaylist(val title:String):DesktopCommand
-    data class RenamePlaylist(val id:String,val title:String):DesktopCommand
-    data class DeletePlaylist(val id:String):DesktopCommand
-    data class AddToPlaylist(val id:String,val track:SongItem):DesktopCommand
-    data class RemovePlaylistEntry(val id:String,val entryId:String):DesktopCommand
-    data class ReorderPlaylist(val id:String,val entries:List<String>):DesktopCommand
-    data class SetHistoryPrivacy(val preferences:PrivacyPreferences):DesktopCommand
+    data class LocalCollectionPage(val offset:Long): Library
+    data class PlaylistPage(val id:String,val offset:Long): Library
+    data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean): Library
+    data object PreviousLibraryPage: Library
+    data object LoadMoreLibrary: Library
+    data class CreatePlaylist(val title:String): Library
+    data class RenamePlaylist(val id:String,val title:String): Library
+    data class DeletePlaylist(val id:String): Library
+    data class AddToPlaylist(val id:String,val track:SongItem): Library
+    data class RemovePlaylistEntry(val id:String,val entryId:String): Library
+    data class ReorderPlaylist(val id:String,val entries:List<String>): Library
+    data class SetHistoryPrivacy(val preferences:PrivacyPreferences): Library
     data object SignIn:DesktopCommand
     data object SignOut:DesktopCommand
-    data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod):DesktopCommand
-    data object ClearHistory:DesktopCommand
+    data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
+    data object ClearHistory: Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
-    data class ToggleSavedTrack(val track:SongItem):DesktopCommand
-    data class DownloadTrack(val track:SongItem):DesktopCommand
-    data class PauseDownload(val scope:String,val id:String,val paused:Boolean):DesktopCommand
-    data class RemoveDownload(val scope:String,val id:String):DesktopCommand
-    data object UndoDownloadRemoval:DesktopCommand
+    data class ToggleSavedTrack(val track:SongItem): Library
+    data class DownloadTrack(val track:SongItem): Library
+    data class PauseDownload(val scope:String,val id:String,val paused:Boolean): Library
+    data class RemoveDownload(val scope:String,val id:String): Library
+    data object UndoDownloadRemoval: Library
     data object LoadLyrics:DesktopCommand
     data class SelectLyricsCandidate(val id:String):DesktopCommand
     data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null):DesktopCommand
@@ -84,6 +84,8 @@ internal sealed interface DesktopCommand {
     sealed interface Playback : DesktopCommand
     /** PLAN.md Task 3.6: queue edits; [QueueCommands] handles them. */
     sealed interface Queue : DesktopCommand
+    /** PLAN.md Task 3.6: the local library, playlists, history, saved tracks and downloads; [LibraryCommands] handles them. */
+    sealed interface Library : DesktopCommand
 }
 
 /** Complete snapshot of desktop application state. */
