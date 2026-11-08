@@ -11,10 +11,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.*
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.serialization.json.*
+
+/** Keep composition, rendering, semantics and disposal on the same thread, including IO continuations. */
+internal fun <T> withOffscreenUi(block:suspend CoroutineScope.(CoroutineDispatcher)->T):T {
+    val ui=java.util.concurrent.Executors.newSingleThreadExecutor{task->Thread(task,"RiffOffscreenUi").apply{isDaemon=true}}.asCoroutineDispatcher()
+    try {return runBlocking(ui){block(ui)}} finally {ui.close()}
+}
 
 internal fun ImageComposeScene.renderedText():List<String> {
     fun collect(node:SemanticsNode):List<String> = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map{it.text}+node.children.flatMap(::collect)
@@ -27,24 +33,24 @@ internal object OffscreenGallery {
     private val galleryCatalog=DesktopCatalog(FixtureTracks.all,FixtureTracks.all,listOf(PlaylistItem("gallery-playlist","Evening rotation","A local playlist",Color(0xff9b385a),FixtureTracks.all)))
     private val homeSections=listOf(ProviderHomeSection("Listen again",FixtureTracks.all.mapIndexed{index,song->ProviderHomeCard(song.title,song.artist,null,videoId="fixture"+index.toString().padStart(4,'0'))}),ProviderHomeSection("Albums",listOf(ProviderHomeCard("Gallery collection","Riff fixtures",null,browseId="VLgallery",kind=CatalogKind.Playlist)),ProviderMoreEndpoint("VLgallery")))
     private val renderTimes=linkedMapOf<String,Long>()
-    fun renderScreen(name:String,size:IntSize,scale:Float,ready:()->Boolean={true},settled:(ImageComposeScene)->Boolean={true},content:@Composable ()->Unit):File {
+    fun renderScreen(name:String,size:IntSize,scale:Float,ready:()->Boolean={true},settled:(ImageComposeScene)->Boolean={true},content:@Composable ()->Unit):File = withOffscreenUi { ui->
         check(java.awt.Window.getWindows().isEmpty())
-        val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),Dispatchers.Unconfined,content=content)
+        val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),ui,content=content)
         try {
             var frame=0L
             val deadline=System.nanoTime()+15_000_000_000
             do {
                 Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()
                 check(System.nanoTime()<deadline){"Gallery state did not become ready: $name"}
-                if(!ready()||!settled(scene))Thread.sleep(10)
+                if(!ready()||!settled(scene))delay(10)else yield()
             }while(frame<4||!ready()||!settled(scene))
-            repeat(2){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()}
+            repeat(2){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close();yield()}
             val file=File(output,"$name-${size.width}x${size.height}-$scale.png").apply{parentFile.mkdirs()}
             val start=System.nanoTime();val rendered=scene.render(frame++*16_000_000L)
             renderTimes[file.name]=System.nanoTime()-start
             rendered.use {image->image.encodeToData()!!.use {file.writeBytes(it.bytes)}}
             println("RENDERED ${file.name} rasterMs=${renderTimes.getValue(file.name)/1_000_000.0}")
-            check(java.awt.Window.getWindows().isEmpty());return file
+            check(java.awt.Window.getWindows().isEmpty());file
         }finally {scene.close()}
     }
     @JvmStatic fun main(args:Array<String>) {
