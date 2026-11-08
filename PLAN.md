@@ -1086,12 +1086,20 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** standalone storage-source desktop lane `desktop-20261108T042501Z`: PASS_LOCAL, 64 suites / 425 tests. Final combined Tasks 3.10/3.11 lane `desktop-20261108T044938Z`: PASS_LOCAL, 66 suites / 435 tests, zero failed or skipped. Required PR lane `pr-20261108T045404Z`: all nine gates PASS.
     - **Not run:** Native, interactive/screen acceptance, soaks, installation or publication. No push or real-account write.
 
-- **[ ] Task 3.11: Navigation controller**
+- **[x] Task 3.11: Navigation controller**
   - **Goal:** Real back and forward.
   - **Files to Create / Modify / Delete:** Create `$D/host/NavigationController.kt`, `$T/NavigationControllerTest.kt`. Modify `$D/DesktopHost.kt:480,642,682`, `$D/Main.kt:245-302,470,531`.
   - **Key Classes, Interfaces & Signatures:** `data class NavEntry(val route: WorkspaceRoute, val args: RouteArgs, val scrollKey: String)`, `fun push`, `fun back(): Boolean`, `fun forward(): Boolean`.
   - **Implementation Details:** Bounded at 64 entries. Drill-downs push, sidebar picks reset. Mini mode saves and restores the stack. This also fixes the tray-restore bug at `DesktopHost.kt:480`: restore only returns from Mini when actually in Mini. Scroll position returns on back.
   - **Verification Step:** Unit tests, including "ShowMain in Main mode changes nothing".
+  - **Done 8 November 2026:** `NavigationController` replaces the previous-route toggle with an actor-owned 64-entry back/forward history. Drill-downs push; a new branch discards forward entries; sidebar picks reset. Entries retain distinct scroll keys and album/artist/playlist IDs and page offsets.
+    - **Host/UI wiring:** the handlers now live in `ShellCommands`, with shared navigation in `host/NavigationController.kt`. Provider browsing and library page commands update the same controller. `Main.kt` supplies Alt+Left/Right and Escape; the focused player's Back uses history. `DesktopWorkspace` retains saveable scroll state by entry key, including while Mini is composed, and removes states for retired keys.
+    - **Mini/tray:** entering Mini saves the whole stack, forward entries and inspector. Either ShowMain or SetWindowMode(Main) restores them. ShowMain while already Main changes nothing, so a tray restore cannot send the user to a stale route.
+    - **Provider pages:** returning restores already loaded pagination rows as well as scroll position, rather than silently re-fetching only page one. Retained data is fenced to the exact account token/generation; a changed session reloads. Late answers also require the same navigation entry. Page data and retained navigation data are published together.
+    - **Tests:** nine controller/host/provider cases cover bounds, argument/key restoration, branch/reset, Mini, page offsets, the Main no-op, pagination and account transitions; one offscreen scroll case checks Back/Mini restoration and disposal of retired entries. The offscreen test asserts that `Window.getWindows()` remains empty. The existing workspace and recomposition cases also pass. The fixture gained an optional catalog gateway so these checks make no provider requests.
+    - **Files differ from the original list:** the Task 3.6 split moved handlers into ShellCommands and the Task 3.4 extraction moved workspace rendering out of Main. ProviderCommands, LibraryCommands, HostSnapshot and the test fixture also needed changes so no route/paging path bypasses history.
+    - **Checks:** desktop lane `desktop-20261108T044938Z`: PASS_LOCAL, 66 suites / 435 tests, zero failed or skipped. Required PR lane `pr-20261108T045404Z`: all nine gates PASS.
+    - **Not run:** Native or interactive/screen acceptance (holds retained). No push or real-account write. The older Phase 2 native/listening/soak exit requirements remain open.
 
 ## Phase 4: OS truth
 

@@ -1,0 +1,191 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.PageState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Rule
+import org.junit.Test
+import kotlin.test.*
+
+class NavigationControllerTest {
+    @get:Rule internal val hosts = DesktopHostTestFixture()
+
+    @Test
+    fun backAndForwardRestoreEachDrillDownsArgumentsAndIdentity() {
+        val navigation = NavigationController()
+        navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-1"))
+        val album = navigation.current
+        navigation.push(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = "artist-1"))
+        val artist = navigation.current
+        navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-2"))
+        val otherAlbum = navigation.current
+        assertTrue(navigation.back())
+        assertEquals(artist, navigation.current)
+        assertTrue(navigation.back())
+        assertEquals(album, navigation.current)
+        assertTrue(navigation.forward())
+        assertEquals(artist, navigation.current)
+        assertTrue(navigation.forward())
+        assertEquals(otherAlbum, navigation.current)
+        assertFalse(navigation.forward())
+    }
+
+    @Test
+    fun aBranchDropsForwardHistoryAndSidebarPicksResetIt() {
+        val navigation = NavigationController()
+        navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album"))
+        navigation.push(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = "artist"))
+        val retired = navigation.current.scrollKey
+        navigation.back()
+        navigation.push(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "playlist"))
+        assertFalse(navigation.canForward)
+        assertFalse(retired in navigation.retainedKeys)
+        navigation.reset(WorkspaceRoute.Library)
+        assertEquals(1, navigation.size)
+        assertFalse(navigation.back())
+        assertFalse(navigation.forward())
+        assertEquals(setOf(navigation.current.scrollKey), navigation.retainedKeys)
+    }
+
+    @Test
+    fun historyIsBoundedAtSixtyFourEntriesWithoutReusingScrollKeys() {
+        val navigation = NavigationController()
+        val keys = mutableSetOf(navigation.current.scrollKey)
+        repeat(100) { index ->
+            navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-$index"))
+            assertTrue(keys.add(navigation.current.scrollKey))
+        }
+        assertEquals(64, navigation.size)
+        assertEquals(64, navigation.retainedKeys.size)
+        repeat(63) { assertTrue(navigation.back()) }
+        assertFalse(navigation.back())
+        assertEquals("album-36", navigation.current.args.albumId)
+    }
+
+    @Test
+    fun miniRestoresTheWholeStackIncludingItsForwardEntries() {
+        val navigation = NavigationController()
+        navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album"))
+        val album = navigation.current
+        navigation.push(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = "artist"))
+        val artist = navigation.current
+        navigation.back()
+        val retained = navigation.retainedKeys
+        navigation.saveBeforeMini()
+        navigation.reset(WorkspaceRoute.Settings)
+        navigation.saveBeforeMini()
+        assertTrue(retained.all { it in navigation.retainedKeys })
+        navigation.restoreAfterMini()
+        assertEquals(album, navigation.current)
+        assertEquals(retained, navigation.retainedKeys)
+        assertTrue(navigation.forward())
+        assertEquals(artist, navigation.current)
+    }
+
+    @Test
+    fun pageArgumentsChangeWithoutReplacingTheEntryOrAddingHistory() {
+        val navigation = NavigationController()
+        navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album"))
+        val key = navigation.current.scrollKey
+        navigation.updateArgs { it.copy(collectionOffset = 500) }
+        navigation.push(WorkspaceRoute.FocusedPlayer)
+        navigation.back()
+        assertEquals(key, navigation.current.scrollKey)
+        assertEquals(500L, navigation.current.args.collectionOffset)
+        assertEquals(3, navigation.size)
+    }
+
+    @Test
+    fun showMainInMainChangesNothing() {
+        val host = hosts.create()
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album"))
+        val before = host.snapshot
+        host.dispatch(DesktopCommand.ShowMain)
+        assertEquals(before, host.snapshot)
+    }
+
+    @Test
+    fun hostBackForwardAndSidebarCommandsUseTheController() {
+        val host = hosts.create()
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album-1"))
+        val album = host.snapshot.navigationEntry
+        host.dispatch(DesktopCommand.LocalCollectionPage(500))
+        host.dispatch(DesktopCommand.OpenArtistDetail("artist-1"))
+        host.dispatch(DesktopCommand.OpenPlaylistDetail("playlist-1"))
+        host.dispatch(DesktopCommand.PlaylistPage("playlist-1", 1000))
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals("artist-1", host.snapshot.activeArtistId)
+        assertNull(host.snapshot.activeAlbumId)
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals("album-1", host.snapshot.activeAlbumId)
+        assertEquals(album.scrollKey, host.snapshot.navigationEntry.scrollKey)
+        assertEquals(500L, host.snapshot.navigationEntry.args.collectionOffset)
+        host.dispatch(DesktopCommand.NavigateForward)
+        host.dispatch(DesktopCommand.NavigateForward)
+        assertEquals("playlist-1", host.snapshot.activePlaylistId)
+        assertEquals(1000L, host.snapshot.navigationEntry.args.playlistOffset)
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
+        assertFalse(host.snapshot.canNavigateBack)
+        assertFalse(host.snapshot.canNavigateForward)
+    }
+
+    @Test
+    fun hostRestoresMiniNavigationAndInspectorFromEitherReturnCommand() {
+        val host = hosts.create()
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album"))
+        val album = host.snapshot.navigationEntry
+        host.dispatch(DesktopCommand.OpenArtistDetail("artist"))
+        host.dispatch(DesktopCommand.NavigateBack)
+        host.dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue))
+        host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
+        host.dispatch(DesktopCommand.OpenPlaylistDetail("mini-playlist"))
+        host.dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue))
+        host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniExpanded))
+        host.dispatch(DesktopCommand.ShowMain)
+        assertEquals(WindowMode.Main, host.snapshot.windowMode)
+        assertEquals(album, host.snapshot.navigationEntry)
+        assertEquals(InspectorTab.Queue, host.snapshot.inspectorTab)
+        assertTrue(host.snapshot.canNavigateForward)
+        host.dispatch(DesktopCommand.NavigateForward)
+        assertEquals("artist", host.snapshot.activeArtistId)
+        host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
+        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
+        host.dispatch(DesktopCommand.SetWindowMode(WindowMode.Main))
+        assertEquals("artist", host.snapshot.activeArtistId)
+        assertEquals(WorkspaceRoute.ArtistDetail, host.snapshot.currentRoute)
+    }
+    @Test
+    fun providerPaginationReturnsWithItsLoadedRowsAndDoesNotAddHistory() = runBlocking {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val host = hosts.create(catalogGateway = { command ->
+            calls.incrementAndGet()
+            val title = if (command.cursor == null) "First page" else "Second page"
+            DesktopCatalogPage(listOf(ProviderHomeCard(title, "", null)), if (command.cursor == null) "next" else null)
+        })
+        host.dispatch(DesktopCommand.BrowseProvider("root"))
+        withTimeout(5000) { host.state.first { (it.catalogPage as? PageState.Ready)?.items?.size == 1 } }
+        val key = host.snapshot.navigationEntry.scrollKey
+        host.dispatch(DesktopCommand.BrowseProvider("root", cursor = "next"))
+        withTimeout(5000) { host.state.first { (it.catalogPage as? PageState.Ready)?.items?.size == 2 } }
+        assertEquals(key, host.snapshot.navigationEntry.scrollKey)
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album"))
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals(listOf("First page", "Second page"), (host.snapshot.catalogPage as PageState.Ready).items.map { it.title })
+        assertEquals("next", host.snapshot.catalogRequest.cursor)
+        assertEquals(2, calls.get())
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals(WorkspaceRoute.Home, host.snapshot.currentRoute)
+        host.dispatch(DesktopCommand.NavigateForward)
+        assertEquals(key, host.snapshot.navigationEntry.scrollKey)
+        assertEquals(2, (host.snapshot.catalogPage as PageState.Ready).items.size)
+        assertEquals(2, calls.get())
+        host.dispatch(DesktopCommand.OpenAlbumDetail("album"))
+        host.accounts.signOut()
+        host.dispatch(DesktopCommand.NavigateBack)
+        withTimeout(5000) { host.state.first { (it.catalogPage as? PageState.Ready)?.items?.size == 1 } }
+        assertEquals(3, calls.get(), "a different account generation must reload instead of showing retained provider data")
+    }
+
+}

@@ -243,6 +243,14 @@ fun main(args: Array<String>) {
                                                 true
                                             } else false
                                         }
+                                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft -> {
+                                            if (hostSnapshot.canNavigateBack) host.dispatch(DesktopCommand.NavigateBack)
+                                            hostSnapshot.canNavigateBack
+                                        }
+                                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionRight -> {
+                                            if (hostSnapshot.canNavigateForward) host.dispatch(DesktopCommand.NavigateForward)
+                                            hostSnapshot.canNavigateForward
+                                        }
                                         keyEvent.isCtrlPressed && keyEvent.key == Key.O -> {
                                             java.awt.EventQueue.invokeLater {
                                                 val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
@@ -278,12 +286,7 @@ fun main(args: Array<String>) {
                                             } else if (hostSnapshot.inspectorTab != InspectorTab.None) {
                                                 host.dispatch(DesktopCommand.ToggleInspector(hostSnapshot.inspectorTab))
                                                 true
-                                            } else if (hostSnapshot.currentRoute in listOf(
-                                                    WorkspaceRoute.AlbumDetail,
-                                                    WorkspaceRoute.ArtistDetail,
-                                                    WorkspaceRoute.PlaylistDetail,
-                                                    WorkspaceRoute.FocusedPlayer
-                                                )) {
+                                            } else if (hostSnapshot.canNavigateBack) {
                                                 host.dispatch(DesktopCommand.NavigateBack)
                                                 true
                                             } else false

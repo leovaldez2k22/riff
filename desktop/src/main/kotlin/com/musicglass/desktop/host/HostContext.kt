@@ -37,6 +37,10 @@ internal class HostContext(
 ) : AutoCloseable {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
+    internal val navigation = NavigationController(initialState.currentRoute, RouteArgs(
+        initialState.activeAlbumId, initialState.activeArtistId, initialState.activePlaylistId,
+        initialState.catalogRequest
+    ))
     /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
     internal val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState

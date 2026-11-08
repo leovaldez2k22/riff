@@ -13,8 +13,22 @@ internal class LibraryCommands(private val host: HostContext) {
         with(host) {
             when (command) {
                 is DesktopCommand.RegisterLibraryRoot -> checkNotNull(library) { "Library storage is unavailable" }.register(command.directory)
-                is DesktopCommand.LocalCollectionPage -> snapshot.collectionKind?.let { kind -> snapshot.collectionId?.let { id -> loadCollection(kind, id, command.offset) } }
-                is DesktopCommand.PlaylistPage -> library?.selectPlaylist(command.id, command.offset)
+                is DesktopCommand.LocalCollectionPage -> {
+                    require(command.offset >= 0)
+                    if (snapshot.currentRoute in setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.ArtistDetail)) {
+                        navigation.updateArgs { it.copy(collectionOffset = command.offset) }
+                        publishNavigation()
+                    }
+                    snapshot.collectionKind?.let { kind -> snapshot.collectionId?.let { id -> loadCollection(kind, id, command.offset) } }
+                }
+                is DesktopCommand.PlaylistPage -> {
+                    require(command.offset >= 0)
+                    if (snapshot.currentRoute == WorkspaceRoute.PlaylistDetail && snapshot.activePlaylistId == command.id) {
+                        navigation.updateArgs { it.copy(playlistOffset = command.offset) }
+                        publishNavigation()
+                    }
+                    library?.selectPlaylist(command.id, command.offset)
+                }
                 is DesktopCommand.MovePlaylistOccurrence -> library?.playlists?.moveBy(Scopes.LOCAL, command.id, command.entry, command.up)
                 DesktopCommand.PreviousLibraryPage -> library?.previousPage()
                 DesktopCommand.LoadMoreLibrary -> library?.loadMore()
