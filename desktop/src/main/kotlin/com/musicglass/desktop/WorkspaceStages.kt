@@ -54,17 +54,17 @@ internal fun HomeStage(
         // Hero Greeting
         item {
             Column {
-                Label(when(java.time.LocalTime.now().hour){in 5..11->"Good morning";in 12..17->"Good afternoon";else->"Good evening"}, font, Color.White, size = 34)
+                RiffText(when(java.time.LocalTime.now().hour){in 5..11->"Good morning";in 12..17->"Good afternoon";else->"Good evening"}, style=RiffText.largeTitle, color=Color.White)
                 Spacer(Modifier.height(4.dp))
-                Label("Your music stream, live in fluid glass", font, RiffDesign.muted, size = 15)
+                RiffText("Your music stream, live in fluid glass", style=RiffText.body, color=RiffDesign.muted)
             }
         }
 
-        if(catalog.all.isEmpty()) item { Label("Drop an audio file, Ctrl+O to import, or Ctrl+K to find a track.",font,RiffDesign.muted) }
+        if(catalog.all.isEmpty()) item { RiffText("Drop an audio file, Ctrl+O to import, or Ctrl+K to find a track.", style=RiffText.body, color=RiffDesign.muted) }
         item { LocalDesktopHost.current?.let{host->DataAction("Discover music",font){host.dispatch(DesktopCommand.BrowseProvider())}} }
         // Speed Dial / Quick Picks Shelves
         item {
-            Label("QUICK PICKS", font, RiffDesign.muted, size = 13)
+            RiffText("QUICK PICKS", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -80,7 +80,7 @@ internal fun HomeStage(
 
         // Listen Again Album Cards
         item {
-            Label("YOUR ALBUMS", font, RiffDesign.muted, size = 13)
+            RiffText("YOUR ALBUMS", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -94,7 +94,7 @@ internal fun HomeStage(
 
         // Artists Shelf
         item {
-            Label("FEATURED ARTISTS", font, RiffDesign.muted, size = 13)
+            RiffText("FEATURED ARTISTS", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(12.dp))
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -108,7 +108,7 @@ internal fun HomeStage(
 
         // Recent Tracks Rows
         item {
-            Label("LIBRARY TRACKS", font, RiffDesign.muted, size = 13)
+            RiffText("LIBRARY TRACKS", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 catalog.all.forEach { track ->
@@ -174,7 +174,7 @@ internal fun SearchStage(
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (query.isEmpty()) {
-                    Label("Search music or paste a YouTube link (Ctrl+K)…", font, RiffDesign.muted, size = 15)
+                    RiffText("Search music or paste a YouTube link (Ctrl+K)…", style=RiffText.body, color=RiffDesign.muted)
                 }
                 BasicTextField(
                     value = query,
@@ -192,7 +192,7 @@ internal fun SearchStage(
             }
         }
 
-        item { LocalDesktopHost.current?.state?.collectAsState()?.value?.searchStatus?.let{Label(it,font,RiffDesign.muted,size=13)} }
+        item { LocalDesktopHost.current?.state?.collectAsState()?.value?.searchStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffDesign.muted)} }
         if(query.isBlank()){
             items(hostState?.recentSearches?.get(authority?.scope).orEmpty()){recent->DataAction(recent,font){host?.dispatch(DesktopCommand.SubmitSearch(recent))}}
         }else{
@@ -213,7 +213,7 @@ internal fun SearchStage(
                             .clickable { selectedFilter = filter }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Label(filter, font, if (isSelected) Color.White else RiffDesign.muted, size = 13)
+                        RiffText(filter, style=RiffText.subtitle, color=if (isSelected) Color.White else RiffDesign.muted)
                     }
                 }
             }
@@ -222,7 +222,7 @@ internal fun SearchStage(
         if(selectedFilter=="All")hostState?.searchTopResult?.let{card->item{
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card)).background(RiffDesign.raised).clickable(role=Role.Button){card.browseId?.let{host?.dispatch(DesktopCommand.BrowseProvider(it))}}.padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)){
                 Box(Modifier.size(RiffTopResult.artwork).clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song()))
-                Column{Label("TOP RESULT",font,RiffDesign.muted,size=12);Label(card.title,font,Color.White,size=RiffTopResult.title.value.toInt());Label("${card.kind.name} · ${card.subtitle}",font,RiffDesign.muted,size=14)}
+                Column{RiffText("TOP RESULT", style=RiffText.subtitle, color=RiffDesign.muted);RiffText(card.title, style=RiffText.headline.copy(fontSize=RiffTopResult.title), color=Color.White);RiffText("${card.kind.name} · ${card.subtitle}", style=RiffText.body, color=RiffDesign.muted, maxLines=3)}
             }
         }}
         val remoteCollections=hostState?.searchCards.orEmpty().filter{it.browseId!=null&&when(selectedFilter){"Artists"->it.kind==CatalogKind.Artist;"Albums"->it.kind==CatalogKind.Album;"All"->it.kind in setOf(CatalogKind.Artist,CatalogKind.Album,CatalogKind.Playlist,CatalogKind.Podcast);else->false}}
@@ -239,7 +239,7 @@ internal fun SearchStage(
         } else {
             if (selectedFilter in listOf("All", "Songs")) {
                 item {
-                    Label("SONGS (${matchingTracks.size})", font, RiffDesign.muted, size = 12)
+                    RiffText("SONGS (${matchingTracks.size})", style=RiffText.subtitle, color=RiffDesign.muted)
                 }
                 items(matchingTracks) { track ->
                     TrackListRow(track = track, font = font, onClick = { onPlayTrack(track) })
@@ -249,7 +249,7 @@ internal fun SearchStage(
             if (selectedFilter in listOf("All", "Albums") && matchingAlbums.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(12.dp))
-                    Label("ALBUMS (${matchingAlbums.size})", font, RiffDesign.muted, size = 12)
+                    RiffText("ALBUMS (${matchingAlbums.size})", style=RiffText.subtitle, color=RiffDesign.muted)
                 }
                 item {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -286,9 +286,9 @@ internal fun LibraryStage(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         item {
-            Label("Your Library", font, Color.White, size = 34)
+            RiffText("Your Library", style=RiffText.largeTitle, color=Color.White)
             Spacer(Modifier.height(4.dp))
-            Label("Your collections, playlists, and offline music", font, RiffDesign.muted, size = 15)
+            RiffText("Your collections, playlists, and offline music", style=RiffText.body, color=RiffDesign.muted)
         }
 
         item { LibraryTools(font) }
@@ -304,7 +304,7 @@ internal fun LibraryStage(
                             .clickable { selectedCategory = cat }
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        Label(cat, font, if (isSelected) Color.White else RiffDesign.muted, size = 14)
+                        RiffText(cat, style=RiffText.body, color=if (isSelected) Color.White else RiffDesign.muted)
                     }
                 }
             }
@@ -342,8 +342,8 @@ internal fun LibraryStage(
                 }
             }
             "Downloads" -> {
-                item { Label("Downloads",font,Color.White,size=22) }
-                if(downloadRows.isEmpty())item{Label("Save a track offline from its + menu. Imported files stay in Songs.",font,RiffDesign.muted,size=13)}
+                item { RiffText("Downloads", style=RiffText.sectionHeading, color=Color.White) }
+                if(downloadRows.isEmpty())item{RiffText("Save a track offline from its + menu. Imported files stay in Songs.", style=RiffText.subtitle, color=RiffDesign.muted)}
                 items(downloadRows,key={it.job.scope+":"+it.job.trackId}){DownloadLibraryRow(it,font,onPlayTrack)}
             }
         }
@@ -359,8 +359,8 @@ internal fun PodcastsStage(
     modifier: Modifier = Modifier
 ) {
     Column(modifier.fillMaxSize().padding(32.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-        Label("Podcasts",font,Color.White,size=34)
-        Label("Subscribed podcast collections need a supported YouTube Music account session. Public podcast videos are available through search.",font,RiffDesign.muted)
+        RiffText("Podcasts", style=RiffText.largeTitle, color=Color.White)
+        RiffText("Subscribed podcast collections need a supported YouTube Music account session. Public podcast videos are available through search.", style=RiffText.body, color=RiffDesign.muted)
         LocalDesktopHost.current?.let{host->DataAction("Search public podcast videos",font){host.dispatch(DesktopCommand.BrowseProvider(query="podcast"))}}
     }
 }
@@ -377,11 +377,11 @@ internal fun RadioStage(
     val host=LocalDesktopHost.current
     val current=host?.state?.collectAsState()?.value?.currentTrack
     Column(modifier.fillMaxSize().padding(32.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-        Label("Radio",font,Color.White,size=34)
+        RiffText("Radio", style=RiffText.largeTitle, color=Color.White)
         if(current?.playbackSource?.startsWith("youtube:")==true){
-            Label("Start recommendations from ${current.title}",font,RiffDesign.muted)
+            RiffText("Start recommendations from ${current.title}", style=RiffText.body, color=RiffDesign.muted)
             DataAction("Start radio",font){host.dispatch(DesktopCommand.BrowseProvider(radioVideoId=current.playbackSource.removePrefix("youtube:")))}
-        }else{Label("Choose a provider track to start radio.",font,RiffDesign.muted);if(host!=null)DataAction("Find a track",font){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))}}
+        }else{RiffText("Choose a provider track to start radio.", style=RiffText.body, color=RiffDesign.muted);if(host!=null)DataAction("Find a track",font){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))}}
     }
 }
 
@@ -399,7 +399,7 @@ internal fun AlbumDetailStage(
 ) {
     if(LocalCollectionStatus(albumId,font))return
     val catalog = LocalDesktopCatalog.current
-    val album = catalog.albums.firstOrNull { it.id == albumId } ?: run { Label("Album unavailable", font, RiffDesign.muted); return }
+    val album = catalog.albums.firstOrNull { it.id == albumId } ?: run { RiffText("Album unavailable", style=RiffText.body, color=RiffDesign.muted); return }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
@@ -413,7 +413,7 @@ internal fun AlbumDetailStage(
                     .clickable(role = Role.Button, onClick = onBack)
                     .padding(vertical = 4.dp, horizontal = 8.dp)
             ) {
-                Label("← Back", font, RiffDesign.pink, size = 15)
+                RiffText("← Back", style=RiffText.body, color=RiffDesign.pink)
             }
         }
 
@@ -435,11 +435,11 @@ internal fun AlbumDetailStage(
                 )
                 Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {
-                    Label("ALBUM", font, RiffDesign.muted, size = 12)
+                    RiffText("ALBUM", style=RiffText.subtitle, color=RiffDesign.muted)
                     Spacer(Modifier.height(4.dp))
-                    Label(album.title, font, Color.White, size = 28)
+                    RiffText(album.title, style=RiffText.headline, color=Color.White)
                     Spacer(Modifier.height(4.dp))
-                    Label(listOfNotNull(album.artist,album.year.takeIf{it>0}?.toString(),"${album.tracks.size} loaded tracks").joinToString(" • "), font, RiffDesign.muted, size = 15)
+                    RiffText(listOfNotNull(album.artist,album.year.takeIf{it>0}?.toString(),"${album.tracks.size} loaded tracks").joinToString(" • "), style=RiffText.body, color=RiffDesign.muted)
                     Spacer(Modifier.height(14.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -450,7 +450,7 @@ internal fun AlbumDetailStage(
                                 .clickable { onPlayCollection(album.tracks, 0) }
                                 .padding(horizontal = 18.dp, vertical = 8.dp)
                         ) {
-                            Label("Play Album", font, Color.White, size = 14)
+                            RiffText("Play Album", style=RiffText.body, color=Color.White)
                         }
                     }
                 }
@@ -460,7 +460,7 @@ internal fun AlbumDetailStage(
         // Tracks in Album
         item {
             LocalCollectionTools(font)
-            Label("TRACKS", font, RiffDesign.muted, size = 12)
+            RiffText("TRACKS", style=RiffText.subtitle, color=RiffDesign.muted)
         }
 
         itemsIndexed(album.tracks) { index, track ->
@@ -473,16 +473,16 @@ internal fun AlbumDetailStage(
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Label("${index + 1}", font, RiffDesign.muted, size = 14)
+                RiffText("${index + 1}", style=RiffText.body, color=RiffDesign.muted)
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
-                    Label(track.title, font, Color.White, size = 15)
+                    RiffText(track.title, style=RiffText.body, color=Color.White)
                     Spacer(Modifier.height(2.dp))
-                    Label(track.artist, font, RiffDesign.muted, size = 13)
+                    RiffText(track.artist, style=RiffText.subtitle, color=RiffDesign.muted)
                 }
                 TrackPlaylistAction(track,font)
         Spacer(Modifier.width(8.dp))
-        Label(formatDuration(track.durationMs), font, RiffDesign.muted, size = 13)
+        RiffText(formatDuration(track.durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
             }
         }
     }
@@ -501,7 +501,7 @@ internal fun ArtistDetailStage(
 ) {
     if(LocalCollectionStatus(artistId,font))return
     val catalog = LocalDesktopCatalog.current
-    val artist = catalog.artists.firstOrNull { it.id == artistId } ?: run { Label("Artist unavailable", font, RiffDesign.muted); return }
+    val artist = catalog.artists.firstOrNull { it.id == artistId } ?: run { RiffText("Artist unavailable", style=RiffText.body, color=RiffDesign.muted); return }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
@@ -514,7 +514,7 @@ internal fun ArtistDetailStage(
                     .clickable(role = Role.Button, onClick = onBack)
                     .padding(vertical = 4.dp, horizontal = 8.dp)
             ) {
-                Label("← Back", font, RiffDesign.pink, size = 15)
+                RiffText("← Back", style=RiffText.body, color=RiffDesign.pink)
             }
         }
 
@@ -536,18 +536,18 @@ internal fun ArtistDetailStage(
                 )
                 Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {
-                    Label("ARTIST", font, RiffDesign.muted, size = 12)
+                    RiffText("ARTIST", style=RiffText.subtitle, color=RiffDesign.muted)
                     Spacer(Modifier.height(4.dp))
-                    Label(artist.name, font, Color.White, size = 32)
+                    RiffText(artist.name, style=RiffText.largeTitle, color=Color.White)
                     Spacer(Modifier.height(4.dp))
-                    Label(artist.monthlyListeners, font, RiffDesign.muted, size = 14)
+                    RiffText(artist.monthlyListeners, style=RiffText.body, color=RiffDesign.muted)
                 }
             }
         }
 
         item {
             LocalCollectionTools(font)
-            Label("TOP TRACKS", font, RiffDesign.muted, size = 13)
+            RiffText("TOP TRACKS", style=RiffText.subtitle, color=RiffDesign.muted)
         }
 
         items(artist.topTracks) { track ->
@@ -556,7 +556,7 @@ internal fun ArtistDetailStage(
 
         item {
             Spacer(Modifier.height(10.dp))
-            Label("DISCOGRAPHY", font, RiffDesign.muted, size = 13)
+            RiffText("DISCOGRAPHY", style=RiffText.subtitle, color=RiffDesign.muted)
         }
 
         item {
@@ -568,7 +568,7 @@ internal fun ArtistDetailStage(
                             .background(Color.White.copy(alpha = 0.06f))
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        Label(albTitle, font, Color.White, size = 14)
+                        RiffText(albTitle, style=RiffText.body, color=Color.White)
                     }
                 }
             }
@@ -590,7 +590,7 @@ internal fun PlaylistDetailStage(
 ) {
     val catalog = LocalDesktopCatalog.current
     val playbackHost=LocalDesktopHost.current
-    val playlist = catalog.playlists.firstOrNull { it.id == playlistId } ?: run { Label("Playlist unavailable", font, RiffDesign.muted); return }
+    val playlist = catalog.playlists.firstOrNull { it.id == playlistId } ?: run { RiffText("Playlist unavailable", style=RiffText.body, color=RiffDesign.muted); return }
 
     LazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
@@ -603,7 +603,7 @@ internal fun PlaylistDetailStage(
                     .clickable(role = Role.Button, onClick = onBack)
                     .padding(vertical = 4.dp, horizontal = 8.dp)
             ) {
-                Label("← Back", font, RiffDesign.pink, size = 15)
+                RiffText("← Back", style=RiffText.body, color=RiffDesign.pink)
             }
         }
 
@@ -624,11 +624,11 @@ internal fun PlaylistDetailStage(
                 )
                 Spacer(Modifier.width(24.dp))
                 Column(Modifier.weight(1f)) {
-                    Label("PLAYLIST", font, RiffDesign.muted, size = 12)
+                    RiffText("PLAYLIST", style=RiffText.subtitle, color=RiffDesign.muted)
                     Spacer(Modifier.height(4.dp))
-                    Label(playlist.name, font, Color.White, size = 28)
+                    RiffText(playlist.name, style=RiffText.headline, color=Color.White)
                     Spacer(Modifier.height(4.dp))
-                    Label(playlist.description, font, RiffDesign.muted, size = 14)
+                    RiffText(playlist.description, style=RiffText.body, color=RiffDesign.muted, maxLines=3)
                     Spacer(Modifier.height(14.dp))
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -639,7 +639,7 @@ internal fun PlaylistDetailStage(
                                 .clickable { if(playbackHost!=null)playbackHost.dispatch(DesktopCommand.PlayPlaylist(playlist.id))else onPlayCollection(playlist.tracks,0) }
                                 .padding(horizontal = 18.dp, vertical = 8.dp)
                         ) {
-                            Label("Play All", font, Color.White, size = 14)
+                            RiffText("Play All", style=RiffText.body, color=Color.White)
                         }
                     }
                 }
@@ -650,7 +650,7 @@ internal fun PlaylistDetailStage(
             PlaylistEditTools(playlist,font)
             PlaylistPagingTools(playlist,font)
             Spacer(Modifier.height(12.dp))
-            Label("PLAYLIST SONGS (${playlist.trackCount})", font, RiffDesign.muted, size = 12)
+            RiffText("PLAYLIST SONGS (${playlist.trackCount})", style=RiffText.subtitle, color=RiffDesign.muted)
         }
 
         itemsIndexed(playlist.tracks) { index,track ->
@@ -698,7 +698,7 @@ internal fun FocusedPlayerStage(
                     .clickable(role = Role.Button, onClick = onBack)
                     .padding(vertical = 4.dp, horizontal = 8.dp)
             ) {
-                Label("← Back to Workspace", font, RiffDesign.pink, size = 14)
+                RiffText("← Back to Workspace", style=RiffText.body, color=RiffDesign.pink)
             }
 
             Spacer(Modifier.height(16.dp))
@@ -715,9 +715,9 @@ internal fun FocusedPlayerStage(
 
             Spacer(Modifier.height(24.dp))
 
-            Label(currentTrack.title, font, Color.White, size = 24)
+            RiffText(currentTrack.title, style=RiffText.headline, color=Color.White)
             Spacer(Modifier.height(4.dp))
-            Label("${currentTrack.artist} • ${currentTrack.album}", font, RiffDesign.muted, size = 16)
+            RiffText("${currentTrack.artist} • ${currentTrack.album}", style=RiffText.body, color=RiffDesign.muted)
 
             Spacer(Modifier.height(20.dp))
 
@@ -733,7 +733,7 @@ internal fun FocusedPlayerStage(
                         .clickable(onClick = onPrevious),
                     contentAlignment = Alignment.Center
                 ) {
-                    Label("⏮", font, Color.White, size = 20)
+                    RiffText("⏮", style=RiffMenu.title, color=Color.White)
                 }
 
                 Box(
@@ -744,7 +744,7 @@ internal fun FocusedPlayerStage(
                         .clickable(onClick = onTogglePlay),
                     contentAlignment = Alignment.Center
                 ) {
-                    Label(if (isPlaying) "⏸" else "▶", font, RiffDesign.ink, size = 24)
+                    RiffText(if (isPlaying) "⏸" else "▶", style=RiffText.headline, color=RiffDesign.ink)
                 }
 
                 Box(
@@ -754,7 +754,7 @@ internal fun FocusedPlayerStage(
                         .clickable(onClick = onNext),
                     contentAlignment = Alignment.Center
                 ) {
-                    Label("⏭", font, Color.White, size = 20)
+                    RiffText("⏭", style=RiffMenu.title, color=Color.White)
                 }
             }
         }
@@ -763,7 +763,7 @@ internal fun FocusedPlayerStage(
         Column(
             modifier = Modifier.weight(1f).fillMaxHeight()
         ) {
-            Label("SYNCHRONIZED LYRICS", font, RiffDesign.muted, size = 13)
+            RiffText("SYNCHRONIZED LYRICS", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(16.dp))
             Box(Modifier.weight(1f)) {
                 LyricsView(
@@ -800,9 +800,9 @@ internal fun SettingsStage(
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         item {
-            Label("Settings", font, Color.White, size = 34)
+            RiffText("Settings", style=RiffText.largeTitle, color=Color.White)
             Spacer(Modifier.height(4.dp))
-            Label("Visual physics, appearance, and audio DSP preferences", font, RiffDesign.muted, size = 15)
+            RiffText("Visual physics, appearance, and audio DSP preferences", style=RiffText.body, color=RiffDesign.muted)
         }
 
         item {
@@ -812,7 +812,7 @@ internal fun SettingsStage(
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     DataAction("Close to tray: ${if(settings.closeToTray) "On" else "Off"}",font) { host.dispatch(DesktopCommand.SetCloseToTray(!settings.closeToTray)) }
                     DataAction("Global shortcuts: ${if(settings.globalShortcutsEnabled) "On" else "Off"}",font) { host.dispatch(DesktopCommand.SetGlobalShortcuts(!settings.globalShortcutsEnabled)) }
-                    Label("Ctrl+Alt+P: play/pause; arrows: previous/next; Ctrl+Alt+R: restore",font,RiffDesign.muted,size=13)
+                    RiffText("Ctrl+Alt+P: play/pause; arrows: previous/next; Ctrl+Alt+R: restore", style=RiffText.subtitle, color=RiffDesign.muted)
                 }
             }
         }
@@ -822,7 +822,7 @@ internal fun SettingsStage(
 
         // Look and feel Section
         item {
-            Label("LOOK AND FEEL", font, RiffDesign.muted, size = 13)
+            RiffText("LOOK AND FEEL", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
@@ -833,8 +833,8 @@ internal fun SettingsStage(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Label("Glass Quality Mode", font, Color.White, size = 17)
-                Label("Riff's Skia shader: Full (dispersion & glints), Reduced (no dispersion), Frost, or Solid.", font, RiffDesign.muted, size = 13)
+                RiffText("Glass Quality Mode", style=RiffText.rowTitle, color=Color.White)
+                RiffText("Riff's Skia shader: Full (dispersion & glints), Reduced (no dispersion), Frost, or Solid.", style=RiffText.subtitle, color=RiffDesign.muted)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GlassQuality.entries.forEach { q ->
@@ -846,7 +846,7 @@ internal fun SettingsStage(
                                 .clickable { onSetGlassQuality(q) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            Label(q.name, font, if (isSelected) Color.White else RiffDesign.muted, size = 14)
+                            RiffText(q.name, style=RiffText.body, color=if (isSelected) Color.White else RiffDesign.muted)
                         }
                     }
                 }
@@ -859,9 +859,9 @@ internal fun SettingsStage(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Label("Reduced Motion", font, Color.White, size = 17)
+                        RiffText("Reduced Motion", style=RiffText.rowTitle, color=Color.White)
                         Spacer(Modifier.height(2.dp))
-                        Label("Disables non-essential springs and animations for instant transitions.", font, RiffDesign.muted, size = 13)
+                        RiffText("Disables non-essential springs and animations for instant transitions.", style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                     Box(Modifier.clickable { onSetReducedMotion(!reducedMotion) }) {
                         GlassSwitch(checked = reducedMotion)
@@ -872,7 +872,7 @@ internal fun SettingsStage(
 
         // Audio DSP Controls Section
         item {
-            Label("AUDIO DSP & ENGINE", font, RiffDesign.muted, size = 13)
+            RiffText("AUDIO DSP & ENGINE", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
@@ -885,8 +885,8 @@ internal fun SettingsStage(
             ) {
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
-                        Label("Crossfade",font,Color.White,size=17)
-                        Label("Blend the final two seconds into the next track.",font,RiffDesign.muted,size=13)
+                        RiffText("Crossfade", style=RiffText.rowTitle, color=Color.White)
+                        RiffText("Blend the final two seconds into the next track.", style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                     Box(Modifier.clickable{onSetCrossfade(!crossfadeEnabled)}){GlassSwitch(checked=crossfadeEnabled)}
                 }
@@ -895,7 +895,7 @@ internal fun SettingsStage(
                 val normalizationHost=checkNotNull(LocalDesktopHost.current)
                 val normalizationState by normalizationHost.state.collectAsState()
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                    Column(Modifier.weight(1f)){Label("Normalize volume",font,Color.White,size=17);Label("Provider loudness, attenuation only (up to 12 dB). Unknown/local recordings stay unchanged.",font,RiffDesign.muted,size=13)}
+                    Column(Modifier.weight(1f)){RiffText("Normalize volume", style=RiffText.rowTitle, color=Color.White);RiffText("Provider loudness, attenuation only (up to 12 dB). Unknown/local recordings stay unchanged.", style=RiffText.subtitle, color=RiffDesign.muted)}
                     Box(Modifier.clickable{normalizationHost.dispatch(DesktopCommand.SetNormalization(!normalizationState.normalizationEnabled))}){GlassSwitch(checked=normalizationState.normalizationEnabled)}
                 }
 
@@ -907,9 +907,9 @@ internal fun SettingsStage(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Label("Volume Boost (1.5x with Limiter)", font, Color.White, size = 17)
+                        RiffText("Volume Boost (1.5x with Limiter)", style=RiffText.rowTitle, color=Color.White)
                         Spacer(Modifier.height(2.dp))
-                        Label("Dynamic peak limiter prevents digital clipping when boosted.", font, RiffDesign.muted, size = 13)
+                        RiffText("Dynamic peak limiter prevents digital clipping when boosted.", style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                     Box(Modifier.clickable { onSetVolumeBoost(!volumeBoost) }) {
                         GlassSwitch(checked = volumeBoost)
@@ -920,7 +920,7 @@ internal fun SettingsStage(
 
         // About Section
         item {
-            Label("ABOUT", font, RiffDesign.muted, size = 13)
+            RiffText("ABOUT", style=RiffText.subtitle, color=RiffDesign.muted)
             Spacer(Modifier.height(10.dp))
             Column(
                 modifier = Modifier
@@ -931,9 +931,9 @@ internal fun SettingsStage(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Label("${DesktopBuildIdentity.displayName}", font, Color.White, size = 17)
-                Label("${DesktopBuildIdentity.platformName}", font, RiffDesign.muted, size = 13)
-                Label("Bundled Inter 4.1 variable font (opsz=14/32) with AGSL-to-SkSL shader parity.", font, RiffDesign.muted, size = 13)
+                RiffText("${DesktopBuildIdentity.displayName}", style=RiffText.rowTitle, color=Color.White)
+                RiffText("${DesktopBuildIdentity.platformName}", style=RiffText.subtitle, color=RiffDesign.muted)
+                RiffText("Bundled Inter 4.1 variable font (opsz=14/32) with AGSL-to-SkSL shader parity.", style=RiffText.subtitle, color=RiffDesign.muted)
             }
         }
     }
@@ -973,9 +973,9 @@ private fun SpeedDialCard(
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Label(track.title, font, Color.White, size = 15)
+            RiffText(track.title, style=RiffText.body, color=Color.White)
             Spacer(Modifier.height(2.dp))
-            Label(track.artist, font, RiffDesign.muted, size = 13)
+            RiffText(track.artist, style=RiffText.subtitle, color=RiffDesign.muted)
         }
     }
 }
@@ -1000,9 +1000,9 @@ private fun AlbumCard(
                 .trackArtwork(album.tracks.firstOrNull()?:EmptyDesktopTrack)
         )
         Spacer(Modifier.height(8.dp))
-        Label(album.title, font, Color.White, size = 15)
+        RiffText(album.title, style=RiffText.body, color=Color.White)
         Spacer(Modifier.height(2.dp))
-        Label(album.artist, font, RiffDesign.muted, size = 13)
+        RiffText(album.artist, style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
 
@@ -1027,7 +1027,7 @@ private fun ArtistCard(
                 .trackArtwork(artist.topTracks.firstOrNull()?:EmptyDesktopTrack)
         )
         Spacer(Modifier.height(8.dp))
-        Label(artist.name, font, Color.White, size = 15)
+        RiffText(artist.name, style=RiffText.body, color=Color.White)
     }
 }
 
@@ -1054,11 +1054,11 @@ private fun PlaylistRow(
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Label(playlist.name, font, Color.White, size = 15)
+            RiffText(playlist.name, style=RiffText.body, color=Color.White)
             Spacer(Modifier.height(2.dp))
-            Label(playlist.description, font, RiffDesign.muted, size = 13)
+            RiffText(playlist.description, style=RiffText.subtitle, color=RiffDesign.muted, maxLines=3)
         }
-        Label("${playlist.trackCount} tracks", font, RiffDesign.muted, size = 13)
+        RiffText("${playlist.trackCount} tracks", style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
 
@@ -1085,9 +1085,9 @@ private fun ArtistRow(
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Label(artist.name, font, Color.White, size = 16)
+            RiffText(artist.name, style=RiffText.body, color=Color.White)
             Spacer(Modifier.height(2.dp))
-            Label(artist.monthlyListeners, font, RiffDesign.muted, size = 13)
+            RiffText(artist.monthlyListeners, style=RiffText.subtitle, color=RiffDesign.muted)
         }
     }
 }
@@ -1116,9 +1116,9 @@ private fun TrackListRow(
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Label(track.title, font, if(track.available)Color.White else RiffDesign.muted, size = 15)
+            RiffText(track.title, style=RiffText.body, color=if(track.available)Color.White else RiffDesign.muted)
             Spacer(Modifier.height(2.dp))
-            Label(if(track.available)track.artist else "File unavailable · ${track.artist}", font, RiffDesign.muted, size = 13)
+            RiffText(if(track.available)track.artist else "File unavailable · ${track.artist}", style=RiffText.subtitle, color=RiffDesign.muted)
         }
         if (isDownloaded) {
             Box(
@@ -1127,13 +1127,13 @@ private fun TrackListRow(
                     .background(Color.White.copy(alpha = 0.1f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Label("Offline", font, RiffDesign.pink, size = 11)
+                RiffText("Offline", style=RiffText.subtitle, color=RiffDesign.pink)
             }
             Spacer(Modifier.width(12.dp))
         }
         TrackPlaylistAction(track,font)
         Spacer(Modifier.width(8.dp))
-        Label(formatDuration(track.durationMs), font, RiffDesign.muted, size = 13)
+        RiffText(formatDuration(track.durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
 
@@ -1148,9 +1148,9 @@ private fun StageStateView(
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(title, font, Color.White, size = 20)
+            RiffText(title, style=RiffMenu.title, color=Color.White)
             Spacer(Modifier.height(6.dp))
-            Label(message, font, RiffDesign.muted, size = 14)
+            RiffText(message, style=RiffText.body, color=RiffDesign.muted, maxLines=3)
         }
     }
 }
