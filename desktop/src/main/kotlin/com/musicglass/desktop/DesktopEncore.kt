@@ -78,9 +78,9 @@ import kotlinx.coroutines.flow.*
         LazyColumn(Modifier.widthIn(max=560.dp).heightIn(max=640.dp).clip(RoundedCornerShape(16.dp)).background(RiffDesign.ink).border(1.dp,White.copy(alpha=.12f),RoundedCornerShape(16.dp)).padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
             item{DataAction("Close history",font){requestedDetail=null}}
             val value=detail
-            if(value==null)item{Label(detailError?:"Reading your history…",font,RiffDesign.muted)}
+            if(value==null)item{RiffText(detailError?:"Reading your history…", style=RiffText.body, color=RiffDesign.muted)}
             else{
-                item{Label(value.title,font,White,size=26);Label("Since ${value.firstDay} · ${value.plays} plays · ${encoreTime(value.listenedMs)}",font,RiffDesign.muted);value.rankThisYear?.let{Label("Rank $it this year",font,RiffDesign.pink)}}
+                item{RiffText(value.title, style=RiffText.headline, color=White);RiffText("Since ${value.firstDay} · ${value.plays} plays · ${encoreTime(value.listenedMs)}", style=RiffText.body, color=RiffDesign.muted);value.rankThisYear?.let{RiffText("Rank $it this year", style=RiffText.body, color=RiffDesign.pink)}}
                 item{DesktopEncoreBars(value.bars,EncorePeriod(EncoreRange.All,value.firstDay,today.plusDays(1)),font){next->requestedDetail=null;open(next)}}
             }
         }
@@ -90,26 +90,26 @@ import kotlinx.coroutines.flow.*
         scope.launch{host.observeEncore(next).filterNotNull().first().let{story=it;host.dispatch(DesktopCommand.MarkEncoreStorySeen(it.period))}}
     }}
     LazyColumn(modifier.fillMaxSize().padding(horizontal=32.dp,vertical=24.dp),verticalArrangement=Arrangement.spacedBy(20.dp)){
-        item{Label("Encore",font,Color.White,size=34);Label("Your listening, kept on this computer",font,RiffDesign.muted)}
+        item{RiffText("Encore", style=RiffText.largeTitle, color=Color.White);RiffText("Your listening, kept on this computer", style=RiffText.body, color=RiffDesign.muted)}
         item{GlassSegmented(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
             if(prior!=null)DataAction("‹ Previous",font){open(prior)}else Spacer(Modifier.width(80.dp))
-            Label(if(range==EncoreRange.All)"All time"else "${period.start} — ${period.end.minusDays(1)}",font,Color.White)
+            RiffText(if(range==EncoreRange.All)"All time"else "${period.start} — ${period.end.minusDays(1)}", style=RiffText.body, color=Color.White)
             val next=period.next(today)
             if(next!=null)DataAction("Next ›",font){open(next)}else Spacer(Modifier.width(80.dp))
         }}
-        if(error!=null)item{Label(error!!,font,RiffDesign.muted)}
+        if(error!=null)item{RiffText(error!!, style=RiffText.body, color=RiffDesign.muted)}
         val current=summary
-        if(current==null&&error==null)item{Label("Reading listening history…",font,RiffDesign.muted)}
+        if(current==null&&error==null)item{RiffText("Reading listening history…", style=RiffText.body, color=RiffDesign.muted)}
         if(current!=null){
-            if(current.empty)item{Label(if(!state.historyPrivacy.saveHistory)"Listening history is off in Privacy and data."else"Play music to build your Encore. Episodes are not included.",font,RiffDesign.muted)}
+            if(current.empty)item{RiffText(if(!state.historyPrivacy.saveHistory)"Listening history is off in Privacy and data."else"Play music to build your Encore. Episodes are not included.", style=RiffText.body, color=RiffDesign.muted)}
             else{
                 item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Label(encoreTime(current.listenedMs),font,Color.White,size=RiffEncore.headline.value.toInt())
-                    Label("${current.plays} plays · ${current.songs} songs · ${current.artists} artists · ${current.albums} albums",font,RiffDesign.muted)
-                    current.previousListenedMs?.let{before->Label("${if(current.listenedMs>=before)"▲"else"▼"} ${encoreTime(kotlin.math.abs(current.listenedMs-before))} against the previous period",font,RiffDesign.muted)}
-                    current.historyStart?.let{Label("History available since $it. Artist credits each receive the full heard time.",font,RiffDesign.muted,size=12)}
+                    RiffText(encoreTime(current.listenedMs), style=RiffText.headline.copy(fontSize=RiffEncore.headline), color=Color.White)
+                    RiffText("${current.plays} plays · ${current.songs} songs · ${current.artists} artists · ${current.albums} albums", style=RiffText.body, color=RiffDesign.muted)
+                    current.previousListenedMs?.let{before->RiffText("${if(current.listenedMs>=before)"▲"else"▼"} ${encoreTime(kotlin.math.abs(current.listenedMs-before))} against the previous period", style=RiffText.body, color=RiffDesign.muted)}
+                    current.historyStart?.let{RiffText("History available since $it. Artist credits each receive the full heard time.", style=RiffText.subtitle, color=RiffDesign.muted)}
                 }}
                 item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     DataAction(if("${current.period.range}:${current.period.start}" in state.encoreSeen)"Watch Encore again"else"● Watch your Encore",font){story=current;host.dispatch(DesktopCommand.MarkEncoreStorySeen(current.period))}
@@ -117,13 +117,13 @@ import kotlinx.coroutines.flow.*
                     DataAction("Export JSON",font){chooseExport("json",current)}
                 }}
                 pendingExport?.let{pending->item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Label("Replace ${pending.first.name}?",font,Color.White)
+                    RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=Color.White)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         DataAction("Replace",font){pendingExport=null;save(pending.first,pending.second,pending.third,true)}
                         DataAction("Cancel",font){pendingExport=null}
                     }
                 }}}
-                exportStatus?.let{message->item{Label(message,font,RiffDesign.muted,size=13)}}
+                exportStatus?.let{message->item{RiffText(message, style=RiffText.subtitle, color=RiffDesign.muted, maxLines=3)}}
                 item{DesktopEncoreBars(current.bars,period,font,::open)}
                 item{BoxWithConstraints(Modifier.fillMaxWidth()){
                     if(maxWidth>=760.dp)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp)){
@@ -134,20 +134,20 @@ import kotlinx.coroutines.flow.*
                     }
                 }}
                 if(current.calendar.isNotEmpty())item{
-                    Label("Listening calendar",font,Color.White,size=19)
+                    RiffText("Listening calendar", style=RiffText.settingsRow, color=Color.White)
                     DesktopEncoreCalendar(current.calendar,font,::open)
                 }
                 val genreItems=current.top("genre",sort)
                 val kinds=if(state.historyPrivacy.genreLookup&&genreItems.isNotEmpty())listOf("song","album","artist","genre")else listOf("song","album","artist")
                 item{GlassSegmented(if(kinds.size==4)listOf("Songs","Albums","Artists","Genres")else listOf("Songs","Albums","Artists"),kinds.indexOf(kind).coerceAtLeast(0),{kind=kinds[it]},"encore-top-kind")}
-                if(state.historyPrivacy.genreLookup)item{Label(when(val status=genreState){GenreLookupState.Idle->"Genres will be checked in the background";GenreLookupState.Off->"No eligible artists to look up";GenreLookupState.WaitingForUnmetered->"Genre lookup waits for an unmetered connection";is GenreLookupState.Updating->"MusicBrainz: ${status.checked} checked";is GenreLookupState.Ready->"Cached MusicBrainz genres · ambiguous names stay unassigned";is GenreLookupState.Failed->status.message},font,RiffDesign.muted,size=12)}
+                if(state.historyPrivacy.genreLookup)item{RiffText(when(val status=genreState){GenreLookupState.Idle->"Genres will be checked in the background";GenreLookupState.Off->"No eligible artists to look up";GenreLookupState.WaitingForUnmetered->"Genre lookup waits for an unmetered connection";is GenreLookupState.Updating->"MusicBrainz: ${status.checked} checked";is GenreLookupState.Ready->"Cached MusicBrainz genres · ambiguous names stay unassigned";is GenreLookupState.Failed->status.message}, style=RiffText.subtitle, color=RiffDesign.muted, maxLines=3)}
                 if(kind=="genre"&&genreItems.isNotEmpty())item{DesktopEncoreGenreChart(genreItems,font){selectedGenre=it}}
                 if(kind=="genre"&&selectedGenre!=null)item{
                     var facts by remember(current){mutableStateOf<Map<String,List<String>>?>(null)}
                     LaunchedEffect(current){facts=host.encoreGenreFacts(current.top("artist").map{it.title})}
-                    Label("Artists in $selectedGenre",font,White,size=19)
-                    if(facts==null)Label("Reading cached artist facts…",font,RiffDesign.muted)
-                    else current.top("artist").filter{selectedGenre in facts?.get(it.title).orEmpty()}.forEach{Label(it.title,font,RiffDesign.muted)}
+                    RiffText("Artists in $selectedGenre", style=RiffText.settingsRow, color=White)
+                    if(facts==null)RiffText("Reading cached artist facts…", style=RiffText.body, color=RiffDesign.muted)
+                    else current.top("artist").filter{selectedGenre in facts?.get(it.title).orEmpty()}.forEach{RiffText(it.title, style=RiffText.body, color=RiffDesign.muted)}
                 }
                 item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     DataAction(if(sort==EncoreSort.Minutes)"✓ Minutes"else"Minutes",font){sort=EncoreSort.Minutes}
@@ -155,11 +155,11 @@ import kotlinx.coroutines.flow.*
                 }}
                 items(current.top(kind,sort).take(if(expanded)100 else 5),key={it.key}){item->
                     Row(Modifier.fillMaxWidth().padding(vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
-                        Label("${current.top(kind,sort).indexOf(item)+1}",font,RiffDesign.muted,size=15)
+                        RiffText("${current.top(kind,sort).indexOf(item)+1}", style=RiffText.body, color=RiffDesign.muted)
                         Column(Modifier.weight(1f)){
-                            Label(item.title,font,Color.White,size=16)
-                            Label("${item.subtitle} · ${item.plays} plays · ${encoreTime(item.listenedMs)}",font,RiffDesign.muted,size=13)
-                            if(current.previousListenedMs!=null)Label(if(!item.wasRanked)"New in this comparison"else when{(item.movement?:0)>0->"▲ ${item.movement}";(item.movement?:0)<0->"▼ ${-(item.movement?:0)}";else->"Same rank"},font,RiffDesign.muted,size=12)
+                            RiffText(item.title, style=RiffText.body, color=Color.White)
+                            RiffText("${item.subtitle} · ${item.plays} plays · ${encoreTime(item.listenedMs)}", style=RiffText.subtitle, color=RiffDesign.muted, maxLines=3)
+                            if(current.previousListenedMs!=null)RiffText(if(!item.wasRanked)"New in this comparison"else when{(item.movement?:0)>0->"▲ ${item.movement}";(item.movement?:0)<0->"▼ ${-(item.movement?:0)}";else->"Same rank"}, style=RiffText.subtitle, color=RiffDesign.muted)
                         }
                         Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
                             if(kind==EncoreKind.SONG)DataAction("Play",font){scope.launch{val track=host.encoreTrack(item.key);if(track!=null)host.dispatch(DesktopCommand.PlayTrack(track))else exportStatus="This track is no longer in the library."}}
@@ -169,15 +169,15 @@ import kotlinx.coroutines.flow.*
                 }
                 if(!expanded&&current.top(kind,sort).size>5)item{DataAction("See all",font){expanded=true}}
                 item{Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Label("Listening habits",font,Color.White,size=19)
-                    Label("${current.habits.streakDays} day streak · at least 10 minutes a day",font,RiffDesign.muted)
-                    Label("Longest retained session: ${current.habits.longestSessionPlays} plays · ${encoreTime(current.habits.longestSessionMs)}",font,RiffDesign.muted)
-                    current.habits.discovery?.let{Label("New artists: ${(it*100).toInt()}% of credited artist time",font,RiffDesign.muted)}
-                    current.habits.completion?.let{Label("Finished ${(it*100).toInt()}% of recorded endings",font,RiffDesign.muted)}
-                    current.habits.mostRepeatedTitle?.let{Label("Most repeated: $it · ${current.habits.mostRepeatedPlays} plays in one day",font,RiffDesign.muted)}
-                    current.personality?.let{Label(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"},font,RiffDesign.pink)}
-                    if(current.milestones.isNotEmpty())Label("Milestones: "+current.milestones.joinToString{it.name},font,RiffDesign.pink)
-                    Label("Session detail follows history retention. Completion and remote playback-source statistics appear only when genuinely recorded.",font,RiffDesign.muted,size=12)
+                    RiffText("Listening habits", style=RiffText.settingsRow, color=Color.White)
+                    RiffText("${current.habits.streakDays} day streak · at least 10 minutes a day", style=RiffText.body, color=RiffDesign.muted)
+                    RiffText("Longest retained session: ${current.habits.longestSessionPlays} plays · ${encoreTime(current.habits.longestSessionMs)}", style=RiffText.body, color=RiffDesign.muted)
+                    current.habits.discovery?.let{RiffText("New artists: ${(it*100).toInt()}% of credited artist time", style=RiffText.body, color=RiffDesign.muted)}
+                    current.habits.completion?.let{RiffText("Finished ${(it*100).toInt()}% of recorded endings", style=RiffText.body, color=RiffDesign.muted)}
+                    current.habits.mostRepeatedTitle?.let{RiffText("Most repeated: $it · ${current.habits.mostRepeatedPlays} plays in one day", style=RiffText.body, color=RiffDesign.muted)}
+                    current.personality?.let{RiffText(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"}, style=RiffText.body, color=RiffDesign.pink)}
+                    if(current.milestones.isNotEmpty())RiffText("Milestones: "+current.milestones.joinToString{it.name}, style=RiffText.body, color=RiffDesign.pink)
+                    RiffText("Session detail follows history retention. Completion and remote playback-source statistics appear only when genuinely recorded.", style=RiffText.subtitle, color=RiffDesign.muted)
                 }}
             }
         }
@@ -197,7 +197,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
     val growth=encoreGrowth(period);val max=bars.maxOf{it.listenedMs}.coerceAtLeast(1).toFloat()
     val shown=selected?.let{bars.getOrNull(it)}?:bars.maxByOrNull{it.listenedMs}
     Column{
-        Label(shown?.let(::barWords).orEmpty(),font,RiffDesign.muted,size=13)
+        RiffText(shown?.let(::barWords).orEmpty(), style=RiffText.subtitle, color=RiffDesign.muted)
         Box(Modifier.fillMaxWidth().height(RiffEncore.chart).pointerInput(bars){detectHorizontalDragGestures(onDragStart={selected=(it.x/size.width*bars.size).toInt().coerceIn(0,bars.lastIndex)}){change,_->selected=(change.position.x/size.width*bars.size).toInt().coerceIn(0,bars.lastIndex)}}){
             Canvas(Modifier.fillMaxSize()){
                 val slot=size.width/bars.size;val gap=minOf(RiffEncore.barGap.toPx(),slot*.5f)
@@ -231,22 +231,22 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
                     drawCircle(RiffDesign.muted,2f,Offset(center.x+(inner*.82f*kotlin.math.cos(angle)).toFloat(),center.y+(inner*.82f*kotlin.math.sin(angle)).toFloat()))
                 }
             }
-            if(shown!=null)Column(horizontalAlignment=Alignment.CenterHorizontally){Label("%02d:00".format(shown),font,Color.White,size=19);Label(encoreTime(hours[shown]),font,RiffDesign.muted,size=13)}
+            if(shown!=null)Column(horizontalAlignment=Alignment.CenterHorizontally){RiffText("%02d:00".format(shown), style=RiffText.settingsRow, color=Color.White);RiffText(encoreTime(hours[shown]), style=RiffText.subtitle, color=RiffDesign.muted)}
         }
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            hours.forEachIndexed{hour,heard->Box(Modifier.semantics{contentDescription="Hour $hour · ${encoreTime(heard)}"}.clickable{selected=hour}.padding(4.dp)){Label("$hour",font,RiffDesign.muted,size=10)}}
+            hours.forEachIndexed{hour,heard->Box(Modifier.semantics{contentDescription="Hour $hour · ${encoreTime(heard)}"}.clickable{selected=hour}.padding(4.dp)){RiffText("$hour", style=RiffText.subtitle, color=RiffDesign.muted)}}
         }
     }
 }
 @Composable private fun DesktopEncoreWeekHeat(rows:List<LongArray>,first:DayOfWeek,font:FontFamily){
     val top=rows.maxOf{it.maxOrNull()?:0}.coerceAtLeast(1).toFloat();var chosen by remember{mutableStateOf<Pair<Int,Int>?>(null)}
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)){
-        Label("Peak hours",font,Color.White,size=19)
+        RiffText("Peak hours", style=RiffText.settingsRow, color=Color.White)
         rows.forEachIndexed{r,hours->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.width(36.dp)){Label(first.plus(r.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,Locale.getDefault()),font,RiffDesign.muted,size=10)}
+            Box(Modifier.width(36.dp)){RiffText(first.plus(r.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,Locale.getDefault()), style=RiffText.subtitle, color=RiffDesign.muted)}
             hours.forEachIndexed{hour,ms->Box(Modifier.weight(1f).aspectRatio(1f).padding(1.dp).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(chosen==r to hour)RiffDesign.pink else Color.White.copy(alpha=if(ms>0).1f+.7f*ms/top else .08f)).semantics{contentDescription="${first.plus(r.toLong())}, $hour:00 · ${encoreTime(ms)}"}.clickable{chosen=r to hour})}
         }}
-        chosen?.let{(r,h)->Label("${first.plus(r.toLong())}, %02d:00 · %s".format(h,encoreTime(rows[r][h])),font,RiffDesign.muted,size=12)}
+        chosen?.let{(r,h)->RiffText("${first.plus(r.toLong())}, %02d:00 · %s".format(h,encoreTime(rows[r][h])), style=RiffText.subtitle, color=RiffDesign.muted)}
     }
 }
 @Composable private fun DesktopEncoreCalendar(days:Map<LocalDate,Long>,font:FontFamily,onOpen:(EncorePeriod)->Unit){
@@ -262,7 +262,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
                 }
             }}
         }
-        chosen?.let{Label("$it · ${encoreTime(days[it]?:0)}",font,RiffDesign.muted,size=12)}
+        chosen?.let{RiffText("$it · ${encoreTime(days[it]?:0)}", style=RiffText.subtitle, color=RiffDesign.muted)}
     }
 }
 
@@ -280,6 +280,6 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
             }
         }
         shown.forEach{item->DataAction("${item.title} · ${encoreTime(item.listenedMs)}",font){selected=item.key;onSelect(item.key)}}
-        Label("Known genres for ranked artists; each artist's time is split across its first two genres.",font,RiffDesign.muted,size=12)
+        RiffText("Known genres for ranked artists; each artist's time is split across its first two genres.", style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
