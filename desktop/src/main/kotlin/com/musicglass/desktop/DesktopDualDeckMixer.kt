@@ -489,8 +489,7 @@ internal class DesktopDualDeckMixer(
     private var starvedSinceTransition=false
     @Volatile private var latestAnchor:AudioEvent.ClockAnchor?=null
     fun checkpoint()=latestAnchor
-    private data class Span(val start: Long, val end: Long, val id: String, val sourceFrame: Long, val secondaryId: String? = null, val secondaryStart: Long = 0,val cycle:Long=0,val sleepGeneration:Long=0,val sleepRemaining:Int=0,val rateUnits:Long=100,val secondaryRateUnits:Long=100)
-    private val spans = java.util.ArrayDeque<Span>()
+    private val spans=MixerSpanRing()
     private var startAck: CompletableFuture<Unit>? = null
     private val thread = Thread({ loop() }, "RiffFloatMixer").apply { isDaemon = true; start() }
     private fun <T> control(action: () -> T): T {
@@ -596,7 +595,7 @@ internal class DesktopDualDeckMixer(
     fun getCodecName() = deckA?.codecName ?: "none"
     private fun emitClockAnchor() {
         val presented = output?.presentedFrames() ?: 0
-        while (spans.size > 1 && spans.first.end <= presented) spans.removeFirst()
+        spans.discardBefore(presented)
         spans.firstOrNull()?.let { span ->
             currentPosition = (span.sourceFrame + (presented - span.start).coerceIn(0, span.end - span.start)*span.rateUnits/100) / 48
             currentId = span.id
@@ -751,7 +750,8 @@ internal class DesktopDualDeckMixer(
                 }
                 val gain=if(remaining==Long.MAX_VALUE)1f else sleepFadeGain(remaining,if(sleep.mode==SleepMode.Deadline)sleep.fadeMs else minOf(sleep.fadeMs,primary.durationMs))
                 dsp.volume = volume*gain; dsp.process(a, count)
-                spans.addLast(Span(rendered, rendered + count, checkNotNull(deckAEntry), start, secondaryId, secondaryStart,cycle,sleepGeneration,sleep.songsLeft,kotlin.math.round(primary.playbackRate*100).toLong(),kotlin.math.round((next?.playbackRate?:1f)*100).toLong()))
+                spans.discardBefore(out.presentedFrames())
+                spans.addLast(rendered, rendered + count, checkNotNull(deckAEntry), start, secondaryId, secondaryStart,cycle,sleepGeneration,sleep.songsLeft,kotlin.math.round(primary.playbackRate*100).toLong(),kotlin.math.round((next?.playbackRate?:1f)*100).toLong())
                 var sent = 0
                 while (sent < count && running) {
                     val accepted = out.write(a, sent, count - sent)

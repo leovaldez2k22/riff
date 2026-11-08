@@ -1561,10 +1561,11 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[ ] Task 7.5: Allocation-free render path**
   - **Goal:** Protect real-time audio during blends.
-  - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt:327-449`, `$D/automix/DesktopTransitionRenderer.kt`.
+  - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt:327-449`, `$D/automix/DesktopTransitionRenderer.kt`. Create `$D/MixerSpanRing.kt` and `$T/MixerSpanRingTest.kt`, `$T/SteadyRenderAllocationTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `Span` becomes a preallocated ring.
   - **Implementation Details:** Replace `spans.addLast(Span(...))` and per-block allocations. JFR on `:desktop:automixRecordedTest` finds the rest. Target: zero allocation per block in the mixer loop while mixing, except on a track change.
   - **Verification Step:** JFR allocation events on `RiffFloatMixer` near zero, and recorded tests unchanged.
+  - **Implementation / evidence, 9 November 2026:** MixerSpanRing now preallocates and reuses timeline storage, sized for the actual producer headroom even with one-frame reads. Clock/queue/rate regression cases pass; warmed ring and plain/Smart renderer allocation counters each report zero bytes over 10,000 blocks. This is component evidence; full recorded-mixer JFR and held Native acceptance remain open.
 
 - **[ ] Task 7.6: Loopback correlation**
   - **Goal:** Explain 0.41 and 0.30 against the 0.65 threshold.
