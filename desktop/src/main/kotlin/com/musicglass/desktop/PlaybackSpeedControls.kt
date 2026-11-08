@@ -21,18 +21,18 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     LaunchedEffect(rate){if(draft==sent)draft=rate}
     LaunchedEffect(draft,state.currentEntryId){delay(120);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,state.currentEntryId))}}
     if(state.currentTrack.durationMs>14400000L){
-        Label("Playback speed · 1×",font,Color.White,size=17)
-        Label("This recording exceeds the four-hour pitch-preserving limit. It plays at 1×.",font,RiffDesign.muted,size=12)
+        RiffText("Playback speed · 1×", style=RiffText.rowTitle, color=Color.White)
+        RiffText("This recording exceeds the four-hour pitch-preserving limit. It plays at 1×.", style=RiffText.subtitle, color=RiffDesign.muted)
         return
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Label("Playback speed · ${speedLabel(draft)}",font,Color.White,size=17)
+        RiffText("Playback speed · ${speedLabel(draft)}", style=RiffText.rowTitle, color=Color.White)
         CanonicalEqAxis(draft,.5f,2f,false,"Playback speed",{(it*20).roundToInt()/20f}){draft=it}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             listOf(.75f,1f,1.25f,1.5f,2f).forEach{speed->DataAction(speedLabel(speed),font){draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))}}
         }
-        Label(if(state.currentTrack.isEpisode)"Episodes share their remembered speed."else"Music returns to 1× when Riff restarts.",font,RiffDesign.muted,size=12)
-        Label("Pitch stays unchanged. Recordings longer than four hours use 1×.",font,RiffDesign.muted,size=12)
+        RiffText(if(state.currentTrack.isEpisode)"Episodes share their remembered speed."else"Music returns to 1× when Riff restarts.", style=RiffText.subtitle, color=RiffDesign.muted)
+        RiffText("Pitch stays unchanged. Recordings longer than four hours use 1×.", style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
 @Composable internal fun PlaybackSpeedChip(font:FontFamily){
@@ -40,7 +40,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     if(rate==1f&&!state.currentTrack.isEpisode)return
     var open by remember{mutableStateOf(false)}
     Box{
-        Box(Modifier.clickable{open=true}.padding(vertical=2.dp)){Label(speedLabel(rate),font,RiffDesign.pink,size=12)}
+        Box(Modifier.clickable{open=true}.padding(vertical=2.dp)){RiffText(speedLabel(rate), style=RiffText.subtitle, color=RiffDesign.pink)}
         if(open)Popup(popupPositionProvider=remember{object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset=IntOffset(
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),
