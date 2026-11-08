@@ -111,14 +111,14 @@ private const val SLIDE_MS=6000
                         }}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                        Label(encorePeriodLabel(current.period,LocalDate.now()),font,White,size=13)
+                        RiffText(encorePeriodLabel(current.period,LocalDate.now()), style=RiffText.subtitle, color=White)
                         DataAction("Save slide PNG",font,::export)
                         DataAction("Close (Esc)",font,onClose)
                     }
                 }
                 if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=90.dp).background(RiffDesign.ink).padding(16.dp)){
-                    exportStatus?.let{Label(it,font,Muted,size=13)}
-                    overwrite?.let{pending->Label("Replace ${pending.first.name}?",font,White)
+                    exportStatus?.let{RiffText(it, style=RiffText.subtitle, color=Muted)}
+                    overwrite?.let{pending->RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=White)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             DataAction("Replace",font){overwrite=null;save(pending.first,pending.second,true)}
                             DataAction("Cancel",font){overwrite=null}
