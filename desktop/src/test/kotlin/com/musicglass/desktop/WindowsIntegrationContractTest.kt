@@ -124,7 +124,7 @@ class WindowsIntegrationContractTest {
     fun osCoordinatorOrchestratesStateTransitions() {
         val smtc = WindowsSMTCAdapter()
         val power = WindowsPowerAdapter()
-        val shortcuts = WindowsGlobalShortcuts()
+        val shortcuts = RecordingShortcuts()
         val presence = DiscordPresenceAdapter()
 
         var restoreTriggered = false
@@ -139,22 +139,54 @@ class WindowsIntegrationContractTest {
             onQuitRequested = { quitTriggered = true }
         )
 
-        coordinator.onTrackChanged("Norman Fucking Rockwell", "Lana Del Rey", durationMs = 248000L)
-        assertEquals("Norman Fucking Rockwell", smtc.getMetadata().title)
+        try {
+            val mediaKeys = WindowsGlobalShortcuts.VK_MEDIA_NEXT_TRACK..WindowsGlobalShortcuts.VK_MEDIA_PLAY_PAUSE
+            assertTrue(shortcuts.attemptedKeyCodes.none { it in mediaKeys },
+                "The coordinator must not reserve any global VK_MEDIA_* key: ${shortcuts.attemptedKeyCodes}")
 
-        // Start playback
-        coordinator.setPlaybackState(true)
-        assertTrue(coordinator.isPlaybackActive())
-        assertEquals(OSPlaybackStatus.PLAYING, smtc.getPlaybackStatus())
-        assertTrue(power.isPlaybackExecutionActive())
+            coordinator.onTrackChanged("Norman Fucking Rockwell", "Lana Del Rey", durationMs = 248000L)
+            assertEquals("Norman Fucking Rockwell", smtc.getMetadata().title)
 
-        // Pause playback
-        coordinator.setPlaybackState(false)
-        assertFalse(coordinator.isPlaybackActive())
-        assertEquals(OSPlaybackStatus.PAUSED, smtc.getPlaybackStatus())
-        assertFalse(power.isPlaybackExecutionActive())
+            // Start playback
+            coordinator.setPlaybackState(true)
+            assertTrue(coordinator.isPlaybackActive())
+            assertEquals(OSPlaybackStatus.PLAYING, smtc.getPlaybackStatus())
+            assertTrue(power.isPlaybackExecutionActive())
 
-        coordinator.close()
-        assertFalse(power.isPlaybackExecutionActive())
+            // Pause playback
+            coordinator.setPlaybackState(false)
+            assertFalse(coordinator.isPlaybackActive())
+            assertEquals(OSPlaybackStatus.PAUSED, smtc.getPlaybackStatus())
+            assertFalse(power.isPlaybackExecutionActive())
+
+            coordinator.close()
+            assertFalse(power.isPlaybackExecutionActive())
+            assertTrue(shortcuts.closed, "Shortcut ownership must still be released at shutdown")
+        } finally {
+            coordinator.close()
+        }
     }
+
+    /** Records coordinator requests without reserving a real media key during the component test. */
+    private class RecordingShortcuts : GlobalShortcutsAdapter {
+        val attemptedKeyCodes = mutableListOf<Int>()
+        private val actions = mutableMapOf<Int, () -> Unit>()
+        var closed = false
+            private set
+
+        override fun registerShortcut(id: Int, name: String, modifiers: Int, keyCode: Int, action: () -> Unit): ShortcutResult {
+            check(!closed)
+            attemptedKeyCodes.add(keyCode)
+            actions[id] = action
+            return ShortcutResult.Success(id, name)
+        }
+
+        override fun unregisterShortcut(id: Int) { actions.remove(id) }
+        override fun unregisterAll() { actions.clear() }
+        override fun close() {
+            unregisterAll()
+            closed = true
+        }
+    }
+
 }
