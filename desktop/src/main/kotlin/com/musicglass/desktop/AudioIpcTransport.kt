@@ -38,6 +38,8 @@ internal object AudioIpcTransport {
     /** Protocol 2.10 (PLAN.md Task 2.12). */
     const val TAG_CMD_SET_ENTRY_RATE:Byte=0x15
 
+    const val TAG_CMD_SET_BLEND:Byte=0x16
+
     const val TAG_RESULT: Byte = 0x10
 
     const val TAG_EVT_PLAYBACK_STATE: Byte = 0x20
@@ -74,6 +76,7 @@ internal object AudioIpcTransport {
             }
             is AudioCommand.SelectEntry -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SELECT_ENTRY.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision);dataOut.writeUTF(cmd.entryId);dataOut.writeLong(cmd.positionMs)}
             is AudioCommand.SetRepeatMode -> {baos.write(TAG_CMD_SET_REPEAT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.name)}
+            is AudioCommand.SetBlend -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_BLEND.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.wire);dataOut.writeInt(cmd.durationMs);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.SetCrossfade -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_CROSSFADE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled);dataOut.writeInt(cmd.durationMs)}
             is AudioCommand.Handshake -> {
                 baos.write(TAG_CMD_HANDSHAKE.toInt())
@@ -167,6 +170,10 @@ internal object AudioIpcTransport {
             }
             TAG_CMD_SELECT_ENTRY -> checkedQueueCommand(AudioCommand.SelectEntry(dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readLong()))
             TAG_CMD_SET_REPEAT -> {val request=dataIn.readLong();val name=dataIn.readUTF();AudioCommand.SetRepeatMode(request,RepeatMode.entries.firstOrNull{it.name==name}?:throw IOException("Unknown repeat mode"))}
+            TAG_CMD_SET_BLEND -> {
+                val request=dataIn.readLong();val mode=dataIn.readUTF()
+                checkedQueueCommand(AudioCommand.SetBlend(request,com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==mode}?:throw IOException("Unknown blend mode"),dataIn.readInt(),dataIn.readBoolean()))
+            }
             TAG_CMD_SET_CROSSFADE -> checkedQueueCommand(AudioCommand.SetCrossfade(dataIn.readLong(),dataIn.readBoolean(),dataIn.readInt()))
             TAG_CMD_SET_ENTRY_RATE -> checkedQueueCommand(AudioCommand.SetEntryRate(dataIn.readLong(),dataIn.readUTF(),dataIn.readFloat()))
             TAG_CMD_HANDSHAKE -> AudioCommand.Handshake(

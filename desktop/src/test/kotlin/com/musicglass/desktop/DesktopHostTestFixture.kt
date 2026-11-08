@@ -15,7 +15,7 @@ internal class DesktopHostTestFixture : ExternalResource() {
         enableDataLayer:Boolean=false
     ): DesktopHost {
         val entries=FixtureTracks.all.map{QueueEntry(song=it)}
-        return DesktopHost(audioBridge=testAudioBridge(),directory=directory,
+        return DesktopHost(audioBridge=testAudioBridge(directory),directory=directory,
             executor=java.util.concurrent.Executor{it.run()},
             audioExecutor=java.util.concurrent.Executor{it.run()},
             initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),

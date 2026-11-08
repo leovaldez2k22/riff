@@ -8,12 +8,13 @@ internal class DesktopAudioRuntime(
     outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
     decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch. */
-    tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) }
+    tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
+    analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix")
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
     private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo)
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
@@ -64,6 +65,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Shutdown -> mixer.setPlaying(false)
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
             is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
             is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)
             is AudioCommand.PatchQueue -> {
                 // PLAN.md Task 2.5. A stale revision succeeds without changing anything; "applied" says which happened.

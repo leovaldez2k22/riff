@@ -52,7 +52,7 @@ Receipts are local under `artifacts/desktop/phase6`; test media and gallery fixt
 
 ## Remaining gates
 
-1. Finish the expanded final-source gallery pixel review and rebuild the distribution after the 9 November collection corrections. Strict collection-stage boundaries and full-store inventory now have component/navigation coverage; new receipts below supersede the older source fingerprint.
+1. The 9 November implementation checkpoint has passed its settled-state gallery, representative pixel review and package audit (receipts below). Later source changes must retain equivalent coverage. These offscreen/package checks do not close visible-window acceptance.
 2. Run the full desktop lane and production library/Encore timing acceptances with no competing build. Another session is repeatedly building Android in the main checkout; those processes must not be stopped or counted as desktop verification.
 3. Resolve any actual public-provider/probe failure without substituting fixture success. Regional/provider limitations must be documented with the exact receipt.
 4. Leave Native episode/download playback, actual screen/chooser/navigation, physical input, Snap/monitor and earlier endurance/listening gates open until the owner lifts their holds.
@@ -84,3 +84,11 @@ The main checkout’s Android build remained active during these focused checks.
 The broader resumed component receipt, `accepted-components.log` / `accepted-components.json`, contains **17 desktop suites / 51 tests** and **12 production-data suites / 49 tests**, all passing. The data run deliberately leaves the timed FTS benchmark and the two standalone 100k acceptances out while the other checkout builds; their targets and normal lane membership are unchanged. `download-boundary-tests.log` passes after removing the download row’s ambient-host dependency.
 
 Pixel review of the 140-image expanded gallery checked all five contact sheets plus full-size compact collection, populated table, Encore, Home error/offline/mood and download images. It caught an early capture of a partially recomposed grid even after the source callback returned. The renderer now waits for visible loaded-row semantics, and the slow-page grid/table tests require actual rendered titles with no remaining loading placeholders. A fresh stable-source receipt is required after that renderer correction. The mood image is a generated deterministic test pattern with fixture attribution, not the earlier live licensed-photo receipt.
+
+Final checkpoint receipts for `9a51397`, 9 November:
+
+- `settled-components.log`: seven desktop suites / 15 tests pass after the rendered-text assertions and download boundary correction.
+- `gallery-settled.log` / `gallery/phase6-settled/verification.json`: **140 PNGs PASS**, zero windows, exact coverage/hashes/dimensions and unchanged source SHA-256 `bac6ac4819b98c423a6b9cf029d1e90488b57cfadc4d4d1fa1402e85abea9b75`. The previously partial 1280-wide album grid was inspected at full size and all visible rows are loaded. The other size/density/state variants retain the earlier contact-sheet and representative full-size review. Raster median 123.78 ms / p95 559.51 ms under competing build load are not displayed-performance acceptance.
+- `package.log` / `package-audit.json`: rebuilt distribution passes changelog/notices/license/provenance/launcher checks, exact built Windows bridge match and expanded test-harness exclusion checks. Main JAR SHA-256 `7c6bf34e9997d340611208f96723d48b9c449afc6ecf57b00bbb65519133a364`; bridge SHA-256 `9b47efe62b8902921ba018c3ee87d0d98bb99284a88919bd8f56b48e3822b8ad`. No application was launched.
+
+Phase 6 is still not accepted end-to-end: successful region-allowed Music Home/Podcasts journeys, standalone timings, full desktop/PR lanes and the held Native/screen/hardware/endurance checks remain open. The owner authorized continued work; independent Phase 7 implementation may proceed without treating these gates as closed.

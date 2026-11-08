@@ -12,7 +12,6 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
     val onSetGlassQuality:(GlassQuality)->Unit={dispatch(DesktopCommand.SetGlassQuality(it))}
     val onSetReducedMotion:(Boolean)->Unit={dispatch(DesktopCommand.SetReducedMotion(it))}
     val onSetVolumeBoost:(Boolean)->Unit={dispatch(DesktopCommand.SetVolumeBoost(it))}
-    val onSetCrossfade:(Boolean)->Unit={dispatch(DesktopCommand.SetCrossfadeEnabled(it))}
     var section by remember{mutableStateOf(SettingsSection.Appearance)}
     BoxWithConstraints(modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
         val wide=maxWidth>=RiffDesktop.tableAlbumThreshold
@@ -37,7 +36,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         }}
                     }
                     SettingsSection.Playback->{
-                        item{SettingsCard("Transitions") {SettingsToggle("Crossfade",crossfadeEnabled,onSetCrossfade)}}
+                        item{SettingsCard("Transitions") {TransitionTile(crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
                     }

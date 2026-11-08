@@ -68,13 +68,18 @@ internal class DesktopDualDeckMixer(
     private var blendStarted=false
     private var blendReason="CROSSFADE"
     /** Model/session creation and directory IO are deliberately outside the audio producer. */
-    fun configureBlend(mode:BlendMode,durationMs:Int=6000){
+    fun configureBlend(mode:BlendMode,durationMs:Int=6000,enabled:Boolean?=null){
         require(durationMs in 1000..12000)
-        if(mode!=BlendMode.Crossfade)synchronized(analysisGuard){check(running);if(blendAnalysis==null)blendAnalysis=DesktopAutomixAnalysis(analysisDirectory)}
+        if(mode!=BlendMode.Crossfade&&enabled!=false)synchronized(analysisGuard){check(running);if(blendAnalysis==null)blendAnalysis=DesktopAutomixAnalysis(analysisDirectory)}
         control{
-            blendMode=mode;crossfadeDurationMs=durationMs
-            // A live transition owns its immutable plan until handoff; settings apply to the next pair.
-            if(!blendStarted&&preparedBlend==null){invalidateBlend();analysePair()}
+            blendMode=mode
+            // A started transition keeps its immutable plan and length; the next pair gets these settings.
+            if(blendStarted)pendingCrossfade=(enabled?:pendingCrossfade?.first?:isCrossfadeEnabled) to durationMs
+            else {
+                pendingCrossfade=null;crossfadeDurationMs=durationMs
+                if(enabled!=null)isCrossfadeEnabled=enabled
+                invalidateBlend();analysePair()
+            }
         }
     }
     private fun invalidateBlend(){
@@ -468,15 +473,15 @@ internal class DesktopDualDeckMixer(
     fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceRates.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
     fun diagnostics()=control{kotlinx.serialization.json.buildJsonObject{
         put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
-        put("primaryIsMusic",kotlinx.serialization.json.JsonPrimitive((deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic))
+        put("primaryVocalSpans",kotlinx.serialization.json.JsonPrimitive(deckAEntry?.let{transitionHints[it]?.vocals?.size}?:0));put("primaryIsMusic",kotlinx.serialization.json.JsonPrimitive((deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic))
         put("normalizationEnabled",kotlinx.serialization.json.JsonPrimitive(normalizationEnabled));put("primaryLoudnessDb",deckA?.loudnessDb?.let{kotlinx.serialization.json.JsonPrimitive(it)}?:kotlinx.serialization.json.JsonNull);put("primaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckA?.loudnessDb)));put("secondaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckB?.loudnessDb)))
-        put("tempoHandles",kotlinx.serialization.json.JsonPrimitive(NativeAudio.tempoHandleCount()));put("playbackRate",kotlinx.serialization.json.JsonPrimitive(deckA?.playbackRate?:1f))
-        put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.incomingStartMs?:-1))
+        put("tempoHandles",kotlinx.serialization.json.JsonPrimitive((if(NativeAudioState.loaded)NativeAudio.tempoHandleCount()else 0)));put("playbackRate",kotlinx.serialization.json.JsonPrimitive(deckA?.playbackRate?:1f))
+        put("blendEnabled",kotlinx.serialization.json.JsonPrimitive(isCrossfadeEnabled));put("blendLengthMs",kotlinx.serialization.json.JsonPrimitive(crossfadeDurationMs));put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.incomingStartMs?:-1))
         put("canonicalEqualizer",kotlinx.serialization.json.JsonPrimitive(canonicalDsp));put("equalizerMode",kotlinx.serialization.json.JsonPrimitive(primaryEq.configuration.mode.key));put("equalizerEnabled",kotlinx.serialization.json.JsonPrimitive(primaryEq.configuration.enabled))
         val scheduling=output?.schedulingTelemetry()?:LongArray(8)
         put("producerMmcss",kotlinx.serialization.json.JsonPrimitive(output?.producerSchedulingActive==true))
         listOf("maxProducerGapUs","maxRenderGapUs","firstUnderrunUs","underrunProducerGapUs","underrunPaddingFrames","endpointBufferFrames","endpointPaddingFrames","nativeQueuedFrames").forEachIndexed{index,key->put(key,kotlinx.serialization.json.JsonPrimitive(scheduling.getOrElse(index){0}))}
-        put("renderedFrames",kotlinx.serialization.json.JsonPrimitive(rendered));put("presentedFrames",kotlinx.serialization.json.JsonPrimitive(output?.presentedFrames()?:0));put("underrunFrames",kotlinx.serialization.json.JsonPrimitive(output?.underrunFrames()?:0));put("decodedFrames",kotlinx.serialization.json.JsonPrimitive(decodedFrames));put("decodedPeak",kotlinx.serialization.json.JsonPrimitive(decodedPeak));put("nativeDecoders",kotlinx.serialization.json.JsonPrimitive(NativeAudio.handleCounts()[0]));put("nativeSinks",kotlinx.serialization.json.JsonPrimitive(NativeAudio.handleCounts()[1]));put("processHandles",kotlinx.serialization.json.JsonPrimitive(NativeAudio.processHandleCount()));put("heapBytes",kotlinx.serialization.json.JsonPrimitive(java.lang.management.ManagementFactory.getMemoryMXBean().heapMemoryUsage.used))
+        put("renderedFrames",kotlinx.serialization.json.JsonPrimitive(rendered));put("presentedFrames",kotlinx.serialization.json.JsonPrimitive(output?.presentedFrames()?:0));put("underrunFrames",kotlinx.serialization.json.JsonPrimitive(output?.underrunFrames()?:0));put("decodedFrames",kotlinx.serialization.json.JsonPrimitive(decodedFrames));put("decodedPeak",kotlinx.serialization.json.JsonPrimitive(decodedPeak));put("nativeDecoders",kotlinx.serialization.json.JsonPrimitive((if(NativeAudioState.loaded)NativeAudio.handleCounts()[0]else 0)));put("nativeSinks",kotlinx.serialization.json.JsonPrimitive((if(NativeAudioState.loaded)NativeAudio.handleCounts()[1]else 0)));put("nativeBackendLoaded",kotlinx.serialization.json.JsonPrimitive(NativeAudioState.loaded));put("processHandles",if(NativeAudioState.loaded)kotlinx.serialization.json.JsonPrimitive(NativeAudio.processHandleCount())else kotlinx.serialization.json.JsonNull);put("heapBytes",kotlinx.serialization.json.JsonPrimitive(java.lang.management.ManagementFactory.getMemoryMXBean().heapMemoryUsage.used))
     }}
     private var rendered = 0L
     private var anchorTrack: String? = null
@@ -499,7 +504,7 @@ internal class DesktopDualDeckMixer(
         try {deck.durationMs;return deck} catch(t:Throwable){deck.close();throw t}
     }
     fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){
-        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);transitionHints[trackId]=checkedTransitionHints(hints)
+        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);val priorHints=transitionHints.put(trackId,checkedTransitionHints(hints))
         val previous=sources.put(trackId,streamUrl)
         requestedSources.remove(trackId)
         // PLAN.md Task 2.10: the engine was waiting for this one as its next entry.
@@ -507,6 +512,7 @@ internal class DesktopDualDeckMixer(
         // PLAN.md Task 2.11: the next entry's source changed after its deck opened. Reopen it, unless it is already
         // fading in (a blend that started keeps the audio it started with).
         else if(previous!=null&&previous!=streamUrl&&running)control{if(deckBEntry==trackId&&!blendStarted){deckBEntry=null;if(replaceNext())analysePair()}}
+        else if(priorHints!=null&&priorHints!=hints&&running)control{if(!blendStarted&&(trackId==deckAEntry||trackId==deckBEntry)){invalidateBlend();analysePair()}}
     }
     fun loadQueue(trackIds: List<String>, startIndex: Int = 0, startPositionMs: Long = 0, secondaryPositionMs: Long = 0, crossfade: Boolean = false, repeat: RepeatMode = RepeatMode.Off) {
         require(startPositionMs in 0..86_400_000 && secondaryPositionMs in 0..86_400_000)
@@ -521,7 +527,7 @@ internal class DesktopDualDeckMixer(
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
-                window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
+                applyPendingSettings();window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
                 epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false
             }
@@ -766,7 +772,11 @@ internal class DesktopDualDeckMixer(
     }
     override fun close(){
         rateSwaps.shutdownNow()
-        val closing=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()};blendAnalysis?.close();thread.interrupt();thread.join(5000)
+        val (closing,analysis)=synchronized(analysisGuard){
+            val decks=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()}
+            val owner=blendAnalysis;blendAnalysis=null;decks to owner
+        }
+        analysis?.close();thread.interrupt();thread.join(5000)
         check(!thread.isAlive){"Mixer shutdown did not complete within five seconds"}
         // Transition retirement stays nonblocking; final shutdown waits for actual decoder/native ownership release.
         val deadline=System.nanoTime()+5000000000L

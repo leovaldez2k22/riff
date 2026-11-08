@@ -41,7 +41,7 @@ internal val TestDecoderFactory=PcmDecoderFactory { source ->
         override fun close(){}
     }
 }
-internal fun testAudioBridge()=DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory) })
+internal fun testAudioBridge(directory:java.io.File?=null)=DesktopAudioBridge(runtimeFactory = { emit -> DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory,analysisDirectory=java.io.File(directory?:DesktopPaths.root,"automix")) })
 /**
  * PLAN.md Task 2.12, test only: a tempo stage without native SoundTouch. Each output frame is the source frame at
  * `n x rate`, so content time advances at [playbackRate] per output frame, as through [TempoDecoder]. Not audio-quality.

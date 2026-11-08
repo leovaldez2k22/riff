@@ -1534,6 +1534,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `data class SetBlend(requestId, val mode: BlendMode, val durationMs: Int)`.
   - **Implementation Details:** `configureBlend` creates the analysis owner, which can be slow, so run it off the reader thread. Replaces `SetCrossfade`'s duration use. Protocol minor bump.
   - **Verification Step:** Round trip, and a worker-level test selects Automix and shows `blendMode` in diagnostics.
+  - **Implementation / evidence, 9 November 2026:** Protocol 2.12 and the dedicated configuration executor are implemented. SetBlend also carries enabled state atomically so an Android-style mode selection uses one command. Actual idle-worker diagnostics show Automix without initializing native audio or opening an endpoint; malformed frames and old-client refusal pass. See the Phase 7 ledger; audible acceptance remains open.
 
 - **[ ] Task 7.2: Host state and hints**
   - **Goal:** Host owns the choice.
@@ -1541,6 +1542,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `DesktopSettings.blendMode`, `blendLengthMs`.
   - **Implementation Details:** Send on handshake and on change, without a reload. Vocal hints update for the current pair when lyrics arrive, by `PrepareSources`.
   - **Verification Step:** Unit test: changing mode sends one command and no `LoadQueue`.
+  - **Implementation / evidence, 9 November 2026:** Mode/length persist among 20 settings fields and apply at startup/reload. One-command queue/position preservation, settings restart and late-lyrics PrepareSources facts pass. Presentation/history changes and Native acceptance remain open.
 
 - **[ ] Task 7.3: Sound settings UI**
   - **Goal:** The tile from Android.
@@ -1548,6 +1550,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun TransitionTile(mode, length, onMode, onLength)`.
   - **Implementation Details:** Same labels and ranges as Android. Remove the "final two seconds" text.
   - **Verification Step:** Gallery image, and a state test.
+  - **Implementation / evidence, 9 November 2026:** TransitionTile exposes the three Android modes and the 1–12 second Crossfade range. Real offscreen mode selection/accessibility checks and six compact/wide PNGs pass; physical screen acceptance remains held.
 
 - **[ ] Task 7.4: When the display switches tracks**
   - **Goal:** Resolve the known gap: the engine presents the outgoing entry until its tail ends, while Android switches at the incoming start.

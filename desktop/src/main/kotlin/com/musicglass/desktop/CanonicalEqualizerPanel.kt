@@ -86,15 +86,15 @@ import kotlin.math.roundToInt
         drawCircle(RiffColors.pink,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
     }
 }
-@Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,onChange:(Float)->Unit){
+@Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,keyboardStep:Float=if(vertical).5f else .05f,onChange:(Float)->Unit){
     val callback by rememberUpdatedState(onChange);val snapper by rememberUpdatedState(snap)
     val fraction=(value-minimum)/(maximum-minimum)
     Canvas((if(vertical)Modifier.width(RiffDesktop.equalizerControlHeight).height(RiffDesktop.searchMinimum)else Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight))
         .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,minimum..maximum);setProgress{callback(snapper(it.coerceIn(minimum,maximum)));true}}
-        .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else{val step=if(vertical).5f else .05f;when(event.key){
+        .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else{val step=keyboardStep;when(event.key){
             Key.DirectionUp,Key.DirectionRight->{callback(snapper((value+step).coerceAtMost(maximum)));true}
             Key.DirectionDown,Key.DirectionLeft->{callback(snapper((value-step).coerceAtLeast(minimum)));true}
-            Key.MoveHome->{callback(0f);true};else->false
+            Key.MoveHome->{callback(0f.coerceIn(minimum,maximum));true};else->false
         }}}.focusable().pointerInput(vertical){awaitEachGesture{
             val down=awaitFirstDown();down.consume()
             fun send(point:Offset){val ratio=if(vertical)1-point.y/size.height else point.x/size.width;callback(snapper((minimum+ratio.coerceIn(0f,1f)*(maximum-minimum)).coerceIn(minimum,maximum)))}
