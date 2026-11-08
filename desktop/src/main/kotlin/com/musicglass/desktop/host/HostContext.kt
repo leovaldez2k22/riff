@@ -649,7 +649,7 @@ internal class HostContext(
     }
     /** PLAN.md Task 3.5: writes the settings when a command changed them. A sidebar drag sends many; only the latest is written. */
     internal fun saveSettings() {
-        val next=DesktopSettings.from(snapshot,settingsStore.settings.value.closeToTray)
+        val next=DesktopSettings.from(snapshot)
         if(next==lastSettings)return
         lastSettings=next
         if(pendingSettings.getAndSet(next)==null)try{sessionWriter.execute{

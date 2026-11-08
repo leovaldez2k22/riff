@@ -65,3 +65,8 @@ Riff Desktop's Float32 pitch-preserving tempo engine includes unmodified [SoundT
 copyright Olli Parviainen and contributors, LGPL version 2.1 or later. Full license:
 [licenses/SOUNDTOUCH-LGPL-2.1.txt](licenses/SOUNDTOUCH-LGPL-2.1.txt). The pinned corresponding source archive
 is retained at `native/riff-audio/vendor/soundtouch-2.4.1.tar.gz` and supplied with the desktop native notices.
+
+Riff Windows integration uses Microsoft C++/WinRT 3.0.260818.1, copyright Microsoft Corporation,
+under the MIT license in [licenses/CPPWINRT-MIT.txt](licenses/CPPWINRT-MIT.txt). The generator is
+build-only; generated projection code is compiled into riff_windows.dll. Native pins are retained in
+native/riff-windows/dependencies.json.

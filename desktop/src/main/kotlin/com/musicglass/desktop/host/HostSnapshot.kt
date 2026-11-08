@@ -9,6 +9,9 @@ import java.io.File
 /** Transport-independent application boundary commands for desktop UI. */
 internal sealed interface DesktopCommand {
     data object ShowMain : Shell
+    data class SetCloseToTray(val enabled: Boolean) : Shell
+    data class SetGlobalShortcuts(val enabled: Boolean) : Shell
+    data class OsCapabilityNotice(val message: String) : Shell
     data object Quit : DesktopCommand
     data class SetReducedMotion(val enabled: Boolean) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
@@ -99,6 +102,8 @@ internal sealed interface DesktopCommand {
 internal data class HostSnapshot(
     val protocolMajor: Int = 2,
     val running: Boolean = true,
+    val closeToTray: Boolean = false,
+    val globalShortcutsEnabled: Boolean = false,
     val reducedMotion: Boolean = false,
     val glassQuality: GlassQuality = GlassQuality.Full,
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,

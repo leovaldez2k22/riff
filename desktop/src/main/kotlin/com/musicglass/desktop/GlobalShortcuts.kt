@@ -1,99 +1,40 @@
 package com.musicglass.desktop
 
 import com.sun.jna.Native
-import com.sun.jna.Pointer
-import com.sun.jna.win32.StdCallLibrary
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Windows global shortcut adapter using RegisterHotKey / UnregisterHotKey.
- * Handles collision reporting and clean unregistration.
- */
-internal class WindowsGlobalShortcuts(
-    private val hostHwnd: Pointer? = null
-) : GlobalShortcutsAdapter {
-
-    private interface User32 : StdCallLibrary {
-        fun RegisterHotKey(hWnd: Pointer?, id: Int, fsModifiers: Int, vk: Int): Boolean
-        fun UnregisterHotKey(hWnd: Pointer?, id: Int): Boolean
+/** Registrations and message delivery share one native thread; unsupported systems cannot report success. */
+internal class WindowsGlobalShortcuts : GlobalShortcutsAdapter {
+    private val actions=ConcurrentHashMap<Int,()->Unit>()
+    private var owner: WindowsMessageThread?=null
+    private var closed=false
+    @Synchronized private fun messageOwner(): WindowsMessageThread {
+        check(!closed)
+        check(System.getProperty("os.name").startsWith("Windows")) { "Windows shortcuts are unavailable" }
+        return owner ?: WindowsMessageThread("RiffShortcuts") { message,wp,_ ->
+            if(message==0x0312)dispatch(wp.toInt()) else false
+        }.also { owner=it }
     }
-
+    override fun registerShortcut(id:Int,name:String,modifiers:Int,keyCode:Int,action:()->Unit):ShortcutResult {
+        require(id in 1..0xbfff)
+        if(keyCode in 0xb0..0xb3)return ShortcutResult.Conflict(id,name,87)
+        return try {
+            messageOwner().call { api,window ->
+                if(actions.containsKey(id)){api.UnregisterHotKey(window,id);actions.remove(id)}
+                if(api.RegisterHotKey(window,id,modifiers or MOD_NOREPEAT,keyCode)) {
+                    actions[id]=action;ShortcutResult.Success(id,name)
+                } else ShortcutResult.Conflict(id,name,Native.getLastError())
+            }
+        } catch(error:Exception) { ShortcutResult.Conflict(id,name,50) }
+    }
+    override fun unregisterShortcut(id:Int) { owner?.call { api,window ->api.UnregisterHotKey(window,id);actions.remove(id) } }
+    override fun unregisterAll() { actions.keys.toList().forEach(::unregisterShortcut) }
+    fun dispatch(id:Int):Boolean {val action=actions[id]?:return false;action();return true}
+    fun isRegistered(id:Int)=actions.containsKey(id)
+    fun postForTest(id:Int) { checkNotNull(owner).post(0x0312,id.toLong()) }
+    @Synchronized override fun close() { if(closed)return;unregisterAll();closed=true;owner?.close();owner=null }
     companion object {
-        const val MOD_ALT = 0x0001
-        const val MOD_CONTROL = 0x0002
-        const val MOD_SHIFT = 0x0004
-        const val MOD_WIN = 0x0008
-        const val MOD_NOREPEAT = 0x4000
-
-        const val VK_MEDIA_NEXT_TRACK = 0xB0
-        const val VK_MEDIA_PREV_TRACK = 0xB1
-        const val VK_MEDIA_STOP = 0xB2
-        const val VK_MEDIA_PLAY_PAUSE = 0xB3
-    }
-
-    private val user32: User32? = try {
-        if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) {
-            Native.load("user32", User32::class.java)
-        } else {
-            null
-        }
-    } catch (_: Throwable) {
-        null
-    }
-
-    private data class ShortcutEntry(
-        val id: Int,
-        val name: String,
-        val action: () -> Unit
-    )
-
-    private val registeredShortcuts = ConcurrentHashMap<Int, ShortcutEntry>()
-
-    override fun registerShortcut(
-        id: Int,
-        name: String,
-        modifiers: Int,
-        keyCode: Int,
-        action: () -> Unit
-    ): ShortcutResult {
-        if (user32 == null) {
-            // Emulated fallback for non-Windows or tests
-            registeredShortcuts[id] = ShortcutEntry(id, name, action)
-            return ShortcutResult.Success(id, name)
-        }
-
-        val success = user32.RegisterHotKey(hostHwnd, id, modifiers or MOD_NOREPEAT, keyCode)
-        return if (success) {
-            registeredShortcuts[id] = ShortcutEntry(id, name, action)
-            ShortcutResult.Success(id, name)
-        } else {
-            val err = Native.getLastError()
-            ShortcutResult.Conflict(id, name, err)
-        }
-    }
-
-    override fun unregisterShortcut(id: Int) {
-        registeredShortcuts.remove(id)
-        user32?.UnregisterHotKey(hostHwnd, id)
-    }
-
-    override fun unregisterAll() {
-        for (id in registeredShortcuts.keys) {
-            user32?.UnregisterHotKey(hostHwnd, id)
-        }
-        registeredShortcuts.clear()
-    }
-
-    /** Dispatches action if an incoming hotkey ID matches. */
-    fun dispatch(id: Int): Boolean {
-        val entry = registeredShortcuts[id] ?: return false
-        entry.action.invoke()
-        return true
-    }
-
-    fun isRegistered(id: Int): Boolean = registeredShortcuts.containsKey(id)
-
-    override fun close() {
-        unregisterAll()
+        const val MOD_ALT=1;const val MOD_CONTROL=2;const val MOD_SHIFT=4;const val MOD_WIN=8;const val MOD_NOREPEAT=0x4000
+        const val VK_MEDIA_NEXT_TRACK=0xb0;const val VK_MEDIA_PREV_TRACK=0xb1;const val VK_MEDIA_STOP=0xb2;const val VK_MEDIA_PLAY_PAUSE=0xb3
     }
 }

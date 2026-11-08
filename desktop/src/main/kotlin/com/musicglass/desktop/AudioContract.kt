@@ -1,7 +1,7 @@
 package com.musicglass.desktop
 
 /**
- * Milestone 3: Typed IPC Command and Event Protocol between persistent Desktop Host and Audio Engine.
+ * Typed IPC Command and Event Protocol between persistent Desktop Host and Audio Engine.
  */
 
 internal object AudioProtocol {

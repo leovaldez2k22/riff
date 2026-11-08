@@ -1105,6 +1105,10 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
 
 *Done when:* the Windows media overlay and media keys control Riff, nothing swallows keys, and there's one instance.
 
+Implementation and automated evidence for the whole phase: [Phase 4 status](docs/desktop/phase-4-status.md), [ADR 002](docs/desktop/adr-002-smtc-bridge.md). Physical/screen/audible holds and the stage-level PR gate remain open; no Android lane was run for this desktop change.
+
+Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68 suites / 437 tests, zero failures/skips), real Windows platform acceptance plus production distribution/audit PASS. Full limits are in the Phase 4 status; held owner checks and the stage-level PR gate remain open.
+
 - **[ ] Task 4.1: Remove the media-key hotkey now**
   - **Goal:** Stop likely swallowing Play/Pause system-wide.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopOSCoordinator.kt:57-65`, `$T/WindowsIntegrationContractTest.kt`.
@@ -1117,12 +1121,13 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
     - **Checks:** desktop lane `desktop-20261108T052408Z`: PASS_LOCAL, 66 suites / 435 tests, zero failed or skipped. The broader Android PR invocation `pr-20261108T052802Z` was cancelled when the main checkout started a benchmark build; its FAIL/stale-artifact summary is not a passing receipt. The stage-level PR gate remains open. The before/after evidence is retained under `artifacts/desktop/task-4.1/`.
     - **Still open:** the plan's owner check (physical Play/Pause reaches another app while Riff runs) is held by the existing screen/interactive acceptance restriction. **Task 4.1 remains unticked until that check is recorded.** No audio Native lane, app launch, key injection, screen test, install, push, publication or real-account write was performed. The pre-existing isolated Ctrl+Alt+Shift+F24 registration check remains part of the ordinary unit suite; it does not establish physical media-key routing.
 
-- **[ ] Task 4.2: WinRT build spike**
+- **[x] Task 4.2: WinRT build spike**
   - **Goal:** Prove how to build the SMTC bridge. The native build uses `zig c++ -target x86_64-windows-gnu`, and the earlier report assumed C++/WinRT, which may not compile there.
   - **Files to Create / Modify / Delete:** Create `native/riff-windows/spike.cpp`, `docs/desktop/adr-002-smtc-bridge.md`.
   - **Key Classes, Interfaces & Signatures:** A console probe calling `ISystemMediaTransportControlsInterop::GetForWindow` on a hidden message-only window.
   - **Implementation Details:** Try in order: (a) C++/WinRT headers from the Windows SDK under zig; (b) raw ABI interfaces from the mingw `windows.media.h`, with `RoGetActivationFactory`; (c) MSVC for this one DLL (needs a toolchain download approval). Record what works. A hidden message-only window isn't a screen-test activity, but if it can't bind, use a real top-level hidden window and note it.
   - **Verification Step:** The ADR names the chosen route, with the compile command and the probe's output showing an SMTC object was obtained.
+  - **Implementation / evidence, 8 November 2026:** Zig/C++/WinRT acquisition and both hidden-window spike results are recorded in ADR 002. No MSVC download was needed.
 
 - **[ ] Task 4.3: `riff_windows.dll` publishing**
   - **Goal:** A real session with title and state.
@@ -1130,13 +1135,15 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** C ABI: `rw_session_create(hwnd, callback)`, `rw_session_publish(h, title, artist, album, durationUs, positionUs, playing, canSeek)`, `rw_session_set_art(h, path, generation)`, `rw_session_close(h)`, `rw_handle_count()`.
   - **Implementation Details:** Follows the sequence in the 2 November report, section on the SMTC contract: one COM MTA thread, HWND validated against this process, revokers. Callback passes primitives only.
   - **Verification Step:** Native test publishes and reads back with `GlobalSystemMediaTransportControlsSessionManager` from a separate test process. **Owner screen check:** Win+A overlay.
+  - **Implementation / evidence, 8 November 2026:** Real native bridge and separate-process WinRT observer implemented; controlled metadata/timeline/artwork and primitive callbacks verified. The overlay owner screen check remains held, so this task stays unticked.
 
-- **[ ] Task 4.4: `WindowsMediaSession` in Kotlin**
+- **[x] Task 4.4: `WindowsMediaSession` in Kotlin**
   - **Goal:** Replace the stub.
   - **Files to Create / Modify / Delete:** Create `$D/os/WindowsMediaSession.kt`. Delete `$D/WindowsSMTC.kt`. Modify `$D/OSIntegrationContract.kt`, `$T/WindowsIntegrationContractTest.kt`.
   - **Key Classes, Interfaces & Signatures:** The report's `data class WindowsMediaSnapshot(...)`, `interface WindowsMediaSession { suspend fun publish(snapshot); val requests: Flow<PlaybackIntent> }`.
   - **Implementation Details:** JNA on the `RiffMediaSession` thread. A failure is a capability error, and never a fake Playing state. Tests use a fake native layer but must not call a "contract" pass real delivery: mark them as component tests.
   - **Verification Step:** **Unit**, plus the Task 4.3 external observer now driven through Kotlin.
+  - **Implementation / evidence, 8 November 2026:** The fake adapter was deleted. Kotlin uses a dedicated COM owner and nonblocking queued calls, coalesced publication and observable capability errors; real observer and invalid-HWND teardown checks pass.
 
 - **[ ] Task 4.5: Route buttons into the host**
   - **Goal:** Media keys and the overlay control playback.
@@ -1144,13 +1151,15 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** `class DesktopOSCoordinator(sink: HostCommandSink, session: WindowsMediaSession, state: StateFlow<HostSnapshot>, clock: StateFlow<PlaybackClock>)`.
   - **Implementation Details:** Remove every local `setPlaying(!isPlaying)`. Requests become commands, and the state published comes from the host only. Handle seek requests.
   - **Verification Step:** Fake-session test: each button produces the right command and no local state changes. **Owner check:** media keys, headset buttons, overlay.
+  - **Implementation / evidence, 8 November 2026:** Confirmed host state and clock drive OS surfaces. All transport requests, including seek/stop, only dispatch host commands. Component checks pass; physical keys/headset/overlay acceptance is held.
 
-- **[ ] Task 4.6: Timeline and artwork**
+- **[x] Task 4.6: Timeline and artwork**
   - **Goal:** A complete overlay.
   - **Files to Create / Modify / Delete:** Modify `$D/os/WindowsMediaSession.kt`, `native/riff-windows/riff_windows.cpp`, `$D/ArtworkRepository.kt`.
   - **Key Classes, Interfaces & Signatures:** `suspend fun exportForSession(key: String): File?`.
   - **Implementation Details:** Position at 4 Hz plus discontinuities. Artwork is a bounded local file, and SMTC never fetches a provider URL. A generation number drops stale art.
   - **Verification Step:** Observer test reads the timeline and thumbnail, and a fast track change never shows old art.
+  - **Implementation / evidence, 8 November 2026:** Four-Hz/discontinuity timeline, bounded app-owned local artwork exports and native generation fencing are implemented. Separate observer reads real timeline/thumbnail and confirms stale art is cleared.
 
 - **[ ] Task 4.7: `WM_APPCOMMAND` fallback**
   - **Goal:** Handle commands sent to the focused window.
@@ -1158,13 +1167,15 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** `fun onAppCommand(cmd: Int): Boolean`.
   - **Implementation Details:** The window proc only queues events. Dedupe against SMTC with a short per-command window, because one key can arrive by both routes. Test on real keyboards before keeping it; delete it if SMTC alone suffices.
   - **Verification Step:** Unit test of the dedupe. **Owner check:** one press, one action.
+  - **Implementation / evidence, 8 November 2026:** Queued focused-window hook and opposite-source 50 ms dedupe implemented. Same-source rapid presses and distinct Play/Pause intents are preserved. Fallback is disabled unless riff.windows.appCommandFallback=true; physical acceptance and keep/delete decision remain held.
 
-- **[ ] Task 4.8: Optional global shortcuts**
+- **[x] Task 4.8: Optional global shortcuts**
   - **Goal:** Make hotkeys work, or not exist.
   - **Files to Create / Modify / Delete:** Modify `$D/GlobalShortcuts.kt`, `$D/host/SettingsStore.kt`.
   - **Key Classes, Interfaces & Signatures:** `class WindowsShortcutThread : AutoCloseable { fun register(s: GlobalShortcut): RegisterResult }`.
   - **Implementation Details:** A dedicated thread with a message pump and `RegisterHotKey`. Check the return value and report conflicts to Settings. Off by default, no media keys.
   - **Verification Step:** Native test posts a hotkey to itself. Conflict test.
+  - **Implementation / evidence, 8 November 2026:** Persisted opt-in Ctrl+Alt chords use an actual dedicated HWND/message owner. Native posted-message delivery, real collision, registration replacement and cleanup are tested. Off by default; VK_MEDIA keys are refused.
 
 - **[ ] Task 4.9: Tray repairs**
   - **Goal:** Tray survives Explorer and looks like Riff.
@@ -1172,6 +1183,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** `TaskbarCreated` handled from a message-only window.
   - **Implementation Details:** Remove the cyan and violet icon (lines 123-127) and use the launcher art. AWT objects stay on the EDT. Show current track and correct Play or Pause. A `PopupMenu` stays until the design phase offers better.
   - **Verification Step:** Unit test for routing. **Owner screen check:** restart Explorer, tray returns.
+  - **Implementation / evidence, 8 November 2026:** Launcher vector replaces the invented icon. AWT access runs on the EDT; TaskbarCreated re-adds the retained icon. Correction: this is a hidden top-level window, because message-only windows do not receive broadcasts. Explorer restart acceptance remains held.
 
 - **[ ] Task 4.10: Close to tray**
   - **Goal:** The window-close choice (needs D5).
@@ -1179,13 +1191,15 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** `DesktopSettings.closeToTray: Boolean`.
   - **Implementation Details:** Hide keeps the HWND, so the SMTC binding survives. Quit always really quits.
   - **Verification Step:** State test. **Owner screen check.**
+  - **Implementation / evidence, 8 November 2026:** Adopted recommended D5 default (Quit) under the owner's whole-Phase-4 implementation authorization. Persisted opt-in hide retains the window/binding; restore raises it; explicit Quit exits. Failed tray installation cannot hide the only window. Policy/settings tests pass; visible-window check held.
 
-- **[ ] Task 4.11: Single instance**
+- **[x] Task 4.11: Single instance**
   - **Goal:** A second launch hands off its files and links.
   - **Files to Create / Modify / Delete:** Create `$D/os/SingleInstance.kt`, `$T/SingleInstanceTest.kt`. Modify `$D/Main.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun acquire(): Result<Primary | Secondary>`, `fun forward(args: List<String>): Boolean`.
   - **Implementation Details:** User-scoped mutex plus named pipe with a length-bounded, validated message. Handle a stale pipe and the start-up race. The worker doesn't take part. Data dir overrides get their own scope, or tests would collide.
   - **Verification Step:** Parallel-launch test with Unicode paths using separate JVMs and no window.
+  - **Implementation / evidence, 8 November 2026:** Per-token-SID/Windows-session/canonical-data-dir mutex and secured local named pipe implemented in the native bridge, with Kotlin validation/queueing. Separate JVMs verify Unicode paths, simultaneous cold-start election, killed-owner recovery, malformed-message rejection, nonce handshake, UUID retry deduplication and independent directories. JDK ANSI argument loss is recovered from the matching literal UTF-16 command-line tail.
 
 - **[ ] Task 4.12: Power request audit**
   - **Goal:** Awake state always matches playback.
@@ -1193,20 +1207,23 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Key Classes, Interfaces & Signatures:** The report's `PlaybackPowerRequest`.
   - **Implementation Details:** I didn't read this file in full, so read it first. Clear on pause, stop and worker crash. Keep the display free to sleep.
   - **Verification Step:** `powercfg /requests` during a native playback test, then cleared after a killed worker.
+  - **Implementation / evidence, 8 November 2026:** PowerCreateRequest/SystemRequired replaces thread-affine execution-state calls. Pause, buffering, stop, confirmed worker-fault state and close release it; no display request is made. Real cross-thread clear and component state tests pass. Audible-worker plus powercfg/kill check remains held.
 
-- **[ ] Task 4.13: Discord decision**
+- **[x] Task 4.13: Discord decision**
   - **Goal:** Remove the placeholder ID (needs D6).
   - **Files to Create / Modify / Delete:** Delete `$D/DiscordPresence.kt`, or modify it with a real ID. Modify `$D/DesktopOSCoordinator.kt`.
   - **Key Classes, Interfaces & Signatures:** None if removed.
   - **Implementation Details:** Never ship `1198765432109876543`. Update the capability matrix.
   - **Verification Step:** A grep test confirms the ID is gone.
+  - **Implementation / evidence, 8 November 2026:** Adopted recommended D6 removal until a real ID exists. Discord code, contract and placeholder ID were deleted; capability matrix, privacy and SBOM updated.
 
-- **[ ] Task 4.14: Remove preview identity from the UI**
+- **[x] Task 4.14: Remove preview identity from the UI**
   - **Goal:** The app stops calling itself a feasibility build.
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt:168`, `$D/WorkspaceStages.kt:943-945`, `$D/DesktopBuildIdentity.kt`.
   - **Key Classes, Interfaces & Signatures:** `DesktopBuildIdentity.displayName`.
   - **Implementation Details:** Title and About read one value. Package name itself waits for D11, at Task 11.1. Say "Windows 11 x64" only as a fact on the About page.
   - **Verification Step:** A grep test finds no "Milestone", "Feasibility" or "Preview" in main.
+  - **Implementation / evidence, 8 November 2026:** Title and About share DesktopBuildIdentity.displayName (Riff); About has the Windows 11 x64 platform fact. Feasibility identity strings are gone. Encore milestones and Compose onPreviewKeyEvent are legitimate grep matches, not branding. Package/install/update identity remains deferred to D11/Phase 11.
 
 ## Phase 5: Design shell
 

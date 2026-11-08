@@ -3,139 +3,80 @@ package com.musicglass.desktop
 import java.awt.*
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.geom.Path2D
 import java.awt.image.BufferedImage
+import javax.xml.parsers.DocumentBuilderFactory
+import com.sun.jna.Native
+import com.sun.jna.WString
 
-/**
- * Windows notification-area system tray adapter.
- * Provides quick transport controls, window restoration, and quit actions.
- */
 internal class WindowsTrayAdapter : TrayAdapter {
-
-    private var trayIcon: TrayIcon? = null
-    private var isInitialized = false
-    private var playPauseMenuItem: MenuItem? = null
-
-    override fun isSupported(): Boolean {
-        return try {
-            !GraphicsEnvironment.isHeadless() && SystemTray.isSupported()
-        } catch (_: Throwable) {
-            false
+    @Volatile private var icon:TrayIcon?=null
+    private var playPause:MenuItem?=null
+    private var broadcasts:WindowsMessageThread?=null
+    private fun edt(block:()->Unit) { if(EventQueue.isDispatchThread())block() else EventQueue.invokeAndWait(block) }
+    override fun isSupported()=runCatching { !GraphicsEnvironment.isHeadless()&&SystemTray.isSupported() }.getOrDefault(false)
+    override fun isReady()=icon!=null
+    override fun initTray(title:String,listener:TrayListener) {
+        if(!isSupported())return
+        edt {
+            if(icon!=null)return@edt
+            val popup=PopupMenu()
+            fun item(label:String,action:()->Unit)=MenuItem(label).also { it.addActionListener { action() };popup.add(it) }
+            item("Restore Riff",listener::onRestoreWindow);popup.addSeparator()
+            playPause=item("Play",listener::onTogglePlayPause)
+            item("Next track",listener::onNext);item("Previous track",listener::onPrevious);popup.addSeparator();item("Quit",listener::onQuit)
+            val value=TrayIcon(launcherImage(),title,popup).apply {
+                isImageAutoSize=true
+                addMouseListener(object:MouseAdapter(){override fun mouseClicked(event:MouseEvent){if(event.button==MouseEvent.BUTTON1)listener.onRestoreWindow()}})
+            }
+            try {SystemTray.getSystemTray().add(value);icon=value}
+            catch(error:AWTException){System.err.println("Riff tray unavailable: ${error.message}");return@edt}
+            if(System.getProperty("os.name").startsWith("Windows")) {
+                val message=Native.load("user32",WindowsUser32::class.java).RegisterWindowMessageW(WString("TaskbarCreated"))
+                check(message!=0) { "TaskbarCreated registration failed" }
+                broadcasts=WindowsMessageThread("RiffTrayBroadcasts") { id,_,_ ->
+                    if(id==message){EventQueue.invokeLater { restoreAfterExplorer() };true}else false
+                }
+            }
         }
     }
-
-    override fun initTray(title: String, listener: TrayListener) {
-        if (!isSupported()) return
-        if (isInitialized) return
-
-        try {
-            val systemTray = SystemTray.getSystemTray()
-            val image = createRiffTrayImage()
-            val popup = PopupMenu()
-
-            val restoreItem = MenuItem("Restore Riff").apply {
-                addActionListener { listener.onRestoreWindow() }
-            }
-            popup.add(restoreItem)
-            popup.addSeparator()
-
-            val playPause = MenuItem("Play / Pause").apply {
-                addActionListener { listener.onTogglePlayPause() }
-            }
-            playPauseMenuItem = playPause
-            popup.add(playPause)
-
-            val nextItem = MenuItem("Next Track").apply {
-                addActionListener { listener.onNext() }
-            }
-            popup.add(nextItem)
-
-            val prevItem = MenuItem("Previous Track").apply {
-                addActionListener { listener.onPrevious() }
-            }
-            popup.add(prevItem)
-            popup.addSeparator()
-
-            val quitItem = MenuItem("Quit").apply {
-                addActionListener { listener.onQuit() }
-            }
-            popup.add(quitItem)
-
-            val icon = TrayIcon(image, title, popup).apply {
-                isImageAutoSize = true
-                addMouseListener(object : MouseAdapter() {
-                    override fun mouseClicked(e: MouseEvent) {
-                        if (e.button == MouseEvent.BUTTON1) {
-                            listener.onRestoreWindow()
-                        }
-                    }
-                })
-            }
-
-            systemTray.add(icon)
-            this.trayIcon = icon
-            this.isInitialized = true
-        } catch (e: Throwable) {
-            System.err.println("Failed to initialize system tray: ${e.message}")
+    internal fun restoreAfterExplorer() {
+        check(EventQueue.isDispatchThread())
+        icon?.let { value ->
+            val tray=SystemTray.getSystemTray();tray.remove(value)
+            try {tray.add(value)}catch(error:AWTException){System.err.println("Riff tray restore failed: ${error.message}")}
         }
     }
-
-    override fun updateTooltip(tooltip: String) {
-        trayIcon?.toolTip = tooltip.take(127) // Windows tooltip length cap
-    }
-
-    override fun updatePlaybackStatus(status: OSPlaybackStatus) {
-        val label = when (status) {
-            OSPlaybackStatus.PLAYING -> "Pause"
-            OSPlaybackStatus.PAUSED, OSPlaybackStatus.STOPPED -> "Play"
-        }
-        playPauseMenuItem?.label = label
-    }
-
-    override fun removeTray() {
-        if (trayIcon != null && isSupported()) {
+    override fun updateTooltip(tooltip:String) { EventQueue.invokeLater {icon?.toolTip=tooltip.take(127)} }
+    override fun updatePlaybackStatus(status:OSPlaybackStatus) { EventQueue.invokeLater {playPause?.label=if(status==OSPlaybackStatus.PLAYING)"Pause" else "Play"} }
+    override fun removeTray() {edt {icon?.let {SystemTray.getSystemTray().remove(it)};icon=null;playPause=null};broadcasts?.close();broadcasts=null}
+    override fun close()=removeTray()
+    companion object {
+        /** Rasterizes the canonical Android launcher vector copied by processResources. */
+        internal fun launcherImage():BufferedImage {
+            val factory=DocumentBuilderFactory.newInstance().apply {setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)}
+            val source=checkNotNull(WindowsTrayAdapter::class.java.getResourceAsStream("/riff-launcher.xml"))
+            val document=source.use {factory.newDocumentBuilder().parse(it)}
+            val image=BufferedImage(32,32,BufferedImage.TYPE_INT_ARGB)
+            val graphics=image.createGraphics()
             try {
-                SystemTray.getSystemTray().remove(trayIcon)
-            } catch (_: Throwable) {
-            } finally {
-                trayIcon = null
-                isInitialized = false
-            }
+                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);graphics.scale(32.0/108,32.0/108)
+                val paths=document.getElementsByTagName("path")
+                for(index in 0 until paths.length) {
+                    val node=paths.item(index) as org.w3c.dom.Element
+                    val tokens=Regex("[MCZ]|-?\\d+(?:\\.\\d+)?").findAll(node.getAttribute("android:pathData")).map {it.value}.toList()
+                    val path=Path2D.Double();var cursor=0
+                    fun number()=tokens[cursor++].toDouble()
+                    while(cursor<tokens.size)when(val command=tokens[cursor++]){
+                        "M"->path.moveTo(number(),number())
+                        "C"->path.curveTo(number(),number(),number(),number(),number(),number())
+                        "Z"->path.closePath()
+                        else->error("Unsupported launcher path command $command")
+                    }
+                    graphics.color=Color.decode(node.getAttribute("android:fillColor"));graphics.fill(path)
+                }
+            }finally {graphics.dispose()}
+            return image
         }
-    }
-
-    /** Re-registers the system tray icon when Windows Explorer restarts. */
-    fun onExplorerRestarted(title: String, listener: TrayListener) {
-        removeTray()
-        initTray(title, listener)
-    }
-
-    override fun close() {
-        removeTray()
-    }
-
-    private fun createRiffTrayImage(): Image {
-        val size = 32
-        val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
-        val g2d = image.createGraphics()
-        try {
-            g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            // Draw background circle with glass gradient
-            val gradient = RadialGradientPaint(
-                16f, 16f, 16f,
-                floatArrayOf(0.0f, 0.7f, 1.0f),
-                arrayOf(Color(0x00, 0xE5, 0xFF, 240), Color(0x62, 0x00, 0xEE, 220), Color(0x0A, 0x0E, 0x1A, 255))
-            )
-            g2d.paint = gradient
-            g2d.fillOval(2, 2, 28, 28)
-
-            // Draw inner play glyph
-            g2d.color = Color.WHITE
-            val xPoints = intArrayOf(12, 22, 12)
-            val yPoints = intArrayOf(10, 16, 22)
-            g2d.fillPolygon(xPoints, yPoints, 3)
-        } finally {
-            g2d.dispose()
-        }
-        return image
     }
 }

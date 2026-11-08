@@ -1,0 +1,11 @@
+{
+  "name": "Microsoft.Windows.CppWinRT",
+  "version": "3.0.260818.1",
+  "license": "MIT",
+  "source": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.cppwinrt/3.0.260818.1/microsoft.windows.cppwinrt.3.0.260818.1.nupkg",
+  "sha256": "a8993608ae9263a8288e1a1d9ee2684a5632f4acc59e1e89ddd86b3b889a7367",
+  "buildOnly": true,
+  "projectionMetadata": "installed Windows SysWOW64/WinMetadata (x86 generator) (source hashes recorded per build)",
+  "authenticodePublisher": "Microsoft Corporation",
+  "signerThumbprintObserved": "AB172913A2960A224809EE8A0C371CD47A079B72"
+}
