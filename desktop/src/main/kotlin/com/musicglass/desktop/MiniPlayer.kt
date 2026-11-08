@@ -195,7 +195,7 @@ internal fun MiniPlayerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Label("Now Playing", font, RiffDesign.muted, size = 12)
+                RiffText("Now Playing", style=RiffText.subtitle, color=RiffDesign.muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -204,7 +204,7 @@ internal fun MiniPlayerContent(
                             .clickable(onClick = onToggleAlwaysOnTop)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Label(if (isAlwaysOnTop) "Pinned" else "Pin", font, if (isAlwaysOnTop) RiffDesign.pink else RiffDesign.muted, size = 11)
+                        RiffText(if (isAlwaysOnTop) "Pinned" else "Pin", style=RiffText.subtitle, color=if (isAlwaysOnTop) RiffDesign.pink else RiffDesign.muted)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
@@ -213,7 +213,7 @@ internal fun MiniPlayerContent(
                             .clickable(onClick = onToggleExpand)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        Label("Compact", font, RiffDesign.muted, size = 11)
+                        RiffText("Compact", style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                 }
             }
@@ -263,7 +263,7 @@ internal fun MiniPlayerContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Label(formatDuration(positionMs), font, RiffDesign.muted, size = 11)
+                RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffDesign.muted)
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
@@ -284,7 +284,7 @@ internal fun MiniPlayerContent(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Label(formatDuration(currentTrack.durationMs), font, RiffDesign.muted, size = 11)
+                RiffText(formatDuration(currentTrack.durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
             }
 
             // Transport row
@@ -349,7 +349,7 @@ internal fun MiniPlayerContent(
                     .clickable(role = Role.Button, onClick = onRestoreMain)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
-                Label("Restore Main Workspace", font, RiffDesign.pink, size = 12)
+                RiffText("Restore Main Workspace", style=RiffText.subtitle, color=RiffDesign.pink)
             }
         }
     }
