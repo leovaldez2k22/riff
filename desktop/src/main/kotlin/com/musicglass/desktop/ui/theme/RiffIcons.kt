@@ -49,7 +49,7 @@ internal object RiffIcons {
     fun route(route:WorkspaceRoute)=when(route) {
         WorkspaceRoute.Home->Home;WorkspaceRoute.Search->Search;WorkspaceRoute.Library->Library
         WorkspaceRoute.Podcasts->Podcasts;WorkspaceRoute.Radio->Radio;WorkspaceRoute.Settings->Settings
-        WorkspaceRoute.Encore->Encore;else->Library
+        WorkspaceRoute.Encore->Encore;WorkspaceRoute.Downloads->Download;WorkspaceRoute.Diagnostics->Settings;else->Library
     }
 }
 @Composable internal fun RiffIcon(icon:ImageVector,label:String?=null,tint:Color=RiffColors.white,modifier:Modifier=Modifier) {

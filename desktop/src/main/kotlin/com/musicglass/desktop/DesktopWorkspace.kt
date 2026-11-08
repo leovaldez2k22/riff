@@ -48,6 +48,9 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostSnapshot, playbackPosition: State<Long>, constraints: WorkspaceConstraints, searchFocusRequester: FocusRequester, searchFocusGeneration: Int) {
     recompositionProbe("shell")
+    val libraryPages=remember(host,hostSnapshot.initialized){host.libraryPages}
+    val collectionPages=remember(host,hostSnapshot.initialized){host.collectionPages}
+    val catalog=LocalDesktopCatalog.current
     var sidebarPreview by remember {mutableStateOf<androidx.compose.ui.unit.Dp?>(null)}
     var inspectorPreview by remember {mutableStateOf<androidx.compose.ui.unit.Dp?>(null)}
     val resizedConstraints=if(sidebarPreview!=null||inspectorPreview!=null)WorkspaceLayoutCalculator.calculate(
@@ -95,18 +98,20 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HomeStage(onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) })
-                            WorkspaceRoute.Search -> SearchStage(focusRequestToken = searchFocusGeneration, query = hostSnapshot.searchQuery, searchFocusRequester = searchFocusRequester, onQueryChange = { host.dispatch(DesktopCommand.SetSearchQuery(it)) }, onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) })
+                            WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks),host::dispatch,host.moodPhotos)
+                            WorkspaceRoute.Search -> SearchStage(SearchScreenState(hostSnapshot.searchQuery,LocalDesktopCatalog.current,hostSnapshot.suggestions,hostSnapshot.recentSearches[host.accounts.token.value.scope].orEmpty(),hostSnapshot.searchStatus,hostSnapshot.searchTopResult,hostSnapshot.searchCards),host::dispatch)
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
-                            WorkspaceRoute.Library -> LibraryStage(onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })
-                            WorkspaceRoute.Podcasts -> PodcastsStage()
-                            WorkspaceRoute.Radio -> RadioStage(onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) })
-                            WorkspaceRoute.AlbumDetail -> AlbumDetailStage(albumId = shownEntry.args.albumId ?: "", onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) }, onBack = { host.dispatch(DesktopCommand.NavigateBack) })
-                            WorkspaceRoute.ArtistDetail -> ArtistDetailStage(artistId = shownEntry.args.artistId ?: "", onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onBack = { host.dispatch(DesktopCommand.NavigateBack) })
-                            WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(playlistId = shownEntry.args.playlistId ?: "", onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) }, onBack = { host.dispatch(DesktopCommand.NavigateBack) })
-                            WorkspaceRoute.FocusedPlayer -> FocusedPlayerStage(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onBack = { host.dispatch(DesktopCommand.NavigateBack) })
-                            WorkspaceRoute.Settings -> SettingsStage(glassQuality = hostSnapshot.glassQuality, reducedMotion = hostSnapshot.reducedMotion, eqPreset = hostSnapshot.eqPreset, volumeBoost = hostSnapshot.volumeBoost, crossfadeEnabled = hostSnapshot.crossfadeEnabled, onSetGlassQuality = { host.dispatch(DesktopCommand.SetGlassQuality(it)) }, onSetReducedMotion = { host.dispatch(DesktopCommand.SetReducedMotion(it)) }, onSetEqPreset = { host.dispatch(DesktopCommand.SetEqPreset(it)) }, onSetVolumeBoost = { host.dispatch(DesktopCommand.SetVolumeBoost(it)) }, onSetCrossfade = {host.dispatch(DesktopCommand.SetCrossfadeEnabled(it))})
-                            WorkspaceRoute.Encore -> EncoreStage()
+                            WorkspaceRoute.Library -> LibraryStage(LibraryScreenState(LocalDesktopCatalog.current,hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,libraryPages,collectionPages),host::dispatch,onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })
+                            WorkspaceRoute.Downloads -> DownloadsStage(hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,hostSnapshot.downloadFolder,host::dispatch)
+                            WorkspaceRoute.Diagnostics -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch)
+                            WorkspaceRoute.Podcasts -> PodcastsStage(hostSnapshot.podcastFeed,host::dispatch)
+                            WorkspaceRoute.Radio -> RadioStage(hostSnapshot.radioFeed,hostSnapshot.radioCategory,host::dispatch)
+                            WorkspaceRoute.AlbumDetail -> AlbumDetailStage(collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty()),host::dispatch)
+                            WorkspaceRoute.ArtistDetail -> ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch)
+                            WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
+                            WorkspaceRoute.FocusedPlayer -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch)
+                            WorkspaceRoute.Settings -> SettingsStage(DesktopSettings.from(hostSnapshot),host::dispatch)
+                            WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
                     }
                     }
@@ -117,10 +122,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .width(360.dp)
+                            .width(RiffDesktop.inspectorOverlayWidth)
                             .fillMaxHeight()
                             .riffGlassPanel()
-                            .border(1.dp, Color.White.copy(alpha = 0.12f))
+                            .border(RiffDesktop.hairline, Color.White.copy(alpha = RiffOpacity.selectionWash))
                     ) {
                         InspectorPane(activeTab = hostSnapshot.inspectorTab, currentTrack = hostSnapshot.currentTrack, queue = hostSnapshot.queue, queueEntries = hostSnapshot.queueEntries, currentEntryId = hostSnapshot.currentEntryId, queueRevision = hostSnapshot.queueRevision, position = playbackPosition, lastRemovedItem = hostSnapshot.lastRemovedQueueItem, onSelectTab = { host.dispatch(DesktopCommand.ToggleInspector(it)) }, onClose = { host.dispatch(DesktopCommand.ToggleInspector(hostSnapshot.inspectorTab)) }, onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onPlayQueueEntry = { id,rev -> host.dispatch(DesktopCommand.PlayQueueEntry(id,rev)) }, onReorder = { from, to -> host.dispatch(DesktopCommand.ReorderQueue(from, to)) }, onReorderEntry = { id, up, rev -> host.dispatch(DesktopCommand.ReorderQueueByEntryId(id, up, rev)) }, onMoveEntryToPosition = { id, targetIdx, rev -> host.dispatch(DesktopCommand.MoveQueueEntryToPosition(id, targetIdx, rev)) }, onRemove = { host.dispatch(DesktopCommand.RemoveFromQueue(it)) }, onRemoveEntry = { host.dispatch(DesktopCommand.RemoveQueueEntry(it)) }, onUndoRemove = { host.dispatch(DesktopCommand.UndoQueueAction) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, modifier = Modifier.fillMaxSize())
                     }

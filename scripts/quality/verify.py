@@ -136,6 +136,7 @@ DESKTOP_EXCLUDED_TESTS = {
     },
     ":desktop-data": {
         "EncoreLoadAcceptanceTest": "a timed 100k-play load acceptance; run by :desktop-data:encoreLoadAcceptance",
+        "LibraryTableLoadAcceptanceTest": "a timed production-store 100k-row paging acceptance; run alone by :desktop-data:libraryTableLoadAcceptance",
     },
 }
 INSTALLING = {"emulator", "device", "benchmark"}

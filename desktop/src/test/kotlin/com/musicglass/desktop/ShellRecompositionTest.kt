@@ -68,7 +68,7 @@ class ShellRecompositionTest {
         }
         try {
             var frame = 0L
-            fun render() { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L) }
+            fun render() { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close() }
             // Settle: the first frames compose everything and take in the catalog, which the host builds off the UI thread.
             repeat(20) { render() }
             assertEquals(regions, counts.keys.toSet(), "every region composed once (probes seen: ${counts.keys})")
@@ -77,7 +77,9 @@ class ShellRecompositionTest {
 
             repeat(100) { i ->
                 clock.value = clock.value.copy(positionMs = (i + 1) * 1_000L, anchorNanos = System.nanoTime())
-                render()
+                val expected=(before["dock-time"]?:0)+i+1
+                val deadline=System.nanoTime()+2_000_000_000L
+                do {render();Thread.yield();check(System.nanoTime()<deadline){"Clock collector did not publish tick ${i+1}"}}while((counts["dock-time"]?:0)<expected)
             }
 
             val extra = regions.associateWith { (counts[it] ?: 0) - (before[it] ?: 0) }

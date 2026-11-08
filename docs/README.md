@@ -43,4 +43,6 @@ Earlier plans, phase reviews, release candidates 0.9.0-rc1 to rc20 and the 0.10.
 
 Windows desktop OS integration: [Phase 4 evidence and held acceptance](desktop/phase-4-status.md), [SMTC bridge decision](desktop/adr-002-smtc-bridge.md).
 
+Windows desktop everyday screens: [Phase 6 implementation and verification](desktop/phase-6-status.md), [Android/desktop parity register](desktop/parity-register.md).
+
 Windows desktop design shell: [Phase 5 implementation and acceptance](desktop/phase-5-status.md), [unfinished acceptance ledger](desktop/unfinished-acceptance.md).

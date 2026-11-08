@@ -9,6 +9,21 @@ import kotlinx.coroutines.launch
  * without a behaviour change.
  */
 internal class LibraryCommands(private val host: HostContext) {
+    private var undo:PlaylistUndo?=null
+    private var undoGeneration=0L
+    private fun edit(id:String,action:(PlaylistRepository)->Unit) {
+        val repository=checkNotNull(host.library){"Library unavailable"}.playlists
+        val before=repository.snapshotLocal(id)
+        action(repository);undo=before
+        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage="Local playlist updated")
+        val generation=++undoGeneration
+        host.timer.schedule({host.enqueue{
+            if(host.snapshot.running&&undoGeneration==generation) {
+                undo=null
+                host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=false,notificationMessage=host.snapshot.notificationMessage?.takeUnless{it=="Local playlist updated"})
+            }
+        }},5,java.util.concurrent.TimeUnit.SECONDS)
+    }
     fun handle(command: DesktopCommand.Library) {
         with(host) {
             when (command) {
@@ -29,15 +44,20 @@ internal class LibraryCommands(private val host: HostContext) {
                     }
                     library?.selectPlaylist(command.id, command.offset)
                 }
-                is DesktopCommand.MovePlaylistOccurrence -> library?.playlists?.moveBy(Scopes.LOCAL, command.id, command.entry, command.up)
+                is DesktopCommand.MovePlaylistOccurrence -> edit(command.id){it.moveBy(Scopes.LOCAL, command.id, command.entry, command.up)}
                 DesktopCommand.PreviousLibraryPage -> library?.previousPage()
                 DesktopCommand.LoadMoreLibrary -> library?.loadMore()
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(Scopes.LOCAL, command.id, command.title)
-                is DesktopCommand.DeletePlaylist -> library?.playlists?.delete(Scopes.LOCAL, command.id)
+                is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(Scopes.LOCAL, command.id)}
                 is DesktopCommand.AddToPlaylist -> library?.playlists?.add(Scopes.LOCAL, command.id, command.track.record())
-                is DesktopCommand.RemovePlaylistEntry -> library?.playlists?.remove(Scopes.LOCAL, command.id, command.entryId)
-                is DesktopCommand.ReorderPlaylist -> library?.playlists?.reorder(Scopes.LOCAL, command.id, command.entries)
+                is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(Scopes.LOCAL, command.id, command.entryId)}
+                is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(Scopes.LOCAL, command.id, command.entries)}
+                is DesktopCommand.SortPlaylist -> edit(command.id){it.sortLocal(command.id,command.sort,command.descending)}
+                DesktopCommand.UndoPlaylistEdit -> undo?.takeIf{snapshot.playlistUndoAvailable}?.let{before->
+                    checkNotNull(library).playlists.restoreLocal(before);undo=null;undoGeneration++
+                    mutableState.value=snapshot.copy(playlistUndoAvailable=false,notificationMessage="Playlist restored")
+                }
                 is DesktopCommand.SetHistoryPrivacy -> library?.setHistoryPrivacy(command.preferences)
                 is DesktopCommand.MarkEncoreStorySeen -> {
                     val key = "${command.period.range}:${command.period.start}"
@@ -55,6 +75,11 @@ internal class LibraryCommands(private val host: HostContext) {
                     val saved = data.playlists.toggleSaved(command.track.record())
                     savedStateDirty = true
                     mutableState.value = snapshot.copy(notificationMessage = if (saved) "Saved locally" else "Removed from local saved tracks")
+                }
+                is DesktopCommand.SetDownloadFolder -> {
+                    val manager=checkNotNull(downloads){"Download storage unavailable"}
+                    manager.selectFolder(command.folder)
+                    mutableState.value=snapshot.copy(downloadFolder=manager.selectedFolder)
                 }
                 is DesktopCommand.DownloadTrack -> {
                     checkNotNull(downloads) { "Downloads need local storage" }
@@ -101,21 +126,24 @@ internal class LibraryCommands(private val host: HostContext) {
 internal fun HostContext.loadCollection(kind: String, id: String, offset: Long = 0) {
     val data = library ?: return
     require(offset >= 0)
-    mutableState.value = snapshot.copy(collectionKind = kind, collectionId = id, collectionTracks = emptyList(), collectionOffset = offset, collectionState = PageState.Loading)
+    val generation=++collectionGeneration
+    mutableState.value = snapshot.copy(collectionKind = kind, collectionId = id, collectionHeader=null,collectionTracks = emptyList(), collectionOffset = offset, collectionState = PageState.Loading)
     scope.launch(Dispatchers.IO) {
         try {
+            val info=data.store.collectionRecords(Scopes.LOCAL,if(kind=="album")LibraryCollectionKind.ALBUM else LibraryCollectionKind.ARTIST,listOf(id)).singleOrNull()
+            val header=info?.let{CollectionCard(it.id,it.title,it.subtitle,it.trackCount,data.song(it.representative))}
             val tracks = data.store.collection(Scopes.LOCAL, kind, id, 500, offset).map(data::song)
             val count = data.store.collectionCount(Scopes.LOCAL, kind, id)
             enqueue {
-                if (snapshot.running && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
-                    mutableState.value = snapshot.copy(collectionTracks = tracks, collectionCount = count, collectionState = if (count == 0L) PageState.NotFound else PageState.Ready(tracks))
+                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
+                    mutableState.value = snapshot.copy(collectionHeader=header,collectionTracks = tracks, collectionCount = count, collectionState = if (count == 0L) PageState.NotFound else PageState.Ready(tracks))
                 }
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
             enqueue {
-                if (snapshot.collectionId == id && snapshot.collectionOffset == offset) {
+                if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
                     mutableState.value = snapshot.copy(collectionState = PageState.Failed(error.message ?: "Collection unavailable", true))
                 }
             }

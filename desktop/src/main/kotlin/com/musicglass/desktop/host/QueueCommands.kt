@@ -13,7 +13,15 @@ internal class QueueCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Queue) {
         with(host) {
             when (command) {
-                is DesktopCommand.AddTrackToQueue -> {require(command.track.available);commitQueue(snapshot.queueEntries+QueueEntry(song=command.track))}
+                is DesktopCommand.AddTracksToQueue -> {
+                    require(command.tracks.isNotEmpty()&&command.tracks.all{it.available})
+                    require(snapshot.queueEntries.size+command.tracks.size<=5000){"Queue limit is 5,000 tracks"}
+                    val added=command.tracks.map{QueueEntry(song=it)}
+                    val entries=snapshot.queueEntries.toMutableList()
+                    entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.currentEntryId),added)
+                    commitQueue(entries);added.forEach{queueOrder.userAdded(it.queueId)}
+                }
+                is DesktopCommand.AddTrackToQueue -> {require(command.track.available);addUserEntry(QueueEntry(song=command.track))}
                 is DesktopCommand.AddFileToQueue -> addFile(command.file)
                 is DesktopCommand.ReorderQueue -> move(command.fromIndex, command.toIndex)
                 is DesktopCommand.ReorderQueueByEntryId -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {
@@ -31,21 +39,25 @@ internal class QueueCommands(private val host: HostContext) {
                     commitQueue(entries)
                     mutableState.value = snapshot.copy(lastRemovedQueueItem = null)
                 }
-                DesktopCommand.ToggleShuffle -> {
-                    val enabled = !snapshot.isShuffle
-                    val seed = if (enabled) java.security.SecureRandom().nextLong() else snapshot.shuffleSeed
-                    mutableState.value = snapshot.copy(isShuffle = enabled, shuffleSeed = seed, unshuffledOrder = if (enabled) snapshot.queueEntries.map { it.queueId } else snapshot.unshuffledOrder)
-                    if (enabled) {
-                        val current = snapshot.queueEntries.firstOrNull { it.queueId == snapshot.currentEntryId }
-                        val entries = snapshot.queueEntries.filterNot { it.queueId == current?.queueId }.shuffled(kotlin.random.Random(seed))
-                        commitQueue(listOfNotNull(current) + entries)
-                    } else {
-                        val order = snapshot.unshuffledOrder.withIndex().associate { it.value to it.index }
-                        commitQueue(snapshot.queueEntries.sortedBy { order[it.queueId] ?: Int.MAX_VALUE })
-                    }
-                }
+                DesktopCommand.ToggleShuffle -> reorderShuffle(!snapshot.isShuffle,false)
+                DesktopCommand.ReshuffleQueue -> reorderShuffle(true,true)
             }
         }
+    }
+
+    private fun HostContext.addUserEntry(entry:QueueEntry) {
+        val entries=snapshot.queueEntries.toMutableList()
+        entries.add(queueOrder.nextSlot(entries.map{it.queueId},snapshot.currentEntryId),entry)
+        commitQueue(entries)
+        queueOrder.userAdded(entry.queueId)
+    }
+
+    private fun HostContext.reorderShuffle(enabled:Boolean,again:Boolean) {
+        val ids=snapshot.queueEntries.map{it.queueId}
+        val order=if(again)queueOrder.reshuffle(ids,snapshot.currentEntryId) else queueOrder.shuffleChanged(ids,snapshot.currentEntryId,enabled)
+        val byId=snapshot.queueEntries.associateBy{it.queueId}
+        mutableState.value=snapshot.copy(isShuffle=enabled,unshuffledOrder=queueOrder.originalOrder?:order)
+        commitQueue(order.map(byId::getValue))
     }
 
     private fun HostContext.addFile(file: java.io.File) {
@@ -80,7 +92,7 @@ internal class QueueCommands(private val host: HostContext) {
                 lastEpoch = maxOf(lastEpoch, metadata.appliedStateRevision)
                 val tags = metadata.details?.let { Json.parseToJsonElement(it).jsonObject }
                 val song = SongItem(path, tags?.get("title")?.jsonPrimitive?.contentOrNull ?: file.nameWithoutExtension, tags?.get("artist")?.jsonPrimitive?.contentOrNull ?: "Unknown artist",
-                    tags?.get("album")?.jsonPrimitive?.contentOrNull ?: "", duration(metadata) ?: 0, Color(0xFF181A22), IntArray(36) { 0xFF181A22.toInt() }, emptyList())
+                    tags?.get("album")?.jsonPrimitive?.contentOrNull ?: "", duration(metadata) ?: 0, RiffColors.raised, IntArray(36) { 0xFF181A22.toInt() }, emptyList())
                 added(file, path, song, checkNotNull(source).getOrThrow())
             }
         }
@@ -91,12 +103,13 @@ internal class QueueCommands(private val host: HostContext) {
         hashedSources += path
         mutableState.value = snapshot.copy(libraryTracks = if (library == null) snapshot.libraryTracks.filterNot { it.id == song.id } + song else snapshot.libraryTracks,
             sourceDescriptors = snapshot.sourceDescriptors + (path to source))
-        commitQueue(snapshot.queueEntries + QueueEntry(song = song))
+        addUserEntry(QueueEntry(song=song))
         mutableState.value = snapshot.copy(notificationMessage = "Added ${file.name}")
     }
 
     private fun HostContext.move(from: Int, to: Int) {
         if (from !in snapshot.queueEntries.indices || to !in snapshot.queueEntries.indices || from == to) return
+        queueOrder.edited()
         val list = snapshot.queueEntries.toMutableList()
         list.add(to, list.removeAt(from))
         commitQueue(list)
@@ -106,6 +119,7 @@ internal class QueueCommands(private val host: HostContext) {
         if (index !in snapshot.queueEntries.indices) return
         val list = snapshot.queueEntries.toMutableList()
         val entry = list.removeAt(index)
+        queueOrder.removed(entry.queueId)
         commitQueue(list)
         mutableState.value = snapshot.copy(lastRemovedQueueItem = index to entry)
     }

@@ -138,3 +138,7 @@ within the same Windows user/session and data directory. It rejects remote pipe 
 no account-write or arbitrary-command operation. Discord IPC and its placeholder application ID were removed.
 Building the bridge may download the pinned Microsoft C++/WinRT generator from api.nuget.org; this is
 build tooling, not a runtime connection. Windows integration itself introduces no network service.
+
+Desktop mood photographs (approved 8 November 2026): while Home shows a selected mood, a daily lookup sends mood search words and a Riff/version user agent to api.openverse.org or commons.wikimedia.org. Licensed JPEGs are downloaded from Android's allowlisted staticflickr.com, upload.wikimedia.org, thumb.wikimedia.org or images.unsplash.com hosts. No account credentials or library metadata are sent. The last successful image and attribution remain cached per mood, bounded to 64 moods; a failed refresh keeps that image.
+
+Desktop Encore looks up photos for at most 20 top artists sequentially while Encore is open, using signed-out YouTube artist/channel pages. Artist names and known channel IDs go to the existing provider destination. Results are cached separately from song artwork; a top-song cover is the fallback.

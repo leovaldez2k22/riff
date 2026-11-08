@@ -4,6 +4,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -13,18 +16,31 @@ import java.io.File
 import java.security.MessageDigest
 import kotlinx.serialization.json.*
 
+internal fun ImageComposeScene.renderedText():List<String> {
+    fun collect(node:SemanticsNode):List<String> = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map{it.text}+node.children.flatMap(::collect)
+    return semanticsOwners.flatMap{collect(it.rootSemanticsNode)}
+}
+
 /** Test-only real shell renders. No AWT window, OS coordinator, provider or native audio is constructed. */
 internal object OffscreenGallery {
     var output=File("../artifacts/desktop/gallery/baseline")
     private val galleryCatalog=DesktopCatalog(FixtureTracks.all,FixtureTracks.all,listOf(PlaylistItem("gallery-playlist","Evening rotation","A local playlist",Color(0xff9b385a),FixtureTracks.all)))
+    private val homeSections=listOf(ProviderHomeSection("Listen again",FixtureTracks.all.mapIndexed{index,song->ProviderHomeCard(song.title,song.artist,null,videoId="fixture"+index.toString().padStart(4,'0'))}),ProviderHomeSection("Albums",listOf(ProviderHomeCard("Gallery collection","Riff fixtures",null,browseId="VLgallery",kind=CatalogKind.Playlist)),ProviderMoreEndpoint("VLgallery")))
     private val renderTimes=linkedMapOf<String,Long>()
-    fun renderScreen(name:String,size:IntSize,scale:Float,content:@Composable ()->Unit):File {
+    fun renderScreen(name:String,size:IntSize,scale:Float,ready:()->Boolean={true},settled:(ImageComposeScene)->Boolean={true},content:@Composable ()->Unit):File {
         check(java.awt.Window.getWindows().isEmpty())
         val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),Dispatchers.Unconfined,content=content)
         try {
-            repeat(4){Snapshot.sendApplyNotifications();scene.render(it*100_000_000L).close()}
+            var frame=0L
+            val deadline=System.nanoTime()+15_000_000_000
+            do {
+                Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()
+                check(System.nanoTime()<deadline){"Gallery state did not become ready: $name"}
+                if(!ready()||!settled(scene))Thread.sleep(10)
+            }while(frame<4||!ready()||!settled(scene))
+            repeat(2){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()}
             val file=File(output,"$name-${size.width}x${size.height}-$scale.png").apply{parentFile.mkdirs()}
-            val start=System.nanoTime();val rendered=scene.render(500_000_000L)
+            val start=System.nanoTime();val rendered=scene.render(frame++*16_000_000L)
             renderTimes[file.name]=System.nanoTime()-start
             rendered.use {image->image.encodeToData()!!.use {file.writeBytes(it.bytes)}}
             println("RENDERED ${file.name} rasterMs=${renderTimes.getValue(file.name)/1_000_000.0}")
@@ -40,7 +56,7 @@ internal object OffscreenGallery {
             val sizes=listOf(IntSize(1280,800),IntSize(1920,1080),IntSize(800,600))
             for(route in WorkspaceRoute.entries)for(size in sizes)for(scale in listOf(1f,1.5f)) {
                 val base=host.state.value
-                val snapshot=base.copy(currentTrack=base.currentTrack.copy(deckMesh=deckMesh(IntArray(36){i->if(i%6<3)0xff9b385a.toInt() else 0xff234a75.toInt()})),currentRoute=route,inspectorTab=InspectorTab.Queue,
+                val snapshot=base.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentTrack=base.currentTrack.copy(deckMesh=deckMesh(IntArray(36){i->if(i%6<3)0xff9b385a.toInt() else 0xff234a75.toInt()})),currentRoute=route,inspectorTab=if(route in setOf(WorkspaceRoute.FocusedPlayer,WorkspaceRoute.AlbumDetail,WorkspaceRoute.ArtistDetail,WorkspaceRoute.PlaylistDetail,WorkspaceRoute.Settings,WorkspaceRoute.Encore))InspectorTab.None else InspectorTab.Queue,
                     navigationEntry=base.navigationEntry.copy(route=route,args=RouteArgs(albumId=galleryCatalog.albums.firstOrNull()?.id,artistId=galleryCatalog.artists.firstOrNull()?.id,playlistId="gallery-playlist")),activeAlbumId=galleryCatalog.albums.firstOrNull()?.id,activeArtistId=galleryCatalog.artists.firstOrNull()?.id,activePlaylistId="gallery-playlist",reducedMotion=true)
                 files+=renderScreen(route.name,size,scale) { Shell(host,snapshot,size) }
             }
@@ -51,7 +67,7 @@ internal object OffscreenGallery {
                 }
             }
             for((cover,rgb) in listOf("Dark" to 0xff151823.toInt(),"Bright" to 0xffd5a548.toInt(),"White" to 0xffffffff.toInt()))for(quality in GlassQuality.entries) {
-                val snapshot=host.state.value.copy(currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality)
+                val snapshot=host.state.value.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality)
                 files+=renderScreen("Cover-$cover-${quality.name}",IntSize(1280,800),1f){Shell(host,snapshot,IntSize(1280,800))}
             }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
@@ -65,6 +81,7 @@ internal object OffscreenGallery {
                     }
                 }
             }
+            files+=PhaseSixGallery.render()
         }finally {fixtures.after()}
         val manifest=buildJsonObject {
             put("windowCount",java.awt.Window.getWindows().size);put("audio","test-memory-output-only");put("backend","ImageComposeScene / Skia raster")

@@ -25,7 +25,7 @@ internal class DesktopHost(
     catalogGateway: (suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage)? = null,
     searchProvider: (suspend (String) -> List<SongItem>)? = null,
     sessionTiming: SessionTiming = SessionTiming(),
-) : AutoCloseable {
+) : AutoCloseable,EncoreDataSource {
     private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
@@ -38,18 +38,22 @@ internal class DesktopHost(
     /** [snapshot] with the clock's position. */
     internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot
     val clockAnchor get() = context.clockAnchor
-    val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
+    override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository
+    val collectionPages:CollectionPageSource? get()=context.library?.let(::SqliteCollectionPages)
+    val libraryPages:LibraryPageSource? get()=context.library?.let { data -> SqliteLibraryPages(data) }
+    val moodPhotos:DailyMoodPhotos? get()=if(context.enableDataLayer)context.moodPhotos else null
     val accounts: AccountSessionCoordinator get() = context.accounts
     val isAuthenticationConfigured get() = context.isAuthenticationConfigured
     internal val sessionRepository: DesktopSessionRepository? get() = context.sessionRepository
     /** Saved-state reads since start, for the tests. */
     internal val savedLookups: java.util.concurrent.atomic.AtomicLong get() = context.savedLookups
 
-    suspend fun encoreGenreFacts(names: List<String>): Map<String, List<String>> = context.encoreGenreFacts(names)
-    suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
-    suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
-    fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
+    override suspend fun encoreGenreFacts(names: List<String>): Map<String, List<String>> = context.encoreGenreFacts(names)
+    override suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
+    override suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=context.encoreArtistPhoto(artist)
+    override suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
+    override fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
 
     fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command)
     fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle()

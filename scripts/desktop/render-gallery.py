@@ -26,8 +26,6 @@ def validate_gallery(output):
     if manifest['windowCount'] != 0:
         raise ValueError('Renderer opened a native window')
     images = manifest['images']
-    if len(images) != 92 or len({row['file'] for row in images}) != 92:
-        raise ValueError('Expected 92 unique gallery images')
     model = (ROOT / 'desktop/src/main/kotlin/com/musicglass/desktop/WorkspaceModels.kt').read_text()
     routes = re.findall(r'^    (\w+)\("', model.split('/** Stable queue')[0], re.MULTILINE)
     expected = {f'{route}-{width}x{height}-{scale}.png' for route in routes for width, height in [(1280,800),(1920,1080),(800,600)] for scale in ['1.0','1.5']}
@@ -35,7 +33,8 @@ def validate_gallery(output):
     qualities = ['Full','Reduced','Frost','Solid']
     expected |= {f'Glass-{quality}-480x240-1.0.png' for quality in qualities}
     expected |= {f'Cover-{cover}-{quality}-1280x800-1.0.png' for cover in ['Dark','Bright','White'] for quality in qualities}
-    if {row['file'] for row in images} != expected:
+    expected |= {f'State-{state}-{width}x{height}-{scale}.png' for state in ['HomeLoading','HomeFailed','HomeOffline','HomeMood','LibraryLoaded','AlbumsLoaded','ArtistsLoaded','EncoreLoaded','DownloadsLoaded'] for width,height in [(1280,800),(800,600)] for scale in ['1.0','1.5']}
+    if len(images) != len(expected) or len({row['file'] for row in images}) != len(expected) or {row['file'] for row in images} != expected:
         raise ValueError('Gallery does not cover all required routes, sizes, densities and qualities')
     for row in images:
         if pathlib.Path(row['file']).name != row['file']:

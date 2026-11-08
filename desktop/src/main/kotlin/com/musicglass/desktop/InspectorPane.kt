@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -61,8 +63,8 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
         modifier = modifier
             .fillMaxHeight()
             .riffGlassPanel()
-            .border(1.dp, RiffColors.white.copy(alpha = 0.08f))
-            .padding(16.dp)
+            .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.border))
+            .padding(RiffDesktop.panelRadius)
     ) {
         // Inspector Header: Tabs + Close Button
         Row(
@@ -73,26 +75,26 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
             // Tab Pill Selector (Queue vs Lyrics)
             Row(
                 modifier = Modifier
-                    .background(RiffColors.white.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
-                    .padding(4.dp),
+                    .background(RiffColors.white.copy(alpha = RiffOpacity.card), RoundedCornerShape(RiffDesktop.rowInset))
+                    .padding(RiffDesktop.microInset),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InspectorTabButton(label = "Queue", isSelected = activeTab == InspectorTab.Queue, onClick = { onSelectTab(InspectorTab.Queue) })
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(RiffDesktop.microInset))
                 InspectorTabButton(label = "Lyrics", isSelected = activeTab == InspectorTab.Lyrics, onClick = { onSelectTab(InspectorTab.Lyrics) })
             }
 
             // Close Inspector Button
             RiffTooltip("Close inspector") { Box(
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(RiffDesktop.screenHorizontalInset)
                     .clip(CircleShape)
                     .riffClickable(role = Role.Button, onClickLabel = "Close Inspector", onClick = onClose)
                     .semantics { contentDescription = "Close Inspector" },
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(Modifier.size(12.dp)) {
-                    val stroke = 1.6.dp.toPx()
+                Canvas(Modifier.size(RiffDesktop.rowInset)) {
+                    val stroke = RiffDesktop.transportStroke.toPx()
                     val ink = RiffColors.muted
                     drawLine(ink, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = stroke)
                     drawLine(ink, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = stroke)
@@ -100,7 +102,7 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
             } }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(RiffDesktop.panelRadius))
 
         // Content Area
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -119,13 +121,13 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
 
 @Composable
 private fun InspectorTabButton(label: String, isSelected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(RiffDesktop.smallRadius)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (isSelected) RiffColors.white.copy(alpha = 0.15f) else Color.Transparent)
+            .background(if (isSelected) RiffColors.white.copy(alpha = RiffOpacity.selected) else Color.Transparent)
             .riffClickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .padding(horizontal = RiffDesktop.compactInset, vertical = RiffDesktop.compactGap)
     ) {
         RiffText(label, style=RiffText.body, color=if (isSelected) RiffColors.white else RiffColors.muted)
     }
@@ -143,15 +145,19 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
     var dragOffsetPx by remember { mutableStateOf(0f) }
 
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
+        dropHost?.let{host->
+            val shuffled by remember(host){host.state.map{it.isShuffle}.distinctUntilChanged()}.collectAsState(host.state.value.isShuffle)
+            if(shuffled)DataAction("Reshuffle"){host.dispatch(DesktopCommand.ReshuffleQueue)}
+        }
         // Undo Banner if an item was recently removed
         if (lastRemovedItem != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-                    .background(Color(0xFF331422), RoundedCornerShape(8.dp))
-                    .border(1.dp, RiffColors.pink.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(bottom = RiffDesktop.cardInset)
+                    .background(RiffSurfaceColors.storyRose, RoundedCornerShape(RiffDesktop.smallRadius))
+                    .border(RiffDesktop.hairline, RiffColors.pink.copy(alpha = RiffOpacity.half), RoundedCornerShape(RiffDesktop.smallRadius))
+                    .padding(horizontal = RiffDesktop.rowInset, vertical = RiffDesktop.smallRadius),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -159,7 +165,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                 Box(
                     modifier = Modifier
                         .riffClickable(role = Role.Button, onClick = onUndoRemove)
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .padding(horizontal = RiffDesktop.smallRadius, vertical = RiffDesktop.detailGap)
                 ) {
                     RiffText("Undo", style=RiffText.subtitle, color=RiffColors.pink)
                 }
@@ -168,38 +174,38 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
 
         RiffLazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(RiffDesktop.smallRadius)
         ) {
             // Now Playing Section
             item {
                 RiffText("NOW PLAYING", style=RiffText.subtitle, color=RiffColors.muted)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(RiffDesktop.compactGap))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(RiffColors.white.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
-                        .padding(10.dp),
+                        .background(RiffColors.white.copy(alpha = RiffOpacity.border), RoundedCornerShape(RiffDesktop.rowInset))
+                        .padding(RiffDesktop.cardInset),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .size(RiffDesktop.desktopRowHeight)
+                            .clip(RoundedCornerShape(RiffDesktop.smallRadius))
                             .trackArtwork(currentTrack)
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(RiffDesktop.rowInset))
                     Column(Modifier.weight(1f)) {
                         RiffText(currentTrack.title, style=RiffText.body, color=RiffColors.white)
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(RiffDesktop.detailGap))
                         RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffColors.muted)
                     }
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(RiffDesktop.smallRadius)
                             .background(RiffColors.pink, CircleShape)
                     )
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(RiffDesktop.compactInset))
                 val upNextCount = projection.upNextCount
                 RiffText("UP NEXT ($upNextCount)", style=RiffText.subtitle, color=RiffColors.muted)
             }
@@ -225,19 +231,19 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                             else IntOffset.Zero
                         }
                         .zIndex(if (isCurrentlyDragged) 10f else 1f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(RiffDesktop.cardInset))
                         .background(
                             when {
-                                isCurrentlyDragged -> RiffColors.white.copy(alpha = 0.25f)
-                                isSelected -> RiffColors.white.copy(alpha = 0.16f)
-                                isRowFocused -> RiffColors.white.copy(alpha = 0.08f)
+                                isCurrentlyDragged -> RiffColors.white.copy(alpha = RiffOpacity.frost)
+                                isSelected -> RiffColors.white.copy(alpha = RiffOpacity.rim)
+                                isRowFocused -> RiffColors.white.copy(alpha = RiffOpacity.border)
                                 else -> Color.Transparent
                             }
                         )
                         .border(
-                            width = if (isCurrentlyDragged) 1.5.dp else 0.dp,
+                            width = if (isCurrentlyDragged) RiffDesktop.focusStroke else RiffDesktop.zero,
                             color = if (isCurrentlyDragged) RiffColors.pink else Color.Transparent,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(RiffDesktop.cardInset)
                         )
                         .riffHover(HoverKind.Row).riffFocusRing().pointerHoverIcon(PointerIcon.Hand)
                         .semantics {role=Role.Button;selected=isSelected;contentDescription=track.title+", "+track.artist}
@@ -306,7 +312,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                                 }
                             )
                         }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = RiffDesktop.smallRadius, vertical = RiffDesktop.compactGap)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -315,7 +321,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                         // Drag Grip Handle with Pointer Drag Gestures
                         Box(
                             modifier = Modifier
-                                .size(20.dp, 32.dp)
+                                .size(RiffDesktop.largeArtworkRadius, RiffDesktop.screenHorizontalInset)
                                 .pointerInput(entry.queueId, queueRevision, currentEntryId) {
                                     detectVerticalDragGestures(
                                         onDragStart = {
@@ -323,7 +329,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                                             dragOffsetPx = 0f
                                         },
                                         onDragEnd = {
-                                            val rowHeightPx = 48.dp.toPx()
+                                            val rowHeightPx = RiffDesktop.touchTarget.toPx()
                                             val deltaIndex = (dragOffsetPx / rowHeightPx).roundToInt()
                                             if (deltaIndex != 0) {
                                                 val targetIndex = projection.rows[(displayIndex + deltaIndex).coerceIn(projection.rows.indices)].queueIndex
@@ -344,31 +350,31 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
                                         }
                                     )
                                 }
-                                .padding(end = 4.dp),
+                                .padding(end = RiffDesktop.microInset),
                             contentAlignment = Alignment.Center
                         ) {
-                            Canvas(Modifier.size(10.dp, 16.dp)) {
-                                val dotRadius = 1.2.dp.toPx()
-                                val color = if (isCurrentlyDragged) RiffColors.pink else RiffColors.muted.copy(alpha = 0.6f)
-                                drawCircle(color, dotRadius, Offset(2.dp.toPx(), 4.dp.toPx()))
-                                drawCircle(color, dotRadius, Offset(6.dp.toPx(), 4.dp.toPx()))
-                                drawCircle(color, dotRadius, Offset(2.dp.toPx(), 8.dp.toPx()))
-                                drawCircle(color, dotRadius, Offset(6.dp.toPx(), 8.dp.toPx()))
-                                drawCircle(color, dotRadius, Offset(2.dp.toPx(), 12.dp.toPx()))
-                                drawCircle(color, dotRadius, Offset(6.dp.toPx(), 12.dp.toPx()))
+                            Canvas(Modifier.size(RiffDesktop.cardInset, RiffDesktop.panelRadius)) {
+                                val dotRadius = RiffDesktop.lyricStrokeThin.toPx()
+                                val color = if (isCurrentlyDragged) RiffColors.pink else RiffColors.muted.copy(alpha = RiffOpacity.secondary)
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.microInset.toPx()))
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.microInset.toPx()))
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.smallRadius.toPx()))
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.smallRadius.toPx()))
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.rowInset.toPx()))
+                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.rowInset.toPx()))
                             }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .size(RiffDesktop.compactArtwork)
+                                .clip(RoundedCornerShape(RiffDesktop.smallRadius))
                                 .trackArtwork(track)
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(RiffDesktop.cardInset))
                         Column(Modifier.weight(1f).riffSongDragSource(track)) {
                             RiffText(track.title, style=RiffText.body, color=RiffColors.white)
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(RiffDesktop.detailGap))
                             RiffText(track.artist, style=RiffText.subtitle, color=RiffColors.muted)
                         }
 
@@ -445,7 +451,7 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
             is LyricsLoadState.Failed->RiffText(status.message, style=RiffText.body, color=RiffColors.muted, maxLines=3)
             is LyricsLoadState.Ambiguous->{
                 RiffText("Choose the matching recording (${status.count})", style=RiffText.body, color=RiffColors.muted)
-                Column(Modifier.heightIn(max=220.dp).riffVerticalScroll(rememberScrollState())){status.candidates.forEach{candidate->
+                Column(Modifier.heightIn(max=RiffDesktop.playerControlArea).riffVerticalScroll(rememberScrollState())){status.candidates.forEach{candidate->
                     DataAction("${candidate.title} · ${candidate.artist} · ${formatDuration(candidate.durationMs)}"){host?.dispatch(DesktopCommand.SelectLyricsCandidate(candidate.id))}
                 }}
             }
@@ -454,19 +460,19 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
         if(loaded!=null){
             RiffText(loaded.document.source+if(loaded.cached)" · cached"else"", style=RiffText.subtitle, color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics", style=RiffText.body, color=RiffColors.muted)
-            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.compactGap)){
                 DataAction("−0.1s"){host?.dispatch(DesktopCommand.SetLyricsPreferences((loaded.offsetMs-100).coerceAtLeast(-5000),loaded.romanized,loaded.romanMode))}
                 RiffText("${loaded.offsetMs}ms", style=RiffText.subtitle, color=RiffColors.muted)
                 DataAction("+0.1s"){host?.dispatch(DesktopCommand.SetLyricsPreferences((loaded.offsetMs+100).coerceAtMost(5000),loaded.romanized,loaded.romanMode))}
                 if(lyrics.any{it.romanized!=null})DataAction("Romanized"){host?.dispatch(DesktopCommand.SetLyricsPreferences(loaded.offsetMs,!loaded.romanized,loaded.romanMode))}
             }
         }
-        RiffLazyColumn(state=listState,modifier=Modifier.weight(1f).fillMaxWidth().pointerInput(currentTrack.id){awaitPointerEventScope{while(true){val event=awaitPointerEvent();if(event.type==PointerEventType.Scroll||event.changes.any{it.pressed})isUserScrolling=true}}},contentPadding=PaddingValues(vertical=32.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+        RiffLazyColumn(state=listState,modifier=Modifier.weight(1f).fillMaxWidth().pointerInput(currentTrack.id){awaitPointerEventScope{while(true){val event=awaitPointerEvent();if(event.type==PointerEventType.Scroll||event.changes.any{it.pressed})isUserScrolling=true}}},contentPadding=PaddingValues(vertical=RiffDesktop.screenHorizontalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.cardInset)){
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val active=index==activeIndex
                 val motion=LocalMotionPolicy.current
                 Column(Modifier.fillMaxWidth().riffClickable(enabled=line.startMs>=0){onSeek((line.startMs-(loaded?.offsetMs?:0)).coerceAtLeast(0))}){
-                    if(line.gap){if(active)Canvas(Modifier.height(40.dp).fillMaxWidth().semantics{contentDescription="Instrumental"}){val p=((position()-line.startMs).toFloat()/(line.endMs-line.startMs).coerceAtLeast(1)).coerceIn(0f,1f);repeat(3){dot->drawCircle(RiffColors.white.copy(alpha=.25f+.75f*lyricGapDotFill(p,dot)),6.5.dp.toPx(),Offset((6.5f+18*dot).dp.toPx(),20.dp.toPx()))}}}
+                    if(line.gap){if(active)Canvas(Modifier.height(RiffDesktop.desktopRowHeight).fillMaxWidth().semantics{contentDescription="Instrumental"}){val p=((position()-line.startMs).toFloat()/(line.endMs-line.startMs).coerceAtLeast(1)).coerceIn(0f,1f);repeat(3){dot->drawCircle(RiffColors.white.copy(alpha=RiffOpacity.frost+.75f*lyricGapDotFill(p,dot)),RiffDesktop.lyricsDotRadius.toPx(),Offset((6.5f+18*dot).dp.toPx(),RiffDesktop.largeArtworkRadius.toPx()))}}}
                     else {
                         val mode=loaded?.romanMode?:LyricsRomanMode.Original
                         if(mode!=LyricsRomanMode.Romanized||line.romanized==null){

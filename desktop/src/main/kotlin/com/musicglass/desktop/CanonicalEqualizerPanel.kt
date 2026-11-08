@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 @Composable internal fun CanonicalEqualizerPanel(){
     val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState();val config=state.equalizerConfig
     fun update(value:EqualizerConfig){if(value!=config)host.dispatch(DesktopCommand.SetEqualizer(value))}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
             RiffText("Equalizer", style=RiffText.rowTitle, color=RiffColors.white)
             Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){GlassSwitch(checked=config.enabled)}
@@ -36,12 +36,12 @@ import kotlin.math.roundToInt
             RiffText("TONE", style=RiffText.subtitle, color=RiffColors.muted)
             CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
             RiffText("Tilt ${eqLabel(config.toneX*1.2f)} dB   ·   Contour ${eqLabel(config.toneY*1.2f)} dB", style=RiffText.subtitle, color=RiffColors.muted)
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                 DataAction("Broad",selected=!config.focused){update(config.copy(focused=false))}
                 DataAction("Focused",selected=config.focused){update(config.copy(focused=true))}
             }
         }else{
-            Row(Modifier.riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                 EQ_PRESETS.forEach{(name,gains)->DataAction(name,selected=config.preset==name){update(config.copy(manual=gains,preset=name))}}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
@@ -58,10 +58,10 @@ import kotlin.math.roundToInt
             }
         }
         val response=remember(config){eqCurve(eqSections(config))}
-        Canvas(Modifier.fillMaxWidth().height(72.dp).semantics{contentDescription="Equalizer response curve"}){
-            drawLine(RiffColors.muted.copy(alpha=.3f),Offset(0f,size.height/2),Offset(size.width,size.height/2))
+        Canvas(Modifier.fillMaxWidth().height(RiffDesktop.mediumArtwork).semantics{contentDescription="Equalizer response curve"}){
+            drawLine(RiffColors.muted.copy(alpha=RiffOpacity.highlight),Offset(0f,size.height/2),Offset(size.width,size.height/2))
             val path=Path();response.forEachIndexed{i,value->val x=i*size.width/(response.size-1);val y=size.height/2-value.coerceIn(-24f,24f)*size.height/48;if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
-            drawPath(path,RiffColors.pink,style=Stroke(2.dp.toPx()))
+            drawPath(path,RiffColors.pink,style=Stroke(RiffDesktop.detailGap.toPx()))
         }
         RiffText("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}", style=RiffText.subtitle, color=RiffColors.muted)
         CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f}){update(config.copy(balance=it))}
@@ -70,26 +70,26 @@ import kotlin.math.roundToInt
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
     val callback by rememberUpdatedState(onChange)
     val px by animateFloatAsState(x.toFloat(),spring(.7f,600f));val py by animateFloatAsState(y.toFloat(),spring(.7f,600f))
-    Canvas(Modifier.widthIn(max=340.dp).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(RiffColors.white.copy(alpha=.04f))
+    Canvas(Modifier.widthIn(max=RiffDesktop.equalizerPanelWidth).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.white.copy(alpha=RiffOpacity.faint))
         .semantics{contentDescription="Tone pad. Arrow keys adjust tilt and contour";stateDescription="Tilt $x, contour $y"}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
             Key.DirectionLeft->{callback((x-1).coerceAtLeast(-5),y);true};Key.DirectionRight->{callback((x+1).coerceAtMost(5),y);true}
             Key.DirectionUp->{callback(x,(y+1).coerceAtMost(5));true};Key.DirectionDown->{callback(x,(y-1).coerceAtLeast(-5));true};Key.MoveHome->{callback(0,0);true};else->false
         }}.focusable().pointerInput(Unit){awaitEachGesture{
             val down=awaitFirstDown();down.consume()
-            fun send(point:Offset){val border=24.dp.toPx();val spanX=(size.width-2*border).coerceAtLeast(1f);val spanY=(size.height-2*border).coerceAtLeast(1f);callback((((point.x-border)/spanX)*10-5).roundToInt().coerceIn(-5,5),(5-((point.y-border)/spanY)*10).roundToInt().coerceIn(-5,5))}
+            fun send(point:Offset){val border=RiffDesktop.screenVerticalInset.toPx();val spanX=(size.width-2*border).coerceAtLeast(1f);val spanY=(size.height-2*border).coerceAtLeast(1f);callback((((point.x-border)/spanX)*10-5).roundToInt().coerceIn(-5,5),(5-((point.y-border)/spanY)*10).roundToInt().coerceIn(-5,5))}
             send(down.position);var pressed=true
             while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
         }}){
-        val border=24.dp.toPx();val sx=(size.width-2*border)/10;val sy=(size.height-2*border)/10
-        for(row in 0..10)for(col in 0..10)drawCircle(RiffColors.white.copy(alpha=if(col==x+5||row==5-y).55f else .25f),2.dp.toPx(),Offset(border+col*sx,border+row*sy))
-        drawCircle(RiffColors.pink,12.dp.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
+        val border=RiffDesktop.screenVerticalInset.toPx();val sx=(size.width-2*border)/10;val sy=(size.height-2*border)/10
+        for(row in 0..10)for(col in 0..10)drawCircle(RiffColors.white.copy(alpha=if(col==x+5||row==5-y).55f else .25f),RiffDesktop.detailGap.toPx(),Offset(border+col*sx,border+row*sy))
+        drawCircle(RiffColors.pink,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
     }
 }
 @Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,onChange:(Float)->Unit){
     val callback by rememberUpdatedState(onChange);val snapper by rememberUpdatedState(snap)
     val fraction=(value-minimum)/(maximum-minimum)
-    Canvas((if(vertical)Modifier.width(42.dp).height(180.dp)else Modifier.fillMaxWidth().height(40.dp))
+    Canvas((if(vertical)Modifier.width(RiffDesktop.equalizerControlHeight).height(RiffDesktop.searchMinimum)else Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight))
         .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,minimum..maximum);setProgress{callback(snapper(it.coerceIn(minimum,maximum)));true}}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else{val step=if(vertical).5f else .05f;when(event.key){
             Key.DirectionUp,Key.DirectionRight->{callback(snapper((value+step).coerceAtMost(maximum)));true}
@@ -103,6 +103,6 @@ import kotlin.math.roundToInt
         }}){
         val centre=if(vertical)Offset(size.width/2,size.height*(1-fraction))else Offset(size.width*fraction,size.height/2)
         val start=if(vertical)Offset(size.width/2,0f)else Offset(0f,size.height/2);val end=if(vertical)Offset(size.width/2,size.height)else Offset(size.width,size.height/2)
-        drawLine(RiffColors.white.copy(alpha=.16f),start,end,4.dp.toPx());drawCircle(RiffColors.pink,7.dp.toPx(),centre)
+        drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(RiffColors.pink,RiffDesktop.equalizerThumbRadius.toPx(),centre)
     }
 }

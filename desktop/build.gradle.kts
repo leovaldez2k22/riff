@@ -492,3 +492,12 @@ tasks.test { systemProperty("java.awt.headless","true") }
 tasks.named<JavaExec>("renderGallery") { systemProperty("java.awt.headless","true") }
 
 tasks.processResources { from(rootProject.file("NOTICE.md")) { into("META-INF") } }
+
+tasks.processResources { from(rootProject.file("CHANGELOG.md")) }
+
+tasks.register<JavaExec>("phaseSixCatalogProbe") {
+    classpath=acceptance.runtimeClasspath
+    mainClass.set("com.musicglass.desktop.PhaseSixCatalogProbe")
+    args(rootProject.file("artifacts/desktop/phase6/live-catalog").absolutePath)
+    systemProperty("java.awt.headless","true")
+}

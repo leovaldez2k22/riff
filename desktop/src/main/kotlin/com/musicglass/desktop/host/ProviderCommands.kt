@@ -15,6 +15,9 @@ internal class ProviderCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Provider) {
         with(host) {
             when (command) {
+                is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
+                is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
+                is DesktopCommand.SelectHomeMood -> {mutableState.value=snapshot.copy(homeMood=command.mood);homeFeed.load(null)}
                 is DesktopCommand.OpenYouTubeLink -> openLink(command.text)
                 is DesktopCommand.SetSearchSuggestions -> {
                     suggestionsJob?.cancel()
@@ -30,10 +33,13 @@ internal class ProviderCommands(private val host: HostContext) {
                         return
                     }
                     val account = accounts.token.value.scope
-                    val recent = (listOf(query) + snapshot.recentSearches[account].orEmpty()).distinct().take(20)
-                    mutableState.value = snapshot.copy(recentSearches = (snapshot.recentSearches + (account to recent)).entries.toList().takeLast(20).associate { it.toPair() })
+                    mutableState.value = snapshot.copy(recentSearches=SearchHistoryStore.record(snapshot.recentSearches,account,query))
                     persistPlaybackSnapshot()
                     handle(DesktopCommand.SetSearchQuery(query))
+                }
+                DesktopCommand.ClearSearchHistory -> {
+                    mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches-accounts.token.value.scope)
+                    persistPlaybackSnapshot()
                 }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
                 is DesktopCommand.BrowseProvider -> browse(command)
@@ -165,7 +171,7 @@ internal class ProviderCommands(private val host: HostContext) {
         if (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest) {
             navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
         }
-        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command)
+        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
         publishNavigation()
         val entryKey = navigation.current.scrollKey
         catalogJob = scope.launch(Dispatchers.IO) {
@@ -178,9 +184,10 @@ internal class ProviderCommands(private val host: HostContext) {
                         ?: provider.catalog(command.id, command.cursor, command.params)
                 }
                 if (!accounts.isCurrent(token)) return@launch
-                page.raw?.let { cache?.put(token.scope, key, command.cursor, it, page.next) }
+                page.raw?.let { runCatching{cache?.put(token.scope, key, command.cursor, it, page.next)} }
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
+                        mutableState.value=snapshot.copy(catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,catalogSubtitle=page.subtitle,catalogSections=mergeHomeSections(snapshot.catalogSections,page.sections))
                         showCatalogNavigation(token, page.title.ifBlank { "Discover" },
                             if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
@@ -203,7 +210,7 @@ internal class ProviderCommands(private val host: HostContext) {
         }
     }
     private fun HostContext.showCatalogNavigation(token: AccountToken, title: String, page: PageState<ProviderHomeCard>) {
-        val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest)
+        val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest,snapshot.catalogArtwork,snapshot.catalogSubtitle,snapshot.catalogSections)
         navigation.updateArgs { it.copy(catalogState = saved) }
         mutableState.value = snapshot.copy(catalogTitle = title, catalogPage = page, navigationEntry = navigation.current)
     }

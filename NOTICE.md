@@ -77,3 +77,5 @@ constants without adding an icon dependency. Source URLs and SHA-256 pins are in
 META-INF/material-icon-sources.json; full license: licenses/MATERIAL-ICONS-APACHE-2.0.txt.
 Shuffle/Repeat vectors are copied from Riff Android RoundedTransportIcons.kt; the logo path is the canonical
 Android launcher foreground.
+
+Optional desktop mood photographs are acquired at runtime from owner-approved Openverse/Wikimedia discovery and Android-policy image hosts. They are not bundled with this distribution. Each cached photograph retains its author, source page and reported CC0/Public Domain/CC BY/CC BY-SA license metadata, shown with the image.

@@ -1,0 +1,88 @@
+package com.musicglass.desktop
+
+import kotlinx.serialization.json.*
+
+internal typealias HostCommandSink=(DesktopCommand)->Unit
+internal data class HomeMood(val title:String,val browseId:String,val params:String?)
+internal const val SPEED_DIAL_SIZE=27
+internal fun ProviderHomeCard.podcastLike()=kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)||subtitle.contains("podcast",true)
+internal fun podcastShelf(shelf:ProviderHomeSection)=shelf.title.contains("podcast",true)||shelf.cards.count{it.podcastLike()}>shelf.cards.size/2
+internal fun listenAgainShelf(shelf:ProviderHomeSection)=shelf.title.contains("listen again",true)
+internal fun homeDiscoveryShelves(shelves:List<ProviderHomeSection>)=shelves.filterNot(::listenAgainShelf)
+internal fun withSpeedDialPins(pins:List<ProviderHomeCard>,candidates:List<ProviderHomeCard>)=(pins+candidates).distinctBy{it.key()}.take(SPEED_DIAL_SIZE)
+internal fun homeSpeedDialCandidates(recent:List<ProviderHomeCard>,shelves:List<ProviderHomeSection>):List<ProviderHomeCard> {
+    fun ProviderHomeCard.playableSong()=kind==CatalogKind.Song&&videoId!=null&&!podcastLike()
+    val music=shelves.filterNot(::podcastShelf)
+    val listen=music.filter(::listenAgainShelf).flatMap{it.cards}.filter{it.playableSong()}
+    val other=recent+music.filterNot(::listenAgainShelf).flatMap{it.cards}
+    return (listen+other.filter{it.playableSong()}).distinctBy{it.key()}.take(SPEED_DIAL_SIZE)
+}
+internal fun parseHomeSections(root:JsonElement):List<ProviderHomeSection> {
+    val sections=mutableListOf<ProviderHomeSection>()
+    fun visit(node:JsonElement) {when(node) {
+        is JsonObject->{
+            val shelf=listOf("musicCarouselShelfRenderer","musicShelfRenderer","musicImmersiveCarouselShelfRenderer").firstNotNullOfOrNull{node[it] as? JsonObject}
+            if(shelf!=null) {
+                val header=(shelf["header"] as? JsonObject)?.get("musicCarouselShelfBasicHeaderRenderer") as? JsonObject
+                val title=catalogText(header?.get("title")).ifBlank{catalogText(shelf["title"])}
+                val cards=(shelf["contents"] as? JsonArray)?.flatMap(::parseCatalogCards)?.distinctBy{it.key()}.orEmpty()
+                val endpoint=catalogRenderer(header,"browseEndpoint")
+                val more=endpoint?.get("browseId")?.textOrNull?.let{ProviderMoreEndpoint(it,endpoint["params"]?.textOrNull)}
+                if(title.isNotBlank()&&cards.isNotEmpty())sections+=ProviderHomeSection(title,cards,more)
+            }
+            node.values.forEach(::visit)
+        }
+        is JsonArray->node.forEach(::visit)
+        else->Unit
+    }}
+    visit(root);return sections.distinctBy{it.title}
+}
+internal fun parseHomeMoods(root:JsonElement):List<HomeMood> {
+    val result=linkedMapOf<String,HomeMood>()
+    fun visit(node:JsonElement) {when(node) {
+        is JsonObject->{
+            val chip=(node["chipCloudChipRenderer"]?:node["musicNavigationButtonRenderer"]) as? JsonObject
+            if(chip!=null) {
+                val title=catalogText(chip["text"]).ifBlank{catalogText(chip["buttonText"])}
+                val endpoint=chip["navigationEndpoint"]?:chip["clickCommand"]?:chip["command"]
+                val id=catalogValue(endpoint,"browseId");val params=catalogValue(endpoint,"params")
+                if(title.isNotBlank()&&title !in listOf("Podcasts","All","Music","Videos")&&id!=null&&(params!=null||id!="FEmusic_home"))result[title]=HomeMood(title,id,params)
+            }
+            node.values.forEach(::visit)
+        }
+        is JsonArray->node.forEach(::visit)
+        else->Unit
+    }}
+    visit(root);return result.values.toList()
+}
+internal fun encodeHomeMood(mood:HomeMood?)=mood?.let{buildJsonObject{put("title",it.title.take(200));put("id",it.browseId.take(300));it.params?.let{value->put("params",value.take(32768))}}}?:JsonNull
+internal fun decodeHomeMood(value:JsonElement?):HomeMood? {
+    val o=value as? JsonObject?:return null
+    val title=o["title"]?.textOrNull?.takeIf{it.isNotBlank()&&it.length<=200}?:return null
+    val id=o["id"]?.textOrNull?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,300}"))}?:return null
+    return HomeMood(title,id,o["params"]?.textOrNull?.takeIf{it.length<=32768})
+}
+internal fun encodeSpeedDialPins(cards:List<ProviderHomeCard>)=JsonArray(cards.take(SPEED_DIAL_SIZE).map{card->buildJsonObject {
+    put("title",card.title.take(300));put("subtitle",card.subtitle.take(300));put("kind",card.kind.name)
+    card.videoId?.let{put("video",it)};card.browseId?.let{put("browse",it)};card.artworkUrl?.let{put("art",it.take(4096))}
+    card.artistId?.let{put("artist",it.take(300))};card.albumId?.let{put("albumId",it.take(300))};put("album",card.album.take(300))
+}})
+internal fun decodeSpeedDialPins(value:JsonElement?):List<ProviderHomeCard> =(value as? JsonArray).orEmpty().take(SPEED_DIAL_SIZE).mapNotNull {row->
+    val o=row as? JsonObject?:return@mapNotNull null
+    fun text(key:String)=o[key]?.textOrNull.orEmpty()
+    val video=text("video").takeIf{it.matches(Regex("[A-Za-z0-9_-]{11}"))}
+    val browse=text("browse").takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,300}"))}
+    if(video==null&&browse==null)return@mapNotNull null
+    ProviderHomeCard(text("title").take(300),text("subtitle").take(300),text("art").takeIf{it.startsWith("https://")&&it.length<=4096},video,browse,
+        CatalogKind.entries.firstOrNull{it.name==text("kind")}?:if(video!=null)CatalogKind.Song else CatalogKind.Playlist,
+        text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300))
+}.distinctBy{it.key()}
+
+internal fun mergeHomeSections(previous:List<ProviderHomeSection>,next:List<ProviderHomeSection>):List<ProviderHomeSection> {
+    val merged=linkedMapOf<String,ProviderHomeSection>()
+    for(section in previous+next) {
+        val old=merged[section.title]
+        merged[section.title]=if(old==null)section else old.copy(cards=(old.cards+section.cards).distinctBy{it.key()},more=section.more?:old.more)
+    }
+    return merged.values.toList()
+}

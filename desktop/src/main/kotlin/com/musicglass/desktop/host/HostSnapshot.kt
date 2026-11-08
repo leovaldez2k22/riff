@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import androidx.compose.ui.graphics.Color
 import com.musicglass.data.*
 import java.io.File
+import kotlinx.serialization.json.JsonObject
 
 // PLAN.md Task 3.6: the host's command and state types, moved unchanged from DesktopHost.kt.
 
@@ -23,6 +24,7 @@ internal sealed interface DesktopCommand {
     data class SeekTo(val positionMs: Long) : Playback
     data object NextTrack : Playback
     data object PreviousTrack : Playback
+    data object ReshuffleQueue : Queue
     data object ToggleShuffle : Queue
     data object ToggleRepeat : Playback
     data class SetVolume(val fraction: Float) : Playback
@@ -38,9 +40,11 @@ internal sealed interface DesktopCommand {
     data class RemoveFromQueue(val trackId: String) : Queue
     data class RemoveQueueEntry(val queueId: String) : Queue
     data object UndoQueueAction : Queue
+    data class AddTracksToQueue(val tracks:List<SongItem>):Queue
     data class AddTrackToQueue(val track:SongItem):Queue
     data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : Shell
+    data object ClearSearchHistory:Provider
     data class SetSearchQuery(val query: String) : Provider
     data class SubmitSearch(val query:String): Provider
     data class OpenYouTubeLink(val text:String): Provider
@@ -69,14 +73,23 @@ internal sealed interface DesktopCommand {
     data class DeletePlaylist(val id:String): Library
     data class AddToPlaylist(val id:String,val track:SongItem): Library
     data class RemovePlaylistEntry(val id:String,val entryId:String): Library
+    data object UndoPlaylistEdit:Library
+    data class SortPlaylist(val id:String,val sort:com.musicglass.data.TrackSort,val descending:Boolean=false):Library
     data class ReorderPlaylist(val id:String,val entries:List<String>): Library
     data class SetHistoryPrivacy(val preferences:PrivacyPreferences): Library
+    data class LoadPublicFeed(val podcasts:Boolean,val category:String="Featured"):Provider
+    data class LoadHome(val cursor:String?=null):Provider
+    data class SelectHomeMood(val mood:HomeMood?):Provider
+    data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
+    data class SetMoodFilters(val enabled:Boolean):Shell
     data object SignIn: Provider
     data object SignOut: Provider
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
     data object ClearHistory: Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
     data class ToggleSavedTrack(val track:SongItem): Library
+    data class SetDownloadFolder(val folder:File):Library
+    data object RefreshDiagnostics:Shell
     data class DownloadTrack(val track:SongItem): Library
     data class PauseDownload(val scope:String,val id:String,val paused:Boolean): Library
     data class RemoveDownload(val scope:String,val id:String): Library
@@ -134,11 +147,16 @@ internal data class HostSnapshot(
     val initialized: Boolean = false,
     val busy: Boolean = false,
     val isCurrentTrackSaved:Boolean=false,
+    val downloadFolder:String="",
+    val diagnostics:JsonObject=JsonObject(emptyMap()),
+    val diagnosticsStatus:String?=null,
     val downloads:List<DesktopDownloadItem> = emptyList(),
+    val playlistUndoAvailable:Boolean=false,
     val pendingDownloadRemoval:Pair<String,String>?=null,
     val libraryTracks: List<SongItem> = emptyList(),
     val libraryCount:Long=0,
     val libraryOffset:Long=0,
+    val collectionHeader:CollectionCard?=null,
     val collectionTracks:List<SongItem> = emptyList(),
     val collectionState:PageState<SongItem> = PageState.Empty,
     val searchStatus:String?=null,
@@ -154,7 +172,18 @@ internal data class HostSnapshot(
     val collectionOffset:Long=0,
     val collectionCount:Long=0,
     val catalogPage:PageState<ProviderHomeCard> = PageState.Empty,
+    val catalogArtwork:String?=null,
+    val catalogSubtitle:String="",
+    val catalogSections:List<ProviderHomeSection> = emptyList(),
     val catalogTitle:String="Discover",
+    val podcastFeed:PageState<ProviderHomeSection> = PageState.Empty,
+    val radioFeed:PageState<ProviderHomeSection> = PageState.Empty,
+    val radioCategory:String="Featured",
+    val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
+    val homeMoods:List<HomeMood> = emptyList(),
+    val homeMood:HomeMood?=null,
+    val speedDialPins:List<ProviderHomeCard> = emptyList(),
+    val moodFiltersEnabled:Boolean=true,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
     val libraryPlaylists:List<PlaylistItem> = emptyList(),
     val scanStatus:String?=null,
@@ -188,7 +217,7 @@ internal data class HostSnapshot(
     val queue: List<SongItem> get() = queueEntries.map { it.song }
 }
 
-internal val EmptyDesktopTrack = SongItem("", "Choose a track", "", "", 0L, Color(0xFF181A22), IntArray(36) { 0xFF181A22.toInt() }, emptyList())
+internal val EmptyDesktopTrack = SongItem("", "Choose a track", "", "", 0L, RiffColors.raised, IntArray(36) { 0xFF181A22.toInt() }, emptyList())
 
 /** PLAN.md Task 2.13: how often the playing tick runs and how often it may write the position. Tests shorten both. */
 internal data class SessionTiming(val tickMs: Long = 1_000, val positionIntervalMs: Long = 5_000)

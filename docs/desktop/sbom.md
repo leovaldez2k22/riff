@@ -87,3 +87,5 @@ Windows metadata, whose hashes are recorded beside each native output. Windows A
 Kernel32, Advapi32 and COM libraries are operating-system components, not redistributed SDK DLLs.
 `licenses/CPPWINRT-MIT.txt` accompanies the distribution. No MSVC runtime was added.
 Discord presence was removed rather than shipping a placeholder client ID.
+
+Phase 6 mood photographs: no new library dependency. Owner approved Openverse/Wikimedia lookup and returned licensed-image hosts on 8 November 2026. Pure selection/license policy is adapted from Android MoodPhotoPolicy.kt; image author, source page and license metadata stay with each cached photograph. The UI exposes attribution.

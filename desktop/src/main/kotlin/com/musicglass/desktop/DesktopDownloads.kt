@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.serialization.json.*
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -28,6 +29,9 @@ internal class DesktopDownloads(
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val wake=Channel<Unit>(Channel.CONFLATED)
     private val guard=Any()
+    private val locations=DownloadLocations(directory)
+    val selectedFolder:String get()=locations.selectedFolder
+    fun selectFolder(folder:File)=locations.select(folder)
     private var active:Pair<Pair<String,String>,Job>?=null
     private val ownershipChannel:java.nio.channels.FileChannel
     private val ownership:java.nio.channels.FileLock
@@ -60,7 +64,7 @@ internal class DesktopDownloads(
         song.scope==Scopes.LOCAL&&song.playbackSource.startsWith("youtube:")->playbackSource(Scopes.GUEST,song.id)
         else->null
     }
-    fun request(track:TrackRecord){repository.request(track);wake.trySend(Unit)}
+    fun request(track:TrackRecord){if(repository.get(track.scope,track.id)==null){locations.retain(repository.list().map{it.scope to it.trackId}.toSet());locations.bind(track.scope,track.id)};repository.request(track);wake.trySend(Unit)}
     fun pause(scope:String,id:String)=synchronized(guard){
         val job=repository.get(scope,id)?:return@synchronized
         if(job.state in setOf(DownloadState.Queued,DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying)){
@@ -80,7 +84,7 @@ internal class DesktopDownloads(
         if(active?.first==(scope to id))active?.second?.cancel()
         wake.trySend(Unit)
     }
-    private fun file(job:DownloadJob,partial:Boolean):File=File(directory,SqliteLibraryRepository.digest(job.scope+"\u0000"+job.trackId)+if(partial)".part"else".media")
+    private fun file(job:DownloadJob,partial:Boolean):File=File(locations.folder(job.scope,job.trackId),SqliteLibraryRepository.digest(job.scope+"\u0000"+job.trackId)+if(partial)".part"else".media")
     /** Called off the controller/UI thread. Never return a filename as proof of completion. */
     fun playbackSource(scope:String,id:String):String? {
         val job=repository.get(scope,id)?:return null
@@ -114,9 +118,9 @@ internal class DesktopDownloads(
             Files.deleteIfExists(file(job,true).toPath());Files.deleteIfExists(file(job,false).toPath());Files.deleteIfExists(DesktopLoudnessReceipt.path(file(job,false)).toPath());repository.forget(job.scope,job.trackId)
         }catch(error:IOException){ /* Windows may keep an active decoder file locked; retain Removing and retry. */ }
     }
-    private fun storedBytes():Long=Files.list(directory.toPath()).use{paths->
-        val files=paths.limit(2002).toList();if(files.size>2000)throw DownloadFailure("STORAGE_LIMIT")
-        files.sumOf{Files.size(it)}
+    private fun storedBytes():Long {
+        val jobs=repository.list();if(jobs.size>2000)throw DownloadFailure("STORAGE_LIMIT")
+        return jobs.sumOf{job->listOf(file(job,false),file(job,true),DesktopLoudnessReceipt.path(file(job,false))).sumOf{it.length()}}
     }
     private suspend fun transfer(original:DownloadJob){
         if(!repository.change(original.copy(state=DownloadState.Resolving,errorCode=null),setOf(DownloadState.Queued)))return
@@ -152,7 +156,7 @@ internal class DesktopDownloads(
                         if(compare>0){output.seek(position);output.readFully(previous,0,compare);for(i in 0 until compare)if(previous[i]!=received[i])throw DownloadFailure("REPRESENTATION_CHANGED")}
                         if(compare<count){
                             val added=count-compare
-                            if(storedBytes()+added>quotaBytes||directory.usableSpace<added+32L*1024*1024)throw DownloadFailure("STORAGE_LIMIT")
+                            if(storedBytes()+added>quotaBytes||partial.parentFile.usableSpace<added+32L*1024*1024)throw DownloadFailure("STORAGE_LIMIT")
                             output.seek(position+compare);output.write(received,compare,added)
                         }
                         position+=count

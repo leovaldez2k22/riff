@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class PlaylistOccurrence(val entryId:String,val trackId:String,val ordinal:Long)
+data class PlaylistUndo(val playlist:PlaylistRecord,val occurrences:List<PlaylistOccurrence>)
+
 class PlaylistRepository(private val store:SqliteLibraryRepository) {
     companion object { const val SAVED_PLAYLIST="riff-local-saved" }
     fun isSaved(trackId:String):Boolean=store.query("SELECT 1 FROM playlist_entry WHERE scope='local' AND playlist_id=? AND entry_id=?",SAVED_PLAYLIST,SqliteLibraryRepository.digest(trackId)){true}.isNotEmpty()
@@ -54,6 +57,27 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
     }
     fun rename(scope:String,id:String,title:String)=store.transaction(durable=true){require(title.isNotBlank()&&title.length<=300);execute("UPDATE playlist SET title=?,updated_ms=? WHERE scope=? AND id=? AND remote_id IS NULL",title,System.currentTimeMillis(),Scopes.validate(scope),id)}
     fun delete(scope:String,id:String)=store.transaction(durable=true){execute("DELETE FROM playlist WHERE scope=? AND id=? AND remote_id IS NULL",Scopes.validate(scope),id)}
+    fun snapshotLocal(id:String):PlaylistUndo=store.transaction {
+        val playlist=checkNotNull(list(Scopes.LOCAL).firstOrNull{it.id==id&&it.remoteId==null}){"Local playlist unavailable"}
+        val occurrences=query("SELECT entry_id,track_id,ordinal FROM playlist_entry WHERE scope='local' AND playlist_id=? ORDER BY ordinal,entry_id",id){PlaylistOccurrence(it.getString(1),it.getString(2),it.getLong(3))}
+        PlaylistUndo(playlist,occurrences)
+    }
+    fun restoreLocal(undo:PlaylistUndo)=store.transaction(durable=true) {
+        val p=undo.playlist;require(p.scope==Scopes.LOCAL&&p.remoteId==null)
+        val existing=list(Scopes.LOCAL).firstOrNull{it.id==p.id};require(existing?.remoteId==null)
+        val originalIds=undo.occurrences.map{it.entryId}.toSet()
+        val extras=query("SELECT entry_id,track_id,ordinal FROM playlist_entry WHERE scope='local' AND playlist_id=? ORDER BY ordinal,entry_id",p.id){PlaylistOccurrence(it.getString(1),it.getString(2),it.getLong(3))}.filter{row->row.entryId !in originalIds}
+        execute("INSERT INTO playlist VALUES('local',?,?,?,?,NULL) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,description=excluded.description,updated_ms=excluded.updated_ms",p.id,p.title,p.description,System.currentTimeMillis())
+        execute("DELETE FROM playlist_entry WHERE scope='local' AND playlist_id=?",p.id)
+        (undo.occurrences+extras).forEachIndexed{index,row->execute("INSERT INTO playlist_entry VALUES('local',?,?,?,?)",p.id,row.entryId,index,row.trackId)}
+    }
+    fun sortLocal(id:String,sort:TrackSort,descending:Boolean=false)=store.transaction(durable=true) {
+        check(list(Scopes.LOCAL).any{it.id==id&&it.remoteId==null})
+        val direction=if(descending)"DESC"else"ASC"
+        val column=when(sort){TrackSort.TITLE->"t.title COLLATE NOCASE";TrackSort.ARTIST->"t.artist COLLATE NOCASE";TrackSort.ALBUM->"t.album COLLATE NOCASE";TrackSort.DURATION->"t.duration_ms";TrackSort.DATE_ADDED->"t.added_ms"}
+        val ids=query("SELECT e.entry_id FROM playlist_entry e JOIN track t ON t.scope=e.scope AND t.id=e.track_id WHERE e.scope='local' AND e.playlist_id=? ORDER BY $column $direction,e.ordinal,e.entry_id",id){it.getString(1)}
+        ids.forEachIndexed{index,entry->execute("UPDATE playlist_entry SET ordinal=? WHERE scope='local' AND playlist_id=? AND entry_id=?",index,id,entry)}
+    }
     fun observe(scope:String):Flow<List<PlaylistRecord>> =store.revisions.mapLatest{withContext(Dispatchers.IO){list(scope)}}.distinctUntilChanged()
 }
 

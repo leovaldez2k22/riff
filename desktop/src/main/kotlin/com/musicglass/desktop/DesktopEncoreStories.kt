@@ -77,13 +77,13 @@ private const val SLIDE_MS=6000
     }
     Popup(alignment=Alignment.Center,onDismissRequest=onClose,properties=PopupProperties(focusable=true)){
         CompositionLocalProvider(LocalEncoreStoryFont provides InterFamily){
-            Box(Modifier.widthIn(max=506.25.dp).heightIn(max=900.dp).aspectRatio(9f/16f,matchHeightConstraintsFirst=true).background(Color.Black).focusRequester(focus).focusable()
+            Box(Modifier.widthIn(max=RiffDesktop.storyWidth).heightIn(max=RiffDesktop.storyHeight).aspectRatio(9f/16f,matchHeightConstraintsFirst=true).background(Color.Black).focusRequester(focus).focusable()
                 .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
                     Key.Escape->{onClose();true};Key.DirectionLeft->{if(index>0)index--;true};Key.DirectionRight->{next();true};Key.Spacebar->{keyboardPaused=!keyboardPaused;true};else->false
                 }}){
                 Box(Modifier.fillMaxSize().drawWithContent{if(capturing)layer.record{this@drawWithContent.drawContent()};drawContent()}.background(storyGradient(slides[index]))){
                     AnimatedContent(index,transitionSpec={fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))},label="encore-story-slide"){shown->
-                        Box(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge).padding(top=100.dp,bottom=80.dp),contentAlignment=Alignment.Center){
+                        Box(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge).padding(top=RiffDesktop.storyArtwork,bottom=RiffDesktop.encoreArtwork),contentAlignment=Alignment.Center){
                             EncoreStorySlide(slides[shown],current,LocalDate.now(),motion.reduced||capturing)
                         }
                     }
@@ -104,10 +104,10 @@ private const val SLIDE_MS=6000
                         }
                     }
                 })
-                Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Column(Modifier.fillMaxWidth().padding(RiffDesktop.largeArtworkRadius),verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
                     Row(Modifier.fillMaxWidth().semantics{liveRegion=LiveRegionMode.Polite;contentDescription="Slide ${index+1} of ${slides.size}"},horizontalArrangement=Arrangement.spacedBy(RiffEncore.storyBarGap)){
                         slides.indices.forEach{i->Canvas(Modifier.weight(1f).height(RiffEncore.storyBar)){
-                            drawRoundRect(White.copy(alpha=.3f));drawRoundRect(White,size=size.copy(width=size.width*when{ i<index->1f;i>index->0f;motion.reduced->1f;else->progress.value}))
+                            drawRoundRect(White.copy(alpha=RiffOpacity.highlight));drawRoundRect(White,size=size.copy(width=size.width*when{ i<index->1f;i>index->0f;motion.reduced->1f;else->progress.value}))
                         }}
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -116,16 +116,16 @@ private const val SLIDE_MS=6000
                         DataAction("Close (Esc)", onClick=onClose)
                     }
                 }
-                if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=90.dp).background(RiffColors.ink).padding(16.dp)){
+                if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=RiffDesktop.storyInset).background(RiffColors.ink).padding(RiffDesktop.panelRadius)){
                     exportStatus?.let{RiffText(it, style=RiffText.subtitle, color=Muted)}
                     overwrite?.let{pending->RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=White)
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                             DataAction("Replace"){overwrite=null;save(pending.first,pending.second,true)}
                             DataAction("Cancel"){overwrite=null}
                         }
                     }
                 }
-                Row(Modifier.align(Alignment.BottomCenter).padding(20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                Row(Modifier.align(Alignment.BottomCenter).padding(RiffDesktop.largeArtworkRadius),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
                     if(index>0)DataAction("Previous"){index--}
                     DataAction(if(keyboardPaused||held)"Resume"else"Pause"){keyboardPaused=!keyboardPaused}
                     DataAction(if(index==slides.lastIndex)"Finish"else"Next", onClick=::next)
@@ -153,9 +153,9 @@ internal fun encoreSlides(summary: EncoreSummary): List<EncoreSlide> = buildList
 
 /** A slow gradient per slide, Riff's pink into the night. */
 private fun storyGradient(slide: EncoreSlide): Brush {
-    val tints = listOf(Color(0xFF3B1530), Color(0xFF1B2440), Color(0xFF2A1A3E), Color(0xFF103A35), Color(0xFF3A2414))
+    val tints = listOf(RiffSurfaceColors.storyPlum, RiffSurfaceColors.storyBlue, RiffSurfaceColors.storyViolet, RiffSurfaceColors.storyTeal, RiffSurfaceColors.storyAmber)
     val tint = tints[slide.ordinal % tints.size]
-    return Brush.verticalGradient(listOf(tint, Color(0xFF07070B)))
+    return Brush.verticalGradient(listOf(tint, RiffSurfaceColors.glassDark))
 }
 
 @Composable private fun EncoreStorySlide(slide: EncoreSlide, summary: EncoreSummary, today: java.time.LocalDate, still: Boolean) {
@@ -247,7 +247,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
 
 /** The shareable card: time, top song, top artist, top genre, personality, and Riff's two waves in the corner. */
 @Composable private fun SummaryCard(summary: EncoreSummary, today: java.time.LocalDate) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.hero)).background(White.copy(alpha = .08f)).padding(RiffSpace.block * 1.5f),
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.hero)).background(White.copy(alpha = RiffOpacity.border)).padding(RiffSpace.block * 1.5f),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
         Text(encoreStoryTitle(summary.period.range), color = White, fontSize = RiffEncore.storyBody, fontWeight = FontWeight.Bold)
         Text(encorePeriodLabel(summary.period, today), color = Muted, fontSize = RiffType.body)
@@ -292,7 +292,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
             }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
         }
     }
-    Box(modifier.background(Color(0xFF181A22))){bitmap?.let{androidx.compose.foundation.Image(it,"",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}}
+    Box(modifier.background(RiffColors.raised)){bitmap?.let{androidx.compose.foundation.Image(it,"",Modifier.fillMaxSize(),contentScale=androidx.compose.ui.layout.ContentScale.Crop)}}
 }
 @Composable private fun DesktopEncoreStoryDonut(items:List<EncoreItem>){
     val total=items.sumOf{it.listenedMs}.coerceAtLeast(1).toFloat()

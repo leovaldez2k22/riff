@@ -54,7 +54,7 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D6 | Discord presence: real application ID, or remove it | Task 4.13 | Remove until an ID exists |
 | D7 | How desktop signs in to YouTube Music | Task 9.1 | Decided from the Task 9.1 spike |
 | D8 | Whether desktop may write to the account (likes, playlists) | Task 9.5 | Only after read-only works, with a test account if possible |
-| D9 | Cast, voice search and video on desktop | Task 6.17 | Out of the first release, recorded as exceptions |
+| D9 | Cast, voice search and video on desktop | Task 6.17 | Owner approved exclusion of all three from the first release, 8 November 2026; parity exceptions recorded |
 | D10 | Shared module touching `:app` | Task 10.2 | Yes, once the Android work in progress settles |
 | D11 | Product name, install identity, channel, hosts, signing custody | Task 11.1 | Name "Riff"; the rest is the owner's |
 
@@ -1371,12 +1371,15 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 *Done when:* each Android screen in the parity register below works with real data, or has a recorded owner exception.
 
+**8 November 2026 implementation:** see [Phase 6 ledger](docs/desktop/phase-6-status.md) for every subphase, component/live receipts and explicit unfinished acceptance. Source implementation and passing components do not close held Native/screen, standalone timing, full desktop/PR or zero-unfinished parity gates.
+
 - **[ ] Task 6.1: Split `WorkspaceStages.kt`**
   - **Goal:** One file per screen, no behaviour change.
   - **Files to Create / Modify / Delete:** Create `$D/ui/screens/HomeStage.kt`, `LibraryStage.kt`, `CollectionStage.kt`, `ArtistStage.kt`, `SearchStage.kt`, `PodcastsStage.kt`, `RadioStage.kt`, `NowPlayingStage.kt`, `SettingsStage.kt`, each under `$D/ui/screens/`. Delete `$D/WorkspaceStages.kt`.
   - **Key Classes, Interfaces & Signatures:** Each stage takes its state slice and `HostCommandSink`, not the whole snapshot.
   - **Implementation Details:** Mechanical first, then narrow the parameters. This is the point where the design lint counts drop in each file you touch.
   - **Verification Step:** Gallery images unchanged, and **Unit** green.
+  - **Implementation / evidence, 8 November 2026:** Removed the monolith and introduced screen state/command boundaries. The extraction gallery preserved layout (69 exact PNGs; the other 23 differ only in greeting time/caret). Final gallery and recomposition receipts are in docs/desktop/phase-6-status.md.
 
 - **[ ] Task 6.2: Queue semantics from today's Android batch**
   - **Goal:** Desktop's queue behaves like Android's.
@@ -1384,6 +1387,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** Follow the signatures in `$A/QueueOrder.kt`.
   - **Implementation Details:** See `docs/quality/owner-bug-batch-2026-11-05.md`: shuffle once with a reshuffle button, Add to queue means next after what you added before, Play next gone. Port tests from `app/src/test`. Moved to `:riff-core` in Phase 10.
   - **Verification Step:** Same test table as Android passes.
+  - **Implementation / evidence, 8 November 2026:** Occurrence-safe QueueOrder, once-only shuffle/reshuffle/restore and insertion after prior user additions are implemented. Focused queue and host-patch cases pass; full-phase acceptance is separate.
 
 - **[ ] Task 6.3: Home feed**
   - **Goal:** Replace the placeholder Home.
@@ -1391,6 +1395,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `suspend fun DesktopProvider.homeFeed(continuation: String?): HomePage`, with cards as in `$A/HomeFeed.kt`.
   - **Implementation Details:** Shelves with cards, rows and "see all". Wider screens show more columns rather than larger cards. Cached through `CatalogCacheRepository`, so offline shows the last feed with a banner. Remove the marketing copy. Anonymous feed until Phase 9.
   - **Verification Step:** Parser test on recorded responses, a live `phaseTwoCatalogProbe` run, and gallery image.
+  - **Implementation / evidence, 8 November 2026:** Anonymous real Home shelves, actual See-all endpoints, pagination and raw-response cache/offline state are implemented. Live Home is currently refused by YouTube Music for this network’s country; no successful Home journey is claimed.
 
 - **[ ] Task 6.4: Moods and Speed dial**
   - **Goal:** Finish Home.
@@ -1398,6 +1403,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `data class SpeedDialPin(...)`.
   - **Implementation Details:** Copy `$A/MoodPhotoPolicy.kt` rules. Mood filter from Settings returns, working and persisted.
   - **Verification Step:** Pin persistence test, policy tests from Android, and gallery image.
+  - **Implementation / evidence, 8 November 2026:** Mood/pin settings persist, Speed dial pages 27 pins, and licensed daily photos retain attribution atomically. Owner explicitly approved Openverse/Wikimedia lookup and returned-image hosts on 8 November. Live licensed photo acquisition passed.
 
 - **[ ] Task 6.5: Now Playing**
   - **Goal:** Full player stage.
@@ -1405,6 +1411,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun NowPlayingStage(track, clock, actions, layout: PlayerLayout)`.
   - **Implementation Details:** Layout per section 2.2. Art scales with height, no 360 dp cap, using a high-resolution artwork request with a `ArtworkRepository` size key. Title marquee only in the player.
   - **Verification Step:** Gallery at all sizes, and back from player returns to the previous route.
+  - **Implementation / evidence, 8 November 2026:** Responsive art sizing, 2048-pixel size-keyed decode, player-only marquee, actual menu/transport and Back are implemented. Offscreen and accessibility/size-key cases exist; native-window acceptance remains held.
 
 - **[ ] Task 6.6: Card deck in the player**
   - **Goal:** Android's previous and next card peek.
@@ -1412,6 +1419,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun PlayerDeck(prev: SongItem?, current: SongItem, next: SongItem?, onNext: () -> Unit, onPrev: () -> Unit)`.
   - **Implementation Details:** Swipe becomes click-drag and horizontal wheel. Clicking a peeking card plays it.
   - **Verification Step:** Offscreen drag test, reduced-motion variant.
+  - **Implementation / evidence, 8 November 2026:** Peeking cards support drag, wheel and occurrence/revision-fenced clicks. Actual offscreen drag tests pass with and without reduced motion.
 
 - **[ ] Task 6.7: Library table**
   - **Goal:** A desktop library.
@@ -1419,6 +1427,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `fun pagedTracks(scope, sort: TrackSort, offset: Int, limit: Int)`, `data class SelectionState(val anchor: String?, val ids: Set<String>)`.
   - **Implementation Details:** Virtualised, no 500 limit, no `forEach` inside an item. Sortable columns: title, artist, album, duration, date added; columns drop as the width shrinks. Selection per section 2.3. Context menu acts on the whole selection.
   - **Verification Step:** 100k-row benchmark on the production store scrolls by data pages under the existing target. Selection tests.
+  - **Implementation / evidence, 8 November 2026:** Full-order SQLite sorting and a virtual table with bounded 128-row metadata pages/selection are implemented. A 100k-identity render test passes; :desktop-data:libraryTableLoadAcceptance must run alone against the unchanged 100 ms target.
 
 - **[ ] Task 6.8: Album and artist grids, collection pages**
   - **Goal:** Replace the squeezed `Row` and the dead chips.
@@ -1426,6 +1435,8 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun RiffAdaptiveGrid(items, minCell = 160.dp, ...)`.
   - **Implementation Details:** Chips show names, not IDs, and they navigate. Immersive header adapts: on wide screens, art left, tracks right. "See all" on artist pages per Feature 8.
   - **Verification Step:** Gallery images, navigation tests, and the album pages load from provider and local sources.
+  - **Implementation / evidence, 8 November 2026:** Adaptive virtual grid rows, immersive local album/artist layouts, working named album navigation and retained provider shelf/artwork metadata are implemented. Final navigation/gallery evidence is tracked in the phase ledger.
+  - **Correction / evidence, 9 November 2026:** The first grids still used the legacy 500-track slice. Indexed full-store album/artist identities, bounded 64-card metadata pages and full artist album shelves now replace it. Production host navigation beyond that slice passes; explicit detail DTOs, committed-metadata invalidation, in-flight page deduplication and compact headers are covered in the resumed phase ledger. Final gallery/package and held acceptance remain separate.
 
 - **[ ] Task 6.9: Discover, search and history**
   - **Goal:** Search parity.
@@ -1433,6 +1444,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `suspend fun searchAll(query: String): SearchResults`.
   - **Implementation Details:** Discover joins the sidebar. Results use rows and cards with actions, not text `DataAction`. Local plus provider results labelled. Ctrl+K focuses the title-bar field. Suggestions go with arrow keys.
   - **Verification Step:** Parser tests, the "best song first" table from Android, and keyboard tests.
+  - **Implementation / evidence, 8 November 2026:** Discover joins navigation; Ctrl+K focuses the sole title-bar field, arrows/Enter activate suggestions, and Android best-song-first policy/scoped history are wired. Keyboard and policy cases pass.
 
 - **[ ] Task 6.10: Podcasts and Radio**
   - **Goal:** Real tabs.
@@ -1440,6 +1452,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `suspend fun radioStations(page)`, `suspend fun podcastShows(page)`.
   - **Implementation Details:** Follow Android's sources and ask before adding a new network destination. Episode progress and speed come from existing code. Podcast items needing an account say so until Phase 9.
   - **Verification Step:** Parser tests, a live probe, and an episode plays through `:desktop:episodeSpeedAcceptance`.
+  - **Implementation / evidence, 8 November 2026:** Real Android radio handles/categories and podcast sources/cache are implemented. Live radio returned seven shelves/70 items; Music Podcasts is region-refused on this network. Native episodeSpeedAcceptance remains held.
 
 - **[ ] Task 6.11: Radio continuation**
   - **Goal:** Queue doesn't simply end.
@@ -1447,6 +1460,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `fun radioSeed(entry: QueueEntry): String?`, `suspend fun DesktopProvider.radio(seed: String, continuation: String?): RadioPage`.
   - **Implementation Details:** Patches the queue with `PatchQueue`, so it never interrupts. Radio songs join at the end, as on Android. Local-only tracks have no seed, so it simply ends. Duplicate filter as on Android.
   - **Verification Step:** Unit tests with a fake provider, and a live run.
+  - **Implementation / evidence, 8 November 2026:** Automatic tail continuation uses one queue patch with account/queue fences and recording deduplication. The live single-item response exposed a missing fallback; Android continuation/related/artist-search recovery and a sanitized recorded regression fixture were added.
 
 - **[ ] Task 6.12: Downloads screen**
   - **Goal:** Manage offline music.
@@ -1454,6 +1468,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `data class DownloadRow(...)`.
   - **Implementation Details:** Existing engine already has resume, quota and Undo. Show real progress, and let the user pick the folder. Fix `isDownloaded` never passed true in rows.
   - **Verification Step:** `:desktop:downloadPlaybackAcceptance` passes, and the row state test.
+  - **Implementation / evidence, 8 November 2026:** Downloads route, progress/actions/offline badges and atomic per-job folder locations are implemented. Existing jobs keep their directories when new-download folder selection changes. Folder/restart tests pass; Native downloadPlaybackAcceptance remains held.
 
 - **[ ] Task 6.13: Encore parity**
   - **Goal:** Bring Encore up to Android's 5 November state.
@@ -1461,6 +1476,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** Same as Android's.
   - **Implementation Details:** Merge artists by name in top lists, add photos with the signed-out lookup, and use a top-song cover as fallback. Check the screen's privacy text stays true. Compare with Android's `EncoreDetail`, `EncoreRecap`, `EncoreWeekly`, `EncoreCharts`, and port what's missing, split per file if needed.
   - **Verification Step:** The ABBA duplicate test, `:desktop-data:encoreLoadAcceptance` stays within its target, and gallery images.
+  - **Implementation / evidence, 8 November 2026:** Artist-name aggregation is consistent across tops/counts/ranks/discovery/history. Bounded signed-out artist photos and top-song fallback are wired and documented. ABBA integration passes; standalone production Encore timing and visible acceptance remain open.
 
 - **[ ] Task 6.14: Settings Bento**
   - **Goal:** Android's settings structure.
@@ -1468,6 +1484,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `sealed interface SettingsSection`.
   - **Implementation Details:** Two-pane on wide windows: sections left, detail right. Each control changes real behaviour, or it isn't shown. Include the shortcuts list.
   - **Verification Step:** A test per setting that it reaches the host and persists.
+  - **Implementation / evidence, 8 November 2026:** Responsive settings sections expose only real behavior and shared shortcuts. All 18 durable preference fields have round-trip/restart coverage; audio/physical acceptance is not replaced by that coverage.
 
 - **[ ] Task 6.15: Playlist editing and undo notices**
   - **Goal:** Collection tools.
@@ -1475,6 +1492,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `fun reorder(playlistId, from, to)`, `fun sort(playlistId, sort)`.
   - **Implementation Details:** Local playlists only. Account playlists wait for D8. Undo restores duplicates in their exact positions.
   - **Verification Step:** Store tests, including duplicate occurrences.
+  - **Implementation / evidence, 8 November 2026:** Local sort/move/remove/delete and occurrence-exact Undo are implemented, including duplicate identities and later additions. SQLite tests pass. Notifications were moved to an actual overlay above the dock; playlist Undo expires after five seconds.
 
 - **[ ] Task 6.16: Diagnostics and What's New**
   - **Goal:** Support tools.
@@ -1482,6 +1500,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** Reads `AudioCommand.QueryDiagnostics`.
   - **Implementation Details:** Show underruns, device, codec and blend reason. Log export strips personal paths. What's New reads `CHANGELOG.md` content bundled at build time.
   - **Verification Step:** Redaction test, and gallery image.
+  - **Implementation / evidence, 8 November 2026:** Actual worker diagnostics, diagnostics-only export with recursive personal-path/address/credential redaction, and bundled CHANGELOG.md viewing are implemented. Redaction and package-resource checks are tracked in the phase ledger.
 
 - **[ ] Task 6.17: Parity register**
   - **Goal:** Nothing missing goes unnoticed (needs D9).
@@ -1489,6 +1508,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** One row per file in `$A`: `ported | adapted | not applicable | owner exception | to do`.
   - **Implementation Details:** Start from the table below. The script fails if an Android file has no row, so new Android features are noticed. Dropped by the owner already: animated covers. Check each of the 33 features in the feasibility plan too.
   - **Verification Step:** The script passes with zero `to do` rows before Phase 11.
+  - **Implementation / evidence, 8 November 2026:** All 240 Android files and numbered features 1–35 are inventoried, with D9 and dropped features explicit. Coverage-only verification passes; 88 file rows and ten feature rows remain unfinished in later phases, so default full-parity acceptance remains open.
 
 **Starting parity register**
 

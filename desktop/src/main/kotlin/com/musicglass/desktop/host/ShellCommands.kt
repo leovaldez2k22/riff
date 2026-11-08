@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import kotlinx.serialization.json.*
+
 /**
  * PLAN.md Task 3.6: the window, navigation, the inspector and appearance, plus dismissing a notice. Moved from
  * `DesktopHost.handle` without a behaviour change.
@@ -8,6 +10,24 @@ internal class ShellCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Shell) {
         with(host) {
             when (command) {
+                DesktopCommand.RefreshDiagnostics -> {
+                    mutableState.value=snapshot.copy(diagnosticsStatus="Reading audio diagnostics…")
+                    audio(AudioCommand.QueryDiagnostics(audioBridge.nextId()),failed={message->mutableState.value=snapshot.copy(diagnosticsStatus=message.take(200))}) {result->
+                        val raw=result.details.orEmpty()
+                        val parsed=if(raw.length<=1_000_000)runCatching{Json.parseToJsonElement(raw) as? JsonObject}.getOrNull()else null
+                        mutableState.value=snapshot.copy(diagnostics=parsed?:JsonObject(emptyMap()),diagnosticsStatus=if(parsed==null)"Audio diagnostics unavailable"else null)
+                    }
+                }
+                is DesktopCommand.PinHomeCard -> {
+                    val clean=decodeSpeedDialPins(encodeSpeedDialPins(listOf(command.card))).singleOrNull()?:error("This card cannot be pinned")
+                    val previous=snapshot.speedDialPins.filterNot{it.key()==clean.key()}
+                    require(!command.pinned||previous.size<SPEED_DIAL_SIZE){"Speed dial has 27 pins"}
+                    mutableState.value=snapshot.copy(speedDialPins=if(command.pinned)previous+clean else previous)
+                }
+                is DesktopCommand.SetMoodFilters -> {
+                    mutableState.value=snapshot.copy(moodFiltersEnabled=command.enabled)
+                    if(!command.enabled){mutableState.value=snapshot.copy(homeMood=null);homeFeed.load(null)}
+                }
                 DesktopCommand.ShowMain -> showMain()
                 is DesktopCommand.SetCloseToTray -> mutableState.value=snapshot.copy(closeToTray=command.enabled)
                 is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
@@ -16,8 +36,8 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetRoute -> navigate(command.route, push = false)
                 DesktopCommand.NavigateBack -> if (navigation.back()) publishNavigation(loadContent = true)
                 DesktopCommand.NavigateForward -> if (navigation.forward()) publishNavigation(loadContent = true)
-                is DesktopCommand.OpenAlbumDetail -> navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
-                is DesktopCommand.OpenArtistDetail -> navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
+                is DesktopCommand.OpenAlbumDetail -> if(command.albumId.startsWith("MPRE")||command.albumId.startsWith("VL"))handle(DesktopCommand.BrowseProvider(command.albumId))else navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
+                is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> navigate(WorkspaceRoute.FocusedPlayer)
                 is DesktopCommand.ToggleInspector -> {
@@ -33,7 +53,7 @@ internal class ShellCommands(private val host: HostContext) {
                     // A download removal waiting on its undo notice is carried out when the notice goes.
                     snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
                     downloadRemovalGeneration++
-                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null)
+                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false)
                 }
             }
         }

@@ -37,11 +37,13 @@ internal class HostContext(
 ) : AutoCloseable {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
+    internal val queueOrder=QueueOrder().apply{loaded(initialState.isShuffle,initialState.unshuffledOrder)}
     internal val navigation = NavigationController(initialState.currentRoute, RouteArgs(
         initialState.activeAlbumId, initialState.activeArtistId, initialState.activePlaylistId,
         initialState.catalogRequest
     ))
     /** Sources this process hashed itself (import or sync). Restored descriptors aren't here, so restore verifies in full. */
+    internal var collectionGeneration=0L
     internal val hashedSources: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     val state: StateFlow<HostSnapshot> = mutableState
     /** PLAN.md Task 2.10: answers the engine's `NeedSource` requests, in order. */
@@ -99,6 +101,19 @@ internal class HostContext(
     suspend fun encoreHistory(kind:String,key:String):com.musicglass.data.encore.EncoreHistory?=kotlinx.coroutines.withContext(Dispatchers.IO){
         val authority=library?:return@withContext null
         com.musicglass.data.encore.EncoreRepository(com.musicglass.data.encore.EncoreReadDatabase(authority.store)).use{it.history(listOf(Scopes.LOCAL,Scopes.GUEST),kind,key,java.time.LocalDate.now())}
+    }
+    private val encorePhotoTried=java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val store=library?.store?:return@withContext null
+        val key="encore-photo:"+SqliteLibraryRepository.digest(artist.title.lowercase(java.util.Locale.ROOT))
+        val cache=CatalogCacheRepository(store)
+        runCatching{cache.get(Scopes.GUEST,key,null)?.payload?.let{kotlinx.serialization.json.Json.parseToJsonElement(it).jsonPrimitive.content}}.getOrNull()?.let{return@withContext it}
+        if(!encorePhotoTried.add(key))return@withContext null
+        try {
+            val url=publicCatalogProvider.value.artistPhoto(artist.title,artist.key.takeIf{it.startsWith("id:")&&it.length<305}?.removePrefix("id:"))
+            if(url!=null)runCatching{cache.put(Scopes.GUEST,key,null,kotlinx.serialization.json.JsonPrimitive(url).toString(),null)}
+            url
+        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){null}
     }
     suspend fun encoreTrack(id:String):SongItem?=kotlinx.coroutines.withContext(Dispatchers.IO){
         val authority=library?:return@withContext null
@@ -172,6 +187,10 @@ internal class HostContext(
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
     private val libraryCommands = LibraryCommands(this)
+    internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
+    internal val radioContinuation=RadioContinuation(this)
+    internal val publicFeeds=PublicFeedController(this)
+    internal val homeFeed=HomeFeedController(this)
     private val providerCommands = ProviderCommands(this)
     private val lyricsCommands = LyricsCommands(this)
     private val shellCommands = ShellCommands(this)
@@ -184,6 +203,7 @@ internal class HostContext(
             if(enableDataLayer){
                 library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true;if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id)})
+                mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
                 if(saved!=null)library!!.migrate(saved.toString(),snapshot.libraryTracks)
                 if(System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile)library!!.importLegacy(File(System.getProperty("user.home"),".riff/db"))
@@ -240,6 +260,7 @@ internal class HostContext(
                     clockEntry=entry.queueId;clockPosition=anchor.contentPositionMs
                 }
                 else if(entry==null&&previousSleep!=anchor.sleep) mutableState.value=snapshot.copy(sleep=anchor.sleep)
+                radioContinuation.maybeExtend()
                 if(previousSleep!=anchor.sleep)persistPlaybackSnapshot()
                 if(entry!=null&&snapshot.isPlaying&&(previousEntry!=entry.queueId||(wasSameEpoch&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
             }
@@ -832,6 +853,7 @@ internal class HostContext(
             sourceDescriptors=json["sources"]?.jsonArray?.map{sourceFromJson(it.jsonObject)}?.associateBy{it.key}?:emptyMap(),
             sleep=json["sleep"]?.jsonObject?.let{SleepPlan(SleepMode.valueOf(it.getValue("mode").jsonPrimitive.content),it.getValue("deadline").jsonPrimitive.long,it.getValue("left").jsonPrimitive.int,it.getValue("fade").jsonPrimitive.long).restored(System.currentTimeMillis())}?:SleepPlan(),
             libraryTracks=json["library"]?.jsonArray?.map{songFromSession(it.jsonObject)}?:emptyList(),isPlaying=false)
+        queueOrder.loaded(snapshot.isShuffle,snapshot.unshuffledOrder)
     }
     override fun close() {
         sourceExecutor.shutdownNow()
