@@ -182,12 +182,7 @@ private fun InspectorTabButton(
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
-        Label(
-            text = label,
-            font = font,
-            color = if (isSelected) Color.White else RiffDesign.muted,
-            size = 14
-        )
+        RiffText(label, style=RiffText.body, color=if (isSelected) Color.White else RiffDesign.muted)
     }
 }
 
@@ -227,13 +222,13 @@ private fun QueueView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Label("Track removed from queue", font, Color.White, size = 13)
+                RiffText("Track removed from queue", style=RiffText.subtitle, color=Color.White)
                 Box(
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onUndoRemove)
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
-                    Label("Undo", font, RiffDesign.pink, size = 13)
+                    RiffText("Undo", style=RiffText.subtitle, color=RiffDesign.pink)
                 }
             }
         }
@@ -244,7 +239,7 @@ private fun QueueView(
         ) {
             // Now Playing Section
             item {
-                Label("NOW PLAYING", font, RiffDesign.muted, size = 12)
+                RiffText("NOW PLAYING", style=RiffText.subtitle, color=RiffDesign.muted)
                 Spacer(Modifier.height(6.dp))
                 Row(
                     modifier = Modifier
@@ -261,9 +256,9 @@ private fun QueueView(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Label(currentTrack.title, font, Color.White, size = 15)
+                        RiffText(currentTrack.title, style=RiffText.body, color=Color.White)
                         Spacer(Modifier.height(2.dp))
-                        Label(currentTrack.artist, font, RiffDesign.muted, size = 13)
+                        RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                     Box(
                         modifier = Modifier
@@ -273,7 +268,7 @@ private fun QueueView(
                 }
                 Spacer(Modifier.height(14.dp))
                 val upNextCount = projection.upNextCount
-                Label("UP NEXT ($upNextCount)", font, RiffDesign.muted, size = 12)
+                RiffText("UP NEXT ($upNextCount)", style=RiffText.subtitle, color=RiffDesign.muted)
             }
 
             // Up Next items with pointer dragging, keyboard reordering, multiselect, and context menu
@@ -283,7 +278,7 @@ private fun QueueView(
             ) { displayIndex, row ->
                 val index=row.queueIndex
                 val entry=row.entry
-                if(row.earlier && (displayIndex==0 || !projection.rows[displayIndex-1].earlier))Label("EARLIER IN QUEUE (${projection.rows.size-projection.upNextCount})",font,RiffDesign.muted,size=12)
+                if(row.earlier && (displayIndex==0 || !projection.rows[displayIndex-1].earlier))RiffText("EARLIER IN QUEUE (${projection.rows.size-projection.upNextCount})", style=RiffText.subtitle, color=RiffDesign.muted)
                 val track = entry.song
                 val isSelected = entry.queueId in selectedQueueIds
                 val isCurrentlyDragged = entry.queueId == draggingEntryId
@@ -435,9 +430,9 @@ private fun QueueView(
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Label(track.title, font, Color.White, size = 14)
+                            RiffText(track.title, style=RiffText.body, color=Color.White)
                             Spacer(Modifier.height(2.dp))
-                            Label(track.artist, font, RiffDesign.muted, size = 12)
+                            RiffText(track.artist, style=RiffText.subtitle, color=RiffDesign.muted)
                         }
 
                         // Move Up Action (revision-safe)
@@ -537,7 +532,7 @@ private fun ContextMenuItem(
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Label(label, font, color, size = 13)
+        RiffText(label, style=RiffText.subtitle, color=color)
     }
 }
 
@@ -589,11 +584,11 @@ internal fun LyricsView(
     LaunchedEffect(activeIndex,isUserScrolling){if(!isUserScrolling&&activeIndex in lyrics.indices){if(LocalReducedMotionValue.reduced(host))listState.scrollToItem((activeIndex-1).coerceAtLeast(0))else listState.animateScrollToItem((activeIndex-1).coerceAtLeast(0))}}
     Column(Modifier.fillMaxSize()){
         when(val status=hostState?.lyricsState){
-            LyricsLoadState.Loading->Label("Loading lyrics…",font,RiffDesign.muted)
-            LyricsLoadState.NoLyrics->Label("No lyrics found. Put a matching .lrc, .ttml or .txt beside a local audio file.",font,RiffDesign.muted)
-            is LyricsLoadState.Failed->Label(status.message,font,RiffDesign.muted)
+            LyricsLoadState.Loading->RiffText("Loading lyrics…", style=RiffText.body, color=RiffDesign.muted)
+            LyricsLoadState.NoLyrics->RiffText("No lyrics found. Put a matching .lrc, .ttml or .txt beside a local audio file.", style=RiffText.body, color=RiffDesign.muted)
+            is LyricsLoadState.Failed->RiffText(status.message, style=RiffText.body, color=RiffDesign.muted, maxLines=3)
             is LyricsLoadState.Ambiguous->{
-                Label("Choose the matching recording (${status.count})",font,RiffDesign.muted)
+                RiffText("Choose the matching recording (${status.count})", style=RiffText.body, color=RiffDesign.muted)
                 Column(Modifier.heightIn(max=220.dp).verticalScroll(rememberScrollState())){status.candidates.forEach{candidate->
                     DataAction("${candidate.title} · ${candidate.artist} · ${formatDuration(candidate.durationMs)}",font){host?.dispatch(DesktopCommand.SelectLyricsCandidate(candidate.id))}
                 }}
@@ -601,11 +596,11 @@ internal fun LyricsView(
             else->Unit
         }
         if(loaded!=null){
-            Label(loaded.document.source+if(loaded.cached)" · cached"else"",font,RiffDesign.muted,size=12)
-            if(loaded.document.instrumental)Label("This recording has no sung lyrics",font,RiffDesign.muted)
+            RiffText(loaded.document.source+if(loaded.cached)" · cached"else"", style=RiffText.subtitle, color=RiffDesign.muted)
+            if(loaded.document.instrumental)RiffText("This recording has no sung lyrics", style=RiffText.body, color=RiffDesign.muted)
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 DataAction("−0.1s",font){host?.dispatch(DesktopCommand.SetLyricsPreferences((loaded.offsetMs-100).coerceAtLeast(-5000),loaded.romanized,loaded.romanMode))}
-                Label("${loaded.offsetMs}ms",font,RiffDesign.muted,size=12)
+                RiffText("${loaded.offsetMs}ms", style=RiffText.subtitle, color=RiffDesign.muted)
                 DataAction("+0.1s",font){host?.dispatch(DesktopCommand.SetLyricsPreferences((loaded.offsetMs+100).coerceAtMost(5000),loaded.romanized,loaded.romanMode))}
                 if(lyrics.any{it.romanized!=null})DataAction("Romanized",font){host?.dispatch(DesktopCommand.SetLyricsPreferences(loaded.offsetMs,!loaded.romanized,loaded.romanMode))}
             }
@@ -619,12 +614,12 @@ internal fun LyricsView(
                     else {
                         val mode=loaded?.romanMode?:LyricsRomanMode.Original
                         if(mode!=LyricsRomanMode.Romanized||line.romanized==null){
-                            if(loaded?.document?.timed==false)Label(line.text,font,Color.White,size=18)
+                            if(loaded?.document?.timed==false)RiffText(line.text, style=RiffText.settingsRow, color=Color.White)
                             else KaraokeLine(line,active,line.backing?.let{position() in it.startMs..it.endMs}==true,position,motion,"desktop-backing-$index")
                         }
                         if(mode!=LyricsRomanMode.Original&&line.romanized!=null){
-                            Label(line.romanized,font,if(active)Color.White else RiffDesign.muted,size=if(mode==LyricsRomanMode.Both)14 else 18)
-                            if(line.romanizedAuto)Label("Auto",font,RiffDesign.muted,size=11)
+                            RiffText(line.romanized, style=if(mode==LyricsRomanMode.Both) RiffText.body else RiffText.settingsRow, color=if(active)Color.White else RiffDesign.muted)
+                            if(line.romanizedAuto)RiffText("Auto", style=RiffText.subtitle, color=RiffDesign.muted)
                         }
                     }
                 }
