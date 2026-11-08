@@ -27,15 +27,15 @@ import kotlin.math.roundToInt
     fun update(value:EqualizerConfig){if(value!=config)host.dispatch(DesktopCommand.SetEqualizer(value))}
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            Label("Equalizer",font,Color.White,size=17)
+            RiffText("Equalizer", style=RiffText.rowTitle, color=Color.White)
             Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.clickable{update(config.copy(enabled=!config.enabled))}){GlassSwitch(checked=config.enabled)}
         }
-        Label("Shapes the sound inside Riff, before it reaches the system",font,RiffDesign.muted,size=13)
+        RiffText("Shapes the sound inside Riff, before it reaches the system", style=RiffText.subtitle, color=RiffDesign.muted)
         GlassSegmented(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
         if(config.mode==EqMode.Dynamic){
-            Label("TONE",font,RiffDesign.muted,size=12)
+            RiffText("TONE", style=RiffText.subtitle, color=RiffDesign.muted)
             CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
-            Label("Tilt ${eqLabel(config.toneX*1.2f)} dB   ·   Contour ${eqLabel(config.toneY*1.2f)} dB",font,RiffDesign.muted,size=13)
+            RiffText("Tilt ${eqLabel(config.toneX*1.2f)} dB   ·   Contour ${eqLabel(config.toneY*1.2f)} dB", style=RiffText.subtitle, color=RiffDesign.muted)
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 DataAction(if(!config.focused)"✓ Broad"else"Broad",font){update(config.copy(focused=false))}
                 DataAction(if(config.focused)"✓ Focused"else"Focused",font){update(config.copy(focused=true))}
@@ -47,12 +47,12 @@ import kotlin.math.roundToInt
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                 config.manual.forEachIndexed{index,gain->
                     Column(horizontalAlignment=Alignment.CenterHorizontally){
-                        Label(eqLabel(gain),font,RiffDesign.pink,size=12)
+                        RiffText(eqLabel(gain), style=RiffText.subtitle, color=RiffDesign.pink)
                         CanonicalEqAxis(gain,-12f,12f,true,"${EqLayout.manualLabels[index]} Hz gain",{manualStep(it)}){value->
                             val gains=config.manual.toMutableList().apply{set(index,value)}
                             update(config.copy(manual=gains,preset=EQ_PRESETS.entries.firstOrNull{it.value==gains}?.key?:"Custom"))
                         }
-                        Label(EqLayout.manualLabels[index],font,RiffDesign.muted,size=12)
+                        RiffText(EqLayout.manualLabels[index], style=RiffText.subtitle, color=RiffDesign.muted)
                     }
                 }
             }
@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
             val path=Path();response.forEachIndexed{i,value->val x=i*size.width/(response.size-1);val y=size.height/2-value.coerceIn(-24f,24f)*size.height/48;if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
             drawPath(path,RiffDesign.pink,style=Stroke(2.dp.toPx()))
         }
-        Label("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}",font,RiffDesign.muted,size=13)
+        RiffText("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}", style=RiffText.subtitle, color=RiffDesign.muted)
         CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f}){update(config.copy(balance=it))}
     }
 }
