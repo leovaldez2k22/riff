@@ -220,6 +220,7 @@ internal class HostContext(
                 library!!.refresh()
             }
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
+            audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
                     LegacySessionImporter.inspect(File(System.getProperty("user.home"),".riff/db"),directory)?.let{old->
@@ -432,6 +433,7 @@ internal class HostContext(
                 if(prepared.isNotEmpty())send(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
                 if(ticket!=audioOperationGeneration.get())return@onLane
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
+                send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
                 val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,intended.repeatMode))

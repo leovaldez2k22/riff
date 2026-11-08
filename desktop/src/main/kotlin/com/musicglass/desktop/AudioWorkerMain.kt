@@ -12,6 +12,7 @@ internal object AudioWorkerMain {
             System.setProperty("riff.data.dir",File(args[1]).canonicalPath)
         }
         val metadata=java.util.concurrent.ThreadPoolExecutor(2,2,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue(32),{r->Thread(r,"RiffMetadataProbe").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
+        val configuration=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,ArrayBlockingQueue(32),{r->Thread(r,"RiffAudioConfiguration").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         val longOperations=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,ArrayBlockingQueue(1),{r->Thread(r,"RiffLongAudioOperation").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         var activeOperation:java.util.concurrent.FutureTask<Unit>?=null
         val running = AtomicBoolean(true)
@@ -38,6 +39,7 @@ internal object AudioWorkerMain {
                 if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
             }).use { runtime ->
+                try {
                 val input = DataInputStream(BufferedInputStream(System.`in`))
                 var handshake = false
                 while (running.get()) {
@@ -53,6 +55,11 @@ internal object AudioWorkerMain {
                         }
                         activeOperation=task;longOperations.execute(task);continue
                     }
+                    if(command is AudioCommand.SetBlend&&handshake) {
+                        try {configuration.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
+                        catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Audio configuration queue is busy")))}
+                        continue
+                    }
                     if(command is AudioCommand.ProbeMedia && handshake) {
                         try {metadata.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Metadata probe queue is busy")))}
@@ -64,9 +71,10 @@ internal object AudioWorkerMain {
                     check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result), 2, java.util.concurrent.TimeUnit.SECONDS))
                     if (command is AudioCommand.Shutdown) break
                 }
+                } finally {configuration.shutdownNow();configuration.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS)}
             }
             }
         } catch (t: Throwable) { System.err.println("RIFF_WORKER_FAILED ${t.javaClass.simpleName}") }
-        finally { activeOperation?.cancel(true);longOperations.shutdownNow();longOperations.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);metadata.shutdownNow();metadata.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);running.set(false); writer.join(3000); output.flush() }
+        finally { configuration.shutdownNow();configuration.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);activeOperation?.cancel(true);longOperations.shutdownNow();longOperations.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);metadata.shutdownNow();metadata.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS);running.set(false); writer.join(3000); output.flush() }
     }
 }

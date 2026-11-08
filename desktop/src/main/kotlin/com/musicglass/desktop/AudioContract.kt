@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 11
-    const val BUILD_ID = "riff-audio/2.11"
+    const val MINOR_VERSION = 12
+    const val BUILD_ID = "riff-audio/2.12"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -86,6 +86,8 @@ internal sealed interface AudioCommand {
     /** Play [entryId] from [positionMs]: Next, Previous or a pick. */
     data class SelectEntry(override val requestId: Long, val revision: Long, val entryId: String, val positionMs: Long = 0) : AudioCommand
     data class SetRepeatMode(override val requestId: Long, val mode: RepeatMode) : AudioCommand
+    /** 2.12: atomically configure the transition choice, length and enabled state without loading a queue. */
+    data class SetBlend(override val requestId:Long,val mode:com.musicglass.desktop.automix.BlendMode,val durationMs:Int,val enabled:Boolean=true):AudioCommand
     data class SetCrossfade(override val requestId: Long, val enabled: Boolean, val durationMs: Int = 2000) : AudioCommand
 
     // Protocol 2.9 (PLAN.md Task 2.10): lazy sources. The host sends a few at a time; the engine asks for the rest.
@@ -113,6 +115,7 @@ internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
             entryId(command.entryId)
             require(command.positionMs in 0..86_400_000) { "Invalid position" }
         }
+        is AudioCommand.SetBlend -> require(command.durationMs in 1000..12000) { "Invalid blend duration" }
         is AudioCommand.SetCrossfade -> require(command.durationMs in 1000..12000) { "Invalid crossfade duration" }
         is AudioCommand.SetEntryRate -> { entryId(command.entryId); checkedPlaybackRate(command.rate) }
         is AudioCommand.PrepareSources -> {

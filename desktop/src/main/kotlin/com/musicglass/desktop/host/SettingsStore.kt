@@ -13,6 +13,8 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
+import kotlinx.serialization.json.intOrNull
+import com.musicglass.desktop.automix.BlendMode
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -38,6 +40,8 @@ internal data class DesktopSettings(
     val inspectorWidthDp: Float = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.toFloat(),
     val alwaysOnTop: Boolean = false,
     val crossfadeEnabled: Boolean = false,
+    val blendMode:BlendMode=BlendMode.Crossfade,
+    val blendLengthMs:Int=2000,
     val equalizer: EqualizerConfig = EqualizerConfig(),
     val eqPreset: String = "Flat",
     val volumeBoost: Boolean = false,
@@ -53,7 +57,7 @@ internal data class DesktopSettings(
         put("version", VERSION);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
-        put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
+        put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
     }
@@ -76,6 +80,8 @@ internal data class DesktopSettings(
                 sidebarWidthDp = width("sidebarWidthDp", WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH, WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH, d.sidebarWidthDp),
                 inspectorWidthDp = width("inspectorWidthDp", WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH, WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH, d.inspectorWidthDp),
                 alwaysOnTop = field("alwaysOnTop") { it.booleanOrNull } ?: d.alwaysOnTop,
+                blendMode=field("blendMode"){p->BlendMode.entries.firstOrNull{it.wire==p.contentOrNull}}?:d.blendMode,
+                blendLengthMs=field("blendLengthMs"){it.intOrNull?.takeIf{ms->ms in 1000..12000}}?:d.blendLengthMs,
                 crossfadeEnabled = field("crossfade") { it.booleanOrNull } ?: d.crossfadeEnabled,
                 equalizer = runCatching { json["equalizer"]?.jsonObject?.let(::equalizerFromJson) }.getOrNull() ?: d.equalizer,
                 eqPreset = field("eqPreset") { it.contentOrNull?.take(64) } ?: d.eqPreset,
@@ -92,6 +98,7 @@ internal data class DesktopSettings(
             homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
             glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
+            blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
             volumeBoost = snapshot.volumeBoost, normalizationEnabled = snapshot.normalizationEnabled,
             episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled,
@@ -103,6 +110,7 @@ internal data class DesktopSettings(
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
+    blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
     glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,

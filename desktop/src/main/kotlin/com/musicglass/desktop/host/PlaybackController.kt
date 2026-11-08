@@ -69,10 +69,16 @@ internal class PlaybackController(private val host: HostContext) {
                         persistPlaybackSnapshot()
                     }
                 }
+                is DesktopCommand.SetBlend -> {
+                    require(command.durationMs in 1000..12000){"Blend length must be between one and twelve seconds"}
+                    mutableState.value=snapshot.copy(blendMode=command.mode,blendLengthMs=command.durationMs,crossfadeEnabled=command.enabled)
+                    persistPlaybackSnapshot()
+                    audio(AudioCommand.SetBlend(audioBridge.nextId(),command.mode,command.durationMs,command.enabled))
+                }
                 is DesktopCommand.SetCrossfadeEnabled -> {
                     mutableState.value = snapshot.copy(crossfadeEnabled = command.enabled)
                     persistPlaybackSnapshot()
-                    liveOrReload { listOf(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled)) }
+                    liveOrReload { listOf(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled,snapshot.blendLengthMs)) }
                 }
                 is DesktopCommand.SetPlaybackSpeed -> {
                     if (command.expectedEntry != null && command.expectedEntry != snapshot.currentEntryId) return

@@ -8,6 +8,9 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** Reading idle diagnostics must not initialize the native decoder/output backend. */
+internal object NativeAudioState { @Volatile var loaded=false;internal set }
+
 /** All decoder work runs on worker threads. WASAPI never calls into the JVM. */
 internal object NativeAudio {
     private interface Loader : StdCallLibrary { fun AddDllDirectory(path: WString): Pointer? }
@@ -20,6 +23,7 @@ internal object NativeAudio {
         listOf("avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll", "riff_audio.dll").forEach {
             System.load(File(directory, it).absolutePath)
         }
+        NativeAudioState.loaded=true
     }
     external fun tempoOpen(speed:Float):Long
     external fun tempoPut(handle:Long,buffer:ByteBuffer,frames:Int)

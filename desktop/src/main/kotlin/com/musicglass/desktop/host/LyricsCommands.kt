@@ -66,5 +66,22 @@ internal fun HostContext.loadLyrics(force: Boolean = false) {
 private fun HostContext.showLyrics(song: SongItem, token: AccountToken, result: LyricsLoadState) {
     if (snapshot.currentTrack.id == song.id && snapshot.currentTrack.scope == song.scope && accounts.isCurrent(token)) {
         mutableState.value = snapshot.copy(lyricsState = if (result is LyricsLoadState.Loaded) result.copy(romanMode = snapshot.lyricsRomanMode, romanized = snapshot.lyricsRomanMode != LyricsRomanMode.Original) else result)
+        if(result is LyricsLoadState.Loaded)refreshTransitionHints()
+    }
+}
+
+/** Actor. Late lyrics update only the current pair’s facts; they never reload a deck or queue. */
+internal fun HostContext.refreshTransitionHints() {
+    val state=snapshot
+    if(state.queueEntries.isEmpty()||engineView.engine!=EngineQueue.Loaded)return
+    onLane {
+        val at=state.queueEntries.indexOfFirst{it.queueId==state.currentEntryId}
+        if(at<0)return@onLane
+        val pair=sourceWindow(state.queueEntries,at,state.repeatMode).take(2)
+        val prepared=preparedSources(pair,state.queueEntries,at,state)
+        if(snapshot.currentEntryId==state.currentEntryId&&snapshot.queueRevision==state.queueRevision&&prepared.isNotEmpty()) {
+            val result=audioBridge.sendCommand(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
+            if(!result.success)enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage=result.error?:"Transition facts could not be updated")}
+        }
     }
 }
