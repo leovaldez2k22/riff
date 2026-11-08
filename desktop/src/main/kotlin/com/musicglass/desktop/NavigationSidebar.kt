@@ -58,7 +58,7 @@ internal fun NavigationSidebar(
                     Box(modifier = Modifier.size(12.dp).background(Color.White, CircleShape))
                 }
                 Spacer(Modifier.width(12.dp))
-                Label("RIFF", font, Color.White, size = 20)
+                RiffText("RIFF", style=RiffMenu.title, color=Color.White)
             }
             Spacer(Modifier.height(16.dp))
         } else {
@@ -107,7 +107,7 @@ internal fun NavigationSidebar(
                     .padding(10.dp)
             ) {
                 Column {
-                    Label("Search shortcut", font, RiffDesign.muted, size = 13)
+                    RiffText("Search shortcut", style=RiffText.subtitle, color=RiffDesign.muted)
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -115,7 +115,7 @@ internal fun NavigationSidebar(
                                 .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(4.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
-                            Label("Ctrl + K", font, Color.White, size = 12)
+                            RiffText("Ctrl + K", style=RiffText.subtitle, color=Color.White)
                         }
                     }
                 }
@@ -178,12 +178,7 @@ private fun SidebarItem(
         if (!isCompact) {
             Spacer(Modifier.width(16.dp))
             val textColor = if (isSelected) Color.White else RiffDesign.muted
-            Label(
-                text = route.label,
-                font = font,
-                color = textColor,
-                size = 15
-            )
+            RiffText(route.label, style=RiffText.body, color=textColor)
         }
     }
 }
