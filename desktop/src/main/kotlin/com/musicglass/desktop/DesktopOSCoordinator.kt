@@ -51,17 +51,6 @@ internal class DesktopOSCoordinator(
                 override fun onQuit() { onQuitRequested() }
             }
         )
-
-        // Register default hardware media keys
-        shortcuts.registerShortcut(
-            id = 101,
-            name = "MediaPlayPause",
-            modifiers = 0,
-            keyCode = WindowsGlobalShortcuts.VK_MEDIA_PLAY_PAUSE
-        ) {
-            onTogglePlayPauseRequested()
-            setPlaybackState(!isPlaying)
-        }
     }
 
     fun onTrackChanged(
