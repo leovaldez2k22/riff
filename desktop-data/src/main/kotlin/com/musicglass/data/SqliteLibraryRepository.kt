@@ -23,6 +23,9 @@ class SqliteLibraryRepository(
 ):AutoCloseable {
     private val connection:Connection
     private val statements=linkedMapOf<String,PreparedStatement>()
+    private val trackPages = TrackMetadataCache()
+    private var cachedTrackOrder: Pair<String, List<String>>? = null
+    private var cachedDataVersion = -1L
     private val revision=MutableStateFlow(0L)
     val revisions:StateFlow<Long> = revision
     init {
@@ -64,18 +67,21 @@ class SqliteLibraryRepository(
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
         try {val result=action();connection.commit();revision.value++;return result}
-        catch(error:Throwable){connection.rollback();throw error}
+        catch(error:Throwable){connection.rollback();clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
     @Synchronized internal fun <T> savepoint(action:()->T):T {
         val point=connection.setSavepoint()
         try {val result=action();connection.releaseSavepoint(point);return result}
-        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);throw error}
+        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);clearTrackCache();throw error}
     }
     private fun statement(sql:String,args:Array<out Any?>):PreparedStatement=statements.getOrPut(sql){connection.prepareStatement(sql)}.also{statement->
         statement.clearParameters();args.forEachIndexed{index,value->statement.setObject(index+1,value)}
     }
-    @Synchronized internal fun execute(sql:String,vararg args:Any?):Int=statement(sql,args).executeUpdate()
+    @Synchronized internal fun execute(sql:String,vararg args:Any?):Int {
+        clearTrackCache()
+        return statement(sql,args).executeUpdate()
+    }
     @Synchronized internal fun <T> query(sql:String,vararg args:Any?,map:(ResultSet)->T):List<T> = statement(sql,args).executeQuery().use{rows->buildList{while(rows.next())add(map(rows))}}
     /** Large history rebuilds retain day totals, not every listening span, in JVM memory. */
     @Synchronized internal fun forEachRow(sql:String,vararg args:Any?,read:(ResultSet)->Unit){
@@ -94,8 +100,81 @@ class SqliteLibraryRepository(
             artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode)""",
             track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode)
     }
-    fun upsertAll(tracks:Sequence<TrackRecord>)=transaction{tracks.forEach{upsert(it)}}
-    fun tracks(scope:String,limit:Int=500,offset:Long=0):List<TrackRecord>{Scopes.validate(scope);require(limit in 1..5000&&offset>=0);return query("SELECT * FROM track WHERE scope=? ORDER BY title COLLATE NOCASE,id LIMIT ? OFFSET ?",scope,limit,offset,map=::track)}
+    @Synchronized fun upsertAll(tracks: Sequence<TrackRecord>) {
+        val imported = TrackMetadataCache()
+        val before = query("PRAGMA data_version") { it.getLong(1) }.single()
+        var importedScope: String? = null
+        var mixedScopes = false
+        var order: List<String>? = null
+        transaction {
+            tracks.forEach { value ->
+                if (importedScope == null) importedScope = value.scope
+                else if (importedScope != value.scope) mixedScopes = true
+                upsert(value)
+                // Read SQLite's canonical row: conflict updates can retain artwork, episode status and added time.
+                imported.put(checkNotNull(get(value.scope, value.id)))
+            }
+            if (!mixedScopes && importedScope != null) {
+                order = readTrackOrder(checkNotNull(importedScope))
+            }
+        }
+        refreshTrackCache()
+        if (cachedDataVersion == before) {
+            imported.values().forEach(trackPages::put)
+            order?.let { cachedTrackOrder = checkNotNull(importedScope) to it }
+        }
+    }
+    @Synchronized fun tracks(scope: String, limit: Int = 500, offset: Long = 0): List<TrackRecord> {
+        Scopes.validate(scope)
+        require(limit in 1..5000 && offset >= 0)
+        refreshTrackCache()
+        // The covering title index supplies page identity/order without decoding every metadata column again.
+        val order = cachedTrackOrder?.takeIf { it.first == scope }?.second
+        val cached = if (order != null) {
+            val start = offset.coerceAtMost(order.size.toLong()).toInt()
+            order.subList(start, (start + limit).coerceAtMost(order.size)).map { trackPages.get(scope, it) }
+        } else {
+            query("SELECT id FROM track WHERE scope=? ORDER BY title COLLATE NOCASE,id LIMIT ? OFFSET ?", scope, limit, offset) { row ->
+                trackPages.get(scope, row.getString(1))
+            }
+        }
+        val version = cachedDataVersion
+        refreshTrackCache()
+        if (version == cachedDataVersion && cached.all { it != null }) return cached.filterNotNull()
+        return query("SELECT * FROM track WHERE scope=? ORDER BY title COLLATE NOCASE,id LIMIT ? OFFSET ?", scope, limit, offset) { row ->
+            track(row).also(trackPages::put)
+        }
+    }
+
+    /** An import may retain one scope's actual SQLite order, bounded by rows and identifier bytes. */
+    private fun readTrackOrder(scope: String): List<String>? {
+        val sql = "SELECT id FROM track WHERE scope=? ORDER BY title COLLATE NOCASE,id LIMIT 50001"
+        return statement(sql, arrayOf<Any>(scope)).executeQuery().use { rows ->
+            val ids = ArrayList<String>()
+            var bytes = 0L
+            while (rows.next()) {
+                val id = rows.getString(1)
+                bytes += 48L + id.length.toLong() * 2
+                if (ids.size == 50_000 || bytes > 8L * 1024 * 1024) return@use null
+                ids.add(id)
+            }
+            ids
+        }
+    }
+
+    private fun clearTrackCache() {
+        trackPages.clear()
+        cachedTrackOrder = null
+    }
+
+    private fun refreshTrackCache() {
+        val version = query("PRAGMA data_version") { it.getLong(1) }.single()
+        if (version != cachedDataVersion) {
+            clearTrackCache()
+            cachedDataVersion = version
+        }
+    }
+
     fun get(scope:String,id:String):TrackRecord?=query("SELECT * FROM track WHERE scope=? AND id=?",Scopes.validate(scope),id,map=::track).singleOrNull()
     fun byIdentity(identity:String):TrackRecord?=query("SELECT * FROM track WHERE scope='local' AND file_identity=? LIMIT 1",identity,map=::track).singleOrNull()
     fun count(scope:String)=query("SELECT count(*) AS n FROM track WHERE scope=?",Scopes.validate(scope)){it.getLong("n")}.single()
@@ -148,12 +227,51 @@ class SqliteLibraryRepository(
     }
     fun integrity():String=query("PRAGMA integrity_check"){it.getString(1)}.single()
     fun backup(destination:File){require(!destination.exists());execute("VACUUM INTO ?",destination.absolutePath)}
-    @Synchronized override fun close(){statements.values.forEach{it.close()};statements.clear();connection.close()}
+    @Synchronized override fun close(){clearTrackCache();statements.values.forEach{it.close()};statements.clear();connection.close()}
     companion object {
         fun digest(text:String):String {
             val bytes=MessageDigest.getInstance("SHA-256").digest(text.toByteArray());val hex="0123456789abcdef"
             return buildString(bytes.size*2){for(value in bytes){val n=value.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15])}}
         }
         internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"))
+    }
+}
+
+/** Shared across scopes, with both a row cap and an estimated retained-metadata budget. */
+private class TrackMetadataCache {
+    private data class Key(val scope: String, val id: String)
+    private data class Entry(val track: TrackRecord, val bytes: Long)
+    private val entries = LinkedHashMap<Key, Entry>(16, 0.75f, true)
+    private var bytes = 0L
+
+    fun get(scope: String, id: String): TrackRecord? = entries[Key(scope, id)]?.track
+
+    fun put(track: TrackRecord) {
+        val size = 384L + listOf(
+            track.scope, track.id, track.title, track.artist, track.album, track.sourceKind, track.sourcePath,
+            track.fileIdentity, track.artistId, track.albumId, track.artworkKey, track.artworkUrl, track.codec
+        ).sumOf { (it?.length ?: 0).toLong() * 2 }
+        val key = Key(track.scope, track.id)
+        entries.remove(key)?.let { bytes -= it.bytes }
+        if (size > MAX_BYTES) return
+        entries[key] = Entry(track, size)
+        bytes += size
+        val oldest = entries.entries.iterator()
+        while (entries.size > MAX_ROWS || bytes > MAX_BYTES) {
+            bytes -= oldest.next().value.bytes
+            oldest.remove()
+        }
+    }
+
+    fun values(): List<TrackRecord> = entries.values.map { it.track }
+
+    fun clear() {
+        entries.clear()
+        bytes = 0L
+    }
+
+    companion object {
+        private const val MAX_ROWS = 50_000
+        private const val MAX_BYTES = 64L * 1024 * 1024
     }
 }
