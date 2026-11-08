@@ -56,6 +56,7 @@ internal fun ColumnScope.DesktopWorkspace(
     searchFocusGeneration: Int,
 ) {
     recompositionProbe("shell")
+    val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
         // Workspace Middle Area (Sidebar + Divider + Stage + Divider + Inspector)
@@ -100,85 +101,87 @@ internal fun ColumnScope.DesktopWorkspace(
                 }
 
                 Box(modifier = stageModifier.fillMaxHeight()) {
-                    when (hostSnapshot.currentRoute) {
-                        WorkspaceRoute.Home -> HomeStage(
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
-                            onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }
-                        )
-                        WorkspaceRoute.Search -> SearchStage(
-                            focusRequestToken = searchFocusGeneration,
-                            query = hostSnapshot.searchQuery,
-                            searchFocusRequester = searchFocusRequester,
-                            font = font,
-                            onQueryChange = { host.dispatch(DesktopCommand.SetSearchQuery(it)) },
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }
-                        )
-                        WorkspaceRoute.Discover -> CatalogBrowserStage(font)
-                        WorkspaceRoute.Library -> LibraryStage(
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
-                            onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) },
-                            onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) }
-                        )
-                        WorkspaceRoute.Podcasts -> PodcastsStage(
-                            font = font
-                        )
-                        WorkspaceRoute.Radio -> RadioStage(
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }
-                        )
-                        WorkspaceRoute.AlbumDetail -> AlbumDetailStage(
-                            albumId = hostSnapshot.activeAlbumId ?: "",
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) },
-                            onBack = { host.dispatch(DesktopCommand.NavigateBack) }
-                        )
-                        WorkspaceRoute.ArtistDetail -> ArtistDetailStage(
-                            artistId = hostSnapshot.activeArtistId ?: "",
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onBack = { host.dispatch(DesktopCommand.NavigateBack) }
-                        )
-                        WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(
-                            playlistId = hostSnapshot.activePlaylistId ?: "",
-                            font = font,
-                            onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
-                            onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) },
-                            onBack = { host.dispatch(DesktopCommand.NavigateBack) }
-                        )
-                        WorkspaceRoute.FocusedPlayer -> FocusedPlayerStage(
-                            currentTrack = hostSnapshot.currentTrack,
-                            isPlaying = hostSnapshot.playWhenReady,
-                            isBuffering = hostSnapshot.isBuffering,
-                            position = playbackPosition,
-                            font = font,
-                            onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
-                            onNext = { host.dispatch(DesktopCommand.NextTrack) },
-                            onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) },
-                            onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) },
-                            onBack = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home)) }
-                        )
-                        WorkspaceRoute.Settings -> SettingsStage(
-                            glassQuality = hostSnapshot.glassQuality,
-                            reducedMotion = hostSnapshot.reducedMotion,
-                            eqPreset = hostSnapshot.eqPreset,
-                            volumeBoost = hostSnapshot.volumeBoost,
-                            crossfadeEnabled = hostSnapshot.crossfadeEnabled,
-                            font = font,
-                            onSetGlassQuality = { host.dispatch(DesktopCommand.SetGlassQuality(it)) },
-                            onSetReducedMotion = { host.dispatch(DesktopCommand.SetReducedMotion(it)) },
-                            onSetEqPreset = { host.dispatch(DesktopCommand.SetEqPreset(it)) },
-                            onSetVolumeBoost = { host.dispatch(DesktopCommand.SetVolumeBoost(it)) },
-                            onSetCrossfade = {host.dispatch(DesktopCommand.SetCrossfadeEnabled(it))}
-                        )
-                        WorkspaceRoute.Encore -> EncoreStage(
-                            font = font
-                        )
+                    navigationStateHolder.SaveableStateProvider(hostSnapshot.navigationEntry.scrollKey) {
+                        when (hostSnapshot.currentRoute) {
+                            WorkspaceRoute.Home -> HomeStage(
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                                onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }
+                            )
+                            WorkspaceRoute.Search -> SearchStage(
+                                focusRequestToken = searchFocusGeneration,
+                                query = hostSnapshot.searchQuery,
+                                searchFocusRequester = searchFocusRequester,
+                                font = font,
+                                onQueryChange = { host.dispatch(DesktopCommand.SetSearchQuery(it)) },
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }
+                            )
+                            WorkspaceRoute.Discover -> CatalogBrowserStage(font)
+                            WorkspaceRoute.Library -> LibraryStage(
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                                onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) },
+                                onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) }
+                            )
+                            WorkspaceRoute.Podcasts -> PodcastsStage(
+                                font = font
+                            )
+                            WorkspaceRoute.Radio -> RadioStage(
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }
+                            )
+                            WorkspaceRoute.AlbumDetail -> AlbumDetailStage(
+                                albumId = hostSnapshot.activeAlbumId ?: "",
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) },
+                                onBack = { host.dispatch(DesktopCommand.NavigateBack) }
+                            )
+                            WorkspaceRoute.ArtistDetail -> ArtistDetailStage(
+                                artistId = hostSnapshot.activeArtistId ?: "",
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onBack = { host.dispatch(DesktopCommand.NavigateBack) }
+                            )
+                            WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(
+                                playlistId = hostSnapshot.activePlaylistId ?: "",
+                                font = font,
+                                onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) },
+                                onPlayCollection = { list, idx -> host.dispatch(DesktopCommand.PlayCollection(list, idx)) },
+                                onBack = { host.dispatch(DesktopCommand.NavigateBack) }
+                            )
+                            WorkspaceRoute.FocusedPlayer -> FocusedPlayerStage(
+                                currentTrack = hostSnapshot.currentTrack,
+                                isPlaying = hostSnapshot.playWhenReady,
+                                isBuffering = hostSnapshot.isBuffering,
+                                position = playbackPosition,
+                                font = font,
+                                onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
+                                onNext = { host.dispatch(DesktopCommand.NextTrack) },
+                                onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) },
+                                onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) },
+                                onBack = { host.dispatch(DesktopCommand.NavigateBack) }
+                            )
+                            WorkspaceRoute.Settings -> SettingsStage(
+                                glassQuality = hostSnapshot.glassQuality,
+                                reducedMotion = hostSnapshot.reducedMotion,
+                                eqPreset = hostSnapshot.eqPreset,
+                                volumeBoost = hostSnapshot.volumeBoost,
+                                crossfadeEnabled = hostSnapshot.crossfadeEnabled,
+                                font = font,
+                                onSetGlassQuality = { host.dispatch(DesktopCommand.SetGlassQuality(it)) },
+                                onSetReducedMotion = { host.dispatch(DesktopCommand.SetReducedMotion(it)) },
+                                onSetEqPreset = { host.dispatch(DesktopCommand.SetEqPreset(it)) },
+                                onSetVolumeBoost = { host.dispatch(DesktopCommand.SetVolumeBoost(it)) },
+                                onSetCrossfade = {host.dispatch(DesktopCommand.SetCrossfadeEnabled(it))}
+                            )
+                            WorkspaceRoute.Encore -> EncoreStage(
+                                font = font
+                            )
+                        }
                     }
                 }
 

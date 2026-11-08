@@ -161,7 +161,13 @@ internal class ProviderCommands(private val host: HostContext) {
         catalogJob?.cancel()
         val token = accounts.token.value
         val existing = if (command.cursor != null) (snapshot.catalogPage as? PageState.Ready)?.items.orEmpty() else emptyList()
-        mutableState.value = snapshot.copy(currentRoute = WorkspaceRoute.Discover, catalogPage = PageState.Loading, catalogRequest = command)
+        val rootRequest = command.copy(cursor = null)
+        if (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest) {
+            navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
+        }
+        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command)
+        publishNavigation()
+        val entryKey = navigation.current.scrollKey
         catalogJob = scope.launch(Dispatchers.IO) {
             val cache = library?.store?.let(::CatalogCacheRepository)
             val key = "${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}"
@@ -174,9 +180,9 @@ internal class ProviderCommands(private val host: HostContext) {
                 if (!accounts.isCurrent(token)) return@launch
                 page.raw?.let { cache?.put(token.scope, key, command.cursor, it, page.next) }
                 enqueue {
-                    if (accounts.isCurrent(token) && snapshot.catalogRequest == command) {
-                        mutableState.value = snapshot.copy(catalogTitle = page.title.ifBlank { "Discover" },
-                            catalogPage = if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
+                    if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
+                        showCatalogNavigation(token, page.title.ifBlank { "Discover" },
+                            if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -186,8 +192,9 @@ internal class ProviderCommands(private val host: HostContext) {
                 val saved = cache?.get(token.scope, key, command.cursor)
                 val page = saved?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
                 enqueue {
-                    if (accounts.isCurrent(token) && snapshot.catalogRequest == command) {
-                        mutableState.value = snapshot.copy(catalogPage = if (page != null) PageState.Ready(existing + page.cards, page.next, true)
+                    if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
+                        showCatalogNavigation(token, snapshot.catalogTitle,
+                            if (page != null) PageState.Ready(existing + page.cards, page.next, true)
                             else if (error is ProviderUnavailableException) PageState.Unsupported(error.message.orEmpty())
                             else PageState.Failed(error.message?.take(160) ?: "Catalog unavailable", true))
                     }
@@ -195,4 +202,10 @@ internal class ProviderCommands(private val host: HostContext) {
             }
         }
     }
+    private fun HostContext.showCatalogNavigation(token: AccountToken, title: String, page: PageState<ProviderHomeCard>) {
+        val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest)
+        navigation.updateArgs { it.copy(catalogState = saved) }
+        mutableState.value = snapshot.copy(catalogTitle = title, catalogPage = page, navigationEntry = navigation.current)
+    }
+
 }

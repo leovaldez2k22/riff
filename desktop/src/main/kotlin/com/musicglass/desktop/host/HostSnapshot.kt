@@ -14,6 +14,7 @@ internal sealed interface DesktopCommand {
     data class SetGlassQuality(val quality: GlassQuality) : Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data object NavigateBack : Shell
+    data object NavigateForward : Shell
     data object TogglePlayPause : Playback
     data class SetPlaying(val isPlaying: Boolean) : Playback
     data class SeekTo(val positionMs: Long) : Playback
@@ -102,6 +103,10 @@ internal data class HostSnapshot(
     val glassQuality: GlassQuality = GlassQuality.Full,
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
     val previousRoute: WorkspaceRoute? = null,
+    val navigationEntry: NavEntry = NavEntry(WorkspaceRoute.Home, RouteArgs(), "nav-0"),
+    val navigationKeys: Set<String> = setOf("nav-0"),
+    val canNavigateBack: Boolean = false,
+    val canNavigateForward: Boolean = false,
     val windowMode: WindowMode = WindowMode.Main,
     val savedRouteBeforeMini: WorkspaceRoute = WorkspaceRoute.Home,
     val savedInspectorTabBeforeMini: InspectorTab = InspectorTab.None,
