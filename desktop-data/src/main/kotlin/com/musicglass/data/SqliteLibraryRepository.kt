@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
 
 /** One serialized connection owns real relational SQLite. Flows invalidate only after a committed transaction. */
+enum class TrackSort(internal val column:String) { TITLE("title COLLATE NOCASE"), ARTIST("artist COLLATE NOCASE"), ALBUM("album COLLATE NOCASE"), DURATION("duration_ms"), DATE_ADDED("added_ms") }
+
 enum class LibraryMigrationCheckpoint { BEFORE_DDL, AFTER_DDL, BEFORE_COMMIT, AFTER_COMMIT }
 
 class SqliteLibraryRepository(
@@ -28,6 +30,10 @@ class SqliteLibraryRepository(
     private var cachedDataVersion = -1L
     private val revision=MutableStateFlow(0L)
     val revisions:StateFlow<Long> = revision
+    private val metadataRevision=MutableStateFlow(0L)
+    val metadataRevisions:StateFlow<Long> = metadataRevision
+    private var metadataTouched=false
+    private val metadataWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:track|album|artist)\b""")
     init {
         check(directory.mkdirs()||directory.isDirectory)
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
@@ -51,6 +57,11 @@ class SqliteLibraryRepository(
             val complete=statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN('track_fts','track_ai','track_ad','track_au')").use{it.next();it.getInt(1)==4}
             connection.autoCommit=false
             try{
+            for ((name,column) in listOf("artist" to "artist COLLATE NOCASE","album" to "album COLLATE NOCASE","duration" to "duration_ms","added" to "added_ms"))
+                statement.execute("CREATE INDEX IF NOT EXISTS library_sort_${name} ON track(scope,$column,id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS album_scope_title ON album(scope,title COLLATE NOCASE,id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS artist_scope_name ON artist(scope,name COLLATE NOCASE,id)")
+            statement.execute("CREATE INDEX IF NOT EXISTS album_scope_artist ON album(scope,artist_id,title COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS encore_repeat ON encore_daily(kind,day,key,scope,plays,title)")
             statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS track_fts USING fts5(title,artist,album,scope UNINDEXED,content='track',content_rowid='row_id',tokenize='unicode61 remove_diacritics 2')")
             statement.execute("CREATE TRIGGER IF NOT EXISTS track_ai AFTER INSERT ON track BEGIN INSERT INTO track_fts(rowid,title,artist,album,scope) VALUES(new.row_id,new.title,new.artist,new.album,new.scope); END")
@@ -66,21 +77,24 @@ class SqliteLibraryRepository(
         if(!connection.autoCommit)return action()
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
-        try {val result=action();connection.commit();revision.value++;return result}
-        catch(error:Throwable){connection.rollback();clearTrackCache();throw error}
+        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;metadataTouched=false;return result}
+        catch(error:Throwable){connection.rollback();metadataTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
     @Synchronized internal fun <T> savepoint(action:()->T):T {
         val point=connection.setSavepoint()
+        val priorMetadataTouched=metadataTouched
         try {val result=action();connection.releaseSavepoint(point);return result}
-        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);clearTrackCache();throw error}
+        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;clearTrackCache();throw error}
     }
     private fun statement(sql:String,args:Array<out Any?>):PreparedStatement=statements.getOrPut(sql){connection.prepareStatement(sql)}.also{statement->
         statement.clearParameters();args.forEachIndexed{index,value->statement.setObject(index+1,value)}
     }
     @Synchronized internal fun execute(sql:String,vararg args:Any?):Int {
         clearTrackCache()
-        return statement(sql,args).executeUpdate()
+        val changed=statement(sql,args).executeUpdate()
+        if(changed>0&&metadataWrite.containsMatchIn(sql))metadataTouched=true
+        return changed
     }
     @Synchronized internal fun <T> query(sql:String,vararg args:Any?,map:(ResultSet)->T):List<T> = statement(sql,args).executeQuery().use{rows->buildList{while(rows.next())add(map(rows))}}
     /** Large history rebuilds retain day totals, not every listening span, in JVM memory. */
@@ -144,6 +158,18 @@ class SqliteLibraryRepository(
         return query("SELECT * FROM track WHERE scope=? ORDER BY title COLLATE NOCASE,id LIMIT ? OFFSET ?", scope, limit, offset) { row ->
             track(row).also(trackPages::put)
         }
+    }
+
+    /** Enum-owned SQL keeps sorting safe and stable; metadata is decoded only for the requested page. */
+    @Synchronized fun pagedTracks(scope:String,sort:TrackSort,offset:Int,limit:Int,descending:Boolean=false):List<TrackRecord> {
+        Scopes.validate(scope);require(offset>=0&&limit in 1..5000)
+        if(sort==TrackSort.TITLE&&!descending)return tracks(scope,limit,offset.toLong())
+        val direction=if(descending)"DESC" else "ASC"
+        return query("SELECT * FROM track WHERE scope=? ORDER BY ${sort.column} $direction,id $direction LIMIT ? OFFSET ?",scope,limit,offset,map=::track)
+    }
+    @Synchronized fun trackIdentities(scope:String,sort:TrackSort,descending:Boolean=false):List<String> {
+        val direction=if(descending)"DESC" else "ASC"
+        return query("SELECT id FROM track WHERE scope=? ORDER BY ${sort.column} $direction,id $direction",Scopes.validate(scope)){it.getString(1)}
     }
 
     /** An import may retain one scope's actual SQLite order, bounded by rows and identifier bytes. */

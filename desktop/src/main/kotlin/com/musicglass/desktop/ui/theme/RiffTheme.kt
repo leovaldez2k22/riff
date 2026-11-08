@@ -17,8 +17,70 @@ internal object RiffColors {
 
 /** Desktop interaction geometry only. Android spacing/type/shape values remain in CanonicalTokens. */
 internal object RiffDesktop {
+    val zero=0.dp
+    val lyricStrokeThin=1.2.dp
+    val miniIconStroke=1.4.dp
+    val focusStroke=1.5.dp
+    val transportStroke=1.6.dp
+    val progressThickness=3.dp
+    val microInset=4.dp
+    val lyricsDotRadius=6.5.dp
+    val equalizerThumbRadius=7.dp
+    val rowInset=12.dp
+    val compactArtwork=36.dp
+    val equalizerControlHeight=42.dp
+    val touchTarget=48.dp
+    val mediumArtwork=72.dp
+    val encoreArtwork=80.dp
+    val storyInset=90.dp
+    val storyArtwork=100.dp
+    val chartHeight=260.dp
+    val equalizerPanelWidth=340.dp
+    val inspectorOverlayWidth=360.dp
+    val dialogWidth=420.dp
+    val miniExpandedHeight=460.dp
+    val dialogMaximumHeight=480.dp
+    val storyWidth=506.25.dp
+    val historyWidth=560.dp
+    val historyHeight=640.dp
+    val encorePanelWidth=760.dp
+    val storyHeight=900.dp
+    val tableArtistThreshold=680.dp
+    val tableAlbumThreshold=900.dp
+    val tableDateThreshold=1140.dp
+    val tableDurationWidth=76.dp
+    val tableDateWidth=110.dp
+
     const val hoverRow=.06f
     const val hoverIcon=.10f
+    // Exact desktop geometry retained during screen extraction; roles stay separate from Android touch spacing.
+    val screenHorizontalInset=32.dp
+    val screenVerticalInset=24.dp
+    val sectionGap=28.dp
+    val compactInset=14.dp
+    val compactGap=6.dp
+    val cardInset=10.dp
+    val detailGap=2.dp
+    val hairline=1.dp
+    val shelfRowHeight=64.dp
+    val transportCompact=44.dp
+    val buttonInset=18.dp
+    val collectionArtworkCompact=120.dp
+    val searchResultArtwork=52.dp
+    val collectionArtwork=140.dp
+    val transportPrimary=56.dp
+    val smallRadius=8.dp
+    val controlRadius=10.dp
+    val panelRadius=16.dp
+    val largeArtworkRadius=20.dp
+    // Fixed shelf cards reveal more columns on wider desktops instead of stretching artwork.
+    val providerTileWidth=160.dp
+    val homeShelfHeight=236.dp
+    val moodHeroHeight=200.dp
+    // Player composition follows the stage breakpoint and available height, without a fixed artwork cap.
+    val playerWideThreshold=1024.dp
+    val playerControlArea=220.dp
+    val playerLyricsHeight=360.dp
     val scrollbarWidth=8.dp
     val scrollbarThumb=4.dp
     val desktopRowHeight=40.dp
@@ -40,3 +102,35 @@ internal object RiffDesktop {
 }
 
 internal fun desktopGlassStyle(quality:GlassQuality)=GlassStyle(intensity=1.25f,frosted=true,frostedIntensity=.25f,quality=quality)
+
+/** Shared surface strengths retained from the original desktop screens. */
+internal object RiffOpacity {
+    const val selectionWash=0.12f
+    const val rim=0.16f
+    const val activeRim=0.18f
+    const val frost=0.25f
+    const val highlight=0.3f
+    const val glassRim=0.34f
+    const val artScrim=0.35f
+    const val artVeil=0.36f
+    const val quiet=0.4f
+    const val lyricDim=0.42f
+    const val half=0.5f
+    const val lyricPrevious=0.58f
+    const val secondary=0.6f
+    const val lyricNext=0.62f
+    const val strong=0.7f
+    const val lyricFuture=0.72f
+    const val lyricPast=0.74f
+    const val caption=0.85f
+    const val nearOpaque=0.9f
+    const val scrim=0.95f
+    const val deckPeek=.55f
+    const val photoScrim=.75f
+    const val border=.08f
+    const val card=.06f
+    const val faint=.04f
+    const val surface=.05f
+    const val selected=.15f
+    const val hover=.10f
+}

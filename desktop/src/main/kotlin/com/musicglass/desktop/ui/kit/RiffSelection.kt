@@ -25,7 +25,7 @@ internal fun selectRows(order:List<String>,selected:Set<String>,anchor:String?,c
     var order=order;private set
     var selected by mutableStateOf<Set<String>>(emptySet());private set
     private var anchor:String?=null
-    fun update(keys:List<String>){order=keys;selected=selected.intersect(keys.toSet());if(anchor !in keys)anchor=null}
+    fun update(keys:List<String>){if(order===keys)return;order=keys;if(selected.isNotEmpty())selected=selected.intersect(keys.toSet());if(anchor!=null&&anchor !in keys)anchor=null}
     fun click(key:String,control:Boolean,shift:Boolean){val result=selectRows(order,selected,anchor,key,control,shift);selected=result.keys;anchor=result.anchor}
     fun all(){selected=order.toSet()}
 }

@@ -141,7 +141,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     }.flowOn(Dispatchers.IO)
     fun refresh(){
         val tracks=store.tracks(Scopes.LOCAL,limit,pageOffset).map(::song)
-        val list=playlists.list(Scopes.LOCAL).map{p->val selected=selectedPlaylist==p.id;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(p.id,p.title,p.description,songs.firstOrNull()?.dominantColor?:Color(0xFF181A22),songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0)}
+        val list=playlists.list(Scopes.LOCAL).map{p->val selected=selectedPlaylist==p.id;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(p.id,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0)}
         publish(LibraryProjection(tracks,store.count(Scopes.LOCAL),pageOffset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),store.scanIssues(),DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}}))
     }
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()}}};scope.cancel();genres.close();store.close()}

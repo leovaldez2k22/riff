@@ -21,7 +21,8 @@ internal data class CatalogRouteState(
     val token: AccountToken,
     val title: String,
     val page: PageState<ProviderHomeCard>,
-    val request: DesktopCommand.BrowseProvider
+    val request: DesktopCommand.BrowseProvider,
+    val artwork:String?=null,val subtitle:String="",val sections:List<ProviderHomeSection> = emptyList()
 )
 
 internal data class NavEntry(val route: WorkspaceRoute, val args: RouteArgs, val scrollKey: String)
@@ -112,6 +113,9 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         activeAlbumId = entry.args.albumId,
         activeArtistId = entry.args.artistId,
         activePlaylistId = entry.args.playlistId,
+        catalogArtwork=if(restoreCatalog)savedCatalog?.artwork else snapshot.catalogArtwork,
+        catalogSubtitle=if(restoreCatalog)savedCatalog?.subtitle.orEmpty()else snapshot.catalogSubtitle,
+        catalogSections=if(restoreCatalog)savedCatalog?.sections.orEmpty()else snapshot.catalogSections,
         catalogTitle = if (restoreCatalog) savedCatalog?.title ?: "Discover" else snapshot.catalogTitle,
         catalogPage = if (restoreCatalog) savedCatalog?.page ?: if (entry.args.catalogRequest == null) PageState.Empty else PageState.Loading else snapshot.catalogPage,
         catalogRequest = if (restoreCatalog) savedCatalog?.request ?: entry.args.catalogRequest ?: DesktopCommand.BrowseProvider() else snapshot.catalogRequest

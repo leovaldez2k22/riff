@@ -99,16 +99,16 @@ internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, 
  */
 internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     val base = when (role) {
-        GlassRole.Bar -> GlassSpec(2f, 20f, 36f, 1f, 1f, .45f, Color.White.copy(alpha = .06f), true)
+        GlassRole.Bar -> GlassSpec(2f, 20f, 36f, 1f, 1f, .45f, Color.White.copy(alpha = RiffOpacity.card), true)
         // Clear, with a lit rim that bends and fringes what is under it, as in the owner's video (30 Oct). It reads the
         // page and the tabs together, so the bend at its rim no longer pulls in empty space (bug 8 of 29 Oct).
         // Its rim reads outward: bending inward hid the few dp of page it stands out of the bar, so its top and bottom
         // showed no refraction (owner, phone check 30 Oct).
         // A strong colour fringe all round, which the owner reads as its refraction (phone check 30 Oct).
         GlassRole.Lens -> GlassSpec(0f, 14f, 12f, 0f, 3f, .6f, Color.Transparent, true, outward = true)
-        GlassRole.Button -> GlassSpec(2f, 14f, 28f, 1f, 1f, .45f, Color.White.copy(alpha = .06f), true)
-        GlassRole.Card -> GlassSpec(8f, 12f, 20f, 0f, 0f, .30f, Color.White.copy(alpha = .08f), true)
-        GlassRole.Menu -> GlassSpec(20f, 10f, 16f, 0f, 0f, .30f, Color.Black.copy(alpha = .25f), true)
+        GlassRole.Button -> GlassSpec(2f, 14f, 28f, 1f, 1f, .45f, Color.White.copy(alpha = RiffOpacity.card), true)
+        GlassRole.Card -> GlassSpec(8f, 12f, 20f, 0f, 0f, .30f, Color.White.copy(alpha = RiffOpacity.border), true)
+        GlassRole.Menu -> GlassSpec(20f, 10f, 16f, 0f, 0f, .30f, Color.Black.copy(alpha = RiffOpacity.frost), true)
         GlassRole.Slider -> GlassSpec(0f, 12f, 24f, 1f, 1f, .50f, Color.Transparent, true)
     }
     val intensity = style.intensity.coerceIn(0f, 1.5f)
@@ -194,12 +194,12 @@ internal class GlassPiece {
         val radius = glassRadius(size.width, size.height, cornerRadius?.toPx())
         val shape = RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))
         if (solid) {
-            drawRoundRect(Color(0xFF11131A), cornerRadius = CornerRadius(radius))
-            drawRoundRect(Color.White.copy(alpha = .72f), cornerRadius = CornerRadius(radius), style = Stroke(density))
+            drawRoundRect(RiffSurfaceColors.glassRaised, cornerRadius = CornerRadius(radius))
+            drawRoundRect(Color.White.copy(alpha = RiffOpacity.lyricFuture), cornerRadius = CornerRadius(radius), style = Stroke(density))
             drawContent(); return@drawWithContent
         }
         val path = Path().apply { addRoundRect(shape) }
-        if (backdrop == null) drawPath(path, Color(0xFF171C27).copy(alpha = .9f))
+        if (backdrop == null) drawPath(path, RiffSurfaceColors.storySlate.copy(alpha = RiffOpacity.nearOpaque))
         else {
             val blur = spec.blur * density
             // A rim that reads outward reads as far out as it bends.
@@ -212,8 +212,8 @@ internal class GlassPiece {
         }
         drawPath(path, spec.tint)
         // The rim catches the light at the top and fades along the sides.
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f + .5f * spec.highlight), Color.White.copy(alpha = .08f),
-            Color.White.copy(alpha = .16f * spec.highlight))), cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
+        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = RiffOpacity.highlight + .5f * spec.highlight), Color.White.copy(alpha = RiffOpacity.border),
+            Color.White.copy(alpha = RiffOpacity.rim * spec.highlight))), cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
         drawContent()
     }
 }

@@ -244,7 +244,7 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val letters = remember(layout, highlights) { layout?.let { if (highlights.isEmpty()) null else lyricLetters(text, it, highlights) } }
     // Q18-056: a line lights at once when it starts (a slow fade read as late); it dims at the usual pace.
     val baseColor by animateColorAsState(if (active) White.copy(alpha = if (parts.isEmpty()) 1f else .38f)
-        else White.copy(alpha = .40f), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
+        else White.copy(alpha = RiffOpacity.quiet), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
     val rtlLine = remember(layout) { layout?.let { it.getParagraphDirection(0) == ResolvedTextDirection.Rtl } ?: false }
     val scale = animateFloatAsState(if (active && !motion.reduced) 1.025f else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
@@ -345,7 +345,7 @@ private fun DrawScope.drawHeldWord(held: HeldWord, now: Long, dim: Color, reduce
         drawContext.canvas.saveLayer(area, Paint())
         eachLetter {
             drawText(it.glyph, color = White, topLeft = it.at,
-                shadow = if (glow > 0f) Shadow(RiffLyrics.glow.copy(alpha = .9f * glow), Offset.Zero, glowRadius * glow) else null)
+                shadow = if (glow > 0f) Shadow(RiffLyrics.glow.copy(alpha = RiffOpacity.nearOpaque * glow), Offset.Zero, glowRadius * glow) else null)
         }
         // Keep what has been sung; past the sweep the letters and their glow fade out over a short soft edge.
         val keep = if (sweep >= 1f) {

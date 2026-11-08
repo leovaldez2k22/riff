@@ -28,3 +28,5 @@ non-audible verification. Publishing, pushing and real-account writes retain the
 Phase 5 implementation, automated receipts and its open screen acceptance are tracked in [Phase 5 status](phase-5-status.md) and PLAN.md.
 
 Phase 5 corrected one carryover defect in 4.10: the custom caption Close button previously bypassed close-to-tray and dispatched Quit directly. It now shares the native window close-policy callback. Explicit Quit remains separate. The real HWND/hide/restore/exit acceptance above is still open.
+
+Phase 6 screens and everyday parity are tracked in [Phase 6 status](phase-6-status.md) and the [exhaustive parity register](parity-register.md). Native `episodeSpeedAcceptance` and `downloadPlaybackAcceptance`, final packaged screen/chooser journeys, production 100k Library/Encore timing acceptance with the machine alone, the full desktop lane and the full PR lane remain explicit gates. D9 exclusions and approved mood-photo destinations do not lift any screen/audio/publication/account gate.

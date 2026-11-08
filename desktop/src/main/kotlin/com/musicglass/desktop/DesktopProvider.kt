@@ -11,6 +11,7 @@ import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.client.request.*
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.jvm.javaio.toInputStream
@@ -82,7 +83,13 @@ internal class DesktopProvider(private val configDirectory: File) : AutoCloseabl
         // Keep the primary endpoint's type: a collection's play button is not a song row.
         val music = try { parseDesktopSearchResult(root) }
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
-        if (music.tracks.isNotEmpty()) music else music.copy(cards=(music.cards+searchPage(query).cards).distinctBy{it.key()})
+        val songs=try {
+            val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
+            if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
+        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+        val best=searchWithBestSong(music.cards,songs,query)
+        val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
+        if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
     }
 
     suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
@@ -103,12 +110,59 @@ internal class DesktopProvider(private val configDirectory: File) : AutoCloseabl
     }
     suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
-        val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=cursor)
-        check(response.status.value==200){"Recommendations HTTP ${response.status.value}"}
-        val payload=json.parseToJsonElement(response.bodyAsText())
-        (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
-        parseDesktopCatalogPage(payload)
+        resolveRadioPage(videoId,cursor,next={token->
+            val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
+            check(response.status.value==200){"Recommendations HTTP ${response.status.value}"}
+            val payload=json.parseToJsonElement(response.bodyAsText())
+            (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
+            parseDesktopCatalogPage(payload)
+        },related={id->catalog(id)},artistSearch={name->searchResults(name).cards})
     }
+    suspend fun artistPhoto(name:String,channel:String?):String?=withTimeoutOrNull(30_000) {
+        suspend fun photo(id:String):String? {
+            val page=catalog(id)
+            val root=page.raw?.let{json.parseToJsonElement(it)}?:return null
+            val header=listOf("musicImmersiveHeaderRenderer","musicVisualHeaderRenderer","musicDetailHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
+            return providerThumbnail(header?.get("thumbnail"))?:providerThumbnail(header?.get("foregroundThumbnail"))
+        }
+        suspend fun optional(id:String):String?=try{photo(id)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}
+        channel?.takeIf{it.matches(Regex("UC[A-Za-z0-9_-]{22}"))}?.let{optional(it)}?.let{return@withTimeoutOrNull it}
+        val id=searchResults(name).cards.firstOrNull{it.kind==CatalogKind.Artist&&lyricsNormalize(it.title)==lyricsNormalize(name)}?.browseId?:return@withTimeoutOrNull null
+        optional(id)
+    }
+    private val radioGate=kotlinx.coroutines.sync.Semaphore(3)
+    suspend fun liveStations(category:String="Featured"):List<ProviderHomeSection> = coroutineScope {
+        require(category in radioCategories)
+        val shelves=channelsForRadio(category).map{channel->async(Dispatchers.IO){
+            radioGate.acquire()
+            try{withTimeoutOrNull(18_000){
+                val response=client.get("https://www.youtube.com/@${channel.handle}/streams") {
+                    header("User-Agent","Mozilla/5.0");header("Accept-Language","en-US,en;q=0.9")
+                }
+                if(response.status.value!=200)null else {
+                    val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(5_000_001)}
+                    require(bytes.size<=5_000_000)
+                    val root=youtubeInitialData(bytes.toString(Charsets.UTF_8))
+                    val cards=root?.let(::parseCatalogCards).orEmpty().filter{it.kind==CatalogKind.Live&&it.videoId!=null}.map{it.copy(subtitle=channel.name)}
+                    cards.takeIf{it.isNotEmpty()}?.let{ProviderHomeSection(channel.name,it)}
+                }
+            }}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}finally{radioGate.release()}
+        }}.awaitAll().filterNotNull()
+        uniqueRadioShelves(shelves).also{if(category=="Featured")check(it.isNotEmpty()){"No live stations could be reached"}}
+    }
+    suspend fun podcastSections():List<ProviderHomeSection> {
+        val home=catalog()
+        val existing=home.sections.filter(::podcastShelf)
+        val root=home.raw?.let{json.parseToJsonElement(it)}
+        val endpoint=root?.let{catalogBrowseFilter(it,"Podcasts")}
+        val dedicated=endpoint?.let{try{catalog(it.first,params=it.second).sections}catch(cancel:CancellationException){throw cancel}catch(_:Exception){emptyList()}}.orEmpty()
+        if((dedicated+existing).isNotEmpty())return(dedicated+existing).distinctBy{it.title}
+        val response=tube.search(YouTubeClient.WEB_REMIX,"podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=false)
+        check(response.status.value==200){"Podcasts HTTP ${response.status.value}"}
+        val cards=parseDesktopCatalogPage(json.parseToJsonElement(response.bodyAsText())).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
+        return if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection("Discover shows",cards))
+    }
+
     suspend fun openAudio(videoId: String): CachedByteSource {
         val stream = resolve(videoId)
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L

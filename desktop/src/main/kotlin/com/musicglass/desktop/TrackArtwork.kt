@@ -12,14 +12,14 @@ import kotlinx.coroutines.CancellationException
 internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>{null}
 
 /** A draw result carries its content key, so an old asynchronous image cannot paint a new song. */
-@Composable internal fun Modifier.trackArtwork(track:SongItem):Modifier {
+@Composable internal fun Modifier.trackArtwork(track:SongItem,requestPixels:Int=2048):Modifier {
     val repository=LocalArtworkRepository.current
     val key=track.artworkKey?:track.artworkUrl
-    val cached=if(key!=null&&track.artworkKey!=null)repository?.cachedBitmap(track.artworkKey)?.let{key to it}else null
-    val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository){
+    val cached=if(key!=null&&track.artworkKey!=null)repository?.cachedBitmap(track.artworkKey,requestPixels)?.let{key to it}else null
+    val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
         if(key!=null&&repository!=null)try{val actual=repository.obtain(track.record()).artworkKey
-            actual?.let{repository.bitmap(it)}?.let{value=key to it}}catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
+            actual?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}}catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
     }
     val image=loaded?.takeIf{it.first==key}?.second
     return background(track.dominantColor).drawBehind {

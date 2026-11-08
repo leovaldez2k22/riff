@@ -41,10 +41,10 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(88.dp)
+            .height(RiffDesktop.dockHeight)
             .riffGlassPanel()
-            .border(1.dp, RiffColors.white.copy(alpha = 0.08f))
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.border))
+            .padding(horizontal = RiffDesktop.largeArtworkRadius, vertical = RiffDesktop.smallRadius)
     ) {
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -53,7 +53,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
             // Left block: Artwork & Track Metadata (clamped width for 800dp-1920dp responsiveness)
             Row(
                 modifier = Modifier
-                    .widthIn(min = 180.dp, max = 280.dp)
+                    .widthIn(min = RiffDesktop.searchMinimum, max = RiffDesktop.searchMaximum)
                     .riffClickable(
                         role = Role.Button,
                         onClickLabel = "Open Now Playing view",
@@ -62,16 +62,16 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The same keyed memory/disk artwork path used by the player and Mini-Player.
-                RiffSongContextMenu(currentTrack) {Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).trackArtwork(currentTrack))}
+                RiffSongContextMenu(currentTrack) {Box(Modifier.size(RiffDesktop.touchTarget).clip(RoundedCornerShape(RiffDesktop.rowInset)).trackArtwork(currentTrack))}
 
-                Spacer(Modifier.width(14.dp))
+                Spacer(Modifier.width(RiffDesktop.compactInset))
 
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
                     RiffText(currentTrack.title, style=RiffText.rowTitle, color=RiffColors.white)
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(RiffDesktop.detailGap))
                     RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffColors.muted)
                     PlaybackSpeedChip()
                 }
@@ -83,13 +83,13 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     description=if(saved)"Remove local save"else"Save locally",
                     onClick={if(currentTrack.id.isNotBlank())saveHost?.dispatch(DesktopCommand.ToggleSavedTrack(currentTrack))}
                 ){color->
-                    Canvas(Modifier.size(20.dp)){
+                    Canvas(Modifier.size(RiffDesktop.largeArtworkRadius)){
                         withTransform({scale(size.width/24f,size.height/24f,pivot=Offset.Zero)}){drawPath(if(saved)RiffHeartFilled else RiffHeartOutline,if(saved)RiffColors.pink else color)}
                     }
                 }
             }
 
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(RiffDesktop.panelRadius))
 
             // Center block: Transport Controls & Seek Slider
             Column(
@@ -100,7 +100,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                 // Transport Buttons Row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.rowInset)
                 ) {
                     // Shuffle
                     DockIconButton(
@@ -111,14 +111,14 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     // Previous Track (44dp button)
                     DockIconButton(
                         description = "Previous Track",
-                        size = 44.dp,
+                        size = RiffDesktop.transportCompact,
                         onClick = onPrevious
                     ) {color->RiffIcon(RiffIcons.Previous,tint=color)}
 
                     // Primary Play/Pause Button (56dp prominent action)
                     RiffTooltip(if(isPlaying)"Pause"else"Play","Space") { Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(RiffDesktop.transportPrimary)
                             .clip(CircleShape)
                             .background(RiffColors.white)
                             .riffClickable(role = Role.Button, onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
@@ -131,7 +131,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     // Next Track (44dp button)
                     DockIconButton(
                         description = "Next Track",
-                        size = 44.dp,
+                        size = RiffDesktop.transportCompact,
                         onClick = onNext
                     ) {color->RiffIcon(RiffIcons.Next,tint=color)}
 
@@ -142,25 +142,25 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     ) {color->RiffIcon(if(repeatMode==RepeatMode.One)RiffIcons.RepeatOne else RiffIcons.Repeat,tint=if(repeatMode!=RepeatMode.Off)RiffColors.pink else color)}
                 }
 
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(RiffDesktop.microInset))
 
                 // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
                 // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
                 DockTimeline(position, currentTrack.durationMs, onSeek)
             }
 
-            Spacer(Modifier.width(16.dp))
+            Spacer(Modifier.width(RiffDesktop.panelRadius))
 
             // Right block: Volume & Inspector Toggles (width constrained for 800dp-1920dp)
             Row(
-                modifier = Modifier.widthIn(min = 180.dp, max = 260.dp),
+                modifier = Modifier.widthIn(min = RiffDesktop.searchMinimum, max = RiffDesktop.chartHeight),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End
             ) {
                 // Volume Icon
                 RiffIcon(RiffIcons.Volume,tint=RiffColors.muted)
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RiffDesktop.smallRadius))
 
                 // Volume Slider (click, drag, wheel-scoped, keyboard a11y)
                 var isDraggingVol by remember { mutableStateOf(false) }
@@ -168,8 +168,8 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
 
                 Box(
                     modifier = Modifier
-                        .width(72.dp)
-                        .height(24.dp)
+                        .width(RiffDesktop.mediumArtwork)
+                        .height(RiffDesktop.screenVerticalInset)
                         .onFocusChanged { isVolFocused = it.isFocused }
                         .focusable()
                         .semantics {
@@ -226,14 +226,14 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                             )
                         }
                         .then(
-                            if (isVolFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(4.dp))
+                            if (isVolFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.microInset))
                             else Modifier
                         ),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Canvas(Modifier.fillMaxWidth().height(if (isDraggingVol) 6.dp else 3.dp)) {
+                    Canvas(Modifier.fillMaxWidth().height(if (isDraggingVol) RiffDesktop.compactGap else RiffDesktop.progressThickness)) {
                         val corner = CornerRadius(size.height / 2)
-                        drawRoundRect(RiffColors.white.copy(alpha = 0.15f), cornerRadius = corner)
+                        drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
                         drawRoundRect(
                             color = if (isDraggingVol) RiffColors.pink else RiffColors.white,
                             size = Size(size.width * volume, size.height),
@@ -242,7 +242,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     }
                 }
 
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(RiffDesktop.panelRadius))
 
                 // Queue Toggle Button
                 val isQueueOpen = inspectorTab == InspectorTab.Queue
@@ -251,7 +251,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     onClick = { onToggleInspector(InspectorTab.Queue) }
                 ) {color->RiffIcon(RiffIcons.Queue,tint=if(isQueueOpen)RiffColors.pink else color)}
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RiffDesktop.smallRadius))
 
                 // Lyrics Toggle Button
                 val isLyricsOpen = inspectorTab == InspectorTab.Lyrics
@@ -260,7 +260,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     onClick = { onToggleInspector(InspectorTab.Lyrics) }
                 ) {color->RiffIcon(RiffIcons.Lyrics,tint=if(isLyricsOpen)RiffColors.pink else color)}
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(RiffDesktop.smallRadius))
 
                 // Mini-Player Toggle Button
                 DockIconButton(
@@ -275,7 +275,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
 @Composable
 private fun DockIconButton(
     description: String,
-    size: androidx.compose.ui.unit.Dp = 36.dp,
+    size: androidx.compose.ui.unit.Dp = RiffDesktop.compactArtwork,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
@@ -291,7 +291,7 @@ private fun DockIconButton(
             .riffClickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description }
             .then(
-                if (isFocused) Modifier.border(1.dp, RiffColors.pink, CircleShape)
+                if (isFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, CircleShape)
                 else Modifier
             ),
         contentAlignment = Alignment.Center
@@ -315,11 +315,11 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long)
     recompositionProbe("dock-time")
     val positionMs by position
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = RiffDesktop.smallRadius),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffColors.muted)
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(RiffDesktop.cardInset))
 
         var isDraggingSeek by remember { mutableStateOf(false) }
         var dragProgress by remember { mutableFloatStateOf(0f) }
@@ -331,7 +331,7 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long)
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(24.dp)
+                .height(RiffDesktop.screenVerticalInset)
                 .onFocusChanged { isSeekFocused = it.isFocused }
                 .focusable()
                 .semantics {
@@ -393,14 +393,14 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long)
                     )
                 }
                 .then(
-                    if (isSeekFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(4.dp))
+                    if (isSeekFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.microInset))
                     else Modifier
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) 8.dp else 4.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) RiffDesktop.smallRadius else RiffDesktop.microInset)) {
                 val corner = CornerRadius(size.height / 2)
-                drawRoundRect(RiffColors.white.copy(alpha = 0.15f), cornerRadius = corner)
+                drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
                 drawRoundRect(
                     color = if (isDraggingSeek) RiffColors.pink else RiffColors.white,
                     size = Size(size.width * progressFraction, size.height),
@@ -409,7 +409,7 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long)
             }
         }
 
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(RiffDesktop.cardInset))
         RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffColors.muted)
     }
 }

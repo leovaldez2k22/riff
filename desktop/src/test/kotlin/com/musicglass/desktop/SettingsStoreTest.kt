@@ -26,12 +26,13 @@ class SettingsStoreTest {
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true, normalizationEnabled = true, episodePlaybackRate = 1.5f,
         searchSuggestionsEnabled = false, lyricsRomanMode = LyricsRomanMode.Both,
+        homeMood=HomeMood("Focus","FEmusic_home","focus-params"),speedDialPins=listOf(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist)),moodFiltersEnabled=false,
     )
 
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(15, fields.size, "a new setting needs a value here")
+        assertEquals(18, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -66,6 +67,8 @@ class SettingsStoreTest {
             host.dispatch(DesktopCommand.SetVolumeBoost(true))
             host.dispatch(DesktopCommand.SetNormalization(true))
             host.dispatch(DesktopCommand.SetSearchSuggestions(true))
+            host.dispatch(DesktopCommand.SetMoodFilters(false))
+            host.dispatch(DesktopCommand.PinHomeCard(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist),true))
         }
         hosts.create(directory).use { host ->
             val s = host.state.value
@@ -74,6 +77,7 @@ class SettingsStoreTest {
             assertTrue(s.crossfadeEnabled); assertEquals(preset, s.eqPreset); assertEquals(preset, s.equalizerConfig.preset)
             assertTrue(s.volumeBoost); assertTrue(s.normalizationEnabled)
             assertTrue(s.searchSuggestionsEnabled, "the fixture starts with suggestions off; the saved setting wins")
+            assertEquals(false,s.moodFiltersEnabled);assertEquals(listOf("VLpin"),s.speedDialPins.map{it.browseId})
             assertEquals(null, s.notificationMessage)
         }
     }

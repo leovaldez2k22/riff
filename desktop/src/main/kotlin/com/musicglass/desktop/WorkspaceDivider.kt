@@ -51,7 +51,7 @@ internal fun WorkspaceDivider(
 
     Box(
         modifier = modifier
-            .width(8.dp)
+            .width(RiffDesktop.smallRadius)
             .fillMaxHeight()
             .pointerHoverIcon(cursor)
             .onFocusChanged { isFocused = it.isFocused }
@@ -63,7 +63,7 @@ internal fun WorkspaceDivider(
             }
             .onKeyEvent { keyEvent ->
                 if (keyEvent.type == KeyEventType.KeyDown) {
-                    val step = if (keyEvent.isShiftPressed) 24.dp else 8.dp
+                    val step = if (keyEvent.isShiftPressed) RiffDesktop.screenVerticalInset else RiffDesktop.smallRadius
                     when (keyEvent.key) {
                         Key.DirectionLeft -> {
                             val next = if (isLeftAnchor) currentWidth - step else currentWidth + step
@@ -102,7 +102,7 @@ internal fun WorkspaceDivider(
                 )
             }
             .then(
-                if (isFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(2.dp))
+                if (isFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.detailGap))
                 else Modifier
             ),
         contentAlignment = Alignment.Center
@@ -110,12 +110,12 @@ internal fun WorkspaceDivider(
         // Subtle 1dp divider hairline
         Box(
             modifier = Modifier
-                .width(1.dp)
+                .width(RiffDesktop.hairline)
                 .fillMaxHeight()
                 .background(
                     when {
                         isFocused -> RiffColors.pink
-                        else -> Color.White.copy(alpha = 0.08f)
+                        else -> Color.White.copy(alpha = RiffOpacity.border)
                     }
                 )
         )

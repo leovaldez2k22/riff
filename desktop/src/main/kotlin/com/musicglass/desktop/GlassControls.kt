@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
     val track = RiffGlassControl.switchTrack
     Box(modifier.size(track)) {
         Box(Modifier.matchParentSize().riffBackdropSource(backdrop).drawBehind {
-            drawRoundRect(lerp(White.copy(alpha = .16f), Pink, position), cornerRadius = CornerRadius(size.height / 2))
+            drawRoundRect(lerp(White.copy(alpha = RiffOpacity.rim), Pink, position), cornerRadius = CornerRadius(size.height / 2))
         })
         val travel = 1f - abs(2f * position - 1f)
         val moving = travel > .02f && !solid

@@ -45,9 +45,12 @@ internal data class DesktopSettings(
     val episodePlaybackRate: Float = 1f,
     val searchSuggestionsEnabled: Boolean = true,
     val lyricsRomanMode: LyricsRomanMode = LyricsRomanMode.Original,
+    val homeMood:HomeMood?=null,
+    val speedDialPins:List<ProviderHomeCard> = emptyList(),
+    val moodFiltersEnabled:Boolean=true,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
-        put("version", VERSION)
+        put("version", VERSION);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
@@ -65,6 +68,7 @@ internal data class DesktopSettings(
             fun width(key: String, min: Int, max: Int, default: Float) =
                 field(key) { it.floatOrNull }?.takeIf { it.isFinite() }?.coerceIn(min.toFloat(), max.toFloat()) ?: default
             return DesktopSettings(
+                homeMood=decodeHomeMood(json["homeMood"]),speedDialPins=decodeSpeedDialPins(json["speedDialPins"]),moodFiltersEnabled=field("moodFilters"){it.booleanOrNull}?:true,
                 glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
                 reducedMotion = field("reducedMotion") { it.booleanOrNull } ?: d.reducedMotion,
                 globalShortcutsEnabled = field("globalShortcuts") { it.booleanOrNull } ?: d.globalShortcutsEnabled,
@@ -85,6 +89,7 @@ internal data class DesktopSettings(
 
         /** The durable settings held by the actor snapshot. */
         fun from(snapshot: HostSnapshot) = DesktopSettings(
+            homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
             glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
@@ -97,6 +102,7 @@ internal data class DesktopSettings(
 
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
+    homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
     glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,

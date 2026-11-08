@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.IntSize
             if (f.ghostAlpha <= .002f) return@onDrawBehind
             val origin = Offset(f.ghostX - f.width / 2f, size.height / 2f - f.height / 2f)
             val dimensions = androidx.compose.ui.geometry.Size(f.width, f.height)
-            drawRoundRect(Brush.linearGradient(listOf(White.copy(alpha = .9f * f.ghostAlpha), White.copy(alpha = .35f * f.ghostAlpha),
-                White.copy(alpha = .7f * f.ghostAlpha)), start = origin, end = origin + Offset(dimensions.width, dimensions.height)),
+            drawRoundRect(Brush.linearGradient(listOf(White.copy(alpha = RiffOpacity.nearOpaque * f.ghostAlpha), White.copy(alpha = RiffOpacity.artScrim * f.ghostAlpha),
+                White.copy(alpha = RiffOpacity.strong * f.ghostAlpha)), start = origin, end = origin + Offset(dimensions.width, dimensions.height)),
                 origin, dimensions, androidx.compose.ui.geometry.CornerRadius(f.height / 2f),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(density))
         }
@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.IntSize
             translate(tabs.origin.x - origin.x, tabs.origin.y - origin.y) { drawLayer(tabs.layer) }
         }
         drawContent()
-        drawRoundRect(Brush.linearGradient(listOf(White.copy(alpha = .85f), White.copy(alpha = .25f), White.copy(alpha = .6f)),
+        drawRoundRect(Brush.linearGradient(listOf(White.copy(alpha = RiffOpacity.caption), White.copy(alpha = RiffOpacity.frost), White.copy(alpha = RiffOpacity.secondary)),
             end = Offset(size.width, size.height)), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
             style = androidx.compose.ui.graphics.drawscope.Stroke(1.4f * density))
     }.riffGlass(GlassRole.Lens, backdrop = composite))

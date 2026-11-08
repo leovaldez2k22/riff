@@ -171,9 +171,12 @@ data class Lifetime(val listenedMs: Long, val plays: Int, val artists: Int)
 
 /** Movement in rank against the previous period's list: places gained (negative when it fell), or null when new. */
 fun encoreRanked(current: List<EncoreItem>, previous: List<EncoreItem>): List<EncoreItem> {
-    val before = previous.withIndex().associate { it.value.key to it.index }
-    return current.mapIndexed { index, item -> before[item.key]?.let { item.copy(movement = it - index, wasRanked = true) } ?: item.copy(movement = null) }
+    val before = previous.withIndex().associate { encoreRankId(it.value) to it.index }
+    return current.mapIndexed { index, item -> before[encoreRankId(item)]?.let { item.copy(movement = it - index, wasRanked = true) } ?: item.copy(movement = null) }
 }
+
+private fun encoreRankId(item:EncoreItem)=if(item.kind==EncoreKind.ARTIST)"artist:"+item.title.lowercase(Locale.ROOT)else item.key
+private fun encoreGroup(kind:String)=if(kind==EncoreKind.ARTIST)"lower(title)"else"key"
 
 /**
  * Reads Encore for one owner's plays and their phone's own files ([scopes]). [genres] gives an artist's genres when
@@ -217,15 +220,15 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
     fun top(scopes: List<String>, period: EncorePeriod, kind: String, sort: EncoreSort, limit: Int = ENCORE_TOP_LIMIT): List<EncoreItem> {
         require(kind in setOf("song","album","artist")&&limit in 1..100)
         val order = if (sort == EncoreSort.Plays) "plays DESC,ms DESC" else "ms DESC,plays DESC"
-        return db.readableDatabase.read("SELECT key,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_daily " +
-            "WHERE ${scopeIn(scopes)} AND kind=? AND day>=? AND day<? GROUP BY key HAVING plays>0 OR ms>0 ORDER BY $order,key LIMIT $limit",
+        return db.readableDatabase.read("SELECT MIN(key) AS rowkey,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_daily " +
+            "WHERE ${scopeIn(scopes)} AND kind=? AND day>=? AND day<? GROUP BY ${encoreGroup(kind)} HAVING plays>0 OR ms>0 ORDER BY $order,rowkey LIMIT $limit",
             (scopes + kind + period.start.toString() + period.end.toString()).toTypedArray()) { c ->
             buildList { while (c.moveToNext()) add(EncoreItem(kind, c.getString(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getString(3), c.getInt(4), c.getLong(5))) }
         }
     }
 
     private fun counts(scopes: List<String>, period: EncorePeriod): Map<String, Int> =
-        db.readableDatabase.read("SELECT kind,COUNT(DISTINCT key) FROM encore_daily WHERE ${scopeIn(scopes)} AND day>=? AND day<? AND (plays>0 OR listened_ms>0) GROUP BY kind",
+        db.readableDatabase.read("SELECT kind,COUNT(DISTINCT CASE WHEN kind='artist' THEN lower(title) ELSE key END) FROM encore_daily WHERE ${scopeIn(scopes)} AND day>=? AND day<? AND (plays>0 OR listened_ms>0) GROUP BY kind",
             dayArgs(scopes, period)) { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getInt(1)) } }
 
     private fun totals(scopes: List<String>, period: EncorePeriod): Pair<Int, Long> =
@@ -246,7 +249,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
 
     /** Each artist's first day in all of history: what "discovery" compares against. */
     private fun firstHeard(scopes: List<String>): Map<String, LocalDate> =
-        db.readableDatabase.read("SELECT key,MIN(first_day) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY key", scopes.toTypedArray()) { c -> buildMap { while (c.moveToNext()) put(c.getString(0), LocalDate.parse(c.getString(1))) } }
+        db.readableDatabase.read("SELECT lower(title),MIN(first_day) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY lower(title)", scopes.toTypedArray()) { c -> buildMap { while (c.moveToNext()) put(c.getString(0), LocalDate.parse(c.getString(1))) } }
 
     private fun lifetime(scopes: List<String>, before: LocalDate): Lifetime {
         val period = EncorePeriod(EncoreRange.All, LocalDate.of(1970, 1, 1), before)
@@ -281,7 +284,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
 
     private fun allTop(scopes:List<String>,kind:String,sort:EncoreSort):List<EncoreItem>{
         val order=if(sort==EncoreSort.Minutes)"ms DESC,plays DESC"else"plays DESC,ms DESC"
-        return db.read("SELECT key,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind=? GROUP BY key HAVING plays>0 OR ms>0 ORDER BY $order,key LIMIT 100",(scopes+kind).toTypedArray()){cursor->
+        return db.read("SELECT MIN(key) AS rowkey,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind=? GROUP BY ${encoreGroup(kind)} HAVING plays>0 OR ms>0 ORDER BY $order,rowkey LIMIT 100",(scopes+kind).toTypedArray()){cursor->
             buildList{while(cursor.moveToNext())add(EncoreItem(kind,cursor.getString(0),cursor.getString(1),cursor.getString(2),if(cursor.isNull(3))null else cursor.getString(3),cursor.getInt(4),cursor.getLong(5)))}
         }
     }
@@ -292,7 +295,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val daily=hourly.groupBy{it.first}.mapValues{(_,parts)->parts.sumOf{it.third}}
         val hours=LongArray(24).also{values->hourly.forEach{(_,hour,ms)->values[hour]+=ms}}
         val (plays,recorded)=if(all)db.read("SELECT SUM(plays),SUM(listened_ms) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='song'",scopes.toTypedArray()){if(it.moveToFirst())it.getInt(0) to it.getLong(1)else 0 to 0L}else totals(scopes,period)
-        val counts=if(all)db.read("SELECT kind,COUNT(DISTINCT key) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND (plays>0 OR listened_ms>0) GROUP BY kind",scopes.toTypedArray()){cursor->buildMap{while(cursor.moveToNext())put(cursor.getString(0),cursor.getInt(1))}}else counts(scopes,period)
+        val counts=if(all)db.read("SELECT kind,COUNT(DISTINCT CASE WHEN kind='artist' THEN lower(title) ELSE key END) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND (plays>0 OR listened_ms>0) GROUP BY kind",scopes.toTypedArray()){cursor->buildMap{while(cursor.moveToNext())put(cursor.getString(0),cursor.getInt(1))}}else counts(scopes,period)
         val previous=period.previous()?.takeIf{historyStart!=null&&it.end.isAfter(historyStart)}
         val previousMs=previous?.let{totals(scopes,it).second}
         val kinds=listOf(EncoreKind.SONG,EncoreKind.ALBUM,EncoreKind.ARTIST)
@@ -306,7 +309,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val artists=tops[EncoreSort.Minutes]?.get(EncoreKind.ARTIST).orEmpty()
         val discovery=if(historyStart==null||!historyStart.isBefore(period.start))null else {
             val first=firstHeard(scopes);val artistTime=artists.sumOf{it.listenedMs}
-            if(artistTime==0L)null else artists.filter{first[it.key]?.let(period::contains)==true}.sumOf{it.listenedMs}.toFloat()/artistTime
+            if(artistTime==0L)null else artists.filter{first[it.title.lowercase(Locale.ROOT)]?.let(period::contains)==true}.sumOf{it.listenedMs}.toFloat()/artistTime
         }
         val retained=retainedHabits(scopes,period)
         val heardScopes=db.read("SELECT DISTINCT scope FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='song'",scopes.toTypedArray()){cursor->buildList{while(cursor.moveToNext())add(cursor.getString(0))}}
@@ -366,7 +369,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
     /** The top songs of all time not played in [quietDays] days (12.2 extras, "Forgotten favourites"). */
     fun forgotten(scopes: List<String>, today: LocalDate, quietDays: Long = 60, limit: Int = 50): List<EncoreItem> {
         val since = today.minusDays(quietDays).toString()
-        return db.readableDatabase.read("SELECT key,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_daily " +
+        return db.readableDatabase.read("SELECT MIN(key) AS rowkey,MAX(title),MAX(subtitle),MAX(artwork),SUM(plays) AS plays,SUM(listened_ms) AS ms FROM encore_daily " +
             "WHERE ${scopeIn(scopes)} AND kind='song' GROUP BY key HAVING MAX(day)<? ORDER BY ms DESC,plays DESC LIMIT $limit",
             (scopes + since).toTypedArray()) { c ->
             buildList { while (c.moveToNext()) add(EncoreItem(EncoreKind.SONG, c.getString(0), c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getString(3), c.getInt(4), c.getLong(5))) }
@@ -378,9 +381,10 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
      * month (by year past two years), and its rank among its kind this year. Null when it was never played.
      */
     fun history(scopes: List<String>, kind: String, key: String, today: LocalDate): EncoreHistory? = db.snapshot {
-        val args = (scopes + kind + key).toTypedArray()
-        val where = "${scopeIn(scopes)} AND kind=? AND key=?"
         val d = db.readableDatabase
+        val keys=if(kind!=EncoreKind.ARTIST)listOf(key)else d.read("SELECT DISTINCT key FROM encore_daily WHERE ${scopeIn(scopes)} AND kind='artist' AND lower(title)=(SELECT lower(title) FROM encore_daily WHERE ${scopeIn(scopes)} AND kind='artist' AND key=? LIMIT 1)",(scopes+scopes+key).toTypedArray()){c->buildList{while(c.moveToNext())add(c.getString(0))}}.ifEmpty{listOf(key)}
+        val args = (scopes + kind + keys).toTypedArray()
+        val where = "${scopeIn(scopes)} AND kind=? AND key IN (${keys.joinToString(","){"?"}})"
         val head = d.read("SELECT MIN(day),MAX(title),MAX(subtitle),MAX(artwork),SUM(plays),SUM(listened_ms) FROM encore_daily WHERE $where", args) { c ->
             if (!c.moveToFirst() || c.isNull(0)) null
             else EncoreHistory(c.getString(1), c.getString(2), if (c.isNull(3)) null else c.getString(3), LocalDate.parse(c.getString(0)), c.getInt(4), c.getLong(5), emptyList(), null)
@@ -393,9 +397,9 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         else (firstMonth.year..lastMonth.year).map { year -> LocalDate.of(year, 1, 1).let { y ->
             EncoreBar(y, null, months.filterKeys { it.startsWith("$year-") }.values.sum(), EncorePeriod(EncoreRange.Year, y, y.plusYears(1))) } }
         val year = today.withDayOfYear(1).toString(); val nextYear = today.withDayOfYear(1).plusYears(1).toString()
-        val mine = d.read("SELECT SUM(listened_ms) FROM encore_daily WHERE $where AND day>=? AND day<?", (scopes + kind + key + year + nextYear).toTypedArray()) { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
+        val mine = d.read("SELECT SUM(listened_ms) FROM encore_daily WHERE $where AND day>=? AND day<?", (scopes + kind + keys + year + nextYear).toTypedArray()) { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L }
         val rank = if (mine <= 0) null else d.read("SELECT COUNT(*) FROM (SELECT key FROM encore_daily WHERE ${scopeIn(scopes)} AND kind=? AND day>=? AND day<? " +
-            "GROUP BY key HAVING SUM(listened_ms)>CAST(? AS INTEGER))", (scopes + kind + year + nextYear + mine.toString()).toTypedArray()) { c -> if (c.moveToFirst()) c.getInt(0) + 1 else null }
+            "GROUP BY ${encoreGroup(kind)} HAVING SUM(listened_ms)>CAST(? AS INTEGER))", (scopes + kind + year + nextYear + mine.toString()).toTypedArray()) { c -> if (c.moveToFirst()) c.getInt(0) + 1 else null }
         head.copy(bars = bars, rankThisYear = rank)
     }
 
@@ -403,7 +407,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
     fun quick(scopes: List<String>, period: EncorePeriod): Pair<Long, EncoreItem?> =
         totals(scopes, period).second to top(scopes, period, EncoreKind.SONG, EncoreSort.Minutes, 1).firstOrNull()
 
-    fun genreArtists(scopes:List<String>):List<EncoreGenreArtist> = db.read("SELECT MAX(title),GROUP_CONCAT(DISTINCT scope) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY key ORDER BY SUM(listened_ms) DESC,key LIMIT 200",scopes.toTypedArray()){cursor->
+    fun genreArtists(scopes:List<String>):List<EncoreGenreArtist> = db.read("SELECT MAX(title),GROUP_CONCAT(DISTINCT scope) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY lower(title) ORDER BY SUM(listened_ms) DESC,lower(title) LIMIT 200",scopes.toTypedArray()){cursor->
         buildList{while(cursor.moveToNext())add(EncoreGenreArtist(cursor.getString(0),cursor.getString(1).split(',')))}
     }
     fun database(): EncoreReadDatabase = db.readableDatabase

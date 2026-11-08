@@ -1,0 +1,66 @@
+package com.musicglass.desktop
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import com.musicglass.data.PageState
+
+internal data class NowPlayingState(val track:SongItem,val previous:SongItem?,val next:SongItem?,val playing:Boolean,val buffering:Boolean,val canGoBack:Boolean,val entryId:String?,val previousId:String?,val nextId:String?,val revision:Long,val queueOpen:Boolean)
+internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
+    val index=snapshot.queueEntries.indexOfFirst{it.queueId==snapshot.currentEntryId}
+    return NowPlayingState(snapshot.currentTrack,snapshot.queueEntries.getOrNull(index-1)?.song,snapshot.queueEntries.getOrNull(index+1)?.song,snapshot.playWhenReady,snapshot.isBuffering,snapshot.canNavigateBack,snapshot.currentEntryId,snapshot.queueEntries.getOrNull(index-1)?.queueId,snapshot.queueEntries.getOrNull(index+1)?.queueId,snapshot.queueRevision,snapshot.inspectorTab==InspectorTab.Queue)
+}
+
+@Composable internal fun NowPlayingStage(state:NowPlayingState,position:State<Long>,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    recompositionProbe("stage")
+    if(state.track.id.isBlank()){StageStateView("Nothing playing","Choose music from Home, Search or your library.");return}
+    RiffSongContextMenu(state.track) {
+        BoxWithConstraints(modifier.fillMaxSize().riffGlassPanel().padding(RiffSpace.screenEdge)) {
+            val wide=maxWidth>=RiffDesktop.playerWideThreshold
+            val art=minOf(if(wide)(maxWidth-RiffSpace.block)/2 else maxWidth,maxHeight-RiffDesktop.playerControlArea).coerceAtLeast(RiffDesktop.collectionArtworkCompact)
+            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                    DataAction("Back"){dispatch(if(state.canGoBack)DesktopCommand.NavigateBack else DesktopCommand.SetRoute(WorkspaceRoute.Home))}
+                    RiffText(if(state.buffering)"Buffering…"else"Now playing",color=RiffColors.muted)
+                    var menu by remember{mutableStateOf(false)}
+                    RiffIconButton(RiffIcons.More,"Track actions"){menu=true}
+                    if(menu)RiffMenuPopup(songActions(state.track,ActionContext(dispatch))){menu=false}
+                }
+                if(wide)Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                    Column(Modifier.weight(1f).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap,Alignment.CenterVertically)) {
+                        DeckAndControls(state,position,dispatch,art)
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
+                        RiffText("Lyrics",style=RiffText.sectionHeading)
+                        Box(Modifier.weight(1f)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))})}
+                    }
+                }else RiffLazyColumn(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap),horizontalAlignment=Alignment.CenterHorizontally) {
+                    item{DeckAndControls(state,position,dispatch,art)}
+                    item{RiffText("Lyrics",style=RiffText.sectionHeading)}
+                    item{Box(Modifier.fillMaxWidth().height(RiffDesktop.playerLyricsHeight)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))})}}
+                }
+            }
+        }
+    }
+}
+@Composable private fun DeckAndControls(state:NowPlayingState,position:State<Long>,dispatch:HostCommandSink,art:androidx.compose.ui.unit.Dp) {
+    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
+        var dragging by remember(state.entryId){mutableStateOf(false)}
+        PlayerDeck(state.previous,state.track,state.next,{state.nextId?.let{dispatch(DesktopCommand.PlayQueueEntry(it,state.revision))}},{state.previousId?.let{dispatch(DesktopCommand.PlayQueueEntry(it,state.revision))}},
+            {position.value},{dispatch(DesktopCommand.SeekTo(it))},Modifier.fillMaxWidth().height(art),state.entryId.orEmpty(),{dragging=it})
+        var overflowing by remember(state.track.id){mutableStateOf(false)}
+        val density=LocalDensity.current;val motion=LocalMotionPolicy.current
+        val scrolls=playerTitleScrolls(motion.reduced,density.fontScale,true,state.queueOpen,dragging)
+        RiffText(state.track.title,style=RiffText.headline,maxLines=if(density.fontScale>=1.5f)2 else 1,
+            modifier=Modifier.fillMaxWidth().playerTitleMarquee(scrolls,overflowing),onTextLayout={overflowing=it.hasVisualOverflow})
+        RiffText(state.track.artist,style=RiffText.body,color=RiffColors.muted)
+        Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.block),verticalAlignment=Alignment.CenterVertically) {
+            state.previous?.let{RiffIconButton(RiffIcons.Previous,"Previous track"){dispatch(DesktopCommand.PreviousTrack)}}
+            RiffPrimaryPlayButton(state.playing){dispatch(DesktopCommand.TogglePlayPause)}
+            state.next?.let{RiffIconButton(RiffIcons.Next,"Next track"){dispatch(DesktopCommand.NextTrack)}}
+            PlaybackSpeedChip()
+        }
+    }
+}

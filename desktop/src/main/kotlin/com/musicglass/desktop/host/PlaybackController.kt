@@ -42,7 +42,12 @@ internal class PlaybackController(private val host: HostContext) {
                 is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) {
                     cancelLinkedResolution()
                     val entries = command.tracks.map { QueueEntry(song = it) }
-                    commitQueue(entries, entries[command.startIndex.coerceIn(entries.indices)].queueId, 0, true)
+                    val selected=entries[command.startIndex.coerceIn(entries.indices)].queueId
+                    queueOrder.loaded(snapshot.isShuffle,entries.map{it.queueId}.takeIf{snapshot.isShuffle})
+                    val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
+                    mutableState.value=snapshot.copy(unshuffledOrder=entries.map{it.queueId})
+                    val byId=entries.associateBy{it.queueId}
+                    commitQueue(order.map(byId::getValue),selected,0,true)
                 }
                 DesktopCommand.ToggleRepeat -> {
                     val mode = RepeatMode.entries[(snapshot.repeatMode.ordinal + 1) % RepeatMode.entries.size]

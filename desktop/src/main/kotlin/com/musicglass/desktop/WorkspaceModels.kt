@@ -8,6 +8,8 @@ internal enum class WorkspaceRoute(val label: String) {
     Discover("Discover"),
     Search("Search"),
     Library("Library"),
+    Downloads("Downloads"),
+    Diagnostics("Diagnostics"),
     Podcasts("Podcasts"),
     Radio("Radio"),
     AlbumDetail("Album"),

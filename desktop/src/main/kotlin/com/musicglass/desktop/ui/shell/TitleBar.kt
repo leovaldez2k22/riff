@@ -14,6 +14,10 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.dp
@@ -26,6 +30,7 @@ internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search }
     state:TitleBarState,onCaption:(CaptionAction)->Unit,
     onCaptionBounds:(Rectangle)->Unit={},onMaximizeBounds:(Rectangle)->Unit={},
     onQuery:(String)->Unit={},onSubmit:()->Unit={},searchFocus:FocusRequester=remember {FocusRequester()},
+    onSearchQuery:(String)->Unit={onQuery(it)},suggestions:SearchSuggestions=SearchSuggestions(),onSuggestion:(ProviderHomeCard)->Unit={},
     dragArea:@Composable (Modifier,@Composable ()->Unit)->Unit={modifier,body->Box(modifier){body()}}
 ) {
     Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight).riffGlassPanel(),verticalAlignment=Alignment.CenterVertically) {
@@ -35,12 +40,36 @@ internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search }
             }
         }
         if(!state.mini) {
+            var focused by remember{mutableStateOf(false)}
+            var selected by remember(state.query,suggestions){mutableIntStateOf(-1)}
+            var dismissedFor by remember{mutableStateOf<String?>(null)}
+            val count=suggestions.queries.size+suggestions.results.size
+            fun activate() {
+                val query=suggestions.queries.getOrNull(selected)
+                if(query!=null)onSearchQuery(query)
+                else suggestions.results.getOrNull(selected-suggestions.queries.size)?.let(onSuggestion)?:onSubmit()
+                dismissedFor=query?:state.query
+            }
+            Box {
             Row(Modifier.widthIn(min=RiffDesktop.searchMinimum,max=RiffDesktop.searchMaximum).padding(end=RiffSpace.rowGap),verticalAlignment=Alignment.CenterVertically) {
                 RiffTooltip("Search","Ctrl+K") {RiffIcon(RiffIcons.Search,"Search",modifier=Modifier.riffClickable(label="Search"){onCaption(CaptionAction.Search)})}
-                BasicTextField(state.query,onQuery,Modifier.weight(1f).padding(start=RiffSpace.item).focusRequester(searchFocus).riffTypingField()
-                    .onKeyEvent {event->if(event.type==KeyEventType.KeyDown&&event.key==Key.Enter){onSubmit();true}else false},
+                BasicTextField(state.query,onQuery,Modifier.weight(1f).padding(start=RiffSpace.item).focusRequester(searchFocus).onFocusChanged{focused=it.isFocused}.riffTypingField()
+                    .onPreviewKeyEvent {event->if(event.type!=KeyEventType.KeyDown)false else when(event.key) {
+                        Key.DirectionDown->if(count>0){selected=(selected+1)%count;dismissedFor=null;true}else false
+                        Key.DirectionUp->if(count>0){selected=if(selected<=0)count-1 else selected-1;dismissedFor=null;true}else false
+                        Key.Enter->{activate();true}
+                        Key.Escape->{dismissedFor=state.query;true}
+                        else->false
+                    }},
                     textStyle=RiffText.body.copy(color=Color.White),singleLine=true,cursorBrush=SolidColor(RiffColors.pink),
                     decorationBox={inner->Box {if(state.query.isEmpty())RiffText("Search music",style=RiffText.subtitle,color=RiffColors.muted);inner()}})
+            }
+            if(focused&&dismissedFor!=state.query&&count>0)Popup(alignment=Alignment.TopStart,offset=IntOffset(0,48),properties=PopupProperties(focusable=false)) {
+                Column(Modifier.width(RiffDesktop.searchMaximum).riffGlassPanel().padding(RiffSpace.item)) {
+                    suggestions.queries.forEachIndexed{index,query->DataAction((if(selected==index)"› "else "")+query){onSearchQuery(query);dismissedFor=query}}
+                    suggestions.results.forEachIndexed{index,card->DataAction((if(selected==index+suggestions.queries.size)"› "else "")+card.title){onSuggestion(card);dismissedFor=state.query}}
+                }
+            }
             }
         }
         if(state.mini)CaptionButton("Restore main",RiffIcons.Restore){onCaption(CaptionAction.RestoreMain)}

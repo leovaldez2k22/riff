@@ -10,6 +10,6 @@ import androidx.compose.ui.graphics.Color
 @Composable
 internal fun Modifier.riffFocusRing(radius: androidx.compose.ui.unit.Dp): Modifier {
     var focused by remember { mutableStateOf(false) }
-    return onFocusChanged { focused=it.isFocused }.border(1.dp,
+    return onFocusChanged { focused=it.isFocused }.border(RiffDesktop.hairline,
         if(focused) RiffColors.pink else Color.Transparent,RoundedCornerShape(radius))
 }

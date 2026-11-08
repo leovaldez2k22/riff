@@ -67,7 +67,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
                 }finally{reader.dispose()}
             }
             val opaque=BufferedImage(image.width,image.height,BufferedImage.TYPE_INT_RGB)
-            opaque.createGraphics().useGraphics{g->g.color=java.awt.Color(0x181A22);g.fillRect(0,0,opaque.width,opaque.height);g.drawImage(image,0,0,null)}
+            opaque.createGraphics().useGraphics{g->g.color=RiffSurfaceColors.audioFallback;g.fillRect(0,0,opaque.width,opaque.height);g.drawImage(image,0,0,null)}
             val sample=BufferedImage(128,128,BufferedImage.TYPE_INT_RGB)
             sample.createGraphics().useGraphics{g->g.drawImage(opaque,0,0,128,128,null)}
             val pixels=sample.getRGB(0,0,128,128,null,0,128)
@@ -121,6 +121,29 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val bitmap=opaqueArtworkBitmap(pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
         synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         File(metadata.path).setLastModified(System.currentTimeMillis());bitmap
+    }
+    /** A decoded size is part of the memory key; high-resolution player art cannot reuse a thumbnail. */
+    fun cachedBitmap(key:String,pixels:Int):ImageBitmap?=synchronized(bitmaps){bitmaps["$key@$pixels"]?.first}
+    suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
+        require(pixels in 64..2048)
+        val cacheKey="$key@$pixels"
+        synchronized(bitmaps){bitmaps[cacheKey]?.let{return@withContext it.first}}
+        val metadata=metadata(key)?:return@withContext null
+        val decoded=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
+            val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
+            val reader=readers.next()
+            try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height)
+                val params=reader.defaultReadParam;val sample=maxOf(1,maxOf(metadata.width,metadata.height)/pixels)
+                params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
+            }finally{reader.dispose()}
+        }
+        val ratio=minOf(1.0,pixels.toDouble()/maxOf(decoded.width,decoded.height))
+        val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
+        val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
+        image.createGraphics().useGraphics{g->g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);g.drawImage(decoded,0,0,width,height,null)}
+        val bitmap=opaqueArtworkBitmap(image.getRGB(0,0,width,height,null,0,width),width,height);val bytes=width.toLong()*height*4
+        synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
+        bitmap
     }
     private fun boundedFile(file:File):ByteArray{require(file.length() in 1..16L*1024*1024);return file.inputStream().use{it.readNBytes(16*1024*1024+1)}.also{require(it.size<=16*1024*1024)}}
     private fun download(initial:URI):ByteArray {

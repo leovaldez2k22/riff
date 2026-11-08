@@ -28,3 +28,13 @@ tasks.register<Test>("encoreLoadAcceptance") {
     systemProperty("riff.encore.benchmark",rootProject.file("artifacts/desktop/phase3/encore-100k.json").absolutePath)
     mustRunAfter(tasks.test,":desktop:test",":desktop:nativeBackgroundTest",":desktop:encorePlaybackAcceptance")
 }
+
+tasks.test { exclude("**/LibraryTableLoadAcceptanceTest.class") }
+tasks.register<Test>("libraryTableLoadAcceptance") {
+    testClassesDirs=sourceSets.test.get().output.classesDirs
+    classpath=sourceSets.test.get().runtimeClasspath
+    filter{includeTestsMatching("com.musicglass.data.LibraryTableLoadAcceptanceTest")}
+    maxParallelForks=1
+    systemProperty("riff.library.table.benchmark",rootProject.file("artifacts/desktop/phase6/library-table-100k.json").absolutePath)
+    mustRunAfter(tasks.test,":desktop:test")
+}

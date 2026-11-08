@@ -30,9 +30,9 @@ class DesignLintTest {
         assertEquals(emptyList(),failures)
     }
     @Test fun addingALiteralToACopyFailsForEveryRule() {
-        val original=File(root,"WorkspaceStages.kt").readText()
+        val original=File(root,"ui/screens/SearchStage.kt").readText()
         for(literal in listOf("Color(0xFF123456)","RoundedCornerShape(19.dp)",".alpha(.77f)","42.sp"))
-            assertTrue(violations("WorkspaceStages.kt",original+"\n"+literal).isNotEmpty(),literal)
+            assertTrue(violations("ui/screens/SearchStage.kt",original+"\n"+literal).isNotEmpty(),literal)
         assertTrue(violations("new/File.kt","Color(0xFF123456)").isNotEmpty())
     }
     @Test fun oldLabelsFontsEmojisAndBareScrollSurfacesAreGone() {

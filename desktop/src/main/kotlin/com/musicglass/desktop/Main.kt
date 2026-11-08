@@ -26,6 +26,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
@@ -178,7 +180,7 @@ fun main(rawArgs: Array<String>) {
                     }else{
                         windowState.placement=WindowPlacement.Floating
                         withFrameNanos { }
-                        windowState.size=if(mode==WindowMode.MiniCompact)DpSize(360.dp,160.dp)else DpSize(360.dp,460.dp)
+                        windowState.size=if(mode==WindowMode.MiniCompact)DpSize(RiffDesktop.inspectorOverlayWidth,RiffDesktop.providerTileWidth)else DpSize(RiffDesktop.inspectorOverlayWidth,RiffDesktop.miniExpandedHeight)
                     }
                     appliedWindowMode=mode
                 }
@@ -227,6 +229,7 @@ fun main(rawArgs: Array<String>) {
 
                 val searchFocusRequester = remember { FocusRequester() }
                 var searchFocusGeneration by remember { mutableIntStateOf(0) }
+                LaunchedEffect(searchFocusGeneration){if(searchFocusGeneration>0){withFrameNanos{};searchFocusRequester.requestFocus()}}
                 val typing=remember {TypingState()}
                 var showShortcuts by remember {mutableStateOf(false)}
                 var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
@@ -295,6 +298,7 @@ fun main(rawArgs: Array<String>) {
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {
+                    Box(Modifier.fillMaxSize()) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -311,37 +315,41 @@ fun main(rawArgs: Array<String>) {
                             }},
                             onCaptionBounds={rect->captionBounds.set(rect);nativeChrome?.captionBounds=rect},
                             onMaximizeBounds={rect->maximizeBounds.set(rect);nativeChrome?.maximizeBounds=rect},
-                            onQuery={host.dispatch(DesktopCommand.SetSearchQuery(it))},onSubmit={host.dispatch(DesktopCommand.SubmitSearch(hostSnapshot.searchQuery))},
+                            onQuery={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SetSearchQuery(it))},onSubmit={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SubmitSearch(hostSnapshot.searchQuery))},
+                            suggestions=hostSnapshot.suggestions,onSearchQuery={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SubmitSearch(it))},
+                            onSuggestion={card->if(card.videoId!=null)host.dispatch(DesktopCommand.PlayTrack(card.song()))else card.browseId?.let{host.dispatch(DesktopCommand.BrowseProvider(it))}},
                             searchFocus=searchFocusRequester,dragArea={modifier,content->WindowDraggableArea(modifier,content)})
                         if(showShortcuts)RiffShortcutHelp {showShortcuts=false}
 
                         // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                         DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
 
+                    }
                         // Floating notification toast banner
                         hostSnapshot.notificationMessage?.let { msg ->
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                                    .padding(start=RiffDesktop.screenVerticalInset,end=RiffDesktop.screenVerticalInset,bottom=RiffDesktop.dockHeight+RiffDesktop.rowInset),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF262A36).copy(alpha = 0.95f))
-                                        .border(1.dp, RiffColors.pink.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        .clip(RoundedCornerShape(RiffDesktop.cardInset))
+                                        .background(RiffSurfaceColors.storyMist.copy(alpha = RiffOpacity.scrim))
+                                        .border(RiffDesktop.hairline, RiffColors.pink.copy(alpha = RiffOpacity.secondary), RoundedCornerShape(RiffDesktop.cardInset))
+                                        .padding(horizontal = RiffDesktop.panelRadius, vertical = RiffDesktop.smallRadius),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.rowInset)
                                 ) {
-                                    RiffText(msg, style=RiffText.subtitle, color=RiffColors.white, maxLines=3)
-                                    if(hostSnapshot.pendingDownloadRemoval!=null)DataAction("Undo"){host.dispatch(DesktopCommand.UndoDownloadRemoval)}
+                                    RiffText(msg, modifier=Modifier.weight(1f).semantics{liveRegion=LiveRegionMode.Polite}, style=RiffText.subtitle, color=RiffColors.white, maxLines=3)
+                                    UndoNotices(hostSnapshot.playlistUndoAvailable,hostSnapshot.pendingDownloadRemoval!=null,host::dispatch)
                                     RiffTooltip("Dismiss notification","Esc") { Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .riffClickable { host.dispatch(DesktopCommand.DismissNotification()) }
-                                            .padding(2.dp)
+                                            .padding(RiffDesktop.detailGap)
                                     ) {
                                         RiffIcon(RiffIcons.Close,"Close",tint=RiffColors.muted)
                                     } }

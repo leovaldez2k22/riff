@@ -11,7 +11,8 @@ internal class DesktopHostTestFixture : ExternalResource() {
     /** A host on a new folder, or on [directory] to start again where a closed host left off (Task 3.5). */
     fun create(
         directory: java.io.File = temporary.newFolder(),
-        catalogGateway: (suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage)? = null
+        catalogGateway: (suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage)? = null,
+        enableDataLayer:Boolean=false
     ): DesktopHost {
         val entries=FixtureTracks.all.map{QueueEntry(song=it)}
         return DesktopHost(audioBridge=testAudioBridge(),directory=directory,
@@ -19,7 +20,7 @@ internal class DesktopHostTestFixture : ExternalResource() {
             audioExecutor=java.util.concurrent.Executor{it.run()},
             initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),
             describeSource={key,_->DurableAudioSource.Provider(key)},
-            enableDataLayer=false, catalogGateway=catalogGateway, searchProvider={emptyList()}).also{hosts+=it}
+            enableDataLayer=enableDataLayer, catalogGateway=catalogGateway?:{DesktopCatalogPage(emptyList(),null)}, searchProvider={emptyList()}).also{hosts+=it}
     }
     public override fun after() {
         try { hosts.forEach { it.close() } }

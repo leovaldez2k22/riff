@@ -14,10 +14,10 @@ internal data class WorkspaceConstraints(
     val isNarrowInspectorOverlay: Boolean,
     val inspectorWidth: Dp,
     val mainContentMaxWidth: Dp,
-    val sidebarDividerWidth: Dp = 8.dp,
-    val inspectorDividerWidth: Dp = 8.dp,
-    val dockHeight: Dp = 88.dp,
-    val titlebarHeight: Dp = 44.dp
+    val sidebarDividerWidth: Dp = RiffDesktop.smallRadius,
+    val inspectorDividerWidth: Dp = RiffDesktop.smallRadius,
+    val dockHeight: Dp = RiffDesktop.dockHeight,
+    val titlebarHeight: Dp = RiffDesktop.transportCompact
 )
 
 internal object WorkspaceLayoutCalculator {
@@ -51,7 +51,7 @@ internal object WorkspaceLayoutCalculator {
             userSidebarWidth.coerceIn(SIDEBAR_MIN_WIDTH.dp, SIDEBAR_MAX_WIDTH.dp)
         }
 
-        val sidebarDividerWidth = if (isCompactRail) 0.dp else DIVIDER_WIDTH.dp
+        val sidebarDividerWidth = if (isCompactRail) RiffDesktop.zero else DIVIDER_WIDTH.dp
 
         // Required main stage minimum depends on window scale (640dp on >=1440dp, 480dp otherwise)
         val requiredStageMin = if (widthPx >= 1440f) EXPANDED_MAIN_STAGE_MIN_WIDTH else MIN_MAIN_STAGE_WIDTH
@@ -69,8 +69,8 @@ internal object WorkspaceLayoutCalculator {
         // If inspector cannot be docked due to width constraints, activate narrow overlay sheet
         val isNarrowInspectorOverlay = wantsInspector && !canShowDockedInspector
 
-        val actualInspectorWidth = if (canShowDockedInspector) clampedInspectorWidth else 0.dp
-        val inspectorDividerWidth = if (canShowDockedInspector) DIVIDER_WIDTH.dp else 0.dp
+        val actualInspectorWidth = if (canShowDockedInspector) clampedInspectorWidth else RiffDesktop.zero
+        val inspectorDividerWidth = if (canShowDockedInspector) DIVIDER_WIDTH.dp else RiffDesktop.zero
 
         val actualMainStageWidth = (widthPx - effectiveSidebarWidth.value - sidebarDividerWidth.value -
                 actualInspectorWidth.value - inspectorDividerWidth.value).coerceAtLeast(MIN_MAIN_STAGE_WIDTH.toFloat()).dp
