@@ -1,4 +1,5 @@
 package com.musicglass.desktop
+import kotlin.math.pow
 
 internal const val BACKDROP_GRID = 6
 internal const val BACKDROP_SAMPLE_PX = 128
@@ -75,4 +76,46 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BA
     return source
 }
 
+
+
+internal const val BACKDROP_SCRIM_FROM=.35f
+internal const val BACKDROP_SCRIM_FULL=.6f
+internal const val BACKDROP_INK_LIGHT=.10f
+internal const val BACKDROP_DECK_SCRIM_SHARE=.75f
+internal const val BACKDROP_WHITE_LIGHT=.70f
+internal const val BACKDROP_WHITE_COLOUR=.16f
+
+internal fun backdropLight(argb: Int): Float {
+    fun linear(c: Int) = (c / 255f).let { if (it <= .04045f) it / 12.92f else ((it + .055f) / 1.055f).pow(2.4f) }
+    return .2126f * linear(argb shr 16 and 0xFF) + .7152f * linear(argb shr 8 and 0xFF) + .0722f * linear(argb and 0xFF)
+}
+
+/**
+ * How dark a layer white words need over a backdrop this light: nothing on an ordinary cover, and on a white one enough
+ * to bring it down to [BACKDROP_INK_LIGHT], where the faint artist name and buttons read too (5 Nov, the owner's choice
+ * over a shadow). The ramp keeps a cover just past the start from jumping to dark.
+ */
+internal fun backdropScrimAlpha(light: Float): Float {
+    if (light <= BACKDROP_SCRIM_FROM) return 0f
+    val needed = 1f - (BACKDROP_INK_LIGHT / light).coerceAtMost(1f).pow(1f / 2.2f)
+    val t = ((light - BACKDROP_SCRIM_FROM) / (BACKDROP_SCRIM_FULL - BACKDROP_SCRIM_FROM)).coerceIn(0f, 1f)
+    return needed * t * t * (3f - 2f * t)
+}
+
+/**
+ * The colour behind the title counts as white or off-white when it is both very light and nearly without colour. BRAT's
+ * green and ordinary light covers are not, and keep the player as it was (owner, 5 Nov: off-white is included to be safe).
+ */
+internal fun backdropIsWhite(cells: List<Int>): Boolean {
+    if (cells.isEmpty()) return false
+    val r = cells.sumOf { it shr 16 and 0xFF } / cells.size; val g = cells.sumOf { it shr 8 and 0xFF } / cells.size; val b = cells.sumOf { it and 0xFF } / cells.size
+    val top = maxOf(r, g, b); val bottom = minOf(r, g, b)
+    return backdropLight((r shl 16) or (g shl 8) or b) >= BACKDROP_WHITE_LIGHT && top > 0 && (top - bottom).toFloat() / top <= BACKDROP_WHITE_COLOUR
+}
+
+/** The scrims for a [grid] × [grid] mesh: the player's only on a white lower half, the queue's from its lightest cell. */
+internal fun backdropScrims(deck: IntArray, grid: Int = BACKDROP_GRID): Pair<Float, Float> {
+    val lower = deck.drop(grid * (grid / 2))
+    return (if (backdropIsWhite(lower)) backdropScrimAlpha(lower.maxOf(::backdropLight)) * BACKDROP_DECK_SCRIM_SHARE else 0f) to backdropScrimAlpha(deck.maxOf(::backdropLight))
+}
 

@@ -1,0 +1,90 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.Dispatchers
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.serialization.json.*
+
+/** Test-only real shell renders. No AWT window, OS coordinator, provider or native audio is constructed. */
+internal object OffscreenGallery {
+    var output=File("../artifacts/desktop/gallery/baseline")
+    private val galleryCatalog=DesktopCatalog(FixtureTracks.all,FixtureTracks.all,listOf(PlaylistItem("gallery-playlist","Evening rotation","A local playlist",Color(0xff9b385a),FixtureTracks.all)))
+    private val renderTimes=linkedMapOf<String,Long>()
+    fun renderScreen(name:String,size:IntSize,scale:Float,content:@Composable ()->Unit):File {
+        check(java.awt.Window.getWindows().isEmpty())
+        val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),Dispatchers.Unconfined,content=content)
+        try {
+            repeat(4){Snapshot.sendApplyNotifications();scene.render(it*100_000_000L).close()}
+            val file=File(output,"$name-${size.width}x${size.height}-$scale.png").apply{parentFile.mkdirs()}
+            val start=System.nanoTime();val rendered=scene.render(500_000_000L)
+            renderTimes[file.name]=System.nanoTime()-start
+            rendered.use {image->image.encodeToData()!!.use {file.writeBytes(it.bytes)}}
+            println("RENDERED ${file.name} rasterMs=${renderTimes.getValue(file.name)/1_000_000.0}")
+            check(java.awt.Window.getWindows().isEmpty());return file
+        }finally {scene.close()}
+    }
+    @JvmStatic fun main(args:Array<String>) {
+        output=File(args.single());output.mkdirs()
+        val fixtures=DesktopHostTestFixture();fixtures.before()
+        val files=mutableListOf<File>()
+        try {
+            val host=fixtures.create();host.dispatch(DesktopCommand.SetReducedMotion(true))
+            val sizes=listOf(IntSize(1280,800),IntSize(1920,1080),IntSize(800,600))
+            for(route in WorkspaceRoute.entries)for(size in sizes)for(scale in listOf(1f,1.5f)) {
+                val base=host.state.value
+                val snapshot=base.copy(currentTrack=base.currentTrack.copy(deckMesh=deckMesh(IntArray(36){i->if(i%6<3)0xff9b385a.toInt() else 0xff234a75.toInt()})),currentRoute=route,inspectorTab=InspectorTab.Queue,
+                    navigationEntry=base.navigationEntry.copy(route=route,args=RouteArgs(albumId=galleryCatalog.albums.firstOrNull()?.id,artistId=galleryCatalog.artists.firstOrNull()?.id,playlistId="gallery-playlist")),activeAlbumId=galleryCatalog.albums.firstOrNull()?.id,activeArtistId=galleryCatalog.artists.firstOrNull()?.id,activePlaylistId="gallery-playlist",reducedMotion=true)
+                files+=renderScreen(route.name,size,scale) { Shell(host,snapshot,size) }
+            }
+            for(expanded in listOf(false,true))for(scale in listOf(1f,1.5f)) {
+                val size=IntSize(360,if(expanded)460 else 160)
+                files+=renderScreen(if(expanded)"MiniExpanded" else "MiniCompact",size,scale) {
+                    Shell(host,host.state.value.copy(currentTrack=host.state.value.currentTrack.copy(deckMesh=deckMesh(IntArray(36){i->if(i%6<3)0xff9b385a.toInt() else 0xff234a75.toInt()})),windowMode=if(expanded)WindowMode.MiniExpanded else WindowMode.MiniCompact),size)
+                }
+            }
+            for((cover,rgb) in listOf("Dark" to 0xff151823.toInt(),"Bright" to 0xffd5a548.toInt(),"White" to 0xffffffff.toInt()))for(quality in GlassQuality.entries) {
+                val snapshot=host.state.value.copy(currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality)
+                files+=renderScreen("Cover-$cover-${quality.name}",IntSize(1280,800),1f){Shell(host,snapshot,IntSize(1280,800))}
+            }
+            for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
+                val backdrop=rememberRiffBackdrop()
+                CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {drawRect(Color(0xff214b83));drawCircle(Color(0xffed7eaa),100f)}
+                        }
+                        Box(Modifier.padding(40.dp).size(300.dp,120.dp).riffGlass(GlassRole.Card,14.dp))
+                    }
+                }
+            }
+        }finally {fixtures.after()}
+        val manifest=buildJsonObject {
+            put("windowCount",java.awt.Window.getWindows().size);put("audio","test-memory-output-only");put("backend","ImageComposeScene / Skia raster")
+            put("images",JsonArray(files.map {file->buildJsonObject {
+                put("file",file.name);put("bytes",file.length());put("rasterRenderNs",renderTimes.getValue(file.name));put("sha256",MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)})
+            }}))
+        }
+        File(output,"manifest.json").writeText(manifest.toString())
+        check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
+    }
+    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize) {
+        CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+            LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
+            RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
+            Column(Modifier.fillMaxSize()) {
+                TitleBar(TitleBarState(if(snapshot.windowMode==WindowMode.Main)snapshot.currentRoute.label else "Mini player",snapshot.windowMode!=WindowMode.Main,false),{})
+                DesktopWorkspace(host, snapshot, remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0)
+            }
+            }
+        }
+    }
+}

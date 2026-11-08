@@ -475,3 +475,20 @@ tasks.register<JavaExec>("remoteRestartAcceptance") {
 tasks.processResources { from(rootProject.file("app/src/main/res/drawable/ic_launcher_foreground.xml")) { rename { "riff-launcher.xml" } } }
 
 tasks.matching { it.name == "run" }.configureEach { dependsOn(buildWindowsNative,buildDesktopNative) }
+
+// Test-source gallery; independent of the audio and visible-window acceptance tasks.
+tasks.register<JavaExec>("renderGallery") {
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.OffscreenGallery")
+    args(providers.gradleProperty("riffGalleryOutput").getOrElse(rootProject.file("artifacts/desktop/gallery/current").absolutePath))
+    maxHeapSize="1536m"
+}
+
+tasks.processResources { from(rootProject.file("licenses/MATERIAL-ICONS-APACHE-2.0.txt")) { into("META-INF/licenses") } }
+
+// These background tests and renderers must fail rather than opening an AWT window.
+tasks.test { systemProperty("java.awt.headless","true") }
+tasks.named<JavaExec>("renderGallery") { systemProperty("java.awt.headless","true") }
+
+tasks.processResources { from(rootProject.file("NOTICE.md")) { into("META-INF") } }

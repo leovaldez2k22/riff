@@ -1,0 +1,53 @@
+package com.musicglass.desktop
+
+import kotlin.test.*
+import org.junit.Test
+import org.junit.Rule
+import androidx.compose.ui.input.key.Key
+
+class ShortcutRegistryTest {
+    @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
+        assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
+        assertEquals(24,ShortcutRegistry.all.size)
+        for(row in ShortcutRegistry.all) {
+            assertEquals(row,ShortcutRegistry.find(row.keys,false))
+            assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
+        }
+        assertNull(ShortcutRegistry.find(KeyCombo(Key.Spacebar),true));assertNull(ShortcutRegistry.find(KeyCombo(Key.DirectionLeft),true))
+        assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="search"}))
+    }
+    @Test fun everyRegistryActionReachesItsRealCommandOrUiHandler() {
+        val state=HostSnapshot(currentTrack=FixtureTracks.cinnamonGirl,volume=.5f,canNavigateBack=true,canNavigateForward=true)
+        for(row in ShortcutRegistry.all) {
+            val commands=mutableListOf<DesktopCommand>();var ui=0
+            assertTrue(ShortcutRegistry.execute(row.id,state,45000,{commands.add(it)},onSearch={ui++},onOpen={ui++},onQuit={ui++},onHelp={ui++}),row.id)
+            assertTrue(commands.isNotEmpty()||ui==1,row.id)
+        }
+        val commands=mutableListOf<DesktopCommand>()
+        assertTrue(ShortcutRegistry.execute("escape",HostSnapshot(currentRoute=WorkspaceRoute.Discover),0,{commands.add(it)}))
+        assertEquals(DesktopCommand.SetRoute(WorkspaceRoute.Home),commands.single())
+    }
+}
+class SongActionsTest {
+    @get:Rule internal val hosts=DesktopHostTestFixture()
+    @Test fun actionsHaveRealHostCommandsAndNoPlayNextOrAccountWrite() {
+        val commands=mutableListOf<DesktopCommand>();var choose=false
+        val song=FixtureTracks.cinnamonGirl
+        val actions=songActions(song,ActionContext({commands.add(it)},"entry",4,{choose=true},false))
+        assertTrue(actions.none{it.label.equals("Play next",true)})
+        actions.forEach{it.run()}
+        assertTrue(choose)
+        assertTrue(commands.contains(DesktopCommand.PlayQueueEntry("entry",4)))
+        assertTrue(commands.contains(DesktopCommand.AddTrackToQueue(song)))
+        assertTrue(commands.contains(DesktopCommand.RemoveQueueEntry("entry")))
+        assertTrue(commands.contains(DesktopCommand.ToggleSavedTrack(song)))
+    }
+    @Test fun addToQueuePreservesCurrentOccurrenceAndPausedPlayback() {
+        val host=hosts.create();val before=host.state.value
+        host.dispatch(DesktopCommand.AddTrackToQueue(FixtureTracks.all.last()))
+        val after=host.state.value
+        assertEquals(before.currentEntryId,after.currentEntryId);assertEquals(before.queueEntries.size+1,after.queueEntries.size)
+        assertFalse(after.playWhenReady);assertFalse(after.isPlaying)
+        assertEquals(after.queueEntries.size,after.queueEntries.map{it.queueId}.toSet().size)
+    }
+}

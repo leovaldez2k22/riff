@@ -1,0 +1,105 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable private fun scrollbarStyle(hovered:Boolean)=ScrollbarStyle(
+    minimalHeight=24.dp,thickness=if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb,
+    shape=RoundedCornerShape(4.dp),hoverDurationMillis=130,
+    unhoverColor=Color.White.copy(alpha=.40f),hoverColor=Color.White.copy(alpha=.75f))
+
+@Composable internal fun RiffScrollbar(state:LazyListState,horizontal:Boolean=false,modifier:Modifier=Modifier) {
+    var hovered by remember {mutableStateOf(false)};var recent by remember {mutableStateOf(true)}
+    val reduced=LocalMotionPolicy.current.reduced
+    LaunchedEffect(state.isScrollInProgress){recent=true;if(!state.isScrollInProgress){delay(RiffDesktop.scrollbarIdleMs);recent=false}}
+    val opacity by animateFloatAsState(if(reduced||hovered||recent)1f else 0f,tween(if(reduced)0 else GlassMotion.pressMs))
+    val mod=modifier.alpha(opacity).onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
+    if(horizontal)HorizontalScrollbar(rememberScrollbarAdapter(state),mod.height(RiffDesktop.scrollbarWidth),style=scrollbarStyle(hovered))
+    else VerticalScrollbar(rememberScrollbarAdapter(state),mod.width(RiffDesktop.scrollbarWidth),style=scrollbarStyle(hovered))
+}
+
+@Composable internal fun RiffLazyColumn(
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(0.dp),
+    reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
+    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,content:LazyListScope.()->Unit
+) {
+    Box(modifier) {
+        LazyColumn(Modifier.fillMaxSize().riffEdgeFade(),state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        RiffScrollbar(state,modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+    }
+}
+@Composable internal fun RiffLazyRow(
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(0.dp),
+    reverseLayout:Boolean=false,horizontalArrangement:Arrangement.Horizontal=Arrangement.Start,
+    verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,content:LazyListScope.()->Unit
+) {
+    Box(modifier) {
+        LazyRow(Modifier.fillMaxSize(),state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        RiffScrollbar(state,true,Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+    }
+}
+
+/** ScrollState surfaces use the same visible, edge-draggable thumb, without adding a layout wrapper. */
+internal fun Modifier.riffVerticalScroll(state:ScrollState):Modifier=riffScroll(state,false)
+internal fun Modifier.riffHorizontalScroll(state:ScrollState):Modifier=riffScroll(state,true)
+private fun Modifier.riffScroll(state:ScrollState,horizontal:Boolean):Modifier=composed {
+    val density=LocalDensity.current.density;val scope=rememberCoroutineScope()
+    var hovered by remember {mutableStateOf(false)};var recent by remember {mutableStateOf(true)}
+    val reduced=LocalMotionPolicy.current.reduced
+    LaunchedEffect(state.isScrollInProgress){recent=true;if(!state.isScrollInProgress){delay(RiffDesktop.scrollbarIdleMs);recent=false}}
+    val opacity by animateFloatAsState(if(reduced||hovered||recent)1f else 0f,tween(if(reduced)0 else GlassMotion.pressMs))
+    val decor=Modifier.onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
+        .pointerInput(state,horizontal,density) {
+            awaitEachGesture {
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                val edge=if(horizontal)down.position.y>=size.height-8*density else down.position.x>=size.width-8*density
+                if(!edge||state.maxValue<=0)return@awaitEachGesture
+                down.consume();var target=state.value.toFloat();var previous=down.position
+                do {
+                    val event=awaitPointerEvent(PointerEventPass.Initial)
+                    val change=event.changes.firstOrNull{it.id==down.id}?:break
+                    if(!change.pressed)break
+                    val extent=(if(horizontal)size.width else size.height).toFloat()
+                    val thumb=(extent*extent/(extent+state.maxValue)).coerceIn(minOf(24*density,extent),extent)
+                    val delta=if(horizontal)change.position.x-previous.x else change.position.y-previous.y
+                    target=(target+delta*state.maxValue/(extent-thumb).coerceAtLeast(1f)).coerceIn(0f,state.maxValue.toFloat())
+                    previous=change.position;change.consume();val position=target.toInt()
+                    scope.launch {state.scrollTo(position)}
+                }while(true)
+            }
+        }.drawWithContent {
+            drawContent()
+            if(state.maxValue>0) {
+                val extent=if(horizontal)size.width else size.height
+                val length=(extent*extent/(extent+state.maxValue)).coerceIn(minOf(24*density,extent),extent)
+                val offset=(extent-length)*state.value/state.maxValue
+                val thickness=(if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb).toPx()
+                val inset=thickness/2
+                val start=if(horizontal)Offset(offset,size.height-inset) else Offset(size.width-inset,offset)
+                val end=if(horizontal)Offset(offset+length,size.height-inset) else Offset(size.width-inset,offset+length)
+                drawLine(Color.White.copy(alpha=.45f*opacity),start,end,thickness,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+    val decorated=this.then(decor)
+    if(horizontal)decorated.horizontalScroll(state)else decorated.verticalScroll(state)
+}

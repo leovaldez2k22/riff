@@ -1,0 +1,81 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.PopupPositionProvider
+import kotlin.math.roundToInt
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+
+internal data class MenuAction(val id:String,val label:String,val icon:ImageVector?=null,val shortcut:String?=null,val enabled:Boolean=true,val run:()->Unit)
+
+@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,onDismiss:()->Unit) {
+    val available=actions.filter {it.enabled};if(available.isEmpty())return
+    var selected by remember {mutableIntStateOf(0)};val focus=remember {FocusRequester()}
+    val position=remember(offset) {object:PopupPositionProvider {
+        override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize)=IntOffset(
+            (anchorBounds.left+offset.x).coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
+            (anchorBounds.top+offset.y).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
+    }}
+    Popup(popupPositionProvider=position,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
+        Column(Modifier.widthIn(min=220.dp,max=360.dp).riffGlass(GlassRole.Menu,RiffRadius.card)
+            .focusRequester(focus).focusable().onPreviewKeyEvent {event->
+                if(event.type!=KeyEventType.KeyDown)false else when(event.key) {
+                    Key.DirectionDown->{selected=(selected+1)%available.size;true}
+                    Key.DirectionUp->{selected=(selected+available.size-1)%available.size;true}
+                    Key.MoveHome->{selected=0;true}
+                    Key.MoveEnd->{selected=available.lastIndex;true}
+                    Key.Enter,Key.Spacebar->{available[selected.coerceIn(available.indices)].run();onDismiss();true}
+                    Key.Escape,Key.Tab->{onDismiss();true}
+                    else->true
+                }
+            }.padding(6.dp).semantics {contentDescription="Actions"}) {
+            available.forEachIndexed {index,action->
+                Row(Modifier.fillMaxWidth().heightIn(min=RiffDesktop.desktopRowHeight)
+                    .riffClickable(role=Role.Button,label=action.label){action.run();onDismiss()}
+                    .then(if(index==selected)Modifier.riffSelectedMenuItem() else Modifier)
+                    .padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    action.icon?.let {RiffIcon(it)}
+                    RiffText(action.label,style=RiffMenu.text,modifier=Modifier.weight(1f))
+                    action.shortcut?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
+                }
+            }
+        }
+        LaunchedEffect(Unit){focus.requestFocus()}
+    }
+}
+private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
+private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=.10f))}
+
+@Composable internal fun RiffContextMenu(actions:List<MenuAction>,content:@Composable ()->Unit) {
+    var expanded by remember {mutableStateOf(false)}
+    var offset by remember {mutableStateOf(IntOffset.Zero)}
+    Box(Modifier.onPointerEvent(PointerEventType.Press){event->
+        if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
+    }.onPreviewKeyEvent {event->
+        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;expanded=true;true}else false
+    }) {
+        content()
+        if(expanded)RiffMenuPopup(actions,offset){expanded=false}
+    }
+}

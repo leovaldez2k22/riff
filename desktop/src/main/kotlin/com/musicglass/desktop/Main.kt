@@ -138,12 +138,12 @@ fun main(rawArgs: Array<String>) {
                 }
             }
 
+            val requestClose:()->Unit={
+                if(shouldHideOnClose(hostSnapshot.closeToTray,osCoordinator.tray)){saveWindowState();windowVisible=false}else quit()
+            }
             val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
             Window(
-                onCloseRequest = {
-                    if(shouldHideOnClose(hostSnapshot.closeToTray,osCoordinator.tray)) { saveWindowState();windowVisible=false }
-                    else quit()
-                },
+                onCloseRequest = requestClose,
                 visible = windowVisible,
                 onKeyEvent = {windowKeyHandler.get().invoke(it)},
                 state = windowState,
@@ -225,70 +225,27 @@ fun main(rawArgs: Array<String>) {
                 // Playback clock is authoritatively driven by DesktopAudioBridge and DesktopDualDeckMixer,
                 // completely decoupled from the Compose UI frame loop.
 
-                val font = remember { interFamily(14f) }
                 val searchFocusRequester = remember { FocusRequester() }
                 var searchFocusGeneration by remember { mutableIntStateOf(0) }
-                SideEffect{windowKeyHandler.set({ keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown) {
-                                    when {
-                                        keyEvent.key == Key.Spacebar -> {
-                                            if (hostSnapshot.currentRoute != WorkspaceRoute.Search) {
-                                                host.dispatch(DesktopCommand.TogglePlayPause)
-                                                true
-                                            } else false
-                                        }
-                                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionLeft -> {
-                                            if (hostSnapshot.canNavigateBack) host.dispatch(DesktopCommand.NavigateBack)
-                                            hostSnapshot.canNavigateBack
-                                        }
-                                        keyEvent.isAltPressed && keyEvent.key == Key.DirectionRight -> {
-                                            if (hostSnapshot.canNavigateForward) host.dispatch(DesktopCommand.NavigateForward)
-                                            hostSnapshot.canNavigateForward
-                                        }
-                                        keyEvent.isCtrlPressed && keyEvent.key == Key.O -> {
-                                            java.awt.EventQueue.invokeLater {
-                                                val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
-                                                try {
-                                                    picker.isMultipleMode=true;picker.isVisible=true
-                                                    picker.files.forEach{host.dispatch(DesktopCommand.AddFileToQueue(it))}
-                                                } finally {picker.dispose()}
-                                            }
-                                            true
-                                        }
-                                        keyEvent.isCtrlPressed && keyEvent.key == Key.K -> {
-                                            host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
-                                            searchFocusGeneration++
-                                            true
-                                        }
-                                        keyEvent.isCtrlPressed && keyEvent.key == Key.M -> {
-                                            val nextMode = if (hostSnapshot.windowMode == WindowMode.Main) {
-                                                WindowMode.MiniCompact
-                                            } else {
-                                                WindowMode.Main
-                                            }
-                                            host.dispatch(DesktopCommand.SetWindowMode(nextMode))
-                                            true
-                                        }
-                                        keyEvent.isCtrlPressed && keyEvent.key == Key.Q -> {
-                                            quit()
-                                            true
-                                        }
-                                        keyEvent.key == Key.Escape -> {
-                                            if (hostSnapshot.notificationMessage != null) {
-                                                host.dispatch(DesktopCommand.DismissNotification())
-                                                true
-                                            } else if (hostSnapshot.inspectorTab != InspectorTab.None) {
-                                                host.dispatch(DesktopCommand.ToggleInspector(hostSnapshot.inspectorTab))
-                                                true
-                                            } else if (hostSnapshot.canNavigateBack) {
-                                                host.dispatch(DesktopCommand.NavigateBack)
-                                                true
-                                            } else false
-                                        }
-                                        else -> false
-                                    }
-                                } else false
-                            })}
+                val typing=remember {TypingState()}
+                var showShortcuts by remember {mutableStateOf(false)}
+                var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
+                SideEffect {windowKeyHandler.set {event->
+                    val shortcut=ShortcutRegistry.match(event,typing.active)
+                    if(shortcut==null)false else if(shortcut.id=="help"&&showShortcuts){showShortcuts=false;true}
+                    else if(shortcut.id=="escape"&&showShortcuts){showShortcuts=false;true}
+                    else if(shortcut.id=="mute") {
+                        if(hostSnapshot.volume>0){lastAudibleVolume=hostSnapshot.volume;host.dispatch(DesktopCommand.SetVolume(0f))}
+                        else host.dispatch(DesktopCommand.SetVolume(lastAudibleVolume))
+                        true
+                    }else ShortcutRegistry.execute(shortcut.id,hostSnapshot,host.clock.value.positionAt(System.nanoTime()),host::dispatch,
+                        onSearch={host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++},
+                        onQuit=quit,onHelp={showShortcuts=true},onOpen={java.awt.EventQueue.invokeLater {
+                            val picker=java.awt.FileDialog(window,"Import audio",java.awt.FileDialog.LOAD)
+                            try {picker.isMultipleMode=true;picker.isVisible=true;picker.files.forEach {host.dispatch(DesktopCommand.AddFileToQueue(it))}}finally {picker.dispose()}
+                        }})
+                }}
+
 
 
                 DisposableEffect(window) {
@@ -317,7 +274,7 @@ fun main(rawArgs: Array<String>) {
                     }
                 }
 
-                val constraints = remember(windowState.size.width, windowState.size.height, hostSnapshot.inspectorTab) {
+                val constraints = remember(windowState.size.width, windowState.size.height, hostSnapshot.inspectorTab,hostSnapshot.sidebarWidthDp,hostSnapshot.inspectorWidthDp) {
                     WorkspaceLayoutCalculator.calculate(
                         windowWidth = windowState.size.width,
                         windowHeight = windowState.size.height,
@@ -327,93 +284,39 @@ fun main(rawArgs: Array<String>) {
                     )
                 }
 
-                val globalBackdrop = rememberRiffBackdrop()
 
                 CompositionLocalProvider(
+                    LocalTypingState provides typing,
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
-                    LocalRiffBackdrop provides globalBackdrop,
-                    LocalPageBackdrop provides globalBackdrop,
-                    LocalMotionPolicy provides MotionPolicy(hostSnapshot.reducedMotion || windowState.isMinimized, 1f),
-                    LocalGlassStyle provides GlassStyle(
-                        intensity = 1.25f,
-                        frosted = true,
-                        frostedIntensity = 0.25f,
-                        quality = hostSnapshot.glassQuality
-                    )
+                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality)
                 ) {
+                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized) {
+                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(RiffDesign.ink)
 
                     ) {
-                        // Custom Desktop Titlebar
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(constraints.titlebarHeight)
-                                .background(RiffDesign.raised),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            WindowDraggableArea(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .onGloballyPositioned { coordinates ->
-                                        val b = coordinates.boundsInWindow()
-                                        val rect = java.awt.Rectangle(b.left.toInt(), b.top.toInt(), b.width.toInt(), b.height.toInt())
-                                        captionBounds.set(rect)
-                                        nativeChrome?.captionBounds = rect
-                                    }
-                            ) {
-                                Box(
-                                    modifier = Modifier.fillMaxSize().padding(start = RiffDesign.edge),
-                                    contentAlignment = Alignment.CenterStart
-                                ) {
-                                    val titleLabel = if (hostSnapshot.windowMode == WindowMode.Main) {
-                                        "RIFF  /  ${hostSnapshot.currentRoute.label.uppercase()}"
-                                    } else {
-                                        "RIFF  /  MINI-PLAYER"
-                                    }
-                                    RiffText(titleLabel, style=RiffText.subtitle, color=RiffDesign.muted)
-                                }
-                            }
-
-                            if (hostSnapshot.windowMode != WindowMode.Main) {
-                                Action("Restore Main", font) {
-                                    host.dispatch(DesktopCommand.SetWindowMode(WindowMode.Main))
-                                }
-                            }
-
-                            Action("Minimize", font) { windowState.isMinimized = true }
-
-                            if (hostSnapshot.windowMode == WindowMode.Main) {
-                                Action(
-                                    text = if (windowState.placement == WindowPlacement.Maximized) "Restore" else "Maximize",
-                                    font = font,
-                                    modifier = Modifier.onGloballyPositioned { coordinates ->
-                                        val b = coordinates.boundsInWindow()
-                                        val rect = java.awt.Rectangle(b.left.toInt(), b.top.toInt(), b.width.toInt(), b.height.toInt())
-                                        maximizeBounds.set(rect)
-                                        nativeChrome?.maximizeBounds = rect
-                                    }
-                                ) {
-                                    windowState.placement = if (windowState.placement == WindowPlacement.Maximized) {
-                                        WindowPlacement.Floating
-                                    } else {
-                                        WindowPlacement.Maximized
-                                    }
-                                }
-                            }
-
-                            Action("Close", font, action = quit)
-                        }
+                        TitleBar(TitleBarState(if(hostSnapshot.windowMode==WindowMode.Main)hostSnapshot.currentRoute.label else "Mini player",
+                            hostSnapshot.windowMode!=WindowMode.Main,windowState.placement==WindowPlacement.Maximized,hostSnapshot.searchQuery),
+                            onCaption={action->when(action) {
+                                CaptionAction.RestoreMain->host.dispatch(DesktopCommand.ShowMain)
+                                CaptionAction.Minimize->windowState.isMinimized=true
+                                CaptionAction.Maximize->windowState.placement=if(windowState.placement==WindowPlacement.Maximized)WindowPlacement.Floating else WindowPlacement.Maximized
+                                CaptionAction.Close->requestClose()
+                                CaptionAction.Search->{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++}
+                            }},
+                            onCaptionBounds={rect->captionBounds.set(rect);nativeChrome?.captionBounds=rect},
+                            onMaximizeBounds={rect->maximizeBounds.set(rect);nativeChrome?.maximizeBounds=rect},
+                            onQuery={host.dispatch(DesktopCommand.SetSearchQuery(it))},onSubmit={host.dispatch(DesktopCommand.SubmitSearch(hostSnapshot.searchQuery))},
+                            searchFocus=searchFocusRequester,dragArea={modifier,content->WindowDraggableArea(modifier,content)})
+                        if(showShortcuts)RiffShortcutHelp {showShortcuts=false}
 
                         // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                        DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, font, searchFocusRequester, searchFocusGeneration)
+                        DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
 
                         // Floating notification toast banner
                         hostSnapshot.notificationMessage?.let { msg ->
@@ -427,24 +330,26 @@ fun main(rawArgs: Array<String>) {
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(Color(0xFF262A36).copy(alpha = 0.95f))
-                                        .border(1.dp, RiffDesign.pink.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                                        .border(1.dp, RiffColors.pink.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                                         .padding(horizontal = 16.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    RiffText(msg, style=RiffText.subtitle, color=Color.White)
-                                    if(hostSnapshot.pendingDownloadRemoval!=null)DataAction("Undo",font){host.dispatch(DesktopCommand.UndoDownloadRemoval)}
-                                    Box(
+                                    RiffText(msg, style=RiffText.subtitle, color=RiffColors.white, maxLines=3)
+                                    if(hostSnapshot.pendingDownloadRemoval!=null)DataAction("Undo"){host.dispatch(DesktopCommand.UndoDownloadRemoval)}
+                                    RiffTooltip("Dismiss notification","Esc") { Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .clickable { host.dispatch(DesktopCommand.DismissNotification()) }
+                                            .riffClickable { host.dispatch(DesktopCommand.DismissNotification()) }
                                             .padding(2.dp)
                                     ) {
-                                        RiffText("✕", style=RiffText.subtitle, color=RiffDesign.muted)
-                                    }
+                                        RiffIcon(RiffIcons.Close,"Close",tint=RiffColors.muted)
+                                    } }
                                 }
                             }
                         }
+                    }
+                    }
                     }
                 }
             }
@@ -454,53 +359,3 @@ fun main(rawArgs: Array<String>) {
         GlassShaderProgram.close()
     }
 }
-
-@Composable
-private fun Action(text: String, font: FontFamily, modifier: Modifier = Modifier, action: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .size(48.dp)
-            .onFocusChanged { focused = it.isFocused }
-            .border(1.dp, if (focused) RiffDesign.pink else Color.Transparent)
-            .semantics { contentDescription = text }
-            .clickable(role = Role.Button, onClickLabel = text, onClick = action),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(16.dp)) {
-            val ink = Color.White
-            val stroke = 1.5.dp.toPx()
-            when (text) {
-                "Minimize" -> drawLine(ink, Offset(0f, size.height * 0.65f), Offset(size.width, size.height * 0.65f), stroke)
-                "Maximize" -> drawRect(ink, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(stroke))
-                "Restore" -> {
-                    drawRect(ink, Offset(size.width * 0.22f, 0f), Size(size.width * 0.78f, size.height * 0.78f), style = Stroke(stroke))
-                    drawRect(RiffDesign.raised, Offset(0f, size.height * 0.22f), Size(size.width * 0.78f, size.height * 0.78f))
-                    drawRect(ink, Offset(0f, size.height * 0.22f), Size(size.width * 0.78f, size.height * 0.78f), style = Stroke(stroke))
-                }
-                "Restore Main" -> {
-                    drawRect(ink, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), style = Stroke(stroke))
-                    drawLine(ink, Offset(size.width * 0.3f, size.height * 0.5f), Offset(size.width * 0.7f, size.height * 0.5f), stroke)
-                }
-                "Close" -> {
-                    drawLine(ink, Offset.Zero, Offset(size.width, size.height), stroke)
-                    drawLine(ink, Offset(size.width, 0f), Offset(0f, size.height), stroke)
-                }
-            }
-        }
-    }
-}
-
-
-private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
-    Font("fonts/inter_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight), FontVariation.Setting("opsz", opticalSize)))
-})
-
-internal val InterDisplayFamily by lazy { interFamily(32f) }
-internal val White = Color.White
-internal val InterFamily by lazy { interFamily(14f) }
-internal val Pink = RiffDesign.pink
-internal val Ink = RiffDesign.ink
-internal val Raised = RiffDesign.raised
-internal val Muted = RiffDesign.muted

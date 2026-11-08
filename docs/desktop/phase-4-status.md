@@ -65,3 +65,7 @@ Final receipts, 8 November 2026:
 The PR lane was not run for this desktop change. No physical media-key, Explorer restart, foreground/screen,
 audible Native, powercfg-during-playback or real-worker-kill acceptance is claimed. Phase 4 stays open for those
 held owner checks and the stage-level PR requirement; engineering implementation has no remaining per-subphase permission gate.
+
+Unfinished acceptance remains actionable in [the desktop carryover checklist](unfinished-acceptance.md). Starting Phase 5 does not close these gates.
+
+Phase 5 follow-up: custom caption Close now shares Window.onCloseRequest policy; it previously bypassed the close-to-tray setting. This source correction does not close the held 4.10 HWND/lifecycle acceptance. See [Phase 5 status](phase-5-status.md).

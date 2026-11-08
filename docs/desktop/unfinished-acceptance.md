@@ -1,0 +1,30 @@
+# Unfinished desktop acceptance
+
+This is the carryover checklist when starting Phase 5 on 8 November 2026. **Implemented is not production accepted.**
+Phase 4 source is committed as b010b54. Its automated receipts are in [Phase 4 status](phase-4-status.md).
+Unticked acceptance checks below remain open regardless of later design changes or component-test passes.
+
+| Gate | Required evidence to close it | Current restriction / next permitted work |
+| --- | --- | --- |
+| 4.1 Other apps' media keys | While Riff is running, physical Play/Pause still controls another selected media app. | Physical/interactive check held. No global VK_MEDIA registration is allowed in implementation. |
+| 4.3 Windows overlay | Actual Windows overlay shows the real host track, state, artwork and progressing/seeked timeline. | Screen check held. Separate-process controlled WinRT observer passed; that is narrower evidence. |
+| 4.5 Real transports | Physical media keys, headset and overlay Play/Pause/Next/Previous/Stop/Seek each reach the host once and reflect acknowledged playback. | Screen/hardware/audible checks held. Fake-session routing is only component evidence. |
+| 4.7 Fallback decision | One press causes one action with SMTC and, if needed, focused APPCOMMAND on actual keyboards. Retain fallback only if necessary. | Fallback defaults disabled; do not enable it for the owner without the physical test. |
+| 4.9 Explorer recovery | Restart Explorer, confirm exactly one restored Riff icon, current tooltip/menu state, restore and Quit still work. | Explorer/screen check held; do not restart the owner's shell in background work. |
+| 4.10 Window lifecycle | Default close exits; opt-in close hides the existing peer, preserves its HWND/session/playback, restores/foregrounds correctly, explicit Quit removes tray and worker. Include unavailable-tray case. | Visible-window check held. Settings and pure close-policy tests passed. |
+| 4.12 Real playback power | powercfg /requests shows SystemRequired only during confirmed native playback, no DisplayRequired; pause/stop/worker kill/exit clear it. | Audible Native/worker-kill check held. Actual controlled handle request/cross-thread clear passed without audio. |
+| Phase-level PR gate | Required full repository PR lane passes against the final source, separately from the desktop lane. | Open; Android PR lane was not rerun for Phase 4. Do not describe desktop-only receipts as this gate. |
+
+Earlier carryover, not repaired by Phase 4 or design work:
+
+- **2.15 cold seek:** measure the actual current remote seek branch and before/after latency, then implement and verify the indexed path. No promised latency target exists yet.
+- **2.16 phase exit:** Native acceptance, queue-edit soak and owner listening checks remain open. Run only with the machine alone and the relevant hold lifted. Prior eight-hour reliability obligations are not replaced by a short component run.
+- **Provider version:** live evidence recorded on InnerTubeX 0.7.2 does not establish behavior on the current 0.11.2 dependency. Re-run current-version live journeys when permitted; see the capability matrix.
+- **Physical/device/screen matrix:** earlier visible-window, endpoint, listening, scaling, monitor and long reliability checks retain their own evidence requirements. No offscreen PNG proves a displayed frame rate, Snap behavior or actual audio.
+
+Screen/interactive work requires the owner's explicit instruction to start screen tests. Audible Native work retains
+its existing hold. Until then, continue source implementation, isolated component tests, offscreen rendering and
+non-audible verification. Publishing, pushing and real-account writes retain their separate owner gates.
+Phase 5 implementation, automated receipts and its open screen acceptance are tracked in [Phase 5 status](phase-5-status.md) and PLAN.md.
+
+Phase 5 corrected one carryover defect in 4.10: the custom caption Close button previously bypassed close-to-tray and dispatched Quit directly. It now shares the native window close-policy callback. Explicit Quit remains separate. The real HWND/hide/restore/exit acceptance above is still open.

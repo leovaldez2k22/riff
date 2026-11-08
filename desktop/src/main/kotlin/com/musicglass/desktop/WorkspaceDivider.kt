@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.awt.Cursor
@@ -33,10 +34,19 @@ internal fun WorkspaceDivider(
     defaultWidth: Dp,
     isLeftAnchor: Boolean, // True for sidebar (drag right expands), false for inspector (drag left expands)
     onWidthChange: (Dp) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPreviewWidthChange:(Dp?)->Unit={}
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
+    val latestWidth by rememberUpdatedState(currentWidth)
+    val latestMinimum by rememberUpdatedState(minWidth)
+    val latestMaximum by rememberUpdatedState(maxWidth)
+    val latestAnchor by rememberUpdatedState(isLeftAnchor)
+    val commit by rememberUpdatedState(onWidthChange)
+    val preview by rememberUpdatedState(onPreviewWidthChange)
+    val density by rememberUpdatedState(LocalDensity.current.density)
+    val drag=remember {DividerDragState()}
     val cursor = remember { PointerIcon(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR)) }
 
     Box(
@@ -73,12 +83,15 @@ internal fun WorkspaceDivider(
                     }
                 } else false
             }
-            .pointerInput(currentWidth, minWidth, maxWidth, isLeftAnchor) {
-                detectHorizontalDragGestures { change, dragAmount ->
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart={drag.begin(latestWidth.value);preview(drag.width.dp)},
+                    onDragEnd={commit(drag.width.dp);preview(null)},
+                    onDragCancel={preview(null)}
+                ) {change,amount->
                     change.consume()
-                    val deltaDp = dragAmount.dp
-                    val next = if (isLeftAnchor) currentWidth + deltaDp else currentWidth - deltaDp
-                    onWidthChange(next.coerceIn(minWidth, maxWidth))
+                    drag.move(amount,density,latestAnchor,latestMinimum.value,latestMaximum.value)
+                    preview(drag.width.dp)
                 }
             }
             .pointerInput(defaultWidth) {
@@ -89,7 +102,7 @@ internal fun WorkspaceDivider(
                 )
             }
             .then(
-                if (isFocused) Modifier.border(1.dp, RiffDesign.pink, RoundedCornerShape(2.dp))
+                if (isFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(2.dp))
                 else Modifier
             ),
         contentAlignment = Alignment.Center
@@ -101,10 +114,21 @@ internal fun WorkspaceDivider(
                 .fillMaxHeight()
                 .background(
                     when {
-                        isFocused -> RiffDesign.pink
+                        isFocused -> RiffColors.pink
                         else -> Color.White.copy(alpha = 0.08f)
                     }
                 )
         )
+    }
+}
+
+/** Physical pointer deltas become dp once; a gesture accumulates independently of recomposition. */
+internal class DividerDragState {
+    var width=0f;private set
+    fun begin(value:Float){width=value}
+    fun move(pixelDelta:Float,density:Float,leftAnchor:Boolean,minimum:Float,maximum:Float):Float {
+        require(density>0&&density.isFinite())
+        width=(width+pixelDelta/density*(if(leftAnchor)1 else -1)).coerceIn(minimum,maximum)
+        return width
     }
 }

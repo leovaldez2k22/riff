@@ -36,7 +36,7 @@ private val LocalEncoreStoryFont=staticCompositionLocalOf{InterFamily}
 private const val SLIDE_MS=6000
 
 /** Same Android slides/geometry. Pointer holds pause; desktop adds Esc, arrows and Space. */
-@Composable internal fun DesktopEncoreStories(current:EncoreSummary,font:FontFamily,onClose:()->Unit,onPeriod:(EncorePeriod)->Unit){
+@Composable internal fun DesktopEncoreStories(current:EncoreSummary, onClose:()->Unit, onPeriod:(EncorePeriod)->Unit){
     val motion=LocalMotionPolicy.current
     val dialogOwner=LocalDesktopWindow.current
     val slides=remember(current){encoreSlides(current)}
@@ -76,7 +76,7 @@ private const val SLIDE_MS=6000
         progress.animateTo(1f,tween(((1f-progress.value)*SLIDE_MS).toInt().coerceAtLeast(1),easing=LinearEasing));next()
     }
     Popup(alignment=Alignment.Center,onDismissRequest=onClose,properties=PopupProperties(focusable=true)){
-        CompositionLocalProvider(LocalEncoreStoryFont provides font){
+        CompositionLocalProvider(LocalEncoreStoryFont provides InterFamily){
             Box(Modifier.widthIn(max=506.25.dp).heightIn(max=900.dp).aspectRatio(9f/16f,matchHeightConstraintsFirst=true).background(Color.Black).focusRequester(focus).focusable()
                 .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
                     Key.Escape->{onClose();true};Key.DirectionLeft->{if(index>0)index--;true};Key.DirectionRight->{next();true};Key.Spacebar->{keyboardPaused=!keyboardPaused;true};else->false
@@ -112,23 +112,23 @@ private const val SLIDE_MS=6000
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                         RiffText(encorePeriodLabel(current.period,LocalDate.now()), style=RiffText.subtitle, color=White)
-                        DataAction("Save slide PNG",font,::export)
-                        DataAction("Close (Esc)",font,onClose)
+                        DataAction("Save slide PNG", onClick=::export)
+                        DataAction("Close (Esc)", onClick=onClose)
                     }
                 }
-                if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=90.dp).background(RiffDesign.ink).padding(16.dp)){
+                if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=90.dp).background(RiffColors.ink).padding(16.dp)){
                     exportStatus?.let{RiffText(it, style=RiffText.subtitle, color=Muted)}
                     overwrite?.let{pending->RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=White)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            DataAction("Replace",font){overwrite=null;save(pending.first,pending.second,true)}
-                            DataAction("Cancel",font){overwrite=null}
+                            DataAction("Replace"){overwrite=null;save(pending.first,pending.second,true)}
+                            DataAction("Cancel"){overwrite=null}
                         }
                     }
                 }
                 Row(Modifier.align(Alignment.BottomCenter).padding(20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    if(index>0)DataAction("Previous",font){index--}
-                    DataAction(if(keyboardPaused||held)"Resume"else"Pause",font){keyboardPaused=!keyboardPaused}
-                    DataAction(if(index==slides.lastIndex)"Finish"else"Next",font,::next)
+                    if(index>0)DataAction("Previous"){index--}
+                    DataAction(if(keyboardPaused||held)"Resume"else"Pause"){keyboardPaused=!keyboardPaused}
+                    DataAction(if(index==slides.lastIndex)"Finish"else"Next", onClick=::next)
                 }
             }
         }
@@ -212,7 +212,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
                 DesktopEncoreStoryDonut(summary.top(ENCORE_GENRE_KIND).take(6))
             }
             EncoreSlide.GoldenHour -> {
-                DesktopEncoreClock(summary.hours, LocalEncoreStoryFont.current)
+                DesktopEncoreClock(summary.hours)
                 Text("Most of your listening happens at ${encoreHourLabel(summary.goldenHour ?: 0)}", color = White, fontSize = RiffEncore.storyBody, textAlign = TextAlign.Center)
             }
             EncoreSlide.Habits -> {

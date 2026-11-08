@@ -11,5 +11,5 @@ import androidx.compose.ui.graphics.Color
 internal fun Modifier.riffFocusRing(radius: androidx.compose.ui.unit.Dp): Modifier {
     var focused by remember { mutableStateOf(false) }
     return onFocusChanged { focused=it.isFocused }.border(1.dp,
-        if(focused) RiffDesign.pink else Color.Transparent,RoundedCornerShape(radius))
+        if(focused) RiffColors.pink else Color.Transparent,RoundedCornerShape(radius))
 }

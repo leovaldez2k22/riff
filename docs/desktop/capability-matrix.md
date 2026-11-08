@@ -21,3 +21,7 @@ Evidence has separate scopes: component tests, actual native/HTTPS/loopback test
 
 
 Phase 2/3 details and current acceptance boundaries: [Phase 2](phase-2-status.md), [Phase 3](phase-3-status.md). On 3 November the corrected 90-second real-worker pilot passed with zero underruns, five actual seeks, worker heap peak 17,119,584 bytes and native process handles 673 to 675. This is a short pilot, not an eight-hour reliability pass. The real Phase 3 journey in `artifacts/desktop/phase3/real-journey-3.log` verified hardware playback, counted/deadline sleep stops, timer restart, live automatically acquired lrc.red lyrics and a real provider seek beyond 65 seconds. All nine repository PR gates passed separately. Latest package verification remains separately recorded rather than inferred from these results.
+
+Unfinished acceptance remains actionable in [the desktop carryover checklist](unfinished-acceptance.md). Starting Phase 5 does not close these gates.
+
+Design shell implementation and offscreen evidence: [Phase 5 status](phase-5-status.md). Visible Snap/monitor/accessibility acceptance and the full PR gate remain open; see [unfinished acceptance](unfinished-acceptance.md).

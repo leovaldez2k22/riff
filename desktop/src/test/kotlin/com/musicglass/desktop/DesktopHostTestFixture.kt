@@ -7,7 +7,7 @@ import org.junit.rules.TemporaryFolder
 internal class DesktopHostTestFixture : ExternalResource() {
     private val temporary = TemporaryFolder()
     private val hosts = mutableListOf<DesktopHost>()
-    override fun before() { temporary.create() }
+    public override fun before() { temporary.create() }
     /** A host on a new folder, or on [directory] to start again where a closed host left off (Task 3.5). */
     fun create(
         directory: java.io.File = temporary.newFolder(),
@@ -21,7 +21,7 @@ internal class DesktopHostTestFixture : ExternalResource() {
             describeSource={key,_->DurableAudioSource.Provider(key)},
             enableDataLayer=false, catalogGateway=catalogGateway, searchProvider={emptyList()}).also{hosts+=it}
     }
-    override fun after() {
+    public override fun after() {
         try { hosts.forEach { it.close() } }
         finally { temporary.delete() }
     }
