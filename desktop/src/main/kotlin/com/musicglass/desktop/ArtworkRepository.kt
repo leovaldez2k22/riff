@@ -22,6 +22,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     private val stripes=Array(32){kotlinx.coroutines.sync.Mutex()}
     private val bitmaps=LinkedHashMap<String,Pair<ImageBitmap,Long>>(16,.75f,true)
     private var memoryBytes=0L
+    private val sessionExportLock=Any()
     val networkFetches=java.util.concurrent.atomic.AtomicLong()
     private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
     init{check(directory.mkdirs()||directory.isDirectory)}
@@ -89,6 +90,23 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             CachedArtwork(key,image.path,w,h,json.getValue("dominant").jsonPrimitive.int,mesh)
         }catch(_:Exception){null}
     }
+    /** SMTC receives a bounded app-owned PNG, never an artwork/provider URL. */
+    suspend fun exportForSession(key: String): File? = withContext(dispatcher) { synchronized(sessionExportLock) {
+        val cached=metadata(key) ?: return@withContext null
+        val source=File(cached.path).canonicalFile
+        require(source.toPath().startsWith(directory.canonicalFile.toPath()) && source.length() in 1..16L*1024*1024)
+        val exports=File(directory,"media-session").apply { mkdirs() }.canonicalFile
+        require(exports.toPath().startsWith(directory.canonicalFile.toPath()))
+        val target=File(exports,"$key.png")
+        if(!target.isFile) {
+            val temp=File.createTempFile("art-",".tmp",exports)
+            try { Files.copy(source.toPath(),temp.toPath(),REPLACE_EXISTING);Files.move(temp.toPath(),target.toPath(),REPLACE_EXISTING) }
+            finally {temp.delete()}
+        }
+        target.setLastModified(System.currentTimeMillis())
+        exports.listFiles { file->file.name.endsWith(".png") }.orEmpty().filter { it!=target }.sortedByDescending { it.lastModified() }.drop(3).forEach { it.delete() }
+        target
+    }}
     /** Memory-only fast path for moving the same artwork between desktop surfaces. */
     fun cachedBitmap(key:String):ImageBitmap?=synchronized(bitmaps){bitmaps[key]?.first}
     suspend fun bitmap(key:String):ImageBitmap?=withContext(dispatcher){

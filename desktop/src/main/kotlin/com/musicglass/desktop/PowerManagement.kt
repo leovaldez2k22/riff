@@ -1,71 +1,47 @@
 package com.musicglass.desktop
 
-import com.sun.jna.Native
+import com.sun.jna.*
 import com.sun.jna.win32.StdCallLibrary
-import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Windows power management adapter.
- * Uses SetThreadExecutionState to prevent system sleep during playback while allowing the display to sleep.
- */
+/** Handle-based requests may be acquired/released across threads; the display is never held awake. */
 internal class WindowsPowerAdapter : PowerAdapter {
-
-    private interface Kernel32 : StdCallLibrary {
-        fun SetThreadExecutionState(esFlags: Int): Int
+    private interface Api : StdCallLibrary {
+        fun PowerCreateRequest(context: ReasonContext): Pointer?
+        fun PowerSetRequest(handle: Pointer,type: Int): Boolean
+        fun PowerClearRequest(handle: Pointer,type: Int): Boolean
+        fun CloseHandle(handle: Pointer): Boolean
     }
-
-    companion object {
-        const val ES_SYSTEM_REQUIRED = 0x00000001
-        const val ES_DISPLAY_REQUIRED = 0x00000002
-        const val ES_CONTINUOUS = 0x80000000.toInt()
-        const val ES_AWAYMODE_REQUIRED = 0x00000040
+    @Structure.FieldOrder("version","flags","reason","reserved")
+    class ReasonContext : Structure() {
+        @JvmField var version=0
+        @JvmField var flags=1
+        @JvmField var reason: Pointer?=null
+        @JvmField var reserved=LongArray(2)
     }
-
-    private val kernel32: Kernel32? = try {
-        if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) {
-            Native.load("kernel32", Kernel32::class.java)
-        } else {
-            null
+    private val api: Api?=if(System.getProperty("os.name").startsWith("Windows")) Native.load("kernel32",Api::class.java) else null
+    private var handle: Pointer?=null
+    private var active=false
+    private var closed=false
+    @Synchronized override fun requestPlaybackExecution(enable: Boolean): Boolean {
+        if(closed||api==null)return false
+        if(enable==active)return true
+        if(handle==null && enable) {
+            val text="Riff is playing music"
+            val memory=Memory((text.length+1L)*Native.WCHAR_SIZE);memory.setWideString(0,text)
+            val reason=ReasonContext().apply { this.reason=memory }
+            val created=api.PowerCreateRequest(reason)
+            if(created==null || Pointer.nativeValue(created)==-1L)return false
+            handle=created
         }
-    } catch (_: Throwable) {
-        null
+        val owned=handle ?: return !enable
+        val success=if(enable)api.PowerSetRequest(owned,1) else api.PowerClearRequest(owned,1)
+        if(success)active=enable
+        return success
     }
-
-    private val isExecutionRequested = AtomicBoolean(false)
-
-    override fun requestPlaybackExecution(enable: Boolean): Boolean {
-        if (kernel32 == null) {
-            isExecutionRequested.set(enable)
-            return true
-        }
-
-        return try {
-            if (enable) {
-                // ES_CONTINUOUS | ES_SYSTEM_REQUIRED
-                // Intentionally NOT setting ES_DISPLAY_REQUIRED so screens can turn off/sleep
-                val flags = ES_CONTINUOUS or ES_SYSTEM_REQUIRED
-                val prev = kernel32.SetThreadExecutionState(flags)
-                val success = (prev != 0)
-                if (success) {
-                    isExecutionRequested.set(true)
-                }
-                success
-            } else {
-                // Clear system required flag by restoring continuous execution
-                val prev = kernel32.SetThreadExecutionState(ES_CONTINUOUS)
-                isExecutionRequested.set(false)
-                prev != 0
-            }
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
-    fun isPlaybackExecutionActive(): Boolean = isExecutionRequested.get()
-
-    override fun close() {
-        if (isExecutionRequested.get()) {
-            requestPlaybackExecution(false)
-        }
+    @Synchronized fun isPlaybackExecutionActive()=active
+    @Synchronized override fun close() {
+        if(closed)return
+        handle?.let { if(active)api?.PowerClearRequest(it,1);api?.CloseHandle(it) }
+        handle=null;active=false;closed=true
     }
 }

@@ -126,3 +126,15 @@ Encore's music statistics are derived from real presented-time history in the lo
 ### Windows normalization (4 November 2026)
 
 Normalize volume defaults off and uses the provider loudness value returned by the existing stream resolution. It makes no additional network lookup and never estimates or uploads audio. It attenuates by at most 12 dB, never boosts quiet or unknown recordings, and applies independently to both decks. Completed downloads can retain a small SHA-bound loudness receipt beside the owned audio; removing the download removes its receipt. Imports without such a verified receipt stay at unity.
+
+### Windows OS integration (8 November 2026)
+
+Riff publishes the current track's title, artist, album, bounded cached artwork and playback timeline
+to the local Windows media-session service. Windows may show these on its media overlay or lock screen.
+No artwork URL is sent to SMTC. At most four app-owned PNG exports (each at most 16 MiB) are retained.
+Optional global shortcuts default off. Close defaults to Quit; close-to-tray is opt-in.
+The local single-instance named pipe forwards only supported links and existing absolute audio paths,
+within the same Windows user/session and data directory. It rejects remote pipe connections and has
+no account-write or arbitrary-command operation. Discord IPC and its placeholder application ID were removed.
+Building the bridge may download the pinned Microsoft C++/WinRT generator from api.nuget.org; this is
+build tooling, not a runtime connection. Windows integration itself introduces no network service.

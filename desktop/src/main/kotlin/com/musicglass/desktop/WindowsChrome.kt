@@ -10,7 +10,7 @@ import java.awt.Rectangle
 import java.awt.Window
 
 /** Subclasses only this app's frame and its rendering children; restores every surviving procedure on close. */
-internal class WindowsChrome(private val window: Window) : AutoCloseable {
+internal class WindowsChrome(private val window: Window, private val onAppCommand: (Int)->Boolean = {false}) : AutoCloseable {
     private interface Api : StdCallLibrary {
         fun GetWindowLongPtrW(hwnd:Pointer,index:Int):Pointer?
         fun SetWindowLongPtrW(hwnd:Pointer,index:Int,value:Pointer?):Pointer?
@@ -58,6 +58,7 @@ internal class WindowsChrome(private val window: Window) : AutoCloseable {
     }
     private val proc=object : Proc {
         override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
+            if(msg==0x319 && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
             val hit=Pointer.nativeValue(wp).toInt()
             if(msg==0x210 && hit and 0xffff==1) javax.swing.SwingUtilities.invokeLater { refreshChildren() }
             // Undecorated AWT peers suppress these non-client actions; USER32 owns their native move/resize loop.
@@ -70,7 +71,7 @@ internal class WindowsChrome(private val window: Window) : AutoCloseable {
         }
     }
     init {
-        check(Native.POINTER_SIZE==8) { "The preview requires 64-bit Windows" }
+        check(Native.POINTER_SIZE==8) { "Riff requires 64-bit Windows" }
         api.SetWindowLongPtrW(hwnd,-16,Pointer.createConstant(Pointer.nativeValue(oldStyle) or 0x00CF0000L))
         api.SetWindowLongPtrW(hwnd,-4,proc)
         runCatching { Native.load("dwmapi",Dwm::class.java).DwmSetWindowAttribute(hwnd,33,IntByReference(2),4) }

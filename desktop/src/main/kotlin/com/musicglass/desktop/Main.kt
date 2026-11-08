@@ -39,7 +39,8 @@ import java.awt.Dimension
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
-fun main(args: Array<String>) {
+fun main(rawArgs: Array<String>) {
+    val args=WindowsLaunchArguments.recover(rawArgs)
     if (args.contentEquals(arrayOf("--desktop-build-identity"))) {
         val version = DesktopBuildIdentity.version()
         println("RIFF_DESKTOP_IDENTITY ${version ?: "CONFIGURATION_ERROR"} UPDATES_DISABLED CONFIGURATION_ERROR")
@@ -47,6 +48,8 @@ fun main(args: Array<String>) {
     }
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
+    val launchValues=args.filterIndexed { index,value -> (dataArgument<0 || (index!=dataArgument && index!=dataArgument+1)) && !value.startsWith("--") }
+    val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
     try {
         application {
             val host = remember { DesktopHost() }
@@ -55,7 +58,6 @@ fun main(args: Array<String>) {
             val playbackPosition=rememberPlaybackPosition(host.clock)
             // PLAN.md Task 3.3: built off the UI thread by the host, not on each recomposition.
             val desktopCatalog by host.catalog.collectAsState()
-            LaunchedEffect(host){val link=args.firstOrNull{parseYouTubeLink(it)!=null};if(link!=null){host.state.first{it.initialized};host.dispatch(DesktopCommand.OpenYouTubeLink(link))}}
             LaunchedEffect(hostSnapshot.running) { if(!hostSnapshot.running) exitApplication() }
             val windowStateManager = remember { DesktopWindowStateManager() }
             val restoredState = remember { windowStateManager.loadState() }
@@ -115,52 +117,43 @@ fun main(args: Array<String>) {
                 }
             }
 
-            // Desktop OS Integrations (SMTC, Tray, Power Management, Media Keys, Discord Presence)
+            var windowVisible by remember { mutableStateOf(true) }
+            var restoreGeneration by remember { mutableIntStateOf(0) }
+            val currentQuit by rememberUpdatedState(quit)
             val osCoordinator = remember {
-                DesktopOSCoordinator(
-                    onRestoreRequested = {
-                        windowState.isMinimized = false
-                        host.dispatch(DesktopCommand.ShowMain)
-                    },
-                    onTogglePlayPauseRequested = { host.dispatch(DesktopCommand.TogglePlayPause) },
-                    onNextRequested = { host.dispatch(DesktopCommand.NextTrack) },
-                    onPreviousRequested = { host.dispatch(DesktopCommand.PreviousTrack) },
-                    onQuitRequested = { quit() }
-                )
+                DesktopOSCoordinator(host::dispatch, host.state, host.clock, artwork=host.artworkRepository,
+                    onRestoreRequested={ java.awt.EventQueue.invokeLater { windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain) } },
+                    onQuitRequested={ java.awt.EventQueue.invokeLater { currentQuit() } })
             }
-
-            DisposableEffect(Unit) {
-                onDispose {
-                    osCoordinator.close()
+            DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
+            LaunchedEffect(host) {
+                host.state.first { it.initialized }
+                fun acceptLaunch(values:List<String>) {
+                    values.forEach { value -> if(parseYouTubeLink(value)!=null)host.dispatch(DesktopCommand.OpenYouTubeLink(value)) else host.dispatch(DesktopCommand.AddFileToQueue(java.io.File(value))) }
                 }
-            }
-
-            LaunchedEffect(hostSnapshot.isPlaying) {
-                osCoordinator.setPlaybackState(hostSnapshot.isPlaying)
-            }
-
-            LaunchedEffect(hostSnapshot.currentTrack) {
-                osCoordinator.onTrackChanged(
-                    title = hostSnapshot.currentTrack.title,
-                    artist = hostSnapshot.currentTrack.artist,
-                    durationMs = hostSnapshot.currentTrack.durationMs
-                )
-            }
-
-            LaunchedEffect(host, hostSnapshot.currentTrack.durationMs) {
-                val durationMs = hostSnapshot.currentTrack.durationMs
-                host.clock.collect { clock -> osCoordinator.updateTimeline(clock.positionMs, durationMs) }
+                acceptLaunch(launchValues)
+                instance.incoming.collect { values ->
+                    acceptLaunch(values)
+                    windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)
+                }
             }
 
             val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
             Window(
-                onCloseRequest = quit,
+                onCloseRequest = {
+                    if(shouldHideOnClose(hostSnapshot.closeToTray,osCoordinator.tray)) { saveWindowState();windowVisible=false }
+                    else quit()
+                },
+                visible = windowVisible,
                 onKeyEvent = {windowKeyHandler.get().invoke(it)},
                 state = windowState,
-                title = "Riff Desktop Preview",
+                title = DesktopBuildIdentity.displayName,
                 alwaysOnTop = hostSnapshot.isAlwaysOnTop,
                 undecorated = true
             ) {
+                LaunchedEffect(restoreGeneration) {
+                    if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
+                }
                 LaunchedEffect(hostSnapshot.windowMode) {
                     val mode=hostSnapshot.windowMode
                     if(appliedWindowMode==WindowMode.Main && mode!=WindowMode.Main){
@@ -200,11 +193,12 @@ fun main(args: Array<String>) {
                     var chrome: WindowsChrome? = null
                     javax.swing.SwingUtilities.invokeLater {
                         if (!disposed && window.isDisplayable && System.getProperty("os.name").startsWith("Windows")) {
-                            chrome = WindowsChrome(window).also {
+                            chrome = WindowsChrome(window,osCoordinator::onAppCommand).also {
                                 it.maximizeBounds = maximizeBounds.get()
                                 it.captionBounds = captionBounds.get()
                             }
                             nativeChrome = chrome
+                            osCoordinator.bind(com.sun.jna.Pointer.nativeValue(com.sun.jna.Native.getWindowPointer(window)))
                         }
                     }
                     onDispose { disposed = true; chrome?.close(); nativeChrome = null }
@@ -456,6 +450,7 @@ fun main(args: Array<String>) {
             }
         }
     } finally {
+        instance.close()
         GlassShaderProgram.close()
     }
 }

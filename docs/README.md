@@ -40,3 +40,5 @@ Quality documents (`quality/`):
 ## Historical records
 
 Earlier plans, phase reviews, release candidates 0.9.0-rc1 to rc20 and the 0.10.0-rc1 notes, dated fixes and verification reports: `app-revamp-*`, `phase-*`, `release-notes-0.9.0-*`, `release-notes-0.10.0-rc1`, `update-2026-10-06`, `improvement-plan-*`, `remediation-plan-*`, `stress-test-*`, `overnight-*`, `motion-*`, `animation-*`, `lyrics-upgrade`, `playback-fix-*`, `sign-in-crossfade-fixes-*`, `downloads-crossfade-verification-*`, `artwork-fix-*`, `ui-polish-*`, `no-demo-update-*`, `spotify-feasibility-*`, `youtube-music-playback-check-*`, and at the top of the repository `MUSIC_APP_IMPLEMENTATION_PLAN.md` and `YTMUSIC_INTEGRATION_AGENT_GUIDE.md`. They describe the builds of their time and may name the project's earlier account or its earlier name, YouTube Music Glass.
+
+Windows desktop OS integration: [Phase 4 evidence and held acceptance](desktop/phase-4-status.md), [SMTC bridge decision](desktop/adr-002-smtc-bridge.md).

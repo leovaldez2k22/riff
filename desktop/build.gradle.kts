@@ -215,22 +215,39 @@ val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {
     inputs.file(rootProject.file("native/riff-audio/dependencies.json"))
     outputs.file(layout.buildDirectory.file("native/riff_audio.dll"))
 }
+val buildWindowsNative = tasks.register<Exec>("buildWindowsNative") {
+    workingDir(rootProject.projectDir)
+    commandLine("python", "scripts/desktop/build-windows-native.py")
+    inputs.dir(rootProject.file("native/riff-windows"))
+    inputs.file(rootProject.file("scripts/desktop/build-windows-native.py"))
+    inputs.dir(File(System.getenv("WINDIR") ?: "C:/Windows", "SysWOW64/WinMetadata"))
+    outputs.file(layout.buildDirectory.file("native/riff_windows.dll"))
+    outputs.file(rootProject.file("artifacts/desktop/phase4/windows-observer.exe"))
+}
+tasks.register<JavaExec>("windowsPlatformAcceptance") {
+    dependsOn("acceptanceClasses",buildWindowsNative)
+    classpath=acceptance.runtimeClasspath
+    mainClass.set("com.musicglass.desktop.WindowsPlatformAcceptance")
+    args(rootProject.file("artifacts/desktop/phase4").absolutePath)
+}
+
 tasks.named("nativeAudioTest") { dependsOn(buildDesktopNative) }
 tasks.matching { it.name == "createDistributable" }.configureEach {
-    dependsOn(buildDesktopNative)
+    dependsOn(buildDesktopNative,buildWindowsNative)
     // A release image and a test image share one output folder, so switching kinds must rebuild it.
     inputs.property("riffAcceptanceImage", acceptanceImage)
     inputs.dir(layout.buildDirectory.dir("native"))
-    inputs.files(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
+    inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"),rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
         val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff Desktop Preview").get().asFile
         val appDir = image.resolve("app")
         copy {
             from(layout.buildDirectory.dir("native"))
-            include("riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
+            include("riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
             into(appDir.resolve("native"))
         }
-        copy { from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
+        copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
+        copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
         val cfg = appDir.resolve("Riff Desktop Preview.cfg")
         check(cfg.isFile) { "Packaged launcher configuration missing" }
         val content = cfg.readText().lineSequence().filterNot { it.startsWith("java-options=-Driff.native.dir=") }.joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\n"
@@ -454,3 +471,7 @@ tasks.register<JavaExec>("remoteRestartAcceptance") {
     dependsOn(buildDesktopNative)
     args(rootProject.file("artifacts/desktop/phase3/remote-restart-acceptance").absolutePath,"khnokW3Mw24")
 }
+
+tasks.processResources { from(rootProject.file("app/src/main/res/drawable/ic_launcher_foreground.xml")) { rename { "riff-launcher.xml" } } }
+
+tasks.matching { it.name == "run" }.configureEach { dependsOn(buildWindowsNative,buildDesktopNative) }

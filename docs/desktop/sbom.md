@@ -38,7 +38,6 @@ This is a manually maintained inventory, not a complete generated/audited SBOM. 
 | **`WindowsChrome`** | Kotlin / JNA | OS Window | Native Win32 `WM_NCHITTEST` borderless caption and resizing integration |
 | **`WindowsSMTC`** | Kotlin 2.4.10 | OS Media | Adapter component only; actual WinRT SMTC media-flyout publication pending |
 | **`WindowsTray`** | Kotlin / AWT | System Tray | Taskbar notification area icon with Explorer restart recovery |
-| **`DiscordPresence`** | Kotlin 2.4.10 | Integration | Opt-in Discord Rich Presence via IPC named pipes |
 
 ---
 
@@ -77,3 +76,14 @@ The provider's runtime graph on 0.11.2 (`desktop/build/reports/provider-jvm.txt`
 | Ktor client (core, CIO, websockets, SSE and the rest) | 3.6.0 | Apache-2.0 | Was 3.5.2; `:desktop` also declares 3.6.0 directly. |
 
 Live provider evidence recorded before this date ran on 0.7.2 (every frozen soak runtime lists `innertubex-desktop-0.7.2`); see the capability matrix for what that leaves unproven on 0.11.2.
+
+## Windows integration (8 November 2026)
+
+`riff_windows.dll` is Riff source built with the existing Zig 0.15.2 C++ compiler and Microsoft
+C++/WinRT 3.0.260818.1 (MIT). The NuGet archive is SHA-256 pinned in
+`native/riff-windows/dependencies.json`; its generator has a verified Microsoft Authenticode signature.
+The generator and NuGet package are build-only. Generated headers are derived from the installed
+Windows metadata, whose hashes are recorded beside each native output. Windows API-set, USER32,
+Kernel32, Advapi32 and COM libraries are operating-system components, not redistributed SDK DLLs.
+`licenses/CPPWINRT-MIT.txt` accompanies the distribution. No MSVC runtime was added.
+Discord presence was removed rather than shipping a placeholder client ID.

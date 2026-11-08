@@ -4,6 +4,8 @@ import java.io.InputStream
 
 /** Generated from the same Gradle value as nativeDistributions.packageVersion. No Android version fallback. */
 internal object DesktopBuildIdentity {
+    const val displayName = "Riff"
+    const val platformName = "Windows 11 x64"
     fun version(): UpdateVersion? = try {
         javaClass.getResourceAsStream("/META-INF/riff-desktop.properties")?.use { read(it) }
     } catch (_: java.io.IOException) { null }

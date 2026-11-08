@@ -1,192 +1,124 @@
 package com.musicglass.desktop
 
 import kotlin.test.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Component tests use fakes; only the isolated hotkey and power tests call Windows. */
 class WindowsIntegrationContractTest {
-
-    @Test
-    fun smtcDeduplicatesMediaKeysWithinDebounceWindow() {
-        val smtc = WindowsSMTCAdapter()
-        val toggleCount = AtomicInteger(0)
-
-        smtc.setListener(object : OSMediaListener {
-            override fun onPlay() {}
-            override fun onPause() {}
-            override fun onTogglePlayPause() { toggleCount.incrementAndGet() }
-            override fun onNext() {}
-            override fun onPrevious() {}
-            override fun onSeekTo(positionMs: Long) {}
-            override fun onStop() {}
-        })
-
-        // First keypress should dispatch
-        val firstHandled = smtc.handleAppCommand(WindowsSMTCAdapter.APPCOMMAND_MEDIA_PLAY_PAUSE)
-        assertTrue(firstHandled)
-        assertEquals(1, toggleCount.get())
-
-        // Immediate second keypress within debounce window (<150ms) should be suppressed
-        val secondHandled = smtc.handleAppCommand(WindowsSMTCAdapter.APPCOMMAND_MEDIA_PLAY_PAUSE)
-        assertFalse(secondHandled)
-        assertEquals(1, toggleCount.get(), "Duplicate hardware key bounce must be filtered out")
-
-        // Wait past debounce window and press again
-        Thread.sleep(160)
-        val thirdHandled = smtc.handleAppCommand(WindowsSMTCAdapter.APPCOMMAND_MEDIA_PLAY_PAUSE)
-        assertTrue(thirdHandled)
-        assertEquals(2, toggleCount.get())
-
-        smtc.close()
+    private class Session:WindowsMediaSession {
+        val events=MutableSharedFlow<MediaRequest>(extraBufferCapacity=32)
+        override val requests=events
+        override val capability=MutableStateFlow<MediaCapability>(MediaCapability.Unbound)
+        val published=java.util.concurrent.CopyOnWriteArrayList<WindowsMediaSnapshot>();var closed=false
+        override fun bind(hwnd:Long) {}
+        override fun publish(snapshot:WindowsMediaSnapshot) {published.add(snapshot)}
+        override fun setArtwork(file:java.io.File?,generation:Long) {}
+        override fun close(){closed=true}
     }
-
-    @Test
-    fun smtcUpdatesMetadataAndTimelineAccurately() {
-        val smtc = WindowsSMTCAdapter()
-        val meta = OSTrackMetadata(
-            title = "Video Games",
-            artist = "Lana Del Rey",
-            album = "Born To Die",
-            durationMs = 282000L
-        )
-        smtc.updateMetadata(meta)
-        smtc.updatePlaybackStatus(OSPlaybackStatus.PLAYING)
-        smtc.updateTimeline(OSTimelineState(positionMs = 45000L, durationMs = 282000L))
-
-        assertEquals("Video Games", smtc.getMetadata().title)
-        assertEquals(OSPlaybackStatus.PLAYING, smtc.getPlaybackStatus())
-        assertEquals(45000L, smtc.getTimeline().positionMs)
-
-        smtc.close()
+    private class Tray:TrayAdapter {
+        lateinit var listener:TrayListener;var closed=false
+        override fun initTray(title:String,listener:TrayListener){this.listener=listener}
+        override fun updateTooltip(tooltip:String) {}
+        override fun updatePlaybackStatus(status:OSPlaybackStatus) {}
+        override fun isSupported()=true
+        override fun removeTray() {}
+        override fun close(){closed=true}
     }
-
-    @Test
-    fun powerAdapterTogglesSystemSleepLock() {
-        val power = WindowsPowerAdapter()
-
-        // Engaging playback requests system sleep block
-        val requested = power.requestPlaybackExecution(true)
-        assertTrue(requested)
-        assertTrue(power.isPlaybackExecutionActive())
-
-        // Pausing releases system sleep block
-        val released = power.requestPlaybackExecution(false)
-        assertTrue(released)
-        assertFalse(power.isPlaybackExecutionActive())
-
-        power.close()
-        assertFalse(power.isPlaybackExecutionActive())
+    private class Power:PowerAdapter {var active=false;var closed=false
+        override fun requestPlaybackExecution(enable:Boolean):Boolean {active=enable;return true}
+        override fun close(){active=false;closed=true}
     }
-
-    @Test
-    fun isolatedNativeHotkeyRegistrationAndBookkeeping() {
-        // A private Ctrl+Alt+Shift+F24 reservation does not steal the owner's media key.
-        // The second real RegisterHotKey must report Windows conflict 1409: an emulated
-        // in-memory fallback cannot satisfy this test. Dispatch below is bookkeeping only,
-        // not proof of physical media-key delivery or a working Phase 4 media session.
-        WindowsGlobalShortcuts().use { shortcuts ->
-            WindowsGlobalShortcuts().use { second ->
-                val triggerCount=AtomicInteger()
-                val modifiers=WindowsGlobalShortcuts.MOD_CONTROL or WindowsGlobalShortcuts.MOD_ALT or WindowsGlobalShortcuts.MOD_SHIFT
-                val result=shortcuts.registerShortcut(200,"Isolated acceptance chord",modifiers,0x87){triggerCount.incrementAndGet()}
-                assertTrue(result is ShortcutResult.Success,"Native isolated chord registration failed: $result")
-                val conflict=second.registerShortcut(201,"Conflict check",modifiers,0x87){}
-                assertTrue(conflict is ShortcutResult.Conflict,"Requires actual Windows registration/conflict, not emulation: $conflict")
-                assertEquals(1409,(conflict as ShortcutResult.Conflict).errorCode)
-                assertTrue(shortcuts.isRegistered(200));assertTrue(shortcuts.dispatch(200));assertEquals(1,triggerCount.get())
-                shortcuts.unregisterShortcut(200);assertFalse(shortcuts.isRegistered(200));assertFalse(shortcuts.dispatch(200))
-            }
-        }
+    private class Shortcuts:GlobalShortcutsAdapter {
+        val keys=mutableListOf<Int>();var closed=false
+        override fun registerShortcut(id:Int,name:String,modifiers:Int,keyCode:Int,action:()->Unit):ShortcutResult {keys.add(keyCode);return ShortcutResult.Success(id,name)}
+        override fun unregisterShortcut(id:Int) {}
+        override fun unregisterAll() {}
+        override fun close(){closed=true}
     }
-
-    @Test
-    fun discordPresenceHandlesOptOutAndMissingPipeGracefully() {
-        val presence = DiscordPresenceAdapter(clientId = "test-client")
-        assertFalse(presence.isOptedIn())
-
-        // When not opted-in, update does not throw
-        presence.updatePresence("Song", "Artist", true, 200000L, 1000L)
-
-        // Opt in: attempts pipe connection; if Discord is not running, fails silently without crash
-        presence.setEnabled(true)
-        assertTrue(presence.isOptedIn())
-
-        presence.updatePresence("Song", "Artist", true, 200000L, 1000L)
-        presence.clearPresence()
-
-        // Opt out cleanly
-        presence.setEnabled(false)
-        assertFalse(presence.isOptedIn())
-
-        presence.close()
-    }
-
-    @Test
-    fun osCoordinatorOrchestratesStateTransitions() {
-        val smtc = WindowsSMTCAdapter()
-        val power = WindowsPowerAdapter()
-        val shortcuts = RecordingShortcuts()
-        val presence = DiscordPresenceAdapter()
-
-        var restoreTriggered = false
-        var quitTriggered = false
-
-        val coordinator = DesktopOSCoordinator(
-            smtc = smtc,
-            power = power,
-            shortcuts = shortcuts,
-            presence = presence,
-            onRestoreRequested = { restoreTriggered = true },
-            onQuitRequested = { quitTriggered = true }
-        )
-
+    @Test fun buttonsDispatchWithoutOptimisticPlaybackAndCloseReleasesEverything()=runBlocking {
+        val state=MutableStateFlow(HostSnapshot(currentEntryId="one",currentTrack=EmptyDesktopTrack.copy(title="Track",durationMs=60000)))
+        val clock=MutableStateFlow(PlaybackClock(entryId="one",positionMs=1000))
+        val commands=mutableListOf<DesktopCommand>();val session=Session();val tray=Tray();val power=Power();val keys=Shortcuts()
+        val coordinator=DesktopOSCoordinator({commands.add(it)},state,clock,session,tray,power,keys,dispatcher=Dispatchers.Unconfined)
         try {
-            val mediaKeys = WindowsGlobalShortcuts.VK_MEDIA_NEXT_TRACK..WindowsGlobalShortcuts.VK_MEDIA_PLAY_PAUSE
-            assertTrue(shortcuts.attemptedKeyCodes.none { it in mediaKeys },
-                "The coordinator must not reserve any global VK_MEDIA_* key: ${shortcuts.attemptedKeyCodes}")
-
-            coordinator.onTrackChanged("Norman Fucking Rockwell", "Lana Del Rey", durationMs = 248000L)
-            assertEquals("Norman Fucking Rockwell", smtc.getMetadata().title)
-
-            // Start playback
-            coordinator.setPlaybackState(true)
-            assertTrue(coordinator.isPlaybackActive())
-            assertEquals(OSPlaybackStatus.PLAYING, smtc.getPlaybackStatus())
-            assertTrue(power.isPlaybackExecutionActive())
-
-            // Pause playback
-            coordinator.setPlaybackState(false)
-            assertFalse(coordinator.isPlaybackActive())
-            assertEquals(OSPlaybackStatus.PAUSED, smtc.getPlaybackStatus())
-            assertFalse(power.isPlaybackExecutionActive())
-
-            coordinator.close()
-            assertFalse(power.isPlaybackExecutionActive())
-            assertTrue(shortcuts.closed, "Shortcut ownership must still be released at shutdown")
-        } finally {
-            coordinator.close()
+            assertTrue(keys.keys.isEmpty());assertFalse(power.active)
+            session.events.emit(MediaRequest(MediaAction.Play));assertEquals(DesktopCommand.SetPlaying(true),commands.last())
+            assertEquals(OSPlaybackStatus.PAUSED,session.published.last().status);assertFalse(power.active)
+            session.events.emit(MediaRequest(MediaAction.Next));assertEquals(DesktopCommand.NextTrack,commands.last())
+            session.events.emit(MediaRequest(MediaAction.Seek,90000));assertEquals(DesktopCommand.SeekTo(60000),commands.last())
+            val count=commands.size;session.events.emit(MediaRequest(MediaAction.Pause,generation=999));assertEquals(count,commands.size)
+            session.events.emit(MediaRequest(MediaAction.Pause));assertEquals(DesktopCommand.SetPlaying(false),commands.last())
+            session.events.emit(MediaRequest(MediaAction.Previous));assertEquals(DesktopCommand.PreviousTrack,commands.last())
+            session.events.emit(MediaRequest(MediaAction.Toggle));assertEquals(DesktopCommand.TogglePlayPause,commands.last())
+            session.events.emit(MediaRequest(MediaAction.Stop));assertEquals(listOf(DesktopCommand.SetPlaying(false),DesktopCommand.SeekTo(0)),commands.takeLast(2))
+            val publications=session.published.size;delay(300);assertTrue(session.published.size>publications,"Timeline publishes periodically without host changes")
+            clock.value=clock.value.copy(epoch=3,positionMs=15000);assertEquals(15000L,session.published.last().positionMs)
+            tray.listener.onTogglePlayPause();assertEquals(DesktopCommand.TogglePlayPause,commands.last())
+            state.value=state.value.copy(isPlaying=true);assertFalse(power.active,"play intent without confirmed clock must not hold sleep")
+            clock.value=clock.value.copy(playing=true,epoch=1);assertTrue(power.active);assertEquals(OSPlaybackStatus.PLAYING,session.published.last().status)
+            state.value=state.value.copy(isBuffering=true);assertFalse(power.active)
+            state.value=state.value.copy(isBuffering=false,globalShortcutsEnabled=true);assertTrue(power.active);assertEquals(4,keys.keys.size);assertTrue(keys.keys.none {it in 0xb0..0xb3})
+            state.value=state.value.copy(running=false);assertFalse(power.active);assertEquals(OSPlaybackStatus.STOPPED,session.published.last().status)
+        }finally {coordinator.close()}
+        assertTrue(session.closed&&tray.closed&&power.closed&&keys.closed);assertFalse(power.active)
+    }
+    @Test fun dedupeKeepsRapidSameSourcePressesAndRejectsOnlyOppositeSourceDuplicates() {
+        var nanos=100L;val values=mutableListOf<MediaRequest>();val router=MediaCommandRouter({values.add(it)},{nanos})
+        assertTrue(router.accept(MediaRequest(MediaAction.Next)));assertTrue(router.accept(MediaRequest(MediaAction.Next)))
+        assertTrue(router.onAppCommand(11));assertEquals(2,values.size)
+        nanos+=51_000_000;router.onAppCommand(11);assertEquals(3,values.size)
+        router.accept(MediaRequest(MediaAction.Play));router.onAppCommand(14);assertEquals(4,values.size)
+        assertFalse(router.onAppCommand(999));router.accept(MediaRequest(MediaAction.Pause));assertEquals(5,values.size)
+        val distinct=mutableListOf<MediaRequest>();val second=MediaCommandRouter({distinct.add(it)},{nanos})
+        second.accept(MediaRequest(MediaAction.Pause));second.onAppCommand(46)
+        assertEquals(2,distinct.size,"Distinct Play and Pause intents must not be deduplicated")
+    }
+    @Test fun nativeMessagePumpDeliversPostedHotkeyAndReportsRealConflict() {
+        if(!System.getProperty("os.name").startsWith("Windows"))return
+        WindowsGlobalShortcuts().use {first->WindowsGlobalShortcuts().use {second->
+            val calls=AtomicInteger();val modifiers=WindowsGlobalShortcuts.MOD_CONTROL or WindowsGlobalShortcuts.MOD_ALT or WindowsGlobalShortcuts.MOD_SHIFT
+            assertIs<ShortcutResult.Success>(first.registerShortcut(200,"Isolated F24",modifiers,0x87){calls.incrementAndGet()})
+            val conflict=assertIs<ShortcutResult.Conflict>(second.registerShortcut(201,"Collision",modifiers,0x87){})
+            assertEquals(1409,conflict.errorCode)
+            first.postForTest(200)
+            val deadline=System.nanoTime()+2_000_000_000;while(calls.get()==0&&System.nanoTime()<deadline)Thread.sleep(5)
+            assertEquals(1,calls.get())
+            assertIs<ShortcutResult.Success>(first.registerShortcut(200,"Replace with F23",modifiers,0x86){calls.incrementAndGet()})
+            assertIs<ShortcutResult.Success>(second.registerShortcut(202,"Released F24",modifiers,0x87){})
+            first.unregisterShortcut(200);assertFalse(first.dispatch(200))
+            assertIs<ShortcutResult.Conflict>(first.registerShortcut(202,"Media reservation",0,0xb3){})
+        }}
+    }
+    @Test fun handleBasedPowerRequestCanBeClearedFromAnotherThread() {
+        if(!System.getProperty("os.name").startsWith("Windows"))return
+        WindowsPowerAdapter().use {power->assertTrue(power.requestPlaybackExecution(true));assertTrue(power.isPlaybackExecutionActive())
+            val result=java.util.concurrent.CompletableFuture.supplyAsync {power.requestPlaybackExecution(false)}.get()
+            assertTrue(result);assertFalse(power.isPlaybackExecutionActive())
         }
     }
-
-    /** Records coordinator requests without reserving a real media key during the component test. */
-    private class RecordingShortcuts : GlobalShortcutsAdapter {
-        val attemptedKeyCodes = mutableListOf<Int>()
-        private val actions = mutableMapOf<Int, () -> Unit>()
-        var closed = false
-            private set
-
-        override fun registerShortcut(id: Int, name: String, modifiers: Int, keyCode: Int, action: () -> Unit): ShortcutResult {
-            check(!closed)
-            attemptedKeyCodes.add(keyCode)
-            actions[id] = action
-            return ShortcutResult.Success(id, name)
-        }
-
-        override fun unregisterShortcut(id: Int) { actions.remove(id) }
-        override fun unregisterAll() { actions.clear() }
-        override fun close() {
-            unregisterAll()
-            closed = true
-        }
+    @Test fun launcherVectorRendersCanonicalPinkArtwork() {
+        val image=WindowsTrayAdapter.launcherImage();assertEquals(32,image.width)
+        assertTrue((0 until 32).any{x->(0 until 32).any{y->image.getRGB(x,y)==0xfff45b9a.toInt()}})
     }
-
+    @Test fun settingsDefaultToQuitAndShortcutsOffAndRestoreBothChoices() {
+        assertFalse(DesktopSettings().closeToTray);assertFalse(DesktopSettings().globalShortcutsEnabled)
+        val unavailable=object:TrayAdapter {
+            override fun initTray(title:String,listener:TrayListener) {}
+            override fun updateTooltip(tooltip:String) {}
+            override fun updatePlaybackStatus(status:OSPlaybackStatus) {}
+            override fun isSupported()=true
+            override fun isReady()=false
+            override fun removeTray() {}
+            override fun close() {}
+        }
+        assertFalse(shouldHideOnClose(true,unavailable),"A failed tray installation must not hide the only usable window")
+        assertFalse(shouldHideOnClose(false,Tray()))
+        assertTrue(shouldHideOnClose(true,Tray()))
+        val settings=DesktopSettings(closeToTray=true,globalShortcutsEnabled=true)
+        val restored=HostSnapshot().withSettings(DesktopSettings.fromJson(settings.toJson()))
+        assertTrue(restored.closeToTray&&restored.globalShortcutsEnabled)
+        assertEquals(settings,DesktopSettings.from(restored))
+    }
 }

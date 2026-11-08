@@ -33,6 +33,7 @@ internal data class DesktopSettings(
     val glassQuality: GlassQuality = GlassQuality.Full,
     val reducedMotion: Boolean = false,
     val closeToTray: Boolean = false,
+    val globalShortcutsEnabled: Boolean = false,
     val sidebarWidthDp: Float = WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.toFloat(),
     val inspectorWidthDp: Float = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.toFloat(),
     val alwaysOnTop: Boolean = false,
@@ -47,7 +48,7 @@ internal data class DesktopSettings(
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("version", VERSION)
-        put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray)
+        put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
@@ -66,6 +67,7 @@ internal data class DesktopSettings(
             return DesktopSettings(
                 glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
                 reducedMotion = field("reducedMotion") { it.booleanOrNull } ?: d.reducedMotion,
+                globalShortcutsEnabled = field("globalShortcuts") { it.booleanOrNull } ?: d.globalShortcutsEnabled,
                 closeToTray = field("closeToTray") { it.booleanOrNull } ?: d.closeToTray,
                 sidebarWidthDp = width("sidebarWidthDp", WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH, WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH, d.sidebarWidthDp),
                 inspectorWidthDp = width("inspectorWidthDp", WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH, WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH, d.inspectorWidthDp),
@@ -81,9 +83,9 @@ internal data class DesktopSettings(
             )
         }
 
-        /** The settings a snapshot holds; [closeToTray] has no snapshot field yet (Task 4.10), so it is carried over. */
-        fun from(snapshot: HostSnapshot, closeToTray: Boolean) = DesktopSettings(
-            glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = closeToTray,
+        /** The durable settings held by the actor snapshot. */
+        fun from(snapshot: HostSnapshot) = DesktopSettings(
+            glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
             volumeBoost = snapshot.volumeBoost, normalizationEnabled = snapshot.normalizationEnabled,
@@ -95,6 +97,7 @@ internal data class DesktopSettings(
 
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
+    closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
     glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,
     equalizerConfig = settings.equalizer, eqPreset = settings.eqPreset, volumeBoost = settings.volumeBoost,

@@ -1,105 +1,113 @@
 package com.musicglass.desktop
 
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import java.util.concurrent.atomic.AtomicLong
 
-/**
- * High-level coordinator managing Windows OS integrations:
- * SMTC, notification tray, power locks, global shortcuts, and presence.
- */
+/** OS surfaces reflect confirmed host state. Their buttons only dispatch intents. */
 internal class DesktopOSCoordinator(
-    val smtc: SMTCAdapter = WindowsSMTCAdapter(),
+    private val sink: (DesktopCommand) -> Unit,
+    private val state: StateFlow<HostSnapshot>,
+    private val clock: StateFlow<PlaybackClock>,
+    val session: WindowsMediaSession = NativeWindowsMediaSession(),
     val tray: TrayAdapter = WindowsTrayAdapter(),
     val power: PowerAdapter = WindowsPowerAdapter(),
     val shortcuts: GlobalShortcutsAdapter = WindowsGlobalShortcuts(),
-    val presence: PresenceAdapter = DiscordPresenceAdapter(),
+    private val artwork: ArtworkRepository? = null,
     private val onRestoreRequested: () -> Unit = {},
-    private val onTogglePlayPauseRequested: () -> Unit = {},
-    private val onNextRequested: () -> Unit = {},
-    private val onPreviousRequested: () -> Unit = {},
-    private val onQuitRequested: () -> Unit = {}
+    private val onQuitRequested: () -> Unit = { sink(DesktopCommand.Quit) },
+    dispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : AutoCloseable {
-
-    private val isDisposed = AtomicBoolean(false)
-    private var isPlaying = false
-
+    private val scope=CoroutineScope(SupervisorJob()+dispatcher)
+    private val generation=AtomicLong()
+    private var identity: Pair<String?,String?>?=null
+    private var artJob: Job?=null
+    private var shortcutSetting: Boolean?=null
+    private var lastPower: Boolean?=null
+    private var closed=false
+    val commandRouter=MediaCommandRouter(::route)
     init {
-        // Wire up SMTC media listener
-        smtc.setListener(object : OSMediaListener {
-            override fun onPlay() { setPlaybackState(true) }
-            override fun onPause() { setPlaybackState(false) }
-            override fun onTogglePlayPause() {
-                onTogglePlayPauseRequested()
-                setPlaybackState(!isPlaying)
-            }
-            override fun onNext() { onNextRequested() }
-            override fun onPrevious() { onPreviousRequested() }
-            override fun onSeekTo(positionMs: Long) { /* delegated to audio bridge */ }
-            override fun onStop() { setPlaybackState(false) }
+        tray.initTray(DesktopBuildIdentity.displayName,object : TrayListener {
+            override fun onRestoreWindow()=onRestoreRequested()
+            override fun onTogglePlayPause() { sink(DesktopCommand.TogglePlayPause) }
+            override fun onNext() { sink(DesktopCommand.NextTrack) }
+            override fun onPrevious() { sink(DesktopCommand.PreviousTrack) }
+            override fun onQuit()=onQuitRequested()
         })
-
-        // Wire up Tray listener
-        tray.initTray(
-            title = "Riff Music Player",
-            listener = object : TrayListener {
-                override fun onRestoreWindow() { onRestoreRequested() }
-                override fun onTogglePlayPause() {
-                    onTogglePlayPauseRequested()
-                    setPlaybackState(!isPlaying)
-                }
-                override fun onNext() { onNextRequested() }
-                override fun onPrevious() { onPreviousRequested() }
-                override fun onQuit() { onQuitRequested() }
+        scope.launch(start=CoroutineStart.UNDISPATCHED) { session.requests.collect { commandRouter.accept(it) } }
+        scope.launch(start=CoroutineStart.UNDISPATCHED) { state.collect { publish();configureShortcuts(it.globalShortcutsEnabled) } }
+        scope.launch { var previous: PlaybackClock?=null;clock.collect { value ->
+            if(previous?.epoch!=value.epoch || previous?.entryId!=value.entryId || previous?.playing!=value.playing)publish()
+            previous=value
+        } }
+        scope.launch { while(isActive) { delay(250);publish() } }
+        scope.launch { session.capability.collect { capability ->
+            if(capability is MediaCapability.Unavailable)sink(DesktopCommand.OsCapabilityNotice(capability.reason))
+        } }
+    }
+    private fun route(request: MediaRequest) {
+        if(request.generation>=0 && request.generation!=generation.get())return
+        when(request.action) {
+            MediaAction.Play->sink(DesktopCommand.SetPlaying(true))
+            MediaAction.Pause->sink(DesktopCommand.SetPlaying(false))
+            MediaAction.Toggle->sink(DesktopCommand.TogglePlayPause)
+            MediaAction.Next->sink(DesktopCommand.NextTrack)
+            MediaAction.Previous->sink(DesktopCommand.PreviousTrack)
+            MediaAction.Seek->if(state.value.currentTrack.durationMs>0)sink(DesktopCommand.SeekTo(request.positionMs.coerceIn(0,state.value.currentTrack.durationMs)))
+            MediaAction.Stop->{sink(DesktopCommand.SetPlaying(false));sink(DesktopCommand.SeekTo(0))}
+        }
+    }
+    @Synchronized private fun publish() {
+        if(closed)return
+        val value=state.value;val anchor=clock.value
+        val nextIdentity=value.currentEntryId to value.currentTrack.artworkKey
+        if(identity!=nextIdentity) {
+            identity=nextIdentity;generation.incrementAndGet();artJob?.cancel();artJob=null
+        }
+        val gen=generation.get()
+        val audible=value.currentEntryId!=null && anchor.entryId==value.currentEntryId && value.running && value.isPlaying && anchor.playing && !value.isBuffering
+        val hasTrack=value.currentEntryId!=null
+        val playback=if(!hasTrack||!value.running)OSPlaybackStatus.STOPPED else if(audible)OSPlaybackStatus.PLAYING else OSPlaybackStatus.PAUSED
+        val snapshot=WindowsMediaSnapshot(if(hasTrack)value.currentTrack.title else "",value.currentTrack.artist,value.currentTrack.album,
+            value.currentTrack.durationMs.coerceAtLeast(0),(if(anchor.entryId==value.currentEntryId)anchor.positionAt(System.nanoTime()) else value.playbackPositionMs).coerceAtLeast(0),playback,
+            value.isBuffering,hasTrack&&value.currentTrack.durationMs>0,value.queueEntries.size>1,value.queueEntries.size>1,gen)
+        session.publish(snapshot)
+        tray.updatePlaybackStatus(playback)
+        tray.updateTooltip(if(hasTrack)"Riff - ${snapshot.title} - ${snapshot.artist}" else "Riff")
+        if(lastPower!=audible) {
+            lastPower=audible
+            if(!power.requestPlaybackExecution(audible))sink(DesktopCommand.OsCapabilityNotice("Windows could not update the playback power request"))
+        }
+        if(artJob==null && hasTrack) {
+            val key=value.currentTrack.artworkKey
+            artJob=scope.launch(Dispatchers.IO) {
+                val file=key?.let { artwork?.exportForSession(it) }
+                if(generation.get()==gen)session.setArtwork(file,gen)
             }
-        )
-    }
-
-    fun onTrackChanged(
-        title: String,
-        artist: String,
-        album: String = "",
-        durationMs: Long = 0L,
-        artworkUrl: String? = null
-    ) {
-        val meta = OSTrackMetadata(
-            title = title,
-            artist = artist,
-            album = album,
-            durationMs = durationMs,
-            artworkUrl = artworkUrl
-        )
-        smtc.updateMetadata(meta)
-        tray.updateTooltip("Riff - $title - $artist")
-        if (isPlaying) {
-            presence.updatePresence(title, artist, isPlaying = true, durationMs = durationMs, positionMs = 0L)
         }
     }
-
-    fun setPlaybackState(playing: Boolean) {
-        this.isPlaying = playing
-        val status = if (playing) OSPlaybackStatus.PLAYING else OSPlaybackStatus.PAUSED
-
-        smtc.updatePlaybackStatus(status)
-        tray.updatePlaybackStatus(status)
-        power.requestPlaybackExecution(playing)
-
-        if (!playing) {
-            presence.clearPresence()
+    private fun configureShortcuts(enabled:Boolean) {
+        if(shortcutSetting==enabled)return
+        shortcutSetting=enabled;shortcuts.unregisterAll()
+        if(!enabled)return
+        val modifiers=WindowsGlobalShortcuts.MOD_CONTROL or WindowsGlobalShortcuts.MOD_ALT
+        val bindings=listOf(Triple(301,"Play or pause",0x50),Triple(302,"Next track",0x27),Triple(303,"Previous track",0x25),Triple(304,"Restore Riff",0x52))
+        for((id,name,key) in bindings) {
+            val result=shortcuts.registerShortcut(id,name,modifiers,key) {
+                when(id){301->sink(DesktopCommand.TogglePlayPause);302->sink(DesktopCommand.NextTrack);303->sink(DesktopCommand.PreviousTrack);304->onRestoreRequested()}
+            }
+            if(result is ShortcutResult.Conflict)sink(DesktopCommand.OsCapabilityNotice("Global shortcut '$name' is unavailable"))
         }
     }
-
-    fun updateTimeline(positionMs: Long, durationMs: Long) {
-        smtc.updateTimeline(OSTimelineState(positionMs, durationMs))
+    fun bind(hwnd:Long)=session.bind(hwnd)
+    /** Fallback remains opt-in until physical keyboard acceptance establishes it is needed. */
+    fun onAppCommand(command:Int):Boolean {
+        if(!java.lang.Boolean.getBoolean("riff.windows.appCommandFallback") || command !in setOf(11,12,13,14,46,47))return false
+        scope.launch { commandRouter.onAppCommand(command) };return true
     }
-
-    fun isPlaybackActive(): Boolean = isPlaying
-
     override fun close() {
-        if (isDisposed.compareAndSet(false, true)) {
-            power.requestPlaybackExecution(false)
-            shortcuts.close()
-            tray.close()
-            smtc.close()
-            presence.close()
-        }
+        synchronized(this){if(closed)return;closed=true}
+        scope.cancel();artJob?.cancel();artJob=null
+        listOf(shortcuts,tray,session,power).forEach { runCatching { it.close() }.onFailure { error -> System.err.println("Windows integration cleanup: ${error.message}") } }
     }
 }

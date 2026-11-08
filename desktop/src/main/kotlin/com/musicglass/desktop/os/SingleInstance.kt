@@ -1,0 +1,84 @@
+package com.musicglass.desktop
+
+import com.sun.jna.*
+import com.sun.jna.ptr.LongByReference
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.serialization.json.*
+
+/** The OS owns the mutex lifetime; a crashed process leaves no lock file to remove. */
+internal class SingleInstance private constructor(private val handle:Long) : AutoCloseable {
+    private interface Api: Library {
+        fun rw_instance_acquire(scope:WString,result:LongByReference):Int
+        fun rw_instance_poll(handle:Long,buffer:Pointer,size:Int):Int
+        fun rw_instance_reply(handle:Long,accepted:Int)
+        fun rw_instance_forward(scope:WString,buffer:ByteArray,size:Int):Int
+        fun rw_instance_close(handle:Long)
+    }
+    private val closed=AtomicBoolean()
+    private val channel=Channel<List<String>>(128)
+    val incoming=channel.receiveAsFlow()
+    private val thread=Thread({
+        Memory(65536).use { buffer ->
+            val acceptedIds=linkedSetOf<String>()
+            try { while(!closed.get()) {
+                val size=api.rw_instance_poll(handle,buffer,65536)
+                if(size>0) {
+                    val message=decodeMessage(buffer.getByteArray(0,size))
+                    val accepted=message!=null&&(message.id in acceptedIds || channel.trySend(message.values).isSuccess)
+                    if(accepted && message!=null) {
+                        acceptedIds.add(message.id)
+                        while(acceptedIds.size>128)acceptedIds.remove(acceptedIds.first())
+                    }
+                    api.rw_instance_reply(handle,if(accepted)1 else 0)
+                } else Thread.sleep(10)
+            } } finally { api.rw_instance_close(handle);channel.close() }
+        }
+    },"RiffSingleInstance").apply { isDaemon=true;start() }
+    override fun close() { if(closed.compareAndSet(false,true))thread.join(6000) }
+    companion object {
+        private val api:Api by lazy {
+            val dir=System.getProperty("riff.windows.native.dir")?:System.getProperty("riff.native.dir")?:"desktop/build/native"
+            Native.load(File(dir,"riff_windows.dll").absolutePath,Api::class.java)
+        }
+        private fun valid(values:List<String>)=values.size<=128&&values.all { value ->
+            value.length<=32768&&!value.contains('\u0000')&&(parseYouTubeLink(value)!=null||
+                File(value).let { it.isAbsolute&&it.isFile&&it.extension.lowercase() in LibraryScanner.SUPPORTED })
+        }
+        private data class LaunchMessage(val id:String,val values:List<String>)
+        internal fun encode(values:List<String>):ByteArray {
+            require(valid(values)) { "Only existing absolute audio files and supported YouTube links may be forwarded" }
+            val text=buildJsonObject { put("version",1);put("requestId",java.util.UUID.randomUUID().toString());put("args",JsonArray(values.map(::JsonPrimitive))) }.toString().toByteArray(Charsets.UTF_8)
+            require(text.size<=65520) { "Launch arguments exceed the pipe limit" };return text
+        }
+        internal fun decode(bytes:ByteArray):List<String>?=decodeMessage(bytes)?.values
+        private fun decodeMessage(bytes:ByteArray):LaunchMessage?=runCatching {
+            require(bytes.size in 1..65520)
+            val json=Json.parseToJsonElement(Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(bytes)).toString()).jsonObject
+            require(json.keys==setOf("version","requestId","args")&&json.getValue("version").jsonPrimitive.int==1)
+            val id=json.getValue("requestId").jsonPrimitive.content
+            require(java.util.UUID.fromString(id).toString()==id)
+            val values=json.getValue("args").jsonArray.map { it.jsonPrimitive.content }.also { require(valid(it)) }
+            LaunchMessage(id,values)
+        }.getOrNull()
+        /** Null means the existing primary acknowledged this launch. No UI or player is constructed. */
+        fun acquire(directory:File,values:List<String>):SingleInstance? {
+            val message=encode(values)
+            val hash=MessageDigest.getInstance("SHA-256").digest(directory.canonicalPath.lowercase().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
+            val deadline=System.nanoTime()+10_000_000_000L
+            while(System.nanoTime()<deadline) {
+                val result=LongByReference();val status=api.rw_instance_acquire(WString(hash),result)
+                check(status>=0) { "Single-instance acquisition failed: ${status.toUInt().toString(16)}" }
+                if(status==0)return SingleInstance(result.value)
+                val sent=api.rw_instance_forward(WString(hash),message,message.size)
+                if(sent==1)return null
+                check(sent>=0) { "The primary rejected the forwarded launch" }
+                Thread.sleep(10)
+            }
+            error("The existing Riff process did not acknowledge the launch")
+        }
+    }
+}

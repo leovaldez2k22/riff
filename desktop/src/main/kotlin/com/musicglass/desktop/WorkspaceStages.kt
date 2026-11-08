@@ -805,6 +805,17 @@ internal fun SettingsStage(
             Label("Visual physics, appearance, and audio DSP preferences", font, RiffDesign.muted, size = 15)
         }
 
+        item {
+            val host=LocalDesktopHost.current
+            if(host!=null) {
+                val settings by host.state.collectAsState()
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    DataAction("Close to tray: ${if(settings.closeToTray) "On" else "Off"}",font) { host.dispatch(DesktopCommand.SetCloseToTray(!settings.closeToTray)) }
+                    DataAction("Global shortcuts: ${if(settings.globalShortcutsEnabled) "On" else "Off"}",font) { host.dispatch(DesktopCommand.SetGlobalShortcuts(!settings.globalShortcutsEnabled)) }
+                    Label("Ctrl+Alt+P: play/pause; arrows: previous/next; Ctrl+Alt+R: restore",font,RiffDesign.muted,size=13)
+                }
+            }
+        }
         item { HistoryPrivacyTools(font) }
         item { SleepTimerTools(font) }
         // PLAN.md Task 3.5: the mood filter was removed (nothing read it); Task 6.4 brings moods back working.
@@ -920,8 +931,8 @@ internal fun SettingsStage(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Label("Riff Desktop — Milestone 2 Preview", font, Color.White, size = 17)
-                Label("Windows 11 x64 Feasibility Build • Compose Multiplatform 1.12.2 • JDK 21", font, RiffDesign.muted, size = 13)
+                Label("${DesktopBuildIdentity.displayName}", font, Color.White, size = 17)
+                Label("${DesktopBuildIdentity.platformName}", font, RiffDesign.muted, size = 13)
                 Label("Bundled Inter 4.1 variable font (opsz=14/32) with AGSL-to-SkSL shader parity.", font, RiffDesign.muted, size = 13)
             }
         }
