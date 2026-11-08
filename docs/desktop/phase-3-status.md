@@ -306,3 +306,9 @@ Older hosts are refused at the handshake. **No soak covers 2.9 or 2.10**; the la
 ## Protocol 2.11 (7 November 2026, PLAN.md Task 3.9)
 
 The worker protocol is now **`riff-audio/2.11`**. It removes three messages nothing used: `SetPlaybackRate` (speed is per entry, `SetEntryRate`), `SetDSPConfig` (the host sends `SetCanonicalDSP`) and the `FeatureSpectrumFrame` event (no screen showed it). Their tags (commands `0x06`, `0x07`, event `0x24`) are now unknown and fail the frame. Older hosts are refused at the handshake. **No soak covers 2.11.**
+
+## Production storage tests (8 November 2026, PLAN.md Task 3.10)
+
+Observed component verification: prototype-backed database tests now exercise actual SQLite, its WAL checkpoint, scoped history/playlists, durable sessions, cold recovery and the production audio cache. The original full 50,000-record read bound remains under 100 ms. Its first production result was 356 ms; bounded canonical metadata and SQLite-order caching brought the final combined run to 30 ms. Cold recovery took 1,227 ms separately and has no 100 ms claim. Metadata/order budgets and canonical read-back/import costs are recorded in PLAN.md. Four added tests cover fields/scopes, rollback/external commits, overflow and long identifiers.
+
+The standalone desktop lane passed 425 tests; the final combined storage/navigation lane `desktop-20261108T044938Z` passed 435 tests in 66 suites, with none failed or skipped. PR lane `pr-20261108T045404Z` passed all nine gates after restoring the existing build environment and adding five independently checked POM checksum pins. This records component/build verification; the outstanding Native, screen, listening and current-runtime soak acceptance remains open.
