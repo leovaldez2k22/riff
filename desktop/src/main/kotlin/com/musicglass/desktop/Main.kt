@@ -378,7 +378,7 @@ fun main(rawArgs: Array<String>) {
                                     } else {
                                         "RIFF  /  MINI-PLAYER"
                                     }
-                                    Label(titleLabel, font, RiffDesign.muted, size = 13)
+                                    RiffText(titleLabel, style=RiffText.subtitle, color=RiffDesign.muted)
                                 }
                             }
 
@@ -432,7 +432,7 @@ fun main(rawArgs: Array<String>) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Label(msg, font, Color.White, size = 13)
+                                    RiffText(msg, style=RiffText.subtitle, color=Color.White)
                                     if(hostSnapshot.pendingDownloadRemoval!=null)DataAction("Undo",font){host.dispatch(DesktopCommand.UndoDownloadRemoval)}
                                     Box(
                                         modifier = Modifier
@@ -440,7 +440,7 @@ fun main(rawArgs: Array<String>) {
                                             .clickable { host.dispatch(DesktopCommand.DismissNotification()) }
                                             .padding(2.dp)
                                     ) {
-                                        Label("✕", font, RiffDesign.muted, size = 12)
+                                        RiffText("✕", style=RiffText.subtitle, color=RiffDesign.muted)
                                     }
                                 }
                             }
@@ -491,18 +491,6 @@ private fun Action(text: String, font: FontFamily, modifier: Modifier = Modifier
     }
 }
 
-@Composable
-internal fun Label(text: String, font: FontFamily, color: Color = Color.White, size: Int = 15) {
-    val style = when (size) {
-        34 -> RiffText.largeTitle
-        22 -> RiffText.sectionHeading
-        20 -> RiffMenu.title
-        17 -> RiffText.rowTitle
-        13 -> RiffText.subtitle
-        else -> RiffText.body.copy(fontFamily = if (size >= 20) InterDisplayFamily else font, fontSize = size.sp)
-    }
-    BasicText(text, style = style.copy(color = color))
-}
 
 private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
     Font("fonts/inter_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
