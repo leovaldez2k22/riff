@@ -38,6 +38,7 @@ internal sealed interface DesktopCommand {
     data class RemoveFromQueue(val trackId: String) : Queue
     data class RemoveQueueEntry(val queueId: String) : Queue
     data object UndoQueueAction : Queue
+    data class AddTrackToQueue(val track:SongItem):Queue
     data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : Shell
     data class SetSearchQuery(val query: String) : Provider

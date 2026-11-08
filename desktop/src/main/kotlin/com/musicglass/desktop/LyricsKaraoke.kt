@@ -179,7 +179,7 @@ internal fun KaraokeLine(line: LyricLine, active: Boolean, backingActive: Boolea
     Column(modifier.fillMaxWidth().padding(vertical = RiffLyrics.linePad)
         .semantics { if (active) stateDescription = "Current lyric" }) {
         if (line.text.isNotBlank() || line.backing == null)
-            KaraokeText(line.text.ifBlank { "♪" }, line.parts, active, position, motion, RiffLyrics.text, RiffLyrics.textLine)
+            if(line.text.isBlank())RiffIcon(RiffIcons.Library,"Instrumental",tint=RiffColors.muted) else KaraokeText(line.text, line.parts, active, position, motion, RiffLyrics.text, RiffLyrics.textLine)
         line.backing?.let { backing ->
             KaraokeText(backing.text, backing.parts, backingActive, position, motion, RiffLyrics.backing, RiffLyrics.backingLine,
                 Modifier.padding(top = RiffLyrics.backingGap).testTag(backingTag))

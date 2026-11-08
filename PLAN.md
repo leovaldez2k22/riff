@@ -1227,91 +1227,105 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 ## Phase 5: Design shell
 
+**Implementation ledger, 8 November 2026:** all seventeen tasks are implemented. Final background verification: desktop lane `desktop-20261108T122720Z` PASS_LOCAL (78 suites / 462 tests, zero failed or skipped), 92 verified offscreen PNGs, 180 contrast comparisons (minimum 4.6057:1), and distribution/JAR audit pass. Raster timing was contended and does not establish display performance. Task 5.13 remains unticked for its explicit owner screen check; phase-level screen/full-PR acceptance remains open. See [Phase 5 status](docs/desktop/phase-5-status.md) for source, automated receipts and explicit held acceptance; [unfinished acceptance](docs/desktop/unfinished-acceptance.md) preserves Phase 4 and older carryover. Offscreen/component passes do not close the screen or full-PR gates. New files use the planned directories but retain the existing namespace for internal shell/token access until the Task 10.6 package migration.
+
 *Done when:* offscreen renders show glass over artwork colour on every panel, every interaction in section 2.3 exists, and lint tests block literal styling. Final acceptance waits for the owner's screen check.
 
-- **[ ] Task 5.1: Offscreen render gallery**
+- **[x] Task 5.1: Offscreen render gallery**
   - **Goal:** See the UI without opening a window, so design work can continue under the hold.
   - **Files to Create / Modify / Delete:** Create `$T/ui/OffscreenGallery.kt`, `scripts/desktop/render-gallery.py`.
   - **Key Classes, Interfaces & Signatures:** `fun renderScreen(name: String, size: IntSize, scale: Float, content: @Composable () -> Unit): File`, built on `ImageComposeScene`.
   - **Implementation Details:** Output PNGs to `artifacts/desktop/gallery/<date>/` at 1280×800, 1920×1080 and 800×600, scale 1 and 1.5. Fixture data stays in test sources only. Check the SkSL glass shader works under the raster surface. If it doesn't, note it and find another offscreen path before relying on these images.
   - **Verification Step:** The script writes PNGs with no window opened. The owner can review them whenever they like.
+  - **Implementation / evidence, 8 November 2026:** Test-only ImageComposeScene gallery covers 12 routes at three sizes/two densities, both Mini modes, three artwork profiles at all four qualities, and raster shader samples. Runner requires all 92 PNG identities, sizes and SHA-256 hashes, zero native windows and a stable source fingerprint. See docs/desktop/phase-5-status.md for final receipt and raster timing limits.
 
-- **[ ] Task 5.2: Theme layer**
+- **[x] Task 5.2: Theme layer**
   - **Goal:** One way to read design values.
   - **Files to Create / Modify / Delete:** Create `$D/ui/theme/RiffTheme.kt`. Delete `$D/RiffDesign.kt`. Modify its callers.
   - **Key Classes, Interfaces & Signatures:** `object RiffDesktop { val hoverRow; val hoverIcon; val scrollbarWidth; val desktopRowHeight; ... }`, `@Composable fun RiffTheme(reducedMotion: Boolean, content: @Composable () -> Unit)`.
   - **Implementation Details:** Map old `RiffDesign` values to tokens. Any value without a token gets one in `RiffDesktop` with a comment saying why.
   - **Verification Step:** **Unit**, and gallery images match before and after.
+  - **Implementation / evidence, 8 November 2026:** RiffTheme/RiffColors/RiffDesktop replace RiffDesign. Android colors and geometry have contract tests; all 80 baseline/theme-only images were pixel-identical. New geometry has documented desktop tokens.
 
-- **[ ] Task 5.3: `RiffText`**
+- **[x] Task 5.3: `RiffText`**
   - **Goal:** Text never wraps by accident.
   - **Files to Create / Modify / Delete:** Create `$D/ui/theme/RiffText.kt`, `$T/ui/RiffTextTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun RiffText(text: String, style: RiffTextStyle, maxLines: Int = 1, overflow: TextOverflow = TextOverflow.Ellipsis, color: Color = Color.Unspecified, modifier: Modifier = Modifier)`.
   - **Implementation Details:** No size parameter. Styles come from Android's token names. No `font` parameter: remove the 53 threaded `font: FontFamily` parameters through the theme as files are migrated.
   - **Verification Step:** Offscreen test: a 300-character title stays one line in a row.
+  - **Implementation / evidence, 8 November 2026:** RiffText uses canonical style tokens, one line and ellipsis by default; multiline is explicit. A 300-character unbroken title truncates at both densities. Skia isLineEllipsized was unreliable; visible range/overflow plus rendered pixels establish truncation.
 
-- **[ ] Task 5.4: Migrate `Label` to `RiffText`**
-  - **Goal:** Replace 241 calls.
+- **[x] Task 5.4: Migrate `Label` to `RiffText`**
+  - **Goal:** Replace the 219 calls remaining at Phase 4 commit b010b54 (241 was the older audit estimate).
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt:760`, `$D/WorkspaceStages.kt`, `$D/InspectorPane.kt`, `$D/DesktopDock.kt`, `$D/MiniPlayer.kt`, `$D/NavigationSidebar.kt`, `$D/LibraryTools.kt`, `$D/CatalogBrowserStage.kt`, `$D/DesktopEncore.kt`, `$D/DesktopEncoreStories.kt`, `$D/CanonicalEqualizerPanel.kt`, `$D/PlaybackSpeedControls.kt`. Delete `Label`.
   - **Key Classes, Interfaces & Signatures:** None new.
   - **Implementation Details:** Mechanical, one file per commit. If this exceeds a turn, stop at a file boundary and continue next turn. Pick the style that matches the Android counterpart, not just the old size.
   - **Verification Step:** No `Label(` remains, and gallery images show no clipped or wrapped rows.
+  - **Implementation / evidence, 8 November 2026:** The measured Phase 4 baseline has 219 Label calls, not the plan's earlier 241 estimate. They were migrated in twelve individual-file commits before the atomic font-plumbing and shell integration. Label and all 53 threaded FontFamily parameters are gone. Existing canonical type tokens determine each migrated style; old raw styles remain only within the shrinking Phase 6 budget.
 
-- **[ ] Task 5.5: Icons**
+- **[x] Task 5.5: Icons**
   - **Goal:** Replace emoji and placeholder shapes.
   - **Files to Create / Modify / Delete:** Create `$D/ui/theme/RiffIcons.kt` from `$A/RoundedTransportIcons.kt` and `$A/SettingIcons.kt`. Modify `$D/WorkspaceStages.kt:733,744,754`, `$D/DesktopDock.kt:144-145`, `$D/NavigationSidebar.kt:51-58`. Update `NOTICE.md`.
   - **Key Classes, Interfaces & Signatures:** `object RiffIcons { val Play: ImageVector; val Pause; val Next; val Previous; val Shuffle; val Repeat; val RepeatOne; ... }`.
   - **Implementation Details:** Copy vector data, keep licence notices, and add no icon dependency. The logo comes from Android's launcher art (`ic_launcher.xml`) as a vector.
   - **Verification Step:** No emoji in main (a grep test on those code points), and gallery images show the icons.
+  - **Implementation / evidence, 8 November 2026:** Canonical rounded vectors and Android launcher paths replace emoji/invented transport glyphs, without a new icon dependency. Source URLs/checksums and Apache notice ship in META-INF. The upstream rounded microphone glyph represents Podcasts because no rounded Podcasts SVG exists. Source lint rejects emoji.
 
-- **[ ] Task 5.6: Shell-level backdrop**
+- **[x] Task 5.6: Shell-level backdrop**
   - **Goal:** Put artwork colour behind everything.
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt`, `$D/AmbientBackdrop.kt`, `$D/ArtworkPalette.kt`. Port `backdropScrimAlpha`, `backdropIsWhite` from `$A/PlayerBackdrop.kt` into `$D/AmbientBackdrop.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun ShellBackdrop(track: () -> SongItem, quality: GlassQuality, modifier: Modifier)`.
   - **Implementation Details:** One backdrop at the root under `riffBackdropSource`. Crossfade on track change. Mesh calculation stays off the UI thread. Compare palette output with Android's on 10 shared images, and align them if different.
   - **Verification Step:** Gallery images for dark, bright and white covers, and a palette parity test. Measure frame cost offscreen; final numbers wait for the owner's screen check.
+  - **Implementation / evidence, 8 November 2026:** One root artwork-mesh backdrop crossfades by artwork identity, samples off the existing derived palette and ports Android luminance/scrim math. Ten shared images match Android palette output. Gallery review exposed insufficient bright-cover contrast, so an additional desktop scrim floor now reserves readable muted/pink text over 10% white lifts without changing the Android palette/ramp functions. Gallery includes dark/bright/white profiles; raster snapshot cost is measured separately from encoding. Displayed frame rate remains held.
 
-- **[ ] Task 5.7: Glass on the sidebar and dock**
+- **[x] Task 5.7: Glass on the sidebar and dock**
   - **Goal:** The panels sample the backdrop.
   - **Files to Create / Modify / Delete:** Modify `$D/NavigationSidebar.kt:38-39`, `$D/DesktopDock.kt:66-67`, `$D/DesktopGlass.kt`.
   - **Key Classes, Interfaces & Signatures:** `Modifier.riffGlassPanel(quality: GlassQuality, shape: Shape)`.
   - **Implementation Details:** Remove the opaque `background`. Quality settings fall back to a tinted solid. Check text contrast at least 4.5:1 over white covers using the scrim.
   - **Verification Step:** Gallery images at each glass quality, and a contrast test on rendered pixels.
+  - **Implementation / evidence, 8 November 2026:** Sidebar and dock sample the shared glass backdrop, with quality fallback and readability veil. The initial white-only test missed bright gold and main-content failures; the corrected scrim and expanded five-cover/four-quality/three-surface test now yield 180 passing white/muted/pink comparisons, minimum 4.6057:1. Selected translucent/pink labels were corrected too. Full and Frost raster samples differ, confirming real shader output.
 
-- **[ ] Task 5.8: Glass on the inspector, mini player and focused player**
+- **[x] Task 5.8: Glass on the inspector, mini player and focused player**
   - **Goal:** Finish the panels.
   - **Files to Create / Modify / Delete:** Modify `$D/InspectorPane.kt:81`, `$D/MiniPlayer.kt:53-54`, `$D/WorkspaceStages.kt:668-775`.
   - **Key Classes, Interfaces & Signatures:** Same modifier.
   - **Implementation Details:** The mini window has its own backdrop instance. Focused player uses the full-bleed version from section 2.2.
   - **Verification Step:** Gallery images, including mini sizes.
+  - **Implementation / evidence, 8 November 2026:** Inspector, focused player and both Mini modes use glass surfaces; the Mini composition has its own root backdrop. Detailed responsive focused-player redesign and removal of its old bounded artwork remain Task 6.5, not a claim of this phase.
 
-- **[ ] Task 5.9: Hover, cursor and click primitives**
+- **[x] Task 5.9: Hover, cursor and click primitives**
   - **Goal:** Desktop behaviour in one place.
   - **Files to Create / Modify / Delete:** Create `$D/ui/kit/RiffInteraction.kt`, `$T/ui/RiffInteractionTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun Modifier.riffHover(kind: HoverKind): Modifier`, `fun Modifier.riffClickable(role: Role, label: String, onDoubleClick: (() -> Unit)? = null, onClick: () -> Unit): Modifier`.
   - **Implementation Details:** Sets hand cursor, semantics and hover state. Hover shouldn't recompose the row, so draw it through a draw modifier.
   - **Verification Step:** `runComposeUiTest` with mouse-enter input, counting no recomposition of the row content.
+  - **Implementation / evidence, 8 November 2026:** Shared hover/cursor/click/focus semantics are wired through UI callers. Hover draws token opacity without row-content recomposition. Reduced motion snaps state rather than animating it. Accessible names and selected state are provided by shared controls.
 
-- **[ ] Task 5.10: Scrollbars**
+- **[x] Task 5.10: Scrollbars**
   - **Goal:** Every scrolling surface shows position.
   - **Files to Create / Modify / Delete:** Create `$D/ui/kit/RiffScrollbar.kt`, `$D/ui/kit/RiffList.kt`. Modify `$D/WorkspaceStages.kt`, `$D/InspectorPane.kt`, `$D/CatalogBrowserStage.kt`, `$D/LibraryTools.kt`, `$D/DesktopEncore.kt`, `$D/NavigationSidebar.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun RiffLazyColumn(state: LazyListState, ...)`, wrapping `VerticalScrollbar` styled per section 2.3.
   - **Implementation Details:** Use `RiffLazyColumn` everywhere. Under reduced motion, the bar doesn't fade.
   - **Verification Step:** A grep test: no bare `LazyColumn` or `verticalScroll` outside `ui/kit`. Offscreen drag test moves the list.
+  - **Implementation / evidence, 8 November 2026:** All lazy/ScrollState surfaces use shared scrollbars with 8dp track, 4dp growing thumb, one-second fade and reduced-motion visibility. Real offscreen pointer drags move lazy and ScrollState content, including both densities. Narrow Library category tabs scroll instead of clipping. Source lint rejects bare scrolling surfaces.
 
-- **[ ] Task 5.11: Tooltips**
+- **[x] Task 5.11: Tooltips**
   - **Goal:** Explain icon-only controls.
   - **Files to Create / Modify / Delete:** Create `$D/ui/kit/RiffTooltip.kt`. Modify `$D/DesktopDock.kt`, `$D/NavigationSidebar.kt`, `$D/Main.kt:724-757`, `$D/InspectorPane.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun RiffTooltip(text: String, shortcut: String? = null, content: @Composable () -> Unit)`.
   - **Implementation Details:** Frosted, as in `$A/FrostedPopup.kt`. Screen-reader name stays on the control.
   - **Verification Step:** Offscreen hover test after the delay, and gallery image.
+  - **Implementation / evidence, 8 November 2026:** Shared glass tooltips wait 500ms and derive available chords from the same registry. Dock, Mini, captions, sidebar, focused transport and row actions have named controls. Delayed offscreen hover produces tooltip pixels without an AWT window.
 
-- **[ ] Task 5.12: Context menus**
+- **[x] Task 5.12: Context menus**
   - **Goal:** Right-click everywhere that has actions.
   - **Files to Create / Modify / Delete:** Create `$D/ui/kit/RiffContextMenu.kt`, `$D/ui/SongActions.kt`. Modify `$D/WorkspaceStages.kt`, `$D/CatalogBrowserStage.kt`, `$D/InspectorPane.kt:360`, `$D/DesktopDock.kt`.
   - **Key Classes, Interfaces & Signatures:** `data class MenuAction(val id: String, val label: String, val icon: ImageVector?, val shortcut: String?, val enabled: Boolean, val run: () -> Unit)`, `fun songActions(song: SongItem, context: ActionContext): List<MenuAction>`.
   - **Implementation Details:** Actions follow `$A/SongActionMenu.kt` as of today, which removed Play next. Hide actions that don't work yet, rather than showing them disabled. Shift+F10 and the Menu key open it. Keyboard navigation inside it.
   - **Verification Step:** Offscreen right-click test, a semantics test, and a test that each action reaches a host command.
+  - **Implementation / evidence, 8 November 2026:** Song/album/artist/playlist/provider/queue/art context menus have real host-backed actions, hide unsupported entries, omit Play next, and support right-click, Shift+F10 and Menu. Popups clamp to the viewport and consume keyboard navigation. Offscreen tests exercise all three opening paths, filtering and Enter dispatch. Queue append preserves current occurrence and paused state; in-window row-to-queue/playlist drag and occurrence-aware selection are implemented and tested.
 
 - **[ ] Task 5.13: Title bar and caption buttons**
   - **Goal:** Native-feeling chrome.
@@ -1319,34 +1333,39 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun TitleBar(state: TitleBarState, onCaption: (CaptionAction) -> Unit)`.
   - **Implementation Details:** Hover colours per Windows conventions, red close. Keep maximize-button hit-test code for Snap layouts, which `RenderingContractTest` checks.
   - **Verification Step:** Hit-test tests stay green. **Owner screen check:** Snap hover, Win+Z.
+  - **Implementation / evidence, 8 November 2026:** Shared TitleBar preserves native caption/maximize hit-region callbacks, red close hover and accessible icon controls. Offscreen close input and hit-region regressions pass. Custom Close now shares native window close policy, fixing a carryover bypass of close-to-tray. Snap hover/Win+Z and real HWND lifecycle acceptance remain held, so this checkbox remains open.
 
-- **[ ] Task 5.14: Divider repair**
+- **[x] Task 5.14: Divider repair**
   - **Goal:** Panel resizing works.
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt:331`, `$D/WorkspaceDivider.kt:40,78,81`, `$T/WorkspaceLayoutTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun Modifier.dividerDrag(state: DividerState)`.
   - **Implementation Details:** Add both widths to the `remember` keys. Use a stable `pointerInput` key so the gesture doesn't restart mid-drag. Convert pixels with `LocalDensity`. Persist at drag end, not per pixel.
   - **Verification Step:** Offscreen drag test at scale 1 and 1.5: width changes by the right dp.
+  - **Implementation / evidence, 8 November 2026:** Stable pointerInput accumulates physical deltas through LocalDensity, previews local widths during drag and persists once at end. Both saved widths participate in remembered constraints. Pointer tests run at 1x/1.5x; pure conversion/clamping and single-commit checks pass.
 
-- **[ ] Task 5.15: Shortcut registry**
+- **[x] Task 5.15: Shortcut registry**
   - **Goal:** Every shortcut in section 2.3.
   - **Files to Create / Modify / Delete:** Create `$D/app/ShortcutRegistry.kt`, `$T/ShortcutRegistryTest.kt`. Modify `$D/Main.kt:245-302`.
   - **Key Classes, Interfaces & Signatures:** `data class Shortcut(val id: String, val keys: KeyCombo, val label: String, val whenTyping: Boolean = false, val run: (HostCommandSink) -> Unit)`.
   - **Implementation Details:** Text fields swallow Space and arrows. Includes the Esc fix for Discover. Settings shows this same table, and F1 opens it.
   - **Verification Step:** Tests for every row, including "typing in search doesn't pause".
+  - **Implementation / evidence, 8 November 2026:** One 24-chord registry drives routing, Settings and F1 help; shared focus tracking protects every text field. Every registry row reaches a host command or UI handler; typing suppresses playback/arrows, Discover Escape is repaired, mute restores remembered volume.
 
-- **[ ] Task 5.16: Wheel, motion and route transitions**
+- **[x] Task 5.16: Wheel, motion and route transitions**
   - **Goal:** Finish desktop feel.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopDock.kt:392`, `$D/Main.kt:470`, `$D/Motion.kt`, `$D/InspectorPane.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun RouteHost(entry: NavEntry, content: @Composable (NavEntry) -> Unit)`.
   - **Implementation Details:** Seek by wheel, volume per notch. `AnimatedContent` with token motion and shared transition between dock art and player where feasible. Reduced motion swaps it for a fade. Port `$A/EdgeFade.kt` for list edges.
   - **Verification Step:** Offscreen test at frames across a transition, with reduced motion on and off.
+  - **Implementation / evidence, 8 November 2026:** Timeline wheel seeks 5s and volume wheel changes 2% per notch (including multi-notch deltas). Focused artwork supports bounded left/right double-click and keyboard seek. Token route fades render intermediate/final frames under both motion policies, with Android edge ramps. Shared-element movement is omitted because dock and focused artwork coexist visibly; mesh crossfade and route transitions remain active.
 
-- **[ ] Task 5.17: Design lint**
+- **[x] Task 5.17: Design lint**
   - **Goal:** Keep the shell consistent.
   - **Files to Create / Modify / Delete:** Create `$T/DesignLintTest.kt`.
   - **Key Classes, Interfaces & Signatures:** Source-scanning test with an explicit, shrinking allowlist.
   - **Implementation Details:** Flag `Color(0x`, `RoundedCornerShape(<n>.dp)`, `.alpha(<literal>)` and raw sizes outside `ui/theme` and `ui/kit`. Start with today's counts, requiring they can only go down. They reach zero by the end of Phase 6.
   - **Verification Step:** Adding a literal to a test copy fails the test.
+  - **Implementation / evidence, 8 November 2026:** Source lint enforces color/rounding/alpha/size counts per file, never exceeding the Phase 4 baseline. New files outside theme/kit have zero allowance. Current shrinking budget is 26 legacy files/733 pattern matches, with mutation tests proving each added literal fails. Zero allowance remains a Phase 6 exit requirement.
 
 ## Phase 6: Screens and everyday parity
 

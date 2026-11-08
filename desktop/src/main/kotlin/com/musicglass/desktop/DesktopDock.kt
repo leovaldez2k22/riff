@@ -35,38 +35,15 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopDock(
-    currentTrack: SongItem,
-    isPlaying: Boolean,
-    isBuffering: Boolean = false,
-    position: State<Long>,
-    volume: Float,
-    isShuffle: Boolean,
-    repeatMode: RepeatMode,
-    inspectorTab: InspectorTab,
-    font: FontFamily,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onVolumeChange: (Float) -> Unit,
-    onToggleShuffle: () -> Unit,
-    onToggleRepeat: () -> Unit,
-    onToggleInspector: (InspectorTab) -> Unit,
-    onOpenMiniPlayer: () -> Unit,
-    onOpenFocusedPlayer: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
+internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier) {
     recompositionProbe("dock")
-    val backdrop = rememberRiffBackdrop()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(88.dp)
-            .riffBackdropSource(backdrop)
-            .background(RiffDesign.raised)
-            .border(1.dp, Color.White.copy(alpha = 0.08f))
+            .riffGlassPanel()
+            .border(1.dp, RiffColors.white.copy(alpha = 0.08f))
             .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         Row(
@@ -77,7 +54,7 @@ internal fun DesktopDock(
             Row(
                 modifier = Modifier
                     .widthIn(min = 180.dp, max = 280.dp)
-                    .clickable(
+                    .riffClickable(
                         role = Role.Button,
                         onClickLabel = "Open Now Playing view",
                         onClick = onOpenFocusedPlayer
@@ -85,7 +62,7 @@ internal fun DesktopDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The same keyed memory/disk artwork path used by the player and Mini-Player.
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).trackArtwork(currentTrack))
+                RiffSongContextMenu(currentTrack) {Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).trackArtwork(currentTrack))}
 
                 Spacer(Modifier.width(14.dp))
 
@@ -93,10 +70,10 @@ internal fun DesktopDock(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    RiffText(currentTrack.title, style=RiffText.rowTitle, color=Color.White)
+                    RiffText(currentTrack.title, style=RiffText.rowTitle, color=RiffColors.white)
                     Spacer(Modifier.height(2.dp))
-                    RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffDesign.muted)
-                    PlaybackSpeedChip(font)
+                    RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffColors.muted)
+                    PlaybackSpeedChip()
                 }
 
                 // Genuine SQLite local-save state. No in-memory imitation of an account Like.
@@ -107,7 +84,7 @@ internal fun DesktopDock(
                     onClick={if(currentTrack.id.isNotBlank())saveHost?.dispatch(DesktopCommand.ToggleSavedTrack(currentTrack))}
                 ){color->
                     Canvas(Modifier.size(20.dp)){
-                        withTransform({scale(size.width/24f,size.height/24f,pivot=Offset.Zero)}){drawPath(if(saved)RiffHeartFilled else RiffHeartOutline,if(saved)RiffDesign.pink else color)}
+                        withTransform({scale(size.width/24f,size.height/24f,pivot=Offset.Zero)}){drawPath(if(saved)RiffHeartFilled else RiffHeartOutline,if(saved)RiffColors.pink else color)}
                     }
                 }
             }
@@ -129,97 +106,47 @@ internal fun DesktopDock(
                     DockIconButton(
                         description = "Shuffle",
                         onClick = onToggleShuffle
-                    ) { color ->
-                        Canvas(Modifier.size(18.dp)) {
-                            val activeColor = if (isShuffle) RiffDesign.pink else color
-                            drawLine(activeColor, Offset(0f, size.height * 0.2f), Offset(size.width, size.height * 0.8f), strokeWidth = 2.dp.toPx())
-                            drawLine(activeColor, Offset(0f, size.height * 0.8f), Offset(size.width, size.height * 0.2f), strokeWidth = 2.dp.toPx())
-                        }
-                    }
+                    ) {color->RiffIcon(RiffIcons.Shuffle,tint=if(isShuffle)RiffColors.pink else color)}
 
                     // Previous Track (44dp button)
                     DockIconButton(
                         description = "Previous Track",
                         size = 44.dp,
                         onClick = onPrevious
-                    ) { color ->
-                        Canvas(Modifier.size(22.dp)) {
-                            drawLine(color, Offset(2.dp.toPx(), 2.dp.toPx()), Offset(2.dp.toPx(), size.height - 2.dp.toPx()), strokeWidth = 2.5.dp.toPx())
-                            val path = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(size.width - 2.dp.toPx(), 2.dp.toPx())
-                                lineTo(4.dp.toPx(), size.height * 0.5f)
-                                lineTo(size.width - 2.dp.toPx(), size.height - 2.dp.toPx())
-                                close()
-                            }
-                            drawPath(path, color)
-                        }
-                    }
+                    ) {color->RiffIcon(RiffIcons.Previous,tint=color)}
 
                     // Primary Play/Pause Button (56dp prominent action)
-                    Box(
+                    RiffTooltip(if(isPlaying)"Pause"else"Play","Space") { Box(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable(role = Role.Button, onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
+                            .background(RiffColors.white)
+                            .riffClickable(role = Role.Button, onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
                             .semantics { contentDescription = if (isPlaying) "Pause" else "Play" },
                         contentAlignment = Alignment.Center
                     ) {
-                        Canvas(Modifier.size(24.dp)) {
-                            val ink = RiffDesign.ink
-                            if (isPlaying) {
-                                drawRect(ink, Offset(size.width * 0.22f, size.height * 0.15f), Size(size.width * 0.2f, size.height * 0.7f))
-                                drawRect(ink, Offset(size.width * 0.58f, size.height * 0.15f), Size(size.width * 0.2f, size.height * 0.7f))
-                            } else {
-                                val path = androidx.compose.ui.graphics.Path().apply {
-                                    moveTo(size.width * 0.25f, size.height * 0.15f)
-                                    lineTo(size.width * 0.85f, size.height * 0.5f)
-                                    lineTo(size.width * 0.25f, size.height * 0.85f)
-                                    close()
-                                }
-                                drawPath(path, ink)
-                            }
-                        }
-                    }
+                        RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,tint=RiffColors.ink)
+                    } }
 
                     // Next Track (44dp button)
                     DockIconButton(
                         description = "Next Track",
                         size = 44.dp,
                         onClick = onNext
-                    ) { color ->
-                        Canvas(Modifier.size(22.dp)) {
-                            drawLine(color, Offset(size.width - 2.dp.toPx(), 2.dp.toPx()), Offset(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), strokeWidth = 2.5.dp.toPx())
-                            val path = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(2.dp.toPx(), 2.dp.toPx())
-                                lineTo(size.width - 4.dp.toPx(), size.height * 0.5f)
-                                lineTo(2.dp.toPx(), size.height - 2.dp.toPx())
-                                close()
-                            }
-                            drawPath(path, color)
-                        }
-                    }
+                    ) {color->RiffIcon(RiffIcons.Next,tint=color)}
 
                     // Repeat Mode
                     DockIconButton(
                         description = "Repeat: $repeatMode",
                         onClick = onToggleRepeat
-                    ) { color ->
-                        Canvas(Modifier.size(18.dp)) {
-                            val activeColor = if (repeatMode != RepeatMode.Off) RiffDesign.pink else color
-                            drawRoundRect(activeColor, Offset(1.dp.toPx(), 2.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 4.dp.toPx()), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(1.8.dp.toPx()))
-                            if (repeatMode == RepeatMode.One) {
-                                drawCircle(RiffDesign.pink, radius = 2.5.dp.toPx(), center = Offset(size.width * 0.5f, size.height * 0.5f))
-                            }
-                        }
-                    }
+                    ) {color->RiffIcon(if(repeatMode==RepeatMode.One)RiffIcons.RepeatOne else RiffIcons.Repeat,tint=if(repeatMode!=RepeatMode.Off)RiffColors.pink else color)}
                 }
 
                 Spacer(Modifier.height(4.dp))
 
                 // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
                 // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
-                DockTimeline(position, currentTrack.durationMs, font, onSeek)
+                DockTimeline(position, currentTrack.durationMs, onSeek)
             }
 
             Spacer(Modifier.width(16.dp))
@@ -231,23 +158,7 @@ internal fun DesktopDock(
                 horizontalArrangement = Arrangement.End
             ) {
                 // Volume Icon
-                Canvas(Modifier.size(18.dp)) {
-                    val color = RiffDesign.muted
-                    val stroke = 1.6.dp.toPx()
-                    val path = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, size.height * 0.35f)
-                        lineTo(size.width * 0.3f, size.height * 0.35f)
-                        lineTo(size.width * 0.6f, size.height * 0.15f)
-                        lineTo(size.width * 0.6f, size.height * 0.85f)
-                        lineTo(size.width * 0.3f, size.height * 0.65f)
-                        lineTo(0f, size.height * 0.65f)
-                        close()
-                    }
-                    drawPath(path, color)
-                    if (volume > 0.05f) {
-                        drawArc(color, -45f, 90f, false, topLeft = Offset(size.width * 0.4f, size.height * 0.25f), size = Size(size.width * 0.5f, size.height * 0.5f), style = Stroke(stroke))
-                    }
-                }
+                RiffIcon(RiffIcons.Volume,tint=RiffColors.muted)
 
                 Spacer(Modifier.width(8.dp))
 
@@ -291,8 +202,9 @@ internal fun DesktopDock(
                         .onPointerEvent(PointerEventType.Scroll) { event ->
                             val scrollDelta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                             if (scrollDelta != 0f) {
-                                val delta = if (scrollDelta < 0f) 0.04f else -0.04f
+                                val delta = -scrollDelta * 0.02f
                                 onVolumeChange((volume + delta).coerceIn(0f, 1f))
+                                event.changes.forEach {it.consume()}
                             }
                         }
                         .pointerInput(Unit) {
@@ -314,16 +226,16 @@ internal fun DesktopDock(
                             )
                         }
                         .then(
-                            if (isVolFocused) Modifier.border(1.dp, RiffDesign.pink, RoundedCornerShape(4.dp))
+                            if (isVolFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(4.dp))
                             else Modifier
                         ),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Canvas(Modifier.fillMaxWidth().height(if (isDraggingVol) 6.dp else 3.dp)) {
                         val corner = CornerRadius(size.height / 2)
-                        drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = corner)
+                        drawRoundRect(RiffColors.white.copy(alpha = 0.15f), cornerRadius = corner)
                         drawRoundRect(
-                            color = if (isDraggingVol) RiffDesign.pink else Color.White,
+                            color = if (isDraggingVol) RiffColors.pink else RiffColors.white,
                             size = Size(size.width * volume, size.height),
                             cornerRadius = corner
                         )
@@ -337,14 +249,7 @@ internal fun DesktopDock(
                 DockIconButton(
                     description = "Queue",
                     onClick = { onToggleInspector(InspectorTab.Queue) }
-                ) { color ->
-                    val activeColor = if (isQueueOpen) RiffDesign.pink else color
-                    Canvas(Modifier.size(18.dp)) {
-                        drawLine(activeColor, Offset(0f, size.height * 0.25f), Offset(size.width, size.height * 0.25f), strokeWidth = 1.8.dp.toPx())
-                        drawLine(activeColor, Offset(0f, size.height * 0.55f), Offset(size.width, size.height * 0.55f), strokeWidth = 1.8.dp.toPx())
-                        drawLine(activeColor, Offset(0f, size.height * 0.85f), Offset(size.width * 0.65f, size.height * 0.85f), strokeWidth = 1.8.dp.toPx())
-                    }
-                }
+                ) {color->RiffIcon(RiffIcons.Queue,tint=if(isQueueOpen)RiffColors.pink else color)}
 
                 Spacer(Modifier.width(8.dp))
 
@@ -353,16 +258,7 @@ internal fun DesktopDock(
                 DockIconButton(
                     description = "Lyrics",
                     onClick = { onToggleInspector(InspectorTab.Lyrics) }
-                ) { color ->
-                    val activeColor = if (isLyricsOpen) RiffDesign.pink else color
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.6.dp.toPx()
-                        drawRoundRect(activeColor, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = CornerRadius(4.dp.toPx()), style = Stroke(stroke))
-                        drawLine(activeColor, Offset(size.width * 0.25f, size.height * 0.35f), Offset(size.width * 0.75f, size.height * 0.35f), strokeWidth = stroke)
-                        drawLine(activeColor, Offset(size.width * 0.25f, size.height * 0.55f), Offset(size.width * 0.65f, size.height * 0.55f), strokeWidth = stroke)
-                        drawLine(activeColor, Offset(size.width * 0.25f, size.height * 0.75f), Offset(size.width * 0.5f, size.height * 0.75f), strokeWidth = stroke)
-                    }
-                }
+                ) {color->RiffIcon(RiffIcons.Lyrics,tint=if(isLyricsOpen)RiffColors.pink else color)}
 
                 Spacer(Modifier.width(8.dp))
 
@@ -370,13 +266,7 @@ internal fun DesktopDock(
                 DockIconButton(
                     description = "Open Mini-Player",
                     onClick = onOpenMiniPlayer
-                ) { color ->
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.6.dp.toPx()
-                        drawRoundRect(color, Offset(1.dp.toPx(), 3.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 6.dp.toPx()), cornerRadius = CornerRadius(3.dp.toPx()), style = Stroke(stroke))
-                        drawRect(RiffDesign.pink, Offset(size.width * 0.55f, size.height * 0.45f), Size(size.width * 0.35f, size.height * 0.35f))
-                    }
-                }
+                ) {color->RiffIcon(RiffIcons.Mini,tint=color)}
             }
         }
     }
@@ -391,26 +281,28 @@ private fun DockIconButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
+    RiffTooltip(description) {
     Box(
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
-            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick)
+            .riffClickable(role = Role.Button, onClickLabel = description, onClick = onClick)
             .semantics { contentDescription = description }
             .then(
-                if (isFocused) Modifier.border(1.dp, RiffDesign.pink, CircleShape)
+                if (isFocused) Modifier.border(1.dp, RiffColors.pink, CircleShape)
                 else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
         val color = when {
-            isFocused -> Color.White
-            else -> RiffDesign.muted
+            isFocused -> RiffColors.white
+            else -> RiffColors.muted
         }
         icon(color)
     }
+}
 }
 
 /**
@@ -419,14 +311,14 @@ private fun DockIconButton(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFamily, onSeek: (Long) -> Unit) {
+private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit) {
     recompositionProbe("dock-time")
     val positionMs by position
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffDesign.muted)
+        RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffColors.muted)
         Spacer(Modifier.width(10.dp))
 
         var isDraggingSeek by remember { mutableStateOf(false) }
@@ -473,7 +365,11 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFami
                         }
                     } else false
                 }
-                .pointerInput(durationMs) {
+                .onPointerEvent(PointerEventType.Scroll) {event->
+                val amount=event.changes.firstOrNull()?.scrollDelta?.y?:0f
+                if(amount!=0f&&durationMs>0){onSeek((position.value-amount*5000).toLong().coerceIn(0,durationMs));event.changes.forEach {it.consume()}}
+            }
+            .pointerInput(durationMs) {
                     detectTapGestures { offset ->
                         val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                         onSeek((frac * durationMs).toLong())
@@ -497,16 +393,16 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFami
                     )
                 }
                 .then(
-                    if (isSeekFocused) Modifier.border(1.dp, RiffDesign.pink, RoundedCornerShape(4.dp))
+                    if (isSeekFocused) Modifier.border(1.dp, RiffColors.pink, RoundedCornerShape(4.dp))
                     else Modifier
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
             Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) 8.dp else 4.dp)) {
                 val corner = CornerRadius(size.height / 2)
-                drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = corner)
+                drawRoundRect(RiffColors.white.copy(alpha = 0.15f), cornerRadius = corner)
                 drawRoundRect(
-                    color = if (isDraggingSeek) RiffDesign.pink else Color.White,
+                    color = if (isDraggingSeek) RiffColors.pink else RiffColors.white,
                     size = Size(size.width * progressFraction, size.height),
                     cornerRadius = corner
                 )
@@ -514,6 +410,6 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFami
         }
 
         Spacer(Modifier.width(10.dp))
-        RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
+        RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffColors.muted)
     }
 }

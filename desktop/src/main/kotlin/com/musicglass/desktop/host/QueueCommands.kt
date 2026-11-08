@@ -13,6 +13,7 @@ internal class QueueCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Queue) {
         with(host) {
             when (command) {
+                is DesktopCommand.AddTrackToQueue -> {require(command.track.available);commitQueue(snapshot.queueEntries+QueueEntry(song=command.track))}
                 is DesktopCommand.AddFileToQueue -> addFile(command.file)
                 is DesktopCommand.ReorderQueue -> move(command.fromIndex, command.toIndex)
                 is DesktopCommand.ReorderQueueByEntryId -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {

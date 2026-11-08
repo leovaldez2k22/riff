@@ -70,3 +70,10 @@ Riff Windows integration uses Microsoft C++/WinRT 3.0.260818.1, copyright Micros
 under the MIT license in [licenses/CPPWINRT-MIT.txt](licenses/CPPWINRT-MIT.txt). The generator is
 build-only; generated projection code is compiled into riff_windows.dll. Native pins are retained in
 native/riff-windows/dependencies.json.
+
+Riff Desktop uses Google's Material Design rounded icon vector data (Apache License 2.0), matching the
+rounded icon family selected by Android's SettingIcons.kt. SVG paths were converted to Compose ImageVector
+constants without adding an icon dependency. Source URLs and SHA-256 pins are in the application's
+META-INF/material-icon-sources.json; full license: licenses/MATERIAL-ICONS-APACHE-2.0.txt.
+Shuffle/Repeat vectors are copied from Riff Android RoundedTransportIcons.kt; the logo path is the canonical
+Android launcher foreground.

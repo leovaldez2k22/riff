@@ -62,8 +62,7 @@ class ShellRecompositionTest {
                 LocalDesktopCatalog provides host.catalog.collectAsState().value,
             ) {
                 Column(Modifier.fillMaxSize()) {
-                    DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, FontFamily.Default,
-                        remember { FocusRequester() }, 0)
+                    DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0)
                 }
             }
         }

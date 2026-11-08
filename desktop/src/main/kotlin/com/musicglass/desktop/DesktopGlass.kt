@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -177,8 +178,8 @@ internal class GlassPiece {
  * [backdrop] is the page the glass reads, the shell's by default.
  */
 @Composable internal fun Modifier.riffGlass(role: GlassRole, cornerRadius: Dp? = null, zoom: () -> Float = { 1f },
-    backdrop: RiffBackdrop? = LocalRiffBackdrop.current): Modifier {
-    val style = LocalGlassStyle.current
+    backdrop: RiffBackdrop? = LocalRiffBackdrop.current, styleOverride: GlassStyle? = null): Modifier {
+    val style = styleOverride ?: LocalGlassStyle.current
     val spec = remember(role, style) { glassSpec(role, style) }
     val density = LocalDensity.current.density
     val layer = rememberGraphicsLayer()

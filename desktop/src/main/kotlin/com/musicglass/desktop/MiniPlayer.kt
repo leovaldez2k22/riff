@@ -26,34 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun MiniPlayerContent(
-    currentTrack: SongItem,
-    isPlaying: Boolean,
-    isBuffering: Boolean = false,
-    position: State<Long>,
-    volume: Float,
-    isExpanded: Boolean,
-    isAlwaysOnTop: Boolean = false,
-    font: FontFamily,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSeek: (Long) -> Unit = {},
-    onVolumeChange: (Float) -> Unit = {},
-    onToggleAlwaysOnTop: () -> Unit = {},
-    onToggleExpand: () -> Unit,
-    onRestoreMain: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+internal fun MiniPlayerContent(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isExpanded: Boolean, isAlwaysOnTop: Boolean = false, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit = {}, onVolumeChange: (Float) -> Unit = {}, onToggleAlwaysOnTop: () -> Unit = {}, onToggleExpand: () -> Unit, onRestoreMain: () -> Unit, modifier: Modifier = Modifier) {
     // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
     val positionMs by position
-    val backdrop = rememberRiffBackdrop()
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .riffBackdropSource(backdrop)
-            .background(RiffDesign.ink)
+            .riffGlassPanel()
             .padding(horizontal=14.dp,vertical=if(isExpanded)14.dp else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
@@ -66,69 +46,69 @@ internal fun MiniPlayerContent(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                RiffSongContextMenu(currentTrack) { Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .trackArtwork(currentTrack)
-                )
+                ) }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.body.copy(fontFamily=font,fontSize=15.sp,color=Color.White),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=15.sp,color=RiffColors.white),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
-                    androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.body.copy(fontFamily=font,fontSize=12.sp,color=RiffDesign.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=12.sp,color=RiffColors.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
 
                 // Always on top toggle pin
-                Box(
+                RiffTooltip("Always on top") { Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(RiffDesktop.iconTarget)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Always on top", onClick = onToggleAlwaysOnTop)
+                        .riffClickable(role = Role.Button, onClickLabel = "Always on top", onClick = onToggleAlwaysOnTop)
                         .semantics { contentDescription = "Always on top" },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.size(10.dp)) {
-                        val color = if (isAlwaysOnTop) RiffDesign.pink else RiffDesign.muted
+                        val color = if (isAlwaysOnTop) RiffColors.pink else RiffColors.muted
                         drawCircle(color, radius = 3.dp.toPx())
                         drawLine(color, Offset(size.width * 0.5f, size.height * 0.5f), Offset(size.width * 0.5f, size.height), strokeWidth = 1.5.dp.toPx())
                     }
                 }
-
+ }
                 Spacer(Modifier.width(4.dp))
 
                 // Expand toggle
-                Box(
+                RiffTooltip("Expand Mini-Player") { Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(RiffDesktop.iconTarget)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Expand Mini-Player", onClick = onToggleExpand)
+                        .riffClickable(role = Role.Button, onClickLabel = "Expand Mini-Player", onClick = onToggleExpand)
                         .semantics { contentDescription = "Expand Mini-Player" },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.size(10.dp)) {
                         val stroke = 1.6.dp.toPx()
-                        drawLine(RiffDesign.muted, Offset(0f, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
-                        drawLine(RiffDesign.muted, Offset(size.width, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
+                        drawLine(RiffColors.muted, Offset(0f, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
+                        drawLine(RiffColors.muted, Offset(size.width, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
                     }
                 }
-
+ }
                 Spacer(Modifier.width(4.dp))
 
                 // Restore Main
-                Box(
+                RiffTooltip("Restore Main Workspace") { Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(RiffDesktop.iconTarget)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Restore Main Workspace", onClick = onRestoreMain)
+                        .riffClickable(role = Role.Button, onClickLabel = "Restore Main Workspace", onClick = onRestoreMain)
                         .semantics { contentDescription = "Restore Main Workspace" },
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(Modifier.size(10.dp)) {
-                        drawRect(RiffDesign.muted, style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
+                        drawRect(RiffColors.muted, style = androidx.compose.ui.graphics.drawscope.Stroke(1.4.dp.toPx()))
                     }
                 }
-            }
+ }            }
 
             // Compact Transport row
             Row(
@@ -136,54 +116,21 @@ internal fun MiniPlayerContent(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MiniTransportButton("Previous", onClick = onPrevious) { color ->
-                    Canvas(Modifier.size(14.dp)) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(0f, size.height * 0.5f)
-                            lineTo(size.width, size.height)
-                            close()
-                        }
-                        drawPath(path, color)
-                    }
-                }
+                MiniTransportButton("Previous", onClick = onPrevious) {color->RiffIcon(RiffIcons.Previous,tint=color)}
 
                 // Play / Pause Circle
-                Box(
+                RiffTooltip("Play or pause") { Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(role = Role.Button, onClick = onTogglePlay),
+                        .background(RiffColors.white)
+                        .riffClickable(role = Role.Button, onClick = onTogglePlay),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.size(16.dp)) {
-                        if (isPlaying) {
-                            drawRect(RiffDesign.ink, Offset(size.width * 0.2f, size.height * 0.15f), Size(size.width * 0.22f, size.height * 0.7f))
-                            drawRect(RiffDesign.ink, Offset(size.width * 0.58f, size.height * 0.15f), Size(size.width * 0.22f, size.height * 0.7f))
-                        } else {
-                            val path = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(size.width * 0.25f, size.height * 0.15f)
-                                lineTo(size.width * 0.85f, size.height * 0.5f)
-                                lineTo(size.width * 0.25f, size.height * 0.85f)
-                                close()
-                            }
-                            drawPath(path, RiffDesign.ink)
-                        }
-                    }
+                    RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,if(isPlaying)"Pause"else"Play",tint=RiffColors.ink)
                 }
-
-                MiniTransportButton("Next", onClick = onNext) { color ->
-                    Canvas(Modifier.size(14.dp)) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width, size.height * 0.5f)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(path, color)
-                    }
-                }
+ }
+                MiniTransportButton("Next", onClick = onNext) {color->RiffIcon(RiffIcons.Next,tint=color)}
             }
         } else {
             // ==========================================
@@ -195,25 +142,25 @@ internal fun MiniPlayerContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RiffText("Now Playing", style=RiffText.subtitle, color=RiffDesign.muted)
+                RiffText("Now Playing", style=RiffText.subtitle, color=RiffColors.muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(if (isAlwaysOnTop) RiffDesign.pink.copy(alpha = 0.25f) else Color.Transparent)
-                            .clickable(onClick = onToggleAlwaysOnTop)
+                            .background(if (isAlwaysOnTop) RiffColors.pink.copy(alpha = 0.25f) else Color.Transparent)
+                            .riffClickable(onClick = onToggleAlwaysOnTop)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        RiffText(if (isAlwaysOnTop) "Pinned" else "Pin", style=RiffText.subtitle, color=if (isAlwaysOnTop) RiffDesign.pink else RiffDesign.muted)
+                        RiffText(if (isAlwaysOnTop) "Pinned" else "Pin", style=RiffText.subtitle, color=if (isAlwaysOnTop) RiffColors.pink else RiffColors.muted)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onToggleExpand)
+                            .riffClickable(onClick = onToggleExpand)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
-                        RiffText("Compact", style=RiffText.subtitle, color=RiffDesign.muted)
+                        RiffText("Compact", style=RiffText.subtitle, color=RiffColors.muted)
                     }
                 }
             }
@@ -221,20 +168,20 @@ internal fun MiniPlayerContent(
             Spacer(Modifier.height(8.dp))
 
             // Bounded Album Art
-            Box(
+            RiffSongContextMenu(currentTrack) { Box(
                 modifier = Modifier
                     .size(160.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .trackArtwork(currentTrack)
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-            )
+                    .border(1.dp, RiffColors.white.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            ) }
 
             Spacer(Modifier.height(10.dp))
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.rowTitle.copy(fontFamily=font,color=Color.White),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.rowTitle.copy(fontFamily = InterFamily,color=RiffColors.white),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
-                androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.subtitle.copy(fontFamily=font,color=RiffDesign.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.subtitle.copy(fontFamily = InterFamily,color=RiffColors.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
 
             // Real-time current lyric line
@@ -253,7 +200,7 @@ internal fun MiniPlayerContent(
                 contentAlignment = Alignment.Center
             ) {
                 if (currentLine != null) {
-                    androidx.compose.foundation.text.BasicText(currentLine,style=RiffText.body.copy(fontFamily=font,fontSize=13.sp,color=RiffDesign.pink),maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.foundation.text.BasicText(currentLine,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=13.sp,color=RiffColors.pink),maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
 
@@ -263,7 +210,7 @@ internal fun MiniPlayerContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffDesign.muted)
+                RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffColors.muted)
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
@@ -279,12 +226,12 @@ internal fun MiniPlayerContent(
                 ) {
                     Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                         val corner = CornerRadius(size.height / 2)
-                        drawRoundRect(Color.White.copy(alpha = 0.15f), cornerRadius = corner)
-                        drawRoundRect(Color.White, size = Size(size.width * progressFraction, size.height), cornerRadius = corner)
+                        drawRoundRect(RiffColors.white.copy(alpha = 0.15f), cornerRadius = corner)
+                        drawRoundRect(RiffColors.white, size = Size(size.width * progressFraction, size.height), cornerRadius = corner)
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                RiffText(formatDuration(currentTrack.durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
+                RiffText(formatDuration(currentTrack.durationMs), style=RiffText.subtitle, color=RiffColors.muted)
             }
 
             // Transport row
@@ -293,63 +240,30 @@ internal fun MiniPlayerContent(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MiniTransportButton("Previous", onClick = onPrevious) { color ->
-                    Canvas(Modifier.size(16.dp)) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(size.width, 0f)
-                            lineTo(0f, size.height * 0.5f)
-                            lineTo(size.width, size.height)
-                            close()
-                        }
-                        drawPath(path, color)
-                    }
-                }
+                MiniTransportButton("Previous", onClick = onPrevious) {color->RiffIcon(RiffIcons.Previous,tint=color)}
 
-                Box(
+                RiffTooltip("Play or pause") { Box(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable(role = Role.Button, onClick = onTogglePlay),
+                        .background(RiffColors.white)
+                        .riffClickable(role = Role.Button, onClick = onTogglePlay),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(Modifier.size(18.dp)) {
-                        if (isPlaying) {
-                            drawRect(RiffDesign.ink, Offset(size.width * 0.2f, size.height * 0.15f), Size(size.width * 0.22f, size.height * 0.7f))
-                            drawRect(RiffDesign.ink, Offset(size.width * 0.58f, size.height * 0.15f), Size(size.width * 0.22f, size.height * 0.7f))
-                        } else {
-                            val path = androidx.compose.ui.graphics.Path().apply {
-                                moveTo(size.width * 0.25f, size.height * 0.15f)
-                                lineTo(size.width * 0.85f, size.height * 0.5f)
-                                lineTo(size.width * 0.25f, size.height * 0.85f)
-                                close()
-                            }
-                            drawPath(path, RiffDesign.ink)
-                        }
-                    }
+                    RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,if(isPlaying)"Pause"else"Play",tint=RiffColors.ink)
                 }
-
-                MiniTransportButton("Next", onClick = onNext) { color ->
-                    Canvas(Modifier.size(16.dp)) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width, size.height * 0.5f)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(path, color)
-                    }
-                }
+ }
+                MiniTransportButton("Next", onClick = onNext) {color->RiffIcon(RiffIcons.Next,tint=color)}
             }
 
             // Restore Main button
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button, onClick = onRestoreMain)
+                    .riffClickable(role = Role.Button, onClick = onRestoreMain)
                     .padding(horizontal = 14.dp, vertical = 6.dp)
             ) {
-                RiffText("Restore Main Workspace", style=RiffText.subtitle, color=RiffDesign.pink)
+                RiffText("Restore Main Workspace", style=RiffText.subtitle, color=RiffColors.pink)
             }
         }
     }
@@ -361,16 +275,18 @@ private fun MiniTransportButton(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
+    RiffTooltip(description) {
     Box(
         modifier = Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .riffClickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        icon(Color.White)
+        icon(RiffColors.white)
     }
+}
 }
 
 /** Plain documents have no timed current line; respect the shared document offset and romanization. */
