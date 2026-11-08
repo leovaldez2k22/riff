@@ -93,19 +93,9 @@ internal fun DesktopDock(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Label(
-                        text = currentTrack.title,
-                        font = font,
-                        color = Color.White,
-                        size = 17
-                    )
+                    RiffText(currentTrack.title, style=RiffText.rowTitle, color=Color.White)
                     Spacer(Modifier.height(2.dp))
-                    Label(
-                        text = currentTrack.artist,
-                        font = font,
-                        color = RiffDesign.muted,
-                        size = 13
-                    )
+                    RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffDesign.muted)
                     PlaybackSpeedChip(font)
                 }
 
@@ -436,7 +426,7 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFami
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Label(formatDuration(positionMs), font, RiffDesign.muted, size = 12)
+        RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffDesign.muted)
         Spacer(Modifier.width(10.dp))
 
         var isDraggingSeek by remember { mutableStateOf(false) }
@@ -524,6 +514,6 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, font: FontFami
         }
 
         Spacer(Modifier.width(10.dp))
-        Label(formatDuration(durationMs), font, RiffDesign.muted, size = 12)
+        RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
