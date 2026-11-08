@@ -36,13 +36,13 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             if(state.libraryOffset>0)DataAction("Previous 500",font){host.dispatch(DesktopCommand.PreviousLibraryPage)}
             if(state.libraryOffset+state.libraryTracks.size<state.libraryCount)DataAction("Next 500 (${state.libraryOffset+state.libraryTracks.size}/${state.libraryCount})",font){host.dispatch(DesktopCommand.LoadMoreLibrary)}
         }
-        state.scanStatus?.let{Label(it,font,RiffDesign.muted,size=12)}
-        state.scanIssues.take(10).forEach{(path,reason)->Label("${java.io.File(path).name}: $reason",font,RiffDesign.muted,size=12)}
+        state.scanStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffDesign.muted)}
+        state.scanIssues.take(10).forEach{(path,reason)->RiffText("${java.io.File(path).name}: $reason", style=RiffText.subtitle, color=RiffDesign.muted, maxLines=3)}
     }
     if(creating)NameDialog("New local playlist","",font,{creating=false}){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
 }
 @Composable internal fun DataAction(text:String,font:FontFamily,onClick:()->Unit){
-    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha=.08f)).clickable(role=Role.Button,onClick=onClick).padding(horizontal=12.dp,vertical=8.dp)){Label(text,font,RiffDesign.pink,size=13)}
+    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha=.08f)).clickable(role=Role.Button,onClick=onClick).padding(horizontal=12.dp,vertical=8.dp)){RiffText(text, style=RiffText.subtitle, color=RiffDesign.pink)}
 }
 @Composable internal fun NameDialog(title:String,initial:String,font:FontFamily,onDismiss:()->Unit,onSave:(String)->Unit){
     var text by remember{mutableStateOf(initial)}
@@ -56,7 +56,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
                 else->false
             }
         }.clip(RoundedCornerShape(16.dp)).background(RiffDesign.ink).border(1.dp,Color.White.copy(alpha=.12f),RoundedCornerShape(16.dp)).padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
-            Label(title,font,Color.White,size=22)
+            RiffText(title, style=RiffText.sectionHeading, color=Color.White)
             BasicTextField(text,{text=it.take(300)},singleLine=true,textStyle=TextStyle(color=Color.White,fontFamily=font,fontSize=16.sp),cursorBrush=SolidColor(RiffDesign.pink),modifier=Modifier.fillMaxWidth().focusRequester(focus).background(Color.White.copy(alpha=.06f)).padding(12.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){DataAction("Cancel",font,onDismiss);if(text.isNotBlank())DataAction("Save",font){onSave(text.trim())}}
         }
@@ -78,9 +78,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     DataAction("+",font){selecting=!selecting}
     if(selecting)Popup(alignment=Alignment.Center,onDismissRequest={selecting=false},properties=PopupProperties(focusable=true)){
         androidx.compose.foundation.lazy.LazyColumn(Modifier.width(420.dp).heightIn(max=480.dp).clip(RoundedCornerShape(16.dp)).background(RiffDesign.ink).padding(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            item{Label("Add to local playlist",font,Color.White,size=22)}
+            item{RiffText("Add to local playlist", style=RiffText.sectionHeading, color=Color.White)}
             if(track.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&track.playbackSource.startsWith("youtube:"))item{DataAction("Save offline",font){host.dispatch(DesktopCommand.DownloadTrack(track));selecting=false}}
-            if(state.libraryPlaylists.isEmpty())item{Label("Create a playlist in Your Library first.",font,RiffDesign.muted)}
+            if(state.libraryPlaylists.isEmpty())item{RiffText("Create a playlist in Your Library first.", style=RiffText.body, color=RiffDesign.muted)}
             items(state.libraryPlaylists.size){index->val p=state.libraryPlaylists[index];DataAction(p.name,font){host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false}}
         }
     }
@@ -89,18 +89,18 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState();val prefs=state.historyPrivacy
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Label("LISTENING HISTORY & PRIVACY",font,RiffDesign.muted,size=13)
+        RiffText("LISTENING HISTORY & PRIVACY", style=RiffText.subtitle, color=RiffDesign.muted)
         DataAction("Public search suggestions: ${if(state.searchSuggestionsEnabled)"On"else"Off"}",font){host.dispatch(DesktopCommand.SetSearchSuggestions(!state.searchSuggestionsEnabled))}
         DataAction(if(prefs.saveHistory)"Save listening history: On"else"Save listening history: Off",font){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=!prefs.saveHistory)))}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){for(days in listOf(30,90,365,0))DataAction(if(days==0)"Forever"else"$days days",font){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=days)))}}
-        Label("Retention: ${if(prefs.retentionDays==0)"Forever"else "${prefs.retentionDays} days"}. Genres: ${if(prefs.genreLookup)"On"else"Off"}.",font,RiffDesign.muted,size=12)
+        RiffText("Retention: ${if(prefs.retentionDays==0)"Forever"else "${prefs.retentionDays} days"}. Genres: ${if(prefs.genreLookup)"On"else"Off"}.", style=RiffText.subtitle, color=RiffDesign.muted)
         DataAction("Find genres for your artists: ${if(prefs.genreLookup)"On"else"Off"}",font){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=!prefs.genreLookup)))}
-        Label("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.",font,RiffDesign.muted,size=12)
+        RiffText("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.", style=RiffText.subtitle, color=RiffDesign.muted)
         DataAction("Preserve totals after retention: ${if(prefs.keepTotals)"On"else"Off"}",font){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=!prefs.keepTotals)))}
         DataAction("Clear history and Encore",font){host.dispatch(DesktopCommand.ClearHistory)}
         if(host.isAuthenticationConfigured)DataAction("Sign in to YouTube (read-only)",font){host.dispatch(DesktopCommand.SignIn)}
         DataAction("Sign out",font){host.dispatch(DesktopCommand.SignOut)}
-        Label("Account sign-in needs a configured Desktop OAuth client. Public discovery and local music work without sign-in.",font,RiffDesign.muted,size=13)
+        RiffText("Account sign-in needs a configured Desktop OAuth client. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffDesign.muted)
     }
 }
 
@@ -117,7 +117,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Label("${state.collectionOffset+state.collectionTracks.size}/${state.collectionCount} tracks",font,RiffDesign.muted,size=12)
+        RiffText("${state.collectionOffset+state.collectionTracks.size}/${state.collectionCount} tracks", style=RiffText.subtitle, color=RiffDesign.muted)
         if(state.collectionOffset>0)DataAction("Previous 500",font){host.dispatch(DesktopCommand.LocalCollectionPage((state.collectionOffset-500).coerceAtLeast(0)))}
         if(state.collectionOffset+state.collectionTracks.size<state.collectionCount)DataAction("Next 500",font){host.dispatch(DesktopCommand.LocalCollectionPage(state.collectionOffset+500))}
     }
@@ -125,7 +125,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 @Composable internal fun PlaylistPagingTools(playlist:PlaylistItem,font:FontFamily){
     val host=LocalDesktopHost.current?:return
     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Label("${playlist.entryOffset+playlist.tracks.size}/${playlist.trackCount} tracks",font,RiffDesign.muted,size=12)
+        RiffText("${playlist.entryOffset+playlist.tracks.size}/${playlist.trackCount} tracks", style=RiffText.subtitle, color=RiffDesign.muted)
         if(playlist.entryOffset>0)DataAction("Previous 500",font){host.dispatch(DesktopCommand.PlaylistPage(playlist.id,(playlist.entryOffset-500).coerceAtLeast(0)))}
         if(playlist.entryOffset+playlist.tracks.size<playlist.trackCount)DataAction("Next 500",font){host.dispatch(DesktopCommand.PlaylistPage(playlist.id,playlist.entryOffset+500))}
     }
@@ -136,9 +136,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val state by host.state.collectAsState()
     if(state.collectionId!=id)return false
     when(val page=state.collectionState){
-        PageState.Loading->{Label("Loading collection…",font,RiffDesign.muted);return true}
-        PageState.NotFound->{Label("Collection not found",font,RiffDesign.muted);return true}
-        is PageState.Failed->{Column{Label(page.message,font,RiffDesign.muted);DataAction("Retry",font){host.dispatch(DesktopCommand.LocalCollectionPage(state.collectionOffset))}};return true}
+        PageState.Loading->{RiffText("Loading collection…", style=RiffText.body, color=RiffDesign.muted);return true}
+        PageState.NotFound->{RiffText("Collection not found", style=RiffText.body, color=RiffDesign.muted);return true}
+        is PageState.Failed->{Column{RiffText(page.message, style=RiffText.body, color=RiffDesign.muted, maxLines=3);DataAction("Retry",font){host.dispatch(DesktopCommand.LocalCollectionPage(state.collectionOffset))}};return true}
         else->return false
     }
 }
@@ -148,8 +148,8 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val state by host.state.collectAsState()
     var fade by remember{mutableLongStateOf(15000)}
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Label("SLEEP TIMER",font,RiffDesign.muted,size=13)
-        Label(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${state.sleep.songsLeft} songs left";SleepMode.Queue->"Stops at the end of this queue"},font,Color.White,size=14)
+        RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffDesign.muted)
+        RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${state.sleep.songsLeft} songs left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.body, color=Color.White)
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
             for(minutes in listOf(15,30,60))DataAction("${minutes}m",font){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))}
             DataAction("Cancel",font){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))}
@@ -168,8 +168,8 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val host=LocalDesktopHost.current?:return
     val job=item.job
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha=.04f)).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        Label(item.song.title,font,Color.White,size=15)
-        Label("${item.song.artist} · ${downloadStatus(job)}",font,RiffDesign.muted,size=12)
+        RiffText(item.song.title, style=RiffText.body, color=Color.White)
+        RiffText("${item.song.artist} · ${downloadStatus(job)}", style=RiffText.subtitle, color=RiffDesign.muted)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             if(job.state==DownloadState.Complete)DataAction("Play offline",font){onPlay(item.song)}
             if(job.state in setOf(DownloadState.Paused,DownloadState.Failed))DataAction(if(job.state==DownloadState.Failed)"Retry"else"Resume",font){host.dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,false))}
