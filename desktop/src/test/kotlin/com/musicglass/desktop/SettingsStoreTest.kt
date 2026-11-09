@@ -22,7 +22,7 @@ class SettingsStoreTest {
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
         glassQuality = GlassQuality.Frost, reducedMotion = true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
-        alwaysOnTop = true, crossfadeEnabled = true,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
+        alwaysOnTop = true, crossfadeEnabled = true,skipEndSilence=true,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true, normalizationEnabled = true, episodePlaybackRate = 1.5f,
         searchSuggestionsEnabled = false, lyricsRomanMode = LyricsRomanMode.Both,
@@ -32,7 +32,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(20, fields.size, "a new setting needs a value here")
+        assertEquals(21, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -64,6 +64,7 @@ class SettingsStoreTest {
             host.dispatch(DesktopCommand.SetAlwaysOnTop(true))
             host.dispatch(DesktopCommand.SetBlend(com.musicglass.desktop.automix.BlendMode.Smart,9000,true))
             host.dispatch(DesktopCommand.SetEqPreset(preset))
+            host.dispatch(DesktopCommand.SetSkipEndSilence(true))
             host.dispatch(DesktopCommand.SetVolumeBoost(true))
             host.dispatch(DesktopCommand.SetNormalization(true))
             host.dispatch(DesktopCommand.SetSearchSuggestions(true))
@@ -75,7 +76,7 @@ class SettingsStoreTest {
             assertEquals(GlassQuality.Frost, s.glassQuality); assertTrue(s.reducedMotion); assertTrue(s.closeToTray); assertTrue(s.globalShortcutsEnabled)
             assertEquals(300f, s.sidebarWidthDp); assertEquals(300f, s.inspectorWidthDp); assertTrue(s.isAlwaysOnTop)
             assertTrue(s.crossfadeEnabled);assertEquals(com.musicglass.desktop.automix.BlendMode.Smart,s.blendMode);assertEquals(9000,s.blendLengthMs); assertEquals(preset, s.eqPreset); assertEquals(preset, s.equalizerConfig.preset)
-            assertTrue(s.volumeBoost); assertTrue(s.normalizationEnabled)
+            assertTrue(s.skipEndSilence);assertTrue(s.volumeBoost); assertTrue(s.normalizationEnabled)
             assertTrue(s.searchSuggestionsEnabled, "the fixture starts with suggestions off; the saved setting wins")
             assertEquals(false,s.moodFiltersEnabled);assertEquals(listOf("VLpin"),s.speedDialPins.map{it.browseId})
             assertEquals(null, s.notificationMessage)

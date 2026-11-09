@@ -98,8 +98,10 @@ class BlendConfigurationTest {
             }
             assertTrue(request(AudioCommand.Handshake(1,AudioProtocol.BUILD_ID,99)).success)
             assertTrue(request(AudioCommand.SetBlend(2,BlendMode.Automix,6000,true)).success)
+            assertTrue(request(AudioCommand.SetSkipEndSilence(5,true)).success)
             val response=request(AudioCommand.QueryDiagnostics(3));assertTrue(response.success,response.error)
             val facts=Json.parseToJsonElement(assertNotNull(response.details)).jsonObject
+            assertTrue(facts.getValue("skipEndSilence").jsonPrimitive.boolean)
             assertEquals("automix",facts.getValue("blendMode").jsonPrimitive.content)
             assertEquals(6000,facts.getValue("blendLengthMs").jsonPrimitive.int)
             assertFalse(facts.getValue("nativeBackendLoaded").jsonPrimitive.boolean)

@@ -37,6 +37,10 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                     }
                     SettingsSection.Playback->{
                         item{SettingsCard("Transitions") {TransitionTile(crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
+                        item{SettingsCard("End silence") {
+                            SettingsToggle("Skip silence at the end of songs",state.skipEndSilence){dispatch(DesktopCommand.SetSkipEndSilence(it))}
+                            RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
+                        }}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
                     }

@@ -58,6 +58,7 @@ internal sealed interface DesktopCommand {
     data class SetEqPreset(val preset: String) : Playback
     data class SetVolumeBoost(val enabled: Boolean) : Playback
     data class SetNormalization(val enabled:Boolean): Playback
+    data class SetSkipEndSilence(val enabled:Boolean):Playback
     data class SetBlend(val mode:BlendMode,val durationMs:Int,val enabled:Boolean=true):Playback
     data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
     data class OpenAlbumDetail(val albumId: String) : Shell
@@ -147,6 +148,7 @@ internal data class HostSnapshot(
     val secondaryEntryId: String? = null,
     val secondaryPositionMs: Long = 0L,
     val crossfadeEnabled: Boolean = false,
+    val skipEndSilence: Boolean = false,
     val blendMode:BlendMode=BlendMode.Crossfade,
     val blendLengthMs:Int=2000,
     val initialized: Boolean = false,

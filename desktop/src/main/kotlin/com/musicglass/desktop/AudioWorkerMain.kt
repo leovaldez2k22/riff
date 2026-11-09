@@ -55,7 +55,7 @@ internal object AudioWorkerMain {
                         }
                         activeOperation=task;longOperations.execute(task);continue
                     }
-                    if(command is AudioCommand.SetBlend&&handshake) {
+                    if((command is AudioCommand.SetBlend||command is AudioCommand.SetSkipEndSilence)&&handshake) {
                         try {configuration.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Audio configuration queue is busy")))}
                         continue

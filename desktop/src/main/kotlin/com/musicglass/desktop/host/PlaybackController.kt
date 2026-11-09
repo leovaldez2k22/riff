@@ -69,6 +69,11 @@ internal class PlaybackController(private val host: HostContext) {
                         persistPlaybackSnapshot()
                     }
                 }
+                is DesktopCommand.SetSkipEndSilence -> {
+                    mutableState.value=snapshot.copy(skipEndSilence=command.enabled)
+                    persistPlaybackSnapshot()
+                    audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),command.enabled))
+                }
                 is DesktopCommand.SetBlend -> {
                     require(command.durationMs in 1000..12000){"Blend length must be between one and twelve seconds"}
                     mutableState.value=snapshot.copy(blendMode=command.mode,blendLengthMs=command.durationMs,crossfadeEnabled=command.enabled)
