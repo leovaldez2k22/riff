@@ -22,6 +22,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
         actual.retainAnalysisInput()?.let{return it}
         return if(actual.cachedEncodedSnapshot(destination))com.musicglass.desktop.automix.AnalysisFileLease.snapshot(destination,destination.parentFile)else null
     }
+    fun cachedTailSnapshot():CachedTailByteSource?=analysisDecoder?.cachedTailSnapshot()
     @Volatile private var closed = false
     @Volatile private var eof = false
     @Volatile private var failure: Throwable? = null

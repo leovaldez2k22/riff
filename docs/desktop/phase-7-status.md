@@ -92,3 +92,12 @@ Render-time timing uses primitive sentinels. `QueueWindow.hasNext` avoids alloca
 The final 45-second source passed the broader desktop-only regression: **92 suites / 497 tests**, no failures or skips, plus provider JVM verification (`phase7-silence/broad-unit.log` / `.json`). This run occurred under a separate Android checkout’s build; its processes were left untouched and the existing local LargeLibrary timing exclusion applied. The full desktop lane receipt above belongs to the earlier presentation checkpoint, not this newer silence source.
 
 One cache-coverage difference remains explicit: Android can inspect a cached header plus a contiguous tail despite an uncached middle. Desktop currently leases only complete validated encoded snapshots, as required by its existing analysis API. Such a partial stream falls back to Path B without fetching any missing bytes. Sparse cached-tail reader parity and recorded/native verification remain open in Task 7.8; the source/feature parity rows are deliberately not closed.
+
+
+### Cached partial-tail correction
+
+The implementation gap recorded above is now addressed. `CachedTailByteSource` copies the validated first 256 KiB and a contiguous acquired run reaching the actual file end, capped at 32 MiB of tail bytes. Android's three-second reserve and ten-second minimum determine a conservative scan window, up to 45 seconds. Missing middle ranges throw an explicit acquired-range error; no sparse zeroes or upstream/network callback exists in the immutable reader. Parent playback/cache closure cannot invalidate already-copied analysis bytes.
+
+The real range cache creates this snapshot only from blocks it already validated. FFmpeg receives a separate read-only byte source; a seek that needs an unacquired range fails analysis and safely falls back to Path B. The worker never borrows or seeks the playing decoder. Generation checks, cancellation and owned-reader closure apply to this path too. Localhost byte-transport tests verify exactly two acquisition requests, no request on hole access or snapshot creation, independent lifetime and exact header/tail bytes. The actual memory mixer uses the same cached-reader seam to hand off at the acquired last-sound margin. Real container/index behavior remains in the held Native/recorded verification.
+
+`cached-tail-tests.log` / `.json`: **8 suites / 44 tests PASS**, zero failures or skips. This is byte-transport/generated-PCM evidence, not actual recorded decoding.

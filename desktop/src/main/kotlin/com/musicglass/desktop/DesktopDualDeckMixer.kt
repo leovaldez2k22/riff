@@ -24,7 +24,8 @@ internal class DesktopDualDeckMixer(
     val onNeedSource: (AudioEvent.NeedSource) -> Unit = {},
     private val analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch ([TempoDecoder]). */
-    private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) }
+    private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
+    private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)}
 ) : AutoCloseable {
     private val dsp = FloatDesktopDsp()
     private var canonicalDsp=false
@@ -82,7 +83,7 @@ internal class DesktopDualDeckMixer(
     private var activePlainEndMs=-1L
     /** Configuration owner creates directories/executors; the render thread only resets primitives and submits work. */
     fun configureSkipEndSilence(enabled:Boolean){
-        if(enabled)synchronized(analysisGuard){check(running);if(silenceAnalysis==null)silenceAnalysis=SilenceTailAnalysis(java.io.File(analysisDirectory,"silence"),decoderFactory)}
+        if(enabled)synchronized(analysisGuard){check(running);if(silenceAnalysis==null)silenceAnalysis=SilenceTailAnalysis(java.io.File(analysisDirectory,"silence"),decoderFactory,cachedDecoderFactory=silenceCachedDecoderFactory)}
         control{
             if(skipEndSilence==enabled)return@control
             skipEndSilence=enabled;silenceMeter.reset();silenceSkipPending=false

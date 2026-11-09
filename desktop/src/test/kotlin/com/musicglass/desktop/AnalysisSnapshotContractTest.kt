@@ -42,4 +42,37 @@ class AnalysisSnapshotContractTest {
             }
         }finally{release.complete(Unit);root.deleteRecursively()}
     }
+    @Test fun cachedHeaderAndTailRemainReadableWithoutFetchingTheMissingMiddle(){
+        val root=Files.createTempDirectory("riff-acquired-tail-").toFile()
+        val bytes=ByteArray(4*262144){(it%251).toByte()};val requests=AtomicInteger()
+        val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
+        server.createContext("/media"){exchange->
+            requests.incrementAndGet();val range=Regex("bytes=(\\d+)-(\\d+)").matchEntire(exchange.requestHeaders.getFirst("Range"))!!
+            val start=range.groupValues[1].toInt();val end=minOf(range.groupValues[2].toInt(),bytes.lastIndex)
+            exchange.responseHeaders.add("Content-Range","bytes $start-$end/${bytes.size}");exchange.responseHeaders.add("ETag","\"stable\"")
+            exchange.sendResponseHeaders(206,(end-start+1).toLong());exchange.responseBody.use{it.write(bytes,start,end-start+1)}
+        };server.start()
+        try{
+            val source=HttpRangeByteSource(java.net.URI("http://127.0.0.1:${server.address.port}/media"),emptyMap(),root,durationMs=120000)
+            val tail=try{
+                assertNull(source.cachedTailSnapshot());assertEquals(1,requests.get())
+                source.readAt(3L*262144,ByteArray(1),0,1);assertEquals(2,requests.get())
+                assertFalse(source.cachedEncodedSnapshot(File(root,"full.media")))
+                val snapshot=assertNotNull(source.cachedTailSnapshot());assertEquals(27000,snapshot.tailWindowMs)
+                val data=ByteArray(64)
+                assertEquals(64,snapshot.readAt(0,data,0,data.size));assertContentEquals(bytes.copyOfRange(0,64),data)
+                assertFailsWith<java.io.IOException>{snapshot.readAt(262144,data,0,data.size)}
+                assertEquals(2,requests.get(),"Reading a snapshot hole fetched provider bytes")
+                snapshot
+            }finally{source.close()}
+            tail.use{snapshot->
+                val data=ByteArray(64);snapshot.readAt(3L*262144,data,0,data.size)
+                assertContentEquals(bytes.copyOfRange(3*262144,3*262144+64),data)
+                assertEquals(bytes.size.toLong(),snapshot.length());assertEquals(2,requests.get())
+            }
+            assertFailsWith<IllegalStateException>{tail.length()}
+            assertFalse(java.awt.Window.getWindows().isNotEmpty())
+        }finally{server.stop(0);root.deleteRecursively()}
+    }
+
 }

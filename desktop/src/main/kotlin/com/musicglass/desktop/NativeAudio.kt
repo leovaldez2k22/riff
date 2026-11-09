@@ -71,6 +71,7 @@ internal interface PcmDecoder : AutoCloseable {
     val analysisFile:File? get()=null
     fun retainAnalysisInput():com.musicglass.desktop.automix.AnalysisFileLease?=analysisFile?.let{com.musicglass.desktop.automix.AnalysisFileLease.borrowed(it)}
     fun cachedEncodedSnapshot(destination:File):Boolean=false
+    fun cachedTailSnapshot():CachedTailByteSource?=null
     val sourceChannelCount:Int get()=2
     val playbackRate:Float get()=1f
     val artworkBytes:ByteArray? get()=null
@@ -108,6 +109,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     }
     override val analysisFile:File? get()=sourceFile
     override fun cachedEncodedSnapshot(destination:File)=byteSource?.cachedEncodedSnapshot(destination)==true
+    override fun cachedTailSnapshot()=byteSource?.cachedTailSnapshot()
     override val sourceChannelCount:Int get()=sourceChannels
     override val sourceKind:String get()=if(byteSource==null)"local"else"network"
     override val loudnessDb:Double?=if(byteSource!=null)validLoudnessDb(byteSource.loudnessDb)else source?.let{DesktopLoudnessReceipt.read(File(if(it.startsWith("file:"))java.net.URI(it).path else it))}
