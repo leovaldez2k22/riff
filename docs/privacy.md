@@ -102,6 +102,11 @@ For app questions, use [GitHub Issues](https://github.com/leovaldez2k22/riff/iss
 
 The owner approved automatic lyric lookup when a song starts playing. Riff may send its title, artist, album and duration to `https://lrclib.net` and `https://lrc.red`; requests are bounded and use HTTPS without authentication tokens or audio uploads. Local sidecars and scoped cached documents are checked first. Returned source text and timing, provenance and manual offset are cached on this Windows profile. Plain text receives no fabricated timings.
 
+On 9 November 2026 the owner approved desktop parity with Android's remaining public lyrics sources: `api.betterlyrics.org` (main, QQ and Kugou), `music.163.com` and `api.lyrics.ovh`, in addition to LRCLIB and lrc.red. These receive public title, artist, album and duration when needed. Anonymous YouTube Music lyrics reads use the public video ID and `music.youtube.com` next/browse metadata endpoints. The dedicated client has no account session or cookie store; its engine rejects Cookie and Authorization headers, unapproved hosts/paths/methods and redirects. It uploads no audio. NetEase verification is never bypassed.
+
+Requests use bounded HTTPS responses (1 MB before and after decompression), per-provider timeouts and per-site/endpoint rate gates. A timed-out word-timing source gets one additional attempt. Local sidecars and saved scoped lyrics are shown first. Better timing may replace an earlier answer; for a title naming a guest, a checked source wins if the words differ by Android's 70% word-share rule. Saved unchecked guest versions and saved line timing are reconsidered no more often than every 12 hours unless Retry is explicit. Source attribution, manual offset and romanisation preferences stay with the local scoped cache. Plain text receives no fabricated timing.
+
+
 
 ### Windows search suggestions and submitted searches (3 November 2026)
 

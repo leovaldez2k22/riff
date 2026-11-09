@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 /**
  * PLAN.md Task 3.6: lyrics for the current track. A result is applied only while the same track is current and the
@@ -15,6 +16,7 @@ internal class LyricsCommands(private val host: HostContext) {
                 DesktopCommand.LoadLyrics -> loadLyrics()
                 DesktopCommand.RetryLyrics -> loadLyrics(true)
                 is DesktopCommand.SelectLyricsCandidate -> {
+                    require(snapshot.lyricsTrackId==snapshot.asPresented().currentTrack.id&&snapshot.lyricsTrackScope==snapshot.asPresented().currentTrack.scope){"That lyrics choice is no longer current"}
                     val candidate = (snapshot.lyricsState as? LyricsLoadState.Ambiguous)?.candidates?.singleOrNull { it.id == command.id } ?: error("That lyrics choice is no longer current")
                     val repository = checkNotNull(lyricsRepository)
                     val song = snapshot.asPresented().currentTrack
@@ -23,7 +25,7 @@ internal class LyricsCommands(private val host: HostContext) {
                     val generation=++lyricsRequestGeneration
                     mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading)
                     lyricsJob = scope.launch(Dispatchers.IO) {
-                        val result = repository.accept(song, candidate.raw, candidate.format, candidate.source, candidate.url)
+                        val result = repository.accept(song, candidate.raw, candidate.format, candidate.source, candidate.url,candidate.instrumental)
                         enqueue { showLyrics(song, token, result,generation) }
                     }
                 }
@@ -49,20 +51,20 @@ internal fun HostContext.loadLyrics(force: Boolean = false) {
     val repository = lyricsRepository ?: return
     val song = snapshot.asPresented().currentTrack
     if (song.id.isEmpty()) return
-    if (!force && snapshot.lyricsTrackId == song.id && snapshot.lyricsTrackScope==song.scope && (lyricsJob?.isActive == true || snapshot.lyricsState !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))) return
+    val due=(snapshot.lyricsState as? LyricsLoadState.Loaded)?.let{repository.refreshDue(song,it.document)}?:false
+    if (!force && snapshot.lyricsTrackId == song.id && snapshot.lyricsTrackScope==song.scope && (lyricsJob?.isActive == true || (!due&&snapshot.lyricsState !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading)))) return
     val token = accounts.token.value
     lyricsJob?.cancel()
     val generation=++lyricsRequestGeneration
     mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading, lyricsTrackId = song.id,lyricsTrackScope=song.scope)
     lyricsJob = scope.launch(Dispatchers.IO) {
-        val result = try {
-            lyricsLookup.load(song, repository,force)
+        try {
+            lyricsLookup.observe(song,repository,force).collect{result->enqueue{showLyrics(song,token,result,generation)}}
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            LyricsLoadState.Failed(error.message?.take(180) ?: "Lyrics unavailable")
+            enqueue{showLyrics(song,token,LyricsLoadState.Failed(error.message?.take(180)?:"Lyrics unavailable"),generation)}
         }
-        enqueue { showLyrics(song, token, result,generation) }
     }
 }
 

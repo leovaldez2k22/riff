@@ -64,7 +64,7 @@ class BlendConfigurationTest {
         try {
             context.awaitIdle().get(30,TimeUnit.SECONDS);sent.clear()
             context.enqueue {
-                context.mutableState.value=context.snapshot.copy(lyricsTrackId=entries.first().song.id,lyricsState=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(1000,3000,"Sung words",knownEnd=true)))))
+                context.mutableState.value=context.snapshot.copy(lyricsTrackId=entries.first().song.id,lyricsTrackScope=entries.first().song.scope,lyricsState=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(1000,3000,"Sung words",knownEnd=true)))))
                 context.refreshTransitionHints()
             }
             context.awaitIdle().get(30,TimeUnit.SECONDS)

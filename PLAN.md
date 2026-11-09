@@ -1596,7 +1596,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `data class SetOutputDevice(requestId, val endpointId: String?)`, `fun listEndpoints(): List<AudioEndpoint>`.
   - **Implementation Details:** Null means follow the Windows default. Use the existing device-lost recovery. Exclusive mode stays disabled, as the earlier report requires.
   - **Verification Step:** Native test lists endpoints. **Owner check:** switch devices during playback.
-  - **Implementation in progress, 9 November 2026:** Protocol 2.16, durable nullable endpoint choice, active-render enumeration and Sound controls use checkpointed owned-worker recovery. The selected endpoint is configured before queue reload; shared mode remains mandatory. Native bridge compilation and five focused suites / 40 component cases passed; final broader verification is pending. Native enumeration and physical/listening acceptance remain held. See docs/desktop/phase-7-status.md.
+  - **Implementation / evidence, 9 November 2026:** Protocol 2.16, durable nullable endpoint choice, active-render enumeration and Sound controls use checkpointed owned-worker recovery. The selected endpoint is configured before queue reload; shared mode remains mandatory. Native bridge compilation, five focused suites / 40 component cases, actual idle-worker configuration and subsequent broader desktop regressions passed. Native enumeration and physical/listening acceptance remain held. See docs/desktop/phase-7-status.md.
 
 - **[ ] Task 7.10: Remaining sound settings**
   - **Goal:** Finish parity.
@@ -1624,6 +1624,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `interface LyricsSource { val id: String; val tier: Int; val checked: Boolean; suspend fun find(q: LyricsQuery): LyricsCandidate? }`, `fun LyricsLadder.observe(q: LyricsQuery): Flow<LyricsLoadState>`.
   - **Implementation Details:** Tiers with timeouts in parallel, as on Android. Show the first acceptable answer, and upgrade if a finer one arrives. Allowlist each host. Add only approved destinations. Use Ktor CIO.
   - **Verification Step:** Fake-source timing tests from Android. A live check on a small song list.
+  - **Implementation / evidence, 9 November 2026:** D4 is approved. The production host observes the dedicated CIO ladder across eight sources, with bounded bodies, account-header rejection, provider deadlines, rank/cancellation rules, a word-source retry, rate gates and explicit LRCLIB ambiguity. Six focused suites / 42 cases passed, followed by broader desktop regressions. A two-song live metadata journey resolved word timing with actual source upgrades and no native backend, media capture or window. Not every source was exercised live; exact receipts and remaining acceptance are in docs/desktop/phase-8-status.md.
 
 - **[ ] Task 8.3: Accuracy rules**
   - **Goal:** Today's Android fixes.
@@ -1631,12 +1632,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `lyricsIsTitleLine`, the 70% word-share rule from `docs/quality/owner-bug-batch-2026-11-05.md`.
   - **Implementation Details:** Applies only to titles naming a guest. Unchecked sources lose to checked ones if they disagree. Saved copies lose title lines on read. Recheck a saved unchecked answer once in 12 hours.
   - **Verification Step:** Android's tests ported, including "Ribs" and the remix case.
+  - **Implementation / evidence, 9 November 2026:** Current Android guest-word comparison, source rank and QQ heading rules are ported, including all eight LyricsVersionCheck cases. Old cache reads drop early QQ title headings. Scoped SQLite search metadata enforces the 12-hour completed-check interval; cancellation does not mark a provisional lookup complete. Checked conflicting guest versions outrank unchecked word timing while preserving offsets and romanisation. Final broad/release acceptance remains separate.
 
 - **[ ] Task 8.4: Lyrics panel rendering**
   - **Goal:** Match Android's look.
   - **Files to Create / Modify / Delete:** Create `$D/ui/lyrics/LyricsPanel.kt`. Modify `$D/InspectorPane.kt`. Port `$A/LyricsPanel.kt:158-184`, `$A/LyricsFocus.kt`, `$A/LyricGapDots.kt`, `$A/LyricsTransition.kt`, `$A/PlayerLyricLine.kt`.
   - **Key Classes, Interfaces & Signatures:** `@Composable fun LyricsPanel(document, clock, follow, onSeek, surface: LyricsSurface)`.
-  - **Implementation Details:** Blur on non-active lines with quality fallback. Uses the 22 unused `RiffLyrics` tokens. Word-level karaoke draws in the draw phase, so ticks don't recompose. `LyricsSurface` covers inspector, player and mini.
+  - **Implementation Details:** Blur on non-active lines with quality fallback. The existing desktop karaoke and held-word renderer already uses many `RiffLyrics` tokens (9 November audit); retain that draw-phase implementation and finish the remaining focus/transition styling and shared surfaces. Word-level karaoke draws in the draw phase, so ticks don't recompose. `LyricsSurface` covers inspector, player and mini.
   - **Verification Step:** Gallery images, and a recomposition test: 10 s of karaoke recomposes only on line change.
 
 - **[ ] Task 8.5: Timing tools**

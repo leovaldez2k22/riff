@@ -432,7 +432,8 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
     val host=LocalDesktopHost.current
     val hostState=host?.state?.collectAsState()?.value
     LaunchedEffect(currentTrack.id,currentTrack.scope){host?.dispatch(DesktopCommand.LoadLyrics)}
-    val loaded=(hostState?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{hostState.lyricsTrackId==currentTrack.id&&hostState.lyricsTrackScope==currentTrack.scope}
+    val lyricState=hostState?.lyricsState?.takeIf{hostState.lyricsTrackId==currentTrack.id&&hostState.lyricsTrackScope==currentTrack.scope}?:LyricsLoadState.Idle
+    val loaded=lyricState as? LyricsLoadState.Loaded
     val playing=hostState?.let{it.isPlaying&&!it.isBuffering}==true
     val timed=loaded?.document?.timed?:currentTrack.lyrics.any{it.startMs>=0}
     val visible=LocalLyricsVisible.current
@@ -465,7 +466,7 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
         if(reduced)listState.scrollToItem(scrollIndex,inset)else listState.animateScrollToItem(scrollIndex,inset)
     }}
     Column(Modifier.fillMaxSize()){
-        when(val status=hostState?.lyricsState){
+        when(val status=lyricState){
             LyricsLoadState.Loading->RiffText("Loading lyrics…", style=RiffText.body, color=RiffColors.muted)
             LyricsLoadState.NoLyrics->RiffText("No lyrics found. Put a matching .lrc, .ttml or .txt beside a local audio file.", style=RiffText.body, color=RiffColors.muted)
             is LyricsLoadState.Failed->RiffText(status.message, style=RiffText.body, color=RiffColors.muted, maxLines=3)
@@ -477,9 +478,10 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
             }
             else->Unit
         }
-        if(hostState?.lyricsState !in listOf(null,LyricsLoadState.Idle,LyricsLoadState.Loading))DataAction(if(loaded==null)"Retry lyrics"else "Refresh lyrics"){host?.dispatch(DesktopCommand.RetryLyrics)}
+        if(lyricState !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))DataAction(if(loaded==null)"Retry lyrics"else "Refresh lyrics"){host?.dispatch(DesktopCommand.RetryLyrics)}
         if(loaded!=null){
             RiffText(loaded.document.source+if(loaded.cached)" · cached"else"", style=RiffText.subtitle, color=RiffColors.muted)
+            if(loaded.findingFiner)RiffText("Checking lyrics sources…",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics", style=RiffText.body, color=RiffColors.muted)
             Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.compactGap)){
                 DataAction("−0.1s"){host?.dispatch(DesktopCommand.SetLyricsPreferences((loaded.offsetMs-100).coerceAtLeast(-5000),loaded.romanized,loaded.romanMode))}

@@ -84,7 +84,7 @@ class PhaseTwoIntegrationTest {
         val bridge=DesktopAudioBridge(runtimeFactory={emit->DesktopAudioRuntime(emit,{TestPcmOutput()},PcmDecoderFactory{source->TestDecoderFactory.open(source)})})
         val queue=FixtureTracks.all.mapIndexed{i,song->QueueEntry("q$i",song)}
         val host=DesktopHost(audioBridge=bridge,directory=directory,
-            initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=queue[0].song,currentEntryId="q0",queueEntries=queue),
+            lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=queue[0].song,currentEntryId="q0",queueEntries=queue),
             describeSource={key,_->DurableAudioSource.Provider(key)},enableDataLayer=true,searchProvider={emptyList()})
         fun await(what:String,condition:()->Boolean){val deadline=System.nanoTime()+30_000_000_000;while(!condition()){check(System.nanoTime()<deadline){"timed out waiting for $what"};Thread.sleep(5)}}
         fun idle()=host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)

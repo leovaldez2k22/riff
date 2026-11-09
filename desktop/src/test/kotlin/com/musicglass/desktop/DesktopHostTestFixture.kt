@@ -18,7 +18,7 @@ internal class DesktopHostTestFixture : ExternalResource() {
         return DesktopHost(audioBridge=testAudioBridge(directory),directory=directory,
             executor=java.util.concurrent.Executor{it.run()},
             audioExecutor=java.util.concurrent.Executor{it.run()},
-            initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),
+            lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),
             describeSource={key,_->DurableAudioSource.Provider(key)},
             enableDataLayer=enableDataLayer, catalogGateway=catalogGateway?:{DesktopCatalogPage(emptyList(),null)}, searchProvider={emptyList()}).also{hosts+=it}
     }
