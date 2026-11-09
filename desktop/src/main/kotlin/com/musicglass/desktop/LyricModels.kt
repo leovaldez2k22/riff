@@ -293,7 +293,7 @@ internal fun parseQrc(raw: String, durationMs: Long, title: String = "", artist:
             if (length > 0) start + offset + length else 0, value, parts)
     }
     return finishLyricLines(lines,durationMs).takeIf { it.isNotEmpty() }
-        ?.let { LyricsDocument("Better Lyrics \u00B7 QQ", "https://betterlyrics.org", it) }
+        ?.let { LyricsDocument("Better Lyrics \u00B7 QQ", "https://betterlyrics.org", it).withoutTitleLine(LyricsTrack("",title,artist,"",durationMs)) }
 }
 
 internal fun lyricsNormalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)

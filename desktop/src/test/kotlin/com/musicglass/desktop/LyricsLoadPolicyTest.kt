@@ -70,6 +70,15 @@ class LyricsLoadPolicyTest {
             assertEquals("Local LRC",local.document.source);assertEquals("Local line",local.document.lines.single().text);assertEquals(350,local.offsetMs)
         }}finally{root.deleteRecursively()}
     }
+    @Test fun aCandidateFromThePreviousScopeCannotBeSavedForTheNewScope(){
+        val candidate=LyricsCandidate("old","Song","Artist",200000,"[00:00.00]Old words","lrc","LRCLIB","https://lrclib.net")
+        Rig(LyricsLookup{_,_,_->LyricsLoadState.Ambiguous(listOf(candidate))}).use{rig->
+            rig.host.dispatch(DesktopCommand.LoadLyrics);rig.await("ambiguous local lyrics"){rig.host.snapshot.lyricsState is LyricsLoadState.Ambiguous}
+            rig.context.enqueue{val song=rig.song.copy(scope=Scopes.GUEST);rig.context.mutableState.value=rig.context.snapshot.copy(currentTrack=song,queueEntries=listOf(QueueEntry("q",song)))};rig.idle()
+            rig.host.dispatch(DesktopCommand.SelectLyricsCandidate("old"));rig.idle()
+            assertNull(rig.repository.cached(rig.song.copy(scope=Scopes.GUEST)));assertTrue(rig.host.snapshot.notificationMessage?.contains("no longer current")==true)
+        }
+    }
     @Test fun refreshLeadMatchesAndroidAndCannotBeNonFinite(){
         assertEquals(66,lyricDisplayLeadMs(30f));assertEquals(33,lyricDisplayLeadMs(60f));assertEquals(16,lyricDisplayLeadMs(120f));assertEquals(13,lyricDisplayLeadMs(144f))
         assertEquals(66,lyricDisplayLeadMs(0f));assertEquals(13,lyricDisplayLeadMs(1000f));assertEquals(33,lyricDisplayLeadMs(Float.NaN))

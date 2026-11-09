@@ -79,3 +79,9 @@ Shuffle/Repeat vectors are copied from Riff Android RoundedTransportIcons.kt; th
 Android launcher foreground.
 
 Optional desktop mood photographs are acquired at runtime from owner-approved Openverse/Wikimedia discovery and Android-policy image hosts. They are not bundled with this distribution. Each cached photograph retains its author, source page and reported CC0/Public Domain/CC BY/CC BY-SA license metadata, shown with the image.
+
+Desktop lyrics are requested at runtime from the owner-approved Better Lyrics (including QQ/Kugou),
+NetEase, lrc.red, LRCLIB, YouTube Music and Lyrics.ovh services. Returned lyrics are not bundled in this
+application. The panel retains the source name and source page; service text and timing are cached
+locally per scope. Source matching, guest-version checks and parsers are adapted from Riff Android's
+own GPL-3.0 implementation. The existing Ktor CIO dependency supplies the dedicated metadata client.

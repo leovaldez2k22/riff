@@ -57,3 +57,6 @@ internal class SkippingTempo(private val source: PcmDecoder, override val playba
         return out
     }
 }
+
+/** Network journeys have their own explicitly invoked probe; ordinary host tests resolve only local documents. */
+internal val LocalOnlyTestLyricsLookup=LyricsLookup{song,repository,_->repository.load(song)}

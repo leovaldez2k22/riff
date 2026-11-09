@@ -187,7 +187,7 @@ internal fun MiniPlayerContent(currentTrack: SongItem, isPlaying: Boolean, isBuf
             // Real-time current lyric line
             val host=LocalDesktopHost.current
             val state=host?.state?.collectAsState()?.value
-            val loaded=(state?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{state.lyricsTrackId==currentTrack.id}
+            val loaded=(state?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{state.lyricsTrackId==currentTrack.id&&state.lyricsTrackScope==currentTrack.scope}
             var frameNanos by remember(currentTrack.id){mutableLongStateOf(System.nanoTime())}
             LaunchedEffect(host,currentTrack.id){while(true)withFrameNanos{frameNanos=System.nanoTime()}}
             val presented=LyricsPresentationClock.position(host?.clockAnchor?.value,state?.currentEntryId,state?.isPlaying==true&&!state.isBuffering,frameNanos,positionMs,currentTrack.durationMs)

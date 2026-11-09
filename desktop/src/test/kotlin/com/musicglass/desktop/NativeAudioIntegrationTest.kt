@@ -371,7 +371,7 @@ class NativeAudioIntegrationTest {
             val profile=File(directory,"real-host");System.setProperty("riff.data.dir",profile.path)
             try{kotlinx.coroutines.runBlocking{
                 val bridge=DesktopAudioBridge(workerClassPath=File(checkNotNull(System.getProperty("riff.test.production.classpath.file"))).readText())
-                DesktopHost(audioBridge=bridge,directory=profile).use{host->
+                DesktopHost(lyricsLookup=LocalOnlyTestLyricsLookup,audioBridge=bridge,directory=profile).use{host->
                     suspend fun await(test:()->Boolean){kotlinx.coroutines.withTimeout(30000){while(!test()){check(host.snapshot.running);kotlinx.coroutines.delay(25)}}}
                     suspend fun command(value:DesktopCommand){host.dispatch(value);host.awaitIdle().get()}
                     await{host.snapshot.initialized};command(DesktopCommand.SetVolume(0f));command(DesktopCommand.AddFileToQueue(source))

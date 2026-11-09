@@ -556,7 +556,7 @@ internal class HostContext(
         val cachedVocals=document?.let{com.musicglass.desktop.automix.vocalSpans(it.lines)}.orEmpty().filter{it.first>=0&&it.last>=it.first&&it.last<=86400000}.take(8192)
         return window.map{entry->
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
-            val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id)cachedVocals else emptyList()
+            val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
             PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:entry.song.playbackSource,0,rateFor(entry.song),facts)
         }
@@ -782,6 +782,7 @@ internal class HostContext(
         } finally {
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
             downloads?.close()
             downloads = null
