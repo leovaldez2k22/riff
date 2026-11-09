@@ -12,28 +12,31 @@ internal class LyricsCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Lyrics) {
         with(host) {
             when (command) {
-                DesktopCommand.LoadLyrics -> loadLyrics(true)
+                DesktopCommand.LoadLyrics -> loadLyrics()
+                DesktopCommand.RetryLyrics -> loadLyrics(true)
                 is DesktopCommand.SelectLyricsCandidate -> {
                     val candidate = (snapshot.lyricsState as? LyricsLoadState.Ambiguous)?.candidates?.singleOrNull { it.id == command.id } ?: error("That lyrics choice is no longer current")
                     val repository = checkNotNull(lyricsRepository)
                     val song = snapshot.asPresented().currentTrack
                     val token = accounts.token.value
                     lyricsJob?.cancel()
+                    val generation=++lyricsRequestGeneration
                     mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading)
                     lyricsJob = scope.launch(Dispatchers.IO) {
                         val result = repository.accept(song, candidate.raw, candidate.format, candidate.source, candidate.url)
-                        enqueue { showLyrics(song, token, result) }
+                        enqueue { showLyrics(song, token, result,generation) }
                     }
                 }
                 is DesktopCommand.SetLyricsPreferences -> lyricsRepository?.let { repository ->
                     val song = snapshot.asPresented().currentTrack
                     val token = accounts.token.value
+                    val generation=lyricsRequestGeneration
                     val mode = command.mode ?: snapshot.lyricsRomanMode
                     mutableState.value = snapshot.copy(lyricsRomanMode = mode)
                     persistPlaybackSnapshot()
                     scope.launch(Dispatchers.IO) {
                         val result = repository.preferences(song, command.offsetMs, mode != LyricsRomanMode.Original, mode)
-                        enqueue { showLyrics(song, token, result) }
+                        enqueue { showLyrics(song, token, result,generation) }
                     }
                 }
             }
@@ -46,25 +49,26 @@ internal fun HostContext.loadLyrics(force: Boolean = false) {
     val repository = lyricsRepository ?: return
     val song = snapshot.asPresented().currentTrack
     if (song.id.isEmpty()) return
-    if (!force && snapshot.lyricsTrackId == song.id && (lyricsJob?.isActive == true || snapshot.lyricsState is LyricsLoadState.Loaded)) return
+    if (!force && snapshot.lyricsTrackId == song.id && snapshot.lyricsTrackScope==song.scope && (lyricsJob?.isActive == true || snapshot.lyricsState !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))) return
     val token = accounts.token.value
     lyricsJob?.cancel()
-    mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading, lyricsTrackId = song.id)
+    val generation=++lyricsRequestGeneration
+    mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Loading, lyricsTrackId = song.id,lyricsTrackScope=song.scope)
     lyricsJob = scope.launch(Dispatchers.IO) {
         val result = try {
-            lyricsLookup.load(song, repository)
+            lyricsLookup.load(song, repository,force)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
             LyricsLoadState.Failed(error.message?.take(180) ?: "Lyrics unavailable")
         }
-        enqueue { showLyrics(song, token, result) }
+        enqueue { showLyrics(song, token, result,generation) }
     }
 }
 
 /** Actor. Shows [result] in the current roman mode, if [song] is still current under the same account. */
-private fun HostContext.showLyrics(song: SongItem, token: AccountToken, result: LyricsLoadState) {
-    if (snapshot.asPresented().currentTrack.id == song.id && snapshot.asPresented().currentTrack.scope == song.scope && accounts.isCurrent(token)) {
+private fun HostContext.showLyrics(song: SongItem, token: AccountToken, result: LyricsLoadState,generation:Long) {
+    if (generation==lyricsRequestGeneration && snapshot.asPresented().currentTrack.id == song.id && snapshot.asPresented().currentTrack.scope == song.scope && accounts.isCurrent(token)) {
         mutableState.value = snapshot.copy(lyricsState = if (result is LyricsLoadState.Loaded) result.copy(romanMode = snapshot.lyricsRomanMode, romanized = snapshot.lyricsRomanMode != LyricsRomanMode.Original) else result)
         if(result is LyricsLoadState.Loaded)refreshTransitionHints()
     }

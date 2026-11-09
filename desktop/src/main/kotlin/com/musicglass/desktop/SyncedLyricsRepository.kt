@@ -19,7 +19,7 @@ internal sealed interface LyricsLoadState {
 /** Local sidecars and scoped persisted documents. This repository performs no network requests. */
 internal class SyncedLyricsRepository(store:SqliteLibraryRepository){
     private val cache=LyricsCacheRepository(store)
-    suspend fun load(song:SongItem):LyricsLoadState=withContext(Dispatchers.IO){
+    suspend fun load(song:SongItem,allowCached:Boolean=true):LyricsLoadState=withContext(Dispatchers.IO){
         song.sourcePath?.let{source->
             val audio=File(source)
             for(format in listOf("ttml","lrc","txt")){
@@ -30,7 +30,7 @@ internal class SyncedLyricsRepository(store:SqliteLibraryRepository){
                 }
             }
         }
-        cached(song)?:LyricsLoadState.NoLyrics
+        (if(allowCached)cached(song)else null)?:LyricsLoadState.NoLyrics
     }
     fun cached(song:SongItem):LyricsLoadState.Loaded?=cache.get(song.scope,song.id)?.let{entry->try{
         val value=Json.parseToJsonElement(entry.payload).jsonObject;require(value.getValue("v").jsonPrimitive.int==1)

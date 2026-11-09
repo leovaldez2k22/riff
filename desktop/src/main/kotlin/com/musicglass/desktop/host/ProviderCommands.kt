@@ -67,7 +67,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     searchGeneration.incrementAndGet()
                     lyricsJob?.cancel()
                     enqueue {
-                        mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Idle, lyricsTrackId = null, suggestions = SearchSuggestions(), searchResults = emptyList(),
+                        mutableState.value = snapshot.copy(lyricsState = LyricsLoadState.Idle, lyricsTrackId = null,lyricsTrackScope=null, suggestions = SearchSuggestions(), searchResults = emptyList(),
                             searchCards = emptyList(), searchTopResult = null, catalogPage = PageState.Empty, notificationMessage = "Signed out")
                     }
                 }

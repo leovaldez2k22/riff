@@ -288,7 +288,10 @@ fun main(rawArgs: Array<String>) {
                 }
 
 
+                val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
                 CompositionLocalProvider(
+                    LocalLyricsVisible provides (windowVisible&&!windowState.isMinimized),
+                    LocalUiRefreshRate provides lyricsRefreshRate,
                     LocalTypingState provides typing,
                     LocalDesktopHost provides host,
                     LocalDesktopWindow provides window,

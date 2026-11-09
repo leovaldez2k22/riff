@@ -7,10 +7,13 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
 /** Owner-authorized destinations and fields: track title, artist, album and duration, on playback start. */
-internal class DesktopLyricsLookup {
+internal fun interface LyricsLookup {
+    suspend fun load(song:SongItem,repository:SyncedLyricsRepository,force:Boolean):LyricsLoadState
+}
+internal class DesktopLyricsLookup:LyricsLookup {
     private val client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build()
-    suspend fun load(song:SongItem,repository:SyncedLyricsRepository):LyricsLoadState=withContext(Dispatchers.IO){
-        val local=repository.load(song)
+    override suspend fun load(song:SongItem,repository:SyncedLyricsRepository,force:Boolean):LyricsLoadState=withContext(Dispatchers.IO){
+        val local=repository.load(song,allowCached=!force)
         if(local is LyricsLoadState.Loaded)return@withContext local
         if(song.artist.isBlank()||song.artist=="Unknown artist")return@withContext local
         val artist=playerArtistLabel(song.artist)

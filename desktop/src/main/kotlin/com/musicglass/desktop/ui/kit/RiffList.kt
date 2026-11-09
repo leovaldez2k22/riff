@@ -22,30 +22,47 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 
 @Composable private fun scrollbarStyle(hovered:Boolean)=ScrollbarStyle(
     minimalHeight=24.dp,thickness=if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb,
     shape=RoundedCornerShape(4.dp),hoverDurationMillis=130,
     unhoverColor=Color.White.copy(alpha=.40f),hoverColor=Color.White.copy(alpha=.75f))
 
-@Composable internal fun RiffScrollbar(state:LazyListState,horizontal:Boolean=false,modifier:Modifier=Modifier) {
+@Composable internal fun RiffScrollbar(state:LazyListState,horizontal:Boolean=false,modifier:Modifier=Modifier,onUserScroll:(()->Unit)?=null) {
     var hovered by remember {mutableStateOf(false)};var recent by remember {mutableStateOf(true)}
     val reduced=LocalMotionPolicy.current.reduced
     LaunchedEffect(state.isScrollInProgress){recent=true;if(!state.isScrollInProgress){delay(RiffDesktop.scrollbarIdleMs);recent=false}}
     val opacity by animateFloatAsState(if(reduced||hovered||recent)1f else 0f,tween(if(reduced)0 else GlassMotion.pressMs))
-    val mod=modifier.alpha(opacity).onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
+    val mod=modifier.observeScrollbarMovement(state,onUserScroll).alpha(opacity).onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
     if(horizontal)HorizontalScrollbar(rememberScrollbarAdapter(state),mod.height(RiffDesktop.scrollbarWidth),style=scrollbarStyle(hovered))
     else VerticalScrollbar(rememberScrollbarAdapter(state),mod.width(RiffDesktop.scrollbarWidth),style=scrollbarStyle(hovered))
+}
+
+/** A scrollbar changes LazyListState directly, so its real pointer movement needs a separate signal. */
+@Composable private fun Modifier.observeScrollbarMovement(state:LazyListState,onUserScroll:(()->Unit)?):Modifier {
+    if(onUserScroll==null)return this
+    var pressedAt by remember(state){mutableStateOf<Pair<Int,Int>?>(null)}
+    val listener by rememberUpdatedState(onUserScroll)
+    LaunchedEffect(state,pressedAt){
+        val initial=pressedAt?:return@LaunchedEffect
+        snapshotFlow{state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset}.collect{if(it!=initial)listener()}
+    }
+    return onPointerEvent(PointerEventType.Press,pass=PointerEventPass.Initial){pressedAt=state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset}
+        .onPointerEvent(PointerEventType.Release,pass=PointerEventPass.Final){
+            if(pressedAt?.let{it!=(state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)}==true)listener()
+            pressedAt=null
+        }.onPointerEvent(PointerEventType.Exit){if(it.changes.none{change->change.pressed})pressedAt=null}
 }
 
 @Composable internal fun RiffLazyColumn(
     modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(0.dp),
     reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
-    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,content:LazyListScope.()->Unit
+    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,content:LazyListScope.()->Unit
 ) {
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize().riffEdgeFade(),state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
-        RiffScrollbar(state,modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+        RiffScrollbar(state,modifier=Modifier.align(Alignment.CenterEnd).fillMaxHeight(),onUserScroll=onUserScroll)
     }
 }
 @Composable internal fun RiffLazyRow(

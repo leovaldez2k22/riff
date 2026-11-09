@@ -49,7 +49,7 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D1 | Commit the desktop tree to a branch | Task 1.1 | Yes, staging desktop paths only |
 | D2 | Where evidence in `artifacts/` is backed up | Task 1.2 | Hash manifest in git, files on an external drive |
 | D3 | Push a desktop CI job to GitHub | Task 1.4 | Yes, once the lane is stable |
-| D4 | Extra lyrics sources (Better Lyrics, QQ, Kugou, NetEase, YouTube Music). Only LRCLIB and lrc.red are approved on desktop so far | Task 8.2 | Same set as Android |
+| D4 | Approved 9 November: Better Lyrics (including QQ/Kugou), NetEase, Lyrics.ovh and anonymous YouTube Music lyrics, using bounded HTTPS and public metadata without account cookies or audio uploads | Task 8.2 | Same set as Android |
 | D5 | Default for closing the window: quit, or hide to tray | Task 4.10 | Quit, with a setting for tray |
 | D6 | Discord presence: real application ID, or remove it | Task 4.13 | Remove until an ID exists |
 | D7 | How desktop signs in to YouTube Music | Task 9.1 | Decided from the Task 9.1 spike |
@@ -1614,8 +1614,9 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Goal:** Clear the known bugs first.
   - **Files to Create / Modify / Delete:** Modify `$D/InspectorPane.kt:572,574,586,610,630`, `$D/DesktopHost.kt:690`, `$D/LyricsPresentationClock.kt`. Create `$T/ui/LyricsFollowTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `class LyricsFollowState { val following: Boolean; fun onUserScroll(); fun onLineTap(); fun onResume() }`.
-  - **Implementation Details:** Only a real scroll breaks follow, and it returns after Android's idle time. Tap seeks and keeps follow. Opening the view uses the cached state, and only an explicit retry forces a reload. The frame loop runs only when visible and playing. Centre the active line. Add `lyricDisplayLeadMs`.
+  - **Implementation Details:** Only a consumed user scroll breaks follow. A line tap, Resume follow, or a new track restores it. Current Android has no idle auto-resume timer (LyricsPanel.kt audit, 9 November); the earlier timer assumption was incorrect. Tap seeks and keeps follow. Opening the view uses the cached state, and only an explicit retry forces a reload. The frame loop runs only when visible and playing. Centre the active line. Add `lyricDisplayLeadMs`.
   - **Verification Step:** Offscreen tests for each case, with `withFrameNanos` counted while paused.
+  - **Implementation / evidence, 9 November 2026:** Cached opening and explicit retry are distinct; scoped generation ownership rejects stale results. Real wheel/scrollbar movement breaks follow, while taps and new tracks restore it. Frames stop while paused, hidden/minimised or untimed. The actual offscreen panel and SQLite policy pass eight focused lyrics cases; a wider six-suite / 40-case selection also verifies worker/recovery/overlap behavior. Full gallery, final broad regression, screen and full PR acceptance remain open; see docs/desktop/phase-8-status.md.
 
 - **[ ] Task 8.2: Source ladder**
   - **Goal:** Same sources as Android (needs D4).
