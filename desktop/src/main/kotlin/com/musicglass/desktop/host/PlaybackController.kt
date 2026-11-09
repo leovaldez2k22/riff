@@ -69,6 +69,12 @@ internal class PlaybackController(private val host: HostContext) {
                         persistPlaybackSnapshot()
                     }
                 }
+                is DesktopCommand.SetStreamingPolicy -> {
+                    val policy=command.policy.checked()
+                    mutableState.value=snapshot.copy(unmeteredQuality=policy.unmeteredQuality,meteredQuality=policy.meteredQuality,dataSaver=policy.dataSaver,cacheSizeBytes=policy.cacheSizeBytes)
+                    persistPlaybackSnapshot()
+                    audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),policy))
+                }
                 is DesktopCommand.SetSkipEndSilence -> {
                     mutableState.value=snapshot.copy(skipEndSilence=command.enabled)
                     persistPlaybackSnapshot()
@@ -121,6 +127,11 @@ internal class PlaybackController(private val host: HostContext) {
                     mutableState.value = snapshot.copy(normalizationEnabled = command.enabled)
                     sendDsp()
                     persistPlaybackSnapshot()
+                }
+                is DesktopCommand.SetBoostPercent -> {
+                    require(command.percent in 100..300)
+                    mutableState.value=snapshot.copy(boostPercent=command.percent)
+                    sendDsp();persistPlaybackSnapshot()
                 }
                 is DesktopCommand.SetVolumeBoost -> {
                     mutableState.value = snapshot.copy(volumeBoost = command.enabled)

@@ -29,13 +29,14 @@ internal class HttpRangeByteSource(
     private val requestBudget: Duration = Duration.ofSeconds(25),
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build(),
     private val representationKey:String?=null,
-    private val refreshLease:(()->MediaLease)?=null
+    private val refreshLease:(()->MediaLease)?=null,
+    private val cacheBudgetBytes:()->Long={256L*1024*1024}
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
     private val complete = mutableSetOf<Long>()
     var persistenceWarning:String?=null;private set
-    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
+    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
     private var size = -1L
     private var validator: String? = null
     private var closed = false

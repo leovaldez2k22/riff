@@ -31,14 +31,15 @@ internal object AudioWorkerMain {
             } catch (_: Exception) { running.set(false) }
         }, "RiffWorkerEvents").apply { isDaemon = true; start() }
         try {
-            DesktopProvider(File(DesktopPaths.root, "provider")).use { provider ->
+            val streamingPolicy=DesktopStreamingPolicyState()
+            DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> latestClock.set(event)
                 else -> check(reliable.offer(AudioIpcTransport.IpcMessage.Event(event))) { "Worker event queue full" }
             } }, decoderFactory = PcmDecoderFactory { source ->
                 if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
-            }).use { runtime ->
+            },streamingPolicy=streamingPolicy).use { runtime ->
                 try {
                 val input = DataInputStream(BufferedInputStream(System.`in`))
                 var handshake = false
@@ -55,7 +56,7 @@ internal object AudioWorkerMain {
                         }
                         activeOperation=task;longOperations.execute(task);continue
                     }
-                    if((command is AudioCommand.SetBlend||command is AudioCommand.SetSkipEndSilence)&&handshake) {
+                    if((command is AudioCommand.SetBlend||command is AudioCommand.SetSkipEndSilence||command is AudioCommand.SetStreamingPolicy)&&handshake) {
                         try {configuration.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Audio configuration queue is busy")))}
                         continue

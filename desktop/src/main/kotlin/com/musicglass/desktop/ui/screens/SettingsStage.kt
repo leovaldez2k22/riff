@@ -31,12 +31,29 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         item{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
                         item{SettingsCard("Volume") {
                             SettingsToggle("Volume boost",volumeBoost,onSetVolumeBoost)
+                            if(volumeBoost){
+                                RiffText("Boost level · ${state.boostPercent}%",color=RiffColors.muted)
+                                CanonicalEqAxis(state.boostPercent.toFloat(),100f,300f,false,"Volume boost percent",{kotlin.math.round(it)},keyboardStep=10f){dispatch(DesktopCommand.SetBoostPercent(it.toInt()))}
+                            }
                             SettingsToggle("Normalize provider volume",state.normalizationEnabled){dispatch(DesktopCommand.SetNormalization(it))}
                             RiffText("Normalization attenuates known provider loudness. Unknown and local recordings keep their level.",color=RiffColors.muted,maxLines=3)
                         }}
                     }
                     SettingsSection.Playback->{
                         item{SettingsCard("Transitions") {TransitionTile(crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
+                        item{SettingsCard("Streaming") {
+                            fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
+                                dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
+                            }
+                            DataAction("Unmetered networks: ${state.unmeteredQuality.name}"){change(unmetered=StreamQuality.entries[(state.unmeteredQuality.ordinal+1)%StreamQuality.entries.size])}
+                            DataAction("Metered networks: ${state.meteredQuality.name}"){change(metered=StreamQuality.entries[(state.meteredQuality.ordinal+1)%StreamQuality.entries.size])}
+                            SettingsToggle("Data saver",state.dataSaver){change(saver=it)}
+                            DataAction("Stream cache: ${state.cacheSizeBytes/(1024*1024)} MB"){
+                                val sizes=listOf(64L,128L,256L,512L,1024L,2048L).map{it*1024*1024}
+                                change(cache=sizes.firstOrNull{it>state.cacheSizeBytes}?:sizes.first())
+                            }
+                            RiffText("Data saver uses Low. Downloads keep High. Unknown network cost uses the metered choice. Quality changes apply when a song opens; playing cache files stay pinned.",color=RiffColors.muted,maxLines=5)
+                        }}
                         item{SettingsCard("End silence") {
                             SettingsToggle("Skip silence at the end of songs",state.skipEndSilence){dispatch(DesktopCommand.SetSkipEndSilence(it))}
                             RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
