@@ -102,6 +102,32 @@ class SilenceMixerContractTest {
             assertEquals(0,rig.facts().getValue("silenceSkipCount").jsonPrimitive.long)
         }
     }
+    @Test fun actualMixerUsesTheAcquiredCachedTailWithoutACompleteFile(){
+        val root=kotlin.io.path.createTempDirectory("riff-silence-cached-mixer-").toFile()
+        val anchors=CopyOnWriteArrayList<AudioEvent.ClockAnchor>()
+        fun source(outgoing:Boolean):PcmDecoder {
+            val decoder=SilenceFixtureDecoder(120000,{if(!outgoing||it<117000).5f else 0f})
+            return if(!outgoing)decoder else object:PcmDecoder by decoder{
+                override fun cachedTailSnapshot()=CachedTailByteSource.fromAcquired(1048576,120000,ByteArray(262144){1},786432,ByteArray(262144){2})
+            }
+        }
+        try{DesktopDualDeckMixer({TestPcmOutput()},PcmDecoderFactory{source(it=="out")},onClockAnchor={anchors+=it},analysisDirectory=root,
+            silenceCachedDecoderFactory={bytes->
+                assertFailsWith<IOException>{bytes.readAt(262144,ByteArray(1),0,1)}
+                source(true)
+            }).use{mixer->
+                mixer.configureSkipEndSilence(true);mixer.loadQueue(listOf("out","in"),startPositionMs=110000)
+                fun waitFor(what:String,condition:()->Boolean){val deadline=System.nanoTime()+10_000_000_000;while(!condition()){
+                    check(System.nanoTime()<deadline){"Timed out $what: ${mixer.diagnostics()}"};Thread.sleep(5)
+                }}
+                waitFor("cached analysis"){mixer.diagnostics()["silenceAudibleEndMs"]?.jsonPrimitive?.longOrNull==117300L}
+                mixer.setPlaying(true);waitFor("cached-tail handoff"){anchors.any{it.currentEntryId=="in"}}
+                assertEquals(7300,anchors.first{it.currentEntryId=="in"}.presentation?.startedAtFrame?.div(48))
+                assertTrue(mixer.diagnostics().getValue("lastSilenceSkip").jsonPrimitive.content.contains("path=a"))
+            }
+        }finally{root.deleteRecursively()}
+        assertFalse(NativeAudioState.loaded)
+    }
     @Test fun idleWireConfigurationReportsEnabledWithoutInitializingNativeAudio(){
         val command=AudioCommand.SetSkipEndSilence(77,true)
         val bytes=ByteArrayOutputStream();AudioIpcTransport.writeCommand(DataOutputStream(bytes),command)

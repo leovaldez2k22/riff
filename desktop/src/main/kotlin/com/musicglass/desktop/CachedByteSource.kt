@@ -19,6 +19,7 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     abstract fun length(): Long
     /** Copy only already-acquired complete bytes. This API must never fetch a missing range. */
     open fun cachedEncodedSnapshot(destination:File):Boolean=false
+    open fun cachedTailSnapshot():CachedTailByteSource?=null
 }
 
 /** Only validated complete ranges are exposed to AVIO. No missing range is read as sparse zeroes. */
@@ -101,6 +102,24 @@ internal class HttpRangeByteSource(
     @Synchronized override fun cachedEncodedSnapshot(destination:File):Boolean {
         if(closed||size<=0||size>134217728L||(0..((size-1)/262144)).any{it !in complete})return false
         copyAcquiredAudio(file,size,destination);return true
+    }
+    @Synchronized override fun cachedTailSnapshot():CachedTailByteSource? {
+        if(closed||size<=0||durationMs<=0||0L !in complete)return null
+        val last=(size-1)/262144
+        if(last !in complete)return null
+        var first=last
+        while(first>0&&first-1 in complete&&(last-first+2)*262144<=CachedTailByteSource.MAX_TAIL_BYTES)first--
+        val tailStart=first*262144
+        if(CachedTailByteSource.safeWindow(size,durationMs,tailStart)<10000)return null
+        fun copy(position:Long,count:Int):ByteArray {
+            val data=ByteArray(count);val buffer=ByteBuffer.wrap(data);var at=position
+            while(buffer.hasRemaining()){
+                if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException("Cached tail snapshot cancelled")
+                val n=channel.read(buffer,at);if(n<=0)throw IOException("Validated acquired tail is unavailable");at+=n
+            }
+            return data
+        }
+        return CachedTailByteSource.fromAcquired(size,durationMs,copy(0,minOf(size,262144L).toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
     }
     @Synchronized override fun length() = size
     @Synchronized override fun readAt(position: Long, target: ByteArray, offset: Int, count: Int): Int {
