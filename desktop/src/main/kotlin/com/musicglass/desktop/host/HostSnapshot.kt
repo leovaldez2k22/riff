@@ -102,6 +102,7 @@ internal sealed interface DesktopCommand {
     data class RemoveDownload(val scope:String,val id:String): Library
     data object UndoDownloadRemoval: Library
     data object LoadLyrics: Lyrics
+    data object RetryLyrics:Lyrics
     data class SelectLyricsCandidate(val id:String): Lyrics
     data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null): Lyrics
     data object OpenFocusedPlayer : Shell
@@ -183,6 +184,7 @@ internal data class HostSnapshot(
     val sleep:SleepPlan=SleepPlan(),
     val lyricsState:LyricsLoadState=LyricsLoadState.Idle,
     val lyricsTrackId:String?=null,
+    val lyricsTrackScope:String?=null,
     val lyricsRomanMode:LyricsRomanMode=LyricsRomanMode.Original,
     val collectionKind:String?=null,
     val collectionId:String?=null,

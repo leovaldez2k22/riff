@@ -33,7 +33,8 @@ internal class HostContext(
     internal val enableDataLayer:Boolean = true,
     internal val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
     internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
-    internal val sessionTiming: SessionTiming = SessionTiming()
+    internal val sessionTiming: SessionTiming = SessionTiming(),
+    internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup()
 ) : AutoCloseable {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
@@ -127,7 +128,7 @@ internal class HostContext(
     internal var downloads:DesktopDownloads?=null
     internal var downloadRemovalGeneration=0L
     internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
-    internal val lyricsLookup=DesktopLyricsLookup()
+    internal var lyricsRequestGeneration=0L
     internal var lyricsRepository:SyncedLyricsRepository?=null
     internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork

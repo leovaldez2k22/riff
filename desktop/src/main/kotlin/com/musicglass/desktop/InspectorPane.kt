@@ -27,6 +27,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.nestedscroll.*
+import kotlinx.coroutines.isActive
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -424,26 +426,44 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
 }
 
 @Composable
-internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit) {
+internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit,frameSource:LyricsFrameSource=ComposeLyricsFrameSource) {
     // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
     val positionMs by position
     val host=LocalDesktopHost.current
     val hostState=host?.state?.collectAsState()?.value
     LaunchedEffect(currentTrack.id,currentTrack.scope){host?.dispatch(DesktopCommand.LoadLyrics)}
-    var frameNanos by remember{mutableLongStateOf(System.nanoTime())}
-    LaunchedEffect(host,currentTrack.id){while(true)withFrameNanos{frameNanos=System.nanoTime()}}
-    val position:()->Long={
-        val snapshot=host?.snapshot
-        LyricsPresentationClock.position(host?.clockAnchor?.value,snapshot?.currentEntryId,snapshot?.isPlaying==true&&!snapshot.isBuffering,frameNanos,positionMs,currentTrack.durationMs)+(hostState?.lyricsState as? LyricsLoadState.Loaded)?.offsetMs.orZero()
+    val loaded=(hostState?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{hostState.lyricsTrackId==currentTrack.id&&hostState.lyricsTrackScope==currentTrack.scope}
+    val playing=hostState?.let{it.isPlaying&&!it.isBuffering}==true
+    val timed=loaded?.document?.timed?:currentTrack.lyrics.any{it.startMs>=0}
+    val visible=LocalLyricsVisible.current
+    val refreshRate=LocalUiRefreshRate.current
+    var frameNanos by remember(currentTrack.scope,currentTrack.id){mutableLongStateOf(System.nanoTime())}
+    LaunchedEffect(host,currentTrack.scope,currentTrack.id,playing,timed,visible,frameSource){
+        if(playing&&timed&&visible)while(isActive)frameNanos=frameSource.nextFrameNanos()
     }
-    val loaded=(hostState?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{hostState.lyricsTrackId==currentTrack.id}
+    val position:()->Long={
+        LyricsPresentationClock.position(host?.clockAnchor?.value,hostState?.currentEntryId,playing,frameNanos,positionMs,currentTrack.durationMs)+loaded?.offsetMs.orZero()+if(playing)lyricDisplayLeadMs(refreshRate)else 0
+    }
     val lyrics=remember(loaded,currentTrack.lyrics){loaded?.document?.let{if(it.timed)withInstrumentalGaps(it.lines)else it.lines}?:currentTrack.lyrics}
     val listState=rememberLazyListState()
     val coroutineScope=rememberCoroutineScope()
-    var isUserScrolling by remember(currentTrack.id){mutableStateOf(false)}
+    val follow=remember(currentTrack.scope,currentTrack.id){LyricsFollowState()}
+    val userScroll=remember(follow){object:NestedScrollConnection {
+        override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset {
+            if(source==NestedScrollSource.UserInput&&consumed.y!=0f)follow.onUserScroll()
+            return Offset.Zero
+        }
+    }}
+    LaunchedEffect(currentTrack.scope,currentTrack.id){listState.scrollToItem(0)}
     val latestPosition by rememberUpdatedState(position)
-    val activeIndex by remember(lyrics,loaded?.document?.timed){derivedStateOf{if(loaded?.document?.timed==false)-1 else activeLyricLine(lyrics,latestPosition())}}
-    LaunchedEffect(activeIndex,isUserScrolling){if(!isUserScrolling&&activeIndex in lyrics.indices){if(LocalReducedMotionValue.reduced(host))listState.scrollToItem((activeIndex-1).coerceAtLeast(0))else listState.animateScrollToItem((activeIndex-1).coerceAtLeast(0))}}
+    val activeIndices by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition())else emptyList()}}
+    val scrollIndex by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition()).firstOrNull()?:startedLyricLine(lyrics,latestPosition())else -1}}
+    val viewportHeight=listState.layoutInfo.viewportSize.height
+    val reduced=LocalMotionPolicy.current.reduced
+    LaunchedEffect(scrollIndex,follow.following,viewportHeight,reduced){if(follow.following&&scrollIndex in lyrics.indices&&viewportHeight>0){
+        val inset=-(viewportHeight/3)
+        if(reduced)listState.scrollToItem(scrollIndex,inset)else listState.animateScrollToItem(scrollIndex,inset)
+    }}
     Column(Modifier.fillMaxSize()){
         when(val status=hostState?.lyricsState){
             LyricsLoadState.Loading->RiffText("Loading lyrics…", style=RiffText.body, color=RiffColors.muted)
@@ -457,6 +477,7 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
             }
             else->Unit
         }
+        if(hostState?.lyricsState !in listOf(null,LyricsLoadState.Idle,LyricsLoadState.Loading))DataAction(if(loaded==null)"Retry lyrics"else "Refresh lyrics"){host?.dispatch(DesktopCommand.RetryLyrics)}
         if(loaded!=null){
             RiffText(loaded.document.source+if(loaded.cached)" · cached"else"", style=RiffText.subtitle, color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics", style=RiffText.body, color=RiffColors.muted)
@@ -467,11 +488,11 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
                 if(lyrics.any{it.romanized!=null})DataAction("Romanized"){host?.dispatch(DesktopCommand.SetLyricsPreferences(loaded.offsetMs,!loaded.romanized,loaded.romanMode))}
             }
         }
-        RiffLazyColumn(state=listState,modifier=Modifier.weight(1f).fillMaxWidth().pointerInput(currentTrack.id){awaitPointerEventScope{while(true){val event=awaitPointerEvent();if(event.type==PointerEventType.Scroll||event.changes.any{it.pressed})isUserScrolling=true}}},contentPadding=PaddingValues(vertical=RiffDesktop.screenHorizontalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.cardInset)){
+        RiffLazyColumn(state=listState,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll),contentPadding=PaddingValues(vertical=RiffDesktop.screenHorizontalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.cardInset)){
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
-                val active=index==activeIndex
+                val active=index in activeIndices
                 val motion=LocalMotionPolicy.current
-                Column(Modifier.fillMaxWidth().riffClickable(enabled=line.startMs>=0){onSeek((line.startMs-(loaded?.offsetMs?:0)).coerceAtLeast(0))}){
+                Column(Modifier.fillMaxWidth().semantics{selected=active}.riffClickable(enabled=line.startMs>=0){follow.onLineTap();onSeek((line.startMs-(loaded?.offsetMs?:0)).coerceAtLeast(0))}){
                     if(line.gap){if(active)Canvas(Modifier.height(RiffDesktop.desktopRowHeight).fillMaxWidth().semantics{contentDescription="Instrumental"}){val p=((position()-line.startMs).toFloat()/(line.endMs-line.startMs).coerceAtLeast(1)).coerceIn(0f,1f);repeat(3){dot->drawCircle(RiffColors.white.copy(alpha=RiffOpacity.frost+.75f*lyricGapDotFill(p,dot)),RiffDesktop.lyricsDotRadius.toPx(),Offset((6.5f+18*dot).dp.toPx(),RiffDesktop.largeArtworkRadius.toPx()))}}}
                     else {
                         val mode=loaded?.romanMode?:LyricsRomanMode.Original
@@ -487,8 +508,7 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
                 }
             }
         }
-        if(isUserScrolling)DataAction("Resume follow"){isUserScrolling=false}
+        if(!follow.following)DataAction("Resume follow"){follow.onResume()}
     }
 }
 private fun Long?.orZero()=this?:0L
-private object LocalReducedMotionValue{fun reduced(host:DesktopHost?)=host?.snapshot?.reducedMotion==true}
