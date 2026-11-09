@@ -129,6 +129,7 @@ internal class HostContext(
     internal var downloadRemovalGeneration=0L
     internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal var lyricsRequestGeneration=0L
+    internal var lyricsPreferencesJob:kotlinx.coroutines.Job?=null
     internal var lyricsRepository:SyncedLyricsRepository?=null
     internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork

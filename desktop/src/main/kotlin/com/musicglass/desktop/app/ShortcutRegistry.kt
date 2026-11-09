@@ -18,6 +18,7 @@ internal object ShortcutRegistry {
         Shortcut("repeat",KeyCombo(Key.R,ctrl=true),"Cycle repeat"),Shortcut("back",KeyCombo(Key.DirectionLeft,alt=true),"Back",true),
         Shortcut("forward",KeyCombo(Key.DirectionRight,alt=true),"Forward",true),Shortcut("queue",KeyCombo(Key.J,ctrl=true),"Toggle queue"),
         Shortcut("escape",KeyCombo(Key.Escape),"Close overlay, then back",true),Shortcut("lyrics",KeyCombo(Key.L,ctrl=true,shift=true),"Toggle lyrics"),
+        Shortcut("lyrics-offset-down",KeyCombo(Key.LeftBracket,alt=true),"Decrease lyric offset by 0.1s"),Shortcut("lyrics-offset-up",KeyCombo(Key.RightBracket,alt=true),"Increase lyric offset by 0.1s"),
         Shortcut("help",KeyCombo(Key.F1),"Keyboard shortcuts",true)
     )
     fun find(keys:KeyCombo,typing:Boolean)=all.firstOrNull{it.keys==keys&&(!typing||it.whenTyping)}
@@ -29,6 +30,7 @@ internal object ShortcutRegistry {
     fun execute(id:String,s:HostSnapshot,position:Long,dispatch:(DesktopCommand)->Unit,onSearch:()->Unit={},onOpen:()->Unit={},onQuit:()->Unit={dispatch(DesktopCommand.Quit)},onHelp:()->Unit={}):Boolean {
         fun seek(delta:Long)=dispatch(DesktopCommand.SeekTo((position+delta).coerceIn(0,s.currentTrack.durationMs.coerceAtLeast(0))))
         when(id) {
+            "lyrics-offset-down","lyrics-offset-up"->{val loaded=s.lyricsState as? LyricsLoadState.Loaded?:return false;if(s.lyricsTrackId!=s.currentTrack.id||s.lyricsTrackScope!=s.currentTrack.scope)return false;dispatch(lyricsNudgeCommand(s.currentTrack,loaded,if(id=="lyrics-offset-up")100 else -100))}
             "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()

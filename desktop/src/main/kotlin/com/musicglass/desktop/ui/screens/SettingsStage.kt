@@ -24,6 +24,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                 when(section) {
                     SettingsSection.Appearance->{
                         item{SettingsCard("Glass quality") {GlassQuality.entries.forEach{quality->DataAction(quality.name,selected=quality==glassQuality){onSetGlassQuality(quality)}}}}
+                        item{SettingsCard("Lyrics") {SettingsToggle("Blur other lyric lines",state.lyricsBlur){dispatch(DesktopCommand.SetLyricsBlur(it))}}}
                         item{SettingsCard("Motion") {SettingsToggle("Reduced motion",reducedMotion){onSetReducedMotion(it)}}}
                         item{SettingsCard("Home") {SettingsToggle("Mood filters",state.moodFiltersEnabled){dispatch(DesktopCommand.SetMoodFilters(it))}}}
                     }

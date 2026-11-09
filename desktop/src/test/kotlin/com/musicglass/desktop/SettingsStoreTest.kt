@@ -21,7 +21,7 @@ class SettingsStoreTest {
 
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
-        glassQuality = GlassQuality.Frost, reducedMotion = true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
+        glassQuality = GlassQuality.Frost, reducedMotion = true, lyricsBlur=false, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
         outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipEndSilence=true,unmeteredQuality=StreamQuality.High,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true,boostPercent=250, normalizationEnabled = true, episodePlaybackRate = 1.5f,
@@ -32,7 +32,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(27, fields.size, "a new setting needs a value here")
+        assertEquals(28, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -57,6 +57,7 @@ class SettingsStoreTest {
         hosts.create(directory).use { host ->
             host.dispatch(DesktopCommand.SetGlassQuality(GlassQuality.Frost))
             host.dispatch(DesktopCommand.SetReducedMotion(true))
+            host.dispatch(DesktopCommand.SetLyricsBlur(false))
             host.dispatch(DesktopCommand.SetCloseToTray(true))
             host.dispatch(DesktopCommand.SetGlobalShortcuts(true))
             host.dispatch(DesktopCommand.SetSidebarWidth(300f))
@@ -75,7 +76,7 @@ class SettingsStoreTest {
         }
         hosts.create(directory).use { host ->
             val s = host.state.value
-            assertEquals(GlassQuality.Frost, s.glassQuality); assertTrue(s.reducedMotion); assertTrue(s.closeToTray); assertTrue(s.globalShortcutsEnabled)
+            assertEquals(GlassQuality.Frost, s.glassQuality); assertTrue(s.reducedMotion); assertEquals(false,s.lyricsBlur); assertTrue(s.closeToTray); assertTrue(s.globalShortcutsEnabled)
             assertEquals(300f, s.sidebarWidthDp); assertEquals(300f, s.inspectorWidthDp); assertTrue(s.isAlwaysOnTop)
             assertTrue(s.crossfadeEnabled);assertEquals(com.musicglass.desktop.automix.BlendMode.Smart,s.blendMode);assertEquals(9000,s.blendLengthMs); assertEquals(preset, s.eqPreset); assertEquals(preset, s.equalizerConfig.preset)
             assertEquals(StreamQuality.High,s.unmeteredQuality);assertEquals(StreamQuality.Low,s.meteredQuality);assertTrue(s.dataSaver);assertEquals(512L*1024*1024,s.cacheSizeBytes);assertTrue(s.skipEndSilence);assertTrue(s.volumeBoost);assertEquals(250,s.boostPercent); assertTrue(s.normalizationEnabled)

@@ -43,11 +43,11 @@ class LyricsFollowTest {
         scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
         scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())
     }
-    @Test fun actualViewRequestsFramesOnlyWhileVisiblePlayingAndTimed()=withOffscreenUi{ui->Rig().use{rig->
+    @Test fun actualViewRequestsFramesOnlyWhileVisiblePlayingAndTimed()=withOffscreenUi{ui->for(surface in LyricsSurface.entries)Rig().use{rig->
         var visible by mutableStateOf(true);var frame=0L;val requests=AtomicInteger();val position=mutableLongStateOf(30000)
         val source=LyricsFrameSource{requests.incrementAndGet();ComposeLyricsFrameSource.nextFrameNanos()}
         val scene=ImageComposeScene(800,760,Density(1f),ui){CompositionLocalProvider(LocalDesktopHost provides rig.host,LocalLyricsVisible provides visible){RiffTheme(true){
-            LyricsView(rig.song,position,{},source)
+            LyricsView(rig.song,position,{},source,surface)
         }}}
         suspend fun frames(count:Int=6){repeat(count){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_000_000).close()}}
         try{

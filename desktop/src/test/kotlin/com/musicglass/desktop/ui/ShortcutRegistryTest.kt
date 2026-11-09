@@ -8,7 +8,7 @@ import androidx.compose.ui.input.key.Key
 class ShortcutRegistryTest {
     @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
         assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
-        assertEquals(24,ShortcutRegistry.all.size)
+        assertEquals(26,ShortcutRegistry.all.size)
         for(row in ShortcutRegistry.all) {
             assertEquals(row,ShortcutRegistry.find(row.keys,false))
             assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
@@ -16,8 +16,19 @@ class ShortcutRegistryTest {
         assertNull(ShortcutRegistry.find(KeyCombo(Key.Spacebar),true));assertNull(ShortcutRegistry.find(KeyCombo(Key.DirectionLeft),true))
         assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="search"}))
     }
+    @Test fun offsetShortcutsAreScopedRelativeAndUnavailableWithoutLyrics() {
+        val track=FixtureTracks.cinnamonGirl
+        val loaded=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(0,1000,"Text"))),documentId="doc")
+        val state=HostSnapshot(currentTrack=track,lyricsTrackId=track.id,lyricsTrackScope=track.scope,lyricsState=loaded)
+        val commands=mutableListOf<DesktopCommand>()
+        assertTrue(ShortcutRegistry.execute("lyrics-offset-up",state,0,{commands+=it}))
+        val command=assertIs<DesktopCommand.SetLyricsPreferences>(commands.single())
+        assertEquals(100L,command.deltaMs);assertEquals("doc",command.expectedDocumentId);assertEquals(track.scope,command.expectedScope)
+        assertFalse(ShortcutRegistry.execute("lyrics-offset-down",state.copy(lyricsTrackScope="guest"),0,{commands+=it}))
+        assertFalse(ShortcutRegistry.execute("lyrics-offset-down",state.copy(lyricsState=LyricsLoadState.NoLyrics),0,{commands+=it}))
+    }
     @Test fun everyRegistryActionReachesItsRealCommandOrUiHandler() {
-        val state=HostSnapshot(currentTrack=FixtureTracks.cinnamonGirl,volume=.5f,canNavigateBack=true,canNavigateForward=true)
+        val state=HostSnapshot(currentTrack=FixtureTracks.cinnamonGirl,lyricsTrackId=FixtureTracks.cinnamonGirl.id,lyricsTrackScope=FixtureTracks.cinnamonGirl.scope,lyricsState=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(0,1000,"Text"))),documentId="doc"),volume=.5f,canNavigateBack=true,canNavigateForward=true)
         for(row in ShortcutRegistry.all) {
             val commands=mutableListOf<DesktopCommand>();var ui=0
             assertTrue(ShortcutRegistry.execute(row.id,state,45000,{commands.add(it)},onSearch={ui++},onOpen={ui++},onQuit={ui++},onHelp={ui++}),row.id)

@@ -88,6 +88,7 @@ internal object OffscreenGallery {
                 }
             }
             files+=PhaseSixGallery.render()
+            files+=PhaseEightGallery.render(host)
         }finally {fixtures.after()}
         val manifest=buildJsonObject {
             put("windowCount",java.awt.Window.getWindows().size);put("audio","test-memory-output-only");put("backend","ImageComposeScene / Skia raster")
