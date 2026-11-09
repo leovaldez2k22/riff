@@ -137,6 +137,7 @@ internal data class HostSnapshot(
     val playWhenReady: Boolean = false,
     val isBuffering: Boolean = false,
     val playbackPositionMs: Long = 0L,
+    val presentation: AudioPresentation? = null,
     val volume: Float = 0.8f,
     val isShuffle: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.Off,
@@ -225,4 +226,4 @@ internal val EmptyDesktopTrack = SongItem("", "Choose a track", "", "", 0L, Riff
 
 /** PLAN.md Task 2.13: how often the playing tick runs and how often it may write the position. Tests shorten both. */
 internal data class SessionTiming(val tickMs: Long = 1_000, val positionIntervalMs: Long = 5_000)
-internal data class SavedPosition(val revision: Long, val entryId: String?, val positionMs: Long, val secondaryId: String?, val secondaryMs: Long)
+internal data class SavedPosition(val revision: Long, val entryId: String?, val positionMs: Long, val secondaryId: String?, val secondaryMs: Long, val presentedId: String? = null, val presentedSecondary: Boolean = false)

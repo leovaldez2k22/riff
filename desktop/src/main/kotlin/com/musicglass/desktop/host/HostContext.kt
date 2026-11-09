@@ -55,7 +55,7 @@ internal class HostContext(
      * checkpoint: commands refresh it from the clock first ([refreshCheckpoint]), and saves read the clock.
      */
     internal val mutableClock = MutableStateFlow(PlaybackClock(entryId=initialState.currentEntryId,positionMs=initialState.playbackPositionMs,
-        secondaryEntryId=initialState.secondaryEntryId,secondaryPositionMs=initialState.secondaryPositionMs))
+        secondaryEntryId=initialState.secondaryEntryId,secondaryPositionMs=initialState.secondaryPositionMs,presentation=initialState.presentation))
     val clock: StateFlow<PlaybackClock> = mutableClock
     /**
      * PLAN.md Task 3.3: the catalog, rebuilt on `Dispatchers.Default` only when one of its source lists is a new object.
@@ -74,6 +74,7 @@ internal class HostContext(
     internal var clockPosition: Long = initialState.playbackPositionMs
     /** Actor. Copies the clock's position into the snapshot checkpoint, before a command reads it. */
     internal fun refreshCheckpoint() {
+        if(snapshot.currentEntryId!=clockEntry||snapshot.playbackPositionMs!=clockPosition||snapshot.presentation?.entryId!=mutableClock.value.presentation?.entryId)moveClockToSnapshot()
         val live=snapshot.withClock(mutableClock.value)
         if(live!=snapshot){mutableState.value=live;clockEntry=live.currentEntryId;clockPosition=live.playbackPositionMs}
     }
@@ -81,7 +82,8 @@ internal class HostContext(
     internal fun followSnapshot() {
         val s=snapshot;val c=mutableClock.value;val playing=s.isPlaying&&!s.isBuffering
         if(s.currentEntryId!=clockEntry||s.playbackPositionMs!=clockPosition)moveClockToSnapshot()
-        else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing)}
+        else if(c.playing!=playing){val now=System.nanoTime();mutableClock.value=c.copy(positionMs=c.positionAt(now),anchorNanos=now,playing=playing,
+            presentation=c.presentation?.let{it.copy(positionMs=c.asPresented().positionAt(now))})}
     }
     /** Actor. The clock takes the snapshot's entry and position, anchored now. */
     internal fun moveClockToSnapshot() {
@@ -89,7 +91,7 @@ internal class HostContext(
         clockEntry = s.currentEntryId
         clockPosition = s.playbackPositionMs
         mutableClock.value = PlaybackClock(lastEpoch, s.currentEntryId, s.playbackPositionMs, System.nanoTime(), mutableClock.value.rate,
-            s.isPlaying && !s.isBuffering, s.secondaryEntryId, s.secondaryPositionMs)
+            s.isPlaying && !s.isBuffering, s.secondaryEntryId, s.secondaryPositionMs, s.presentation)
     }
     val clockAnchor get() = audioBridge.clockAnchor
     internal var repository: DesktopSessionRepository? = null
@@ -244,6 +246,8 @@ internal class HostContext(
         scope.launch { audioBridge.clockAnchor.collect { anchor -> if(anchor!=null) enqueue {
             if(!audioOperationPending&&anchor.timelineEpoch>=lastEpoch && anchor.monotonicTimestampNanos>=workerStartedNanos && snapshot.running) {
                 val wasSameEpoch=lastEpoch==anchor.timelineEpoch
+                val previousPresented=snapshot.asPresented().currentEntryId
+                val previousPresentation=snapshot.presentation
                 val previousEntry=snapshot.currentEntryId
                 val previousPosition=mutableClock.value.let{if(it.entryId==previousEntry)it.positionMs else snapshot.playbackPositionMs}
                 val previousSleep=snapshot.sleep
@@ -251,19 +255,22 @@ internal class HostContext(
                 // PLAN.md Task 2.11: only queue-derived fields wait for a pending pick or an older revision.
                 val queueFields=selectIntent.get()==null&&anchor.queueRevision>=anchorRevisionFloor
                 val entry=snapshot.queueEntries.firstOrNull { it.queueId==anchor.currentEntryId }?.takeIf{queueFields}
-                if(entry!=null) library?.presented(anchor,entry.song)
+                val presentation=anchor.presentation?.takeIf{p->queueFields&&snapshot.queueEntries.any{it.queueId==p.entryId}}
+                val presentedEntry=snapshot.queueEntries.firstOrNull{it.queueId==(presentation?.entryId?:entry?.queueId)}
+                if(entry!=null&&presentedEntry!=null) library?.presented(anchor,presentedEntry.song)
                 // PLAN.md Task 3.1: every anchor moves the clock; the snapshot changes only with the entries or the sleep plan.
                 if(entry!=null) mutableClock.value=PlaybackClock(anchor.timelineEpoch,entry.queueId,anchor.contentPositionMs,anchor.monotonicTimestampNanos,
-                    anchor.playbackRate,snapshot.isPlaying&&!snapshot.isBuffering,anchor.secondaryEntryId,anchor.secondaryPositionMs)
-                if(entry!=null&&(entry.queueId!=previousEntry||anchor.secondaryEntryId!=snapshot.secondaryEntryId||previousSleep!=anchor.sleep)) {
+                    anchor.playbackRate,snapshot.isPlaying&&!snapshot.isBuffering,anchor.secondaryEntryId,anchor.secondaryPositionMs,presentation)
+                if(entry!=null&&(entry.queueId!=previousEntry||anchor.secondaryEntryId!=snapshot.secondaryEntryId||previousSleep!=anchor.sleep||
+                    (presentation!=null&&!presentation.sameOccurrence(previousPresentation))||(presentation==null&&previousPresentation!=null))) {
                     mutableState.value=snapshot.copy(currentEntryId=entry.queueId,currentTrack=entry.song,
-                        playbackPositionMs=anchor.contentPositionMs,secondaryEntryId=anchor.secondaryEntryId,secondaryPositionMs=anchor.secondaryPositionMs,sleep=anchor.sleep)
+                        playbackPositionMs=anchor.contentPositionMs,secondaryEntryId=anchor.secondaryEntryId,secondaryPositionMs=anchor.secondaryPositionMs,sleep=anchor.sleep,presentation=presentation)
                     clockEntry=entry.queueId;clockPosition=anchor.contentPositionMs
                 }
                 else if(entry==null&&previousSleep!=anchor.sleep) mutableState.value=snapshot.copy(sleep=anchor.sleep)
                 radioContinuation.maybeExtend()
                 if(previousSleep!=anchor.sleep)persistPlaybackSnapshot()
-                if(entry!=null&&snapshot.isPlaying&&(previousEntry!=entry.queueId||(wasSameEpoch&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
+                if(entry!=null&&snapshot.isPlaying&&(previousPresented!=presentedEntry?.queueId||(wasSameEpoch&&presentation==null&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
             }
         } } }
         scope.launch { audioBridge.playbackState.collect { event -> if(event!=null) enqueue {
@@ -323,7 +330,7 @@ internal class HostContext(
         mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")
     }
     internal fun enqueue(action: () -> Unit) {
-        try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.currentTrack.id))refreshSavedState() } catch(t:Exception) {
+        try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Exception) {
             mutableState.value=snapshot.copy(busy=false,notificationMessage="${t.message?.take(220) ?: t.javaClass.simpleName}")
         } } } } catch(_:java.util.concurrent.RejectedExecutionException) { }
     }
@@ -338,7 +345,7 @@ internal class HostContext(
     internal val savedLookups=java.util.concurrent.atomic.AtomicLong()
     internal fun refreshSavedState() {
         val data=library?:return
-        val id=snapshot.currentTrack.id
+        val id=snapshot.asPresented().currentTrack.id
         savedLookups.incrementAndGet()
         val saved=data.playlists.isSaved(id)
         savedStateFor=id;savedStateDirty=false
@@ -436,7 +443,7 @@ internal class HostContext(
                 send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
-                val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,intended.repeatMode))
+                val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,intended.repeatMode,intended.presentation?.secondary==true))
                 // PLAN.md Task 2.11: true whether or not this load is still the newest; later edits are planned from it.
                 engineView=QueueView.of(entries,entries.getOrNull(index)?.queueId);engineEpoch=result.appliedStateRevision;sentSources=prepared.associate{it.entryId to it.streamUrl}
                 enqueue{
@@ -638,9 +645,11 @@ internal class HostContext(
     internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=snapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
         require(entries.size<=5000 && entries.map{it.queueId}.toSet().size==entries.size){"Queue exceeds the supported size or repeats an occurrence identity"}
         val previous=snapshot.currentEntryId
-        val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull()
+        val shown=snapshot.asPresented()
+        val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull{it.queueId==shown.currentEntryId}?:entries.firstOrNull()
         val candidate=snapshot.copy(unshuffledOrder=if(snapshot.isShuffle)snapshot.unshuffledOrder else entries.map{it.queueId},queueEntries=entries,currentEntryId=selected?.queueId,currentTrack=selected?.song?:EmptyDesktopTrack,
-            playbackPositionMs=if(selected?.queueId==current)position else 0,queueRevision=snapshot.queueRevision+1,
+            presentation=snapshot.presentation?.takeIf{selected?.queueId==previous&&entries.any{entry->entry.queueId==it.entryId}},
+            playbackPositionMs=if(selected?.queueId==current)position else if(selected?.queueId==shown.currentEntryId)shown.playbackPositionMs else 0,queueRevision=snapshot.queueRevision+1,
             secondaryEntryId=if(selected?.queueId==previous)snapshot.secondaryEntryId else null,secondaryPositionMs=if(selected?.queueId==previous)snapshot.secondaryPositionMs else 0,
             playWhenReady=play&&entries.isNotEmpty())
         persist(candidate)
@@ -765,7 +774,15 @@ internal class HostContext(
             return
         }
         val entry=details?.get("entryId")?.jsonPrimitive?.contentOrNull?.let{id->snapshot.queueEntries.firstOrNull{it.queueId==id}}
-        mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback,
+        val primaryPosition=details?.get("positionMs")?.jsonPrimitive?.long?:snapshot.playbackPositionMs
+        val secondaryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull
+        val secondaryPosition=details?.get("secondaryPositionMs")?.jsonPrimitive?.long?:0
+        val reportedPresentation=details?.get("presentation")?.jsonObject?.let{p->
+            checkedPresentation(AudioPresentation(p.getValue("entryId").jsonPrimitive.content,p.getValue("positionMs").jsonPrimitive.long,
+                p.getValue("rate").jsonPrimitive.float,p.getValue("cycle").jsonPrimitive.long,p.getValue("startedAtFrame").jsonPrimitive.long,p.getValue("secondary").jsonPrimitive.boolean))
+        }?.takeIf{p->snapshot.queueEntries.any{it.queueId==p.entryId}}
+        val shown=reportedPresentation?:snapshot.presentation?.let{p->when{p.secondary&&p.entryId==secondaryId->p.copy(positionMs=secondaryPosition);p.entryId==(entry?.queueId?:snapshot.currentEntryId)->p.copy(positionMs=primaryPosition);else->p}}
+        mutableState.value=snapshot.copy(presentation=shown,isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback,
             playbackPositionMs=details?.get("positionMs")?.jsonPrimitive?.long?:snapshot.playbackPositionMs,
             currentEntryId=entry?.queueId?:snapshot.currentEntryId,currentTrack=entry?.song?:snapshot.currentTrack,
             secondaryEntryId=details?.get("secondary")?.jsonPrimitive?.contentOrNull,
@@ -792,7 +809,10 @@ internal class HostContext(
      * or the library list is a new object, so a tick doesn't serialize a long queue.
      */
     internal fun persist(saved:HostSnapshot,force:Boolean=true) {
-        val value=saved.withClock(mutableClock.value)
+        val checkpoint=if(saved.currentEntryId==clockEntry&&saved.playbackPositionMs==clockPosition&&saved.presentation?.entryId==mutableClock.value.presentation?.entryId)
+            saved.withClock(mutableClock.value) else saved
+        val value=if(checkpoint.presentation?.let{!it.secondary}==true&&checkpoint.secondaryEntryId!=null)
+            checkpoint.copy(secondaryEntryId=null,secondaryPositionMs=0) else checkpoint
         val repo=checkNotNull(repository){"Session storage is unavailable"}
         val cached=queueBody
         val body=if(cached!=null&&cached.entries===value.queueEntries&&cached.sources===value.sourceDescriptors&&cached.library===value.libraryTracks&&cached.revision==value.queueRevision)cached
@@ -812,11 +832,11 @@ internal class HostContext(
             put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled)
         }
         val settingsText=settings.toString()
-        val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs)
+        val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
         val now=System.nanoTime()
         if(body!==savedBody||settingsText!=savedSettings) {
             val json=JsonObject(settings+body.json+mapOf("current" to (value.currentEntryId?.let(::JsonPrimitive)?:JsonNull),"position" to JsonPrimitive(value.playbackPositionMs),
-                "secondary" to (value.secondaryEntryId?.let(::JsonPrimitive)?:JsonNull),"secondaryPosition" to JsonPrimitive(value.secondaryPositionMs)))
+                "secondary" to (value.secondaryEntryId?.let(::JsonPrimitive)?:JsonNull),"secondaryPosition" to JsonPrimitive(value.secondaryPositionMs),"presented" to (value.presentation?.entryId?.let(::JsonPrimitive)?:JsonNull),"presentedSecondary" to JsonPrimitive(value.presentation?.secondary==true)))
             pendingPosition.set(null)
             try{sessionWriter.submit(java.util.concurrent.Callable{repo.saveQueue(value.queueRevision,json)}).get()}
             catch(error:java.util.concurrent.ExecutionException){throw error.cause?:error}
@@ -828,7 +848,7 @@ internal class HostContext(
         savedPosition=position;savedPositionNanos=now
         if(pendingPosition.getAndSet(position)==null)sessionWriter.execute{
             val next=pendingPosition.getAndSet(null)?:return@execute
-            try{repo.savePosition(next.revision,checkNotNull(next.entryId),next.positionMs,next.secondaryId,next.secondaryMs)}
+            try{repo.savePosition(next.revision,checkNotNull(next.entryId),next.positionMs,next.secondaryId,next.secondaryMs,next.presentedId,next.presentedSecondary)}
             catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="The playing position could not be saved: ${error.message?.take(160)}")}}
         }
     }
@@ -838,7 +858,16 @@ internal class HostContext(
         check(entries.map{it.queueId}.toSet().size==entries.size){"Duplicate saved queue identities"}
         val current=json["current"]?.jsonPrimitive?.contentOrNull
         val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull()
-        mutableState.value=snapshot.copy(queueEntries=entries,currentEntryId=selected?.queueId,currentTrack=selected?.song?:EmptyDesktopTrack,
+        val secondary=json["secondary"]?.jsonPrimitive?.contentOrNull
+        val secondaryPosition=json["secondaryPosition"]?.jsonPrimitive?.long?:0
+        // Old checkpoints did not name presentation. A progressed incoming deck was already heard.
+        val presented=json["presented"]?.jsonPrimitive?.contentOrNull
+            ?:secondary?.takeIf{secondaryPosition>0}
+        val presentedSecondary=json["presentedSecondary"]?.jsonPrimitive?.boolean?:(presented!=null&&presented==secondary&&secondaryPosition>0)
+        val presentation=presented?.let{id->entries.firstOrNull{it.queueId==id}?.takeIf{id==selected?.queueId||id==secondary}?.let{entry->
+            AudioPresentation(id,if(presentedSecondary)secondaryPosition else json.getValue("position").jsonPrimitive.long,rateFor(entry.song),if(presentedSecondary)1 else 0,0,presentedSecondary)
+        }}
+        mutableState.value=snapshot.copy(presentation=presentation,queueEntries=entries,currentEntryId=selected?.queueId,currentTrack=selected?.song?:EmptyDesktopTrack,
             queueRevision=json.getValue("revision").jsonPrimitive.long,playbackPositionMs=json.getValue("position").jsonPrimitive.long,
             secondaryEntryId=json["secondary"]?.jsonPrimitive?.contentOrNull,secondaryPositionMs=json["secondaryPosition"]?.jsonPrimitive?.long?:0,
             volume=json.getValue("volume").jsonPrimitive.float,repeatMode=RepeatMode.valueOf(json.getValue("repeat").jsonPrimitive.content),
@@ -856,6 +885,7 @@ internal class HostContext(
             sleep=json["sleep"]?.jsonObject?.let{SleepPlan(SleepMode.valueOf(it.getValue("mode").jsonPrimitive.content),it.getValue("deadline").jsonPrimitive.long,it.getValue("left").jsonPrimitive.int,it.getValue("fade").jsonPrimitive.long).restored(System.currentTimeMillis())}?:SleepPlan(),
             libraryTracks=json["library"]?.jsonArray?.map{songFromSession(it.jsonObject)}?:emptyList(),isPlaying=false)
         queueOrder.loaded(snapshot.isShuffle,snapshot.unshuffledOrder)
+        moveClockToSnapshot()
     }
     override fun close() {
         sourceExecutor.shutdownNow()

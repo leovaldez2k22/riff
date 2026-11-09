@@ -26,7 +26,7 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         check(directory.mkdirs() || directory.isDirectory) { "Cannot create desktop session directory" }
         driver = JdbcSqliteDriver("jdbc:sqlite:${File(directory, "session.sqlite").absolutePath}")
         val version=driver.executeQuery(null,"PRAGMA user_version",{cursor->cursor.next();QueryResult.Value(cursor.getLong(0)?:0)},0).value
-        if(version>3) {driver.close();error("Session database was written by a newer app version")}
+        if(version>4) {driver.close();error("Session database was written by a newer app version")}
         driver.execute(null, "PRAGMA journal_mode=WAL", 0)
         driver.execute(null, "PRAGMA synchronous=FULL", 0)
         driver.execute(null, "PRAGMA busy_timeout=5000", 0)
@@ -36,7 +36,11 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         if (!exists) DesktopSessionDb.Schema.create(driver)
         driver.execute(null,"CREATE TABLE IF NOT EXISTS command_receipt(command_id TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,payload_sha256 TEXT NOT NULL,committed_ms INTEGER NOT NULL)",0)
         driver.execute(null,"CREATE TABLE IF NOT EXISTS session_position(scope TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,entry_id TEXT NOT NULL,position_ms INTEGER NOT NULL,secondary_id TEXT,secondary_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL)",0)
-        driver.execute(null,"PRAGMA user_version=3",0)
+        val hasPresentation=driver.executeQuery(null,"SELECT count(*) FROM pragma_table_info('session_position') WHERE name='presented_id'",{cursor->cursor.next();QueryResult.Value(cursor.getLong(0)==1L)},0).value
+        if(!hasPresentation)driver.execute(null,"ALTER TABLE session_position ADD COLUMN presented_id TEXT",0)
+        val hasDeck=driver.executeQuery(null,"SELECT count(*) FROM pragma_table_info('session_position') WHERE name='presented_secondary'",{cursor->cursor.next();QueryResult.Value(cursor.getLong(0)==1L)},0).value
+        if(!hasDeck)driver.execute(null,"ALTER TABLE session_position ADD COLUMN presented_secondary INTEGER NOT NULL DEFAULT 0",0)
+        driver.execute(null,"PRAGMA user_version=4",0)
         db = DesktopSessionDb(driver)
     }
     /** Durable writes since open, for the write-rate tests. */
@@ -48,16 +52,20 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
         val position = db.sessionQueries.readPosition("default").executeAsOneOrNull()?.takeIf { row -> row.revision == it.revision }
             ?: return@let value
         JsonObject(value + mapOf("current" to JsonPrimitive(position.entry_id), "position" to JsonPrimitive(position.position_ms),
-            "secondary" to (position.secondary_id?.let(::JsonPrimitive) ?: JsonNull), "secondaryPosition" to JsonPrimitive(position.secondary_ms)))
+            "secondary" to (position.secondary_id?.let(::JsonPrimitive) ?: JsonNull), "secondaryPosition" to JsonPrimitive(position.secondary_ms),
+            "presented" to (position.presented_id?.let(::JsonPrimitive)?:JsonNull),
+            "presentedSecondary" to JsonPrimitive(position.presented_secondary!=0L||position.presented_id==null&&position.secondary_ms>0)))
     }
     /** Writes the queue and settings checkpoint; see [save]. */
     fun saveQueue(revision: Long, snapshot: JsonObject): String = save(snapshot, revision)
     /** Writes the playing position for queue [revision]. A position for any other revision than the saved checkpoint's is dropped. */
-    @Synchronized fun savePosition(revision: Long, entryId: String, positionMs: Long, secondaryId: String? = null, secondaryMs: Long = 0) {
+    @Synchronized fun savePosition(revision: Long, entryId: String, positionMs: Long, secondaryId: String? = null, secondaryMs: Long = 0, presentedId: String? = null, presentedSecondary:Boolean=false) {
         require(entryId.length in 1..256 && (secondaryId == null || secondaryId.length in 1..256))
+        require(presentedId==null||presentedId==entryId||presentedId==secondaryId){"Presented entry must belong to a saved deck"}
+        require(!presentedSecondary||(presentedId!=null&&presentedId==secondaryId)){"Presented incoming deck is not saved"}
         db.transaction {
             if (db.sessionQueries.readCheckpoint("default").executeAsOneOrNull()?.revision != revision) return@transaction
-            db.sessionQueries.writePosition("default", revision, entryId, positionMs.coerceAtLeast(0), secondaryId, secondaryMs.coerceAtLeast(0), System.currentTimeMillis())
+            db.sessionQueries.writePosition("default", revision, entryId, positionMs.coerceAtLeast(0), secondaryId, secondaryMs.coerceAtLeast(0), presentedId, if(presentedSecondary)1L else 0L, System.currentTimeMillis())
             positionWrites.incrementAndGet()
         }
     }

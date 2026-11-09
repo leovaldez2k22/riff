@@ -29,14 +29,14 @@ internal class DesktopHost(
     private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
-    val state: StateFlow<HostSnapshot> get() = context.state
-    val snapshot: HostSnapshot get() = context.snapshot
+    val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)
+    val snapshot: HostSnapshot get() = context.snapshot.asPresented()
     /** PLAN.md Task 3.1: the playing position, apart from [state]. */
-    val clock: StateFlow<PlaybackClock> get() = context.clock
+    val clock: StateFlow<PlaybackClock> = ProjectedStateFlow(context.clock, PlaybackClock::asPresented)
     /** PLAN.md Task 3.3: the catalog, rebuilt only when one of its source lists changes. */
     val catalog: StateFlow<DesktopCatalog> get() = context.catalog
     /** [snapshot] with the clock's position. */
-    internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot
+    internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot.asPresented()
     val clockAnchor get() = context.clockAnchor
     override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository
@@ -55,10 +55,10 @@ internal class DesktopHost(
     override suspend fun encoreTrack(id: String): SongItem? = context.encoreTrack(id)
     override fun observeEncore(period: com.musicglass.data.encore.EncorePeriod): Flow<com.musicglass.data.encore.EncoreSummary?> = context.observeEncore(period)
 
-    fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command)
-    fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle()
+    fun dispatch(command: DesktopCommand): HostSnapshot = context.dispatch(command).asPresented()
+    fun awaitIdle(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitIdle().thenApply(HostSnapshot::asPresented)
     /** Tests whose audio lane is held: the actor has run what was queued, worker calls may still be out. */
-    internal fun awaitActor(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitActor()
+    internal fun awaitActor(): java.util.concurrent.CompletableFuture<HostSnapshot> = context.awaitActor().thenApply(HostSnapshot::asPresented)
     fun persistPlaybackSnapshot() = context.persistPlaybackSnapshot()
     override fun close() = context.close()
 }

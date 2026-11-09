@@ -54,6 +54,13 @@ class LyricsProductionTest {
         assertEquals(3000L,LyricsPresentationClock.position(anchor,"b",true,1_120_000_000,3000,10000))
         assertEquals(700L,LyricsPresentationClock.position(anchor.copy(timelineEpoch=5,contentPositionMs=600),"a",true,1_100_000_000,3000,10000))
     }
+    @Test fun incomingLyricsUseTheirOwnPositionAndRateWhileTheOutgoingTailIsStillPrimary(){
+        val anchor=AudioEvent.ClockAnchor(1,4,200000,1_000_000_000,48000,48000,100f,currentEntryId="out",
+            presentation=AudioPresentation("in",600,1.5f,1,47000))
+        assertEquals(780L,LyricsPresentationClock.position(anchor,"in",true,1_120_000_000,0,10000))
+        assertEquals(600L,LyricsPresentationClock.position(anchor,"in",false,1_120_000_000,0,10000))
+        assertEquals(200120L,LyricsPresentationClock.position(anchor,"out",true,1_120_000_000,0,300000))
+    }
     @Test fun localSidecarParsesPersistsAndRestoresWithoutNetwork():Unit=runBlocking{
         val root=kotlin.io.path.createTempDirectory("riff-lyrics-").toFile()
         try{

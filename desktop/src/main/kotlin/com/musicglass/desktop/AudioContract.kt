@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 12
-    const val BUILD_ID = "riff-audio/2.12"
+    const val MINOR_VERSION = 13
+    const val BUILD_ID = "riff-audio/2.13"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -44,7 +44,8 @@ internal sealed interface AudioCommand {
         val startPositionMs: Long = 0L,
         val secondaryPositionMs: Long = 0L,
         val crossfadeEnabled: Boolean = false,
-        val repeatMode: RepeatMode = RepeatMode.Off
+        val repeatMode: RepeatMode = RepeatMode.Off,
+        val incomingPresented: Boolean = false
     ) : AudioCommand
 
     data class SetPlaying(
@@ -137,6 +138,21 @@ internal data class AudioResult(
     val details: String? = null
 )
 
+/** Hardware-presented ownership, separate from the decoder that still owns an outgoing tail. */
+internal data class AudioPresentation(val entryId:String,val positionMs:Long,val playbackRate:Float,val cycle:Long,val startedAtFrame:Long,val secondary:Boolean=false)
+internal data class AudibleEntry(val entryId:String,val positionMs:Long,val playbackRate:Float,val cycle:Long)
+internal fun checkedPresentation(value:AudioPresentation):AudioPresentation {
+    require(value.entryId.isNotBlank()&&value.entryId.toByteArray(Charsets.UTF_8).size<=AudioProtocol.MAX_ENTRY_ID_BYTES)
+    require(value.positionMs in 0..86_400_000&&value.cycle>=0&&value.startedAtFrame>=0)
+    checkedPlaybackRate(value.playbackRate)
+    return value
+}
+internal fun checkedAudibleEntries(values:List<AudibleEntry>):List<AudibleEntry> {
+    require(values.size<=2&&values.map{it.entryId to it.cycle}.distinct().size==values.size)
+    values.forEach{checkedPresentation(AudioPresentation(it.entryId,it.positionMs,it.playbackRate,it.cycle,0))}
+    return values
+}
+
 /** Events emitted by the Audio Engine to the Desktop Host. */
 internal sealed interface AudioEvent {
     val sequenceNumber: Long
@@ -165,7 +181,9 @@ internal sealed interface AudioEvent {
         val secondaryPositionMs: Long = 0L,
         val sleep:SleepPlan=SleepPlan(),
         /** The last applied [AudioCommand.PatchQueue] or [AudioCommand.SelectEntry] revision (protocol 2.8). */
-        val queueRevision: Long = 0
+        val queueRevision: Long = 0,
+        val presentation:AudioPresentation?=null,
+        val audibleEntries:List<AudibleEntry> = emptyList()
     ) : AudioEvent
 
     data class TrackTransition(

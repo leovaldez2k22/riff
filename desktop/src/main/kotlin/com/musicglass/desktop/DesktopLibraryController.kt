@@ -31,22 +31,48 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private var pendingOccurrence:String?=null
     private var pendingStarted=0L
     private var pendingHistoryEpoch=0L
-    private var listeningEntry:String?=null
-    private var listeningOccurrence=java.util.UUID.randomUUID().toString()
+    private data class HeardOccurrence(val epoch:Long,val entry:String,val cycle:Long)
+    private var priorSong:SongItem?=null
+    private val listeningOccurrences=object:LinkedHashMap<HeardOccurrence,String>(32,0.75f,true){
+        override fun removeEldestEntry(eldest:MutableMap.MutableEntry<HeardOccurrence,String>?)=size>256
+    }
     private lateinit var historyJob:Job
     private val heardChannel=kotlinx.coroutines.channels.Channel<Triple<SongItem,ListeningSpan,Long>>(512)
+    /** Credit each hardware frame once, to the displayed occurrence; overlapping decks do not double time. */
     fun presented(anchor:AudioEvent.ClockAnchor,song:SongItem){
-        val prior=priorAnchor;priorAnchor=anchor
-        if(listeningEntry!=anchor.currentEntryId||(prior!=null&&prior.timelineEpoch==anchor.timelineEpoch&&prior.contentPositionMs>anchor.contentPositionMs+200)){
-            flushListening();listeningEntry=anchor.currentEntryId;listeningOccurrence=java.util.UUID.randomUUID().toString()
+        val prior=priorAnchor;val previousSong=priorSong
+        if(anchor.sampleRate<=0||(prior!=null&&prior.timelineEpoch==anchor.timelineEpoch&&anchor.samplesRendered<prior.samplesRendered))return
+        priorAnchor=anchor;priorSong=song
+        fun presentation(value:AudioEvent.ClockAnchor)=value.presentation?:value.currentEntryId?.let{
+            AudioPresentation(it,value.contentPositionMs,value.playbackRate,0,0)
         }
-        if(prior==null || anchor.timelineEpoch!=prior.timelineEpoch || anchor.currentEntryId!=prior.currentEntryId || anchor.sampleRate!=prior.sampleRate){flushListening();return}
-        val ms=(anchor.samplesRendered-prior.samplesRendered)*1000/anchor.sampleRate
-        if(ms !in 1..5000)return
-        if(pendingSong?.id!=song.id || pendingOccurrence!=listeningOccurrence)flushListening()
-        if(pendingHeard==0L){pendingStarted=System.currentTimeMillis()-ms;pendingSong=song;pendingOccurrence=listeningOccurrence;pendingHistoryEpoch=history.epoch(song.scope)}
-        pendingHeard+=ms
-        if(pendingHeard>=1000)flushListening()
+        val current=presentation(anchor)?:return
+        val key=HeardOccurrence(anchor.timelineEpoch,current.entryId,current.cycle)
+        if(prior==null||previousSong==null||anchor.timelineEpoch!=prior.timelineEpoch||anchor.sampleRate!=prior.sampleRate){flushListening();return}
+        val previous=presentation(prior)?:return
+        val previousKey=HeardOccurrence(prior.timelineEpoch,previous.entryId,previous.cycle)
+        if(anchor.presentation==null&&prior.contentPositionMs>anchor.contentPositionMs+200){
+            flushListening();listeningOccurrences.remove(key);return
+        }
+        val frames=anchor.samplesRendered-prior.samplesRendered
+        if(frames<=0||frames>anchor.sampleRate*5L)return
+        val totalMs=anchor.samplesRendered*1000/anchor.sampleRate-prior.samplesRendered*1000/anchor.sampleRate
+        val wallStart=System.currentTimeMillis()-totalMs
+        val boundary=if(key==previousKey)anchor.samplesRendered else current.startedAtFrame.coerceIn(prior.samplesRendered,anchor.samplesRendered)
+        fun credit(from:Long,until:Long,track:SongItem,occurrence:HeardOccurrence){
+            val ms=until*1000/anchor.sampleRate-from*1000/anchor.sampleRate
+            if(ms<=0)return
+            val identity=listeningOccurrences.getOrPut(occurrence){java.util.UUID.randomUUID().toString()}
+            if(pendingSong?.id!=track.id||pendingSong?.scope!=track.scope||pendingOccurrence!=identity)flushListening()
+            if(pendingHeard==0L){
+                pendingStarted=wallStart+(from-prior.samplesRendered)*1000/anchor.sampleRate
+                pendingSong=track;pendingOccurrence=identity;pendingHistoryEpoch=history.epoch(track.scope)
+            }
+            pendingHeard+=ms
+            if(pendingHeard>=1000)flushListening()
+        }
+        credit(prior.samplesRendered,boundary,previousSong,previousKey)
+        credit(boundary,anchor.samplesRendered,song,key)
     }
     private fun flushListening(){
         val song=pendingSong;val occurrence=pendingOccurrence;val ms=pendingHeard
@@ -69,8 +95,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         history.retain(Scopes.GUEST)
         historyJob=scope.launch{for((song,span,epoch) in heardChannel){if(store.privacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
     }
-    fun stopped(){flushListening();priorAnchor=null}
-    private fun resetListening(){pendingHeard=0;pendingSong=null;pendingOccurrence=null;priorAnchor=null;listeningEntry=null}
+    fun stopped(){flushListening();priorAnchor=null;priorSong=null}
+    private fun resetListening(){pendingHeard=0;pendingSong=null;pendingOccurrence=null;priorAnchor=null;priorSong=null;listeningOccurrences.clear()}
     fun clearHistory(){
         resetListening()
         store.transaction(durable=true){history.clear(Scopes.LOCAL);history.clear(Scopes.GUEST)}

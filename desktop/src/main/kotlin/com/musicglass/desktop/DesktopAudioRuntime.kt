@@ -23,7 +23,7 @@ internal class DesktopAudioRuntime(
                 details = AudioProtocol.BUILD_ID
             }
             is AudioCommand.LoadQueue -> {
-                mixer.loadQueue(command.trackIds, command.startIndex, command.startPositionMs, command.secondaryPositionMs, command.crossfadeEnabled, command.repeatMode)
+                mixer.loadQueue(command.trackIds, command.startIndex, command.startPositionMs, command.secondaryPositionMs, command.crossfadeEnabled, command.repeatMode,command.incomingPresented)
                 details = buildJsonObject { put("durationMs", mixer.getDurationMs());put("codec",mixer.getCodecName()) }.toString()
             }
             is AudioCommand.SetPlaying -> {
@@ -31,6 +31,7 @@ internal class DesktopAudioRuntime(
                 details=buildJsonObject{
                     put("isPlaying",mixer.isPlaying());put("positionMs",mixer.getCurrentPositionMs())
                     val anchor=mixer.checkpoint()
+                    anchor?.presentation?.let{p->put("presentation",buildJsonObject{put("entryId",p.entryId);put("positionMs",p.positionMs);put("rate",p.playbackRate);put("cycle",p.cycle);put("startedAtFrame",p.startedAtFrame);put("secondary",p.secondary)})}
                     put("entryId",anchor?.currentEntryId);put("secondary",anchor?.secondaryEntryId);put("secondaryPositionMs",anchor?.secondaryPositionMs?:0)
                 }.toString()
             }
