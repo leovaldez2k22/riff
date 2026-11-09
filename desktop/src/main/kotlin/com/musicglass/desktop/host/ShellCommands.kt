@@ -44,6 +44,7 @@ internal class ShellCommands(private val host: HostContext) {
                     mutableState.value = snapshot.copy(inspectorTab = if (snapshot.inspectorTab == command.tab) InspectorTab.None else command.tab)
                     if (snapshot.inspectorTab == InspectorTab.Lyrics) loadLyrics()
                 }
+                is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
                 is DesktopCommand.SetReducedMotion -> mutableState.value = snapshot.copy(reducedMotion = command.enabled)
                 is DesktopCommand.SetGlassQuality -> mutableState.value = snapshot.copy(glassQuality = command.quality)
                 is DesktopCommand.SetAlwaysOnTop -> mutableState.value = snapshot.copy(isAlwaysOnTop = command.enabled)

@@ -15,6 +15,7 @@ internal sealed interface DesktopCommand {
     data class SetGlobalShortcuts(val enabled: Boolean) : Shell
     data class OsCapabilityNotice(val message: String) : Shell
     data object Quit : DesktopCommand
+    data class SetLyricsBlur(val enabled:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
@@ -104,7 +105,7 @@ internal sealed interface DesktopCommand {
     data object LoadLyrics: Lyrics
     data object RetryLyrics:Lyrics
     data class SelectLyricsCandidate(val id:String): Lyrics
-    data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null): Lyrics
+    data class SetLyricsPreferences(val offsetMs:Long,val romanized:Boolean,val mode:LyricsRomanMode?=null,val expectedTrackId:String?=null,val expectedScope:String?=null,val expectedDocumentId:String?=null,val deltaMs:Long?=null): Lyrics
     data object OpenFocusedPlayer : Shell
     /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
     sealed interface Playback : DesktopCommand
@@ -127,6 +128,7 @@ internal data class HostSnapshot(
     val closeToTray: Boolean = false,
     val globalShortcutsEnabled: Boolean = false,
     val reducedMotion: Boolean = false,
+    val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
     val previousRoute: WorkspaceRoute? = null,

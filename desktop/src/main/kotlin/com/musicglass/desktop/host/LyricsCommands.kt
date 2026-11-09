@@ -30,16 +30,29 @@ internal class LyricsCommands(private val host: HostContext) {
                     }
                 }
                 is DesktopCommand.SetLyricsPreferences -> lyricsRepository?.let { repository ->
+                    val current=snapshot.asPresented().currentTrack
+                    if(command.expectedTrackId!=null&&(command.expectedTrackId!=current.id||command.expectedScope!=current.scope))return
+
                     val song = snapshot.asPresented().currentTrack
                     val token = accounts.token.value
                     val generation=lyricsRequestGeneration
                     val mode = command.mode ?: snapshot.lyricsRomanMode
-                    mutableState.value = snapshot.copy(lyricsRomanMode = mode)
-                    persistPlaybackSnapshot()
-                    scope.launch(Dispatchers.IO) {
-                        val result = repository.preferences(song, command.offsetMs, mode != LyricsRomanMode.Original, mode)
-                        enqueue { showLyrics(song, token, result,generation) }
-                    }
+                    if(command.expectedDocumentId!=null&&(snapshot.lyricsState as? LyricsLoadState.Loaded)?.documentId!=command.expectedDocumentId)return
+                    val previous=lyricsPreferencesJob
+                    lyricsPreferencesJob=tracked{scope.launch(Dispatchers.IO) {
+                        previous?.join()
+                        try{
+                            val result=command.deltaMs?.let{repository.nudge(song,it,command.expectedDocumentId)}?:repository.preferences(song,command.offsetMs,mode!=LyricsRomanMode.Original,mode,command.expectedDocumentId)
+                            enqueue{if(generation==lyricsRequestGeneration&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope&&accounts.isCurrent(token)){
+                                // A source can upgrade between the SQLite write and this actor acknowledgement.
+                                // Preference completion must never replace that newer document with its older result.
+                                val current=snapshot.lyricsState as? LyricsLoadState.Loaded
+                                val display=current?.copy(offsetMs=result.offsetMs,romanized=result.romanized,romanMode=result.romanMode)?:result
+                                mutableState.value=snapshot.copy(lyricsRomanMode=result.romanMode);persistPlaybackSnapshot();showLyrics(song,token,display,generation)
+                            }}
+                        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
+                        catch(error:Exception){enqueue{if(generation==lyricsRequestGeneration&&accounts.isCurrent(token)&&snapshot.asPresented().currentTrack.id==song.id&&snapshot.asPresented().currentTrack.scope==song.scope)mutableState.value=snapshot.copy(notificationMessage=error.message?.take(160)?:"Lyrics timing could not be saved")}}
+                    }}
                 }
             }
         }

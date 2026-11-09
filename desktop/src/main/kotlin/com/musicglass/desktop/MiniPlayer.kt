@@ -184,24 +184,8 @@ internal fun MiniPlayerContent(currentTrack: SongItem, isPlaying: Boolean, isBuf
                 androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.subtitle.copy(fontFamily = InterFamily,color=RiffColors.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
 
-            // Real-time current lyric line
-            val host=LocalDesktopHost.current
-            val state=host?.state?.collectAsState()?.value
-            val loaded=(state?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{state.lyricsTrackId==currentTrack.id&&state.lyricsTrackScope==currentTrack.scope}
-            var frameNanos by remember(currentTrack.id){mutableLongStateOf(System.nanoTime())}
-            LaunchedEffect(host,currentTrack.id){while(true)withFrameNanos{frameNanos=System.nanoTime()}}
-            val presented=LyricsPresentationClock.position(host?.clockAnchor?.value,state?.currentEntryId,state?.isPlaying==true&&!state.isBuffering,frameNanos,positionMs,currentTrack.durationMs)
-            val lyricLines=remember(loaded?.document){loaded?.document?.let{if(it.timed)withInstrumentalGaps(it.lines)else it.lines}.orEmpty()}
-            val currentLine=miniLyricText(loaded,presented,lyricLines)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(RiffDesktop.screenHorizontalInset),
-                contentAlignment = Alignment.Center
-            ) {
-                if (currentLine != null) {
-                    androidx.compose.foundation.text.BasicText(currentLine,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=RiffDesktopType.secondary,color=RiffColors.pink),maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
+            Box(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight),contentAlignment=Alignment.Center){
+                LyricsView(currentTrack,position,{onSeek(it)},surface=LyricsSurface.Mini)
             }
 
             // Seek slider

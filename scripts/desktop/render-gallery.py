@@ -34,6 +34,8 @@ def validate_gallery(output):
     expected |= {f'Glass-{quality}-480x240-1.0.png' for quality in qualities}
     expected |= {f'Cover-{cover}-{quality}-1280x800-1.0.png' for cover in ['Dark','Bright','White'] for quality in qualities}
     expected |= {f'State-{state}-{width}x{height}-{scale}.png' for state in ['HomeLoading','HomeFailed','HomeOffline','HomeMood','LibraryLoaded','AlbumsLoaded','ArtistsLoaded','EncoreLoaded','DownloadsLoaded'] for width,height in [(1280,800),(800,600)] for scale in ['1.0','1.5']}
+    expected |= {f'Lyrics-{surface}-{mode}-{motion}-{width}x{height}-1.0.png' for surface in ['Inspector','Player','Mini'] for mode in ['Original','Romanized','Both'] for motion in ['Full','Reduced'] for width,height in ([(360,460)] if surface == 'Mini' else [(1280,800),(800,600)])}
+    expected |= {f'Lyrics-Timing-{width}x{height}-1.0.png' for width,height in [(1280,800),(800,600)]}
     if len(images) != len(expected) or len({row['file'] for row in images}) != len(expected) or {row['file'] for row in images} != expected:
         raise ValueError('Gallery does not cover all required routes, sizes, densities and qualities')
     for row in images:

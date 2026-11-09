@@ -23,3 +23,12 @@ internal object RiffDesktopType {
     val control=15.sp
     val body=16.sp
 }
+
+/** Android lyric-card geometry and colours, kept separate from live playback text. */
+internal object RiffLyricCard {
+    val pad=androidx.compose.ui.unit.Dp(48f);val gap=androidx.compose.ui.unit.Dp(18f);val previewHeight=androidx.compose.ui.unit.Dp(330f)
+    const val softAlpha=.8f;const val chosenAlpha=.16f
+    val brand=28.sp;val text=36.sp;val textLine=46.sp
+    val ink=Color(0xFF231524);val night=Color(0xFF0B0C12);val coverShade=Color(0xFF17111B)
+    val pinkTop=Color(0xFFFF7DBD);val pinkBottom=Color(0xFFF45B9A);val auroraBlue=Color(0xFF295AD9);val auroraPink=Color(0xFFA4468F)
+}

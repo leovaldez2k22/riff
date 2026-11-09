@@ -22,6 +22,42 @@ class LyricsLoadPolicyTest {
         fun await(what:String,condition:()->Boolean){val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(15);while(!condition()){check(System.nanoTime()<deadline){"Timed out $what: ${host.snapshot.lyricsState}"};Thread.sleep(5)}}
         override fun close(){host.close();store.close();root.deleteRecursively()}
     }
+    @Test fun rapidOffsetCommandsAccumulateAndStaleTrackActionsAreIgnored(){
+        Rig(LocalOnlyTestLyricsLookup).use{rig->
+            val loaded=assertIs<LyricsLoadState.Loaded>(rig.repository.accept(rig.song,"[00:01.00]First\n[00:02.00]Second","lrc","fixture",""))
+            rig.context.enqueue{rig.context.mutableState.value=rig.context.snapshot.copy(lyricsState=loaded,lyricsTrackId=rig.song.id,lyricsTrackScope=rig.song.scope)};rig.idle()
+            repeat(20){rig.host.dispatch(lyricsNudgeCommand(rig.song,loaded,100))}
+            rig.await("all relative nudges"){(rig.host.snapshot.lyricsState as? LyricsLoadState.Loaded)?.offsetMs==2200L};rig.idle()
+            assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+            val stale=lyricsPreferenceCommand(rig.song.copy(id="other"),loaded,0)
+            rig.host.dispatch(stale);rig.idle();assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+            rig.repository.accept(rig.song,"[00:01.00]Replacement","lrc","new source","")
+            rig.host.dispatch(lyricsPreferenceCommand(rig.song,loaded,0));rig.idle()
+            assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+        }
+    }
+    @Test fun anOffsetAcknowledgementCannotRollBackANewerSourceUpgrade(){
+        val entered=CountDownLatch(1);val release=CountDownLatch(1)
+        val upgraded=java.util.concurrent.atomic.AtomicReference<LyricsLoadState.Loaded>()
+        try{Rig(LocalOnlyTestLyricsLookup).use{rig->
+            val original=assertIs<LyricsLoadState.Loaded>(rig.repository.accept(rig.song,"[00:01.00]Original","lrc","old source",""))
+            rig.context.enqueue{rig.context.mutableState.value=rig.context.snapshot.copy(lyricsState=original,lyricsTrackId=rig.song.id,lyricsTrackScope=rig.song.scope)};rig.idle()
+            rig.context.enqueue{
+                LyricsCommands(rig.context).handle(lyricsPreferenceCommand(rig.song,original,350,LyricsRomanMode.Both))
+                entered.countDown();check(release.await(15,TimeUnit.SECONDS))
+                rig.context.mutableState.value=rig.context.snapshot.copy(lyricsState=checkNotNull(upgraded.get()))
+            }
+            assertTrue(entered.await(10,TimeUnit.SECONDS))
+            runBlocking{kotlinx.coroutines.withTimeout(10000){checkNotNull(rig.context.lyricsPreferencesJob).join()}}
+            assertEquals(350,rig.repository.cached(rig.song)!!.offsetMs)
+            upgraded.set(assertIs<LyricsLoadState.Loaded>(rig.repository.accept(rig.song,"[00:01.00]Finer source","lrc","new source","")))
+            release.countDown();rig.idle()
+            val displayed=assertIs<LyricsLoadState.Loaded>(rig.host.snapshot.lyricsState)
+            assertEquals("new source",displayed.document.source);assertEquals(upgraded.get().documentId,displayed.documentId)
+            assertEquals(350,displayed.offsetMs);assertEquals(LyricsRomanMode.Both,displayed.romanMode)
+            assertEquals(LyricsRomanMode.Both,rig.host.snapshot.lyricsRomanMode)
+        }}finally{release.countDown()}
+    }
     @Test fun openingRetainsEveryTerminalResultAndOnlyRetryForcesLookup(){
         val document=LyricsDocument("fixture","",listOf(LyricLine(0,2000,"A line",knownEnd=true)))
         val candidate=LyricsCandidate("candidate","Song","Artist",1000,"[00:00.00]A line","lrc","fixture","")

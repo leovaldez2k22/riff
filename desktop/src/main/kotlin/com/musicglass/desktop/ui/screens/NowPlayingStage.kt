@@ -34,12 +34,12 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
                         RiffText("Lyrics",style=RiffText.sectionHeading)
-                        Box(Modifier.weight(1f)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))})}
+                        Box(Modifier.weight(1f)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))},surface=LyricsSurface.Player)}
                     }
                 }else RiffLazyColumn(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap),horizontalAlignment=Alignment.CenterHorizontally) {
                     item{DeckAndControls(state,position,dispatch,art)}
                     item{RiffText("Lyrics",style=RiffText.sectionHeading)}
-                    item{Box(Modifier.fillMaxWidth().height(RiffDesktop.playerLyricsHeight)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))})}}
+                    item{Box(Modifier.fillMaxWidth().height(RiffDesktop.playerLyricsHeight)){LyricsView(state.track,position,{dispatch(DesktopCommand.SeekTo(it))},surface=LyricsSurface.Player)}}
                 }
             }
         }

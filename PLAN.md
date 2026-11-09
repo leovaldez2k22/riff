@@ -1610,13 +1610,15 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 *Done when:* sources and accuracy rules match Android, follow behaves properly, and the panel matches reference image R04.
 
+**9 November source completion:** Tasks 8.1–8.7 are implemented. Final full desktop lane passes 119 suites / 643 tests with zero failures/skips; all nine required PR gates pass locally; 172 offscreen images and the rebuilt executable package audit pass. Exact receipts and desktop adaptations: `docs/desktop/phase-8-status.md`. Task checkboxes retain release acceptance: R04/visible windows, native image paste/Save As and heard timing/listening remain under the existing screen/audio holds. No new implementation subphase remains in Phase 8.
+
 - **[ ] Task 8.1: Fix follow, reload and frame loop**
   - **Goal:** Clear the known bugs first.
   - **Files to Create / Modify / Delete:** Modify `$D/InspectorPane.kt:572,574,586,610,630`, `$D/DesktopHost.kt:690`, `$D/LyricsPresentationClock.kt`. Create `$T/ui/LyricsFollowTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `class LyricsFollowState { val following: Boolean; fun onUserScroll(); fun onLineTap(); fun onResume() }`.
   - **Implementation Details:** Only a consumed user scroll breaks follow. A line tap, Resume follow, or a new track restores it. Current Android has no idle auto-resume timer (LyricsPanel.kt audit, 9 November); the earlier timer assumption was incorrect. Tap seeks and keeps follow. Opening the view uses the cached state, and only an explicit retry forces a reload. The frame loop runs only when visible and playing. Centre the active line. Add `lyricDisplayLeadMs`.
   - **Verification Step:** Offscreen tests for each case, with `withFrameNanos` counted while paused.
-  - **Implementation / evidence, 9 November 2026:** Cached opening and explicit retry are distinct; scoped generation ownership rejects stale results. Real wheel/scrollbar movement breaks follow, while taps and new tracks restore it. Frames stop while paused, hidden/minimised or untimed. The actual offscreen panel and SQLite policy pass eight focused lyrics cases; a wider six-suite / 40-case selection also verifies worker/recovery/overlap behavior. Full gallery, final broad regression, screen and full PR acceptance remain open; see docs/desktop/phase-8-status.md.
+  - **Implementation / evidence, 9 November 2026:** Cached opening and explicit retry are distinct; scoped generation ownership rejects stale results. Real wheel/scrollbar movement breaks follow, while taps and new tracks restore it. Frames stop while paused, hidden/minimised or untimed. The actual offscreen panel and SQLite policy pass eight focused lyrics cases; a wider six-suite / 40-case selection also verifies worker/recovery/overlap behavior. Later final automated receipts are in docs/desktop/phase-8-status.md; visible-window and real-playback acceptance remain held.
 
 - **[ ] Task 8.2: Source ladder**
   - **Goal:** Same sources as Android (needs D4).
@@ -1640,13 +1642,15 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `@Composable fun LyricsPanel(document, clock, follow, onSeek, surface: LyricsSurface)`.
   - **Implementation Details:** Blur on non-active lines with quality fallback. The existing desktop karaoke and held-word renderer already uses many `RiffLyrics` tokens (9 November audit); retain that draw-phase implementation and finish the remaining focus/transition styling and shared surfaces. Word-level karaoke draws in the draw phase, so ticks don't recompose. `LyricsSurface` covers inspector, player and mini.
   - **Verification Step:** Gallery images, and a recomposition test: 10 s of karaoke recomposes only on line change.
+  - **Implementation / evidence, 9 November 2026:** Shared LyricsPanel now serves inspector, player and mini. Canonical focus blur, saved blur setting, quality/reduced-motion/readability fallbacks, one edge mask, padded earliest-line centering and draw-phase gap fill/breath/exit are implemented. The existing Android-equivalent held-word renderer is retained. A 600-frame / ten-second test changes line composition only at the boundary. Android title/artist sharedBounds is adapted to existing stage fades and native resize/reflow. Main and mini reuse one peer but occupy mutually exclusive branches without a common AnimatedVisibilityScope; no bounds morph during native resizing is claimed. Offscreen and held R04 acceptance are distinguished in phase-8-status.md.
 
 - **[ ] Task 8.5: Timing tools**
   - **Goal:** Offset and version controls.
   - **Files to Create / Modify / Delete:** Create `$D/ui/lyrics/LyricsTiming.kt`. Modify `$DD/LyricsCacheRepository.kt`, `$D/InspectorPane.kt`.
-  - **Key Classes, Interfaces & Signatures:** `suspend fun setOffset(documentId: String, offsetMs: Long)`.
+  - **Key Classes, Interfaces & Signatures:** `fun setOffset(scope: String, track: String, documentId: String, offsetMs: Long): Entry` on the IO owner.
   - **Implementation Details:** A proper dialog instead of text buttons, showing sync level and source, with "finding finer timing" state. Alt+[ and Alt+] nudge by 0.1 s.
   - **Verification Step:** Offset persists and shifts the active line by the exact amount in a test.
+  - **Implementation / evidence, 9 November 2026:** Timing popup exposes source, sync level, finer-search state, a bounded slider, reset and 100 ms buttons/Alt+[ / Alt+] shortcuts. SQLite document fingerprints exclude preferences, reject stale replacements and bind actions to track/scope. Serialized atomic relative nudges accumulate rapid keys; durable offset boundary/restart and stale-action tests pass.
 
 - **[ ] Task 8.6: Lyrics share**
   - **Goal:** Share as an image.
@@ -1654,6 +1658,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `suspend fun renderShareImage(lines, track, style): File`.
   - **Implementation Details:** Rendered with `ImageComposeScene`. Actions: copy to clipboard and save as. There's no Android share sheet.
   - **Verification Step:** Offscreen render and clipboard test.
+  - **Implementation / evidence, 9 November 2026:** Up to five consecutive sung lines can be selected in either direction and rendered as Cover/Dark/Pink/Aurora branded PNG cards. ImageComposeScene owns composition/render/disposal on a dedicated worker; longer selections expand the image, and the private cache retains twelve files. Copy/save run on the AWT event thread; atomic save refuses overwrite. Four-look PNG, bounded-cache, memory-clipboard and injected actual-button/cancel tests pass. Native clipboard and chooser acceptance remain under the screen hold.
 
 - **[ ] Task 8.7: Romanisation and full-stage lyrics**
   - **Goal:** Finish.
@@ -1661,6 +1666,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** Existing `LyricsRomanMode`.
   - **Implementation Details:** Compare results with Android's on shared lines, since icu4j may differ. Lyrics beside art on wide windows.
   - **Verification Step:** Android's cases pass, with gallery images at each size.
+  - **Implementation / evidence, 9 November 2026:** Original/Romanized/Both controls now cycle, source forms remain authoritative and mechanical ICU text is labelled Auto. Shared Android cases and actual SQLite round trips pass. Full-stage wide/narrow and expanded-mini presentations share the document, manual offset and mode. Mini no longer runs an unconditional paused frame loop; each surface passes frame gating. Responsive normal/reduced gallery evidence is recorded in phase-8-status.md.
 
 ## Phase 9: Account and data
 
