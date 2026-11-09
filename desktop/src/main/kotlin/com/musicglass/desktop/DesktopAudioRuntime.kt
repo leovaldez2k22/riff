@@ -9,7 +9,8 @@ internal class DesktopAudioRuntime(
     decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch. */
     tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
-    analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix")
+    analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
+    private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState()
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
     private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
@@ -43,7 +44,14 @@ internal class DesktopAudioRuntime(
             is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
             is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
-            is AudioCommand.QueryDiagnostics -> details=mixer.diagnostics().toString()
+            is AudioCommand.QueryDiagnostics -> {
+                val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection
+                details=JsonObject(mixer.diagnostics()+mapOf("unmeteredQuality" to JsonPrimitive(policy.unmeteredQuality.key),
+                    "meteredQuality" to JsonPrimitive(policy.meteredQuality.key),"dataSaver" to JsonPrimitive(policy.dataSaver),"streamCacheSizeBytes" to JsonPrimitive(policy.cacheSizeBytes),
+                    "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
+                    "lastNetworkCostFlags" to (selected?.costFlags?.let(::JsonPrimitive)?:JsonNull),
+                    "lastResolutionPurpose" to (selected?.let{JsonPrimitive(if(it.download)"download"else"stream")}?:JsonNull))).toString()
+            }
             is AudioCommand.ProbeMedia -> {
                 require(!command.source.startsWith("youtube:")){"Probe requires a local file"}
                 decoderFactory.open(command.source).use{decoder->
@@ -66,6 +74,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Shutdown -> mixer.setPlaying(false)
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
             is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.SetStreamingPolicy -> streamingPolicy.update(command.policy)
             is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
             is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
             is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)

@@ -20,14 +20,23 @@ import kotlinx.serialization.json.*
 import java.io.File
 
 /** Public read-only provider session. No cookie/account writes are performed by this gateway. */
-internal class DesktopProvider(private val configDirectory: File) : AutoCloseable {
+internal class DesktopProvider(
+    private val configDirectory:File,
+    private val policy:()->DesktopStreamingPolicy={DesktopStreamingPolicy()},
+    private val networkCost:()->WindowsNetworkCost.Result=WindowsNetworkCost::current,
+    private val onSelection:((AudioQuality,WindowsNetworkCost.Result,Boolean)->Unit)?=null,
+    /** Explicit test backend; production always uses the real extractor below. */
+    private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null
+) : AutoCloseable {
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = HttpClient(CIO) {
+    private val originalAudioTransport=DesktopOriginalAudioTransport(CIO.create{})
+    private val client = HttpClient(originalAudioTransport) {
         install(HttpTimeout) { requestTimeoutMillis = 45_000; connectTimeoutMillis = 15_000; socketTimeoutMillis = 30_000 }
         install(ContentNegotiation) { json(json) }
     }
     private val tube = InnerTube(client)
     val localeDescription get()=tube.locale.toString()
+    val originalAudioCounts get()=originalAudioTransport.compressedPresent.get() to originalAudioTransport.compressedRemoved.get()
     private val config = object : PlayerConfigRepository {
         private val prefs = java.util.Properties().apply {
             val f = File(configDirectory, "player-config.properties")
@@ -59,11 +68,16 @@ internal class DesktopProvider(private val configDirectory: File) : AutoCloseabl
     private val store = RemotePlayerConfigStore(client, config)
     private val cipher = YouTubeCipherService(client, store)
     private val extractor = InnerTubeExtractor(YtConfigParserImpl(client, tube, store), cipher, tube)
-    suspend fun resolve(videoId: String): ExtractedStream = withTimeout(90_000) {
+    private fun quality(download:Boolean):AudioQuality{
+        val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
+        return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
+    }
+    suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download))
+    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=withTimeout(90000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
-        cipher.initialize()
-        extractor.extract(videoId, hints = ContentHints(), audioQuality = AudioQuality.AUTO)
-            ?: throw java.io.IOException("Provider returned no playable source")
+        (if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
+            cipher.initialize();extractor.extract(videoId,hints=ContentHints(),audioQuality=quality)
+        })?:throw java.io.IOException("Provider returned no playable source")
     }
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withTimeout(15000){
         require(query.length in 1..100)
@@ -163,28 +177,29 @@ internal class DesktopProvider(private val configDirectory: File) : AutoCloseabl
         return if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection("Discover shows",cards))
     }
 
-    suspend fun openAudio(videoId: String): CachedByteSource {
-        val stream = resolve(videoId)
+    suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
+        val selectedQuality=quality(download)
+        val stream=resolveAtQuality(videoId,selectedQuality)
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
         val directory = File(DesktopPaths.root, "audio-cache")
         return (stream.sabrBootstrap?.let { bootstrap ->
             GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
-                val renewed=resolve(videoId)
+                val renewed=resolveAtQuality(videoId,selectedQuality)
                 check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
             })
-        } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream),refreshLease={
+        } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},refreshLease={
             val renewed=runBlocking{resolve(videoId)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
-            MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed))
+            MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
         })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb)}
     }
-    private fun representation(stream:ExtractedStream):String? {
+    internal fun representation(stream:ExtractedStream,quality:AudioQuality):String? {
         val uri=java.net.URI(stream.audioUrl)
         val parameters=uri.rawQuery.orEmpty().split('&').mapNotNull{val pair=it.split('=',limit=2);if(pair.size==2)pair[0] to java.net.URLDecoder.decode(pair[1],Charsets.UTF_8)else null}.groupBy({it.first},{it.second})
         val modified=parameters["lmt"]?.singleOrNull()?.takeIf{it.matches(Regex("[0-9]{1,24}"))}?:return null
         val length=stream.contentLengthBytes?.takeIf{it>0}?:return null
-        return com.musicglass.data.SqliteLibraryRepository.digest("${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:$length:$modified")
+        return com.musicglass.data.SqliteLibraryRepository.digest("original-v1:anonymous:direct:${quality.name}:${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:${stream.bitrate}:$length:$modified")
     }
     suspend fun captureResolvedStream(stream: ExtractedStream, destination: File): Long = withTimeout(150_000) {
         destination.parentFile.mkdirs()
@@ -208,7 +223,7 @@ internal class DesktopProvider(private val configDirectory: File) : AutoCloseabl
         }
         bytes
     }
-    override fun close() { tube.close(); client.close() }
+    override fun close(){try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }
 
 /** Explicit read-only diagnostic; prints capabilities, never signed URLs or credentials. */

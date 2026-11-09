@@ -56,8 +56,10 @@ internal sealed interface DesktopCommand {
     data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null): Playback
     data class SetEqualizer(val configuration:EqualizerConfig): Playback
     data class SetEqPreset(val preset: String) : Playback
+    data class SetBoostPercent(val percent:Int):Playback
     data class SetVolumeBoost(val enabled: Boolean) : Playback
     data class SetNormalization(val enabled:Boolean): Playback
+    data class SetStreamingPolicy(val policy:DesktopStreamingPolicy):Playback
     data class SetSkipEndSilence(val enabled:Boolean):Playback
     data class SetBlend(val mode:BlendMode,val durationMs:Int,val enabled:Boolean=true):Playback
     data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
@@ -149,6 +151,10 @@ internal data class HostSnapshot(
     val secondaryPositionMs: Long = 0L,
     val crossfadeEnabled: Boolean = false,
     val skipEndSilence: Boolean = false,
+    val unmeteredQuality:StreamQuality=StreamQuality.Medium,
+    val meteredQuality:StreamQuality=StreamQuality.Medium,
+    val dataSaver:Boolean=false,
+    val cacheSizeBytes:Long=256L*1024*1024,
     val blendMode:BlendMode=BlendMode.Crossfade,
     val blendLengthMs:Int=2000,
     val initialized: Boolean = false,
@@ -215,6 +221,7 @@ internal data class HostSnapshot(
     val eqPreset: String = "Flat",
     val equalizerConfig:EqualizerConfig=EqualizerConfig(),
     val volumeBoost: Boolean = false,
+    val boostPercent:Int=200,
     val normalizationEnabled:Boolean=false,
     val activeAlbumId: String? = null,
     val activeArtistId: String? = null,

@@ -64,6 +64,7 @@ internal object AudioIpcTransport {
     }
 
     const val TAG_CMD_SKIP_END_SILENCE:Byte=0x17
+    const val TAG_CMD_STREAMING_POLICY:Byte=0x18
 
     // --- Command Serialization ---
 
@@ -79,6 +80,10 @@ internal object AudioIpcTransport {
             is AudioCommand.SelectEntry -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SELECT_ENTRY.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision);dataOut.writeUTF(cmd.entryId);dataOut.writeLong(cmd.positionMs)}
             is AudioCommand.SetRepeatMode -> {baos.write(TAG_CMD_SET_REPEAT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.name)}
             is AudioCommand.SetBlend -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_BLEND.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.wire);dataOut.writeInt(cmd.durationMs);dataOut.writeBoolean(cmd.enabled)}
+            is AudioCommand.SetStreamingPolicy -> {
+                val policy=cmd.policy.checked();baos.write(TAG_CMD_STREAMING_POLICY.toInt());dataOut.writeLong(cmd.requestId)
+                dataOut.writeUTF(policy.unmeteredQuality.key);dataOut.writeUTF(policy.meteredQuality.key);dataOut.writeBoolean(policy.dataSaver);dataOut.writeLong(policy.cacheSizeBytes)
+            }
             is AudioCommand.SetSkipEndSilence -> {baos.write(TAG_CMD_SKIP_END_SILENCE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.SetCrossfade -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_CROSSFADE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled);dataOut.writeInt(cmd.durationMs)}
             is AudioCommand.Handshake -> {
@@ -174,6 +179,11 @@ internal object AudioIpcTransport {
             }
             TAG_CMD_SELECT_ENTRY -> checkedQueueCommand(AudioCommand.SelectEntry(dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readLong()))
             TAG_CMD_SET_REPEAT -> {val request=dataIn.readLong();val name=dataIn.readUTF();AudioCommand.SetRepeatMode(request,RepeatMode.entries.firstOrNull{it.name==name}?:throw IOException("Unknown repeat mode"))}
+            TAG_CMD_STREAMING_POLICY -> {
+                val request=dataIn.readLong()
+                fun quality()=dataIn.readUTF().let{name->StreamQuality.entries.firstOrNull{it.key==name}?:throw IOException("Unknown stream quality")}
+                AudioCommand.SetStreamingPolicy(request,DesktopStreamingPolicy(quality(),quality(),dataIn.readBoolean(),dataIn.readLong()).checked())
+            }
             TAG_CMD_SKIP_END_SILENCE -> AudioCommand.SetSkipEndSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SET_BLEND -> {
                 val request=dataIn.readLong();val mode=dataIn.readUTF()

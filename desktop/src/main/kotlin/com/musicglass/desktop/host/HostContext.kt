@@ -126,13 +126,13 @@ internal class HostContext(
 
     internal var downloads:DesktopDownloads?=null
     internal var downloadRemovalGeneration=0L
-    internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"))}
+    internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val lyricsLookup=DesktopLyricsLookup()
     internal var lyricsRepository:SyncedLyricsRepository?=null
     internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork
     val accounts=AccountSessionCoordinator()
-    internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"))}
+    internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val authentication=DesktopAuthenticationCoordinator(directory,accounts)
     val isAuthenticationConfigured get()=authentication.configured
     internal var authenticationJob:kotlinx.coroutines.Job?=null
@@ -204,7 +204,7 @@ internal class HostContext(
             loadSettings()
             if(enableDataLayer){
                 library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true;if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
-                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id)})
+                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)})
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
                 if(saved!=null)library!!.migrate(saved.toString(),snapshot.libraryTracks)
@@ -224,6 +224,7 @@ internal class HostContext(
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
+            audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
                     LegacySessionImporter.inspect(File(System.getProperty("user.home"),".riff/db"),directory)?.let{old->
@@ -443,8 +444,9 @@ internal class HostContext(
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
                 send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
                 send(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),intended.skipEndSilence))
+                send(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(intended)))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
-                send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
+                send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
                 val result=send(AudioCommand.LoadQueue(audioBridge.nextId(),entries.map{it.queueId},index,intended.playbackPositionMs,intended.secondaryPositionMs,intended.crossfadeEnabled,intended.repeatMode,intended.presentation?.secondary==true))
                 // PLAN.md Task 2.11: true whether or not this load is still the newest; later edits are planned from it.
                 engineView=QueueView.of(entries,entries.getOrNull(index)?.queueId);engineEpoch=result.appliedStateRevision;sentSources=prepared.associate{it.entryId to it.streamUrl}
@@ -794,7 +796,7 @@ internal class HostContext(
         moveClockToSnapshot()
     }
     internal fun sendDsp() {
-        audio(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,if(snapshot.volumeBoost)1.5f else 1f,1f,snapshot.normalizationEnabled))
+        audio(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
     }
     /** PLAN.md Task 3.7: actor. Runs after the file imports queued so far ([importChain]) have reached the actor. */
     internal fun afterImports(action: () -> Unit) {
@@ -831,7 +833,7 @@ internal class HostContext(
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
-            put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("skipEndSilence",value.skipEndSilence)
+            put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -877,7 +879,11 @@ internal class HostContext(
             unshuffledOrder=json["unshuffled"]?.jsonArray?.map{it.jsonPrimitive.content}?:entries.map{it.queueId},
             musicPlaybackRate=1f,episodePlaybackRate=json["episodeRate"]?.jsonPrimitive?.float?.let(::checkedPlaybackRate)?:1f,
             equalizerConfig=json["equalizer"]?.jsonObject?.let(::equalizerFromJson)?:migrateLegacyEqualizer(json.getValue("eq").jsonPrimitive.content),
-            eqPreset=json.getValue("eq").jsonPrimitive.content,volumeBoost=json.getValue("boost").jsonPrimitive.boolean,normalizationEnabled=json["normalize"]?.jsonPrimitive?.boolean?:false,
+            eqPreset=json.getValue("eq").jsonPrimitive.content,volumeBoost=json.getValue("boost").jsonPrimitive.boolean,boostPercent=json["boostPercent"]?.jsonPrimitive?.int?.let(::desktopBoostPercent)?:if(json.getValue("boost").jsonPrimitive.boolean)150 else 200,normalizationEnabled=json["normalize"]?.jsonPrimitive?.boolean?:false,
+            unmeteredQuality=StreamQuality.entries.firstOrNull{it.key==json["unmeteredQuality"]?.jsonPrimitive?.content}?:StreamQuality.Medium,
+            meteredQuality=StreamQuality.entries.firstOrNull{it.key==json["meteredQuality"]?.jsonPrimitive?.content}?:StreamQuality.Medium,
+            dataSaver=json["dataSaver"]?.jsonPrimitive?.boolean?:false,
+            cacheSizeBytes=json["cacheSizeBytes"]?.jsonPrimitive?.long?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:256L*1024*1024,
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,
             crossfadeEnabled=json["crossfade"]?.jsonPrimitive?.boolean?:false,
             searchSuggestionsEnabled=json["searchSuggestionsEnabled"]?.jsonPrimitive?.boolean?:true,

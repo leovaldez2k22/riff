@@ -1603,6 +1603,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `DesktopSettings.streamQuality`, `cacheSizeBytes`.
   - **Implementation Details:** Quality and metered behaviour use real network cost. Decide "original audio" by reading the policy, and record it in the register.
   - **Verification Step:** Unit tests, with quality reflected in `diagnostics`.
+  - **Implementation / evidence, 9 November 2026:** Protocol 2.15 and 26 durable settings connect per-network quality, conservative Windows cost handling, Data saver, High downloads and a live pinned encoded-cache budget to the actual DesktopProvider path. Original/source-language and non-DRC response filtering now precedes extraction; boost has Android’s 100–300% range with legacy 150% migration. Fifty-one focused policy/settings/pointer/DSP/worker cases pass. Full PR, real playback and later cache/download acceptance remain open; see docs/desktop/phase-7-status.md for exact scope.
 
 ## Phase 8: Lyrics
 
