@@ -110,7 +110,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.ArtistDetail -> ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch)
                             WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             WorkspaceRoute.FocusedPlayer -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch)
-                            WorkspaceRoute.Settings -> SettingsStage(DesktopSettings.from(hostSnapshot),host::dispatch)
+                            WorkspaceRoute.Settings -> SettingsStage(DesktopSettings.from(hostSnapshot),host::dispatch,outputDevices=hostSnapshot.outputDevices)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
                     }

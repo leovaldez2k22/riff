@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 
 internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About") }
 
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState()) {
     val glassQuality=state.glassQuality;val reducedMotion=state.reducedMotion;val volumeBoost=state.volumeBoost;val crossfadeEnabled=state.crossfadeEnabled
     val onSetGlassQuality:(GlassQuality)->Unit={dispatch(DesktopCommand.SetGlassQuality(it))}
     val onSetReducedMotion:(Boolean)->Unit={dispatch(DesktopCommand.SetReducedMotion(it))}
@@ -28,6 +28,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         item{SettingsCard("Home") {SettingsToggle("Mood filters",state.moodFiltersEnabled){dispatch(DesktopCommand.SetMoodFilters(it))}}}
                     }
                     SettingsSection.Sound->{
+                        item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         item{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
                         item{SettingsCard("Volume") {
                             SettingsToggle("Volume boost",volumeBoost,onSetVolumeBoost)
@@ -99,4 +100,19 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
 }
 @Composable private fun SettingsToggle(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
     DataAction("$label: ${if(checked)"On"else"Off"}"){onChange(!checked)}
+}
+
+
+@Composable internal fun OutputDeviceControls(selected:String?,devices:OutputDeviceState,dispatch:HostCommandSink) {
+    SettingsCard("Audio output") {
+        DataAction("Follow Windows default",selected=selected==null){dispatch(DesktopCommand.SetOutputDevice(null))}
+        devices.endpoints.forEach{endpoint->
+            DataAction(endpoint.name+if(endpoint.isDefault)" · Windows default"else "",selected=selected==endpoint.id){dispatch(DesktopCommand.SetOutputDevice(endpoint.id))}
+        }
+        if(selected!=null&&devices.endpoints.none{it.id==selected})RiffText(
+            if(devices.enumerated)"Selected device is unavailable. Riff will wait for it when you play."else "An audio output is saved. Refresh to see available devices.",color=RiffColors.muted,maxLines=3)
+        DataAction(if(devices.loading)"Refreshing outputs…"else "Refresh audio outputs"){dispatch(DesktopCommand.RefreshOutputDevices)}
+        devices.error?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
+        RiffText("Uses Windows shared mode. Changing output briefly pauses playback and restores the last heard position.",color=RiffColors.muted,maxLines=4)
+    }
 }

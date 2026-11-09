@@ -4,6 +4,14 @@ import java.io.File
 import kotlin.test.*
 
 class NativeAudioIntegrationTest {
+    @Test fun activeWindowsRenderEndpointsHaveStableIdentitiesWithoutOpeningASink(){
+        val before=NativeAudio.handleCounts()
+        val endpoints=NativeAudio.listEndpoints()
+        assertEquals(endpoints,checkedAudioEndpoints(endpoints))
+        assertContentEquals(before,NativeAudio.handleCounts())
+        println("Active render endpoints: ${endpoints.size}; default available: ${endpoints.any{it.isDefault}}; no sink opened")
+    }
+
     @Test fun realPlaybackCoversABoundedProducerSchedulingStallWithoutInsertedSilence(){
         val root=File(checkNotNull(System.getProperty("riff.corpus.dir")))
         val finished=java.util.concurrent.CountDownLatch(1)

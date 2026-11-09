@@ -1596,6 +1596,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `data class SetOutputDevice(requestId, val endpointId: String?)`, `fun listEndpoints(): List<AudioEndpoint>`.
   - **Implementation Details:** Null means follow the Windows default. Use the existing device-lost recovery. Exclusive mode stays disabled, as the earlier report requires.
   - **Verification Step:** Native test lists endpoints. **Owner check:** switch devices during playback.
+  - **Implementation in progress, 9 November 2026:** Protocol 2.16, durable nullable endpoint choice, active-render enumeration and Sound controls use checkpointed owned-worker recovery. The selected endpoint is configured before queue reload; shared mode remains mandatory. Native bridge compilation and five focused suites / 40 component cases passed; final broader verification is pending. Native enumeration and physical/listening acceptance remain held. See docs/desktop/phase-7-status.md.
 
 - **[ ] Task 7.10: Remaining sound settings**
   - **Goal:** Finish parity.

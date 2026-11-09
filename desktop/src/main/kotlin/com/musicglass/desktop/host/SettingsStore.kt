@@ -41,6 +41,7 @@ internal data class DesktopSettings(
     val inspectorWidthDp: Float = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.toFloat(),
     val alwaysOnTop: Boolean = false,
     val crossfadeEnabled: Boolean = false,
+    val outputDeviceId:String?=null,
     val skipEndSilence: Boolean = false,
     val unmeteredQuality:StreamQuality=StreamQuality.Medium,
     val meteredQuality:StreamQuality=StreamQuality.Medium,
@@ -61,7 +62,7 @@ internal data class DesktopSettings(
     val moodFiltersEnabled:Boolean=true,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
-        put("version", VERSION);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
+        put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
@@ -93,6 +94,7 @@ internal data class DesktopSettings(
                 meteredQuality=field("meteredQuality"){p->StreamQuality.entries.firstOrNull{it.key==p.contentOrNull}}?:d.meteredQuality,
                 dataSaver=field("dataSaver"){it.booleanOrNull}?:d.dataSaver,
                 cacheSizeBytes=field("cacheSizeBytes"){it.longOrNull}?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:d.cacheSizeBytes,
+                outputDeviceId=field("outputDeviceId"){if(it.isString)it.contentOrNull?.let(::checkedOutputDeviceId)else null},
                 skipEndSilence=field("skipEndSilence"){it.booleanOrNull}?:d.skipEndSilence,
                 crossfadeEnabled = field("crossfade") { it.booleanOrNull } ?: d.crossfadeEnabled,
                 equalizer = runCatching { json["equalizer"]?.jsonObject?.let(::equalizerFromJson) }.getOrNull() ?: d.equalizer,
@@ -108,7 +110,7 @@ internal data class DesktopSettings(
 
         /** The durable settings held by the actor snapshot. */
         fun from(snapshot: HostSnapshot) = DesktopSettings(
-            homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
+            outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
             glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
             unmeteredQuality=snapshot.unmeteredQuality,meteredQuality=snapshot.meteredQuality,dataSaver=snapshot.dataSaver,cacheSizeBytes=snapshot.cacheSizeBytes,skipEndSilence=snapshot.skipEndSilence,blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
@@ -122,7 +124,7 @@ internal data class DesktopSettings(
 
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
-    homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
+    outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
     unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
     glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,

@@ -545,6 +545,8 @@ internal class DesktopDualDeckMixer(
     private var starvedSinceTransition=false
     @Volatile private var latestAnchor:AudioEvent.ClockAnchor?=null
     fun checkpoint()=latestAnchor
+    /** Device configuration is applied on the producer owner before it can create a sink. */
+    fun configureUnopenedOutput(update:()->Unit)=control{check(output==null){"Output changes require a checkpointed worker restart"};update()}
     private val spans=MixerSpanRing()
     private var startAck: CompletableFuture<Unit>? = null
     private val thread = Thread({ loop() }, "RiffFloatMixer").apply { isDaemon = true; start() }

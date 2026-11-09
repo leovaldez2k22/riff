@@ -5,15 +5,18 @@ import kotlinx.serialization.json.*
 /** One command implementation shared by the actual worker and explicitly injected test runtimes. */
 internal class DesktopAudioRuntime(
     emit: (AudioEvent) -> Unit,
-    outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
+    outputFactory: (() -> PcmOutput)? = null,
     decoderFactory: PcmDecoderFactory = PcmDecoderFactory { FfmpegPcmDecoder(it) },
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch. */
     tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
     analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
-    private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState()
+    private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState(),
+    private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
+    private val deviceOutputFactory:((String?)->PcmOutput)?=null
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
-    private val mixer = DesktopDualDeckMixer(outputFactory, decoderFactory,
+    @Volatile private var outputDeviceId:String?=null
+    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory)
     fun execute(command: AudioCommand): AudioResult = try {
@@ -46,7 +49,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> {
                 val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection
-                details=JsonObject(mixer.diagnostics()+mapOf("unmeteredQuality" to JsonPrimitive(policy.unmeteredQuality.key),
+                details=JsonObject(mixer.diagnostics()+mapOf("outputDeviceId" to (outputDeviceId?.let(::JsonPrimitive)?:JsonNull),"unmeteredQuality" to JsonPrimitive(policy.unmeteredQuality.key),
                     "meteredQuality" to JsonPrimitive(policy.meteredQuality.key),"dataSaver" to JsonPrimitive(policy.dataSaver),"streamCacheSizeBytes" to JsonPrimitive(policy.cacheSizeBytes),
                     "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
                     "lastNetworkCostFlags" to (selected?.costFlags?.let(::JsonPrimitive)?:JsonNull),
@@ -74,6 +77,11 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Shutdown -> mixer.setPlaying(false)
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
             is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.ListOutputDevices -> {details=encodeAudioEndpoints(endpointEnumerator())}
+            is AudioCommand.SetOutputDevice -> {
+                val selected=checkedOutputDeviceId(command.endpointId)
+                if(selected!=outputDeviceId)mixer.configureUnopenedOutput{outputDeviceId=selected}
+            }
             is AudioCommand.SetStreamingPolicy -> streamingPolicy.update(command.policy)
             is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
             is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
