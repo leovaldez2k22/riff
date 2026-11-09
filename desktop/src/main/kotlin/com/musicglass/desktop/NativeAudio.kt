@@ -52,7 +52,12 @@ internal object NativeAudio {
     external fun decoderRewind(handle: Long)
     external fun decoderClose(handle: Long)
     external fun captureLoopback(buffer: ByteBuffer, milliseconds: Int): Long
-    external fun sinkOpen(): Long
+    external fun sinkOpen(endpointId:String?):Long
+    external fun endpointList():Array<String>
+    fun listEndpoints():List<AudioEndpoint> {
+        val values=endpointList();require(values.size%3==0 && values.size<=384)
+        return checkedAudioEndpoints(values.toList().chunked(3).map{AudioEndpoint(it[0],it[1],when(it[2]){"1"->true;"0"->false;else->error("Invalid endpoint default flag")})})
+    }
     external fun sinkWrite(handle: Long, buffer: ByteBuffer, frames: Int): Int
     external fun sinkPlaying(handle: Long, playing: Boolean)
     external fun sinkReset(handle: Long)
@@ -143,7 +148,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     @Synchronized override fun close() { if (handle != 0L) { NativeAudio.decoderClose(handle); handle = 0; byteSource?.close() } }
 }
 
-internal class WasapiPcmOutput : PcmOutput {
+internal class WasapiPcmOutput(endpointId:String?=null) : PcmOutput {
     @Volatile override var producerSchedulingActive=false;private set
     override fun acquireProducerScheduling():AutoCloseable {
         check(!producerSchedulingActive){"Audio producer already registered"}
@@ -158,7 +163,7 @@ internal class WasapiPcmOutput : PcmOutput {
     }
     override val sampleRate = 48000
     override val channels = 2
-    private var handle = endpointOperation{NativeAudio.sinkOpen()}
+    private var handle = endpointOperation{NativeAudio.sinkOpen(checkedOutputDeviceId(endpointId))}
     private val buffer = ByteBuffer.allocateDirect(4096 * 8).order(ByteOrder.nativeOrder())
     override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int {
         check(handle != 0L)

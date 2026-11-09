@@ -20,10 +20,11 @@ class PresentedPlaybackHostTest {
         override fun close(){}
     }
     private class Rig(val directory:File,enableDataLayer:Boolean=false,repeat:RepeatMode=RepeatMode.Off):AutoCloseable {
-        val output=HeldOutput()
+        private val outputs=CopyOnWriteArrayList<HeldOutput>()
+        val output get()=outputs.last()
         val sent=CopyOnWriteArrayList<AudioCommand>()
         val queue=FixtureTracks.all.take(3).mapIndexed{i,song->QueueEntry("q$i",song)}
-        val bridge=DesktopAudioBridge(runtimeFactory={emit->DesktopAudioRuntime(emit,{output},PcmDecoderFactory{TestDecoderFactory.open(it)},
+        val bridge=DesktopAudioBridge(runtimeFactory={emit->val endpoint=HeldOutput().also{outputs+=it};DesktopAudioRuntime(emit,{endpoint},PcmDecoderFactory{TestDecoderFactory.open(it)},
             tempo={decoder,rate->SkippingTempo(decoder,rate)},analysisDirectory=File(directory,"analysis"))},onCommand={sent+=it})
         val host=DesktopHost(bridge,directory=directory,initialState=HostSnapshot(queueEntries=queue,currentEntryId="q0",currentTrack=queue[0].song,
             playbackPositionMs=queue[0].song.durationMs-2300,crossfadeEnabled=true,repeatMode=repeat),describeSource={key,_->DurableAudioSource.Provider(key)},
@@ -77,6 +78,14 @@ class PresentedPlaybackHostTest {
             }
         }finally{directory.deleteRecursively()}
     }
+    @Test fun outputChangeKeepsThePresentedIncomingDeckAndBothHeardPositions(){withRig{rig->
+        rig.incoming();val before=checkNotNull(rig.bridge.clockAnchor.value)
+        rig.host.dispatch(DesktopCommand.SetOutputDevice("stable-headset"));rig.idle()
+        val load=rig.sent.filterIsInstance<AudioCommand.LoadQueue>().last()
+        assertTrue(load.incomingPresented);assertEquals(before.contentPositionMs,load.startPositionMs);assertEquals(200,load.secondaryPositionMs)
+        assertEquals("q0",rig.bridge.clockAnchor.value?.currentEntryId);assertEquals("q1",rig.host.snapshot.currentEntryId)
+        assertEquals(200,rig.host.clock.value.positionMs);assertTrue(rig.host.snapshot.isPlaying)
+    }}
     @Test fun nextAndPreviousUseThePresentedQueueOccurrence() {
         withRig{rig->rig.incoming();rig.host.dispatch(DesktopCommand.NextTrack);rig.idle()
             rig.await("next after incoming"){rig.bridge.clockAnchor.value?.currentEntryId=="q2"}

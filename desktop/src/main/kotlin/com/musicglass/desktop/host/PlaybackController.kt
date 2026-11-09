@@ -69,6 +69,8 @@ internal class PlaybackController(private val host: HostContext) {
                         persistPlaybackSnapshot()
                     }
                 }
+                DesktopCommand.RefreshOutputDevices -> refreshOutputDevices()
+                is DesktopCommand.SetOutputDevice -> selectOutputDevice(command.endpointId)
                 is DesktopCommand.SetStreamingPolicy -> {
                     val policy=command.policy.checked()
                     mutableState.value=snapshot.copy(unmeteredQuality=policy.unmeteredQuality,meteredQuality=policy.meteredQuality,dataSaver=policy.dataSaver,cacheSizeBytes=policy.cacheSizeBytes)

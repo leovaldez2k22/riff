@@ -65,6 +65,8 @@ internal object AudioIpcTransport {
 
     const val TAG_CMD_SKIP_END_SILENCE:Byte=0x17
     const val TAG_CMD_STREAMING_POLICY:Byte=0x18
+    const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
+    const val TAG_CMD_LIST_OUTPUT_DEVICES:Byte=0x1A
 
     // --- Command Serialization ---
 
@@ -80,6 +82,8 @@ internal object AudioIpcTransport {
             is AudioCommand.SelectEntry -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SELECT_ENTRY.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision);dataOut.writeUTF(cmd.entryId);dataOut.writeLong(cmd.positionMs)}
             is AudioCommand.SetRepeatMode -> {baos.write(TAG_CMD_SET_REPEAT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.name)}
             is AudioCommand.SetBlend -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_BLEND.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.wire);dataOut.writeInt(cmd.durationMs);dataOut.writeBoolean(cmd.enabled)}
+            is AudioCommand.ListOutputDevices -> {baos.write(TAG_CMD_LIST_OUTPUT_DEVICES.toInt());dataOut.writeLong(cmd.requestId)}
+            is AudioCommand.SetOutputDevice -> {checkedOutputDeviceId(cmd.endpointId);baos.write(TAG_CMD_OUTPUT_DEVICE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.endpointId!=null);cmd.endpointId?.let(dataOut::writeUTF)}
             is AudioCommand.SetStreamingPolicy -> {
                 val policy=cmd.policy.checked();baos.write(TAG_CMD_STREAMING_POLICY.toInt());dataOut.writeLong(cmd.requestId)
                 dataOut.writeUTF(policy.unmeteredQuality.key);dataOut.writeUTF(policy.meteredQuality.key);dataOut.writeBoolean(policy.dataSaver);dataOut.writeLong(policy.cacheSizeBytes)
@@ -184,6 +188,8 @@ internal object AudioIpcTransport {
                 fun quality()=dataIn.readUTF().let{name->StreamQuality.entries.firstOrNull{it.key==name}?:throw IOException("Unknown stream quality")}
                 AudioCommand.SetStreamingPolicy(request,DesktopStreamingPolicy(quality(),quality(),dataIn.readBoolean(),dataIn.readLong()).checked())
             }
+            TAG_CMD_LIST_OUTPUT_DEVICES -> AudioCommand.ListOutputDevices(dataIn.readLong())
+            TAG_CMD_OUTPUT_DEVICE -> AudioCommand.SetOutputDevice(dataIn.readLong(),checkedOutputDeviceId(if(dataIn.readBoolean())dataIn.readUTF()else null))
             TAG_CMD_SKIP_END_SILENCE -> AudioCommand.SetSkipEndSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SET_BLEND -> {
                 val request=dataIn.readLong();val mode=dataIn.readUTF()

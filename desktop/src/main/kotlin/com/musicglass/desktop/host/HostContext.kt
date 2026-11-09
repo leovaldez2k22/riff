@@ -224,6 +224,7 @@ internal class HostContext(
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
+            audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
             audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
@@ -322,11 +323,64 @@ internal class HostContext(
                 // PLAN.md Task 3.7: the play result comes back later. Success ends recovery; failure keeps it waiting for the next try.
                 if(deviceRecoveryPending&&!snapshot.busy)setPlaying(true,true,
                     failed={recoveryWaiting()},
-                    played={if(deviceRecoveryPending){deviceRecoveryPending=false;mutableState.value=snapshot.copy(notificationMessage="Playback resumed on the Windows default audio endpoint")}})}
+                    played={if(deviceRecoveryPending){deviceRecoveryPending=false;mutableState.value=snapshot.copy(notificationMessage=if(snapshot.outputDeviceId==null)"Playback resumed on the Windows default audio endpoint"else "Playback resumed on the selected Windows audio output")}})}
             catch(_:Exception){recoveryWaiting()}
             finally{recoveryAttempt.set(false)}
         }},2,2,java.util.concurrent.TimeUnit.SECONDS)
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    private var outputChoiceGeneration=0L
+    internal fun refreshOutputDevices() {
+        if(snapshot.outputDevices.loading)return
+        mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=true,error=null))
+        audio(AudioCommand.ListOutputDevices(audioBridge.nextId()),failed={message->
+            mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error=message))
+        }){result->
+            try{val endpoints=decodeAudioEndpoints(checkNotNull(result.details));mutableState.value=snapshot.copy(outputDevices=OutputDeviceState(endpoints,enumerated=true))}
+            catch(_:Exception){mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error="Windows returned an invalid output device list"))}
+        }
+    }
+    internal fun selectOutputDevice(endpointId:String?) {
+        val selected=checkedOutputDeviceId(endpointId)
+        if(snapshot.outputDeviceId==selected)return
+        val generation=++outputChoiceGeneration
+        val resume=snapshot.playWhenReady||snapshot.isPlaying
+        val owner=positionOwner.get()
+        deviceRecoveryPending=false
+        audioOperationGeneration.incrementAndGet()
+        audioOperationPending=true
+        mutableState.value=snapshot.copy(outputDeviceId=selected,playWhenReady=resume,busy=true,notificationMessage="Changing Windows audio output")
+        persistPlaybackSnapshot()
+        audioBridge.post(AudioCommand.CancelPendingOperation(audioBridge.nextId()))
+        onLane {
+            try {
+                val paused=audioBridge.sendCommand(AudioCommand.SetPlaying(audioBridge.nextId(),false))
+                // An unplugged sink may refuse Pause. Recreate it using the last acknowledged clock in that case.
+                audioBridge.restartWorker()
+                val handshake=audioBridge.sendCommand(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
+                check(handshake.success){handshake.error?:"Audio could not restart for an output change"}
+                val configured=audioBridge.sendCommand(AudioCommand.SetOutputDevice(audioBridge.nextId(),selected))
+                check(configured.success){configured.error?:"Audio output could not be configured"}
+                enqueue {
+                    if(!snapshot.running)return@enqueue
+                    val pausedEntry=paused.details?.let{Json.parseToJsonElement(it).jsonObject["entryId"]?.jsonPrimitive?.contentOrNull}
+                    // A rapid second choice can pause a fresh, empty worker. Its zero is not a heard position.
+                    // Retain a valid older pause checkpoint even when a newer choice superseded its restart.
+                    if(paused.success&&owner==positionOwner.get()&&snapshot.queueEntries.any{it.queueId==pausedEntry})applyPlaybackResult(paused,false,owner)
+                    if(generation!=outputChoiceGeneration)return@enqueue
+                    refreshCheckpoint()
+                    workerStartedNanos=System.nanoTime();lastEpoch=0
+                    engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
+                    audioOperationPending=false
+                    if(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())mutableState.value=snapshot.copy(playWhenReady=false,sleep=SleepPlan())
+                    syncAudioQueue(snapshot.playWhenReady)
+                    deviceRecoveryPending=snapshot.playWhenReady
+                    mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
+                }
+            } catch(error:Exception){enqueue{
+                if(generation==outputChoiceGeneration){audioOperationPending=false;deviceRecoveryPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage="Audio output change failed: ${error.message?.take(160)}")}
+            }}
+        }
     }
     private fun recoveryWaiting() {
         mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")
@@ -444,6 +498,7 @@ internal class HostContext(
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
                 send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
                 send(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),intended.skipEndSilence))
+                send(AudioCommand.SetOutputDevice(audioBridge.nextId(),intended.outputDeviceId))
                 send(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(intended)))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
@@ -833,7 +888,7 @@ internal class HostContext(
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
-            put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
+            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -884,6 +939,7 @@ internal class HostContext(
             meteredQuality=StreamQuality.entries.firstOrNull{it.key==json["meteredQuality"]?.jsonPrimitive?.content}?:StreamQuality.Medium,
             dataSaver=json["dataSaver"]?.jsonPrimitive?.boolean?:false,
             cacheSizeBytes=json["cacheSizeBytes"]?.jsonPrimitive?.long?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:256L*1024*1024,
+            outputDeviceId=runCatching{json["outputDeviceId"]?.jsonPrimitive?.contentOrNull?.let(::checkedOutputDeviceId)}.getOrNull(),
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,
             crossfadeEnabled=json["crossfade"]?.jsonPrimitive?.boolean?:false,
             searchSuggestionsEnabled=json["searchSuggestionsEnabled"]?.jsonPrimitive?.boolean?:true,

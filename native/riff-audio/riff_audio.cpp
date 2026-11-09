@@ -2,6 +2,8 @@
 #include <windows.h>
 #include <audioclient.h>
 #include <mmdeviceapi.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <propvarutil.h>
 #include <avrt.h>
 #include <jni.h>
 #include <SoundTouch.h>
@@ -136,6 +138,42 @@ extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_decode
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_decoderClose(JNIEnv*,jobject,jlong id){std::lock_guard<std::mutex> l(handlesMutex);decoders.erase(id);}
 extern "C" JNIEXPORT jstring JNICALL Java_com_musicglass_desktop_NativeAudio_version(JNIEnv* e,jobject){return e->NewStringUTF(av_version_info());}
 
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_musicglass_desktop_NativeAudio_endpointList(JNIEnv* e,jobject){
+    HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);bool uninit=SUCCEEDED(hr);
+    if(FAILED(hr)&&hr!=RPC_E_CHANGED_MODE){fail(e,"Windows audio devices could not be enumerated");return nullptr;}
+    IMMDeviceEnumerator* en=nullptr;IMMDeviceCollection* devices=nullptr;IMMDevice* defaultDevice=nullptr;LPWSTR defaultId=nullptr;
+    std::vector<std::wstring> values;
+    hr=CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,__uuidof(IMMDeviceEnumerator),(void**)&en);
+    if(SUCCEEDED(hr)){
+        if(SUCCEEDED(en->GetDefaultAudioEndpoint(eRender,eMultimedia,&defaultDevice)))defaultDevice->GetId(&defaultId);
+        hr=en->EnumAudioEndpoints(eRender,DEVICE_STATE_ACTIVE,&devices);
+    }
+    if(SUCCEEDED(hr)){
+        UINT count=0;hr=devices->GetCount(&count);if(SUCCEEDED(hr)&&count>128)hr=E_BOUNDS;
+        for(UINT i=0;SUCCEEDED(hr)&&i<count;i++){
+            IMMDevice* device=nullptr;IPropertyStore* properties=nullptr;LPWSTR id=nullptr;PROPVARIANT name;PropVariantInit(&name);
+            hr=devices->Item(i,&device);
+            if(SUCCEEDED(hr))hr=device->GetId(&id);
+            if(SUCCEEDED(hr))hr=device->OpenPropertyStore(STGM_READ,&properties);
+            if(SUCCEEDED(hr))hr=properties->GetValue(PKEY_Device_FriendlyName,&name);
+            if(SUCCEEDED(hr)){
+                if(!id||wcslen(id)>4096||name.vt!=VT_LPWSTR||!name.pwszVal||!name.pwszVal[0]||wcslen(name.pwszVal)>1024)hr=E_INVALIDARG;
+                else{values.emplace_back(id);values.emplace_back(name.pwszVal);values.emplace_back(defaultId&&wcscmp(defaultId,id)==0?L"1":L"0");}
+            }
+            PropVariantClear(&name);if(id)CoTaskMemFree(id);if(properties)properties->Release();if(device)device->Release();
+        }
+    }
+    if(defaultId)CoTaskMemFree(defaultId);if(defaultDevice)defaultDevice->Release();if(devices)devices->Release();if(en)en->Release();if(uninit)CoUninitialize();
+    if(FAILED(hr)){fail(e,"Windows audio devices could not be enumerated");return nullptr;}
+    auto type=e->FindClass("java/lang/String");if(!type)return nullptr;
+    auto result=e->NewObjectArray((jsize)values.size(),type,nullptr);e->DeleteLocalRef(type);if(!result)return nullptr;
+    for(size_t i=0;i<values.size();i++){
+        auto text=e->NewString((const jchar*)values[i].data(),(jsize)values[i].size());if(!text)return nullptr;
+        e->SetObjectArrayElement(result,(jsize)i,text);e->DeleteLocalRef(text);if(e->ExceptionCheck())return nullptr;
+    }
+    return result;
+}
+
 struct PresentedSpan { int64_t deviceStart=0,deviceEnd=0,contentStart=0,contentCount=0; };
 static int64_t monotonicUs(){
     static const int64_t frequency=[](){LARGE_INTEGER f;QueryPerformanceFrequency(&f);return f.QuadPart;}();
@@ -144,7 +182,7 @@ static int64_t monotonicUs(){
 struct Sink {
     HANDLE ready=CreateEventW(nullptr,TRUE,FALSE,nullptr), wake=CreateEventW(nullptr,FALSE,FALSE,nullptr), thread=nullptr;
     std::atomic<bool> stopping{false},playing{false},reset{false},active{false},deviceChanged{false};
-    std::wstring deviceId;
+    std::wstring deviceId,requestedDeviceId;
     std::atomic<int64_t> write{0},read{0},presented{0},underruns{0};
     std::atomic<int64_t> lastProducerUs{0},lastRenderUs{0},maxProducerGapUs{0},maxRenderGapUs{0},firstUnderrunUs{0},underrunProducerGapUs{0},underrunPadding{0};
     std::atomic<int64_t> endpointBufferFrames{0},endpointPaddingFrames{0};
@@ -161,7 +199,7 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) override{if(!out)return E_POINTER;*out=nullptr;if(id==__uuidof(IUnknown)||id==__uuidof(IMMNotificationClient)){*out=(IMMNotificationClient*)this;AddRef();return S_OK;}return E_NOINTERFACE;}
     ULONG STDMETHODCALLTYPE AddRef() override{return ++refs;}
     ULONG STDMETHODCALLTYPE Release() override{auto n=--refs;if(!n)delete this;return n;}
-    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow,ERole role,LPCWSTR) override{if(flow==eRender&&role==eMultimedia)invalidate();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow,ERole role,LPCWSTR) override{if(flow==eRender&&role==eMultimedia&&sink->requestedDeviceId.empty())invalidate();return S_OK;}
     HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override{if(id&&sink->deviceId==id)invalidate();return S_OK;}
     HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR id,DWORD state) override{if(id&&sink->deviceId==id&&state!=DEVICE_STATE_ACTIVE)invalidate();return S_OK;}
     HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override{return S_OK;}
@@ -183,7 +221,7 @@ static DWORD WINAPI render(void* arg){
     WAVEFORMATEX fmt={WAVE_FORMAT_IEEE_FLOAT,2,48000,48000*8,8,32,0};
     if(FAILED(hr))goto done;
     hr=CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,__uuidof(IMMDeviceEnumerator),(void**)&en);if(FAILED(hr))goto done;
-    hr=en->GetDefaultAudioEndpoint(eRender,eMultimedia,&dev);if(FAILED(hr))goto done;
+    hr=s->requestedDeviceId.empty()?en->GetDefaultAudioEndpoint(eRender,eMultimedia,&dev):en->GetDevice(s->requestedDeviceId.c_str(),&dev);if(FAILED(hr))goto done;
     hr=dev->Activate(__uuidof(IAudioClient),CLSCTX_ALL,nullptr,(void**)&client);if(FAILED(hr))goto done;
     hr=client->Initialize(AUDCLNT_SHAREMODE_SHARED,AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM|AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,2500000,0,&fmt,nullptr);if(FAILED(hr))goto done;
     hr=client->GetBufferSize(&size);if(FAILED(hr))goto done;s->endpointBufferFrames=size;
@@ -235,7 +273,7 @@ static DWORD WINAPI render(void* arg){
  done:
     s->active=false;s->status=hr;SetEvent(s->ready);if(notification){if(en)en->UnregisterEndpointNotificationCallback(notification);notification->Release();}if(endpointId)CoTaskMemFree(endpointId);if(client)client->Stop();if(streamVolume)streamVolume->Release();if(clock)clock->Release();if(render)render->Release();if(client)client->Release();if(dev)dev->Release();if(en)en->Release();if(task)AvRevertMmThreadCharacteristics(task);if(com)CoUninitialize();return 0;
 }
-extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_sinkOpen(JNIEnv* e,jobject){auto s=std::make_shared<Sink>();s->thread=CreateThread(nullptr,0,render,s.get(),0,nullptr);if(!s->thread||WaitForSingleObject(s->ready,10000)!=WAIT_OBJECT_0||FAILED(s->status)){fail(e,"WASAPI audio endpoint could not open");return 0;}auto id=nextHandle++;{std::lock_guard<std::mutex> l(handlesMutex);sinks[id]=s;}return id;}
+extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_sinkOpen(JNIEnv* e,jobject,jstring requested){auto s=std::make_shared<Sink>();if(requested){auto count=e->GetStringLength(requested);if(count<1||count>4096){fail(e,"Invalid endpoint identifier");return 0;}auto chars=e->GetStringChars(requested,nullptr);if(!chars)return 0;s->requestedDeviceId.assign((const wchar_t*)chars,count);e->ReleaseStringChars(requested,chars);if(s->requestedDeviceId.find(L'\0')!=std::wstring::npos){fail(e,"Invalid endpoint identifier");return 0;}}s->thread=CreateThread(nullptr,0,render,s.get(),0,nullptr);if(!s->thread||WaitForSingleObject(s->ready,10000)!=WAIT_OBJECT_0||FAILED(s->status)){fail(e,"WASAPI audio endpoint could not open");return 0;}auto id=nextHandle++;{std::lock_guard<std::mutex> l(handlesMutex);sinks[id]=s;}return id;}
 extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_sinkWrite(JNIEnv* e,jobject,jlong id,jobject buffer,jint frames){auto s=sink(e,id);if(!s)return -1;auto* data=(float*)e->GetDirectBufferAddress(buffer);if(!data||frames<0||e->GetDirectBufferCapacity(buffer)<(int64_t)frames*8){fail(e,"Invalid endpoint PCM buffer");return -1;}if(FAILED(s->status)){fail(e,"Audio endpoint was lost");return -1;}std::lock_guard<std::mutex> l(s->producer);auto now=monotonicUs();auto previous=s->lastProducerUs.exchange(now);if(previous&&s->playing)s->maxProducerGapUs=std::max(s->maxProducerGapUs.load(),now-previous);auto w=s->write.load();int count=(int)std::min<int64_t>(frames,Sink::capacity-(w-s->read.load()));for(int i=0;i<count;i++)for(int ch=0;ch<2;ch++)s->ring[((w+i)%Sink::capacity)*2+ch]=data[i*2+ch];s->write=w+count;SetEvent(s->wake);return count;}
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_sinkPlaying(JNIEnv* e,jobject,jlong id,jboolean value){auto s=sink(e,id);if(s){s->playing=value;if(!value)s->lastProducerUs=0;SetEvent(s->wake);ULONGLONG until=GetTickCount64()+5000;
     while(s->active.load()!=(bool)value && SUCCEEDED(s->status) && GetTickCount64()<until)Sleep(1);
