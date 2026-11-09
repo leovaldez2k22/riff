@@ -66,6 +66,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.Shutdown -> mixer.setPlaying(false)
             // Protocol 2.8 commands exist on the wire before the engine applies them (PLAN.md Task 2.3).
             is AudioCommand.SetRepeatMode -> mixer.setRepeatMode(command.mode)
+            is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
             is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
             is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)
             is AudioCommand.PatchQueue -> {

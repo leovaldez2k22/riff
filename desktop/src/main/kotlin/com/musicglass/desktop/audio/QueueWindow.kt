@@ -20,6 +20,9 @@ internal class QueueWindow private constructor(val entries: List<String>, val in
 
     val current: String? get() = entries.getOrNull(index)
 
+    /** Render-time eligibility without boxing the next index of a long queue. */
+    fun hasNext(repeat:RepeatMode):Boolean = entries.isNotEmpty()&&(repeat!=RepeatMode.Off||index+1<entries.size)
+
     fun nextIndex(repeat: RepeatMode): Int? = when {
         entries.isEmpty() -> null
         repeat == RepeatMode.One -> index

@@ -63,6 +63,8 @@ internal object AudioIpcTransport {
         return com.musicglass.desktop.automix.checkedTransitionHints(com.musicglass.desktop.automix.TransitionHints(music,classical,album,List(count){input.readLong()..input.readLong()},number.takeIf{it>0}))
     }
 
+    const val TAG_CMD_SKIP_END_SILENCE:Byte=0x17
+
     // --- Command Serialization ---
 
     fun writeCommand(out: DataOutputStream, cmd: AudioCommand) {
@@ -77,6 +79,7 @@ internal object AudioIpcTransport {
             is AudioCommand.SelectEntry -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SELECT_ENTRY.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision);dataOut.writeUTF(cmd.entryId);dataOut.writeLong(cmd.positionMs)}
             is AudioCommand.SetRepeatMode -> {baos.write(TAG_CMD_SET_REPEAT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.name)}
             is AudioCommand.SetBlend -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_BLEND.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.mode.wire);dataOut.writeInt(cmd.durationMs);dataOut.writeBoolean(cmd.enabled)}
+            is AudioCommand.SetSkipEndSilence -> {baos.write(TAG_CMD_SKIP_END_SILENCE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.SetCrossfade -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_CROSSFADE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled);dataOut.writeInt(cmd.durationMs)}
             is AudioCommand.Handshake -> {
                 baos.write(TAG_CMD_HANDSHAKE.toInt())
@@ -171,6 +174,7 @@ internal object AudioIpcTransport {
             }
             TAG_CMD_SELECT_ENTRY -> checkedQueueCommand(AudioCommand.SelectEntry(dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readLong()))
             TAG_CMD_SET_REPEAT -> {val request=dataIn.readLong();val name=dataIn.readUTF();AudioCommand.SetRepeatMode(request,RepeatMode.entries.firstOrNull{it.name==name}?:throw IOException("Unknown repeat mode"))}
+            TAG_CMD_SKIP_END_SILENCE -> AudioCommand.SetSkipEndSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SET_BLEND -> {
                 val request=dataIn.readLong();val mode=dataIn.readUTF()
                 checkedQueueCommand(AudioCommand.SetBlend(request,com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==mode}?:throw IOException("Unknown blend mode"),dataIn.readInt(),dataIn.readBoolean()))

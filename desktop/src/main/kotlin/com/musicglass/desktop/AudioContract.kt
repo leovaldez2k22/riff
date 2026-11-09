@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 13
-    const val BUILD_ID = "riff-audio/2.13"
+    const val MINOR_VERSION = 14
+    const val BUILD_ID = "riff-audio/2.14"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -89,6 +89,7 @@ internal sealed interface AudioCommand {
     data class SetRepeatMode(override val requestId: Long, val mode: RepeatMode) : AudioCommand
     /** 2.12: atomically configure the transition choice, length and enabled state without loading a queue. */
     data class SetBlend(override val requestId:Long,val mode:com.musicglass.desktop.automix.BlendMode,val durationMs:Int,val enabled:Boolean=true):AudioCommand
+    data class SetSkipEndSilence(override val requestId:Long,val enabled:Boolean):AudioCommand
     data class SetCrossfade(override val requestId: Long, val enabled: Boolean, val durationMs: Int = 2000) : AudioCommand
 
     // Protocol 2.9 (PLAN.md Task 2.10): lazy sources. The host sends a few at a time; the engine asks for the rest.

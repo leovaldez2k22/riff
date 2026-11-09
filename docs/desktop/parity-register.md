@@ -213,7 +213,7 @@ Implementation statuses describe code adaptation, not held native/screen accepta
 | app/src/main/java/com/musicglass/personal/SignInDesign.kt | to do | Phase 9: finish the remaining Android behavior/source-drift audit for SignInDesign. Existing desktop components do not establish full file parity; this row must close before Phase 11 acceptance. |
 | app/src/main/java/com/musicglass/personal/SignInFlow.kt | to do | Phase 9: finish the remaining Android behavior/source-drift audit for SignInFlow. Existing desktop components do not establish full file parity; this row must close before Phase 11 acceptance. |
 | app/src/main/java/com/musicglass/personal/SignInScreens.kt | to do | Phase 9: finish the remaining Android behavior/source-drift audit for SignInScreens. Existing desktop components do not establish full file parity; this row must close before Phase 11 acceptance. |
-| app/src/main/java/com/musicglass/personal/SilenceWatch.kt | to do | Phase 7: finish the remaining Android behavior/source-drift audit for SilenceWatch. Existing desktop components do not establish full file parity; this row must close before Phase 11 acceptance. |
+| app/src/main/java/com/musicglass/personal/SilenceWatch.kt | to do | Phase 7.8: both guarded end-silence paths and the durable off-by-default control are implemented, with generated PCM, actual memory-mixer and acquired-file lease checks. Cached header+tail coverage across a missing middle and recorded-corpus/Native acceptance remain open; this row stays open before Phase 11 acceptance. |
 | app/src/main/java/com/musicglass/personal/SleepTimer.kt | adapted | Existing canonical desktop speed/timer/normalization/EQ/limiter components with Phase 3 receipts. Phase 7 sound additions and listening gates remain separate. |
 | app/src/main/java/com/musicglass/personal/SleepTimerController.kt | adapted | Existing canonical desktop speed/timer/normalization/EQ/limiter components with Phase 3 receipts. Phase 7 sound additions and listening gates remain separate. |
 | app/src/main/java/com/musicglass/personal/SmartTransition.kt | to do | Phase 7: finish the remaining Android behavior/source-drift audit for SmartTransition. Existing desktop components do not establish full file parity; this row must close before Phase 11 acceptance. |
@@ -263,7 +263,7 @@ The original plan’s later additions extend numbering through 35. All numbers a
 | Feature 6 | owner exception | Animated covers: Owner dropped this feature in the Android plan; still covers retained. |
 | Feature 7 | adapted | Player-only title marquee: Phase 6 PlayerTitleMarquee and accessibility predicate; PlayerDeckTest. |
 | Feature 8 | adapted | Artist See all: Phase 6 provider shelves preserve actual browse IDs and params. |
-| Feature 9 | to do | Skip end silence: Task 7.8; no completed desktop control/acceptance is claimed. |
+| Feature 9 | to do | Task 7.8 implements both end-silence paths and the off-by-default desktop control. Generated PCM and memory/output/lease/settings checks pass; cached partial-tail parity, recorded-corpus and audible acceptance remain open. |
 | Feature 10 | adapted | Equalizer: Canonical desktop EQ panel/DSP; external Android system equalizer is platform-only. Native listening gate remains held. |
 | Feature 11 | adapted | Screen edge fade: Shared Riff list/scroll kit; Phase 5 offscreen evidence. |
 | Feature 12 | adapted | Encore: Existing full statistics/stories/export plus Phase 6 artist merge/photos. Load and final visual acceptance remain open. |

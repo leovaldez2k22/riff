@@ -21,11 +21,11 @@ assert len(jars)==1,jars
 jar=jars[0]
 with zipfile.ZipFile(jar) as archive:
     names=archive.namelist()
-    for excluded in ['BlendConfigurationTest','TransitionTileTest','MixerSpanRingTest','SteadyRenderAllocationTest','PhaseSixGallery','CollectionNavigationTest','OffscreenGallery','PointerContractsTest','PopupAndMotionTest','DesktopHostTestFixture','WindowsPlatformAcceptance','AndroidArtworkPalette','PhaseSixCatalogProbe','PublicFeedTest','LibraryTableTest','SupportParityTest']:
+    for excluded in ['BlendConfigurationTest','TransitionTileTest','MixerSpanRingTest','SteadyRenderAllocationTest','PhaseSixGallery','CollectionNavigationTest','OffscreenGallery','PointerContractsTest','PopupAndMotionTest','DesktopHostTestFixture','WindowsPlatformAcceptance','AndroidArtworkPalette','PhaseSixCatalogProbe','PublicFeedTest','LibraryTableTest','SupportParityTest','AudioPresentationContractTest','PresentedPlaybackHostTest','PresentedListeningHistoryTest','PresentedSessionMigrationTest','SilenceSkipTest','SilenceMixerContractTest','SilenceAcquisitionTest','SilenceSettingsTest']:
         assert not any(excluded in name for name in names),excluded
     for resource,source in [('META-INF/licenses/MATERIAL-ICONS-APACHE-2.0.txt','licenses/MATERIAL-ICONS-APACHE-2.0.txt'),('META-INF/material-icon-sources.json','desktop/src/main/resources/META-INF/material-icon-sources.json'),('META-INF/NOTICE.md','NOTICE.md')]:
         assert archive.read(resource).replace(b'\r\n',b'\n')==(root/source).read_bytes().replace(b'\r\n',b'\n'),resource
-    for required in ['com/musicglass/desktop/MixerSpanRing.class','com/musicglass/desktop/NativeAudioState.class','com/musicglass/desktop/TransitionTileKt.class']:
+    for required in ['com/musicglass/desktop/MixerSpanRing.class','com/musicglass/desktop/NativeAudioState.class','com/musicglass/desktop/TransitionTileKt.class','com/musicglass/desktop/AudioPresentation.class','com/musicglass/desktop/AudibleEntry.class','com/musicglass/desktop/PresentedPlaybackKt.class','com/musicglass/desktop/FloatSilenceMeter.class','com/musicglass/desktop/SilenceTailAnalysis.class']:
         assert required in names,required
     contract=(root/'desktop/src/main/kotlin/com/musicglass/desktop/AudioContract.kt').read_text(encoding='utf-8')
     protocol=re.search(r'const val BUILD_ID = "([^"]+)"',contract).group(1)
