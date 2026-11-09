@@ -94,6 +94,7 @@ internal object AudioIpcTransport {
                 dataOut.writeLong(cmd.secondaryPositionMs)
                 dataOut.writeBoolean(cmd.crossfadeEnabled)
                 dataOut.writeUTF(cmd.repeatMode.name)
+                dataOut.writeBoolean(cmd.incomingPresented)
             }
             is AudioCommand.SetPlaying -> {
                 baos.write(TAG_CMD_SET_PLAYING.toInt())
@@ -189,7 +190,7 @@ internal object AudioIpcTransport {
                 for (i in 0 until size) list.add(dataIn.readUTF())
                 val startIdx = dataIn.readInt()
                 val startPos = dataIn.readLong()
-                AudioCommand.LoadQueue(reqId, list, startIdx, startPos, dataIn.readLong(), dataIn.readBoolean(), RepeatMode.valueOf(dataIn.readUTF()))
+                AudioCommand.LoadQueue(reqId, list, startIdx, startPos, dataIn.readLong(), dataIn.readBoolean(), RepeatMode.valueOf(dataIn.readUTF()), dataIn.readBoolean())
             }
             TAG_CMD_SET_PLAYING -> AudioCommand.SetPlaying(
                 requestId = dataIn.readLong(),
@@ -312,6 +313,10 @@ internal object AudioIpcTransport {
                 dataOut.writeLong(evt.secondaryPositionMs)
                 writeSleep(dataOut,evt.sleep)
                 dataOut.writeLong(evt.queueRevision)
+                dataOut.writeBoolean(evt.presentation!=null)
+                evt.presentation?.let{value->checkedPresentation(value);dataOut.writeUTF(value.entryId);dataOut.writeLong(value.positionMs);dataOut.writeFloat(value.playbackRate);dataOut.writeLong(value.cycle);dataOut.writeLong(value.startedAtFrame);dataOut.writeBoolean(value.secondary)}
+                val audible=checkedAudibleEntries(evt.audibleEntries);dataOut.writeInt(audible.size)
+                audible.forEach{value->dataOut.writeUTF(value.entryId);dataOut.writeLong(value.positionMs);dataOut.writeFloat(value.playbackRate);dataOut.writeLong(value.cycle)}
             }
             is AudioEvent.TrackTransition -> {
                 baos.write(TAG_EVT_TRANSITION.toInt())
@@ -420,7 +425,9 @@ internal object AudioIpcTransport {
                 secondaryEntryId = if(dataIn.readBoolean()) dataIn.readUTF() else null,
                 secondaryPositionMs = dataIn.readLong(),
                 sleep=readSleep(dataIn),
-                queueRevision = dataIn.readLong()
+                queueRevision = dataIn.readLong(),
+                presentation=if(dataIn.readBoolean())checkedPresentation(AudioPresentation(dataIn.readUTF(),dataIn.readLong(),dataIn.readFloat(),dataIn.readLong(),dataIn.readLong(),dataIn.readBoolean()))else null,
+                audibleEntries=run{val count=dataIn.readInt();require(count in 0..2);checkedAudibleEntries(List(count){AudibleEntry(dataIn.readUTF(),dataIn.readLong(),dataIn.readFloat(),dataIn.readLong())})}
             )
             TAG_EVT_TRANSITION -> AudioEvent.TrackTransition(
                 sequenceNumber = dataIn.readLong(),

@@ -18,7 +18,7 @@ internal class QueueCommands(private val host: HostContext) {
                     require(snapshot.queueEntries.size+command.tracks.size<=5000){"Queue limit is 5,000 tracks"}
                     val added=command.tracks.map{QueueEntry(song=it)}
                     val entries=snapshot.queueEntries.toMutableList()
-                    entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.currentEntryId),added)
+                    entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId),added)
                     commitQueue(entries);added.forEach{queueOrder.userAdded(it.queueId)}
                 }
                 is DesktopCommand.AddTrackToQueue -> {require(command.track.available);addUserEntry(QueueEntry(song=command.track))}
@@ -47,14 +47,14 @@ internal class QueueCommands(private val host: HostContext) {
 
     private fun HostContext.addUserEntry(entry:QueueEntry) {
         val entries=snapshot.queueEntries.toMutableList()
-        entries.add(queueOrder.nextSlot(entries.map{it.queueId},snapshot.currentEntryId),entry)
+        entries.add(queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId),entry)
         commitQueue(entries)
         queueOrder.userAdded(entry.queueId)
     }
 
     private fun HostContext.reorderShuffle(enabled:Boolean,again:Boolean) {
         val ids=snapshot.queueEntries.map{it.queueId}
-        val order=if(again)queueOrder.reshuffle(ids,snapshot.currentEntryId) else queueOrder.shuffleChanged(ids,snapshot.currentEntryId,enabled)
+        val order=if(again)queueOrder.reshuffle(ids,snapshot.asPresented().currentEntryId) else queueOrder.shuffleChanged(ids,snapshot.asPresented().currentEntryId,enabled)
         val byId=snapshot.queueEntries.associateBy{it.queueId}
         mutableState.value=snapshot.copy(isShuffle=enabled,unshuffledOrder=queueOrder.originalOrder?:order)
         commitQueue(order.map(byId::getValue))
@@ -120,7 +120,11 @@ internal class QueueCommands(private val host: HostContext) {
         val list = snapshot.queueEntries.toMutableList()
         val entry = list.removeAt(index)
         queueOrder.removed(entry.queueId)
-        commitQueue(list)
+        val shown=snapshot.asPresented()
+        if(entry.queueId==shown.currentEntryId && shown.currentEntryId!=snapshot.currentEntryId) {
+            val next=list.getOrNull(index)?:list.lastOrNull()
+            commitQueue(list,next?.queueId,0)
+        } else commitQueue(list)
         mutableState.value = snapshot.copy(lastRemovedQueueItem = index to entry)
     }
 }

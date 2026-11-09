@@ -1558,6 +1558,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `ClockAnchor.presentedEntryId`, `ClockAnchor.audibleEntries`.
   - **Implementation Details:** See section 4, Risk 2. Read the automix report first. History credit must not double count. UI and lyrics follow the presented entry, and session restore stays correct mid-blend.
   - **Verification Step:** Recorded test: the switch happens at the plan's incoming start within one anchor, and Encore has one play per song.
+  - **Implementation / evidence, 9 November 2026:** Protocol 2.13 separates the hardware-presented entry/cycle/position/rate from the canonical engine-primary deck, with at most two audible occurrences. Host/UI/lyrics/transport projection, single-credit SQLite history and version-4 mid-blend checkpoints are implemented; an explicit deck marker covers repeat-one and incoming position zero. Injected-memory timing/history/restore components pass; the held recorded-corpus and audible acceptance remain open. See docs/desktop/phase-7-status.md for receipts and verification scope.
 
 - **[ ] Task 7.5: Allocation-free render path**
   - **Goal:** Protect real-time audio during blends.

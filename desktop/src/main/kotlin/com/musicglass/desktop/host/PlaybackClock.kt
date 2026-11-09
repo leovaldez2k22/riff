@@ -8,7 +8,8 @@ import androidx.compose.runtime.collectAsState
  */
 internal data class PlaybackClock(
     val epoch: Long = 0, val entryId: String? = null, val positionMs: Long = 0, val anchorNanos: Long = 0,
-    val rate: Float = 1f, val playing: Boolean = false, val secondaryEntryId: String? = null, val secondaryPositionMs: Long = 0
+    val rate: Float = 1f, val playing: Boolean = false, val secondaryEntryId: String? = null, val secondaryPositionMs: Long = 0,
+    val presentation: AudioPresentation? = null
 )
 
 /** The content position at [nowNanos]: moves on at [PlaybackClock.rate] while playing, and holds still otherwise. */
@@ -22,7 +23,8 @@ internal fun PlaybackClock.positionAt(nowNanos: Long): Long =
  */
 internal fun HostSnapshot.withClock(clock: PlaybackClock): HostSnapshot =
     if (clock.entryId == null || clock.entryId != currentEntryId) this
-    else copy(playbackPositionMs = clock.positionMs, secondaryEntryId = clock.secondaryEntryId, secondaryPositionMs = clock.secondaryPositionMs)
+    else copy(playbackPositionMs = clock.positionMs, secondaryEntryId = clock.secondaryEntryId, secondaryPositionMs = clock.secondaryPositionMs,
+        presentation = clock.presentation?.takeIf { it.sameOccurrence(presentation) } ?: presentation)
 
 /** PLAN.md Task 3.2: the playing position for the one composable that shows it. Reading `.value` recomposes only that reader. */
 @androidx.compose.runtime.Composable

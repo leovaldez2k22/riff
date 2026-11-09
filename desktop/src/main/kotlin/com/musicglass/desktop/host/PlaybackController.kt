@@ -18,7 +18,7 @@ internal class PlaybackController(private val host: HostContext) {
                 DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
-                DesktopCommand.PreviousTrack -> if (snapshot.playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
+                DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
                     val count = data.playlists.count(Scopes.LOCAL, command.id)
@@ -81,8 +81,13 @@ internal class PlaybackController(private val host: HostContext) {
                     liveOrReload { listOf(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled,snapshot.blendLengthMs)) }
                 }
                 is DesktopCommand.SetPlaybackSpeed -> {
-                    if (command.expectedEntry != null && command.expectedEntry != snapshot.currentEntryId) return
+                    val shown=snapshot.asPresented()
+                    if (command.expectedEntry != null && command.expectedEntry != shown.currentEntryId) return
                     val rate = checkedPlaybackRate(command.rate)
+                    if(snapshot.presentation?.secondary==true||shown.currentEntryId!=snapshot.currentEntryId) {
+                        val entry=snapshot.queueEntries.single{it.queueId==shown.currentEntryId}
+                        select(entry,positionMs=mutableClock.value.asPresented().positionMs,play=snapshot.playWhenReady)
+                    }
                     if (snapshot.currentTrack.durationMs > 14400000L && rate != 1f) throw TempoDurationLimitException()
                     mutableState.value = if (snapshot.currentTrack.isEpisode) snapshot.copy(episodePlaybackRate = rate) else snapshot.copy(musicPlaybackRate = rate)
                     persistPlaybackSnapshot()
@@ -122,15 +127,23 @@ internal class PlaybackController(private val host: HostContext) {
     }
 
     /** Plays [entry] from the start: a pick from the queue, Next, Previous, or Play on a track already queued. */
-    private fun HostContext.select(entry: QueueEntry, cancelLink: Boolean = true) {
+    private fun HostContext.select(entry: QueueEntry, cancelLink: Boolean = true, positionMs: Long = 0, play: Boolean = true) {
         if (cancelLink) cancelLinkedResolution()
-        mutableState.value = snapshot.copy(currentEntryId = entry.queueId, currentTrack = entry.song, playbackPositionMs = 0, secondaryEntryId = null, secondaryPositionMs = 0, playWhenReady = true)
+        mutableState.value = snapshot.copy(currentEntryId = entry.queueId, currentTrack = entry.song, playbackPositionMs = positionMs, presentation = null, secondaryEntryId = null, secondaryPositionMs = 0, playWhenReady = play)
         persistPlaybackSnapshot()
-        applyQueue(HostContext.SelectIntent(entry.queueId, 0))
+        applyQueue(HostContext.SelectIntent(entry.queueId, positionMs))
     }
 
     private fun HostContext.seek(positionMs: Long) {
         check(snapshot.currentEntryId != null) { "Choose a track first" }
+        val shown=snapshot.asPresented()
+        if(snapshot.presentation?.secondary==true||shown.currentEntryId!=snapshot.currentEntryId) {
+            val entry=snapshot.queueEntries.single{it.queueId==shown.currentEntryId}
+            val target=if(entry.song.durationMs>0)positionMs.coerceIn(0,entry.song.durationMs)else positionMs.coerceAtLeast(0)
+            select(entry,positionMs=target,play=snapshot.playWhenReady)
+            return
+        }
+        mutableState.value=snapshot.copy(presentation=null)
         positionOwner.incrementAndGet()
         val target = if (snapshot.currentTrack.durationMs > 0) positionMs.coerceIn(0, snapshot.currentTrack.durationMs) else positionMs.coerceAtLeast(0)
         if (audioOperationPending) {
@@ -167,7 +180,7 @@ internal class PlaybackController(private val host: HostContext) {
     private fun HostContext.advance(next: Boolean) {
         cancelLinkedResolution()
         if (snapshot.queueEntries.isEmpty()) return
-        val index = snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.currentEntryId }.coerceAtLeast(0)
+        val index = snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId }.coerceAtLeast(0)
         val target = index + if (next) 1 else -1
         if (target !in snapshot.queueEntries.indices) {
             if (snapshot.repeatMode != RepeatMode.All) {
