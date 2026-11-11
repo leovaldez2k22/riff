@@ -14,8 +14,8 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Session restore after a kill | `Session.sq`, `$D/DesktopSessionRepository.kt` | None |
 | Local library: scan, FTS search, paged table, album and artist grids | `$DD/SqliteLibraryRepository.kt`, `LibraryTable.kt`, `LibraryCollections.kt` | 100k-row timing run alone |
 | Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
-| Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | Live re-run on InnerTubeX 0.11.2 (R1.7) |
-| Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | Same |
+| Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
+| Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
 | Downloads: pause, resume, remove with undo, folder choice | `$D/DesktopDownloads.kt`, `DownloadsStage.kt` | Native playback of a download |
 | Lyrics: eight sources, word sweep, timing offset, romanisation, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste |
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
@@ -37,7 +37,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Updates | Verifier, parser, freshness store, eligibility policy, `$D/DesktopUpdateClient.kt`, all tested | Never constructed by the app. No transport, install helper or rollback; the build prints `UPDATES_DISABLED` (R3.12) |
 | Song menu | `$D/ui/SongActions.kt` | No share, no account like. "Add to queue" plays next, as on Android |
 | Likes | `ToggleSavedTrack` saves locally | Not the account's liked songs |
-| Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm` | Every live journey on record ran on 0.7.2 (R1.7) |
+| Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm`. Live on 11 November (R1.7): search, radio, continuation, resolve, whole-stream capture and a full decode pass | Live seek not probed (no network-only seek probe exists; R1.11). The first capture was cut by the server at 1.72 of 3.43 MB on a non-SABR profile; the retry chose SABR and completed. Download-to-playback needs the listening hold lifted |
 | Seeking in a stream | Works | Cold seek unmeasured; no indexed path (PLAN 2.15, R1.11) |
 | Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
 | Parity | 290-file register, including 0.30.0's files since R1.5 | 119 rows still `to do` |
