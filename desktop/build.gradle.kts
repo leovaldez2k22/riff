@@ -330,7 +330,8 @@ tasks.register<JavaExec>("remoteStreamDecodeAcceptance") {
     classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemoteStreamDecodeAcceptance")
     dependsOn(buildDesktopNative)
-    args(rootProject.file("artifacts/desktop/phase3/remote-full-decode").absolutePath,"khnokW3Mw24")
+    // khnokW3Mw24 reports "This track is unavailable" since 11 November (R1.7); dQw4w9WgXcQ resolves and decodes in full.
+    args(rootProject.file("artifacts/desktop/phase3/remote-full-decode").absolutePath,"dQw4w9WgXcQ")
 }
 
 tasks.register<JavaExec>("phaseTwoHistoryAcceptance") {
