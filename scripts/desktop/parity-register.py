@@ -9,7 +9,7 @@ STATES={'ported','adapted','not applicable','owner exception','to do'}
 EXCEPTIONS={'CastPicker','CastSupport','VoiceSearchController','NativeVideo','InlineYouTubeVideo','MusicVideoPairing','OfficialVideoPolicy'}
 PHONE={'Widgets','EncoreWidget','PlaybackTile','AppShortcuts','StatusBarTone','UiHaptics','StretchOverscroll','PredictiveBack','TabHitTest','ShellRail','CarBrowse','CarLibrary'}
 def inventory():
-    return sorted(p.relative_to(ROOT).as_posix() for source in ['app/src/main/java','app/src/plus/java'] for p in (ROOT/source).rglob('*.kt'))
+    return sorted(p.relative_to(ROOT).as_posix() for source in ['app/src/main/java','app/src/plus/java','app/src/riff/java'] for p in (ROOT/source).rglob('*.kt'))
 def read_rows():
     rows={}
     if REGISTER.exists():
