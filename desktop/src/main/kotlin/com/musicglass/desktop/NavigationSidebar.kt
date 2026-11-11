@@ -80,8 +80,16 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
             WorkspaceRoute.Diagnostics,
             WorkspaceRoute.Encore
         )
-        // Seed layout directly; scrolling from a first-layout continuation can re-enter offscreen measurement.
-        val routeList=remember(currentRoute){LazyListState(primaryRoutes.indexOf(currentRoute).coerceAtLeast(0),0)}
+        // One list state for the sidebar's life, seeded at the first route; a state per route made the list jump on
+        // every navigation. Seed layout directly: scrolling from a first-layout continuation can re-enter offscreen
+        // measurement, so the effect scrolls only once a layout exists, and only when the selected route is cut off.
+        val routeList=remember{LazyListState(primaryRoutes.indexOf(currentRoute).coerceAtLeast(0),0)}
+        LaunchedEffect(currentRoute){
+            val index=primaryRoutes.indexOf(currentRoute)
+            val layout=routeList.layoutInfo
+            if(index>=0&&layout.visibleItemsInfo.isNotEmpty()&&layout.visibleItemsInfo.none{it.index==index&&it.offset>=layout.viewportStartOffset&&it.offset+it.size<=layout.viewportEndOffset})
+                routeList.animateScrollToItem(index)
+        }
         RiffLazyColumn(Modifier.fillMaxWidth().weight(1f),state=routeList,verticalArrangement=Arrangement.spacedBy(RiffDesktop.compactGap)) {
             items(primaryRoutes,key={it.name}) {route->
                 SidebarItem(route=route,isSelected=currentRoute==route,isCompact=isCompactRail,onClick={onNavigate(route)})
