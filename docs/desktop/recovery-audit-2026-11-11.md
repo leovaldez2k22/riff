@@ -153,7 +153,7 @@ Account first, because it unblocks the most.
 
 | ID | Task | Files | Done when |
 |---|---|---|---|
-| R2.1 | Sign-in spike and decision D7: which login gives a YouTube Music session on desktop, and whether the existing OAuth path is kept (PLAN 9.1; **Owner**) | Create `docs/desktop/adr-003-sign-in.md`; read `$D/DesktopAuthenticationCoordinator.kt` | ADR accepted |
+| R2.1 | Sign-in spike and decision D7: which login gives a YouTube Music session on desktop, and whether the existing OAuth path is kept (PLAN 9.1; **Owner**) | Create `docs/desktop/adr-003-account-session.md` (the name `PLAN.md` 9.1 uses); read `$D/DesktopAuthenticationCoordinator.kt` | ADR accepted |
 | R2.2 | Session store for the chosen method (PLAN 9.2) | `$D/AccountSessionCoordinator.kt`, `$D/DesktopAuthenticationCoordinator.kt`, `$T/` new `AccountSessionTest.kt` | Restart keeps the session; sign-out wipes it |
 | R2.3 | Account screen and entry points (PLAN 9.3) | Create `$D/ui/screens/AccountStage.kt`; modify `$D/WorkspaceModels.kt`, `$D/DesktopWorkspace.kt`, `$D/NavigationSidebar.kt`, `$D/ui/theme/RiffIcons.kt` | Sign in and out from the UI, offscreen-tested |
 | R2.4 | Signed-in Home and Podcasts | `$D/DesktopProvider.kt`, `$D/host/HomeFeedController.kt`, `$D/host/PublicFeedController.kt` | Home shelves load for the account |
@@ -162,7 +162,7 @@ Account first, because it unblocks the most.
 | R2.7 | Account writes: like, add to playlist (PLAN 9.5, decision D8; **Owner**) | `$D/host/LibraryCommands.kt`, `$D/ui/SongActions.kt` | Test account round trip |
 | R2.8 | Import an Android backup (PLAN 9.7) | Create `$D/DesktopBackupImport.kt`; modify `$D/DesktopFileDialogs.kt`, `$D/ui/screens/SettingsStage.kt` | 0.30.0 backup imports; second import adds nothing |
 | R2.9 | Export (PLAN 9.8) | Create `$D/DesktopBackupExport.kt`; modify `$D/ui/screens/SettingsStage.kt` | Export re-imports identically |
-| R2.10 | Close the 17 audio and lyrics audit rows | `docs/desktop/parity-register.md`, the `$D` file each row names | No Phase 7 or 8 `to do` rows |
+| R2.10 | Close the 20 audio and lyrics audit rows (recounted 11 November; first written as 17) | `docs/desktop/parity-register.md`, the `$D` file each row names | No Phase 7 or 8 `to do` rows |
 | R2.11 | Source drift report (PLAN 10.1) | Create `scripts/desktop/drift-report.py`, `docs/desktop/ported-files.json` | Lists every ported file whose Android original changed |
 
 Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12. Suggested order, cheapest and most visible first:
@@ -188,6 +188,32 @@ Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12.
 | R2.28 | Blend by QR | 12.23 | New `$D/ui/screens/BlendStage.kt` |
 
 D12 was decided on 11 November: the first desktop release waits for 0.30.0's features. R2.12 to R2.28 therefore stay here, ahead of Phase 3's release tasks (R3.12 to R3.14). `PLAN.md` still records the opposite recommendation; R1.5 corrects it.
+
+#### Order of work (agreed with the owner, 11 November)
+
+The tables above are grouped by subject. Work them in this order instead, so no task waits on the owner while unblocked work remains. Each step has a self-contained brief in [phase2-briefs/](phase2-briefs/README.md), with the shared rules, build commands and which steps suit a smaller model.
+
+| Stage | Steps, in order | Waits for |
+|---|---|---|
+| **A. Groundwork** | 1 R2.11 drift report · 2 R2.1 sign-in spike | R2.1 ends waiting for the owner's D7 |
+| **B. While D7 is open** | 3 R2.8 import · 4 R2.9 export · 5 R2.10 register rows · 6 R2.12 select several · 7 R2.13 never play · 8 R2.24 about this song · 9 R2.14 lyric translations · 10 R2.16 search by lyrics · 11 R2.15 song.link and most replayed · 12 R2.18 playlist import · 13 R2.17 scrobbling · 14 R2.19 AutoEq | Nothing from the owner |
+| **C. After D7** | 15 R2.2 session store · 16 R2.3 account screen · 17 R2.4 signed-in Home · 18 R2.5 account library · 19 R2.6 signed-in streams · 20 R2.7 account writes | D7; R2.7 also D8 |
+| **D. No listening needed** | 21 R2.23 mixes · 22 R2.26 M4A export · 23 R2.28 Blend by QR · 24 R2.25 DJ order | Nothing from the owner |
+| **E. After the listening session (R1.13)** | 25 R2.21 pause on mute · 26 R2.20 pitch · 27 R2.22 visualizer · 28 R2.27 Sing | R1.13; R2.27 also two owner decisions in its brief |
+
+Why this order: R2.11 first so every later port is watched for drift; R2.9 after R2.8 because export is verified by re-importing; R2.10 before new audio features build on the same files; R2.12 before Never play, playlist import and Blend, which use its selection or playlists; R2.14 before R2.16 so search indexes the final lyrics model; R2.25 before R2.27 because Sing builds on the same analysis code. If D7 is still open when Stage B ends, go on with Stage D; if R1.13 hasn't happened when Stage D ends, Stage E waits.
+
+Corrections found while writing the briefs (each brief says what to change in `PLAN.md` when its task lands):
+
+- R2.10 has **20** rows, not 17 (counted 11 November).
+- R2.12: the owner chose **tap order** for selections on 8 November, and Play next inserts after the user's added-next songs. `PLAN.md` 12.8 says visible order and "after the current song".
+- R2.16: Android shipped an in-memory index, not FTS5; FTS5 only if a 10,000-song measurement misses the 10 ms budget.
+- R2.15: the most-replayed jump is a pill on the player, not a context-menu item.
+- R2.21: the owner decided on 10 November that **unmuting resumes**; `PLAN.md` 12.11 says it doesn't.
+- R2.23: **eight** mixes, not two.
+- R2.26: the vendored FFmpeg 8.1 already has the MP4 muxer and an AAC encoder, so no rebuild is needed.
+- R2.27: Android bundles the Spleeter model rather than downloading it; whether desktop bundles it (about 79 MB) is for the owner.
+- `PLAN.md` names `ui/shell/InspectorPane.kt` and `DesktopFFT.kt`; neither exists (the inspector is `$D/InspectorPane.kt`, the FFT is in `$D/automix/BeatTracker.kt`).
 
 ### Phase 3: design system and desktop ergonomics
 
