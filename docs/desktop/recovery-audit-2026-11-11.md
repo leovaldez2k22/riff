@@ -57,7 +57,7 @@ Meanwhile Android shipped 0.30.0: 50 new source files, and two features that des
 | **Home** | `$D/ui/screens/HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused for this country (live receipt, 8 November). Without sign-in it shows only local tracks |
 | **Podcasts** | `$D/ui/screens/PodcastsStage.kt` | Same country refusal; falls back to video search. Subscriptions need the account |
 | **Updates** | Verifier, parser, freshness store, eligibility policy and `$D/DesktopUpdateClient.kt`, all tested | **Never constructed by the app.** No transport, install helper or rollback. The build identity prints `UPDATES_DISABLED` |
-| **Song menu** | `$D/ui/SongActions.kt` | No **Play next** (there is no such command; only `AddTrackToQueue`). No share, no like on the account |
+| **Song menu** | `$D/ui/SongActions.kt` | No share, no like on the account. (Corrected under R1.10: "Add to queue" already plays next, as on Android) |
 | **Likes** | `ToggleSavedTrack` saves locally | Not the account's liked songs |
 | **Provider** | InnerTubeX 0.11.2 compiles and passes unit tests | Every live journey on record ran on 0.7.2. Nothing proves streams resolve today |
 | **Seeking in a stream** | Works | Cold seek is unmeasured and has no indexed path (Task 2.15, the only unimplemented task in Phases 1 to 3) |
@@ -140,7 +140,7 @@ One task per prompt. Each names its files and its `PLAN.md` task where one exist
 | R1.7 | Live provider re-run on InnerTubeX 0.11.2: search, resolve, stream, seek, download (network only, no window) | `desktop/src/acceptance/kotlin/com/musicglass/desktop/PhaseSixCatalogProbe.kt`, `RemoteStreamDecodeAcceptance.kt`, `docs/desktop/capability-matrix.md` | Receipts list 0.11.2 |
 | R1.8 | Fix the sidebar scroll jump | `$D/NavigationSidebar.kt`, `$T/ShellRecompositionTest.kt` | Offscreen test: navigating keeps the scroll offset |
 | R1.9 | Edge fade as an alpha mask, as the lyrics panel already does | `$D/ui/kit/RouteHost.kt`, `$T/ui/OffscreenGallery.kt` | Gallery shows no dark band over the backdrop |
-| R1.10 | Add Play next | `$D/host/HostSnapshot.kt`, `$D/host/QueueCommands.kt`, `$D/host/QueuePlanner.kt`, `$D/ui/SongActions.kt`, `$T/QueuePlannerTest.kt` | Inserts after the current song and earlier Play-next picks |
+| R1.10 | ~~Add Play next~~ **Not needed (11 November).** `AddTrackToQueue` already inserts after the current song and earlier picks (`QueueOrder.nextSlot`, covered by `QueueOrderTest.additionsStayInUserOrderAndManualMovesEndTheInsertionRun`), which is what Android's single-song "Add to queue" does (`enqueueNext=true`). Android's separate "Play next" belongs to multi-select (R2.12). Only the SongActions comment changed | `$D/ui/SongActions.kt` | Done |
 | R1.11 | Measure cold seek, then add the indexed path (PLAN 2.15) | `native/riff-audio/riff_audio.cpp`, `$D/CachedByteSource.kt`, `$D/NativeAudio.kt` | Before and after latency recorded |
 | R1.12 | **Owner screen session:** the eight Phase 4 checks, the title bar (5.13), then one pass over each Phase 6 and Phase 8 screen | `docs/desktop/unfinished-acceptance.md`, `PLAN.md` | Boxes ticked, or a defect list. Each defect becomes its own task |
 | R1.13 | **Owner listening session:** native lane, queue-edit soak, transitions, lyric timing, downloads, episode speed (PLAN 2.16, 7.6, 7.7) | `docs/desktop/phase-7-status.md`, `PLAN.md` | Same |
