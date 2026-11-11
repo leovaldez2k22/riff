@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
 
 import verify
 
@@ -68,6 +70,10 @@ class LaneTest(unittest.TestCase):
         self.assertEqual("PASS_LOCAL", summary["status"])
         self.assertEqual(3, summary["gates"]["unit"]["detail"]["tests"])
         for command in lane.commands:
+            if "scripts/desktop/drift-report.py" in command:
+                self.assertIn("--strict", command)
+                self.assertIn("--json", command)
+                continue
             self.assertIn("-PriffDesktop=true", command)
             self.assertIn("--offline", command)
             tasks = [part for part in command[1:] if not part.startswith("-")]
@@ -113,7 +119,33 @@ class LaneTest(unittest.TestCase):
         lane = FakeLane(self.root, {}, checks="provider-jvm")
         summary = self.summary(lane)
         self.assertEqual("BLOCKED", summary["gates"]["unit"]["status"])
-        self.assertEqual(1, len(lane.commands))
+        self.assertEqual(2, len(lane.commands))
+
+    def test_drift_and_report_errors_are_visible_but_never_fail_the_lane(self):
+        for code, status in ((0, "PASS"), (1, "WARNING"), (2, "WARNING")):
+            with self.subTest(code=code):
+                lane = FakeLane(self.root, {"desktop": {"QueueTest": {"a": None}}},
+                                codes={"desktop-drift.log": code})
+                summary = self.summary(lane)
+                self.assertEqual("PASS_LOCAL", summary["status"])
+                self.assertEqual(status, summary["other"]["source-drift"]["status"])
+                self.assertNotIn("source-drift", summary["required"])
+                self.assertIn(f"source-drift: {status}",
+                              (lane.evidence / "lane-summary.md").read_text(encoding="utf-8"))
+
+    def test_report_launch_failure_and_timeout_are_only_warnings(self):
+        for error in (OSError("missing Python"), subprocess.TimeoutExpired("drift report", 300)):
+            with self.subTest(error=type(error).__name__):
+                lane = FakeLane(self.root, {"desktop": {"QueueTest": {"a": None}}})
+                original = lane.run
+                def run(command, log, **kwargs):
+                    if log == "desktop-drift.log":
+                        raise error
+                    return original(command, log, **kwargs)
+                with patch.object(lane, "run", side_effect=run):
+                    summary = self.summary(lane)
+                self.assertEqual("PASS_LOCAL", summary["status"])
+                self.assertEqual("WARNING", summary["other"]["source-drift"]["status"])
 
 
 class ExcludedTestsTest(unittest.TestCase):

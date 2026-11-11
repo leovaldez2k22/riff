@@ -6,6 +6,8 @@ Each Android Kotlin file has a row. `to do` is unfinished work, not accepted par
 
 Implementation statuses describe code adaptation, not held native/screen acceptance. The status ledger and unfinished acceptance file retain those gates. Files that combine existing desktop behavior with later planned work stay `to do`.
 
+Source-drift tooling (R2.11, 11 November 2026) watches 35 unambiguous single-file pairs in [ported-files.json](ported-files.json). The date-derived baseline is not new parity evidence: 112 otherwise eligible rows were skipped (82 without a specific desktop file, 30 naming several). No parity row is closed by this tooling. Later ports must register the Android commit read; run `python scripts/desktop/drift-report.py` to inspect changes.
+
 | Android file | Status | Desktop evidence or remaining task |
 | --- | --- | --- |
 | app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt | adapted | Phase 6 SettingsStage: responsive sections, real settings only, shared shortcuts and persisted DesktopSettings. SettingsStoreTest covers every field. |

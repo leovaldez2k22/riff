@@ -57,7 +57,7 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D7 | How desktop signs in to YouTube Music | Task 9.1 | Decided from the Task 9.1 spike |
 | D8 | Whether desktop may write to the account (likes, playlists) | Task 9.5 | Only after read-only works, with a test account if possible |
 | D9 | Cast, voice search and video on desktop | Task 6.17 | Owner approved exclusion of all three from the first release, 8 November 2026; parity exceptions recorded |
-| D10 | Shared module touching `:app` | Task 10.2 | Yes, once the Android work in progress settles. That work now includes the Riff / Riff+ split (split stages 5 to 9 open on 7 November) |
+| D10 | Shared module touching `:app` | Task 10.2 | **Owner, 11 November 2026:** drift report now (R2.11); shared core after the first release. Until then port by hand and register each Android source commit in `docs/desktop/ported-files.json`; `:app` stays untouched. This replaces the earlier recommendation, as recorded in the recovery audit |
 | D11 | Product name, install identity, channel, hosts, signing custody | Task 11.1 | Name "Riff"; the rest is the owner's |
 | D12 | Does the first desktop release wait for Android 0.30.0's features? | Task 12.2 | **Yes (owner, 11 November 2026)**, reversing the earlier recommendation (first release matches 0.21.0). Phase 12's features ship in the first release, before Phase 11's release tasks |
 | D13 | Editions on desktop. Android split Riff+ off to keep the APK small | Task 12.2 | One desktop edition with every feature. Desktop already ships ONNX Runtime and the equalizer, so the split's reason doesn't apply. Android's Q1 to Q25 answers apply as written, except where Phase 12 says otherwise |
@@ -1745,12 +1745,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 *Done when:* shared behaviour comes from one source, and old files are in their target packages.
 
-- **[ ] Task 10.1: Source drift report**
+- **[x] Task 10.1: Source drift report**
   - **Goal:** See hand-ported code that has changed.
   - **Files to Create / Modify / Delete:** Create `scripts/desktop/drift-report.py`, `docs/desktop/ported-files.json`.
   - **Key Classes, Interfaces & Signatures:** A map of desktop file to Android file with the commit it was ported from.
   - **Implementation Details:** Add it to the desktop lane as a warning. Doesn't change code.
   - **Verification Step:** Reports the current drift, and a changed Android file appears.
+  - **Done 11 November 2026 (recovery R2.11):** Added the stdlib CLI, JSON output, strict/error exits, and version-1 watch map. Seeded 35 single-file `ported`/`adapted` register pairs using each desktop file's last-change committer date; skipped 112 rows (82 without a specific source file, 30 naming several). These date-derived baselines do not claim semantic parity. Normal mode reports two drifted pairs (`DesignTokens.kt`: 3 commits; `RiffApp.kt`: 2, both mapped to `ArtworkMath.kt`); it does not reconcile them. Desktop lane records drift or report errors as a warning in its log, JSON and Markdown summaries without changing its three required gates. Seven Git-fixture tests and 16 focused lane tests pass; all 247 quality-script regression tests pass. Full offline desktop lane passes: 120 suites / 644 tests, zero failures/skips, compile and provider-jvm PASS; no flake rerun. Receipts: `artifacts/quality/lanes/r2-11-desktop/`, `artifacts/desktop/r2-11-quality-script-tests.log`. No player capability or parity status changed; existing screen/audio/account acceptance holds remain. D10 above now reflects the owner's already-recorded audit decision (drift now, shared core after release), rather than the superseded shared-core timing recommendation.
 
 - **[ ] Task 10.2: Create `:riff-core`**
   - **Goal:** A pure Kotlin module both apps can use (needs D10).
