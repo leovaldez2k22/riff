@@ -83,7 +83,7 @@ What does block work:
 
 | # | Gap | Blocks |
 |---|---|---|
-| 1 | **No YouTube Music session.** The existing OAuth path is the wrong grant for Music. Decision D7 (how desktop signs in) is open | Home, Podcasts, account library, likes, playlists on the account, 29 parity rows, most of Phase 12's value |
+| 1 | **No YouTube Music session.** The existing OAuth path is the wrong grant for Music. D7 selected WebView2 investigation on 12 November; implementation and compatibility remain unproven | Home, Podcasts, account library, likes, playlists on the account, 29 parity rows, most of Phase 12's value |
 | 2 | **Branch is 20 commits behind `main`.** Android moved the beat model to `app/src/plus/assets/automix/`; `copyDesktopBeatModel` in `desktop/build.gradle.kts` reads the old path and will fail once merged (Task 12.1) | Every later task; porting 0.30.0 features from shipped code |
 | 3 | **Provider version unverified live** (0.11.2) | Trust in streaming, search, downloads |
 | 4 | **Update client is not connected** | Shipping a second release |
@@ -153,7 +153,7 @@ Account first, because it unblocks the most.
 
 | ID | Task | Files | Done when |
 |---|---|---|---|
-| R2.1 | **Proposed, waiting for the owner — 11 November 2026.** Sign-in spike and D7 (PLAN 9.1): four routes compared; no route selected. No-sign-in recommendation requires an explicit first-release account-parity exception or D12 release hold | [ADR-003 account session](adr-003-account-session.md); canonical filename already matches PLAN 9.1, so no rename was needed | Owner acceptance pending. Two focused DPAPI/isolation and stale-account tests pass; full offline desktop lane PASS_LOCAL (120 suites / 644 tests, zero failures/skips; compile/unit/provider-jvm PASS; no flake rerun). Existing two source-drift warnings remain advisory. Receipts: `artifacts/quality/lanes/r2-1-desktop/`. D8 and all live/screen/dependency/exporter gates remain separate |
+| R2.1 | **Done 12 November 2026 (decision record).** Owner keeps sign-in mandatory and selects route (b), inside-Riff WebView2 sign-in, for investigation. D7 resolved; viability/live acceptance pending; no release scope reduction | [ADR-003 account session](adr-003-account-session.md), PLAN 9.1 / D7 | Owner choice recorded. Prior 11 November checks: focused 2 passed; desktop lane PASS_LOCAL, 120 suites / 644 tests, zero failures/skips, no flake rerun. Receipts: `artifacts/quality/lanes/r2-1-desktop/`. New-artifact/host, screen/account and D8 gates remain separate |
 | R2.2 | Session store for the chosen method (PLAN 9.2) | `$D/AccountSessionCoordinator.kt`, `$D/DesktopAuthenticationCoordinator.kt`, `$T/` new `AccountSessionTest.kt` | Restart keeps the session; sign-out wipes it |
 | R2.3 | Account screen and entry points (PLAN 9.3) | Create `$D/ui/screens/AccountStage.kt`; modify `$D/WorkspaceModels.kt`, `$D/DesktopWorkspace.kt`, `$D/NavigationSidebar.kt`, `$D/ui/theme/RiffIcons.kt` | Sign in and out from the UI, offscreen-tested |
 | R2.4 | Signed-in Home and Podcasts | `$D/DesktopProvider.kt`, `$D/host/HomeFeedController.kt`, `$D/host/PublicFeedController.kt` | Home shelves load for the account |
@@ -245,6 +245,6 @@ The shared core (`PLAN.md` Phase 10, decision D10) is left out of the numbered l
 | Strike Listen Together and new-release alerts (PLAN 12.22, 12.17)? | **Strike both**, as Android did |
 | D10: shared core before porting 0.30.0? | **Drift report now (R2.11), shared core after the first release.** `:app` stays untouched; 0.30.0 features are ported by hand |
 
-Still open: **D7**, how desktop signs in to YouTube Music. It is decided from the R2.1 spike, not before it.
+**D7 resolved 12 November 2026:** the owner kept sign-in mandatory and selected inside-Riff WebView2 sign-in for investigation; see ADR-003. Concrete new-artifact/host approvals, screen/account compatibility and later implementation/acceptance remain open. No release exception was granted.
 
 Because the 0.30.0 features are now ported by hand before release, R2.11 (drift report) should run before R2.12 rather than after the account work if the order is ever shuffled.
