@@ -1,27 +1,52 @@
 # Riff Desktop Capability Matrix
 
-Updated 2 November 2026 during production Phase 1. This replaces earlier labels that confused component presence with end-to-end integration. See [Phase 1 evidence ledger](phase-1-status.md) and [production completion plan](../../reports/Riff%20Windows%20production%20completion%202026-11-02.md). Historical M1–M6 are not the five production completion phases.
+Updated 11 November 2026 (recovery R1.6), replacing the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen dispatches a `DesktopCommand`, a host handler acts on it, and the result is stored in SQLite or sent to the audio worker.
 
-| Area | Actual integrated behavior | Open work / acceptance limit |
+Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
+
+## Wired end to end
+
+| Area | Where | Acceptance still held |
 |---|---|---|
-| M1 shell / visual tokens | Frameless Win32 chrome, Inter, canonical tokens, Android-identical glass shader and existing motion constants remain. Font/shader/token regression tests run. Historical portable NVDA evidence exists. | Matched Android visual captures and physical mixed-DPI / high-refresh display checks remain on hold; no physical-monitor parity claim. |
-| M2 workspace | Existing multi-pane shell, dock, detail containers, pointer/keyboard queue controls and Mini-Player observe the same real host snapshot. Imported metadata and actual provider search results populate production views. | Full Android screen/interaction breadth is not complete. Local playlists/history/Encore summaries, real radio pages and automatic cached/provider lyrics are now connected; full podcast, story, download and Automix semantics remain in the Phase 3 parity register. There is no fixture catalog in the production JAR. |
-| M3 decoders | Actual FFmpeg JNI reads MP3, FLAC, AAC/M4A, WAV/PCM and real provider WebM/Opus, converts to bounded Float32 stereo/48kHz decoder rings. Local seek equality is checked against decoded reference frames. | Eighteen real variants now pass full PCM/reference and seek comparisons, including independent HE-AAC v1/v2, ALAC and integer/float PCM. Corrupted/truncated/edit-list breadth and indexed low-latency long-file seeking still need hardening. No Java Sound or synthesized-audio production fallback. |
-| M3 sink / DSP | Separate packaged JVM worker, two decoder decks, equal-power crossfade, existing desktop TPT EQ, smoothed gain/volume, limiter and real FFT feed native WASAPI shared output. Clock anchors use IAudioClock spans rather than wall-time simulation. | Full Android seven-manual/three-dynamic EQ parameter parity, Automix and pitch-preserving speed are later phases. 1.0x is the supported speed. Exclusive mode and bit-perfect device-native output are not enabled. |
-| M3 lifecycle | Private bounded framed IPC, acknowledged commands, actor-owned host state, worker loss notification, at most three recovery attempts per 60 seconds, durable queue replay paused. | This is process isolation, not a native security sandbox. User/device matrix and extended soak testing remain. |
-| M3 provider | Desktop resolves **InnerTubeX 0.11.2** (`innertubex-desktop-0.11.2.jar`, with QuackJS JVM 0.1.2 and Ktor 3.6.0), pinned by its own catalog entry `desktop-innertubex` and checked by `:desktop:verifyProviderJvm` (6 November 2026). Anonymous, read-only search/resolution and real SABR media acquisition. Public YouTube video search supplies playable catalog items when Music search returns only collections/profiles. A packaged full-track, post-60-second seek and actual next-track transition passed **on 0.7.2**. | All live provider evidence (search, resolution, SABR, seeks, downloads, the provider journeys in the Phase 3 status) was recorded on **0.7.2**: every frozen runtime up to 4 November 09:25 lists `innertubex-desktop-0.7.2`, and no evidence file lists 0.11.2. It does not carry over to 0.11.2; 0.11.2 has passed compile, unit tests and the provider graph check only, until the live provider journeys are re-run. Authenticated account/session features, all provider profiles, HLS and future challenge/protocol changes are not claimed. No fabricated URI, signed URL or credential is persisted. |
-| M4 persistence | Real SQLDelight + SQLite JDBC session database, WAL/FULL, transactional bounded receipts, typed source identities with local SHA-256, duplicate occurrence IDs, queue/shuffle/repeat/settings, dual-deck position checkpoints and paused restart. Process-kill restore is tested. | Phase 2 now adds genuine scoped relational library/playlist/history/lyrics/catalog/art metadata, real FTS5 and quarantining legacy import with process-halt recovery. Account-authentication and complete phase acceptance remain open. `DesktopDatabase` is an old custom-file prototype kept only in test sources, never described as SQLite. |
-| M4 caches | Production HTTP AVIO reads validated 206 ranges into disk-backed blocks, with bounded body/time budgets and no sparse-hole reads. SABR AVIO waits on actual downloaded bytes. | Representation-bound SHA-verified persistent blocks, 256 MiB quota, OS eviction leases and URL identity checks are now connected. Real artwork/palette acquisition persists across restart and opens with zero network fetches. SABR reconnect compares prior encoded bytes. Intentional offline download lifecycle remains unfinished. |
-| M5 SMTC | Real C++/WinRT bridge, Kotlin MTA owner, HWND binding, confirmed host state, 4 Hz timeline and bounded local artwork. Separate native observer reads metadata/timeline/thumbnail and issues primitive callbacks. | Physical media/headset keys and Windows overlay screen acceptance remain held; component publication does not establish audible player acceptance. |
-| M5 tray / power / keys | EDT tray with canonical launcher art and TaskbarCreated recovery; handle-based SystemRequired power request; opt-in non-media shortcuts with a message pump; per-user/session/data-dir single instance. Discord removed. | Explorer restart, close/hide/restore and real-worker powercfg/playback checks remain held. APPCOMMAND fallback is disabled unless explicitly enabled for later physical acceptance. |
-| M6 standalone image | Bundled JRE, UI launcher, separate RiffAudioWorker.exe launcher and FFmpeg/native DLLs are exercised by packaged acceptance; no installed JDK is used by that path. | Clean-machine Windows VM, MSI/EXE installer acceptance and Authenticode are Phase 5 gates. The historical MSI has not been accepted for the new native graph. |
-| M6 updates | Existing offline signature/parser/freshness/compatibility/coordinator/signer security tests remain. Production defaults remain disabled. | Transport, staged payloads, Authenticode verification, installation helper, health handshake, rollback and live release configuration remain unfinished. |
+| Shell: sidebar, stage, inspector, dock, mini player | `$D/DesktopWorkspace.kt`, `$D/WorkspaceLayout.kt`, `$D/MiniPlayer.kt` | Snap, multi-monitor, DPI |
+| Playback: separate worker process, two decks, WASAPI, FFmpeg decode, crossfade | `$D/DesktopDualDeckMixer.kt`, `$D/AudioIpcTransport.kt`, `native/riff-audio/riff_audio.cpp` | Eight-hour soak, listening (2.16) |
+| Queue: occurrence IDs, live patching, reorder, undo, shuffle and restore | `$D/host/QueuePlanner.kt`, `$D/host/QueueCommands.kt`, `$D/InspectorPane.kt` | Queue-edit soak |
+| Session restore after a kill | `Session.sq`, `$D/DesktopSessionRepository.kt` | None |
+| Local library: scan, FTS search, paged table, album and artist grids | `$DD/SqliteLibraryRepository.kt`, `LibraryTable.kt`, `LibraryCollections.kt` | 100k-row timing run alone |
+| Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
+| Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | Live re-run on InnerTubeX 0.11.2 (R1.7) |
+| Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | Same |
+| Downloads: pause, resume, remove with undo, folder choice | `$D/DesktopDownloads.kt`, `DownloadsStage.kt` | Native playback of a download |
+| Lyrics: eight sources, word sweep, timing offset, romanisation, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste |
+| Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
+| Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
+| Automix: beat model, smart transitions | `$D/automix/` (model copied from `app/src/plus/assets/automix/` since the merge) | Recorded-corpus timing, loopback (7.6, 7.7) |
+| Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch |
+| Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
+| Settings persistence, 18 fields | `$D/host/SettingsStore.kt` | None |
+| Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |
+| Diagnostics with redacted export, What's New | `DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt` | Save dialog |
 
-Evidence has separate scopes: component tests, actual native/HTTPS/loopback tests, packaged local/provider/crash journeys, and the repository PR lane. A pass in one scope never substitutes for another. The direct dependency inventory is [SBOM](sbom.md); a complete native transitive license/source bundle remains a public-release gate.
+## Partial or not connected
 
+| Area | What exists | What is missing |
+|---|---|---|
+| Sign-in | Google OAuth with PKCE and a DPAPI vault (`$D/DesktopAuthenticationCoordinator.kt`); `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | No screen dispatches `SignIn`. It is the YouTube Data API read-only grant, not a YouTube Music session. Decision D7 is open (R2.1) |
+| Home | `HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused in this network's country (8 November); shows local tracks only |
+| Podcasts | `PodcastsStage.kt` | Same refusal; falls back to video search. Subscriptions need the account |
+| Updates | Verifier, parser, freshness store, eligibility policy, `$D/DesktopUpdateClient.kt`, all tested | Never constructed by the app. No transport, install helper or rollback; the build prints `UPDATES_DISABLED` (R3.12) |
+| Song menu | `$D/ui/SongActions.kt` | No Play next (R1.10), no share, no account like |
+| Likes | `ToggleSavedTrack` saves locally | Not the account's liked songs |
+| Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm` | Every live journey on record ran on 0.7.2 (R1.7) |
+| Seeking in a stream | Works | Cold seek unmeasured; no indexed path (PLAN 2.15, R1.11) |
+| Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
+| Parity | 290-file register, including 0.30.0's files since R1.5 | 119 rows still `to do` |
 
-Phase 2/3 details and current acceptance boundaries: [Phase 2](phase-2-status.md), [Phase 3](phase-3-status.md). On 3 November the corrected 90-second real-worker pilot passed with zero underruns, five actual seeks, worker heap peak 17,119,584 bytes and native process handles 673 to 675. This is a short pilot, not an eight-hour reliability pass. The real Phase 3 journey in `artifacts/desktop/phase3/real-journey-3.log` verified hardware playback, counted/deadline sleep stops, timer restart, live automatically acquired lrc.red lyrics and a real provider seek beyond 65 seconds. All nine repository PR gates passed separately. Latest package verification remains separately recorded rather than inferred from these results.
+## Not on desktop yet
 
-Unfinished acceptance remains actionable in [the desktop carryover checklist](unfinished-acceptance.md). Starting Phase 5 does not close these gates.
+- **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
+- **Data transfer:** Android backup import and export (Tasks 9.7, 9.8).
+- **0.30.0 features** (Phase 12, before the first release under D12): lyric translations and source choice, search by lyrics, Never play, scrobbling, multi-select outside the Songs table, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, song background, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
-Design shell implementation and offscreen evidence: [Phase 5 status](phase-5-status.md). Visible Snap/monitor/accessibility acceptance and the full PR gate remain open; see [unfinished acceptance](unfinished-acceptance.md).
+Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

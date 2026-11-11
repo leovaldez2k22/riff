@@ -1878,13 +1878,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** With the split merged, `copyDesktopBeatModel` passes and **Unit** passes. A scratch copy of the model with one byte changed still fails the build.
   - **Done 11 November 2026 (recovery R1.2):** `main` (`caef2e9`) merged. `copyDesktopBeatModel` reads `app/src/plus/assets/automix/`; size and SHA-256 unchanged and matching. One flipped byte fails with "Beat model differs"; restored. Tasks 6.16 and 10.4 now point at `$AP`. Desktop lane `--offline`: compile, unit (643 of 643) and provider-jvm pass. Two tests needed changes after the merge: `ThemeContractTest` reads Android's `RiffPink` (0.30.0 turned `Pink` into the accent getter), and `LyricsToolsTest`'s share wait is bounded by 20 s of wall time instead of 400 frames, since it failed under the loaded lane and passed alone.
 
-- **[ ] Task 12.2: Parity rows for 0.30.0**
+- **[x] Task 12.2: Parity rows for 0.30.0**
   - **Goal:** Every 0.30.0 feature has a desktop row (needs D12 and D13).
   - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `scripts/desktop/parity-register.py`, `docs/desktop/capability-matrix.md`.
   - **Key Classes, Interfaces & Signatures:** A new row status, `phase 12`, that the script accepts after the first release.
   - **Implementation Details:** The script also reads `$AP` and `app/src/riff/`, since the split put files there. Add one row per new Android file, with the task below that ports it or the reason it doesn't come over.
   - **Verification Step:** The script passes. Adding a scratch file to `$AP` makes it fail.
-  - **Progress 11 November 2026 (recovery R1.5):** The script reads `app/src/riff/java` too. The seven files the split moved keep their rows under `$AP`; 50 new rows map to a Phase 12 task, Tasks 6.16, 9.7, 11.4 and 11.5, or are not applicable (edition seams under D13, ringtone, launcher icons, the phone equalizer). Because D12 is now Yes, new work is plain `to do`, and the `phase 12` status is not needed. `--coverage-only` passes (290 files, 119 unfinished); a scratch `$AP` file makes it fail. The capability matrix half is recovery R1.6, so the box stays open until then.
+  - **Progress 11 November 2026 (recovery R1.5):** The script reads `app/src/riff/java` too. The seven files the split moved keep their rows under `$AP`; 50 new rows map to a Phase 12 task, Tasks 6.16, 9.7, 11.4 and 11.5, or are not applicable (edition seams under D13, ringtone, launcher icons, the phone equalizer). Because D12 is now Yes, new work is plain `to do`, and the `phase 12` status is not needed. `--coverage-only` passes (290 files, 119 unfinished); a scratch `$AP` file makes it fail. The capability matrix was rewritten the same day (recovery R1.6).
 
 - **[ ] Task 12.3: Hosts and dependencies for Phase 12**
   - **Goal:** One list of every new network host and library this phase uses (needs D14).
