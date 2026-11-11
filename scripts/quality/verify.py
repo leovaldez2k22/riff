@@ -27,7 +27,7 @@ Lanes
   desktop    The Windows app (desktop/, desktop-data/, built with -PriffDesktop=true): compile, unit tests read from
              their JUnit results, and :desktop:verifyProviderJvm. Opens no window and plays no audio. The tests kept
              out of it (DESKTOP_EXCLUDED_TESTS) and any a test skipped itself are listed in the summary. The pr lane
-             does not include it.
+             does not include it. Source drift is reported separately as a non-blocking warning.
 
 Each lane has a fixed list of required gates. The summary (lane-summary.json in the evidence directory) holds
 every one of them: a gate that did not run is BLOCKED with the reason, and one that is missing is FAIL. Nothing
@@ -412,6 +412,8 @@ class Lane:
             if isinstance(item, dict) and "tests" in item:
                 lines += ["", f"## {name}: {item.get('note', '')}".rstrip(": ")] + [
                     f"- {test}: {reason}" for test, reason in item["tests"].items()]
+            elif isinstance(item, dict) and "status" in item:
+                lines += ["", f"- {name}: {item['status']} ({item.get('reason', '')})"]
         (self.evidence / "lane-summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("\n".join(lines), flush=True)
         return summary
@@ -464,6 +466,7 @@ class Lane:
             note="not run by this lane, each run by its own task", tests={
                 f"{project}:{name}": reason for project, names in DESKTOP_EXCLUDED_TESTS.items()
                 for name, reason in names.items()})
+        self.desktop_drift()
         def step(log, done, *tasks):
             self.run(self.desktop_gradle(*tasks), log)
             return done
@@ -472,6 +475,19 @@ class Lane:
         self.gate("unit", self.desktop_unit)
         self.gate("provider-jvm", lambda: step("desktop-provider-jvm.log", "no Android AAR; the desktop provider is present",
                                                ":desktop:verifyProviderJvm"))
+
+    def desktop_drift(self):
+        """Advisory only, including invalid maps or unavailable Git; never a required gate."""
+        try:
+            code = self.run([self.python, "scripts/desktop/drift-report.py", "--strict", "--json",
+                             self.evidence / "drift-report.json"], "desktop-drift.log", timeout=300, check=False)
+            status = "PASS" if code == 0 else "WARNING"
+            reason = ("no source drift" if code == 0 else "Android originals changed" if code == 1 else
+                      f"report could not complete (exit {code})") + "; see desktop-drift.log"
+        except (OSError, subprocess.SubprocessError, Failed) as error:
+            status, reason = "WARNING", f"report could not complete: {error}"
+        self.gates["source-drift"] = dict(status=status, reason=reason)
+        print(f"== source-drift (advisory): {status}: {reason}", flush=True)
 
     def desktop_unit(self):
         results = [self.root / p.strip(":") / "build/test-results/test" for p in DESKTOP_PROJECTS]

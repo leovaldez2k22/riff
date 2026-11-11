@@ -163,7 +163,7 @@ Account first, because it unblocks the most.
 | R2.8 | Import an Android backup (PLAN 9.7) | Create `$D/DesktopBackupImport.kt`; modify `$D/DesktopFileDialogs.kt`, `$D/ui/screens/SettingsStage.kt` | 0.30.0 backup imports; second import adds nothing |
 | R2.9 | Export (PLAN 9.8) | Create `$D/DesktopBackupExport.kt`; modify `$D/ui/screens/SettingsStage.kt` | Export re-imports identically |
 | R2.10 | Close the 20 audio and lyrics audit rows (recounted 11 November; first written as 17) | `docs/desktop/parity-register.md`, the `$D` file each row names | No Phase 7 or 8 `to do` rows |
-| R2.11 | Source drift report (PLAN 10.1) | Create `scripts/desktop/drift-report.py`, `docs/desktop/ported-files.json` | Lists every ported file whose Android original changed |
+| R2.11 | **Done 11 November 2026.** Source drift report (PLAN 10.1); 35 registered pairs, 112 eligible rows skipped (82 nonspecific, 30 multi-file). Two drift warnings remain for source review, not reconciled parity | `scripts/desktop/drift-report.py`, `docs/desktop/ported-files.json`; usage and seed limits in `scripts/desktop/README.md` | Seven Git-fixture and 16 lane tests pass; 247 quality-script tests pass. Full desktop lane PASS_LOCAL (120 suites / 644 tests, zero failures/skips), with source-drift WARNING. Receipts: `artifacts/quality/lanes/r2-11-desktop/` |
 
 Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12. Suggested order, cheapest and most visible first:
 

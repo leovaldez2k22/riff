@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T23:43:10+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AmbientTheme.kt",
+      "portedFrom": "00ad236628569b5077e3e0cf13d37c40a1374169",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ArtworkColor.kt",
+      "portedFrom": "7e114e4181641f095f25a32d27cf269ceac4439b",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ArtworkFallback.kt",
+      "portedFrom": "d0fada79e49ae401131446a12e78055423bde73e",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ArtworkImageLoader.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ArtworkPalette.kt",
+      "portedFrom": "d0fada79e49ae401131446a12e78055423bde73e",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CollectionTools.kt",
+      "portedFrom": "75954bfa2f115453d199699079e0bf1b8ca69113",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/DesignTokens.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreArtistPhotos.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreCharts.kt",
+      "portedFrom": "d67fb9e0083775e98736ef54d9ed0b264595bd0a",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreDetail.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreExport.kt",
+      "portedFrom": "a60d42d5e0a52b62f57d7fdd5b2dae8093c8fb95",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreGenres.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreRecap.kt",
+      "portedFrom": "55bebfd9bb193a993e9ac4878ab17191ee260c3d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreRepository.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreScreen.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreStore.kt",
+      "portedFrom": "930b7e5fe5baa586ba9f5d4deaf6ed6c44968212",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreStories.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreText.kt",
+      "portedFrom": "d67fb9e0083775e98736ef54d9ed0b264595bd0a",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreWeekly.kt",
+      "portedFrom": "55bebfd9bb193a993e9ac4878ab17191ee260c3d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RouteHost.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsTransition.kt",
+      "portedFrom": "e016372f89466fb844f778e5d4b1912b58359f82",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-11T18:08:04+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/MoodPhotoPolicy.kt",
+      "android": "app/src/main/java/com/musicglass/personal/MoodPhotoPolicy.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlayerBackdrop.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/PlayerTitleMarquee.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlayerTitleMarquee.kt",
+      "portedFrom": "e016372f89466fb844f778e5d4b1912b58359f82",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistEditing.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistSortRequest.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderArtwork.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueOrder.kt",
+      "android": "app/src/main/java/com/musicglass/personal/QueueOrder.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioCatalog.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RadioCatalog.kt",
+      "portedFrom": "d0fada79e49ae401131446a12e78055423bde73e",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RiffApp.kt",
+      "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SettingIcons.kt",
+      "portedFrom": "5262220d36b1c238676321d5f623fa196387cf5e",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T23:43:10+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SettingsBento.kt",
+      "portedFrom": "5262220d36b1c238676321d5f623fa196387cf5e",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T23:43:10+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SettingsScreen.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T23:43:10+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SettingsSections.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T23:43:10+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/UndoNotices.kt",
+      "portedFrom": "63e258e76a36118db5c39b219fd70d4ef79a25fc",
+      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    }
+  ]
+}
