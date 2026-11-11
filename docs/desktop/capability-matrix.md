@@ -35,7 +35,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Home | `HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused in this network's country (8 November); shows local tracks only |
 | Podcasts | `PodcastsStage.kt` | Same refusal; falls back to video search. Subscriptions need the account |
 | Updates | Verifier, parser, freshness store, eligibility policy, `$D/DesktopUpdateClient.kt`, all tested | Never constructed by the app. No transport, install helper or rollback; the build prints `UPDATES_DISABLED` (R3.12) |
-| Song menu | `$D/ui/SongActions.kt` | No Play next (R1.10), no share, no account like |
+| Song menu | `$D/ui/SongActions.kt` | No share, no account like. "Add to queue" plays next, as on Android |
 | Likes | `ToggleSavedTrack` saves locally | Not the account's liked songs |
 | Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm` | Every live journey on record ran on 0.7.2 (R1.7) |
 | Seeking in a stream | Works | Cold seek unmeasured; no indexed path (PLAN 2.15, R1.11) |

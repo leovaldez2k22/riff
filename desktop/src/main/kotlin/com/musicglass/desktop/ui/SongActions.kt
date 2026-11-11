@@ -10,7 +10,10 @@ internal data class ActionContext(
     val saved:Boolean?=null
 )
 
-/** Only actions backed by a real host operation are offered. No Play next or account-write action. */
+/**
+ * Only actions backed by a real host operation are offered; no account-write action. "Add to queue" plays next, as
+ * Android's single-song action does (`enqueueNext`): after the current song and earlier picks (QueueOrder.nextSlot).
+ */
 internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> = buildList {
     if(song.available) {
         add(MenuAction("play","Play",RiffIcons.Play,"Enter") {
