@@ -1,0 +1,224 @@
+# Riff desktop: recovery audit and completion plan
+
+11 November 2026. Audit of `desktop/foundation` (HEAD `c563917`, worktree `.claude/worktrees/desktop`) against Android `main` (0.30.0, `caef2e9`). No application code was changed.
+
+Path shorthand, as in `PLAN.md`:
+
+- `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`
+- `$T` = `desktop/src/test/kotlin/com/musicglass/desktop`
+- `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`
+
+How this was checked: every screen, host command and service file was read or grepped for its call sites; the 9 November offscreen gallery images were inspected; the status ledgers were cross-checked against the code. No window was opened and no audio was played (the screen and listening holds in `AGENTS.md` still apply).
+
+Build check: the desktop unit lane (`:desktop:test :desktop-data:test`, offline) finished `BUILD SUCCESSFUL` with all 19 tasks up to date. Gradle only reports that when the inputs match the last successful run, so the source is unchanged since the 9 November pass (119 suites, 643 tests). The tests were not re-executed today.
+
+## Headline
+
+The port did not stall on missing code. It stalled on three things:
+
+1. **Acceptance is held, so boxes stay unticked.** 54 of 146 `PLAN.md` tasks are ticked. Another 43 (Phase 4's eight open tasks, 5.13, and all of Phases 6, 7 and 8) have source and automated tests but wait for a visible-window, hardware or listening check that only the owner can release.
+2. **The branch has drifted.** It is 62 commits ahead of `origin/desktop/foundation` (nothing since 6 November is pushed), 20 commits behind `main`, and `PLAN.md` carries 198 uncommitted lines (Phase 12) plus five untracked handoff files.
+3. **The account is the real feature blocker.** Phases 9 to 12 (49 tasks) have not started. Signed-out YouTube Music refuses Home and Podcasts in this network's country, so two primary screens are empty until sign-in exists.
+
+Meanwhile Android shipped 0.30.0: 50 new source files, and two features that desktop's Phase 12 still plans (Listen Together, new-release alerts) were dropped there.
+
+## 1. True implementation status
+
+"Wired" below means the UI dispatches a `DesktopCommand`, a host handler in `$D/host/` acts on it, and the result is stored in SQLite or sent to the audio worker. I found no `TODO`, stub or fixture data in `desktop/src/main`.
+
+### Complete in source, wired end to end (acceptance held where noted)
+
+| Feature | Evidence in code | Still held |
+|---|---|---|
+| Shell: sidebar, stage, inspector, dock, mini player | `$D/DesktopWorkspace.kt`, `$D/WorkspaceLayout.kt`, `$D/MiniPlayer.kt` | Snap, multi-monitor, DPI |
+| Playback engine: separate worker process, two decks, WASAPI, FFmpeg decode, crossfade | `$D/DesktopDualDeckMixer.kt`, `$D/AudioIpcTransport.kt`, `native/riff-audio/riff_audio.cpp` | Eight-hour soak, listening (2.16) |
+| Queue: occurrence IDs, live patching, reorder, undo, shuffle and restore | `$D/host/QueuePlanner.kt`, `$D/host/QueueCommands.kt`, `$D/InspectorPane.kt` | Queue-edit soak |
+| Session restore after a kill | `desktop/src/main/sqldelight/.../Session.sq`, `$D/DesktopSessionRepository.kt` | None |
+| Local library: scan, FTS search, paged table, album and artist grids | `$DD/SqliteLibraryRepository.kt`, `$D/ui/screens/LibraryTable.kt`, `LibraryCollections.kt` | 100k-row timing run alone |
+| Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
+| Search with suggestions and history, signed out | `$D/ui/screens/SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | Live re-run on provider 0.11.2 |
+| Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | Same |
+| Downloads: pause, resume, remove with undo, folder choice | `$D/DesktopDownloads.kt`, `$D/ui/screens/DownloadsStage.kt` | Native playback of a download |
+| Lyrics: eight sources, word sweep, timing offset, romanisation, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste |
+| Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
+| Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
+| Automix: beat model, smart transitions | `$D/automix/` | Recorded-corpus timing, loopback (7.6, 7.7) |
+| Output device choice | `$D/AudioEndpoints.kt`, `OutputDeviceControls` in `SettingsStage.kt` | Physical switch |
+| Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
+| Settings persistence, 18 fields | `$D/host/SettingsStore.kt` | None |
+| Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |
+| Diagnostics with redacted export, What's New | `$D/ui/screens/DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt` | Save dialog |
+
+### Partial or disconnected
+
+| Feature | What exists | What is missing or fake |
+|---|---|---|
+| **Sign-in** | `$D/DesktopAuthenticationCoordinator.kt` (Google OAuth with PKCE, DPAPI vault), `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | **No screen dispatches `SignIn`.** It needs a hand-placed `desktop-oauth.json`. It grants YouTube Data API read-only, not a YouTube Music session; the success message itself says private-account integration is unavailable. `readOnlyLibrary()` has no caller |
+| **Home** | `$D/ui/screens/HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused for this country (live receipt, 8 November). Without sign-in it shows only local tracks |
+| **Podcasts** | `$D/ui/screens/PodcastsStage.kt` | Same country refusal; falls back to video search. Subscriptions need the account |
+| **Updates** | Verifier, parser, freshness store, eligibility policy and `$D/DesktopUpdateClient.kt`, all tested | **Never constructed by the app.** No transport, install helper or rollback. The build identity prints `UPDATES_DISABLED` |
+| **Song menu** | `$D/ui/SongActions.kt` | No **Play next** (there is no such command; only `AddTrackToQueue`). No share, no like on the account |
+| **Likes** | `ToggleSavedTrack` saves locally | Not the account's liked songs |
+| **Provider** | InnerTubeX 0.11.2 compiles and passes unit tests | Every live journey on record ran on 0.7.2. Nothing proves streams resolve today |
+| **Seeking in a stream** | Works | Cold seek is unmeasured and has no indexed path (Task 2.15, the only unimplemented task in Phases 1 to 3) |
+| **Identity** | Runs as "Riff Desktop Preview" | No install identity, signing or installer acceptance (Phase 11) |
+| **Parity audit** | 240-file register | 75 rows still `to do` (29 account, 19 shared-core, 16 audio, 8 release, 2 Phase 12, 1 lyrics). It predates 0.30.0's 50 new files |
+
+### Missing on desktop, present on Android
+
+- **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
+- **Data transfer:** Android backup import, export (9.7, 9.8).
+- **All of 0.30.0:** lyric translations and source choice, lyric search, Never play, scrobbling, multi-select in every list (desktop has it only in the Songs table), playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq headphone profiles, pitch (Key), Mixes from Encore, About this song, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **Excluded by the owner (D9):** Cast, voice search, video. **Not applicable:** ringtone, launcher icons, haptics, Android Auto.
+
+## 2. Core architecture and plumbing gaps
+
+The foundations are sound and are not what blocks the remaining screens.
+
+- **Persistence:** SQLDelight over SQLite (WAL), seven migrations, scoped by account, FTS5. Solid.
+- **State:** one actor-owned `HostSnapshot`, six command families, a separate `PlaybackClock` so position never recomposes the shell (tested by `$T/ShellRecompositionTest.kt`). Solid.
+- **Threads:** UI process and audio worker process over framed IPC (`riff-audio/2.16`), with worker-loss recovery. Solid.
+
+What does block work:
+
+| # | Gap | Blocks |
+|---|---|---|
+| 1 | **No YouTube Music session.** The existing OAuth path is the wrong grant for Music. Decision D7 (how desktop signs in) is open | Home, Podcasts, account library, likes, playlists on the account, 29 parity rows, most of Phase 12's value |
+| 2 | **Branch is 20 commits behind `main`.** Android moved the beat model to `app/src/plus/assets/automix/`; `copyDesktopBeatModel` in `desktop/build.gradle.kts` reads the old path and will fail once merged (Task 12.1) | Every later task; porting 0.30.0 features from shipped code |
+| 3 | **Provider version unverified live** (0.11.2) | Trust in streaming, search, downloads |
+| 4 | **Update client is not connected** | Shipping a second release |
+| 5 | **No shared core.** Lyrics, EQ maths, transitions and Encore rules are hand-ported copies. 0.30.0 widened the gap (Phase 10; decision D10) | Cost of every Phase 12 port |
+| 6 | **Two very large files:** `$D/host/HostContext.kt` (78 KB) and `$D/DesktopDualDeckMixer.kt` (66 KB) | Not a blocker; each Phase 12 feature will add to them |
+| 7 | **One timing test is load-sensitive:** `$T/LargeLibraryBenchmarkTest.kt` failed at 112 ms against 100 ms in a full lane, then passed at 35 ms alone | A reliably green lane |
+
+## 3. Design translation audit
+
+### What carried over well
+
+- **Tokens are generated from Android** (Task 1.5), and `$T/ui/ThemeContractTest.kt` checks the colours match. Inter is bundled. The glass shader (`desktop/src/main/resources/shaders/riff-glass.sksl`) is Android's.
+- **Signature pieces are real ports, not look-alikes:** the karaoke word sweep and glow (`$D/LyricsKaraoke.kt`), the artwork card deck (`$D/ui/screens/PlayerDeck.kt`), ambient artwork backdrop (`$D/AmbientBackdrop.kt`, `ui/theme/ShellBackdrop.kt`), Encore stories.
+- **Desktop patterns exist:** resizable sidebar and inspector with a compact rail, an overlay inspector at narrow widths, right-click menus, hover and focus rings, tooltips with shortcut hints, auto-hiding scrollbars, file drop onto the window, a mini player window mode, title-bar search on Ctrl+K.
+
+### Where it reads as generic or unfinished
+
+Seen in the 9 November gallery images (`artifacts/desktop/gallery/phase8-verified/`):
+
+| # | Finding | Where |
+|---|---|---|
+| V1 | **One pink pill does every job.** `DataAction` is the button, tab, toggle, sort header, cycler and link. Toggles read "Reduced motion: On". Stream quality changes by clicking a pill to cycle. A glass switch and slider already exist in `$D/GlassControls.kt` but Settings doesn't use them | `$D/LibraryTools.kt:46`, `$D/ui/screens/SettingsStage.kt` |
+| V2 | **Edge fade paints black bands** over the ambient backdrop instead of fading the content's alpha. Visible above and below every scrolling stage | `riffEdgeFade` in `$D/ui/kit/RouteHost.kt:25` |
+| V3 | **Glass defaults lag Android.** Desktop hardcodes intensity 1.25 and frost 0.25; 0.30.0's defaults are 150 % and 10 % | `desktopGlassStyle` in `$D/ui/theme/RiffTheme.kt:104` |
+| V4 | **Full player is unbalanced:** title is left-aligned over a centred artist; Previous and Next disappear at the ends of the queue, so the play button shifts; lyric tools are a row of text pills | `$D/ui/screens/NowPlayingStage.kt` |
+| V5 | **Literal sizes outside the tokens** (64, 48, 14 dp, raw alphas) in the card components. The design lint passes with an empty budget, so it doesn't look at these | `$D/ui/kit/ScreenComponents.kt`, `$T/DesignLintTest.kt` |
+
+### Mobile layouts stretched rather than adapted
+
+| # | Finding | Where |
+|---|---|---|
+| F1 | **Library is a drill-down.** Pick "Songs", then a "Back to collections" pill returns. On desktop this should be persistent tabs, with playlists listed in the sidebar | `$D/ui/screens/LibraryStage.kt` |
+| F2 | **Sidebar is a flat list of ten routes**, Diagnostics among them. No grouping, no playlists, no account entry. It also rebuilds its scroll state on every navigation, so it jumps at window heights where the list overflows (at 800 px, Home scrolls out of view) | `$D/NavigationSidebar.kt:84` |
+| F3 | **Songs table is plain text:** no artwork, pill-shaped headers, ISO dates, nothing on row hover | `$D/ui/screens/LibraryTable.kt` |
+| F4 | **Settings is stacked cards of pills** in one column. No two-column rows (label left, control right) | `$D/ui/screens/SettingsStage.kt` |
+| F5 | **Shelves are touch carousels:** horizontal scroll only, no paging arrows, no play button on tile hover | `$D/ui/kit/ProviderTile.kt`, `$D/ui/screens/HomeStage.kt` |
+| F6 | **No Back and Forward buttons** in the title bar (Alt+Left and Alt+Right work, but nothing shows it). Task 5.13 is still open | `$D/ui/shell/TitleBar.kt` |
+| F7 | **Multi-select only in the Songs table.** Queue, playlists, search and albums have none | `$D/ui/kit/RiffSelection.kt` callers |
+
+## 4. Recovery and completion plan
+
+One task per prompt. Each names its files and its `PLAN.md` task where one exists; tick that box when the task's check passes. Tasks marked **Owner** need the owner present or a decision first.
+
+### Phase 1: stabilisation and broken wiring
+
+| ID | Task | Files | Done when |
+|---|---|---|---|
+| R1.1 | Commit the Phase 12 plan edits and the five handoff notes (**Owner:** confirm; push is a separate yes) | `PLAN.md`, `docs/desktop/handoff-*.md`, `docs/desktop/handover-desktop-phase1.md` | `git status` clean |
+| R1.2 | Merge `main` into `desktop/foundation`; point the beat-model copy at the Plus assets (PLAN 12.1) | `desktop/build.gradle.kts`, `PLAN.md` (Tasks 6.16, 10.4 paths) | Unit lane passes on the merged tree |
+| R1.3 | Re-run the PR lane on the merged tree and record it | `docs/desktop/phase-8-status.md` | Nine gates pass |
+| R1.4 | Make the 50k library timing test stable: run it in the standalone timing set, not the shared unit lane | `$T/LargeLibraryBenchmarkTest.kt`, `desktop/build.gradle.kts`, `scripts/quality/verify.py` | Three consecutive green unit lanes |
+| R1.5 | Add the 50 new Android files to the parity register; strike Listen Together and new-release alerts, which Android dropped (PLAN 12.2, 12.17, 12.22; **Owner:** confirm the strike) | `docs/desktop/parity-register.md`, `scripts/desktop/parity-register.py`, `PLAN.md` | Coverage-only check passes |
+| R1.6 | Rewrite the capability matrix, which is dated 2 November and describes Phase 1 | `docs/desktop/capability-matrix.md` | Matches section 1 above |
+| R1.7 | Live provider re-run on InnerTubeX 0.11.2: search, resolve, stream, seek, download (network only, no window) | `desktop/src/acceptance/kotlin/com/musicglass/desktop/PhaseSixCatalogProbe.kt`, `RemoteStreamDecodeAcceptance.kt`, `docs/desktop/capability-matrix.md` | Receipts list 0.11.2 |
+| R1.8 | Fix the sidebar scroll jump | `$D/NavigationSidebar.kt`, `$T/ShellRecompositionTest.kt` | Offscreen test: navigating keeps the scroll offset |
+| R1.9 | Edge fade as an alpha mask, as the lyrics panel already does | `$D/ui/kit/RouteHost.kt`, `$T/ui/OffscreenGallery.kt` | Gallery shows no dark band over the backdrop |
+| R1.10 | Add Play next | `$D/host/HostSnapshot.kt`, `$D/host/QueueCommands.kt`, `$D/host/QueuePlanner.kt`, `$D/ui/SongActions.kt`, `$T/QueuePlannerTest.kt` | Inserts after the current song and earlier Play-next picks |
+| R1.11 | Measure cold seek, then add the indexed path (PLAN 2.15) | `native/riff-audio/riff_audio.cpp`, `$D/CachedByteSource.kt`, `$D/NativeAudio.kt` | Before and after latency recorded |
+| R1.12 | **Owner screen session:** the eight Phase 4 checks, the title bar (5.13), then one pass over each Phase 6 and Phase 8 screen | `docs/desktop/unfinished-acceptance.md`, `PLAN.md` | Boxes ticked, or a defect list. Each defect becomes its own task |
+| R1.13 | **Owner listening session:** native lane, queue-edit soak, transitions, lyric timing, downloads, episode speed (PLAN 2.16, 7.6, 7.7) | `docs/desktop/phase-7-status.md`, `PLAN.md` | Same |
+
+R1.12 and R1.13 are the two sessions that turn 43 "implemented" tasks into finished ones. Everything else in this phase can run without the owner at the screen.
+
+### Phase 2: core feature parity
+
+Account first, because it unblocks the most.
+
+| ID | Task | Files | Done when |
+|---|---|---|---|
+| R2.1 | Sign-in spike and decision D7: which login gives a YouTube Music session on desktop, and whether the existing OAuth path is kept (PLAN 9.1; **Owner**) | Create `docs/desktop/adr-003-sign-in.md`; read `$D/DesktopAuthenticationCoordinator.kt` | ADR accepted |
+| R2.2 | Session store for the chosen method (PLAN 9.2) | `$D/AccountSessionCoordinator.kt`, `$D/DesktopAuthenticationCoordinator.kt`, `$T/` new `AccountSessionTest.kt` | Restart keeps the session; sign-out wipes it |
+| R2.3 | Account screen and entry points (PLAN 9.3) | Create `$D/ui/screens/AccountStage.kt`; modify `$D/WorkspaceModels.kt`, `$D/DesktopWorkspace.kt`, `$D/NavigationSidebar.kt`, `$D/ui/theme/RiffIcons.kt` | Sign in and out from the UI, offscreen-tested |
+| R2.4 | Signed-in Home and Podcasts | `$D/DesktopProvider.kt`, `$D/host/HomeFeedController.kt`, `$D/host/PublicFeedController.kt` | Home shelves load for the account |
+| R2.5 | Read-only account library: playlists, liked songs, albums, artists (PLAN 9.4) | `$D/host/ProviderCommands.kt`, `$DD/SqliteLibraryRepository.kt`, `$D/ui/screens/LibraryStage.kt` | Account items appear under their own scope |
+| R2.6 | Signed-in stream access (PLAN 9.6) | `$D/DesktopStreamResolver.kt`, `$D/OriginalAudioPolicy.kt` | An account-only track plays |
+| R2.7 | Account writes: like, add to playlist (PLAN 9.5, decision D8; **Owner**) | `$D/host/LibraryCommands.kt`, `$D/ui/SongActions.kt` | Test account round trip |
+| R2.8 | Import an Android backup (PLAN 9.7) | Create `$D/DesktopBackupImport.kt`; modify `$D/DesktopFileDialogs.kt`, `$D/ui/screens/SettingsStage.kt` | 0.30.0 backup imports; second import adds nothing |
+| R2.9 | Export (PLAN 9.8) | Create `$D/DesktopBackupExport.kt`; modify `$D/ui/screens/SettingsStage.kt` | Export re-imports identically |
+| R2.10 | Close the 17 audio and lyrics audit rows | `docs/desktop/parity-register.md`, the `$D` file each row names | No Phase 7 or 8 `to do` rows |
+| R2.11 | Source drift report (PLAN 10.1) | Create `scripts/desktop/drift-report.py`, `docs/desktop/ported-files.json` | Lists every ported file whose Android original changed |
+
+Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12. Suggested order, cheapest and most visible first:
+
+| ID | Feature | PLAN task | Main files |
+|---|---|---|---|
+| R2.12 | Select several songs everywhere | 12.8 | `$D/ui/kit/RiffList.kt`, `$D/ui/kit/RiffSelection.kt`, `$D/host/QueuePlanner.kt` |
+| R2.13 | Never play | 12.7 | `$DD` new table, `$D/host/QueuePlanner.kt`, `$D/ui/SongActions.kt` |
+| R2.14 | Lyric translations and source choice | 12.4 | `$D/LyricModels.kt`, `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt` |
+| R2.15 | song.link and most-replayed jump | 12.6 | `$D/DesktopSharedLinks.kt`, `$D/DesktopCatalogParser.kt`, `$D/DesktopDock.kt` |
+| R2.16 | Search by lyrics | 12.5 | `desktop-data/src/main/sqldelight/` new migration, `$D/ui/screens/SearchStage.kt` |
+| R2.17 | Scrobbling (ListenBrainz) | 12.10 | Create `$D/host/ScrobbleCounter.kt`, `$D/host/ScrobbleOutbox.kt` |
+| R2.18 | Playlist import | 12.9 | Create `$D/ui/screens/ImportStage.kt` |
+| R2.19 | AutoEq headphone profiles | 12.13 | `$D/CanonicalEqualizerCurve.kt`, `$D/CanonicalEqualizerPanel.kt` |
+| R2.20 | Pitch (Key) | 12.14 | `native/riff-audio/riff_audio.cpp`, `$D/AudioContract.kt` |
+| R2.21 | Pause on mute, resume on reconnect | 12.11 | `native/riff-audio/riff_audio.cpp`, `$D/host/PlaybackController.kt` |
+| R2.22 | Visualizer | 12.12 | `$D/DesktopDualDeckMixer.kt`, `$D/ui/screens/NowPlayingStage.kt` |
+| R2.23 | Mixes from Encore | 12.16 | `$DD/encore/EncoreRepository.kt`, `$D/ui/screens/HomeStage.kt` |
+| R2.24 | About this song | 12.18 | `$D/ui/SongActions.kt`, new dialog in `$D/ui/` |
+| R2.25 | DJ order | 12.20 | `$D/automix/`, `$D/host/QueuePlanner.kt` |
+| R2.26 | M4A export | 12.15 | `$D/DesktopDownloads.kt` |
+| R2.27 | Sing | 12.21 | `$D/automix/` (ONNX runtime is already bundled) |
+| R2.28 | Blend by QR | 12.23 | New `$D/ui/screens/BlendStage.kt` |
+
+D12 was decided on 11 November: the first desktop release waits for 0.30.0's features. R2.12 to R2.28 therefore stay here, ahead of Phase 3's release tasks (R3.12 to R3.14). `PLAN.md` still records the opposite recommendation; R1.5 corrects it.
+
+### Phase 3: design system and desktop ergonomics
+
+| ID | Task | Files | Done when |
+|---|---|---|---|
+| R3.1 | Split `DataAction` into roles: button, chip, tab, link | Create `$D/ui/kit/RiffButtons.kt`; modify `$D/LibraryTools.kt` | Gallery shows four distinct controls |
+| R3.2 | Settings rows: label left, control right; glass switches, segmented choices, a slider for cache size (fixes V1, F4) | `$D/ui/screens/SettingsStage.kt`, `$D/GlassControls.kt`, `$D/GlassSegmented.kt` | No "On/Off" text toggles remain |
+| R3.3 | Move the remaining screens to the new controls, one screen per prompt | `$D/ui/screens/*.kt`, `$D/ui/lyrics/LyricsPanel.kt` | No `DataAction` callers left |
+| R3.4 | Glass defaults and tokens from 0.30.0 (fixes V3); accent colours (PLAN 12.19) | `$D/ui/theme/RiffTheme.kt`, token generation in `desktop/build.gradle.kts`, `$T/ui/ThemeContractTest.kt` | Contract test reads 0.30.0 values |
+| R3.5 | Sidebar: grouped sections, playlists list, account entry, Settings in the footer, Diagnostics under About (fixes F2) | `$D/NavigationSidebar.kt`, `$D/WorkspaceModels.kt` | Offscreen images at rail and full width |
+| R3.6 | Library as tabs with a persistent header (fixes F1) | `$D/ui/screens/LibraryStage.kt`, `$D/ui/screens/LibraryCollections.kt` | No "Back to collections" |
+| R3.7 | Songs table: artwork, real column headers with sort arrows, friendly dates, hover actions, double-click to play (fixes F3) | `$D/ui/screens/LibraryTable.kt` | `$T/LibraryTableTest.kt` covers hover and double-click |
+| R3.8 | Full player: fixed transport cluster, centred title block, icon lyric tools with tooltips (fixes V4) | `$D/ui/screens/NowPlayingStage.kt`, `$D/ui/lyrics/LyricsPanel.kt` | Play button doesn't move at queue ends |
+| R3.9 | Shelves: paging arrows and a play button on tile hover (fixes F5) | `$D/ui/kit/ProviderTile.kt`, `$D/ui/screens/HomeStage.kt`, `$D/CatalogBrowserStage.kt` | Pointer test |
+| R3.10 | Title bar: Back and Forward buttons, caption buttons finished (PLAN 5.13, fixes F6) | `$D/ui/shell/TitleBar.kt`, `$D/WindowsChrome.kt` | `$T/TitleBarSearchTest.kt` extended |
+| R3.11 | Widen the design lint to literal `dp` and alpha values, then clear what it finds (fixes V5) | `$T/DesignLintTest.kt`, `$D/ui/kit/ScreenComponents.kt` | Lint passes with an empty budget |
+| R3.12 | Connect updates (PLAN 11.4, 11.5; **Owner:** hosts and keys, D11) | `$D/DesktopUpdateClient.kt`, `$D/host/HostContext.kt`, `$D/ui/screens/SettingsStage.kt` | Staged update against a test manifest |
+| R3.13 | Install identity and Windows integration (PLAN 11.1, 11.2; **Owner**) | `desktop/build.gradle.kts`, `$D/DesktopBuildIdentity.kt` | Clean-VM install |
+| R3.14 | Accessibility pass, final screen acceptance, final soak, release candidate (PLAN 11.6 to 11.9; **Owner**) | `docs/desktop/` ledgers | Owner decides to publish |
+
+The shared core (`PLAN.md` Phase 10, decision D10) is left out of the numbered list on purpose; see the decision below.
+
+## Owner decisions, 11 November 2026
+
+| Question | Answer |
+|---|---|
+| Lift the screen hold (R1.12) and listening hold (R1.13)? | **Keep both.** Do the unattended Phase 1 tasks first and ask again when only the two sessions remain |
+| D12: does the first desktop release wait for 0.30.0's features? | **Yes.** This reverses `PLAN.md`'s recommendation; all of R2.12 to R2.28 precede the release |
+| Strike Listen Together and new-release alerts (PLAN 12.22, 12.17)? | **Strike both**, as Android did |
+| D10: shared core before porting 0.30.0? | **Drift report now (R2.11), shared core after the first release.** `:app` stays untouched; 0.30.0 features are ported by hand |
+
+Still open: **D7**, how desktop signs in to YouTube Music. It is decided from the R2.1 spike, not before it.
+
+Because the 0.30.0 features are now ported by hand before release, R2.11 (drift report) should run before R2.12 rather than after the account work if the order is ever shuffled.

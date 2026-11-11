@@ -15,6 +15,7 @@ Written 5 November 2026, against the uncommitted working tree on `codex/phase1-w
 | `reports/Riff Windows production completion 2026-11-02.md` (and the PDF of it) | Still the detailed spec for Phase 4 and Phase 5 of that report. Its P4 and P5 items map to Phases 4 and 11 here. Its label rule stands: Observed, Previously tested, Proposed, Production accepted |
 | `docs/desktop/phase-3-status.md` | Still the evidence ledger. Tasks that change evidence update it |
 | This file | Sets the order and scope of all remaining desktop work, and adds the product work the earlier report left to a parity register |
+| `docs/feature-implementation-plan-0.30.0-2026-11-07.md` and `docs/riff-plus-split-plan-2026-11-07.md` | Android's 0.30.0 features and its Riff / Riff+ split. Phase 12 here (added 7 November) brings them to desktop. Their Q1 to Q25 answers are product decisions desktop inherits (D13) |
 
 ### Rules every task inherits
 
@@ -34,6 +35,7 @@ These come from `CLAUDE.md` and `AGENTS.md`.
 | `$D` | `desktop/src/main/kotlin/com/musicglass/desktop` |
 | `$T` | `desktop/src/test/kotlin/com/musicglass/desktop` |
 | `$A` | `app/src/main/java/com/musicglass/personal` |
+| `$AP` | `app/src/plus/java/com/musicglass/personal` (Riff+ only, since the 7 November split) |
 | `$DD` | `desktop-data/src/main/kotlin/com/musicglass/data` |
 | **Gradle setup** | Set `JAVA_HOME` to `.toolchain\jdk-21*` and `GRADLE_USER_HOME` to `.toolchain\gradle-user-home` first, as `scripts/quality/verify.py` does. The system JDK is 20 and won't build desktop |
 | **Unit** | `.\gradlew.bat -PriffDesktop=true :desktop:test :desktop-data:test --offline --continue` |
@@ -55,8 +57,13 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D7 | How desktop signs in to YouTube Music | Task 9.1 | Decided from the Task 9.1 spike |
 | D8 | Whether desktop may write to the account (likes, playlists) | Task 9.5 | Only after read-only works, with a test account if possible |
 | D9 | Cast, voice search and video on desktop | Task 6.17 | Owner approved exclusion of all three from the first release, 8 November 2026; parity exceptions recorded |
-| D10 | Shared module touching `:app` | Task 10.2 | Yes, once the Android work in progress settles |
+| D10 | Shared module touching `:app` | Task 10.2 | Yes, once the Android work in progress settles. That work now includes the Riff / Riff+ split (split stages 5 to 9 open on 7 November) |
 | D11 | Product name, install identity, channel, hosts, signing custody | Task 11.1 | Name "Riff"; the rest is the owner's |
+| D12 | Does the first desktop release wait for Android 0.30.0's features? | Task 12.2 | No. The first release matches Android 0.21.0; Phase 12 ships as desktop updates |
+| D13 | Editions on desktop. Android split Riff+ off to keep the APK small | Task 12.2 | One desktop edition with every feature. Desktop already ships ONNX Runtime and the equalizer, so the split's reason doesn't apply. Android's Q1 to Q25 answers apply as written, except where Phase 12 says otherwise |
+| D14 | Does a host or service the owner approved for Android also count as approved for desktop? | Task 12.3 | Yes for the same host, fields and trigger. Desktop still updates `docs/privacy.md` and `docs/desktop/sbom.md`. A desktop-only host or library asks separately (rule 3) |
+| D15 | Listen Together and Blend between desktop and phones | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
+| D16 | Scanning a friend's Blend code on a PC, which usually has no rear camera | Task 12.23 | Show codes on desktop. Read a code from a pasted or dropped image. No webcam scanning in the first version |
 
 ---
 
@@ -1840,6 +1847,196 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Signing, hosts and keys are the owner's (D11). Clean VM install as a standard user, non-ASCII profile, offline first run, uninstall with a data choice.
   - **Verification Step:** Parity register has no `to do`, every lane passes, and the checklist is complete. The owner decides whether to publish.
+
+## Phase 12: Android 0.30.0 features
+
+*Added 7 November 2026.* Android's [0.30.0 plan](docs/feature-implementation-plan-0.30.0-2026-11-07.md) adds 24 features and splits the app into Riff and Riff+. On that date the split was at stage 5 and none of the 24 features had started. This phase brings the features to desktop **after** Android has them.
+
+*Done when:* every 0.30.0 feature is ported, adapted, or recorded as not applicable in the parity register, with evidence.
+
+**Rules for this phase**
+
+- **Android goes first.** A task starts only when the Android feature's row in the 0.30.0 implementation log shows a passing PR gate. Port from Android's shipped code and tests, not from its plan. If Android changed the design, follow the code and note it here.
+- **One copy of pure logic.** If Phase 10 is done, a feature's pure Kotlin goes into `riff-core` and Android's copy moves there in the same change, as in Tasks 10.3 to 10.5. Until then, port by hand and add the file to `docs/desktop/ported-files.json` so the drift report (Task 10.1) watches it.
+- **Decisions are inherited.** Android's Q1 to Q25 answers apply (D13). This phase only adds decisions where Windows differs.
+- **Order.** Task 12.1 can run at any time. Tasks 12.2 and 12.3 need Phase 11 done (D12). The feature tasks follow Android's build order. Each needs the desktop phase named in its Goal.
+
+**Features that don't come to desktop**
+
+| Android feature | Desktop |
+|---|---|
+| 3. In-app updates and edition switch | Updates are Tasks 11.4 and 11.5. No edition switch, because desktop has one edition (D13) |
+| 9. Set a downloaded song as ringtone | Not applicable |
+| 21. Launcher styles (the icon half) | Not applicable to the installed shortcut. Task 12.19 may change the running window's icon |
+| 6. Bluetooth resume (the Android route half) | Adapted as Task 12.11 |
+
+- **[ ] Task 12.1: Follow the split's file moves**
+  - **Goal:** Desktop still builds after Android's split is merged in. Can run before the rest of the phase.
+  - **Files to Create / Modify / Delete:** Modify `desktop/build.gradle.kts` (`copyDesktopBeatModel`, around line 386 on 7 November). Modify this plan's Tasks 6.16 and 10.4.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** The split moved `beat-this-small0-int8.onnx` from `app/src/main/assets/automix/` to `app/src/plus/assets/automix/`. `copyDesktopBeatModel` still reads the old path, so its size check fails as soon as `desktop/foundation` contains the split. Point it at the new path and keep the size and SHA-256 checks as they are. The split also moved `NerdStats.kt` and `EqualizerCurve.kt` to `$AP`. Change those references in Tasks 6.16 and 10.4. In Task 10.4, Android's use of the shared EQ curve must stay in the Plus source set, so the split's stage 4 check (no equalizer classes in the Riff APK) still passes.
+  - **Verification Step:** With the split merged, `copyDesktopBeatModel` passes and **Unit** passes. A scratch copy of the model with one byte changed still fails the build.
+
+- **[ ] Task 12.2: Parity rows for 0.30.0**
+  - **Goal:** Every 0.30.0 feature has a desktop row (needs D12 and D13).
+  - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `scripts/desktop/parity-register.py`, `docs/desktop/capability-matrix.md`.
+  - **Key Classes, Interfaces & Signatures:** A new row status, `phase 12`, that the script accepts after the first release.
+  - **Implementation Details:** The script also reads `$AP` and `app/src/riff/`, since the split put files there. Add one row per new Android file, with the task below that ports it or the reason it doesn't come over.
+  - **Verification Step:** The script passes. Adding a scratch file to `$AP` makes it fail.
+
+- **[ ] Task 12.3: Hosts and dependencies for Phase 12**
+  - **Goal:** One list of every new network host and library this phase uses (needs D14).
+  - **Files to Create / Modify / Delete:** Modify `docs/privacy.md`, `docs/desktop/sbom.md`, `NOTICE.md`.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** Copy each host Android's privacy entries name for these features (Last.fm, ListenBrainz, Wikipedia, MusicBrainz, any approved model host), with the same fields and trigger. Mark the desktop-only items for the owner: the AAC encoder in Task 12.15, the QR library in Task 12.23 if desktop uses a different one, and the Windows DNS-SD API in Task 12.22.
+  - **Verification Step:** Every host Phase 12 code contacts is in the list. A test with a request-counting fake proves no feature calls out when its setting is off.
+
+- **[ ] Task 12.4: Lyric translations and choosing the source (#1, #25)**
+  - **Goal:** Translations under each lyric line, and "Source for this song" in the lyrics panel. Needs Phase 8.
+  - **Files to Create / Modify / Delete:** Modify `$D/LyricModels.kt` (or its `riff-core` home), `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `$D/DesktopLyricsRomanize.kt`. Modify the desktop lyrics cache in `$DD`.
+  - **Key Classes, Interfaces & Signatures:** The same optional, language-tagged translation on a line as Android. A manual request keyed by track, provider and request generation.
+  - **Implementation Details:** Order is original, translation, romanisation (Q1). The original's timings drive the sweep and scroll. A chosen source runs a fresh lookup even when another source's result is cached, then falls back to Automatic (Q25). Old desktop caches stay readable.
+  - **Verification Step:** Android's translation and source-choice fixtures pass on desktop. One test proves the chosen provider was queried and the others didn't run before the fallback. **Owner screen check:** a translated song in the panel.
+
+- **[ ] Task 12.5: Search by lyrics (#7)**
+  - **Goal:** Find songs from a remembered line. Needs Task 12.4.
+  - **Files to Create / Modify / Delete:** Create a lyric-phrase FTS5 table and migration in `desktop-data`. Modify `$D/ui/screens/SearchStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** The same text normaliser as Android, in `riff-core` if it exists.
+  - **Implementation Details:** Desktop already uses FTS5, so the index lives in the same database. It holds only lyrics already saved for the current owner, is built off the UI thread, and is cleared when its songs or owner are removed. Online search exists only if Android shipped it under Q7.
+  - **Verification Step:** Android's search cases pass (accents, scripts without spaces, removed downloads, owner change). An index of 10,000 songs stays inside the library benchmark's warm FTS budget (p95 10 ms).
+
+- **[ ] Task 12.6: song.link sharing and the most-replayed jump (#8, #4)**
+  - **Goal:** "Copy song.link" in the context menu, and a mark on the seek bar for the most-replayed part. Needs Phase 6.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/kit/RiffContextMenu.kt`, `$D/DesktopSharedLinks.kt`, the dock's seek bar, `$D/DesktopCatalogParser.kt`.
+  - **Key Classes, Interfaces & Signatures:** The same link formatter as Android. The same heat-marker parser and "earliest tied peak" rule.
+  - **Implementation Details:** Sharing on desktop copies to the clipboard and says so. The link is built locally, with no API call (Q8). The jump is in the context menu and has a shortcut in `ShortcutRegistry` (Task 5.15), checked against the existing keys. It shows only where Android found data for the same kind of item.
+  - **Verification Step:** Android's formatter and heat-marker fixtures pass on desktop. Local files never produce a link.
+
+- **[ ] Task 12.7: Never play this artist or song (#5)**
+  - **Goal:** The block list, applied wherever a queue is built. Needs Task 6.2.
+  - **Files to Create / Modify / Delete:** Create the block-list table in `desktop-data`. Modify `$D/host/QueuePlanner.kt`, `$D/ui/kit/RiffContextMenu.kt`, the Settings screen.
+  - **Key Classes, Interfaces & Signatures:** The same rules as Android, in `riff-core` if it exists.
+  - **Implementation Details:** Q5 applies: blocked songs are skipped in automatic play and chosen queues, with a one-time override on a direct play. Blocking the playing song skips it now. The check reads the planner's state, never the mixer thread, so Risk 1's rules still hold.
+  - **Verification Step:** Android's block-list cases pass. A queue that is entirely blocked stops with a reason. **Native** passes with a blocked song next in line during a blend.
+
+- **[ ] Task 12.8: Select several songs (#22)**
+  - **Goal:** Ctrl-click, Shift-click and Ctrl+A in lists, then Play next, Download or Add to playlist. Needs Phase 6.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/kit/RiffList.kt`, `$D/host/QueuePlanner.kt`, `$D/host/LibraryCommands.kt`.
+  - **Key Classes, Interfaces & Signatures:** Selection keyed by occurrence ID. One batch command that inserts once after the current song.
+  - **Implementation Details:** Selection keeps the list's visible order (Q22). Escape clears it, and changing account clears it too. Playlist writes wait for Task 9.5 and D8. Until then that action is hidden, not shown greyed out.
+  - **Verification Step:** Android's cases pass (select B, D, C; duplicates; reverse sort). Play next keeps the current song and the rest of the queue. Keyboard-only selection works in the offscreen tests.
+
+- **[ ] Task 12.9: Playlist import (#12)**
+  - **Goal:** Import from Spotify export files, CSV or M3U, with a preview. Needs Tasks 12.8 and 9.4.
+  - **Files to Create / Modify / Delete:** Create `$D/ui/screens/ImportStage.kt`. Modify `$D/DesktopFileDialogs.kt`. Add local playlist rows to `desktop-data` if Android chose local playlists (Q12).
+  - **Key Classes, Interfaces & Signatures:** Android's readers and match classes (matched, ambiguous, missing, unsupported), in `riff-core` if it exists.
+  - **Implementation Details:** Files come from the open dialog or are dropped on the window. Paths inside an M3U are read only if they point to audio files the user can open, and never fetched as URLs. Direct Spotify access comes only if Android shipped it.
+  - **Verification Step:** Android's parser fixtures pass on desktop. A large or malformed file fails cleanly. Closing the app halfway and reopening resumes without making a second playlist.
+
+- **[ ] Task 12.10: Last.fm and ListenBrainz scrobbling (#2)**
+  - **Goal:** Send plays to either service, each off by default. Needs Task 3.1.
+  - **Files to Create / Modify / Delete:** Create `$D/host/ScrobbleCounter.kt`, `$D/host/ScrobbleOutbox.kt`. Create the pending-rows table in `desktop-data`. Modify Settings.
+  - **Key Classes, Interfaces & Signatures:** Counting reads `PlaybackClock`. The same threshold rule as Android: half the song or four minutes, for songs over 30 seconds.
+  - **Implementation Details:** Tokens are protected with Windows DPAPI (current user) and kept out of exports and diagnostics. Q2 applies. Sign-in opens the system browser, so no password goes through Riff. Sending batches with other work, with no once-a-second timer.
+  - **Verification Step:** Android's counter and outbox cases pass, including seeks, repeats and a lost acknowledgement. Disconnecting deletes the token and that service's pending rows.
+
+- **[ ] Task 12.11: Pause on mute, and resume when the output comes back (#6, adapted)**
+  - **Goal:** Android's two switches, using Windows' audio devices instead of Bluetooth routes. Needs Task 7.9.
+  - **Files to Create / Modify / Delete:** Modify `native/riff-audio/riff_audio.cpp` (endpoint volume and device notifications), `$D/AudioContract.kt`, `$D/host/PlaybackController.kt`.
+  - **Key Classes, Interfaces & Signatures:** A worker event reporting that the output device was lost, came back, or was muted. A short-lived resume ticket, as on Android.
+  - **Implementation Details:** Q6 applies: both off by default, a ten-minute window, and a manual pause cancels it. Muting means the Windows endpoint for Riff's output is muted or at zero, not a quiet song. Unmuting doesn't resume. The ticket matches the same device ID.
+  - **Verification Step:** Unit tests for the ticket rules. **Native**: unplug and replug a USB or Bluetooth headset resumes inside the window and not after it. A manual pause stops it from resuming.
+
+- **[ ] Task 12.12: Visualizer (#10)**
+  - **Goal:** An opt-in Now Playing view that draws from Riff's own audio. Needs Tasks 7.5 and 6.5.
+  - **Files to Create / Modify / Delete:** Modify `$D/DesktopDualDeckMixer.kt` (a passive tap after the mix), `$D/AudioIpcTransport.kt` (one small frame of bars), `$D/DesktopFFT.kt`, `$D/ui/screens/NowPlayingStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** A fixed-size frame of bars, sent at a capped rate only while the view is visible.
+  - **Implementation Details:** The tap copies into a buffer allocated in advance, and the bars are computed off the render thread, so Task 7.5's allocation-free path still holds. Desktop taps after the mix, so a blend never counts twice. With reduced motion, the view is a still image (Q10).
+  - **Verification Step:** Output samples are bit-identical with the view on and off. Task 7.5's allocation test still passes. No IPC frames are sent while the view is hidden.
+
+- **[ ] Task 12.13: AutoEq headphone presets (#11)**
+  - **Goal:** Searchable headphone presets for the equalizer. Needs Task 7.3.
+  - **Files to Create / Modify / Delete:** Modify `$D/CanonicalEqualizerCurve.kt` and the sound settings screen. Use the same fitted dataset file as Android's Plus build.
+  - **Key Classes, Interfaces & Signatures:** The same preset format and fit-error label as Android.
+  - **Implementation Details:** Share the data file instead of copying it, as Task 1.5 does with tokens. Applying a preset keeps the listener's own curve for Revert.
+  - **Verification Step:** Desktop's curve for each preset matches Android's within the 1.5e-5 equalizer tolerance. No clipping on Android's headroom sweeps at 44.1 and 48 kHz.
+
+- **[ ] Task 12.14: Pitch independent of speed (#23)**
+  - **Goal:** ±6 semitones for songs, per session (Q23). Needs Task 7.1.
+  - **Files to Create / Modify / Delete:** Modify `native/riff-audio/riff_audio.cpp`, `$D/TempoDecoder.kt`, `$D/AudioContract.kt`, `$D/PlaybackSpeedControls.kt`.
+  - **Key Classes, Interfaces & Signatures:** One speed-and-pitch pair per deck, carried through blends.
+  - **Implementation Details:** Desktop already uses SoundTouch, which can shift pitch. Today it runs only when tempo isn't 1x. Run it when tempo or pitch isn't neutral, and keep neutral bit-exact. Blend tail adjustments stay apart from the user's choice. This changes the audio protocol, so bump its version.
+  - **Verification Step:** Test tones at -6, 0 and +6 semitones keep their length and land at the right frequency. At neutral, output is bit-exact. **Native** passes a blend with pitch shifted.
+
+- **[ ] Task 12.15: Export a download as tagged M4A (#15)**
+  - **Goal:** Save a download as a tagged file through a Save dialog. Needs Task 6.12.
+  - **Files to Create / Modify / Delete:** Modify `native/riff-audio/riff_audio.cpp` (remux, and encode if allowed), `$D/DesktopFileDialogs.kt`, `$D/DesktopDownloads.kt`.
+  - **Key Classes, Interfaces & Signatures:** The same tag set as Android (Q15).
+  - **Implementation Details:** First check whether the vendored FFmpeg was built with the MP4 muxer and an AAC encoder. If not, rebuilding it is a dependency change for the owner (Task 12.3), and LGPL obligations stay met (Task 11.3). AAC is copied without re-encoding. Opus and Vorbis are converted only with Q15's warning. Write to a temporary file and move it into place, and never touch the source.
+  - **Verification Step:** An independent reader confirms the duration, tags and that the file decodes, for both AAC and Opus inputs. Cancelling and a full disk leave no partial file.
+
+- **[ ] Task 12.16: Mixes from Encore (#13)**
+  - **Goal:** "On repeat" and "Time of day" shelves on Home. Needs Tasks 6.3, 6.13 and 10.5.
+  - **Files to Create / Modify / Delete:** Modify `$D/catalog/HomeFeedPolicy.kt`, `$D/ui/screens/HomeStage.kt`. Read from `$DD`'s Encore store.
+  - **Key Classes, Interfaces & Signatures:** The same ranking and seed rules as Android, from `riff-core`.
+  - **Implementation Details:** Read-only. Encore screens and storage stay as they are. Rebuilt at most once a day, when Home opens. Hidden when there's too little data (Q13). Blocked songs from Task 12.7 are left out.
+  - **Verification Step:** One Encore fixture gives the same mix on Android and desktop. Covers midnight, a time-zone change and empty history.
+
+- **[ ] Task 12.17: New-release alerts (#16)**
+  - **Goal:** A daily check for releases from followed artists, shown as one Windows notification. Needs Phase 9 and Task 4.9.
+  - **Files to Create / Modify / Delete:** Create `$D/host/ReleaseWatch.kt`. Modify `$D/WindowsTray.kt` (or the toast path in `riff_windows.dll`), Settings.
+  - **Key Classes, Interfaces & Signatures:** The same release-ID snapshot rules as Android.
+  - **Implementation Details:** Desktop has no background job. It checks only while Riff is running or in the tray, on unmetered networks (`WindowsNetworkCost`), at most once a day (Q16). The first run records existing releases without alerting. Signing out or switching account stops it.
+  - **Verification Step:** Android's fixture cases pass (first run, reissues, throttling). Off by default makes no requests.
+
+- **[ ] Task 12.18: Song and artist background (#17)**
+  - **Goal:** A "Background" tab in the inspector, fetched only when opened. Needs Task 5.8's inspector and Task 12.3's hosts.
+  - **Files to Create / Modify / Delete:** Modify `$D/InspectorPane.kt` (or `ui/shell/InspectorPane.kt`). Add a bounded cache in `desktop-data`.
+  - **Key Classes, Interfaces & Signatures:** Android's identity resolution and attribution model.
+  - **Implementation Details:** Sources and fallback follow Q17. MusicBrainz throttling is shared with the existing Encore genre lookups. Text is shown as plain text, with a link to the source.
+  - **Verification Step:** Android's cases pass (namesakes, missing article, redirects, 429). Attribution is shown every time.
+
+- **[ ] Task 12.19: Accent colours (#21, accent half)**
+  - **Goal:** The same eight accent presets. Needs Phase 5.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/theme/RiffTheme.kt`, the Settings appearance section.
+  - **Key Classes, Interfaces & Signatures:** The accent mapping comes from Android's tokens through Task 1.5's generator, not a hand copy.
+  - **Implementation Details:** The accent covers actions, switches and selection. Artwork backgrounds and contrast rules stay (Q21). Optionally the running window's icon follows the chosen style. The installed shortcut doesn't change.
+  - **Verification Step:** Offscreen tests show each accent passes the contrast checks. `generatedTokensHaveEveryAndroidToken` still passes.
+
+- **[ ] Task 12.20: DJ queue order by key and tempo (#18)**
+  - **Goal:** Steady, Build up and Wind down orders, with preview and Undo. Needs Phase 7.
+  - **Files to Create / Modify / Delete:** Modify `$D/automix/AnalysisStore.kt`, `$D/automix/BeatTracker.kt`, `$D/host/QueuePlanner.kt`. Use Android's key estimator from `riff-core`.
+  - **Key Classes, Interfaces & Signatures:** A separate, versioned key-and-tempo cache, so Smart and silence skipping still read their own data.
+  - **Implementation Details:** Q18 applies: only upcoming songs, unknown keys stay in place, local and cached audio only. Analysis gives way to playback. This doesn't advance Automix's beat-matching stage.
+  - **Verification Step:** Android's key fixtures reach the same accuracy (at least 0.65 weighted) on desktop. Applying an order after the queue changed refuses it. Undo restores the queue exactly.
+
+- **[ ] Task 12.21: Sing (#20)**
+  - **Goal:** Vocal removal using the model Android chose. Needs Task 12.20.
+  - **Files to Create / Modify / Delete:** Modify `$D/automix/DesktopBeatRuntime.kt` (shared ONNX session handling), `$D/BufferedAudioDeck.kt`. Create the model download store under `$D/audio/`.
+  - **Key Classes, Interfaces & Signatures:** The same model file, host, size and hash as Android (Q20).
+  - **Implementation Details:** Start only after Android's model passes its licence check. A PC may manage real time where a phone couldn't. Measure that before offering it, and otherwise prepare ahead as Android does. The original stays playable, and switching back keeps the position.
+  - **Verification Step:** Speed, peak memory and CPU measured on this laptop with a long song. A damaged download is rejected. Switching between original and Sing keeps position within one buffer.
+
+- **[ ] Task 12.22: Listen Together (#19)**
+  - **Goal:** Join or host a room on the same network as phones (needs D15).
+  - **Files to Create / Modify / Delete:** Modify `native/riff-windows/riff_windows.cpp` (DNS-SD through Windows' own API, so no new library). Create `$D/host/ListenTogether.kt`.
+  - **Key Classes, Interfaces & Signatures:** Android's message format and version, unchanged.
+  - **Implementation Details:** Discovery and the listener run only while a room is open, and close on exit. Desktop schedules start times against the WASAPI clock, not the wall clock. Each listener streams on their own account.
+  - **Verification Step:** PC to phone and phone to PC rooms on the owner's network, with the measured offset reported against Android's target. **Owner screen check**, with the owner's phone.
+
+- **[ ] Task 12.23: Blend with a friend by QR (#24)**
+  - **Goal:** Show a Blend code, and read one from an image (needs D16).
+  - **Files to Create / Modify / Delete:** Create `$D/ui/screens/BlendStage.kt`. Use the same QR library as Android if it runs on the JVM (ZXing core does).
+  - **Key Classes, Interfaces & Signatures:** Android's payload format and merge rules, from `riff-core`.
+  - **Implementation Details:** Codes are read from a pasted or dropped image, never as a link to open. The blend is saved where Task 12.9 saves playlists.
+  - **Verification Step:** A code made on Android, read on desktop, gives the same list as on the phone. Malformed and oversized codes are refused.
+
+- **[ ] Task 12.24: Phase exit**
+  - **Goal:** Phase 12 is ready for a desktop update.
+  - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`, `docs/desktop/sbom.md`.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** No `phase 12` rows remain. Re-run Task 11.8's soak, since Tasks 12.11, 12.12, 12.14 and 12.21 change audio.
+  - **Verification Step:** **Unit**, **Native**, the desktop lane and the **PR lane** pass, and the soak passes. The owner decides whether to publish.
 
 ---
 
