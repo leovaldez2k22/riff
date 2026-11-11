@@ -52,7 +52,7 @@ CREATE TABLE catalog_page (scope TEXT NOT NULL,request_key TEXT NOT NULL,cursor 
 CREATE TABLE scan_issue (root_id TEXT NOT NULL,path TEXT NOT NULL,reason TEXT NOT NULL,observed_ms INTEGER NOT NULL,PRIMARY KEY(root_id,path));
 
 CREATE TABLE history_occurrence (
- scope TEXT NOT NULL,occurrence TEXT NOT NULL,track_id TEXT NOT NULL,started_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL,listened_ms INTEGER NOT NULL,completed INTEGER NOT NULL,
+ scope TEXT NOT NULL,occurrence TEXT NOT NULL,track_id TEXT NOT NULL,started_ms INTEGER NOT NULL,updated_ms INTEGER NOT NULL,listened_ms INTEGER NOT NULL,completed INTEGER NOT NULL,estimated INTEGER NOT NULL DEFAULT 0 CHECK(estimated IN (0,1)),import_duration_ms INTEGER CHECK(import_duration_ms IS NULL OR import_duration_ms BETWEEN 0 AND 604800000),
  PRIMARY KEY(scope,occurrence),FOREIGN KEY(scope,track_id) REFERENCES track(scope,id)
 );
 CREATE INDEX history_occurrence_recent ON history_occurrence(scope,updated_ms DESC,occurrence);
@@ -77,8 +77,8 @@ CREATE INDEX encore_daily_period ON encore_daily(scope,kind,day);
 CREATE TABLE encore_hourly (scope TEXT NOT NULL,day TEXT NOT NULL,hour INTEGER NOT NULL CHECK(hour BETWEEN 0 AND 23),listened_ms INTEGER NOT NULL,PRIMARY KEY(scope,day,hour));
 CREATE TABLE encore_rollup_version (scope TEXT NOT NULL PRIMARY KEY,version INTEGER NOT NULL);
 
-CREATE VIEW encore_plays AS SELECT h.scope,h.started_ms AS played_at,h.track_id AS media_id,t.title,h.listened_ms,t.duration_ms,
- CASE WHEN h.completed=1 THEN 1 ELSE 0 END AS ended,CASE WHEN t.source_kind='local' THEN 'device' ELSE NULL END AS source,1 AS music
+CREATE VIEW encore_plays AS SELECT h.scope,h.started_ms AS played_at,h.track_id AS media_id,t.title,h.listened_ms,CASE WHEN h.estimated=1 THEN h.import_duration_ms ELSE t.duration_ms END AS duration_ms,
+ CASE WHEN h.completed=1 THEN 1 ELSE 0 END AS ended,CASE WHEN t.source_kind='local' THEN 'device' ELSE NULL END AS source,1 AS music,h.estimated AS estimated
  FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE t.is_episode=0;
 
 CREATE TABLE encore_lifetime (

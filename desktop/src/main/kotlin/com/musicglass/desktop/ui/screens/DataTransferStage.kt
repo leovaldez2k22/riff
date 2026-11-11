@@ -1,0 +1,40 @@
+package com.musicglass.desktop
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import java.io.File
+
+@Composable internal fun DataTransferStage(state:DataTransferState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
+    chooseFile:(()->File?)?=null){
+    val owner=LocalDesktopWindow.current
+    RiffLazyColumn(modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        item{RiffText("Import Android backup",style=RiffText.largeTitle)}
+        item{RiffText("Choose the backup exported by Riff on your phone. This does not sign you in, copy audio, or change your online account.",color=RiffColors.muted,maxLines=4)}
+        if(!state.busy)item{DataAction("Choose backup file"){
+            val file=if(chooseFile!=null)chooseFile()else chooseDesktopOpenFile(owner,"Import Riff Android backup")
+            file?.let{dispatch(DesktopCommand.PreviewAndroidBackup(it))}
+        }}
+        state.preview?.let{preview->
+            item{RiffText(preview.file.name,style=RiffText.rowTitle)}
+            items(preview.counts.entries.toList()){(type,count)->RiffText("${backupRecordLabel(type)}: $count")}
+            items(preview.owners){ownerEntry->RiffText(when(ownerEntry.kind){"device"->"Phone-local data → this device";"guest"->"Signed-out data → signed-out listening";else->"Account data → separate account storage; never merged into guest"},color=RiffColors.muted,maxLines=3)}
+            items(preview.notImported.entries.toList()){(type,count)->RiffText("${backupRecordLabel(type)}: $count — not imported yet",color=RiffColors.muted)}
+            if(preview.skippedSettings.isNotEmpty())item{RiffText("Skipped settings: "+preview.skippedSettings.joinToString(transform=::backupSettingLabel),color=RiffColors.muted,maxLines=12)}
+            items(preview.problems){problem->RiffText(problem,color=RiffColors.muted,maxLines=4)}
+            item{RiffText("Listening time is estimated, up to 3 minutes per play. Older plays outside your history-retention setting are skipped. Existing data is kept. Audio files from your phone must be added separately on Windows.",color=RiffColors.muted,maxLines=8)}
+            if(preview.valid&&!state.busy)item{DataAction("Import backup"){dispatch(DesktopCommand.ImportAndroidBackup)}}
+        }
+        if(state.busy)item{RiffText("${(state.progress*100).toInt()}%",style=RiffText.rowTitle)}
+        state.message?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=8)}}
+    }
+}
+
+internal fun backupRecordLabel(type:String)=when(type){
+    "setting"->"Settings";"hidden"->"Hidden items";"track"->"Saved songs";"search"->"Recent searches";"play"->"Listening history";"download"->"Download list";"pin"->"Pinned items";"never_play"->"Never-play entries";"phone_list"->"Phone playlists";"phone_song"->"Songs in phone playlists";"expired_play"->"Older history entries";"history_full"->"History entries above the storage limit";else->"Other records"
+}
+private fun backupSettingLabel(name:String):String {
+    val group=when(name.substringBefore('.')){"accessibility_display"->"Appearance";"audio_boost"->"Sound";"riff_equalizer"->"Equalizer";"streaming_data"->"Streaming";"crossfade"->"Transitions";"music_collections"->"History";else->return "Unrecognized setting"}
+    return group+": "+name.substringAfter('.').replace('_',' ')
+}

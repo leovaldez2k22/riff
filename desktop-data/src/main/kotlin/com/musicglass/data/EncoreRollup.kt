@@ -18,10 +18,11 @@ internal class EncoreRollup(private val store:SqliteLibraryRepository,private va
     fun rebuild(scope:String){
         clear(scope)
         var occurrence:String?=null;var heard=0L;var start=0L;var track:TrackRecord?=null
-        store.forEachRow("SELECT * FROM history_span WHERE scope=? ORDER BY occurrence,started_ms,id",scope){row->
+        store.forEachRow("SELECT s.*,COALESCE(h.estimated,0) AS imported FROM history_span s LEFT JOIN history_occurrence h ON h.scope=s.scope AND h.occurrence=s.occurrence WHERE s.scope=? ORDER BY s.occurrence,s.started_ms,s.id",scope){row->
             val id=row.getString("occurrence")
-            if(occurrence!=id){occurrence=id;heard=0;start=row.getLong("started_ms");track=store.get(scope,row.getString("track_id"))}
-            val ms=row.getLong("listened_ms");val counted=heard<5000&&heard+ms>=5000;heard+=ms
+            val first=occurrence!=id
+            if(first){occurrence=id;heard=0;start=row.getLong("started_ms");track=store.get(scope,row.getString("track_id"))}
+            val ms=row.getLong("listened_ms");val counted=(first&&row.getInt("imported")==1)||(heard<5000&&heard+ms>=5000);heard+=ms
             track?.let{add(it,row.getLong("started_ms"),ms,if(counted)start else null)}
         }
         store.execute("INSERT OR REPLACE INTO encore_rollup_version VALUES(?,1)",scope)

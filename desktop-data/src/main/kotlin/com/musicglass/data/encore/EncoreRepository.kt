@@ -242,7 +242,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
     fun plays(scopes: List<String>, period: EncorePeriod): List<EncorePlay> {
         val (from, to) = range(period)
         return db.readableDatabase.read("SELECT played_at,media_id,title,listened_ms,duration_ms,ended,source FROM encore_plays " +
-            "WHERE ${scopeIn(scopes)} AND music=1 AND listened_ms>=5000 AND played_at>=? AND played_at<? ORDER BY played_at", (scopes + from.toString() + to.toString()).toTypedArray()) { c ->
+            "WHERE ${scopeIn(scopes)} AND music=1 AND (listened_ms>=5000 OR estimated=1) AND played_at>=? AND played_at<? ORDER BY played_at", (scopes + from.toString() + to.toString()).toTypedArray()) { c ->
             buildList { while (c.moveToNext()) add(EncorePlay(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), if (c.isNull(4)) null else c.getLong(4), c.getInt(5), c.getString(6))) }
         }
     }
@@ -288,6 +288,11 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
             buildList{while(cursor.moveToNext())add(EncoreItem(kind,cursor.getString(0),cursor.getString(1),cursor.getString(2),if(cursor.isNull(3))null else cursor.getString(3),cursor.getInt(4),cursor.getLong(5)))}
         }
     }
+    /** Android's missing-time rule: wait six hours; never turn an estimate into recorded milliseconds. */
+    private fun importedEstimate(scopes:List<String>,period:EncorePeriod,now:Long):Long {
+        val (from,to)=range(period)
+        return db.read("SELECT COALESCE(SUM(min(COALESCE(h.import_duration_ms,180000),180000)),0) FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE ${scopes.joinToString(",","h.scope IN (",")"){"?"}} AND h.estimated=1 AND h.listened_ms=0 AND t.is_episode=0 AND h.started_ms>=? AND h.started_ms<? AND h.started_ms<?",(scopes+from.toString()+to.toString()+(now-6*3_600_000L).toString()).toTypedArray()){it.moveToFirst();it.getLong(0)}
+    }
     fun summary(scopes: List<String>, period: EncorePeriod, now: Long, firstDay: DayOfWeek = EncorePeriod.firstDayOfWeek()): EncoreSummary = db.snapshot {
         val historyStart=historyStart(scopes)
         val all=period.range==EncoreRange.All&&historyStart==period.start&&db.read("SELECT MAX(last_day) FROM encore_lifetime WHERE ${scopeIn(scopes)}",scopes.toTypedArray()){it.moveToFirst()&&(!it.isNull(0)&&LocalDate.parse(it.getString(0)).isBefore(period.end))}
@@ -297,7 +302,7 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val (plays,recorded)=if(all)db.read("SELECT SUM(plays),SUM(listened_ms) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND kind='song'",scopes.toTypedArray()){if(it.moveToFirst())it.getInt(0) to it.getLong(1)else 0 to 0L}else totals(scopes,period)
         val counts=if(all)db.read("SELECT kind,COUNT(DISTINCT CASE WHEN kind='artist' THEN lower(title) ELSE key END) FROM encore_lifetime WHERE ${scopeIn(scopes)} AND (plays>0 OR listened_ms>0) GROUP BY kind",scopes.toTypedArray()){cursor->buildMap{while(cursor.moveToNext())put(cursor.getString(0),cursor.getInt(1))}}else counts(scopes,period)
         val previous=period.previous()?.takeIf{historyStart!=null&&it.end.isAfter(historyStart)}
-        val previousMs=previous?.let{totals(scopes,it).second}
+        val previousMs=previous?.let{totals(scopes,it).second+importedEstimate(scopes,it,now)}
         val kinds=listOf(EncoreKind.SONG,EncoreKind.ALBUM,EncoreKind.ARTIST)
         val tops=EncoreSort.entries.associateWith{sort->
             val lists=kinds.associateWith{kind->
@@ -321,7 +326,8 @@ class EncoreRepository(private val db: EncoreReadDatabase, private val zone: () 
         val topArtistShare=artists.firstOrNull()?.listenedMs?.let{if(recorded>0)it.toFloat()/recorded else null}
         val before=if(all)Lifetime(0,0,0)else lifetime(scopes,period.start)
         val after=if(all)Lifetime(recorded,plays,counts[EncoreKind.ARTIST]?:0)else lifetime(scopes,period.end)
-        EncoreSummary(period,recorded,false,plays,counts[EncoreKind.SONG]?:0,counts[EncoreKind.ARTIST]?:0,counts[EncoreKind.ALBUM]?:0,previousMs,
+        val estimate=importedEstimate(scopes,period,now)
+        EncoreSummary(period,recorded+estimate,estimate>0,plays,counts[EncoreKind.SONG]?:0,counts[EncoreKind.ARTIST]?:0,counts[EncoreKind.ALBUM]?:0,previousMs,
             bars(period,daily,hourly),hours,weekHours,tops,habits,if(period.range==EncoreRange.Day||period.range==EncoreRange.Week)emptyMap()else daily,
             hours.withIndex().filter{it.value>0}.maxByOrNull{it.value}?.index,encorePersonality(hours,discovery,topArtistShare),encoreMilestones(before,after,streak),historyStart)
     }

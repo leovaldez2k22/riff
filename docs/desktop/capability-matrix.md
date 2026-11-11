@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 11 November 2026 (recovery R1.6), replacing the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen dispatches a `DesktopCommand`, a host handler acts on it, and the result is stored in SQLite or sent to the audio worker.
+Updated 12 November 2026 for R2.8 import; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen dispatches a `DesktopCommand`, a host handler acts on it, and the result is stored in SQLite or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -31,6 +31,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 | Area | What exists | What is missing |
 |---|---|---|
+| Android backup import | Settings → Data transfer, bounded schema-1 preview, staged SQLite import and retained backup; supported device data merged, isolated accounts, duplicate-safe history/collections | Real phone-backup check and owned file picker pending. Hidden items, never-play and phone playlists not imported yet; export is R2.9. See [import status](backup-import-status.md) |
 | Sign-in | Google OAuth with PKCE and a DPAPI vault (`$D/DesktopAuthenticationCoordinator.kt`); `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | No screen dispatches `SignIn`. It is the YouTube Data API read-only grant, not a YouTube Music session. D7 selected inside-Riff WebView2 investigation on 12 November (R2.1 / ADR-003); integration, dependency approvals and live acceptance remain pending |
 | Home | `HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused in this network's country (8 November); shows local tracks only |
 | Podcasts | `PodcastsStage.kt` | Same refusal; falls back to video search. Subscriptions need the account |
@@ -45,7 +46,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 ## Not on desktop yet
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
-- **Data transfer:** Android backup import and export (Tasks 9.7, 9.8).
+- **Data transfer:** export remains Task 9.8 / R2.9. Android backup import is implemented with the explicit limits and real-file acceptance above (9.7 / R2.8).
 - **0.30.0 features** (Phase 12, before the first release under D12): lyric translations and source choice, search by lyrics, Never play, scrobbling, multi-select outside the Songs table, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, song background, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 

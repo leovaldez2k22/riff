@@ -14,3 +14,10 @@ internal fun chooseDesktopSaveFile(owner:Window?,title:String,filename:String):F
     }
     return try{dialog.file=filename;dialog.isAlwaysOnTop=true;dialog.isVisible=true;dialog.files.firstOrNull()}finally{dialog.dispose()}
 }
+
+/** Open picker is invoked only by the owner; tests inject a chooser and never create a dialog. */
+internal fun chooseDesktopOpenFile(owner:Window?,title:String):File? {
+    check(EventQueue.isDispatchThread())
+    val dialog=when(owner){is Frame->FileDialog(owner,title,FileDialog.LOAD);is Dialog->FileDialog(owner,title,FileDialog.LOAD);else->error("The application window is unavailable")}
+    return try{dialog.file="*.jsonl";dialog.isVisible=true;dialog.files.firstOrNull()}finally{dialog.dispose()}
+}

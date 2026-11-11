@@ -54,7 +54,9 @@ internal object OffscreenGallery {
         }finally {scene.close()}
     }
     @JvmStatic fun main(args:Array<String>) {
-        output=File(args.single());output.mkdirs()
+        output=File(args.first());output.mkdirs()
+        require(args.size in 1..2&&(args.size==1||args[1]=="data-transfer"))
+        if(args.getOrNull(1)=="data-transfer"){finish(DataTransferGallery.render());return}
         val fixtures=DesktopHostTestFixture();fixtures.before()
         val files=mutableListOf<File>()
         try {
@@ -89,7 +91,11 @@ internal object OffscreenGallery {
             }
             files+=PhaseSixGallery.render()
             files+=PhaseEightGallery.render(host)
+            files+=DataTransferGallery.render()
         }finally {fixtures.after()}
+        finish(files)
+    }
+    private fun finish(files:List<File>) {
         val manifest=buildJsonObject {
             put("windowCount",java.awt.Window.getWindows().size);put("audio","test-memory-output-only");put("backend","ImageComposeScene / Skia raster")
             put("images",JsonArray(files.map {file->buildJsonObject {
