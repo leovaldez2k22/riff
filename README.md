@@ -10,22 +10,62 @@ Riff is an independent personal project and is not affiliated with Google or You
 
 ## Availability
 
-**Riff 0.21.0** (version code 35) is the latest release, published on 6 November 2026: [download it from GitHub Releases](https://github.com/leovaldez2k22/riff/releases/tag/v0.21.0) and read the [release notes](docs/release-notes-0.21.0.md). Android 12 or later, 64-bit ARM. It is signed with the same certificate as 0.20.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so it **updates 0.20.0 in place** and keeps downloads, the queue and settings. It does not install over 0.10.0 or earlier, which used an older certificate: uninstall the old app first. From 0.10.0, Backup on this phone keeps your data in Documents/Riff Backup and Riff offers to restore it; downloads are lost. Earlier releases: [0.20.0](docs/release-notes-0.20.0.md) (31 October 2026) and 0.10.0 (24 October 2026).
+**Riff 0.30.0** (version code 36) is the latest release, published on 9 November 2026: [download it from GitHub Releases](https://github.com/leovaldez2k22/riff/releases/tag/v0.30.0) and read the [release notes](docs/release-notes-0.30.0.md). It comes in two free editions, `riff-0.30.0.apk` (**Riff**, about 10 MB) and `riff-plus-0.30.0.apk` (**Riff+**, about 123 MB, with Automix, the app equalizer, Sing and more); installing one replaces the other. Android 12 or later, 64-bit ARM. Both are signed with the same certificate as 0.20.0 and 0.21.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.20.0 or 0.21.0 in place** and keeps downloads, the queue and settings. If you use Automix or the equalizer, choose Riff+. Neither installs over 0.10.0 or earlier, which used an older certificate: uninstall the old app first. From 0.10.0, Backup on this phone keeps your data in Documents/Riff Backup and Riff offers to restore it; downloads are lost. Earlier releases: [0.21.0](docs/release-notes-0.21.0.md) (6 November 2026), [0.20.0](docs/release-notes-0.20.0.md) (31 October 2026) and 0.10.0 (24 October 2026).
 
 This repository continues the project under **leovaldez2k22** with its Git history. Older documents may name earlier accounts.
 
+## The two editions
+
+Riff 0.30.0 comes as **Riff** and **Riff+**, both free. They share one package, version and signing key, so installing one replaces the other. How 0.30.0 was built and verified is in the [implementation plan](docs/feature-implementation-plan-0.30.0-2026-11-07.md).
+
+| Feature | Riff | Riff+ |
+|---|---|---|
+| Browsing, lyrics, downloads, local audio and queue | Yes | Yes |
+| Encore statistics, stories, genres and widget | Yes | Yes |
+| Crossfade, Smart, booster and normalization | Yes | Yes |
+| Automix and its on-device beat model | — | Yes |
+| In-app equalizer and Stats for nerds | — | Yes |
+| In-app updates, Never play, ListenBrainz scrobbling, selecting several songs, playlist import, ringtones | Yes | Yes |
+| Sing (vocal removal), Blend with a friend, Mixes from Encore, DJ order, Most replayed | — | Yes |
+| Headphone profiles (AutoEq), Key, Visualizer, About this song, accent colours and icons, M4A export | — | Yes |
+
+If you used Automix or the app equalizer in 0.21.0, choose **Riff+**. Riff keeps those saved choices and uses Smart for stored Automix; moving back to Riff+ restores the choices. Riff can open the phone's equalizer when one is available. Settings → About offers the other edition at the same version and installs it in the app.
+
+The source and both published 0.30.0 APKs require Android 12 (API 31) or later. The signed 0.30.0 APKs are 10,257,274 bytes (Riff, 9.8 MiB) and 128,974,021 bytes (Riff+, 123.0 MiB); Riff+ bundles its models, so nothing is downloaded later. The [split log](docs/riff-plus-split-plan-2026-11-07.md#implementation-log) records how the editions were separated and verified.
+
 ## Features
 
-**New since 0.10.0** (unreleased; see the [changelog](CHANGELOG.md))
+**New in 0.30.0** ([release notes](docs/release-notes-0.30.0.md)). In both editions:
+
+- **Updates inside the app:** Riff downloads and installs a new version itself, after showing its size, warning on mobile data and checking the file's signature and edition. Switching between Riff and Riff+ works the same way.
+- **Lyrics:** translations under the lines, a chosen source per song, and a Lyrics chip in Search that finds a phrase in your downloads' lyrics.
+- **Never play:** block a song or an artist; radio and the queue skip it, and Settings lists them with Undo.
+- **Scrobbling** to ListenBrainz, counted at half a song or 4 minutes, with unsent plays kept for 7 days.
+- **Select several songs** in albums, playlists, search, Library and history, in the order you tap them, to queue, download or add to a playlist.
+- **Import playlists** from a CSV (Spotify exports included), M3U or Spotify account-data file into Phone playlists, reviewing each match.
+- **Also:** share a song as a YouTube Music or song.link link; set a download, or part of it, as the ringtone; Resume on Bluetooth and Pause on mute; new haptics with a strength setting; Speakers and TVs as a glass pop-out; streamed songs load in full, so seeking is instant; a tidier player menu with Playback tools.
+
+Only in Riff+:
+
+- **Sing** removes the vocals on the phone with Deezer's Spleeter model, bundled.
+- **Blend with a friend:** scan each other's QR code of your 100 most-played songs for one shared blend, with no server.
+- **Mixes from Encore** on Home (On repeat, Time of day, Heating up, Genre mixes and more), made on the phone from your listening.
+- **DJ order** reorders the songs to come by tempo and key: Steady, Build up or Wind down.
+- **Most replayed:** a pill above the seek bar jumps to the part people replay most.
+- **Headphone profiles:** fit one of 8,827 AutoEq profiles, or your own AutoEq file, to the equalizer.
+- **Key** shifts a song by up to six semitones without changing its speed.
+- **Visualizer** bars from Riff's own sound; **About this song** from Wikipedia; **accent colours and launcher icons**; **export a download as an M4A file**.
+
+**Introduced in 0.20.0 and 0.21.0** (see the [changelog](CHANGELOG.md)); the table above shows which edition has them.
 
 - **Liquid Glass** written in Riff, on the shell and every control: a tab bar whose lens lifts, follows your finger, stretches and glides home; glass sliders and segmented controls; heat-aware quality that falls back to plain frost when the phone runs hot, and says so in Look and feel.
-- **Settings redesign:** an opening page with the account, quick switches (Automix, Boost, Data saver, Haptics), search, and a tile per section saying what is set inside; each section a page of glass tiles: the blend drawn live, a dial for the booster, real glass under the glass sliders, a sung lyrics preview, a storage ring. Switch icons change between an off and an on icon as they turn.
+- **Settings redesign:** an opening page with the account, quick switches (the supported blend, Boost, Data saver, Haptics), search, and a tile per section saying what is set inside; each section a page of glass tiles: the blend drawn live, a dial for the booster, real glass under the glass sliders, a sung lyrics preview, a storage ring. Switch icons change between an off and an on icon as they turn.
 - **Moods:** Party, Focus, Commute and Night set the blend, booster, even loudness and Data saver in one tap; keep what is set now as a mood of your own.
-- **Automix:** choose Crossfade, Smart or Automix. Smart and Automix blend where a song winds down, swap the bass halfway, and land on the downbeat when both songs have a beat. An on-device beat model (Beat This! small, int8 ONNX, on ONNX Runtime) finds the beats and bar lines; nothing leaves the phone for it.
+- **Blends:** Crossfade and Smart in both editions; Automix in Riff+. Smart follows each song's ending. Riff+ also supplies the blend filters, bass swap and echo-out, and its on-device Beat This! / ONNX model finds beats and bar lines for Automix; nothing leaves the phone for analysis.
 - **Encore:** listening statistics for the day, week, month, year and lifetime, with charts, stories and genres.
-- **Equalizer:** a Dynamic tone pad or seven manual bands with presets, pre-amp and balance, working before the booster and inside crossfades.
+- **Equalizer (Riff+):** a Dynamic tone pad or seven manual bands with presets and balance, with derived headroom, working before the booster and inside crossfades.
 - **Lyrics:** a redesigned player whose current line is swept word by word, held words before the instrumental dots, other lines blurred and faded, romanized lyrics, lrc.red as a source.
-- **Everywhere else:** Android Auto; Cast to Chromecasts and Google speakers; open YouTube Music links in Riff; search suggestions and a top result; skip the silence at a song's end; playback speed; sleep timer by songs or time; song quality per network; stats for nerds; Undo for removals; lock-screen Shuffle and Like; app shortcuts and a play/pause tile; predictive back; a side rail and player pane on large screens; Inter as Riff's type; status bar icons that follow the cover.
+- **Everywhere else:** Android Auto; Cast to Chromecasts and Google speakers; open YouTube Music links in Riff; search suggestions and a top result; skip the silence at a song's end; playback speed; sleep timer by songs or time; song quality per network; Riff+ Stats for nerds; Undo for removals; lock-screen Shuffle and Like; app shortcuts and a play/pause tile; predictive back; a side rail and player pane on large screens; Inter as Riff's type; status bar icons that follow the cover.
 
 **Since earlier releases**
 
@@ -64,19 +104,21 @@ Taken on a phone from the current source (30 October 2026). The account name and
 
 ## Phones
 
-Android 12 (API 31) or later; target API 36. The release APK contains native code for 64-bit ARM (`arm64-v8a`) only. A separate `lite` build adds 32-bit ARM (`armeabi-v7a`) for older phones (`scripts/build-lite.ps1`). x86 emulators run the debug build.
+Android 12 (API 31) or later; target API 36. The release APK contains native code for 64-bit ARM (`arm64-v8a`) only. x86 emulators run the debug build.
 
 ## Build
 
-Requirements: **JDK 21**, **Android SDK platform 37**, **build-tools 36.0.0**, and **Gradle 8.13** through the included wrapper (its download is checked against Gradle's published checksum). Dependencies are checked against `gradle/verification-metadata.xml`.
+Requirements: **JDK 21**, **Android SDK platform 37**, **build-tools 36.0.0**, and **Gradle 9.8.2** through the included wrapper (its download is checked against Gradle's published checksum). Dependencies are checked against `gradle/verification-metadata.xml`.
 
 ```powershell
 $env:JAVA_HOME = 'C:\path\to\jdk-21'
 $env:ANDROID_HOME = 'C:\path\to\Android\Sdk'
-.\gradlew.bat :app:testDebugUnitTest :app:lintRelease :app:assembleDebug
+.\gradlew.bat :app:testRiffDebugUnitTest :app:testPlusDebugUnitTest :app:lintRiffRelease :app:lintPlusRelease :app:assembleRiffDebug :app:assemblePlusDebug
 ```
 
 On macOS or Linux, set `JAVA_HOME` and `ANDROID_HOME` and use `./gradlew`.
+
+The `edition` flavors are `riff` (default) and `plus`; both retain the same package and signing identity. Riff omits Automix's runtime/model, the in-app equalizer and Stats for nerds; Plus owns their implementations and dependencies under `app/src/plus`. APKs are under `app/build/outputs/apk/<edition>/<build-type>`. Use `--edition plus` for a Plus device, packaging or benchmark lane; the PR lane always checks both.
 
 ### Checks
 
@@ -92,14 +134,14 @@ python scripts/quality/verify.py --lane pr
 | Emulator | `verify.py --lane emulator --allow-install` | One emulator; its network is turned off |
 | Physical device | `verify.py --lane device --allow-install --serial <id> --tier R\|L` | An authorized test phone, named explicitly |
 | Benchmarks | `verify.py --lane benchmark --allow-install --serial <id> --tier R\|L` | A phone; emulator timings are refused |
-| Packaging | `verify.py --lane packaging [--allow-install --previous-apk <apk>]` | A signed candidate; an emulator for the upgrade check |
+| Packaging | `verify.py --lane packaging --allow-install --previous-apk artifacts/release/riff-0.21.0.apk --probe-apk artifacts/quality/packaging-probe/edition-switch-probe.apk` | Both signed candidates and the signed test probe; a fresh disposable emulator |
 | Desktop | `verify.py --lane desktop` | Nothing installed: the Windows app's compile, unit tests and provider graph check |
 
 Without `--allow-install` nothing touches a device. See [testing](docs/quality/testing.md) and [CI lanes](docs/quality/ci-lanes.md).
 
 ### Release candidate
 
-Release signing credentials stay outside Git ([release signing](docs/release-signing.md)). `scripts/build-release-candidate.ps1` builds, signs and checks the certificate (`-Offline`, `-OutDir`, and `-Toolchain` to build a clean worktree with the main checkout's key and Gradle cache; `-Preview` also builds **Riff Preview**, the same release under the package `com.musicglass.personal.preview`, which installs beside an installed release without touching its data); `scripts/package-source.ps1` writes the matching source archive from the files Git tracks. CI builds an unsigned release. Debug builds use a different key and cannot update a release in place. Never commit keys, passwords, cookies or signed media URLs.
+Release signing credentials stay outside Git ([release signing](docs/release-signing.md)). `scripts/build-release-candidate.ps1` builds, signs and checks the certificate (`-Offline`, `-OutDir`, and `-Toolchain` to build a clean worktree with the main checkout's key and Gradle cache; `-Preview` also builds **Riff Preview** and **Riff+ Preview** under `com.musicglass.personal.preview`; either preview replaces the other and installs beside the release); `scripts/package-source.ps1` writes one source archive from Git-visible files and verifies every current APK fingerprint input and its bytes. The packaging lane checks the signed source identity and upgrade/switch data using the [test-only probe](scripts/quality/build-packaging-probe.ps1). CI builds an unsigned release. Debug builds use a different key and cannot update a release in place. Never commit keys, passwords, cookies or signed media URLs.
 
 Benchmarks and the Baseline Profile generator are in `:benchmark` and run against a separate fixture-fed build (`com.musicglass.personal.benchmark`). See [performance](docs/quality/performance.md).
 

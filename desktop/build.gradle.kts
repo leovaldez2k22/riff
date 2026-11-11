@@ -434,7 +434,7 @@ tasks.register<JavaExec>("genreLookupAcceptance") {
 }
 
 val copyDesktopBeatModel=tasks.register<Copy>("copyDesktopBeatModel"){
-    val model=rootProject.file("app/src/main/assets/automix/beat-this-small0-int8.onnx")
+    val model=rootProject.file("app/src/plus/assets/automix/beat-this-small0-int8.onnx")
     from(model);into(layout.buildDirectory.dir("generated/riffResources/automix"))
     doFirst{
         check(model.length()==4655416L)

@@ -42,7 +42,7 @@ internal suspend fun requestSongDownload(context:Context,track:ProviderTrack,onN
     try {
         if(!OfflineMusicStore.get(context).canSave) {uiHaptic(HapticCue.Reject);onNotice(VERIFY_TO_SAVE_NOTICE);return}
         withContext(Dispatchers.IO) {OfflineMusicStore.get(context).run {unhide(currentScope,track.videoId);enqueue(track)}}
-        DownloadCoordinator.start(context);uiHaptic(HapticCue.Confirm);onNotice(string(R.string.downloading_highest_available_audio_artwork))
+        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download);onNotice(string(R.string.downloading_highest_available_audio_artwork))
     } catch(e:CancellationException) {throw e} catch(_:Exception) {uiHaptic(HapticCue.Reject);onNotice(string(R.string.could_not_start_download_retry_from_download))}
 }
 /** What a song's menu offers for its download (Q16B): to remove one that is ready or on its way, else to download it. */
@@ -100,7 +100,7 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
         if(!OfflineMusicStore.get(context).canSave) {uiHaptic(HapticCue.Reject);onNotice(VERIFY_TO_SAVE_NOTICE);return}
         val count=withContext(Dispatchers.IO) {OfflineMusicStore.get(context).enqueueSongs(tracks)}
         if(count==0) {onNotice(string(R.string.no_downloadable_songs_in_this_collection));return}
-        DownloadCoordinator.start(context);uiHaptic(HapticCue.Confirm)
+        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download)
         onNotice(quantity(R.plurals.n_songs_queued_for_download, count))
     } catch(e:CancellationException) {throw e} catch(_:Exception) {uiHaptic(HapticCue.Reject);onNotice(string(R.string.could_not_start_playlist_download_retry_from))}
 }
@@ -159,6 +159,7 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
             finally {clearingCache=false}
         }},modifier=Modifier.testTag("confirm_clear_cache")) {Text(if(cacheFailure==null) string(R.string.clear_cache) else string(R.string.try_again),color=Pink)}},
         dismissButton={TextButton(enabled=!clearingCache,onClick={confirmClearCache=false;cacheFailure=null}) {Text(if(cacheFailure==null) string(R.string.cancel) else string(R.string.close))}})
+    Edition.SingStorageRow(onNotice)
 }
 
 private data class DownloadDisplay(val song:OfflineSong,val ready:Boolean,val artwork:String?)
@@ -184,7 +185,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         text={Text(deleteFailure?:string(R.string.remove_all_downloaded_songs_artwork_and_lyri),
             modifier=Modifier.testTag(if(deleteFailure==null) "delete_downloads_prompt" else "delete_downloads_failure"))},
         confirmButton={TextButton(enabled=!deleting,onClick={deleting=true;deleteFailure=null;scope.launch {
-            try {withContext(Dispatchers.IO) {store.removeAll(account)};deleteScope=null;uiHaptic(HapticCue.Confirm);onNotice(string(R.string.all_downloads_deleted))}
+            try {withContext(Dispatchers.IO) {store.removeAll(account)};deleteScope=null;uiHaptic(HapticCue.Remove);onNotice(string(R.string.all_downloads_deleted))}
             catch(e:CancellationException) {throw e} catch(_:Exception) {deleteFailure=string(R.string.not_every_download_could_be_deleted_some)}
             finally {deleting=false}
         }},modifier=Modifier.testTag("confirm_delete_downloads")) {Text(if(deleteFailure==null) string(R.string.delete_all_downloads_2) else string(R.string.try_again),color=Pink)}},
@@ -260,6 +261,11 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
             val song=entry.song;var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
+            // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
+            val own=entry.ready && !active && song.scope==store.currentScope
+            var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
+            if(ringtone) RingtoneDialog(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
+            val export=if(own) Edition.downloadExport(song.track,song.scope,song.durationMs,onNotice) else null
             Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))
                 Row(Modifier.fillMaxWidth().heightIn(min=60.dp).clickable {if(entry.ready) play(song.track.videoId) else {uiHaptic();detailsId=song.track.videoId}}
@@ -280,6 +286,8 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                             if(song.status==DownloadState.Failed || song.status==DownloadState.Paused || song.status==null || song.artworkState=="failed" || song.lyricsState=="failed")
                                 SongActionItem(downloadRetryLabel(entry.ready),onClick={menu=false;scope.launch {requestSongDownload(context,song.track,onNotice)}})
                             if(!song.pinned && entry.ready) SongActionItem("Keep downloaded",onClick={menu=false;scope.launch {requestSongDownload(context,song.track,onNotice)}})
+                            if(own && song.durationMs>=RINGTONE_MIN_MS) SongActionItem("Set as ringtone",onClick={menu=false;ringtone=true})
+                            export?.let {start->SongActionItem("Export as M4A",onClick={menu=false;start()})}
                             if(active) SongActionItem("Pause download",onClick={menu=false;scope.launch {withContext(Dispatchers.IO) {store.pause(song.scope,song.track.videoId)}}})
                             SongActionItem("Remove download",onClick={menu=false;scope.launch {requestSongRemoval(context,song.track,onNotice,song.scope)}})
                         }
