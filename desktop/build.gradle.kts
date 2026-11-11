@@ -465,6 +465,17 @@ tasks.register<Test>("automixRecordedTest") {
     dependsOn(buildDesktopNative,prepareAutomixRecordedCorpus)
 }
 
+// Recovery R1.4: the 50k-row library timing (under 100 ms) failed at 112 ms in a loaded unit lane and passed at 35 ms
+// alone. It is a wall-clock check, so it runs by itself after the unit tests, never alongside other Gradle forks.
+tasks.test { exclude("**/LargeLibraryBenchmarkTest*") }
+tasks.register<Test>("largeLibraryTimingTest") {
+    testClassesDirs=sourceSets.test.get().output.classesDirs
+    classpath=sourceSets.test.get().runtimeClasspath
+    filter{includeTestsMatching("com.musicglass.desktop.LargeLibraryBenchmarkTest")}
+    maxParallelForks=1
+    mustRunAfter(tasks.test,":desktop-data:test")
+}
+
 tasks.register<JavaExec>("remoteRestartAcceptance") {
     classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemoteRestartAcceptance")
