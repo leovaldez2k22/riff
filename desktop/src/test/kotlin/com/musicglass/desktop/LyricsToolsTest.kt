@@ -179,7 +179,8 @@ class LyricsToolsTest {
         }
         val scene=ImageComposeScene(800,600,Density(1f),ui){CompositionLocalProvider(LocalLyricsShareActions provides actions,LocalLyricsShareDirectory provides root){RiffTheme(true){Box(Modifier.fillMaxSize()){LyricsShareTools(lines,song){}}}}}
         var frame=0L
-        suspend fun until(label:String){repeat(400){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close();if(scene.renderedText().contains(label))return};fail("Missing $label: ${scene.renderedText()}")}
+        // Bounded by wall time, not a frame count: image preparation runs off the UI thread and is slower under a loaded lane.
+        suspend fun until(label:String){val end=System.nanoTime()+20_000_000_000L;while(System.nanoTime()<end){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close();if(scene.renderedText().contains(label))return;Thread.sleep(2)};fail("Missing $label: ${scene.renderedText()}")}
         try{
             until("Copy image");tap(scene,"Copy image");until("Image copied");assertEquals(1,copies)
             scene.render(++frame*16_666_667).use{image->image.encodeToData()!!.use{File("../artifacts/desktop/phase8-complete/share-popup.png").apply{parentFile.mkdirs();writeBytes(it.bytes)}}}

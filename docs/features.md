@@ -1,6 +1,39 @@
 # Features and behavior
 
-This guide describes Riff 0.10.0 (version code 33), the final candidate of the excellence plan, prepared and not published, as built from this repository on 24 October 2026. The last distributed APK, 0.9.0-rc20 (4 October 2026), predates most of what is new here; see the [release notes](release-notes-0.10.0.md), the [changelog](../CHANGELOG.md) and the [README](../README.md) for availability.
+This guide describes Riff 0.30.0, published on 9 November 2026 in two editions; see the [README](../README.md) for downloads and the [release notes](release-notes-0.30.0.md) for what changed since 0.21.0. The [implementation plan](feature-implementation-plan-0.30.0-2026-11-07.md) records how each 0.30.0 feature was built and verified.
+
+## Editions
+
+Both editions are free. Browsing, lyrics, downloads, local audio, queue features, Encore (including stories, genres and the widget), Crossfade, Smart, boost and normalization are in both. **Riff+** adds Automix and its beat model/runtime, the in-app equalizer and Stats for nerds, and the features under [Only in Riff+](#only-in-riff). Riff offers the phone's equalizer when available.
+
+They share the package, version and signing key. Installing one replaces the other. Stored Automix reads as Smart in Riff; app EQ and player-stat settings are kept without being applied. Moving back to Riff+ restores them. Party follows this same fallback. Settings → About offers the other edition at the installed version, when update checks are on and the release lists its exact APK, and installs it in the app as it does an update (see [Updates](#updates)).
+
+## New in 0.30.0, both editions
+
+- **Never play:** block a song or an artist from a song's menu. Radio and the queue skip a blocked song; a blocked song is also sent to YouTube Music as not interested, while an artist stays on Riff's list only. Settings → Library → Not interested lists them, each with Undo.
+- **Scrobbling** to ListenBrainz (Settings → Library and privacy), off until connected. A song longer than 30 s counts once half of it or 4 minutes has been heard; skipping ahead doesn't add to that. Unsent plays wait up to 7 days. Riff also supports Last.fm, but only in a build made with a Last.fm API key; the published 0.30.0 builds have none.
+- **Select several songs** in albums, playlists, search, Library and history, in the order tapped, to queue, download or add to a playlist; a check appears beside each song and a glass bar holds the actions.
+- **Import playlists** from a CSV (Spotify exports included), M3U or Spotify account-data file into Phone playlists, reviewing each match; a copy to YouTube Music asks for confirmation every time.
+- **Lyrics:** translations under the lines when the source sends them, a chosen source per song, and a Lyrics chip in Search that finds a phrase in the lyrics of your downloads, on the phone only.
+- **Share song** offers a YouTube Music link or a song.link page; **Set as ringtone** uses a download or part of it.
+- **Resume on Bluetooth** and **Pause on mute** (plays again when the volume comes back up), both off by default in Settings → Sound.
+- **Haptics** composed per action, with a Haptic strength setting (Light, Normal, Strong).
+- **Streaming** loads the whole song while it plays, so seeking is instant; Data saver keeps a one-minute buffer. The playback cache has no size limit and drops its oldest audio only when the phone gets below 2 GB free.
+- **Player menu:** About this song, Add to playlist, Share song, View album, View artist, Never play and Pin to speed dial, with Sleep timer, Playback speed and the equalizer under Playback tools.
+
+## Only in Riff+
+
+- **Sing** removes the vocals on the phone with Deezer's Spleeter 2-stems model (bundled, MIT), for downloads, files on the phone and streamed songs once fully loaded. Settings → Downloads → Clear Sing instrumentals frees their space (about 10 MB per minute of music).
+- **Blend with a friend:** each phone shows a QR code of its 100 most-played songs; scanning each other's gives both the same blend in Phone playlists, with no server.
+- **Mixes from Encore** on Home: On repeat, Time of day, Heating up, New finds that stuck, Artist mixes, Your weekday, Season throwback and Genre mixes, made on the phone.
+- **DJ order** reorders the songs to come by tempo and key (Steady, Build up, Wind down), with a preview and Undo, for songs downloaded or on the phone.
+- **Most replayed:** a pill above the seek bar jumps to the most replayed part, and a seek drag ticks as it passes it.
+- **Headphone profiles:** search 8,827 bundled AutoEq profiles or import an AutoEq file, fitted to the equalizer's manual bands (on the Manual tab); Revert restores your own curve.
+- **Key** shifts a song up to six semitones without changing its speed, on the Equalizer screen.
+- **Visualizer** bars from Riff's own output, never the microphone; off by default, in Appearance.
+- **About this song** shows the song's and artist's story from Wikipedia, fetched only when opened.
+- **Accent colours and launcher icons:** three styles in eight colours, with the app tinted to match.
+- **Export as M4A** saves a finished download as a tagged file with its cover.
 
 ## Browse, search and library
 
@@ -36,11 +69,11 @@ This guide describes Riff 0.10.0 (version code 33), the final candidate of the e
 
 ## Player, queue and widgets
 
-- The notification, lock screen and car show **Shuffle** and, for a YouTube Music song while signed in, **Like** beside the transport buttons. The player menu's **Stats for nerds** shows delivery (SABR, HLS, direct or on the phone), format, codec, bitrate, sample rate, decoder, buffered time, the network estimate and dropouts, refreshed every second, with **Copy**. The back gesture previews where it goes: the player shrinks toward the mini player, a pushed page slides aside (none under reduced motion).
-- The full player follows BitChord's layout while keeping Riff's X, NOW PLAYING, shuffle and repeat: the cover melts into a blurred backdrop made from its own colours, the title is larger with the artist under it at 55 %, like and more sit in round buttons, the current lyric line shows above a thin seek bar (tap for the full lyrics; **Settings → Appearance** turns it off), the time row names the song quality, and the output is a pill. **Show stats for nerds** adds the format line over the art.
+- The notification, lock screen and car show **Shuffle** and, for a YouTube Music song while signed in, **Like** beside the transport buttons. The Riff+ player menu's **Stats for nerds** shows delivery (SABR, HLS, direct or on the phone), format, codec, bitrate, sample rate, decoder, buffered time, the network estimate and dropouts, refreshed every second, with **Copy**. The back gesture previews where it goes: the player shrinks toward the mini player, a pushed page slides aside (none under reduced motion).
+- The full player follows BitChord's layout while keeping Riff's X, NOW PLAYING, shuffle and repeat: the cover melts into a blurred backdrop made from its own colours, the title is larger with the artist under it at 55 %, like and more sit in round buttons, the current lyric line shows above a thin seek bar (tap for the full lyrics; **Settings → Look and feel** turns it off), the time row names the song quality, and the output is a pill. **Show stats for nerds** adds the format line over the art.
 - The tab bar, search button and mini player are glass: they bend what scrolls behind them at their rims, with a faint colour fringe and a light from the top left. Holding a finger on the tabs lifts a clear glass lens that magnifies the tab under it. The category and filter chips, back buttons, the player's like, more and output buttons, the queue's buttons and toggles, the lyrics page's buttons, menus, dialogs and snack bars, the Settings groups, the equalizer's cards and Dynamic / Manual switcher, and the sign-in panels are glass too; a slider's thumb turns to clear glass while held, and a switch's thumb while it moves. Power saver or a warm phone drops the fringe; a phone about to throttle, and Android 12, draw frosted glass instead; high-contrast controls stay opaque.
 - Text is set in Inter 4.1, Display for titles, headings, the song title and sung lyrics, Text for everything smaller; page titles are 34 sp, and Settings rows read larger with their help in grey beneath.
-- **Equalizer** (Settings → Sound, or the player menu): Dynamic is a tone pad, left warmer and right brighter, up bringing the middle forward, Broad or Focused; Manual is seven bands from 60 Hz to 14 kHz with presets. A pre-amp keeps the loudest point at 0 dB, balance moves the sound left or right, and the curve is drawn below. Riff's equalizer works before the booster, also in crossfades; the phone's own equalizer is one tap away when it has one.
+- **Equalizer (Riff+)** (Settings → Sound, or the player menu): Dynamic is a tone pad, left warmer and right brighter, up bringing the middle forward, Broad or Focused; Manual is seven bands from 60 Hz to 14 kHz with presets. Derived headroom keeps the loudest point at 0 dB, balance moves the sound left or right, and the curve is drawn below. The app equalizer works before the booster, also in crossfades; the phone's own equalizer is one tap away when it has one.
 - Settings → Widgets offers Compact, Wide, Artwork, Player, Large and Circle home-screen widgets. Widget resizing and pinning depend on the launcher. The player menu has preset and custom sleep timers up to 24 hours; the full player displays the remaining time and fades its own volume smoothly during the final 15 seconds before pausing. Cancelling or changing a timer restores the prior player volume; system media volume is unchanged. A running timer keeps its deadline if Android stops the app and is re-armed when playback restarts.
 - Settings -> Data usage -> Data saver requests lower-bitrate audio and up to 360p video for newly resolved streams. It is off by default, persists across restarts, and leaves the current stream and download quality unchanged. **Song quality** (High, Medium by default, or Low) chooses what streams ask for; High carries YouTube's Premium hint once Premium is confirmed; Data saver wins while it is on, and downloads always ask for the highest. It is kept per phone and travels in the export file and the backup. Queue rows show a remove button; removing the final song clears the queue and pauses playback.
 - The audio-output icon follows the selected route: phone, earphones, headphones or external speakers. The navigation selector springs in both axes and locally refracts icons and labels on Android 13+; Android 12 uses a local elastic fallback. Solid controls and reduced motion disable the refraction.
@@ -59,7 +92,7 @@ This guide describes Riff 0.10.0 (version code 33), the final candidate of the e
 - Hold a lyric line for 650 ms to share: pick up to five lines above or below it, in a cover, dark, Riff pink or Aurora look, then **Save to Pictures/Riff** or **Share**; a tap on a timed line still seeks to it. Punctuation lights with its word.
 - Lyrics timing starts and resets at +0.2s. Timing and option menus use a blurred backdrop with sharp controls. Appearance has separate Glass intensity and Frosted glass intensity sliders; frosted glass is on by default at 20 %, covers the glass to its edge and bends at the rim. High-contrast controls use opaque backgrounds. Settings are grouped in compartments (Sound, Look & feel, Downloads & data, Library & privacy, Widgets, About) that open one at a time. Tapping the queue thumbnail returns to the player using its artwork transition.
 - Haptics use Android semantic touch feedback, respect the system touch setting, and can be disabled in Settings. The boost, crossfade and glass sliders tick as they move: the boost strongest at 100, 200 and 300 %, lighter at 150 and 250 %, lightest at the quarter steps; crossfade at each second; glass every 25 %. Routine scrolling, typing, background work and automatic song changes remain silent. Double tapping Home, Podcasts, Radio or Library resets its own root and scroll state; Search also focuses the field and keyboard.
-- Lines that aren't being sung are very slightly blurred, more the further they are from the sung one, and the lyrics fade out at the top and bottom of the page. The blur stops while you scroll the lyrics yourself, for unsynced lyrics and under Reduce motion; Settings → Appearance → Blur other lyric lines turns it off.
+- Lines that aren't being sung are very slightly blurred, more the further they are from the sung one, and the lyrics fade out at the top and bottom of the page. The blur stops while you scroll the lyrics yourself, for unsynced lyrics and under Reduce motion; Settings → Look and feel → Blur other lyric lines turns it off.
 - During an instrumental stretch of 4 seconds or more (an intro, a solo, a break between verses), three dots fill one after another until the singing returns, where the lyrics say when each line ends. Tapping them plays from the start of the stretch.
 - Lyrics can also come from lrc.red, which often has word timing.
 - For lyrics in another script (Hindi, Japanese, Korean, Russian and others), a chip under the lyrics switches between the original, a romanized form and both. The romanization comes from the lyrics source when it has one, otherwise the phone makes one ("Auto").
@@ -69,16 +102,16 @@ This guide describes Riff 0.10.0 (version code 33), the final candidate of the e
 - YouTube Music and YouTube links can be shared to Riff, or opened in it once allowed in Android's settings (Settings → Playback → Open YouTube Music links in Riff): songs, videos, playlists, albums and artists, with a start time when the link has one.
 - Removing a song from the queue offers **Undo**, which puts it back where it was; removing one from your playlist offers Undo too, which adds it back at the end.
 - In the full player, a song title too long for its line scrolls slowly after a pause. The mini player, lists and the queue keep "…".
-- Screens move at a calm pace (Settings → Appearance → Calm transitions; off makes them quicker). Things that follow your finger or the music keep their own timing.
+- Screens move at a calm pace (Settings → Look and feel → Calm transitions; off makes them quicker). Things that follow your finger or the music keep their own timing.
 - The top and bottom of each screen fade to slightly dark, under the status bar and behind the floating bar.
 - Over a light cover in the full player, the status bar's clock and icons, the close button and "NOW PLAYING" turn dark so they stay readable.
 
 ## Automatic crossfade
 
-Enable **Settings → Audio → Crossfade** and select a duration from **1–12 seconds**. Visual fades occur only during eligible automatic audio handoffs, for the entire live blend. Manual selection or skipping replaces the song presentation immediately.
+Enable **Settings → Sound → Crossfade** and select a duration from **1–12 seconds**. Visual fades occur only during eligible automatic audio handoffs, for the entire live blend. Manual selection or skipping replaces the song presentation immediately.
 
 - Crossfade prepares the outgoing audio copy up to 30 seconds before the blend and preloads up to 12 seconds of the next track. Audio with a null video URI remains eligible. Artwork, title and artist follow the live audio blend in the full player, mini player and queue header for its entire duration, respecting reduced motion. Manual song changes and crossfade-off playback replace content immediately. Both gains use one monotonic equal-power ramp; decoder startup and buffering hold progress without compressing the duration, and delayed ticks are bounded to prevent volume jumps. The outgoing copy uses matching loudness processing. Pauses, seeks and disabling crossfade cancel it; live/video items, repeat-one and active sleep timers do not blend.
-- **Smart crossfade** (off by default) reads the end and start of downloaded and on-device songs: the blend starts where the song winds down and ends with its last sound, 4–12 seconds, the next song skips a short quiet intro, and halfway through the bass of one song is swapped for the other's. When both songs have a steady beat, the blend starts on a downbeat of the outgoing song (the first of a four-bar phrase where one is near) and the next song comes in on its own downbeat. Streams keep the set timing with the bass swap; an album played in order blends plainly.
+- **Smart** reads the ending and start of downloaded/on-device songs and completed streams already available for analysis. It follows the ending and skips a short quiet intro. Riff uses this timing without beat alignment or blend filters. Riff+ retains its bass-swap filters; Automix in Riff+ adds model beat/bar analysis. An album played in order blends plainly.
 - **Skip silence at the end of songs** (off by default) moves on once a song has been silent for 1.5 seconds near its end; **Skip all silence** trims every gap, also inside songs.
 
 ## Playback reliability
@@ -98,7 +131,9 @@ Ordinary online audio now uses direct transport. Playback cache identities disti
 
 ## Updates
 
-- Riff never downloads or installs updates. A build made with a release feed can ask it once a day whether a newer version exists and show one notice per version that opens the release page (Settings → About → Check for updates, on by default). **This build has no feed**, because no release is published, so it shows no such setting and makes no request ([update notice](quality/update-notice.md)).
+- Published builds ask this repository's GitHub releases once a day whether a newer version exists (Settings → About → Check for updates, on by default; [update notice](quality/update-notice.md)).
+- From 0.30.0 Riff can download and install the update itself: it shows the size first and warns on mobile data, then checks the file's signature and edition before Android asks you to install. Switching between Riff and Riff+ works the same way. A build made without a release feed shows no such setting and makes no request.
+- An update from 0.30.0 inside the app has not been tried on a phone yet, since it needs a later published release.
 
 ## Historical records
 

@@ -7,3 +7,5 @@ app/src/test/resources/quality/**/*.json text eol=lf
 app/src/androidTest/assets/quality/**/*.json text eol=lf
 # Signed desktop update vectors: the signatures and digests cover the exact bytes, so they are never converted.
 desktop/src/test/resources/update-v1/** -text
+# The bundled AutoEq list (Riff+): the same bytes in every checkout, so the APK does not depend on core.autocrlf.
+app/src/plus/assets/autoeq/profiles.tsv text eol=lf

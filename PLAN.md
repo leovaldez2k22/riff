@@ -1503,7 +1503,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[ ] Task 6.16: Diagnostics and What's New**
   - **Goal:** Support tools.
-  - **Files to Create / Modify / Delete:** Create `$D/ui/screens/DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt`. Port from `$A/DiagnosticsScreen.kt`, `$A/NerdStats.kt`, `$A/WhatsNew.kt`, `$A/PrivacyDataScreen.kt`.
+  - **Files to Create / Modify / Delete:** Create `$D/ui/screens/DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt`. Port from `$A/DiagnosticsScreen.kt`, `$AP/NerdStats.kt`, `$A/WhatsNew.kt`, `$A/PrivacyDataScreen.kt`.
   - **Key Classes, Interfaces & Signatures:** Reads `AudioCommand.QueryDiagnostics`.
   - **Implementation Details:** Show underruns, device, codec and blend reason. Log export strips personal paths. What's New reads `CHANGELOG.md` content bundled at build time.
   - **Verification Step:** Redaction test, and gallery image.
@@ -1762,7 +1762,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[ ] Task 10.4: Move transition and EQ maths**
   - **Goal:** One audio plan.
-  - **Files to Create / Modify / Delete:** Move `$D/automix/SmartTransition.kt`, `$D/automix/BeatTracker.kt`, `$D/automix/BlendPolicy.kt`, `$D/CanonicalEqualizerCurve.kt`, and Android's counterparts (`$A/SmartTransition.kt`, `$A/BeatTracker.kt`, `$A/EqualizerCurve.kt`) to `riff-core`.
+  - **Files to Create / Modify / Delete:** Move `$D/automix/SmartTransition.kt`, `$D/automix/BeatTracker.kt`, `$D/automix/BlendPolicy.kt`, `$D/CanonicalEqualizerCurve.kt`, and Android's counterparts (`$A/SmartTransition.kt`, `$A/BeatTracker.kt`, `$AP/EqualizerCurve.kt`) to `riff-core`.
   - **Key Classes, Interfaces & Signatures:** Same signatures.
   - **Implementation Details:** Verify allocation behaviour doesn't change on the mixer path.
   - **Verification Step:** Android's and desktop's reference tests pass. Equalizer acceptance within 1.5e-5.
@@ -1870,12 +1870,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 | 21. Launcher styles (the icon half) | Not applicable to the installed shortcut. Task 12.19 may change the running window's icon |
 | 6. Bluetooth resume (the Android route half) | Adapted as Task 12.11 |
 
-- **[ ] Task 12.1: Follow the split's file moves**
+- **[x] Task 12.1: Follow the split's file moves**
   - **Goal:** Desktop still builds after Android's split is merged in. Can run before the rest of the phase.
   - **Files to Create / Modify / Delete:** Modify `desktop/build.gradle.kts` (`copyDesktopBeatModel`, around line 386 on 7 November). Modify this plan's Tasks 6.16 and 10.4.
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** The split moved `beat-this-small0-int8.onnx` from `app/src/main/assets/automix/` to `app/src/plus/assets/automix/`. `copyDesktopBeatModel` still reads the old path, so its size check fails as soon as `desktop/foundation` contains the split. Point it at the new path and keep the size and SHA-256 checks as they are. The split also moved `NerdStats.kt` and `EqualizerCurve.kt` to `$AP`. Change those references in Tasks 6.16 and 10.4. In Task 10.4, Android's use of the shared EQ curve must stay in the Plus source set, so the split's stage 4 check (no equalizer classes in the Riff APK) still passes.
   - **Verification Step:** With the split merged, `copyDesktopBeatModel` passes and **Unit** passes. A scratch copy of the model with one byte changed still fails the build.
+  - **Done 11 November 2026 (recovery R1.2):** `main` (`caef2e9`) merged. `copyDesktopBeatModel` reads `app/src/plus/assets/automix/`; size and SHA-256 unchanged and matching. One flipped byte fails with "Beat model differs"; restored. Tasks 6.16 and 10.4 now point at `$AP`. Desktop lane `--offline`: compile, unit (643 of 643) and provider-jvm pass. Two tests needed changes after the merge: `ThemeContractTest` reads Android's `RiffPink` (0.30.0 turned `Pink` into the accent getter), and `LyricsToolsTest`'s share wait is bounded by 20 s of wall time instead of 400 frames, since it failed under the loaded lane and passed alone.
 
 - **[ ] Task 12.2: Parity rows for 0.30.0**
   - **Goal:** Every 0.30.0 feature has a desktop row (needs D12 and D13).

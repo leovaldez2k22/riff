@@ -1,0 +1,30 @@
+{
+  "version": 36,
+  "cards": [
+    {
+      "title": "Meet Riff+",
+      "body": "Everything in Riff, plus Automix, the app equalizer and Stats for nerds. Both editions are free.",
+      "action": "player"
+    },
+    {
+      "title": "Sing",
+      "body": "Remove the vocals from a song, right on the phone. Find it under Playback tools in the player's menu.",
+      "action": "player"
+    },
+    {
+      "title": "Blend with a friend",
+      "body": "Scan each other's QR code and both get one playlist from your 100 most-played songs. Library → Phone playlists.",
+      "action": ""
+    },
+    {
+      "title": "Your headphones, tuned",
+      "body": "Pick your headphones from thousands of AutoEq profiles, and change a song's key, on the Equalizer screen.",
+      "action": "equalizer"
+    },
+    {
+      "title": "Mixes made from Encore",
+      "body": "On repeat, Time of day, Heating up and more on Home, built on the phone from what you play.",
+      "action": ""
+    }
+  ]
+}

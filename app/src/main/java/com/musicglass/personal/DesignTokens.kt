@@ -31,6 +31,14 @@ internal object RiffSpace {
     val item = 8.dp
     /** Between a title and the line under it. */
     val tight = 4.dp
+    /** Between chips or small buttons in a row. */
+    val chipGap = 6.dp
+    /** Above and below a dense row's words. */
+    val rowPad = 10.dp
+    /** Above a section heading inside a screen. */
+    val section = 20.dp
+    /** A two-line row that is not a list row with artwork. */
+    val compactRow = 56.dp
     /** Inside a card or a message, and between unrelated blocks. */
     val block = 16.dp
     /** The least height and width of anything that can be pressed. */
@@ -219,6 +227,35 @@ internal object RiffEncore {
     val storyShare = 52.dp
 }
 
+/** Riff+'s mixes from Encore (feature 13) on Home: the card and its title. */
+internal object RiffMixes {
+    val card = 150.dp
+    val title = 13.sp
+}
+
+/** Riff+'s Appearance page (feature 21): the chosen icon's ring and the colour swatches. */
+internal object RiffAppearance {
+    val iconRing = 2.dp
+    val iconCorner = 18.dp
+    val swatch = 36.dp
+    val swatchRing = 3.dp
+}
+
+/** Riff+'s DJ order (feature 18): the preview of the new order scrolls past this height. */
+internal object RiffDjOrder {
+    val previewMax = 320.dp
+}
+
+/** Feature 24: Blend with a friend, the preview of the songs a code carries. */
+internal object RiffBlend {
+    val previewMax = 280.dp
+}
+
+/** Riff+'s "About this song" panel (feature 17): it scrolls past this height. */
+internal object RiffBackgroundPanel {
+    val maxHeight = 520.dp
+}
+
 internal object RiffNerdStats {
     /** The label column, wide enough for "Network estimate". */
     val label = 128.dp
@@ -310,6 +347,40 @@ internal object RiffText {
     const val TABULAR = "tnum"
 }
 
+/** A sheet's grab handle. */
+internal object RiffSheet {
+    val handle = androidx.compose.ui.unit.DpSize(32.dp, 4.dp)
+}
+
+/** Feature 22: the check gutter a list row opens while songs are being selected, and the selection bar. */
+internal object RiffSelection {
+    val gutter = 40.dp
+    val check = 22.dp
+    val stroke = 2.dp
+    val action = 64.dp
+}
+
+/** Feature 4 (Riff+): the most-replayed mark on the seek bar. */
+internal object RiffReplayPeak {
+    val mark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
+    val markCorner = 1.dp
+}
+
+/** Feature 10 (Riff+): the visualizer's strip of bars. */
+internal object RiffVisualizer {
+    val height = 36.dp
+    val gap = 3.dp
+    val leastBar = 2.dp
+}
+
+/** Riff+'s headphone profile search and its curve. */
+internal object RiffHeadphoneProfile {
+    val field = 24.dp
+    val curve = 120.dp
+    val stroke = 2.dp
+    val midLine = 1.dp
+}
+
 internal object RiffType {
     val screenTitle = 34.sp
     val screenTitleLine = 40.sp
@@ -317,6 +388,10 @@ internal object RiffType {
     val message = 16.sp
     val body = 14.sp
     val detail = 12.sp
+    /** A note under a detail: a source, a hint. */
+    val caption = 11.sp
+    /** A heading inside a screen, under its title. */
+    val heading = 17.sp
     /** The title of a settings row. */
     val rowTitle = 15.sp
 }
