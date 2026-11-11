@@ -17,6 +17,7 @@
 #include <atomic>
 #include <mutex>
 #include <memory>
+#include <numeric>
 #include <unordered_map>
 extern "C" {
 #include <libavformat/avformat.h>
@@ -30,6 +31,13 @@ struct Decoder {
     AVFormatContext* format=nullptr; AVCodecContext* codec=nullptr; SwrContext* resample=nullptr;
     AVPacket* packet=nullptr; AVFrame* frame=nullptr; int stream=-1; int rate=48000; int channels=2;
     std::vector<float> pending; size_t cursor=0; bool eof=false,flushed=false; int64_t position=0;
+    // Indexed seek (PLAN 2.15). pendingPts/pendingRate/pendingIn: stream timestamp, source rate and length of the frame in pending.
+    // originIn: stream time, in source samples, of the first sample a linear decode outputs (after the codec's pre-skip),
+    // learned from the first two frames. alignSeek: drop input from the next frame until the resampler restarts on a
+    // source sample that maps to a whole output frame, so its output grid is the linear decode's; seekStartOut is then
+    // the linear output frame of the first sample it produces.
+    int64_t pendingPts=AV_NOPTS_VALUE,pendingIn=0; int pendingRate=0; bool touched=false,originKnown=false,alignSeek=false;
+    int64_t originIn=0,seekStartOut=-1; int sourceRate=0;
     std::mutex mutex; std::wstring sourcePath;
     JavaVM* vm=nullptr;JNIEnv* env=nullptr;jobject reader=nullptr;jbyteArray scratch=nullptr;
     jmethodID readMethod=nullptr,lengthMethod=nullptr;AVIOContext* io=nullptr;int64_t ioPosition=0;
@@ -93,16 +101,11 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decod
 }
 
 extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decoderDuration(JNIEnv* e,jobject,jlong id){auto d=decoder(e,id);if(!d)return -1;return d->format->duration==AV_NOPTS_VALUE?-1:d->format->duration/1000;}
-extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_decoderRead(JNIEnv* e,jobject,jlong id,jobject buffer,jint frames){
-    auto d=decoder(e,id);if(!d)return -1;d->env=e;auto* output=(float*)e->GetDirectBufferAddress(buffer);auto cap=e->GetDirectBufferCapacity(buffer);
-    if(!output||frames<0||frames>1048576||cap<(int64_t)frames*d->channels*4){fail(e,"Invalid decoder output buffer");return -1;}
-    std::lock_guard<std::mutex> l(d->mutex);int written=0;
-    while(written<frames){
-        if(d->cursor<d->pending.size()){
-            auto count=std::min((size_t)(frames-written)*d->channels,d->pending.size()-d->cursor);
-            memcpy(output+written*d->channels,d->pending.data()+d->cursor,count*4);d->cursor+=count;written+=(int)count/d->channels;continue;
-        }
-        d->pending.clear();d->cursor=0;
+// Makes pending hold decoded output. Returns 1 when it does, 0 at the end of the stream, -1 after throwing.
+static int pump(JNIEnv* e,Decoder* d){
+    while(true){
+        if(d->cursor<d->pending.size())return 1;
+        d->pending.clear();d->cursor=0;d->pendingPts=AV_NOPTS_VALUE;
         int rc=avcodec_receive_frame(d->codec,d->frame);
         if(rc==0){
             if(d->frame->flags&AV_FRAME_FLAG_CORRUPT){fail(e,"Corrupt decoded audio frame");return -1;}
@@ -112,20 +115,82 @@ extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_decode
                 int status=swr_alloc_set_opts2(&d->resample,&out,AV_SAMPLE_FMT_FLT,d->rate,&d->frame->ch_layout,(AVSampleFormat)d->frame->format,d->frame->sample_rate,0,nullptr);av_channel_layout_uninit(&out);
                 if(status<0||swr_init(d->resample)<0){fail(e,"Audio resampler could not open");return -1;}
             }
-            int count=swr_get_out_samples(d->resample,d->frame->nb_samples);if(count<0||count>1048576){fail(e,"Invalid decoded frame size");return -1;}
+            d->pendingPts=d->frame->pts!=AV_NOPTS_VALUE?d->frame->pts:d->frame->best_effort_timestamp;d->pendingRate=d->frame->sample_rate;d->pendingIn=d->frame->nb_samples;
+            int skip=0;
+            if(d->alignSeek){
+                if(d->pendingPts==AV_NOPTS_VALUE||d->frame->sample_rate!=d->sourceRate){av_frame_unref(d->frame);d->alignSeek=false;d->seekStartOut=-1;continue;}
+                int64_t grid=d->sourceRate/std::gcd(d->sourceRate,d->rate);
+                int64_t offset=av_rescale_q(d->pendingPts,d->format->streams[d->stream]->time_base,AVRational{1,d->sourceRate})-d->originIn;
+                int64_t drop=((grid-offset%grid)%grid+grid)%grid;
+                if(drop>=d->frame->nb_samples){av_frame_unref(d->frame);continue;}
+                skip=(int)drop;d->alignSeek=false;d->seekStartOut=av_rescale(offset+drop,d->rate,d->sourceRate);
+            }
+            const uint8_t* input[8]={};int bytes=av_get_bytes_per_sample((AVSampleFormat)d->frame->format);
+            if(av_sample_fmt_is_planar((AVSampleFormat)d->frame->format))for(int c=0;c<d->frame->ch_layout.nb_channels;c++)input[c]=d->frame->extended_data[c]+(size_t)skip*bytes;
+            else input[0]=d->frame->extended_data[0]+(size_t)skip*bytes*d->frame->ch_layout.nb_channels;
+            int count=swr_get_out_samples(d->resample,d->frame->nb_samples-skip);if(count<0||count>1048576){fail(e,"Invalid decoded frame size");return -1;}
             d->pending.resize((size_t)count*d->channels);uint8_t* dst=(uint8_t*)d->pending.data();
-            count=swr_convert(d->resample,&dst,count,(const uint8_t**)d->frame->extended_data,d->frame->nb_samples);av_frame_unref(d->frame);
+            count=swr_convert(d->resample,&dst,count,input,d->frame->nb_samples-skip);av_frame_unref(d->frame);
             if(count<0){fail(e,"Audio sample conversion failed");return -1;}d->pending.resize((size_t)count*d->channels);continue;
         }
         if(rc==AVERROR_EOF){
-            if(!d->flushed&&d->resample){d->flushed=true;int count=swr_get_out_samples(d->resample,0);d->pending.resize((size_t)count*d->channels);uint8_t* dst=(uint8_t*)d->pending.data();count=swr_convert(d->resample,&dst,count,nullptr,0);d->pending.resize(count>0?(size_t)count*d->channels:0);if(count>0)continue;}break;
+            if(!d->flushed&&d->resample){d->flushed=true;int count=swr_get_out_samples(d->resample,0);d->pending.resize((size_t)count*d->channels);uint8_t* dst=(uint8_t*)d->pending.data();count=swr_convert(d->resample,&dst,count,nullptr,0);d->pending.resize(count>0?(size_t)count*d->channels:0);if(count>0)continue;}return 0;
         }
         if(rc!=AVERROR(EAGAIN)){fail(e,"Corrupt audio frame");return -1;}
-        if(d->eof)break;
+        if(d->eof)return 0;
+        d->touched=true;
         while(true){rc=av_read_frame(d->format,d->packet);if(rc<0){if(rc!=AVERROR_EOF){fail(e,"Audio source read failed");return -1;}d->eof=true;avcodec_send_packet(d->codec,nullptr);break;}if(d->packet->stream_index==d->stream)break;av_packet_unref(d->packet);}
         if(rc>=0){rc=avcodec_send_packet(d->codec,d->packet);av_packet_unref(d->packet);if(rc<0){fail(e,"Corrupt audio packet");return -1;}}
     }
+}
+extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_decoderRead(JNIEnv* e,jobject,jlong id,jobject buffer,jint frames){
+    auto d=decoder(e,id);if(!d)return -1;d->env=e;auto* output=(float*)e->GetDirectBufferAddress(buffer);auto cap=e->GetDirectBufferCapacity(buffer);
+    if(!output||frames<0||frames>1048576||cap<(int64_t)frames*d->channels*4){fail(e,"Invalid decoder output buffer");return -1;}
+    std::lock_guard<std::mutex> l(d->mutex);int written=0;
+    while(written<frames){
+        int status=pump(e,d.get());if(status<0)return -1;if(status==0)break;
+        auto count=std::min((size_t)(frames-written)*d->channels,d->pending.size()-d->cursor);
+        memcpy(output+written*d->channels,d->pending.data()+d->cursor,count*4);d->cursor+=count;written+=(int)count/d->channels;
+    }
     d->position+=written;return written;
+}
+static int64_t sourceFrames(Decoder* d,int64_t ts,int rate){return av_rescale_q(ts,d->format->streams[d->stream]->time_base,AVRational{1,rate});}
+// Seeks the demuxer to the index entry (Matroska cue, MP4 sample table) at or before the target, less the codec's
+// pre-roll, then decodes forward and trims to the exact output frame. Returns the frame, or a negative reason that the
+// caller answers with the rewind-and-decode path: -2 not seekable, -3 no index, -4 demuxer seek failed, -5 stream ended,
+// -6 no timestamps, -7 landed after the target, -8 the decoder must be fresh to learn its timestamp origin.
+extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_decoderIndexedSeek(JNIEnv* e,jobject,jlong id,jlong frame){
+    auto d=decoder(e,id);if(!d)return -1;d->env=e;
+    if(frame<0){fail(e,"Invalid seek frame");return -1;}
+    std::lock_guard<std::mutex> l(d->mutex);
+    AVStream* st=d->format->streams[d->stream];
+    if(!d->format->pb||!(d->format->pb->seekable&AVIO_SEEKABLE_NORMAL))return -2;
+    if(avformat_index_get_entries_count(st)<=0)return -3;
+    if(!d->originKnown){
+        // Source sample N of a linear decode is at stream time (second frame's timestamp - first frame's length) + N.
+        if(d->touched||d->position>0)return -8;
+        int status=pump(e,d.get());if(status<0)return -1;if(status==0||d->pendingPts==AV_NOPTS_VALUE)return -6;
+        int rate=d->pendingRate;int64_t firstLength=d->pendingIn;d->pending.clear();d->cursor=0;
+        status=pump(e,d.get());if(status<0)return -1;if(status==0||d->pendingPts==AV_NOPTS_VALUE||d->pendingRate!=rate)return -6;
+        d->sourceRate=rate;d->originIn=sourceFrames(d.get(),d->pendingPts,rate)-firstLength;d->originKnown=true;
+    }
+    int64_t preroll=4096;
+    if(st->codecpar->seek_preroll>0)preroll+=av_rescale(st->codecpar->seek_preroll,d->rate,st->codecpar->sample_rate>0?st->codecpar->sample_rate:d->rate);
+    int64_t wanted=std::max<int64_t>(0,av_rescale(std::max<int64_t>(0,frame-preroll),d->sourceRate,d->rate)+d->originIn);
+    int64_t ts=av_rescale_q(wanted,AVRational{1,d->sourceRate},st->time_base);
+    if(st->start_time!=AV_NOPTS_VALUE&&ts<st->start_time)ts=st->start_time;
+    if(av_seek_frame(d->format,d->stream,ts,AVSEEK_FLAG_BACKWARD)<0)return -4;
+    avcodec_flush_buffers(d->codec);swr_free(&d->resample);d->pending.clear();d->cursor=0;d->eof=false;d->flushed=false;d->pendingPts=AV_NOPTS_VALUE;
+    d->alignSeek=true;d->seekStartOut=-1;
+    int64_t position=-1;
+    while(true){
+        int status=pump(e,d.get());if(status<0)return -1;if(status==0)return -5;
+        if(position<0){if(d->seekStartOut<0)return -6;position=d->seekStartOut;if(position>frame)return -7;}
+        int64_t count=(int64_t)(d->pending.size()/d->channels);
+        if(position+count>frame){d->cursor=(size_t)(frame-position)*d->channels;break;}
+        position+=count;d->pending.clear();d->cursor=0;
+    }
+    d->position=frame;return frame;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_decoderRewind(JNIEnv* e,jobject object,jlong id){
     auto old=decoder(e,id);if(!old)return;

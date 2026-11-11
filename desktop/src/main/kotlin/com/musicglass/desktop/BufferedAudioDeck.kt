@@ -32,6 +32,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     @Volatile var knownDurationMs:Long=0;private set
     @Volatile var sourceChannels=2;private set
     @Volatile var sourceKind="unknown";private set
+    @Volatile var seekPath="none";private set
     @Volatile var loudnessDb:Double?=null;private set
     private val normalization=DeckNormalization()
     fun normalize(samples:FloatArray,frames:Int,enabled:Boolean)=normalization.process(samples,frames,normalizationGain(enabled,loudnessDb))
@@ -50,7 +51,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
                 while (!closed) {
                     seek.getAndSet(null)?.let { request ->
                         try {
-                            val actual=decoder.seek(request.first); written.set(0); read.set(0); contentFrame = actual; eof = false
+                            val actual=decoder.seek(request.first); seekPath=decoder.seekPath; written.set(0); read.set(0); contentFrame = actual; eof = false
                             primeSeek.set(request.second)
                         } catch (t: Throwable) { request.second.completeExceptionally(t); throw t }
                     }

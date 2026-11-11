@@ -50,6 +50,7 @@ internal object NativeAudio {
     external fun decoderDuration(handle: Long): Long
     external fun decoderRead(handle: Long, buffer: ByteBuffer, frames: Int): Int
     external fun decoderRewind(handle: Long)
+    external fun decoderIndexedSeek(handle: Long, frame: Long): Long
     external fun decoderClose(handle: Long)
     external fun captureLoopback(buffer: ByteBuffer, milliseconds: Int): Long
     external fun sinkOpen(endpointId:String?):Long
@@ -72,6 +73,8 @@ internal interface PcmDecoder : AutoCloseable {
     val tags: List<String?> get() = emptyList()
     val codecName: String get() = "unknown"
     val sourceKind:String get()="unknown"
+    /** How the last seek was done, for diagnostics: "indexed", or "rewind-decode" with the reason. */
+    val seekPath:String get()="none"
     val loudnessDb:Double? get()=null
     val analysisFile:File? get()=null
     fun retainAnalysisInput():com.musicglass.desktop.automix.AnalysisFileLease?=analysisFile?.let{com.musicglass.desktop.automix.AnalysisFileLease.borrowed(it)}
@@ -132,8 +135,40 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
         buffer.asFloatBuffer().get(target, 0, count * 2)
         return count
     }
+    /** Which path the last [seek] took, for diagnostics and the seek timing probe. */
+    @Volatile var lastSeekPath: String = "none"; private set
+    override val seekPath: String get() = lastSeekPath
+    /**
+     * Remote streams seek through the container's index (PLAN 2.15): the demuxer jumps to the cue before the target and
+     * only the last few seconds are fetched and decoded. Local files, targets near the start, and streams the index
+     * cannot serve (SABR, whose length is unknown until it finishes, or a file without cues) rewind and decode forward.
+     */
     @Synchronized override fun seek(frame: Long): Long {
         require(frame >= 0)
+        if (byteSource == null) return seekLinear(frame).also { lastSeekPath = "rewind-decode: local file" }
+        if (frame < INDEXED_SEEK_MIN_FRAME) return seekLinear(frame).also { lastSeekPath = "rewind-decode: near the start" }
+        var result = indexedSeek(frame)
+        if (result == -8L) { NativeAudio.decoderRewind(handle); result = indexedSeek(frame) }
+        if (result >= 0) { lastSeekPath = "indexed"; return result }
+        val reason = when (result) {
+            -2L -> "stream length unknown, not seekable"
+            -3L -> "no cues or index in the container"
+            -4L -> "demuxer seek failed"
+            -5L -> "stream ended after the index seek"
+            -6L -> "no timestamps"
+            -7L -> "index seek landed after the target"
+            else -> "index seek failed"
+        }
+        return seekLinear(frame).also { lastSeekPath = "rewind-decode: $reason" }
+    }
+    private fun indexedSeek(frame: Long): Long = try { NativeAudio.decoderIndexedSeek(handle, frame) } catch (error: java.io.IOException) {
+        if (Thread.currentThread().isInterrupted) throw error
+        -1L
+    }
+    /** Reopen the source and decode forward, discarding everything before [frame]. Exact for every source, but slow on a cold remote stream. */
+    @Synchronized fun seekLinear(frame: Long): Long {
+        require(frame >= 0)
+        lastSeekPath = "rewind-decode"
         NativeAudio.decoderRewind(handle)
         var remaining = frame
         val discarded = FloatArray(4096 * 2)
@@ -146,6 +181,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
         return frame-remaining
     }
     @Synchronized override fun close() { if (handle != 0L) { NativeAudio.decoderClose(handle); handle = 0; byteSource?.close() } }
+    private companion object { const val INDEXED_SEEK_MIN_FRAME = 5L * 48_000 }
 }
 
 internal class WasapiPcmOutput(endpointId:String?=null) : PcmOutput {

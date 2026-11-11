@@ -780,12 +780,18 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
       - every projection marking dirty (22 reads)
     - **Checks:** `verify.py --lane desktop --offline`: PASS_LOCAL, 55 suites, 399 tests, none failed or skipped.
 
-- **[ ] Task 2.15: Measure and fix cold seek**
+- **[x] Task 2.15: Measure and fix cold seek**
   - **Goal:** Replace the 48-second cold seek on a remote stream.
   - **Files to Create / Modify / Delete:** Modify `native/riff-audio/riff_audio.cpp`, `$D/NativeAudio.kt`, `$D/DesktopProvider.kt`, `$D/CachedByteSource.kt`. Create `$D/audio/WebmSeekIndex.kt` from `$A/WebmSeekIndex.kt`.
   - **Key Classes, Interfaces & Signatures:** `fun seekToFrame(handle: Long, frame: Long): Long`, using demuxer seeking and decoding forward only from the nearest cue.
   - **Implementation Details:** First read the native seek path and record which branch is used, since this audit didn't read `riff_audio.cpp` in full. Keep the local-seek accuracy tests. Handle a stream with no cues by falling back to today's method and saying so in diagnostics. If it takes more than one turn, split it at the measurement.
   - **Verification Step:** `:desktop:remoteRestartAcceptance` shows the before and after times in its log, and codec seek tests pass. No specific target is promised until measured.
+  - **Done 11 November 2026 (recovery R1.11).** The branch in use was rewind-and-decode for every source: `FfmpegPcmDecoder.seek` reopened the decoder and decoded and discarded every frame up to the target, so a cold remote seek downloaded the whole prefix. The native `decoderIndexedSeek` now seeks the demuxer to the index entry before the target (less the codec's pre-roll), flushes the codec, and decodes forward, trimming to the exact frame. It learns the stream's timestamp origin from the first two frames and restarts the resampler on a grid point the linear decode shares, so the output is the linear decode's, not an approximation. Remote sources use it from 5 s on; local files, targets near the start and streams it cannot serve keep the old path, and the reason is reported as `seekPath` (decoder) and `primarySeekPath` (mixer diagnostics). Changes from the plan, with reasons:
+    - **No `WebmSeekIndex.kt`.** FFmpeg's Matroska demuxer already reads the Cues, and the MP4 demuxer the sample table, so a Kotlin port of Android's parser would duplicate them. `DesktopProvider.kt` and `CachedByteSource.kt` needed no change.
+    - **The measurement is `:desktop:remoteSeekTimingAcceptance`, not `remoteRestartAcceptance`.** The latter plays through WASAPI, which the listening hold rules out, and its video (`khnokW3Mw24`) has been unavailable since 11 November. The new probe opens no audio endpoint.
+    - **Measured on `dQw4w9WgXcQ`** (Opus in WebM through `HttpRangeByteSource`, fresh cache each run), cold seek to 3:00: **before 4.41 to 4.94 s** (4 runs), **after 0.68 to 1.21 s** (7 runs, 0.74 to 0.76 s in the last three). Every run matched the rewind-and-decode output sample for sample. The 47.98 s of 4 November was on InnerTubeX 0.7.2 and is not reproduced on 0.11.2.
+    - **`:desktop:nativeCodecTest`** adds `indexedSeekOnAByteSourceMatchesTheLinearDecode`: 28-second Opus WebM and 44.1 kHz AAC M4A, three targets each, all off codec frame boundaries, maximum difference 5e-5. A source of unknown length falls back and says so. The existing local seek accuracy tests pass unchanged.
+    - **Not covered: SABR.** When the provider chooses SABR, the source's length is unknown until the download finishes, so the seek falls back and waits for the bytes in order (`seekPath` says "stream length unknown, not seekable"). Seeking there needs SABR's own start-position request, a separate task.
 
 - **[ ] Task 2.16: Phase exit run**
   - **Goal:** Prove the whole path, without a window.

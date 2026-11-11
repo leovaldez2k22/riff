@@ -12,6 +12,7 @@ internal class TempoDecoder(private val source:PcmDecoder,override val playbackR
     override val durationMs get()=source.durationMs
     override val codecName get()=source.codecName
     override val sourceKind get()=source.sourceKind
+    override val seekPath get()=source.seekPath
     override val loudnessDb get()=source.loudnessDb
     override val analysisFile get()=source.analysisFile
     override fun retainAnalysisInput()=source.retainAnalysisInput()
