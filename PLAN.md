@@ -59,10 +59,10 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D9 | Cast, voice search and video on desktop | Task 6.17 | Owner approved exclusion of all three from the first release, 8 November 2026; parity exceptions recorded |
 | D10 | Shared module touching `:app` | Task 10.2 | Yes, once the Android work in progress settles. That work now includes the Riff / Riff+ split (split stages 5 to 9 open on 7 November) |
 | D11 | Product name, install identity, channel, hosts, signing custody | Task 11.1 | Name "Riff"; the rest is the owner's |
-| D12 | Does the first desktop release wait for Android 0.30.0's features? | Task 12.2 | No. The first release matches Android 0.21.0; Phase 12 ships as desktop updates |
+| D12 | Does the first desktop release wait for Android 0.30.0's features? | Task 12.2 | **Yes (owner, 11 November 2026)**, reversing the earlier recommendation (first release matches 0.21.0). Phase 12's features ship in the first release, before Phase 11's release tasks |
 | D13 | Editions on desktop. Android split Riff+ off to keep the APK small | Task 12.2 | One desktop edition with every feature. Desktop already ships ONNX Runtime and the equalizer, so the split's reason doesn't apply. Android's Q1 to Q25 answers apply as written, except where Phase 12 says otherwise |
 | D14 | Does a host or service the owner approved for Android also count as approved for desktop? | Task 12.3 | Yes for the same host, fields and trigger. Desktop still updates `docs/privacy.md` and `docs/desktop/sbom.md`. A desktop-only host or library asks separately (rule 3) |
-| D15 | Listen Together and Blend between desktop and phones | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
+| D15 | Listen Together and Blend between desktop and phones (Listen Together struck 11 November 2026; Blend only) | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
 | D16 | Scanning a friend's Blend code on a PC, which usually has no rear camera | Task 12.23 | Show codes on desktop. Read a code from a pasted or dropped image. No webcam scanning in the first version |
 
 ---
@@ -1859,7 +1859,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 - **Android goes first.** A task starts only when the Android feature's row in the 0.30.0 implementation log shows a passing PR gate. Port from Android's shipped code and tests, not from its plan. If Android changed the design, follow the code and note it here.
 - **One copy of pure logic.** If Phase 10 is done, a feature's pure Kotlin goes into `riff-core` and Android's copy moves there in the same change, as in Tasks 10.3 to 10.5. Until then, port by hand and add the file to `docs/desktop/ported-files.json` so the drift report (Task 10.1) watches it.
 - **Decisions are inherited.** Android's Q1 to Q25 answers apply (D13). This phase only adds decisions where Windows differs.
-- **Order.** Task 12.1 can run at any time. Tasks 12.2 and 12.3 need Phase 11 done (D12). The feature tasks follow Android's build order. Each needs the desktop phase named in its Goal.
+- **Order.** Task 12.1 can run at any time. Since D12 changed on 11 November, Tasks 12.2 and 12.3 no longer wait for Phase 11, and the feature tasks precede Phase 11's release tasks. The feature tasks follow Android's build order. Each needs the desktop phase named in its Goal.
 
 **Features that don't come to desktop**
 
@@ -1884,6 +1884,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** A new row status, `phase 12`, that the script accepts after the first release.
   - **Implementation Details:** The script also reads `$AP` and `app/src/riff/`, since the split put files there. Add one row per new Android file, with the task below that ports it or the reason it doesn't come over.
   - **Verification Step:** The script passes. Adding a scratch file to `$AP` makes it fail.
+  - **Progress 11 November 2026 (recovery R1.5):** The script reads `app/src/riff/java` too. The seven files the split moved keep their rows under `$AP`; 50 new rows map to a Phase 12 task, Tasks 6.16, 9.7, 11.4 and 11.5, or are not applicable (edition seams under D13, ringtone, launcher icons, the phone equalizer). Because D12 is now Yes, new work is plain `to do`, and the `phase 12` status is not needed. `--coverage-only` passes (290 files, 119 unfinished); a scratch `$AP` file makes it fail. The capability matrix half is recovery R1.6, so the box stays open until then.
 
 - **[ ] Task 12.3: Hosts and dependencies for Phase 12**
   - **Goal:** One list of every new network host and library this phase uses (needs D14).
@@ -1983,7 +1984,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Read-only. Encore screens and storage stay as they are. Rebuilt at most once a day, when Home opens. Hidden when there's too little data (Q13). Blocked songs from Task 12.7 are left out.
   - **Verification Step:** One Encore fixture gives the same mix on Android and desktop. Covers midnight, a time-zone change and empty history.
 
-- **[ ] Task 12.17: New-release alerts (#16)**
+- **[ ] ~~Task 12.17: New-release alerts (#16)~~ Struck (owner, 11 November 2026): Android dropped feature 16 on 8 November. Do not implement.**
   - **Goal:** A daily check for releases from followed artists, shown as one Windows notification. Needs Phase 9 and Task 4.9.
   - **Files to Create / Modify / Delete:** Create `$D/host/ReleaseWatch.kt`. Modify `$D/WindowsTray.kt` (or the toast path in `riff_windows.dll`), Settings.
   - **Key Classes, Interfaces & Signatures:** The same release-ID snapshot rules as Android.
@@ -2018,7 +2019,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Start only after Android's model passes its licence check. A PC may manage real time where a phone couldn't. Measure that before offering it, and otherwise prepare ahead as Android does. The original stays playable, and switching back keeps the position.
   - **Verification Step:** Speed, peak memory and CPU measured on this laptop with a long song. A damaged download is rejected. Switching between original and Sing keeps position within one buffer.
 
-- **[ ] Task 12.22: Listen Together (#19)**
+- **[ ] ~~Task 12.22: Listen Together (#19)~~ Struck (owner, 11 November 2026): Android dropped feature 19 on 8 November. Do not implement.**
   - **Goal:** Join or host a room on the same network as phones (needs D15).
   - **Files to Create / Modify / Delete:** Modify `native/riff-windows/riff_windows.cpp` (DNS-SD through Windows' own API, so no new library). Create `$D/host/ListenTogether.kt`.
   - **Key Classes, Interfaces & Signatures:** Android's message format and version, unchanged.
