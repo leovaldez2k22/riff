@@ -477,11 +477,20 @@ tasks.register<Test>("largeLibraryTimingTest") {
     mustRunAfter(tasks.test,":desktop-data:test")
 }
 
+tasks.register<JavaExec>("remoteSeekTimingAcceptance") {
+    classpath = acceptance.runtimeClasspath
+    mainClass.set("com.musicglass.desktop.RemoteSeekTimingAcceptance")
+    dependsOn(buildDesktopNative)
+    // Network-only cold-seek timing (PLAN 2.15, recovery R1.11); opens no audio endpoint.
+    args(rootProject.file("artifacts/desktop/phase3/remote-seek-timing").absolutePath,"dQw4w9WgXcQ","180")
+}
+
 tasks.register<JavaExec>("remoteRestartAcceptance") {
     classpath = acceptance.runtimeClasspath
     mainClass.set("com.musicglass.desktop.RemoteRestartAcceptance")
     dependsOn(buildDesktopNative)
-    args(rootProject.file("artifacts/desktop/phase3/remote-restart-acceptance").absolutePath,"khnokW3Mw24")
+    // khnokW3Mw24 is unavailable since 11 November (R1.7); dQw4w9WgXcQ resolves. Plays through WASAPI, so it waits for the listening hold.
+    args(rootProject.file("artifacts/desktop/phase3/remote-restart-acceptance").absolutePath,"dQw4w9WgXcQ")
 }
 
 tasks.processResources { from(rootProject.file("app/src/main/res/drawable/ic_launcher_foreground.xml")) { rename { "riff-launcher.xml" } } }

@@ -102,5 +102,56 @@ class CodecAcceptanceTest {
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
         File(root,"artifacts/desktop/phase3/unknown-length-unicode-evidence.json").writeText("""{"unknownLength":"actual Ogg Opus, every reference frame matched","unicodePath":"actual 96 kHz FLAC, every reference frame matched","nativeHandles":0}""")
     }
+    /**
+     * PLAN 2.15: a remote (byte-source) decoder seeks through the container index and lands on the same samples as
+     * the rewind-and-decode path, at targets off any codec frame boundary. A source of unknown length (SABR) cannot
+     * use the index, falls back, says why, and is still exact.
+     */
+    @Test fun indexedSeekOnAByteSourceMatchesTheLinearDecode(){
+        val root=File(checkNotNull(System.getProperty("riff.repo.root")))
+        val corpus=File(root,"artifacts/desktop/phase3/corpus")
+        fun source(bytes:ByteArray,knownLength:Boolean)=object:CachedByteSource(0){
+            override fun length()=if(knownLength)bytes.size.toLong()else -1L
+            override fun readAt(position:Long,target:ByteArray,offset:Int,count:Int):Int{
+                require(position>=0);if(position>=bytes.size)return -1
+                val size=minOf(count,bytes.size-position.toInt());bytes.copyInto(target,offset,position.toInt(),position.toInt()+size);return size
+            }
+            override fun close(){}
+        }
+        val evidence=mutableListOf<JsonObject>()
+        for(name in listOf("opus-long.webm","aac-long.m4a")){
+            val bytes=File(corpus,name).readBytes()
+            for(target in listOf(6L*48000+1,13L*48000+777,24L*48000+12345)){
+                val indexed=FloatArray(4096*2);val linear=FloatArray(4096*2)
+                FfmpegPcmDecoder(source(bytes,true)).use{decoder->
+                    assertEquals(target,decoder.seek(target))
+                    assertEquals("indexed",decoder.seekPath,"$name seek path")
+                    assertEquals(4096,decoder.read(indexed,4096))
+                    assertEquals(target,decoder.seekLinear(target))
+                    assertEquals(4096,decoder.read(linear,4096))
+                }
+                var difference=0f;var peak=0f
+                for(i in indexed.indices){difference=maxOf(difference,abs(indexed[i]-linear[i]));peak=maxOf(peak,abs(linear[i]))}
+                assertTrue(peak>.001f,"$name reference window at $target is silent")
+                // Relative RMS error with the indexed window shifted by -3..3 frames: the seek is frame-exact when lag 0 fits best.
+                fun relativeError(lag:Int):Double{var error=0.0;var signal=0.0
+                    for(frame in 8 until 4096-8)for(channel in 0..1){val a=indexed[(frame+lag)*2+channel].toDouble();val b=linear[frame*2+channel].toDouble();error+=(a-b)*(a-b);signal+=b*b}
+                    return kotlin.math.sqrt(error/signal)}
+                val errors=(-3..3).associateWith(::relativeError)
+                assertEquals(0,errors.minBy{it.value}.key,"$name indexed seek to $target is misaligned: $errors")
+                // The resampler restarts on a shared grid point (147 source : 160 output frames at 44.1 kHz), so even
+                // resampled AAC matches the linear decode, not merely to within a sub-sample phase shift.
+                assertTrue(difference<=.001f,"$name indexed seek to $target differs from the linear decode by $difference")
+                evidence+=buildJsonObject{put("case",name);put("targetFrame",target);put("maximumDifference",difference);put("relativeRmsError",errors.getValue(0));put("relativeRmsErrorOneFrameOff",errors.getValue(1))}
+            }
+            FfmpegPcmDecoder(source(bytes,false)).use{decoder->
+                val target=13L*48000+777
+                assertEquals(target,decoder.seek(target))
+                assertEquals("rewind-decode: stream length unknown, not seekable",decoder.seekPath)
+            }
+            assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts(),"$name leaked native handles")
+        }
+        File(root,"artifacts/desktop/phase3/indexed-seek-evidence.json").writeText(JsonArray(evidence).toString())
+    }
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 }

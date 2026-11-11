@@ -17,7 +17,7 @@ Unticked acceptance checks below remain open regardless of later design changes 
 
 Earlier carryover, not repaired by Phase 4 or design work:
 
-- **2.15 cold seek:** measure the actual current remote seek branch and before/after latency, then implement and verify the indexed path. No promised latency target exists yet.
+- ~~**2.15 cold seek**~~ **Done 11 November (R1.11):** indexed seek on range-request streams, 4.4 to 4.9 s before, 0.7 to 1.2 s after, sample-exact. SABR streams still decode from the start. Hardware playback after a seek stays under the listening hold.
 - **2.16 phase exit:** Native acceptance, queue-edit soak and owner listening checks remain open. Run only with the machine alone and the relevant hold lifted. Prior eight-hour reliability obligations are not replaced by a short component run.
 - **Provider version:** live evidence recorded on InnerTubeX 0.7.2 does not establish behavior on the current 0.11.2 dependency. Re-run current-version live journeys when permitted; see the capability matrix.
 - **Physical/device/screen matrix:** earlier visible-window, endpoint, listening, scaling, monitor and long reliability checks retain their own evidence requirements. No offscreen PNG proves a displayed frame rate, Snap behavior or actual audio.

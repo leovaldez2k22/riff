@@ -60,7 +60,7 @@ Meanwhile Android shipped 0.30.0: 50 new source files, and two features that des
 | **Song menu** | `$D/ui/SongActions.kt` | No share, no like on the account. (Corrected under R1.10: "Add to queue" already plays next, as on Android) |
 | **Likes** | `ToggleSavedTrack` saves locally | Not the account's liked songs |
 | **Provider** | InnerTubeX 0.11.2 compiles and passes unit tests | Every live journey on record ran on 0.7.2. Nothing proves streams resolve today |
-| **Seeking in a stream** | Works | Cold seek is unmeasured and has no indexed path (Task 2.15, the only unimplemented task in Phases 1 to 3) |
+| **Seeking in a stream** | Works | Cold seek is unmeasured and has no indexed path (Task 2.15, the only unimplemented task in Phases 1 to 3). Corrected under R1.11: indexed seek added, see the capability matrix |
 | **Identity** | Runs as "Riff Desktop Preview" | No install identity, signing or installer acceptance (Phase 11) |
 | **Parity audit** | 240-file register | 75 rows still `to do` (29 account, 19 shared-core, 16 audio, 8 release, 2 Phase 12, 1 lyrics). It predates 0.30.0's 50 new files |
 
@@ -141,7 +141,7 @@ One task per prompt. Each names its files and its `PLAN.md` task where one exist
 | R1.8 | Fix the sidebar scroll jump | `$D/NavigationSidebar.kt`, `$T/ShellRecompositionTest.kt` | Offscreen test: navigating keeps the scroll offset |
 | R1.9 | Edge fade as an alpha mask, as the lyrics panel already does | `$D/ui/kit/RouteHost.kt`, `$T/ui/OffscreenGallery.kt` | Gallery shows no dark band over the backdrop |
 | R1.10 | ~~Add Play next~~ **Not needed (11 November).** `AddTrackToQueue` already inserts after the current song and earlier picks (`QueueOrder.nextSlot`, covered by `QueueOrderTest.additionsStayInUserOrderAndManualMovesEndTheInsertionRun`), which is what Android's single-song "Add to queue" does (`enqueueNext=true`). Android's separate "Play next" belongs to multi-select (R2.12). Only the SongActions comment changed | `$D/ui/SongActions.kt` | Done |
-| R1.11 | Measure cold seek, then add the indexed path (PLAN 2.15) | `native/riff-audio/riff_audio.cpp`, `$D/CachedByteSource.kt`, `$D/NativeAudio.kt` | Before and after latency recorded |
+| R1.11 | **Done 11 November.** Cold seek to 3:00 on a range-request stream: 4.4 to 4.9 s before, 0.7 to 1.2 s after, sample-exact; SABR streams still fall back (PLAN 2.15 note). Measure cold seek, then add the indexed path (PLAN 2.15) | `native/riff-audio/riff_audio.cpp`, `$D/CachedByteSource.kt`, `$D/NativeAudio.kt` | Before and after latency recorded |
 | R1.12 | **Owner screen session:** the eight Phase 4 checks, the title bar (5.13), then one pass over each Phase 6 and Phase 8 screen | `docs/desktop/unfinished-acceptance.md`, `PLAN.md` | Boxes ticked, or a defect list. Each defect becomes its own task |
 | R1.13 | **Owner listening session:** native lane, queue-edit soak, transitions, lyric timing, downloads, episode speed (PLAN 2.16, 7.6, 7.7) | `docs/desktop/phase-7-status.md`, `PLAN.md` | Same |
 

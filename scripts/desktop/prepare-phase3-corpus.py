@@ -26,6 +26,12 @@ for name,args in variants.items():
  target=out/name
  if not target.exists():subprocess.run([str(ff),'-nostdin','-hide_banner','-loglevel','error','-i',str(source),'-map','0:a:0','-t','4',*args,str(target)],check=True)
  inputs.append((name,target,'actual Windows recording, codec-container test only'))
+# 28-second containers with an index (Matroska cues, MP4 sample table) for the indexed seek test (PLAN 2.15).
+longSource=root/'artifacts/desktop/phase1/corpus/reference-long.flac'
+for name,args in {'opus-long.webm':['-c:a','libopus','-b:a','128k'],'aac-long.m4a':['-c:a','aac','-b:a','128k','-ar','44100']}.items():
+ target=out/name
+ if not target.exists():subprocess.run([str(ff),'-nostdin','-hide_banner','-loglevel','error','-i',str(longSource),'-map','0:a:0',*args,str(target)],check=True)
+ inputs.append((name,target,'actual Windows recording, indexed seek test only'))
 inputs.extend([('he-v1',root/'.toolchain/desktop-codec-tests/ct_nero-heaac.mp4','official FFmpeg test sample'),('he-v2-mp4',root/'.toolchain/desktop-codec-tests/aacPlusDecoderCheckPackage_v2.1/bitstreams/File2.mp4','complete original package retained outside application; local noncommercial test only'),('he-v2-adts',root/'.toolchain/desktop-codec-tests/aacPlusDecoderCheckPackage_v2.1/bitstreams/File1.aac','complete original package retained outside application; local noncommercial test only')])
 for name,path,origin in inputs:
  ref=out/(name+'.f32')
