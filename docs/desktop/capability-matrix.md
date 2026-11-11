@@ -31,7 +31,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 | Area | What exists | What is missing |
 |---|---|---|
-| Sign-in | Google OAuth with PKCE and a DPAPI vault (`$D/DesktopAuthenticationCoordinator.kt`); `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | No screen dispatches `SignIn`. It is the YouTube Data API read-only grant, not a YouTube Music session. Decision D7 is open (R2.1) |
+| Sign-in | Google OAuth with PKCE and a DPAPI vault (`$D/DesktopAuthenticationCoordinator.kt`); `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | No screen dispatches `SignIn`. It is the YouTube Data API read-only grant, not a YouTube Music session. D7 selected inside-Riff WebView2 investigation on 12 November (R2.1 / ADR-003); integration, dependency approvals and live acceptance remain pending |
 | Home | `HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused in this network's country (8 November); shows local tracks only |
 | Podcasts | `PodcastsStage.kt` | Same refusal; falls back to video search. Subscriptions need the account |
 | Updates | Verifier, parser, freshness store, eligibility policy, `$D/DesktopUpdateClient.kt`, all tested | Never constructed by the app. No transport, install helper or rollback; the build prints `UPDATES_DISABLED` (R3.12) |
