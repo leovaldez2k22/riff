@@ -12,7 +12,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Rule
@@ -42,7 +42,7 @@ class ShellRecompositionTest {
     @Test fun focusedPlayerWithLyricsInspector_tickRecomposesOnlyTheDockTime() =
         assertOnlyDockTimeRecomposes(WorkspaceRoute.FocusedPlayer, InspectorTab.Lyrics, setOf("shell", "sidebar", "stage", "inspector", "dock", "dock-time"))
 
-    private fun assertOnlyDockTimeRecomposes(route: WorkspaceRoute, tab: InspectorTab, regions: Set<String>) {
+    private fun assertOnlyDockTimeRecomposes(route: WorkspaceRoute, tab: InspectorTab, regions: Set<String>) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty(), "a window was open before the test")
         val host = hosts.create()
         host.dispatch(DesktopCommand.SetRoute(route))
@@ -55,7 +55,7 @@ class ShellRecompositionTest {
 
         val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = snapshot.currentEntryId, positionMs = 0, anchorNanos = 0, playing = true))
         RecompositionProbes.listener = { region -> counts.merge(region, 1, Int::plus) }
-        val scene = ImageComposeScene(1440, 900, Density(1f), Dispatchers.Unconfined) {
+        val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
             CompositionLocalProvider(
                 LocalDesktopHost provides host,
                 LocalArtworkRepository provides host.artworkRepository,
@@ -69,17 +69,18 @@ class ShellRecompositionTest {
         try {
             var frame = 0L
             fun render() { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close() }
+            // Keep delayed lyrics layout and rendering on the same dispatcher.
             // Settle: the first frames compose everything and take in the catalog, which the host builds off the UI thread.
-            repeat(20) { render() }
+            repeat(20) { render(); yield() }
             assertEquals(regions, counts.keys.toSet(), "every region composed once (probes seen: ${counts.keys})")
-            repeat(10) { render() }
+            repeat(10) { render(); yield() }
             val before = HashMap(counts)
 
             repeat(100) { i ->
                 clock.value = clock.value.copy(positionMs = (i + 1) * 1_000L, anchorNanos = System.nanoTime())
                 val expected=(before["dock-time"]?:0)+i+1
                 val deadline=System.nanoTime()+2_000_000_000L
-                do {render();Thread.yield();check(System.nanoTime()<deadline){"Clock collector did not publish tick ${i+1}"}}while((counts["dock-time"]?:0)<expected)
+                do {render();yield();check(System.nanoTime()<deadline){"Clock collector did not publish tick ${i+1}"}}while((counts["dock-time"]?:0)<expected)
             }
 
             val extra = regions.associateWith { (counts[it] ?: 0) - (before[it] ?: 0) }

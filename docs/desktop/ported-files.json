@@ -210,6 +210,96 @@
       "android": "app/src/main/java/com/musicglass/personal/UndoNotices.kt",
       "portedFrom": "63e258e76a36118db5c39b219fd70d4ef79a25fc",
       "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-09T03:31:38+05:30. Date-derived, not a claim of semantic parity."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataModel.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EqualizerSettings.kt",
+      "portedFrom": "b1f962ed6b11b3b4283dae704816597fff8c4cee",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SpeedDialPins.kt",
+      "portedFrom": "e9007109d4bc80ffe024bde3e7133af9cc2c7c93",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LibraryState.kt",
+      "portedFrom": "d67fb9e0083775e98736ef54d9ed0b264595bd0a",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopBackupImport.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopBackupImport.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SpeedDialPins.kt",
+      "portedFrom": "e9007109d4bc80ffe024bde3e7133af9cc2c7c93",
+      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters."
+    },
+    {
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/AndroidBackupImporterTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LocalDataTransferTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.8 Android regression cases adapted to isolated desktop databases and a memory-audio host."
+    },
+    {
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/AndroidBackupImporterTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LocalDataControllerTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.8 Android regression cases adapted to isolated desktop databases and a memory-audio host."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AndroidBackupImportHostTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LocalBackupTest.kt",
+      "portedFrom": "44bd38a54524362f53b31ca1b9d8b196b9fdb0a6",
+      "note": "R2.8 Android regression cases adapted to isolated desktop databases and a memory-audio host."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.8 deferred-record validation and Android admission limits only; no never-play or phone-playlist storage implemented."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.8 deferred-record validation and Android admission limits only; no never-play or phone-playlist storage implemented."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/EncoreRepository.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/encore/EncoreRepository.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.8 imported play-count / unknown heard-time semantics and six-hour estimate grace; no completion inferred."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/EncoreStore.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
+      "portedFrom": "930b7e5fe5baa586ba9f5d4deaf6ed6c44968212",
+      "note": "R2.8 imported play-count / unknown heard-time semantics and six-hour estimate grace; no completion inferred."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/EncoreStore.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/EncoreRollup.kt",
+      "portedFrom": "930b7e5fe5baa586ba9f5d4deaf6ed6c44968212",
+      "note": "R2.8 imported play-count / unknown heard-time semantics and six-hour estimate grace; no completion inferred."
     }
   ]
 }

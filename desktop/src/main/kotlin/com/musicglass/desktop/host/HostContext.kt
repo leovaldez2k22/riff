@@ -205,7 +205,13 @@ internal class HostContext(
             saved?.let { restore(it) }
             loadSettings()
             if(enableDataLayer){
-                library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true;if(snapshot.running)mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)}}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
+                library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
+                    // An in-flight pre-import projection must not overwrite the imported preferences/data.
+                    if(snapshot.running&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
+                        if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true
+                        mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)
+                    }
+                }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)})
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)

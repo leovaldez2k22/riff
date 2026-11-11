@@ -5,9 +5,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About") }
+internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),DataTransfer("Data transfer") }
 
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState()) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState()) {
     val glassQuality=state.glassQuality;val reducedMotion=state.reducedMotion;val volumeBoost=state.volumeBoost;val crossfadeEnabled=state.crossfadeEnabled
     val onSetGlassQuality:(GlassQuality)->Unit={dispatch(DesktopCommand.SetGlassQuality(it))}
     val onSetReducedMotion:(Boolean)->Unit={dispatch(DesktopCommand.SetReducedMotion(it))}
@@ -19,9 +19,11 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
             SettingsSection.entries.forEach{value->DataAction(value.label,selected=section==value){section=value}}
         }
         @Composable fun Detail(modifier:Modifier) {
+            if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,modifier);return}
             RiffLazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 item{RiffText(section.label,style=RiffText.largeTitle)}
                 when(section) {
+                    SettingsSection.DataTransfer->Unit
                     SettingsSection.Appearance->{
                         item{SettingsCard("Glass quality") {GlassQuality.entries.forEach{quality->DataAction(quality.name,selected=quality==glassQuality){onSetGlassQuality(quality)}}}}
                         item{SettingsCard("Lyrics") {SettingsToggle("Blur other lyric lines",state.lyricsBlur){dispatch(DesktopCommand.SetLyricsBlur(it))}}}

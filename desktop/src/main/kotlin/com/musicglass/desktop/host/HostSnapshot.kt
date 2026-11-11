@@ -69,6 +69,8 @@ internal sealed interface DesktopCommand {
     data class OpenAlbumDetail(val albumId: String) : Shell
     data class OpenArtistDetail(val artistId: String) : Shell
     data class OpenPlaylistDetail(val playlistId: String) : Shell
+    data class PreviewAndroidBackup(val file:File):Library
+    data object ImportAndroidBackup:Library
     data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null): Provider
     data class LocalCollectionPage(val offset:Long): Library
@@ -130,6 +132,7 @@ internal data class HostSnapshot(
     val reducedMotion: Boolean = false,
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
+    val dataTransfer:DataTransferState=DataTransferState(),
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
     val previousRoute: WorkspaceRoute? = null,
     val navigationEntry: NavEntry = NavEntry(WorkspaceRoute.Home, RouteArgs(), "nav-0"),

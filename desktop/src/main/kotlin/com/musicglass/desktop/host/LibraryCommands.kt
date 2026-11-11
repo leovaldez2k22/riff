@@ -27,6 +27,8 @@ internal class LibraryCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Library) {
         with(host) {
             when (command) {
+                is DesktopCommand.PreviewAndroidBackup -> previewAndroidBackup(command.file)
+                DesktopCommand.ImportAndroidBackup -> importAndroidBackup()
                 is DesktopCommand.RegisterLibraryRoot -> checkNotNull(library) { "Library storage is unavailable" }.register(command.directory)
                 is DesktopCommand.LocalCollectionPage -> {
                     require(command.offset >= 0)

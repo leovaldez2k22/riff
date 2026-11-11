@@ -23,7 +23,7 @@ class SqliteLibraryRepository(
     val directory:File,
     private val migrationObserver:(LibraryMigrationCheckpoint)->Unit={}
 ):AutoCloseable {
-    private val connection:Connection
+    private var connection:Connection
     private val statements=linkedMapOf<String,PreparedStatement>()
     private val trackPages = TrackMetadataCache()
     private var cachedTrackOrder: Pair<String, List<String>>? = null
@@ -39,15 +39,15 @@ class SqliteLibraryRepository(
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
         JdbcSqliteDriver(url).use {driver->
             val version=driver.executeQuery(null,"PRAGMA user_version",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
-            check(version in 0..8){"Library was written by a newer app"}
-            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=8",0)}}
-            if(version in 1L..7L){LibraryDb(driver).transaction{
+            check(version in 0..9){"Library was written by a newer app"}
+            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=9",0)}}
+            if(version in 1L..8L){LibraryDb(driver).transaction{
                 val collisions=driver.executeQuery(null,"SELECT count(*) FROM(SELECT scope,occurrence FROM history_span GROUP BY scope,occurrence HAVING count(DISTINCT track_id)>1)",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
                 check(collisions==0L){"Legacy listening occurrence contains multiple recording identities; database preserved for review"}
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_DDL)
-                LibraryDb.Schema.migrate(driver,version,8)
+                LibraryDb.Schema.migrate(driver,version,9)
                 migrationObserver(LibraryMigrationCheckpoint.AFTER_DDL)
-                driver.execute(null,"PRAGMA user_version=8",0)
+                driver.execute(null,"PRAGMA user_version=9",0)
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_COMMIT)
             };migrationObserver(LibraryMigrationCheckpoint.AFTER_COMMIT)}
         }
@@ -252,7 +252,65 @@ class SqliteLibraryRepository(
         execute("INSERT OR REPLACE INTO privacy_preference VALUES(?,?,?,?,?)",Scopes.validate(scope),value.saveHistory,value.retentionDays,value.keepTotals,value.genreLookup)
     }
     fun integrity():String=query("PRAGMA integrity_check"){it.getString(1)}.single()
-    fun backup(destination:File){require(!destination.exists());execute("VACUUM INTO ?",destination.absolutePath)}
+    @Synchronized fun backup(destination:File){
+        require(!destination.exists())
+        statements.values.forEach{it.close()};statements.clear()
+        connection.prepareStatement("VACUUM INTO ?").use{it.setString(1,destination.absolutePath);it.execute()}
+    }
+    internal interface SwapReader {
+        fun suspendForSwap()
+        fun resumeAfterSwap()
+    }
+    private val swapGate=java.util.concurrent.locks.ReentrantReadWriteLock(true)
+    internal fun <T> withDatabaseRead(action:()->T):T {
+        val gate=swapGate.readLock();gate.lock();try{return action()}finally{gate.unlock()}
+    }
+    private val swapReaders=java.util.concurrent.CopyOnWriteArrayList<SwapReader>()
+    internal fun registerSwapReader(reader:SwapReader){swapReaders.add(reader)}
+    internal fun unregisterSwapReader(reader:SwapReader){swapReaders.remove(reader)}
+    private fun reopenConnection():Connection=DriverManager.getConnection("jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}").also{db->
+        db.createStatement().use{it.execute("PRAGMA journal_mode=WAL");it.execute("PRAGMA synchronous=NORMAL");it.execute("PRAGMA foreign_keys=ON");it.execute("PRAGMA busy_timeout=5000")}
+    }
+    /** Serialize all writers and suspend registered Encore readers during the atomic file replacement. */
+    internal fun <T> importCopy(action:(SqliteLibraryRepository)->T):Pair<T,File> {
+        // Acquire this before the writer monitor: Encore callbacks may need that monitor.
+        val gate=swapGate.writeLock();gate.lock();try{return importCopyLocked(action)}finally{gate.unlock()}
+    }
+    @Synchronized private fun <T> importCopyLocked(action:(SqliteLibraryRepository)->T):Pair<T,File> {
+        check(connection.autoCommit){"Cannot import inside a transaction"}
+        val staging=java.nio.file.Files.createTempDirectory(directory.toPath(),"android-import-").toFile()
+        val candidate=File(staging,"library.sqlite")
+        val backup=File(directory,"library.before-import-${java.util.UUID.randomUUID()}.sqlite")
+        try{
+            backup(candidate)
+            val result=SqliteLibraryRepository(staging).use{copy->val value=action(copy);check(copy.integrity()=="ok");value}
+            val readers=swapReaders.toList()
+            fun publish() {
+                readers.forEach{it.suspendForSwap()}
+                var closed=false;var published=false
+                try {
+                    val busy=query("PRAGMA wal_checkpoint(TRUNCATE)"){it.getInt(1)}.single()
+                    check(busy==0){"Database is busy; retry import"}
+                    java.nio.file.Files.copy(File(directory,"library.sqlite").toPath(),backup.toPath())
+                    java.nio.channels.FileChannel.open(backup.toPath(),java.nio.file.StandardOpenOption.WRITE).use{it.force(true)}
+                    statements.values.forEach{it.close()};statements.clear();connection.close();closed=true
+                    java.nio.file.Files.move(candidate.toPath(),File(directory,"library.sqlite").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    published=true;connection=reopenConnection();closed=false
+                    clearTrackCache();cachedDataVersion=-1;revision.value++;metadataRevision.value++
+                }catch(error:Throwable){
+                    if(published){
+                        if(!closed){connection.close();closed=true}
+                        val restore=File(staging,"restore.sqlite");java.nio.file.Files.copy(backup.toPath(),restore.toPath())
+                        java.nio.file.Files.move(restore.toPath(),File(directory,"library.sqlite").toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    if(closed)connection=reopenConnection()
+                    throw error
+                }finally{readers.forEach{it.resumeAfterSwap()}}
+            }
+            publish()
+            return result to backup
+        }finally{staging.listFiles()?.forEach{it.delete()};staging.delete()}
+    }
     @Synchronized override fun close(){clearTrackCache();statements.values.forEach{it.close()};statements.clear();connection.close()}
     companion object {
         fun digest(text:String):String {

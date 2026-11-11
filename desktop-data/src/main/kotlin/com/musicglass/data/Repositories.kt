@@ -115,7 +115,7 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         val prior=query("SELECT track_id,listened_ms,started_ms FROM history_occurrence WHERE scope=? AND occurrence=?",scope,span.occurrence){Triple(it.getString(1),it.getLong(2),it.getLong(3))}.singleOrNull()
         require(prior==null||prior.first==span.trackId){"A listening occurrence cannot change recording identity"}
         execute("INSERT INTO history_span VALUES(?,?,?,?,?,?,?)",scope,span.id,span.occurrence,span.trackId,span.startedMs,span.listenedMs,span.completed)
-        execute("""INSERT INTO history_occurrence VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope,occurrence) DO UPDATE SET
+        execute("""INSERT INTO history_occurrence(scope,occurrence,track_id,started_ms,updated_ms,listened_ms,completed) VALUES(?,?,?,?,?,?,?) ON CONFLICT(scope,occurrence) DO UPDATE SET
             started_ms=min(started_ms,excluded.started_ms),updated_ms=max(updated_ms,excluded.updated_ms),
             listened_ms=listened_ms+excluded.listened_ms,completed=max(completed,excluded.completed)""",scope,span.occurrence,span.trackId,span.startedMs,span.startedMs+span.listenedMs,span.listenedMs,span.completed)
         historyDayParts(span.startedMs,span.listenedMs,zone).forEach{(day,heard)->
@@ -151,10 +151,11 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
         val source=if(allTime)"history_occurrence"else"history_span"
         val totals=store.query("SELECT COALESCE(sum(listened_ms),0),count(DISTINCT scope||char(0)||track_id) FROM $source WHERE scope IN($placeholders) AND started_ms>=? AND started_ms<?",*args){it.getLong(1) to it.getLong(2)}.single()
         val plays=store.query("SELECT count(*) FROM(SELECT occurrence FROM $source WHERE scope IN($placeholders) AND started_ms>=? AND started_ms<? GROUP BY scope,occurrence HAVING sum(listened_ms)>=5000)",*args){it.getLong(1)}.single()
+        val importedPlays=store.query("SELECT count(*) FROM history_occurrence WHERE scope IN($placeholders) AND started_ms>=? AND started_ms<? AND estimated=1 AND listened_ms<5000",*args){it.getLong(1)}.single()
         val artists=store.query("SELECT count(DISTINCT t.artist) FROM $source h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN($placeholders) AND h.started_ms>=? AND h.started_ms<? AND t.artist!='' AND t.artist!='Unknown artist'",*args){it.getLong(1)}.single()
         val top=store.query("SELECT t.*,sum(h.listened_ms) AS heard FROM $source h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN($placeholders) AND h.started_ms>=? AND h.started_ms<? GROUP BY t.row_id ORDER BY heard DESC LIMIT 100",*args){SqliteLibraryRepository.track(it) to it.getLong("heard")}
         val lifetime=if(from==0L&&until==Long.MAX_VALUE&&scopes.all{store.privacy(it).keepTotals})store.query("SELECT COALESCE(sum(listened_ms),0) FROM daily_total WHERE scope IN($placeholders)",*scopes.toTypedArray()){it.getLong(1)}.single()else totals.first
-        return EncoreSummary(lifetime,plays,totals.second,artists,top)
+        return EncoreSummary(lifetime,plays+importedPlays,totals.second,artists,top)
     }
 
 }
