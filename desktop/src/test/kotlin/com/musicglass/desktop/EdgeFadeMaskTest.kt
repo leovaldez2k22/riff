@@ -1,0 +1,38 @@
+package com.musicglass.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Density
+import org.jetbrains.skia.Bitmap
+import org.junit.Test
+import kotlin.test.assertTrue
+
+/**
+ * Recovery R1.9: the stage edge fade lowers the content's alpha so the backdrop shows through. It used to paint black
+ * over the content, which left dark bands over the ambient backdrop. Content and backdrop share one colour here, so any
+ * darkening at the edges can only come from the fade painting a colour of its own. Offscreen, no window.
+ */
+class EdgeFadeMaskTest {
+    @Test fun edgesRevealTheBackdropInsteadOfDarkeningIt() = withOffscreenUi { ui ->
+        val backdrop = Color(0xFFFF5EAC)
+        val scene = ImageComposeScene(200, 400, Density(1f), ui) {
+            Box(Modifier.fillMaxSize().background(backdrop)) { Box(Modifier.fillMaxSize().riffEdgeFade().background(backdrop)) }
+        }
+        try {
+            val image = scene.render(0)
+            val bitmap = Bitmap.makeFromImage(image)
+            for (y in listOf(0, 2, 200, 397, 399)) {
+                val argb = bitmap.getColor(100, y)
+                val r = (argb shr 16) and 0xff; val g = (argb shr 8) and 0xff; val b = argb and 0xff
+                assertTrue(r >= 0xFC && g in 0x5B..0x61 && b in 0xA9..0xAF, "row $y should keep the backdrop colour, got #%06x".format(argb and 0xffffff))
+            }
+            image.close()
+        } finally {
+            scene.close()
+        }
+    }
+}
