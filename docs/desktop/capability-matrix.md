@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 13 November 2026 for R2.15 sharing/replay; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
+Updated 13 November 2026 for R2.18 playlist import; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -16,6 +16,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Song selection: tap-ordered occurrences, ranges, batch next/append/download/local playlist/Never play; Library, album, playlist, search and retained history | `$D/ui/kit/RiffSelection.kt`, queue/library commands; [selection status](selection-status.md) | Actual keyboard, checkbox and popup inspection; remote writes remain Step 20/D8 |
 | Never play: owner-scoped song/channel IDs, skip-now, bounded next/direct-once, radio filter, menus/selection, Settings Undo and backup records | `$DD/NeverPlayRepository.kt`, `$D/host/NeverPlayCommands.kt`, queue projection; [status](never-play-status.md) | Native blocked-next-during-blend and actual screen checks; YouTube feedback writes remain Step 20/D8 |
 | About this song: on-demand recording/work/artist facts, preferred/English Wikipedia, attribution and bounded public cache | `$D/catalog/SongBackground.kt`, `SongBackgroundPanel.kt`, inspector/menu shell command; [status](song-background-status.md) | Actual screen/DPI and default-browser source-link check |
+| Playlist import: CSV/Spotify JSON/M3U, sequential matching/choices/retry, owner-scoped occurrence playlists, durable preview/idempotent save and phone backup round trip | `$D/ui/screens/ImportStage.kt`, `$D/catalog/PlaylistImport.kt`, `$DD/PlaylistImports.kt`; [status](playlist-import-status.md) | Real picker/drop, paths and DPI; account copy hidden until Steps 15/20/D8 |
 | Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
 | Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
 | Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
@@ -50,13 +51,13 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm`. Live on 11 November (R1.7): search, radio, continuation, resolve, whole-stream capture and a full decode pass | Live seek measured by `:desktop:remoteSeekTimingAcceptance` (R1.11), with no audio output. The first capture was cut by the server at 1.72 of 3.43 MB on a non-SABR profile; the retry chose SABR and completed. Download-to-playback needs the listening hold lifted |
 | Seeking in a stream | Indexed seek on range-request streams since 11 November (R1.11): cold seek to 3:00 takes 0.7 to 1.2 s, down from 4.4 to 4.9 s, and matches the linear decode sample for sample | SABR streams fall back to decoding from the start and say so in `primarySeekPath`; they need SABR's own start-position request |
 | Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
-| Parity | 290-file register, including 0.30.0's files since R1.5 | 101 unfinished source/feature rows |
+| Parity | 290-file register, including 0.30.0's files since R1.5 | 99 unfinished source/feature rows |
 
 ## Not on desktop yet
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): scrobbling, playlist import, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **0.30.0 features** (Phase 12, before the first release under D12): scrobbling, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

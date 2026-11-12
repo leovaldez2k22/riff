@@ -58,3 +58,7 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
         RiffIcon(RiffIcons.Queue);RiffText(song.title,style=RiffText.subtitle)
     }
 }
+
+/** OS drops route playlist files into the same preview as the explicit picker; no file URL is opened. */
+internal fun desktopDroppedFile(file:java.io.File):DesktopCommand = if(file.extension.lowercase() in setOf("csv","m3u","m3u8","json"))
+    DesktopCommand.PlaylistImport(PlaylistImportAction.Read(file)) else DesktopCommand.AddFileToQueue(file)

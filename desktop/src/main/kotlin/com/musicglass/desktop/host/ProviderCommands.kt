@@ -219,3 +219,8 @@ internal class ProviderCommands(private val host: HostContext) {
     }
 
 }
+
+internal suspend fun HostContext.playlistImportSearch(query:String):Result<List<ImportCandidate>> = try {
+    val songs=searchProvider?.invoke(query)?:publicCatalogProvider.value.searchResults(query).tracks
+    Result.success(songs.filter{!it.isLive&&!it.isEpisode&&publicSongId(it)!=null}.take(8).map{ImportCandidate(ImportTrack(publicSongId(it)!!,it.title,it.artist,it.artistId,it.durationMs),it.durationMs.takeIf{v->v>0})})
+}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(e:Exception){Result.failure(e)}

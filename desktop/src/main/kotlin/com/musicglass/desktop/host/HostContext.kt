@@ -197,6 +197,7 @@ internal class HostContext(
     internal val guard = Any()
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
+    internal val playlistImports=PlaylistImportController(this)
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
     internal val radioContinuation=RadioContinuation(this)
@@ -214,7 +215,7 @@ internal class HostContext(
             if(enableDataLayer){
                 library=DesktopLibraryController(directory,audioBridge,{projection->scope.launch{enqueue{
                     // An in-flight pre-import projection must not overwrite the imported preferences/data.
-                    if(snapshot.running&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
+                    if(snapshot.running&&projection.owner==accounts.token.value.scope&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
                         if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true
                         mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)
                     }
@@ -263,6 +264,7 @@ internal class HostContext(
                 if(snapshot.neverPlayEntries.isEmpty())syncAudioQueue(false)else enforceNeverPlay()
             }
             library?.start()
+            playlistImports.restore()
             if(authentication.configured)authenticationJob=scope.launch{try{authentication.restoreSession()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage="Session restoration failed; sign in again")}}}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
@@ -272,6 +274,7 @@ internal class HostContext(
             var previous=initialLyricsAuthority
             accounts.token.collect {token->enqueue {
                 if(token!=previous){
+                    playlistImports.restore()
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
                     mutableState.value=snapshot.copy(searchQuery="",lyricsSearchHits=emptyList(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null)

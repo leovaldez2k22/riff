@@ -31,8 +31,8 @@ class AndroidBackupImporterTest {
             """{"t":"download","id":"fixture0004","title":"Download"}""",
             """{"t":"encore","plays":9999}""")
         val preview=importer.preview(f);assertTrue(preview.valid,preview.problems.toString());assertEquals(3,preview.owners.size)
-        assertEquals(mapOf("hidden" to 1,"phone_list" to 1,"phone_song" to 1),preview.notImported)
-        val result=importer.import(preview);assertEquals(7,result.added);assertTrue(result.backup!!.isFile)
+        assertEquals(mapOf("hidden" to 1),preview.notImported)
+        val result=importer.import(preview);assertEquals(9,result.added);assertTrue(result.backup!!.isFile)
         val scope=preview.owners.single{it.kind=="provider"}.scope
         assertNotEquals(Scopes.GUEST,scope);assertTrue(scope.startsWith("account_android_"))
         assertEquals(listOf("original-android-event"),store.query("SELECT occurrence FROM history_occurrence WHERE scope=?",scope){it.getString(1)})
@@ -42,7 +42,7 @@ class AndroidBackupImporterTest {
         assertEquals(listOf("fixture0002"),NeverPlayRepository(store).entries(Scopes.GUEST).map{it.key})
         assertEquals(3,result.deviceRecords.size);assertEquals("two words",result.deviceRecords.single{it.type=="search"}.value["q"]!!.toString().trim('"'))
         assertEquals("ok",store.integrity())
-        val again=importer.import(importer.preview(f));assertEquals(0,again.added);assertEquals(7,again.present)
+        val again=importer.import(importer.preview(f));assertEquals(0,again.added);assertEquals(9,again.present)
         EncoreRepository(EncoreReadDatabase(store)).use{encore->
             val day=Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate()
             val summary=encore.summary(listOf(scope),EncorePeriod.containing(EncoreRange.Day,day,DayOfWeek.MONDAY,null),now)
@@ -126,7 +126,7 @@ class AndroidBackupImporterTest {
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite").path}").use{db->db.createStatement().use{it.execute("DROP VIEW encore_plays");it.execute("ALTER TABLE history_occurrence DROP COLUMN estimated");it.execute("ALTER TABLE history_occurrence DROP COLUMN import_duration_ms");it.execute("""CREATE VIEW encore_plays AS SELECT h.scope,h.started_ms AS played_at,h.track_id AS media_id,t.title,h.listened_ms,t.duration_ms,
  CASE WHEN h.completed=1 THEN 1 ELSE 0 END AS ended,CASE WHEN t.source_kind='local' THEN 'device' ELSE NULL END AS source,1 AS music
  FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE t.is_episode=0;""");it.execute("DROP TABLE never_play");it.execute("PRAGMA user_version=8")}}
-            SqliteLibraryRepository(root).use{store->assertEquals(10L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Preserved",store.get("local","old")!!.title);assertEquals("ok",store.integrity())}
+            SqliteLibraryRepository(root).use{store->assertEquals(11L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Preserved",store.get("local","old")!!.title);assertEquals("ok",store.integrity())}
         }finally{root.deleteRecursively()}
     }
     @Test fun boundedRecordCountInvalidUtf8AndBomCrlfAreHandled()=test{root,_,importer->

@@ -262,7 +262,7 @@ fun main(rawArgs: Array<String>) {
                                     @Suppress("UNCHECKED_CAST")
                                     val files = transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<java.io.File>
                                     files?.forEach { file ->
-                                        host.dispatch(DesktopCommand.AddFileToQueue(file))
+                                        host.dispatch(desktopDroppedFile(file))
                                     }
                                 }
                                 evt.dropComplete(true)

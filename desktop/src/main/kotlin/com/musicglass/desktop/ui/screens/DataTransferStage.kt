@@ -13,7 +13,7 @@ import java.io.File
         item{RiffText("Import Android backup",style=RiffText.largeTitle)}
         item{RiffText("Choose the backup exported by Riff on your phone. This does not sign you in, copy audio, or change your online account.",color=RiffColors.muted,maxLines=4)}
         item{RiffText("Export backup",style=RiffText.rowTitle)}
-        item{RiffText("Saves compatible history, imported account lists, recent searches, pins and shared settings. Windows files, custom desktop playlists and unlinked account data are left out. Exact listening time and desktop-only settings cannot travel in this format. The result lists skipped records.",color=RiffColors.muted,maxLines=8)}
+        item{RiffText("Saves compatible history, imported account lists, recent searches, pins and shared settings. Named owner playlists with public YouTube songs are included. Windows files, device-only playlists and unlinked account data are left out. Exact listening time and desktop-only settings cannot travel in this format. The result lists skipped records.",color=RiffColors.muted,maxLines=8)}
         if(!state.busy)item{DataAction("Export backup"){
             val file=if(chooseSaveFile!=null)chooseSaveFile()else chooseDesktopSaveFile(owner,"Export Riff backup","riff-desktop-backup.jsonl")
             file?.let{dispatch(DesktopCommand.ExportDesktopBackup(it))}

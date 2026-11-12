@@ -6,7 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import androidx.compose.ui.graphics.Color
 
-internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0)
+internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
 
 /** The relational store is production authority. There is no fixture or file-store fallback. */
 internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
@@ -28,6 +28,8 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     @Volatile private var selectedPlaylist:String?=null
     @Volatile private var playlistOffset=0L
     fun selectPlaylist(id:String,offset:Long=0){require(offset>=0);selectedPlaylist=id;playlistOffset=offset;scope.launch{refresh()}}
+    @Volatile internal var playlistOwner:String=Scopes.GUEST;private set
+    fun setPlaylistOwner(owner:String){Scopes.validate(owner);playlistOwner=owner;scope.launch{refresh()}}
     private var priorAnchor:AudioEvent.ClockAnchor?=null
     private var pendingHeard=0L
     private var pendingSong:SongItem?=null
@@ -131,6 +133,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         store.registerRoot(root);watcher.register(root);scan(root);watcher.register(root)
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}}}
     private suspend fun scan(root:LocalRoot){scanLock.lock();try{scanner.scan(root).collect{state->progress(state.error?:if(state.complete)"Library: ${state.imported} imported, ${state.rejected} rejected" else "Scanning: ${state.imported}/${state.discovered}, ${state.rejected} rejected")}}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Library scan failed: ${error.message?.take(160)}")}finally{scanLock.unlock()}}
+    suspend fun inspectImportedAudio(file:File):TrackRecord=runInterruptible(Dispatchers.IO){probe.probe(file)}
     suspend fun import(file:File):SongItem {
         val record=decorate(runInterruptible(Dispatchers.IO){probe.probe(file)})
         val existing=record.fileIdentity?.let(store::byIdentity)
@@ -171,8 +174,9 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     fun refresh(){
         val projectionRevision=store.revisions.value
         val tracks=store.tracks(Scopes.LOCAL,limit,pageOffset).map(::song)
-        val list=playlists.list(Scopes.LOCAL).map{p->val selected=selectedPlaylist==p.id;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(p.id,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0)}
-        publish(LibraryProjection(tracks,store.count(Scopes.LOCAL),pageOffset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),store.scanIssues(),DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}},projectionRevision))
+        val owner=playlistOwner
+        val list=(playlists.list(Scopes.LOCAL)+if(owner==Scopes.LOCAL)emptyList()else playlists.list(owner)).map{p->val key=playlistPresentationId(p.scope,p.id);val selected=selectedPlaylist==key;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(key,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0,p.scope,p.id)}
+        publish(LibraryProjection(tracks,store.count(Scopes.LOCAL),pageOffset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),store.scanIssues(),DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}},projectionRevision,owner))
     }
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }

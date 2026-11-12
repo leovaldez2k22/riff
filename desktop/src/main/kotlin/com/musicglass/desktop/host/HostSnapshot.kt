@@ -77,6 +77,7 @@ internal sealed interface DesktopCommand {
     data class OpenAlbumDetail(val albumId: String) : Shell
     data class OpenArtistDetail(val artistId: String) : Shell
     data class OpenPlaylistDetail(val playlistId: String) : Shell
+    data class PlaylistImport(val action:PlaylistImportAction,val expected:String?=null):Library
     data class PreviewAndroidBackup(val file:File):Library
     data object ImportAndroidBackup:Library
     data class ExportDesktopBackup(val file:File):Library
@@ -146,6 +147,7 @@ internal data class HostSnapshot(
     val reducedMotion: Boolean = false,
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
+    val playlistImport:PlaylistImportState=PlaylistImportState(),
     val dataTransfer:DataTransferState=DataTransferState(),
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
     val previousRoute: WorkspaceRoute? = null,

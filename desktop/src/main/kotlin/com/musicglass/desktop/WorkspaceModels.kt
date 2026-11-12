@@ -8,6 +8,7 @@ internal enum class WorkspaceRoute(val label: String) {
     Discover("Discover"),
     Search("Search"),
     Library("Library"),
+    ImportPlaylist("Import playlist"),
     Downloads("Downloads"),
     Diagnostics("Diagnostics"),
     Podcasts("Podcasts"),
@@ -55,7 +56,9 @@ internal data class PlaylistItem(
     val tracks: List<SongItem>,
     val entryIds:List<String> = emptyList(),
     val trackCount:Long=tracks.size.toLong(),
-    val entryOffset:Long=0
+    val entryOffset:Long=0,
+    val scope:String="local",
+    val storageId:String=id
 )
 
 /** Podcast show model. */
@@ -136,3 +139,5 @@ internal fun formatDuration(ms: Long): String {
     return "%d:%02d".format(minutes, seconds)
 }
 
+
+internal fun playlistPresentationId(scope:String,id:String)=if(scope=="local")id else "owner/$scope/$id"
