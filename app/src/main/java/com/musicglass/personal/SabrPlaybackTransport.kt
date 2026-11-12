@@ -13,19 +13,9 @@ import com.metrolist.innertubex.sabr.ExperimentalSabrApi
 import com.metrolist.innertubex.sabr.SabrResponseDiagnostics
 import com.metrolist.innertubex.sabr.SabrFailureKind
 import com.metrolist.innertubex.sabr.SabrProtocolException
-import com.metrolist.innertubex.sabr.findSabrProtocolException
 import io.ktor.client.HttpClient
 import java.io.IOException
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.collect
 
 /** The UI and media service share a process; keep signed SABR details out of session bundles. */
@@ -82,7 +72,11 @@ internal class ProviderMediaDataSource(
 /** SABR failure without the library message (it can contain signed URLs), keeping the kind for recovery. */
 internal class SabrPlaybackFailure(message: String, val kind: SabrFailureKind?) : IOException(message)
 
-/** Presents ordered SABR audio chunks as a progressive byte stream for Media3. */
+/**
+ * Presents ordered SABR audio chunks as a progressive byte stream for Media3. Every reader of one bootstrap key shares
+ * one download ([SabrAcquisitions], 4.4): a reopen at 3 MB reads what already arrived instead of downloading and
+ * discarding the first 3 MB again.
+ */
 @OptIn(ExperimentalSabrApi::class)
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 private class SabrAudioDataSource(
@@ -91,74 +85,40 @@ private class SabrAudioDataSource(
     private val onResponse: (SabrResponseDiagnostics) -> Unit,
     private val video:Boolean=false,
 ) : DataSource {
-    private var scope: CoroutineScope? = null
-    private var producer: Job? = null
-    private var chunks: Channel<ByteArray>? = null
-    private var currentChunk: ByteArray? = null
-    private var chunkOffset = 0
+    private var acquisition: SabrAcquisition? = null
+    private var readOffset = 0L
     private var bytesRemaining = Long.MAX_VALUE
-    private var openedUri: Uri? = null
+    @Volatile private var openedUri: Uri? = null
 
     override fun open(dataSpec: DataSpec): Long {
         if (openedUri != null) throw IOException("SABR source is already open")
-        val bootstrap = dataSpec.uri.host?.let(findBootstrap)
-            ?: throw IOException("SABR playback session expired")
+        val key = dataSpec.uri.host ?: throw IOException("SABR playback session expired")
+        val bootstrap = findBootstrap(key) ?: throw IOException("SABR playback session expired")
         if (dataSpec.position < 0 || dataSpec.length < C.LENGTH_UNSET.toLong())
             throw IOException("Invalid SABR byte range")
-        val firstByte = dataSpec.position
+        readOffset = dataSpec.position
         bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) Long.MAX_VALUE else dataSpec.length
         openedUri = dataSpec.uri
-        val channel = Channel<ByteArray>(capacity = 4)
-        chunks = channel
-        val streamScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        scope = streamScope
-        producer = streamScope.launch {
-            try {
-                var emittedBytes = 0L
-                if (!video && SabrFaultInjection.consume())
-                    throw SabrProtocolException("Injected attestation failure", SabrFailureKind.ATTESTATION_REQUIRED)
-                val flow=if(video) SabrVideoStream(http,bootstrap,onResponse=onResponse).chunks() else SabrAudioStream(http,bootstrap,onResponse=onResponse).chunks()
-                flow.collect { chunk ->
-                    val chunkStart = emittedBytes
-                    emittedBytes += chunk.data.size
-                    if (emittedBytes > firstByte) {
-                        val skip = (firstByte - chunkStart).coerceAtLeast(0).toInt()
-                        channel.send(if (skip == 0) chunk.data else
-                            chunk.data.copyOfRange(skip, chunk.data.size))
-                    }
-                }
-                channel.close()
-            } catch (error: CancellationException) {
-                channel.cancel()
-            } catch (error: Exception) {
-                // Library errors can contain signed URLs; keep them out of Media3 logs.
-                channel.close(SabrPlaybackFailure("SABR playback failed (${error::class.simpleName})",
-                    error.findSabrProtocolException()?.kind))
-            }
+        acquisition = SabrAcquisitions.attach("${dataSpec.uri.scheme}:$key") { emit ->
+            // Fault injection stays with the download, so recovery tests still meet it once per acquisition.
+            if (!video && SabrFaultInjection.consume())
+                throw SabrProtocolException("Injected attestation failure", SabrFailureKind.ATTESTATION_REQUIRED)
+            val flow=if(video) SabrVideoStream(http,bootstrap,onResponse=onResponse).chunks() else SabrAudioStream(http,bootstrap,onResponse=onResponse).chunks()
+            flow.collect { chunk -> emit(chunk.data) }
         }
         return C.LENGTH_UNSET.toLong()
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        if (openedUri == null) throw IOException("SABR source is not open")
+        val source = acquisition
+        if (openedUri == null || source == null) throw IOException("SABR source is not open")
         if (offset < 0 || length < 0 || offset > buffer.size - length)
             throw IndexOutOfBoundsException()
         if (length == 0) return 0
         if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
-        while (currentChunk == null || chunkOffset == currentChunk!!.size) {
-            val result = runBlocking { checkNotNull(chunks).receiveCatching() }
-            val data = result.getOrNull()
-            if (data == null) {
-                result.exceptionOrNull()?.let { throw it as? SabrPlaybackFailure ?: IOException("SABR playback failed") }
-                return C.RESULT_END_OF_INPUT
-            }
-            currentChunk = data
-            chunkOffset = 0
-        }
-        val data = checkNotNull(currentChunk)
-        val count = minOf(length, data.size - chunkOffset, bytesRemaining.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        data.copyInto(buffer, offset, chunkOffset, chunkOffset + count)
-        chunkOffset += count
+        val count = source.read(readOffset, buffer, offset, minOf(length.toLong(), bytesRemaining).toInt()) { openedUri != null }
+        if (count < 0) return C.RESULT_END_OF_INPUT
+        readOffset += count
         bytesRemaining -= count
         return count
     }
@@ -170,15 +130,10 @@ private class SabrAudioDataSource(
     override fun addTransferListener(transferListener: TransferListener) = Unit
 
     override fun close() {
-        producer?.cancel()
-        chunks?.cancel()
-        scope?.cancel()
-        producer = null
-        chunks = null
-        scope = null
-        currentChunk = null
-        chunkOffset = 0
-        bytesRemaining = Long.MAX_VALUE
         openedUri = null
+        acquisition?.detach()
+        acquisition = null
+        readOffset = 0
+        bytesRemaining = Long.MAX_VALUE
     }
 }

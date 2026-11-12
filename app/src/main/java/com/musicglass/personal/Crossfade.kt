@@ -218,7 +218,7 @@ internal fun shouldPrepareCrossfade(fadeMs:Long,positionMs:Long,durationMs:Long,
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 internal class Crossfader(private val context: Context, private val scope: CoroutineScope,
     private val createTail: () -> Pair<ExoPlayer, () -> Unit>, private val sleepActive: () -> Boolean,
-    private val tailItem:(MediaItem)->MediaItem={it},private val onBlend:(SongCrossfade?)->Unit={},
+    private val tailItem:(MediaItem)->MediaItem={it},private val tailReleased:(MediaItem)->Unit={},private val onBlend:(SongCrossfade?)->Unit={},
     private val clock:()->Long=AndroidAppClocks::monotonicMillis,
     private val wait:suspend (Long)->Unit={delay(it)},
     /** Automix stage 1: the smart blend from the outgoing song to the next, or null for the plain crossfade. */
@@ -501,6 +501,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             runCatching { tail.stop() }
             runCatching { releaseTail() }
             runCatching { tail.release() }
+            // The copy's stream keys go now, not at the next new queue (4.2).
+            runCatching { tailReleased(item) }
             log("crossfade_tail_released")
         }
     }

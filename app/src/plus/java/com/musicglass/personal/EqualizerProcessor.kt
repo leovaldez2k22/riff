@@ -25,13 +25,44 @@ private const val EQ_SMOOTH_S = .03f
  * the equalizer off, flat and centred, samples pass through untouched.
  */
 internal class PcmEqualizer {
-    @Volatile var config: EqualizerConfig = EqualizerConfig()
+    /**
+     * Everything [process] needs that depends only on the settings and the stream's format (4.1.1). Immutable and
+     * rebuilt by whoever changes a setting, never on the audio thread, which only reads [plan].
+     */
+    private class Plan(val shaping: List<EqSection>, val shapingPreampDb: Float, val sections: List<EqSection>, val targetPreamp: Float,
+        val targetLeft: Float, val targetRight: Float, val glide: Float, val passThrough: Boolean)
+
+    var config: EqualizerConfig = EqualizerConfig()
+        set(value) { synchronized(lock) { field = value; plan = buildPlan(reshape = true) } }
     /** Automix's bass swap: how far the low end is turned down during a blend, 0 the rest of the time. */
-    @Volatile var bassCutDb: Float = 0f
+    var bassCutDb: Float = 0f
+        set(value) { synchronized(lock) { if (field != value) { field = value; plan = buildPlan(reshape = false) } } }
     /** Automix's smart blend: how far everything above the bass is turned down while the bass holds, 0 the rest of the time. */
-    @Volatile var aboveBassCutDb: Float = 0f
-    private var sampleRate = 0
-    private var channels = 0
+    var aboveBassCutDb: Float = 0f
+        set(value) { synchronized(lock) { if (field != value) { field = value; plan = buildPlan(reshape = false) } } }
+    private val lock = Any()
+    @Volatile private var sampleRate = 0
+    @Volatile private var channels = 0
+    @Volatile private var plan: Plan = buildPlan(reshape = true, previous = null)
+
+    /**
+     * [reshape] false: only Automix's two cuts moved, many times a second during a blend. The ten shaping sections
+     * and their preamp (64 probe frequencies) are kept from [previous]; only the two cut sections are made again.
+     */
+    private fun buildPlan(reshape: Boolean, previous: Plan? = plan): Plan {
+        val rate = sampleRate.coerceAtLeast(8_000)
+        val config = config
+        val keep = previous?.takeIf { !reshape }
+        val shaping = keep?.shaping ?: eqSections(config)
+        val preampDb = keep?.shapingPreampDb ?: preampFor(shaping, rate)
+        val sections = shaping + bassSwapSection(bassCutDb) + aboveBassSection(aboveBassCutDb)
+        val (l, r) = balanceGains(if (config.enabled && channels == 2) config.balance else 0f)
+        val preamp = dbToGain(if (config.enabled) preampDb else 0f)
+        return Plan(shaping, preampDb, sections, preamp, l, r, (1 - exp(-EQ_UPDATE_FRAMES / (EQ_SMOOTH_S * rate))).toFloat(),
+            passThrough = !config.enabled && bassCutDb == 0f && aboveBassCutDb == 0f && sections.all { it.gainDb == 0f } &&
+                preamp == 1f && l == 1f && r == 1f)
+    }
+
     /** Per section, the bass swap's and its counterpart's last: its current gain and width, gliding toward the config's. */
     private val count = EqLayout.SECTIONS + 2
     private val gain = FloatArray(count)
@@ -45,46 +76,54 @@ internal class PcmEqualizer {
     private val a1 = DoubleArray(count); private val a2 = DoubleArray(count); private val a3 = DoubleArray(count)
     private val m0 = DoubleArray(count); private val m1 = DoubleArray(count); private val m2 = DoubleArray(count)
     private var countdown = 0
+    /** The plan every glide has reached: nothing moves until the plan changes. */
+    private var settledOn: Plan? = null
+    /** The plan the coefficients were last made for; a new one makes them all again. */
+    private var coefficientsFor: Plan? = null
 
     fun configure(rate: Int, channelCount: Int) {
-        sampleRate = rate; channels = channelCount
+        synchronized(lock) { sampleRate = rate; channels = channelCount; plan = buildPlan(reshape = true) }
         ic1 = Array(count) { DoubleArray(channelCount) }; ic2 = Array(count) { DoubleArray(channelCount) }
         reset()
     }
 
     /** Jumps to the current settings at once: at a seek or a new stream, where there is nothing to glide from. */
     fun reset() {
-        val shaping = eqSections(config); val sections = shaping + bassSwapSection(bassCutDb) + aboveBassSection(aboveBassCutDb)
-        sections.forEachIndexed { i, s -> gain[i] = s.gainDb; width[i] = s.q }
-        preamp = dbToGain(if (config.enabled) preampFor(shaping, sampleRate.coerceAtLeast(8_000)) else 0f)
-        balanceGains(if (config.enabled && channels == 2) config.balance else 0f).let { (l, r) -> left = l; right = r }
+        val p = synchronized(lock) { buildPlan(reshape = true).also { plan = it } }
+        val sections = p.sections
+        for (i in sections.indices) { gain[i] = sections[i].gainDb; width[i] = sections[i].q }
+        preamp = p.targetPreamp; left = p.targetLeft; right = p.targetRight
         ic1.forEach { it.fill(0.0) }; ic2.forEach { it.fill(0.0) }
-        sections.forEachIndexed { i, s -> coefficients(i, s.shape, s.frequency) }
-        countdown = 0
+        for (i in sections.indices) coefficients(i, sections[i].shape, sections[i].frequency)
+        countdown = 0; settledOn = p; coefficientsFor = p
     }
-
-    /** True when nothing would change a sample: the pass-through case. */
-    private fun idle(): Boolean = !config.enabled && bassCutDb == 0f && aboveBassCutDb == 0f && gain.all { it == 0f } && preamp == 1f && left == 1f && right == 1f
 
     fun process(input: ByteBuffer, output: ByteBuffer) {
         require(sampleRate > 0 && channels > 0 && input.remaining() % (2 * channels) == 0)
         input.order(ByteOrder.LITTLE_ENDIAN); output.order(ByteOrder.LITTLE_ENDIAN)
-        if (idle()) { output.put(input); return }
-        val shaping = eqSections(config); val sections = shaping + bassSwapSection(bassCutDb) + aboveBassSection(aboveBassCutDb)
-        val targetPreamp = dbToGain(if (config.enabled) preampFor(shaping, sampleRate) else 0f)
-        val (targetLeft, targetRight) = balanceGains(if (config.enabled && channels == 2) config.balance else 0f)
-        val glide = (1 - exp(-EQ_UPDATE_FRAMES / (EQ_SMOOTH_S * sampleRate))).toFloat()
+        val p = plan
+        if (p.passThrough && settledOn === p) { output.put(input); return }
+        val sections = p.sections; val glide = p.glide
         while (input.hasRemaining()) {
             if (countdown-- <= 0) {
                 countdown = EQ_UPDATE_FRAMES
-                sections.forEachIndexed { i, s ->
-                    val was = gain[i]
-                    gain[i] = approach(gain[i], s.gainDb, glide); width[i] = approach(width[i], s.q, glide)
-                    // A section that has glided back to flat starts from rest when it is next used.
-                    if (was != 0f && gain[i] == 0f) { ic1[i].fill(0.0); ic2[i].fill(0.0) }
-                    coefficients(i, s.shape, s.frequency)
+                if (settledOn !== p) {
+                    val fresh = coefficientsFor !== p
+                    var settled = true
+                    for (i in sections.indices) {
+                        val s = sections[i]
+                        val was = gain[i]; val wasWidth = width[i]
+                        gain[i] = approach(gain[i], s.gainDb, glide); width[i] = approach(width[i], s.q, glide)
+                        // A section that has glided back to flat starts from rest when it is next used.
+                        if (was != 0f && gain[i] == 0f) { ic1[i].fill(0.0); ic2[i].fill(0.0) }
+                        // The same gain and width give the same coefficients: tan, pow and sqrt only while it moves.
+                        if (fresh || gain[i] != was || width[i] != wasWidth) coefficients(i, s.shape, s.frequency)
+                        if (gain[i] != s.gainDb || width[i] != s.q) settled = false
+                    }
+                    coefficientsFor = p
+                    preamp = approach(preamp, p.targetPreamp, glide); left = approach(left, p.targetLeft, glide); right = approach(right, p.targetRight, glide)
+                    if (settled && preamp == p.targetPreamp && left == p.targetLeft && right == p.targetRight) settledOn = p
                 }
-                preamp = approach(preamp, targetPreamp, glide); left = approach(left, targetLeft, glide); right = approach(right, targetRight, glide)
             }
             for (channel in 0 until channels) {
                 var v = input.short / 32768.0 * preamp

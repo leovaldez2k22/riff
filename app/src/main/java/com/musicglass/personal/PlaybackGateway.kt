@@ -481,20 +481,23 @@ internal class MusicPlaybackGateway(context: Context,
         if(replaces) {PerfTrace.began("queue_prepare");if(autoplay) PerfTrace.began("first_audio")}
         catalogScope.launch {
             val file=java.io.File(appContext.cacheDir,"queue-request-${java.util.UUID.randomUUID()}.json").also { queueRequests.add(it) }
+            // 4.6.4: a small queue (a one-song tap, an album) travels in the command itself; only a large one is a file.
+            var inline:String?=null
             try {
                 kotlinx.coroutines.withContext(requestLane) { StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueEncode, StartupDiagnostics.Kind.Ui) { PerfTrace.block("queue_io_encode") {
                     val items=tracks.map {t->SavedQueueItem("yt:${t.videoId}",t.title.take(180),t.artist.take(180),t.artworkUrl,t.album.take(180),t.artistId,t.albumId,t.isLive,music=t.isMusic)}
                     // Checked before anything is sent: the service refuses a larger request.
                     val payload=encodePlaybackSnapshotBounded(PlaybackSnapshot(items,index,0,shuffle,collectionTitle=title.take(180)))?:return@block false
-                    file.writeText(payload);true
+                    if(payload.length<=INLINE_QUEUE_CHARS) inline=payload else file.writeText(payload);true
                 } } }.let {fits->if(!fits) {deleteQueueRequest(file);commandError=PlaybackFailure(PlaybackFailureKind.CollectionTooLarge);refresh();return@launch}}
+                if(inline!=null) queueRequests.remove(file)
                 if(generation!=replaceSequence) {deleteQueueRequest(file);return@launch}
                 // Pause pressed while the queue was being prepared: load it, but do not start it.
                 withPlayer {player->
                     if (generation != replaceSequence) { deleteQueueRequest(file); return@withPlayer }
                     val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
                     commandError=null
-                    val args=Bundle().apply {putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)}}
+                    val args=Bundle().apply {inline?.let {putString("queueInline",it)}?:putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)}}
                     val command=player.sendCustomCommand(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY),args)
                     queueRequests.remove(file) // Service owns this request until its acknowledgement.
                     command.addListener({if(replaces) PerfTrace.ended("queue_prepare");try {if(command.get().resultCode !in setOf(SessionResult.RESULT_SUCCESS,SessionError.INFO_CANCELLED)) commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
@@ -654,3 +657,6 @@ internal fun removePlaybackQueueItem(player: Player, index: Int) {
 
 /** Every fourth tick (two seconds) the playback state is rebuilt even when no listener reported a change. */
 internal const val FULL_REFRESH_TICKS = 4
+
+/** 4.6.4: a parcel holds a string as UTF-16, so 32 k characters is about 64 KiB, far below the binder limit. */
+internal const val INLINE_QUEUE_CHARS = 32 * 1024

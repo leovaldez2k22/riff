@@ -279,6 +279,35 @@ class QueueCoordinatorTest {
         assertNull(queue.streamFor(item)); assertNull(queue.radioSeed)
     }
 
+    @Test fun streamsAndKeysGoWhenTheirEntryLeavesTheQueue() {
+        // 4.2: keyed by entry, rebuilt copies replace their slot, and a removed entry gives its keys back at once.
+        val request = providerStreamRequest(streamArgs("headers" to Bundle().apply { putString("User-Agent", "fixture-agent") }))!!
+        order.userIntent(false); val asked = ticket(); order.userIntent(false)
+        queue.playProviderStream(player, streamArgs(), request, asked) { false }
+        val item = player.getMediaItemAt(0); val uri = item.localConfiguration!!.uri.toString()
+        // The same entry with other metadata still finds its stream.
+        val renamed = item.buildUpon().setMediaMetadata(item.mediaMetadata.buildUpon().setTitle("Another title").build()).build()
+        assertSame(request.stream, queue.streamFor(renamed))
+        // Built again for the same entry: one copy held, not two. A crossfade copy is held until the crossfade lets it go.
+        queue.providerItem(queue.trackFromItem(item), request.stream, item.entryId())
+        val tail = queue.tailItem(item)
+        assertEquals(2, queue.heldCounts().first)
+        queue.tailReleased(item)
+        assertEquals(1, queue.heldCounts().first)
+        assertEquals(mapOf("User-Agent" to "fixture-agent"), queue.headersFor(uri))
+        assertEquals(uri, tail.localConfiguration!!.uri.toString())
+        // Still in the player: kept. Removed: gone.
+        assertEquals(0, queue.trim(player))
+        player.addMediaItem(queue.providerItem(queue.trackFromItem(item), request.stream))
+        player.removeMediaItem(0)
+        assertEquals(1, queue.trim(player))
+        assertNull(queue.streamFor(item))
+        assertEquals(1, queue.heldCounts().first)
+        assertEquals(mapOf("User-Agent" to "fixture-agent"), queue.headersFor(uri))
+        player.removeMediaItem(0); queue.trim(player)
+        assertEquals(Triple(0, 0, 0), queue.heldCounts())
+    }
+
     @Test fun aResolvedStreamCanReplaceTheSelectedEntryOrJoinTheQueue() {
         queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) }, saved("yt:fxsong00002", "yt:fxsong00003"), ticket()) { false }
         val entry = entries()[0]; val request = providerStreamRequest(streamArgs())!!

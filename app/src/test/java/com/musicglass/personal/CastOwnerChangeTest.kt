@@ -73,6 +73,38 @@ class CastOwnerChangeTest {
         assertTrue(speakerCalls.containsAll(listOf("setMediaItems", "prepare", "setPlayWhenReady")))
     }
 
+    /** A speaker that keeps what it is given. */
+    private fun speaker(held: MutableList<MediaItem>, calls: MutableList<String>): Player =
+        Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+            when (method.name) {
+                "getMediaItemCount" -> held.size
+                "getMediaItemAt" -> held[args!![0] as Int]
+                "getCurrentMediaItemIndex" -> 0
+                "setMediaItems" -> { calls += "setMediaItems"; held.clear(); @Suppress("UNCHECKED_CAST") held += args!![0] as List<MediaItem>; null }
+                "addMediaItem" -> { calls += "addMediaItem"; held += args!![0] as MediaItem; null }
+                "hashCode" -> 0
+                "equals" -> false
+                else -> { calls += method.name; null }
+            }
+        } as Player
+
+    @Test fun theSelectedSongStartsWithoutWaitingForTheNextOnes() = runBlocking {
+        // 4.3.1: the speaker starts once the selected song is resolved; slow later songs follow in queue order.
+        val calls = mutableListOf<String>(); val held = mutableListOf<MediaItem>()
+        val local = player(listOf(item("a"), item("b"), item("c"), item("d")), mutableListOf())
+        val slow = mapOf("yt:b" to CompletableDeferred<Unit>(), "yt:c" to CompletableDeferred())
+        val sync = CastSync(scope, { local }, { slow[it.mediaId]?.await(); stream }, {}) {}
+        sync.remote = speaker(held, calls)
+        sync.start(local)
+        assertEquals(listOf("yt:a"), held.map { it.mediaId })
+        assertTrue(calls.containsAll(listOf("setMediaItems", "prepare", "setPlayWhenReady")))
+        // c is ready before b, but is added after it.
+        slow.getValue("yt:c").complete(Unit)
+        assertEquals(listOf("yt:a"), held.map { it.mediaId })
+        slow.getValue("yt:b").complete(Unit)
+        assertEquals(listOf("yt:a", "yt:b", "yt:c", "yt:d"), held.map { it.mediaId })
+    }
+
     @Test fun aSwitchWhileNotCastingLeavesTheSpeakerAlone() {
         val speakerCalls = mutableListOf<String>()
         val sync = CastSync(scope, { null }, { stream }, {}) {}

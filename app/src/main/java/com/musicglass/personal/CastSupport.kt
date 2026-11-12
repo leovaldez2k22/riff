@@ -20,7 +20,10 @@ import com.google.android.gms.cast.framework.media.CastMediaOptions
 import com.google.android.gms.common.images.WebImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 /*
@@ -172,51 +175,62 @@ internal class CastSync(
         is CastSource.Refused -> { events("cast_refused reason=${source.reason}"); null }
     }
 
-    /** Replaces what the speaker holds with the phone's queue from [from], starting at [position] in that song. */
+    /**
+     * Replaces what the speaker holds with the phone's queue from [from], starting at [position] in that song. Only the
+     * song to play (or the first playable one after it) is resolved before the speaker starts (4.3.1); [topUp] adds the
+     * following songs behind it.
+     */
     private fun send(from: Int, position: Long) {
         load?.cancel(); ahead?.cancel()
         val mine = generation
         load = scope.launch {
             val player = local() ?: return@launch
-            val items = ArrayList<MediaItem>()
-            var index = from; var start = 0L
-            while (items.size <= CAST_AHEAD && index in 0 until player.mediaItemCount) {
+            var index = from; var first: MediaItem? = null
+            while (first == null && index in 0 until player.mediaItemCount) {
                 val item = player.getMediaItemAt(index)
-                val ready = forSpeaker(item)
+                first = forSpeaker(item)
                 // A resolution cut short by the switch is not a song the speaker refused.
                 if (mine != generation) return@launch
-                if (ready != null) { if (items.isEmpty() && index == from) start = position; items += ready }
-                else if (items.isEmpty()) refused(item)
-                index++
+                if (first == null) { refused(item); index++ }
             }
             val speaker = remote ?: return@launch
             if (!casting || mine != generation) return@launch
-            if (items.isEmpty()) { speaker.stop(); return@launch }
-            speaker.setMediaItems(items, 0, start)
+            if (first == null) { speaker.stop(); return@launch }
+            // A song skipped to in place of a refused one starts at its beginning.
+            speaker.setMediaItems(listOf(first), 0, if (index == from) position else 0L)
             speaker.prepare()
             speaker.playWhenReady = wantPlay
-        }
+        }.also { job -> load = job; job.invokeOnCompletion { cause -> if (cause == null) scope.launch { if (load === job) topUp() } } }
     }
 
-    /** Adds the phone's next songs after the speaker's last one, up to [CAST_AHEAD] past the current. */
+    /**
+     * Adds the phone's next songs after the speaker's last one, up to [CAST_AHEAD] past the current. Up to two are
+     * looked up at once, and each is added as soon as the ones before it are, so one slow song holds back only those
+     * after it.
+     */
     private fun topUp() {
         if (ahead?.isActive == true || load?.isActive == true) return
         val speaker = remote ?: return
         val player = local() ?: return
         val count = speaker.mediaItemCount
         if (count == 0 || count - speaker.currentMediaItemIndex - 1 >= CAST_AHEAD) return
+        val wanted = CAST_AHEAD - (count - speaker.currentMediaItemIndex - 1)
         val last = nearestEntry(entries(player), speaker.getMediaItemAt(count - 1).entryId(), player.currentMediaItemIndex)
         if (last < 0) return
         val mine = generation
         ahead = scope.launch {
-            val items = ArrayList<MediaItem>()
-            var index = last + 1
-            while (items.size < CAST_AHEAD && index < player.mediaItemCount) {
-                val ready = forSpeaker(player.getMediaItemAt(index))
-                if (mine != generation) return@launch
-                ready?.let(items::add); index++
+            val lookups = Semaphore(2)
+            var added = 0; var index = last + 1
+            while (added < wanted && index < player.mediaItemCount) {
+                val batch = (index until minOf(player.mediaItemCount, index + wanted - added)).map { player.getMediaItemAt(it) }
+                index += batch.size
+                val ready = batch.map { item -> async { lookups.withPermit { forSpeaker(item) } } }
+                for (song in ready) {
+                    val copy = song.await()
+                    if (mine != generation || !casting || remote !== speaker) return@launch
+                    if (copy != null) { speaker.addMediaItem(copy); added++ }
+                }
             }
-            if (casting && mine == generation && items.isNotEmpty() && remote === speaker) speaker.addMediaItems(items)
         }
     }
 

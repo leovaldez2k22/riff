@@ -192,6 +192,8 @@ class MusicPlaybackService : MediaLibraryService() {
         events.append("service_create")
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceCreate, StartupDiagnostics.Kind.Source)
         serviceScope.launch(Dispatchers.IO) {logNewProcessExits(this@MusicPlaybackService,events)}
+        // 4.4: long SABR songs spill here; what an earlier process left is never read again.
+        java.io.File(cacheDir,"sabr-spool").let {dir->serviceScope.launch(Dispatchers.IO) {dir.listFiles()?.forEach {it.delete()};SabrAcquisitions.spillDir=dir}}
         runCatching {
             val callback=object:android.net.ConnectivityManager.NetworkCallback() {
                 private fun changed() {serviceScope.launch {recovery.connectivityChanged()}}
@@ -218,7 +220,7 @@ class MusicPlaybackService : MediaLibraryService() {
         audio.start()
         val renderers = audio.renderers()
         audio.createCrossfade(mediaFactory, sleepActive = { (session?.sessionExtras?.getLong("sleepDeadlineMs") ?: 0L) > 0L },
-            tailItem=queue::tailItem)
+            tailItem=queue::tailItem,tailReleased=queue::tailReleased)
         // Crossfade synchronization requires frequent decoder-position updates.
         val player = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(mediaFactory).setLoadControl(riffWholeSongLoadControl(this))
             .setMaxSeekToPreviousPositionMs(PREVIOUS_RESTARTS_AFTER_MS)
@@ -247,7 +249,9 @@ class MusicPlaybackService : MediaLibraryService() {
                     // A blend's volume steps (and loading or track-list updates) change nothing that is saved, shown on a
                     // widget or looked up ahead (3.1.1); the five-second checkpoint still runs.
                     if(onlyIncidental(events)) return
-                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)}
+                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)
+        // Entries that left the queue give back their streams now (4.2); the log gets the counts when any went.
+        if(events.contains(Player.EVENT_TIMELINE_CHANGED) && queue.trim(player)>0) queue.heldCounts().let {(copies,sabr,headers)->this@MusicPlaybackService.events.append("stream_resources copies=$copies sabr=$sabr headers=$headers")}}
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                     if(reason==Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) order.edited()
                 }
@@ -423,18 +427,21 @@ class MusicPlaybackService : MediaLibraryService() {
                     }
                 }
                 if(customCommand.customAction==PLAY_CATALOG_QUEUE) {
-                    val name=args.getString("queueFile").orEmpty()
-                    if(!name.matches(Regex("queue-request-[a-f0-9-]{36}\\.json"))) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    // 4.6.4: a small queue comes inline; a large one as a file. The same decoder checks both.
+                    val inline=args.getString("queueInline")?.takeIf {it.length<=INLINE_QUEUE_CHARS}
+                    val name=if(inline!=null) "" else args.getString("queueFile").orEmpty()
+                    if(inline==null && !name.matches(QUEUE_FILE)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                     // Queue files reach ~6 MB for 2,000 tracks, so read and decode them off the main thread.
                     // A single decoding lane keeps rapid successive requests in the order they were sent.
                     val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition")
                     // Read on main, once: an account switch while the queue is built cannot mix two accounts' artwork.
                     val scope=if(replaces) offline.currentScope else null
                     return queueCommand(replaces=replaces,
-                        onSuperseded={java.io.File(cacheDir,name).delete()},prepare={
-                        withContext(queueDecoder) {val file=java.io.File(cacheDir,name)
-                            val saved=try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}}
-                            catch(_:Exception) {null} finally {file.delete()}
+                        onSuperseded={if(inline==null) java.io.File(cacheDir,name).delete()},prepare={
+                        withContext(queueDecoder) {val file=if(inline==null) java.io.File(cacheDir,name) else null
+                            val saved=try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {
+                                readQueueRequest(inline,file)}}}
+                            catch(_:Exception) {null}
                             // A whole new queue is also built here (2.1); main is left only the checks and the player's changes.
                             saved to scope?.let {s->saved?.let {PerfTrace.block("queue_prepare") {queue.prepareCatalogQueue(it,args,s)}}}}
                     }) {ticket,(saved,prepared)->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {
@@ -658,3 +665,16 @@ private val INCIDENTAL_EVENTS = intArrayOf(Player.EVENT_VOLUME_CHANGED, Player.E
 /** True when every event in [events] is incidental; an empty set is not. */
 internal fun onlyIncidental(events: Player.Events): Boolean = onlyIncidental(IntArray(events.size()) { events.get(it) })
 internal fun onlyIncidental(events: IntArray): Boolean = events.isNotEmpty() && events.all { it in INCIDENTAL_EVENTS }
+
+/** Compiled once (5.8.2): the name of a queue request file the app wrote to its cache. */
+private val QUEUE_FILE = Regex("queue-request-[a-f0-9-]{36}\\.json")
+
+/**
+ * 4.6.4: the queue a play request carries, inline or in [file]. An inline queue wins and leaves any file alone; a file
+ * is read only when its size is plausible, and is deleted either way.
+ */
+internal fun readQueueRequest(inline: String?, file: java.io.File?): PlaybackSnapshot? {
+    if (inline != null) return decodePlaybackSnapshot(inline)
+    if (file == null) return null
+    return try { if (file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null } finally { file.delete() }
+}

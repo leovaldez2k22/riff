@@ -1,0 +1,61 @@
+package com.musicglass.personal
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.sin
+import org.junit.Assert.assertArrayEquals
+import org.junit.Test
+
+/** Roadmap 4.1.1: the settings are worked out when they change, not every buffer, and the samples stay the same. */
+class EqualizerPlanTest {
+    private fun tone(frames: Int, channels: Int, rate: Int, from: Int): ByteBuffer {
+        val b = ByteBuffer.allocate(frames * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (f in 0 until frames) {
+            val t = (from + f).toDouble() / rate
+            val v = .3 * sin(2 * PI * 80 * t) + .3 * sin(2 * PI * 1_000 * t) + .2 * sin(2 * PI * 9_000 * t)
+            repeat(channels) { b.putShort((v * 32767).toInt().toShort()) }
+        }
+        b.flip(); return b
+    }
+    private fun out(size: Int) = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
+    private fun bytes(b: ByteBuffer) = ByteArray(b.position()).also { b.flip(); b.get(it) }
+
+    /** Runs the same steps through both and compares every buffer. */
+    private fun compare(rate: Int, channels: Int, steps: List<(PcmEqualizer, ReferencePcmEqualizer) -> Unit>) {
+        val now = PcmEqualizer(); val before = ReferencePcmEqualizer()
+        now.configure(rate, channels); before.configure(rate, channels)
+        var at = 0
+        for ((index, step) in steps.withIndex()) {
+            step(now, before)
+            repeat(6) {
+                val a = out(1_000 * channels * 2); val b = out(1_000 * channels * 2)
+                now.process(tone(1_000, channels, rate, at), a); before.process(tone(1_000, channels, rate, at), b)
+                assertArrayEquals("step $index, buffer $it", bytes(b), bytes(a))
+                at += 1_000
+            }
+        }
+    }
+
+    private val manual = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = listOf(6f, -3f, 0f, 4f, 0f, -6f, 2f), balance = .4f)
+
+    @Test fun settingsChangesGiveTheSameSamples() = compare(48_000, 2, listOf(
+        { _, _ -> },
+        { a, b -> a.config = manual; b.config = manual },
+        { a, b -> manual.copy(manual = List(7) { 0f }).let { a.config = it; b.config = it } },
+        { a, b -> EqualizerConfig().let { a.config = it; b.config = it } },
+    ))
+
+    @Test fun automixCutsDuringABlendGiveTheSameSamples() = compare(44_100, 2, listOf(
+        { a, b -> a.config = manual; b.config = manual },
+        { a, b -> a.bassCutDb = -12f; b.bassCutDb = -12f },
+        { a, b -> a.bassCutDb = -24f; b.bassCutDb = -24f; a.aboveBassCutDb = -6f; b.aboveBassCutDb = -6f },
+        { a, b -> a.bassCutDb = 0f; b.bassCutDb = 0f; a.aboveBassCutDb = 0f; b.aboveBassCutDb = 0f },
+    ))
+
+    @Test fun aNewFormatAndAResetGiveTheSameSamples() = compare(48_000, 1, listOf(
+        { a, b -> a.config = manual; b.config = manual },
+        { a, b -> a.configure(32_000, 1); b.configure(32_000, 1) },
+        { a, b -> a.bassCutDb = -18f; b.bassCutDb = -18f; a.reset(); b.reset() },
+    ))
+}

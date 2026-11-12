@@ -82,7 +82,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     var replacement: MediaItem? = null
     /** Entries added by recommendations. Only these may be passed over when they cannot be played. */
     private val autoEntries = hashSetOf<String>()
-    private val resolvedStreams = ConcurrentHashMap<MediaItem, ProviderStream>()
+    /** The stream resolved for each queue entry, by entry id (4.2): not by the whole MediaItem, whose hash covers its metadata. */
+    private val resolvedStreams = ConcurrentHashMap<String, ProviderStream>()
     private var radioJob: Job? = null
     /** Changes whenever the queue is replaced; work started for an earlier queue must not touch this one. */
     var generation = 0
@@ -96,14 +97,20 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     private val queuedIds = linkedSetOf<String>()
     private val streamHeaders = ConcurrentHashMap<String, Map<String, String>>()
     private val sabrSelections = ConcurrentHashMap<String, SabrBootstrap>()
+    /** What one built copy of an entry holds (4.2), by slot: the entry id, or the entry id and ":tail" for a crossfade's copy. */
+    private class Held(val sabrKeys: List<String>, val headerUris: List<String>)
+    private val held = ConcurrentHashMap<String, Held>()
+    /** How many built copies use each header address: a main copy and its crossfade copy can share one. */
+    private val headerUses = ConcurrentHashMap<String, Int>()
     /** Queue entries whose audio was last opened from a download rather than from the provider. */
     private val downloadServed = ConcurrentHashMap.newKeySet<String>()
 
     /** Feature 5: the entry the user picked to start this queue; it plays even when on the never-play list (Q5). */
     private var chosenEntry: String? = null
     fun isAutomatic(entry: String) = entry in autoEntries
-    fun streamFor(item: MediaItem): ProviderStream? = resolvedStreams[item]
-    fun remember(item: MediaItem, stream: ProviderStream) { resolvedStreams[item] = stream }
+    private fun streamKey(item: MediaItem) = item.entryId().ifEmpty { "item:${item.mediaId}" }
+    fun streamFor(item: MediaItem): ProviderStream? = resolvedStreams[streamKey(item)]
+    fun remember(item: MediaItem, stream: ProviderStream) { resolvedStreams[streamKey(item)] = stream }
     fun headersFor(uri: String): Map<String, String> = streamHeaders[uri].orEmpty()
     fun sabrSelection(key: String): SabrBootstrap? = sabrSelections[key]
     fun servedFromDownload(entry: String, served: Boolean) { if (served) downloadServed.add(entry) else downloadServed.remove(entry) }
@@ -127,15 +134,20 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
-    fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId()): MediaItem {
+    fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId(), tail: Boolean = false): MediaItem {
         val track = resolvedPlaybackTrack(listedTrack, stream)
-        val uri = stream.sabrBootstrap?.let { bootstrap ->
-            val key = UUID.randomUUID().toString(); sabrSelections[key] = bootstrap; Uri.parse("sabr://$key")
-        } ?: Uri.parse(stream.url)
-        streamHeaders[uri.toString()] = stream.headers.filterKeys { it.lowercase() in STREAM_HEADERS }
-        val videoUri = stream.sabrVideoBootstrap?.let { val key = UUID.randomUUID().toString(); sabrSelections[key] = it; Uri.parse("sabrvideo://$key") }
-            ?: stream.videoUrl?.let(Uri::parse)
-        videoUri?.let { streamHeaders[it.toString()] = stream.headers.filterKeys { k -> k.lowercase() in STREAM_HEADERS } }
+        // A copy built again for the same slot (a recovery, a re-prepare) replaces the older copy's keys (4.2).
+        val slot = if (tail) "$entryId:tail" else entryId
+        release(slot)
+        val sabrKeys = ArrayList<String>(2); val headerUris = ArrayList<String>(2)
+        fun sabr(bootstrap: SabrBootstrap) = UUID.randomUUID().toString().also { sabrSelections[it] = bootstrap; sabrKeys += it }
+        fun headers(uri: Uri) { val text = uri.toString(); streamHeaders[text] = stream.headers.filterKeys { it.lowercase() in STREAM_HEADERS }
+            headerUses.merge(text, 1, Int::plus); headerUris += text }
+        val uri = stream.sabrBootstrap?.let { Uri.parse("sabr://${sabr(it)}") } ?: Uri.parse(stream.url)
+        headers(uri)
+        val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
+        videoUri?.let(::headers)
+        held[slot] = Held(sabrKeys, headerUris)
         val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || track.isLive || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate) }
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
@@ -146,10 +158,34 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
                 .setArtworkUri(validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse)).setExtras(extra).build()).build()
-            .also { resolvedStreams[it] = stream; audio.learnLoudness(it, stream.loudnessDb) }
+            .also { resolvedStreams[entryId] = stream; audio.learnLoudness(it, stream.loudnessDb) }
     }
     /** The outgoing song's copy for a crossfade: its resolved stream when there is one. */
-    fun tailItem(item: MediaItem): MediaItem = resolvedStreams[item]?.let { providerItem(trackFromItem(item), it, keepEntry(item)) } ?: item
+    fun tailItem(item: MediaItem): MediaItem = resolvedStreams[streamKey(item)]?.let { providerItem(trackFromItem(item), it, keepEntry(item), tail = true) } ?: item
+    /** The crossfade let its copy of [item] go: that copy's keys go with it. */
+    fun tailReleased(item: MediaItem) { release("${keepEntry(item)}:tail") }
+
+    /** Forgets one built copy's keys. A SABR reader already open keeps its bootstrap by reference. */
+    private fun release(slot: String) {
+        val gone = held.remove(slot) ?: return
+        gone.sabrKeys.forEach { key -> sabrSelections.remove(key); SabrAcquisitions.close("sabr:$key"); SabrAcquisitions.close("sabrvideo:$key") }
+        gone.headerUris.forEach { uri -> headerUses.compute(uri) { _, uses -> if (uses == null || uses <= 1) { streamHeaders.remove(uri); null } else uses - 1 } }
+    }
+
+    /**
+     * Main thread, when the timeline changes (4.2): entries no longer in the player give back their streams and keys at
+     * once, rather than at the next new queue. Crossfade copies are released by the crossfade. Returns how many went.
+     */
+    fun trim(player: Player): Int {
+        val keep = HashSet<String>(player.mediaItemCount * 2)
+        for (i in 0 until player.mediaItemCount) keep += player.getMediaItemAt(i).entryId()
+        var released = 0
+        for (slot in held.keys) if (!slot.endsWith(":tail") && slot !in keep) { release(slot); released++ }
+        resolvedStreams.keys.retainAll { it in keep || it.startsWith("item:") }
+        return released
+    }
+    /** For the event log and tests: copies held, SABR keys, header addresses. */
+    fun heldCounts() = Triple(held.size, sabrSelections.size, streamHeaders.size)
 
     /** Ends recommendations and forgets what was resolved for the queue. Retries in progress end with it. */
     /** The queue's order: shuffle once, and where a song the user adds goes. */
@@ -163,7 +199,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     }
     /** [reset], and the addresses handed to the player for the old queue stop being answerable. */
     fun resetForNewQueue(keepQueuedIds: Boolean = false) {
-        reset(); sabrSelections.clear(); streamHeaders.clear()
+        reset(); sabrSelections.clear(); streamHeaders.clear(); held.clear(); headerUses.clear(); SabrAcquisitions.closeAll()
         if (!keepQueuedIds) queuedIds.clear()
     }
 
@@ -390,7 +426,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val extras = item.mediaMetadata.extras
         val scheme = item.localConfiguration?.uri?.scheme
         val track = trackFromItem(item)
-        val previous = resolvedStreams[item]
+        val previous = resolvedStreams[streamKey(item)]
         val sourceId = if (track.isLive) track.videoId else extras?.getString("sourceVideoId") ?: previous?.sourceVideoId ?: track.videoId
         if (item.mediaId.startsWith("yt:") && step.action != RecoveryAction.Prepare) provider.invalidateStream(sourceId)
         if (item.mediaId.startsWith("yt:") && scheme == "file" && step.action != RecoveryAction.Prepare) {
