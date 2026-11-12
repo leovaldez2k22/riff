@@ -55,7 +55,8 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay")))
+        if(args.getOrNull(1)=="sharing-replay"){finish(SharingReplayGallery.render());return}
         if(args.getOrNull(1)=="lyrics-search"){finish(LyricsSearchGallery.render());return}
         if(args.getOrNull(1)=="lyrics-translations"){finish(LyricsTranslationGallery.render());return}
         if(args.getOrNull(1)=="background"){finish(BackgroundGallery.render());return}

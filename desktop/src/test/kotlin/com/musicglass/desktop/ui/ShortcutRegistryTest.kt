@@ -8,7 +8,7 @@ import androidx.compose.ui.input.key.Key
 class ShortcutRegistryTest {
     @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
         assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
-        assertEquals(26,ShortcutRegistry.all.size)
+        assertEquals(27,ShortcutRegistry.all.size)
         for(row in ShortcutRegistry.all) {
             assertEquals(row,ShortcutRegistry.find(row.keys,false))
             assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
@@ -28,7 +28,7 @@ class ShortcutRegistryTest {
         assertFalse(ShortcutRegistry.execute("lyrics-offset-down",state.copy(lyricsState=LyricsLoadState.NoLyrics),0,{commands+=it}))
     }
     @Test fun everyRegistryActionReachesItsRealCommandOrUiHandler() {
-        val state=HostSnapshot(currentTrack=FixtureTracks.cinnamonGirl,lyricsTrackId=FixtureTracks.cinnamonGirl.id,lyricsTrackScope=FixtureTracks.cinnamonGirl.scope,lyricsState=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(0,1000,"Text"))),documentId="doc"),volume=.5f,canNavigateBack=true,canNavigateForward=true)
+        val state=HostSnapshot(currentTrack=FixtureTracks.cinnamonGirl.copy(id="youtube:Ab-_12345cd"),lyricsTrackId=FixtureTracks.cinnamonGirl.copy(id="youtube:Ab-_12345cd").id,lyricsTrackScope=FixtureTracks.cinnamonGirl.copy(id="youtube:Ab-_12345cd").scope,lyricsState=LyricsLoadState.Loaded(LyricsDocument("fixture","",listOf(LyricLine(0,1000,"Text"))),documentId="doc"),currentEntryId="peak-entry",replayPeak=ReplayPeakState("peak-entry","local","youtube:Ab-_12345cd",60000),volume=.5f,canNavigateBack=true,canNavigateForward=true)
         for(row in ShortcutRegistry.all) {
             val commands=mutableListOf<DesktopCommand>();var ui=0
             assertTrue(ShortcutRegistry.execute(row.id,state,45000,{commands.add(it)},onSearch={ui++},onOpen={ui++},onQuit={ui++},onHelp={ui++}),row.id)
@@ -43,7 +43,7 @@ class SongActionsTest {
     @get:Rule internal val hosts=DesktopHostTestFixture()
     @Test fun actionsHaveRealHostCommandsAndNoPlayNextOrAccountWrite() {
         val commands=mutableListOf<DesktopCommand>();var choose=false
-        val song=FixtureTracks.cinnamonGirl
+        val song=FixtureTracks.cinnamonGirl.copy(id="youtube:Ab-_12345cd")
         val actions=songActions(song,ActionContext({commands.add(it)},"entry",4,{choose=true},false))
         assertTrue(actions.none{it.label.equals("Play next",true)})
         actions.forEach{it.run()}

@@ -16,6 +16,7 @@ internal class PlaybackController(private val host: HostContext) {
             when (command) {
                 is DesktopCommand.SetPlaying -> setPlaying(command.isPlaying)
                 DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
+                is DesktopCommand.JumpToReplayPeak -> if(snapshot.replayTarget()==command.expected)seek(command.expected.positionMs)
                 is DesktopCommand.SeekTo -> seek(command.positionMs)
                 DesktopCommand.NextTrack -> advance(true)
                 DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
