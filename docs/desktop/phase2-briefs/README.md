@@ -57,7 +57,7 @@ If D7 is still open when Stage B ends, go on with Stage D. If R1.13 still hasn't
 | `$T` | `desktop/src/test/kotlin/com/musicglass/desktop` |
 | `$DD` | `desktop-data/src/main/kotlin/com/musicglass/data` |
 | `$DT` | `desktop-data/src/test/kotlin/com/musicglass/data` |
-| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `9.sqm`; a schema change adds the next `.sqm`) |
+| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `10.sqm`; a schema change adds the next `.sqm`) |
 | `$A` | `app/src/main/java/com/musicglass/personal` (Android, shared code) |
 | `$AP` | `app/src/plus/java/com/musicglass/personal` (Android, Riff+ only) |
 | `$AT` | `app/src/test/java/com/musicglass/personal` (Android unit tests) |
@@ -77,6 +77,7 @@ $env:ANDROID_HOME = "C:\Volume D\Riff\.toolchain\sdk"
 | Check | Command (after the three variables above) | When |
 |---|---|---|
 | Focused tests | `:desktop:test --tests "<class>"` or `:desktop-data:test --tests "<class>"` | While working, for every class you touch |
+| Prepared Next timing | `:desktop:preparedNextTimingTest` | PLAN 2.8 100 ms memory-output benchmark; run alone, separate from the loaded lane |
 | Compile only | `:desktop:compileKotlin :desktop:compileTestKotlin` | After each edit batch |
 | Desktop lane | `python scripts/quality/verify.py --lane desktop` (compile, unit, provider-jvm; about 15 minutes) | Once before calling a task done |
 | Codec tests | `:desktop:nativeCodecTest` (real FFmpeg, no audio output) | Tasks that touch `riff_audio.cpp` or decoding |

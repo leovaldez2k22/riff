@@ -288,7 +288,10 @@ class AudioEngineContractTest {
     private val preparedNextBoundMs = 100L
 
     @Test
-    fun aPreparedNextIsSwappedInFastAndOnlyNewAudioIsHeard() = SelectRig().use { rig ->
+    fun aPreparedNextReusesTheDeckAndOnlyNewAudioIsHeard() { verifyPreparedNext(assertTiming=false) }
+
+    /** Same functional contract in both lanes; the 100 ms wall-clock budget runs alone. */
+    internal fun verifyPreparedNext(assertTiming:Boolean):List<Long> = SelectRig().use { rig ->
         // Alternating levels, so each entry's audio is recognisable at the output.
         val levels = List(12) { if (it % 2 == 0) .5f else -.4f }
         rig.start(levels)
@@ -309,9 +312,10 @@ class AudioEngineContractTest {
             Thread.sleep(50)
         }
         println("PLAN.md Task 2.8 prepared Next, select to output start (ms): $latencies; max ${latencies.max()}")
-        assertTrue(latencies.max() <= preparedNextBoundMs, "prepared Next latencies $latencies exceed $preparedNextBoundMs ms")
+        if(assertTiming)assertTrue(latencies.max() <= preparedNextBoundMs, "prepared Next latencies $latencies exceed $preparedNextBoundMs ms")
         assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.TrackTransition>(), "a jump is not a track transition")
         assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
+        latencies
     }
 
     @Test

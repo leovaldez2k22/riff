@@ -34,6 +34,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
             DataAction("Add music folder"){javax.swing.SwingUtilities.invokeLater{val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"};if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)host.dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))}}
+            DataAction("Import playlist"){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))}
             DataAction("New playlist"){creating=true}
             if(state.libraryOffset>0)DataAction("Previous 500"){host.dispatch(DesktopCommand.PreviousLibraryPage)}
             if(state.libraryOffset+state.libraryTracks.size<state.libraryCount)DataAction("Next 500 (${state.libraryOffset+state.libraryTracks.size}/${state.libraryCount})"){host.dispatch(DesktopCommand.LoadMoreLibrary)}

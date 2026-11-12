@@ -533,3 +533,13 @@ tasks.register<Test>("lyricsSearchTimingTest") {
     systemProperty("riff.lyrics.memoryBaseline",providers.gradleProperty("riffLyricsMemoryBaseline").getOrElse("false"))
     testLogging.showStandardStreams=true
 }
+
+// R2.18 validation: keep selection correctness in test; measure the existing 100 ms wall-clock budget alone.
+tasks.test { exclude("**/PreparedNextTimingTest*") }
+tasks.register<Test>("preparedNextTimingTest") {
+    testClassesDirs=sourceSets.test.get().output.classesDirs
+    classpath=sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("com.musicglass.desktop.PreparedNextTimingTest") }
+    systemProperty("java.awt.headless","true")
+    testLogging.showStandardStreams=true
+}

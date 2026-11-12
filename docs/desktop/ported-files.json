@@ -215,7 +215,7 @@
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
       "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.8 import port, read 12 November 2026; strict whole-file rejection and explicit desktop scope/settings adapters. R2.13 adds schema-1 never_play records, owner isolation, bounded additive admission, name/artist/key/time preservation and capacity notices."
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
     },
     {
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
@@ -305,7 +305,7 @@
       "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/DesktopBackupExporter.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md. R2.13 adds schema-1 never_play records, owner isolation, bounded additive admission, name/artist/key/time preservation and capacity notices."
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/SpeedDialPins.kt",
@@ -1188,6 +1188,96 @@
       "android": "app/src/testPlus/java/com/musicglass/personal/ReplayPeakTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.15 Part 2: public WEB-next replay heatmap, current-song five-second gate, 64-song memory/ten-minute misses, player pill/mark and guarded desktop shortcut. JDK anonymous HTTP and desktop identity/clock adapters replace Android platform code."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/PlaylistImport.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaylistImportController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/ImportStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/PlaylistImports.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/PlaylistImportTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/PlaylistImportTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/PlaylistImportHostTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/PlaylistImportTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/PlaylistImportUiTest.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/ui/PlaylistImportGallery.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/PlaylistImportsTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/PlaylistImportTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/PhonePlaylistBackupTest.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopLibraryController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/WorkspaceModels.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
     }
   ]
 }

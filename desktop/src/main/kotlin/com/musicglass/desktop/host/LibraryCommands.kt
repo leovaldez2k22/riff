@@ -11,9 +11,11 @@ import kotlinx.coroutines.launch
 internal class LibraryCommands(private val host: HostContext) {
     private var undo:PlaylistUndo?=null
     private var undoGeneration=0L
+    private fun playlistId(id:String)=host.snapshot.libraryPlaylists.firstOrNull{it.id==id}?.storageId?:id
+    private fun playlistScope(id:String)=(host.snapshot.libraryPlaylists.firstOrNull{it.id==id}?.scope?:Scopes.LOCAL).also{check(it in setOf(Scopes.LOCAL,host.accounts.token.value.scope)){"Playlist owner changed"}}
     private fun edit(id:String,action:(PlaylistRepository)->Unit) {
         val repository=checkNotNull(host.library){"Library unavailable"}.playlists
-        val before=repository.snapshotLocal(id)
+        val before=repository.snapshotLocal(playlistId(id),playlistScope(id))
         action(repository);undo=before
         host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage="Local playlist updated")
         val generation=++undoGeneration
@@ -33,7 +35,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
                     val songs=command.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.scope in setOf("local","guest",command.expected.scope)}
-                    val result=checkNotNull(library){"Library unavailable"}.playlists.addBatchLocal(command.id,songs.map{it.record()})
+                    val result=checkNotNull(library){"Library unavailable"}.playlists.addBatchLocal(playlistId(command.id),songs.map{it.record()},playlistScope(command.id))
                     savedStateDirty=true
                     mutableState.value=snapshot.copy(notificationMessage="${result.first} added to local playlist; ${result.second} already there or repeated; ${command.tracks.size-songs.size} unavailable or unsupported")
                 }
@@ -51,6 +53,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     }
                     mutableState.value=snapshot.copy(notificationMessage="$added download requests added; $skipped already present, repeated or not downloadable; $failed failed")
                 }
+                is DesktopCommand.PlaylistImport -> { if(command.action is PlaylistImportAction.Read)host.handle(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist));playlistImports.handle(command.action,command.expected) }
                 is DesktopCommand.PreviewAndroidBackup -> previewAndroidBackup(command.file)
                 DesktopCommand.ImportAndroidBackup -> importAndroidBackup()
                 is DesktopCommand.ExportDesktopBackup -> exportDesktopBackup(command.file)
@@ -71,17 +74,17 @@ internal class LibraryCommands(private val host: HostContext) {
                     }
                     library?.selectPlaylist(command.id, command.offset)
                 }
-                is DesktopCommand.MovePlaylistOccurrence -> edit(command.id){it.moveBy(Scopes.LOCAL, command.id, command.entry, command.up)}
+                is DesktopCommand.MovePlaylistOccurrence -> edit(command.id){it.moveBy(playlistScope(command.id), playlistId(command.id), command.entry, command.up)}
                 DesktopCommand.PreviousLibraryPage -> library?.previousPage()
                 DesktopCommand.LoadMoreLibrary -> library?.loadMore()
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
-                is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(Scopes.LOCAL, command.id, command.title)
-                is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(Scopes.LOCAL, command.id)}
-                is DesktopCommand.AddToPlaylist -> library?.playlists?.add(Scopes.LOCAL, command.id, command.track.record())
-                is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(Scopes.LOCAL, command.id, command.entryId)}
-                is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(Scopes.LOCAL, command.id, command.entries)}
-                is DesktopCommand.SortPlaylist -> edit(command.id){it.sortLocal(command.id,command.sort,command.descending)}
-                DesktopCommand.UndoPlaylistEdit -> undo?.takeIf{snapshot.playlistUndoAvailable}?.let{before->
+                is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)
+                is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(playlistScope(command.id), playlistId(command.id))}
+                is DesktopCommand.AddToPlaylist -> library?.playlists?.add(playlistScope(command.id), playlistId(command.id), command.track.record())
+                is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(playlistScope(command.id), playlistId(command.id), command.entryId)}
+                is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(playlistScope(command.id), playlistId(command.id), command.entries)}
+                is DesktopCommand.SortPlaylist -> edit(command.id){it.sortLocal(playlistId(command.id),command.sort,command.descending,playlistScope(command.id))}
+                DesktopCommand.UndoPlaylistEdit -> undo?.takeIf{snapshot.playlistUndoAvailable&&it.playlist.scope in setOf(Scopes.LOCAL,accounts.token.value.scope)}?.let{before->
                     checkNotNull(library).playlists.restoreLocal(before);undo=null;undoGeneration++
                     mutableState.value=snapshot.copy(playlistUndoAvailable=false,notificationMessage="Playlist restored")
                 }

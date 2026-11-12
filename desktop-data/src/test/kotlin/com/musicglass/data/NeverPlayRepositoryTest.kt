@@ -41,7 +41,7 @@ class NeverPlayRepositoryTest {
         try{
             SqliteLibraryRepository(root).use{it.upsert(TrackRecord("local","kept","Kept"))}
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite").path}").use{c->c.createStatement().use{it.execute("DROP TABLE never_play");it.execute("PRAGMA user_version=9")}}
-            SqliteLibraryRepository(root).use{db->assertEquals("Kept",db.get("local","kept")!!.title);assertEquals(10L,db.query("PRAGMA user_version"){it.getLong(1)}.single());NeverPlayRepository(db).add("guest",song);assertEquals("ok",db.integrity())}
+            SqliteLibraryRepository(root).use{db->assertEquals("Kept",db.get("local","kept")!!.title);assertEquals(11L,db.query("PRAGMA user_version"){it.getLong(1)}.single());NeverPlayRepository(db).add("guest",song);assertEquals("ok",db.integrity())}
         }finally{root.deleteRecursively()}
     }
     @Test fun neverPlayBackupRoundTripsAllKnownOwnersWithoutSendingAnything()=rig{root,db->runBlocking{

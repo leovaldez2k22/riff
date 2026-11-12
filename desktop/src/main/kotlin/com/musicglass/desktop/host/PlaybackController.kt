@@ -22,9 +22,12 @@ internal class PlaybackController(private val host: HostContext) {
                 DesktopCommand.PreviousTrack -> if (snapshot.asPresented().playbackPositionMs > 3000) handle(DesktopCommand.SeekTo(0)) else advance(false)
                 is DesktopCommand.PlayPlaylist -> {
                     val data = checkNotNull(library) { "Library unavailable" }
-                    val count = data.playlists.count(Scopes.LOCAL, command.id)
+                    val owner=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.scope?:Scopes.LOCAL
+                    check(owner in setOf(Scopes.LOCAL,accounts.token.value.scope)){"Playlist owner changed"}
+                    val storageId=snapshot.libraryPlaylists.firstOrNull{it.id==command.id}?.storageId?:command.id
+                    val count = data.playlists.count(owner, storageId)
                     require(count <= 5000) { "This playlist has $count entries; the queue supports 5,000. Play a loaded page or select a smaller collection." }
-                    val tracks = data.playlists.entries(Scopes.LOCAL, command.id, 5000).map { data.song(it.track) }
+                    val tracks = data.playlists.entries(owner, storageId, 5000).map { data.song(it.track) }
                     handle(DesktopCommand.PlayCollection(tracks))
                 }
                 is DesktopCommand.PlayQueueEntry -> if (command.expectedRevision == snapshot.queueRevision) {

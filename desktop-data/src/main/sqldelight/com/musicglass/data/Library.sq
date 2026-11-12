@@ -113,3 +113,9 @@ INSERT OR REPLACE INTO never_play(scope,kind,id,name,added_at) VALUES(?,?,?,?,?)
 
 clearNeverPlay:
 DELETE FROM never_play WHERE scope = ?;
+
+CREATE TABLE IF NOT EXISTS playlist_import (scope TEXT NOT NULL PRIMARY KEY,id TEXT NOT NULL,payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS playlist_copy (scope TEXT NOT NULL,playlist_id TEXT NOT NULL,remote_id TEXT NOT NULL,
+ PRIMARY KEY(scope,playlist_id),FOREIGN KEY(scope,playlist_id) REFERENCES playlist(scope,id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS playlist_copied (scope TEXT NOT NULL,playlist_id TEXT NOT NULL,entry_id TEXT NOT NULL,
+ PRIMARY KEY(scope,playlist_id,entry_id),FOREIGN KEY(scope,playlist_id,entry_id) REFERENCES playlist_entry(scope,playlist_id,entry_id) ON DELETE CASCADE);
