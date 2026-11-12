@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,13 +36,14 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier) {
+internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null) {
     recompositionProbe("dock")
+    val target=replay?.takeIf{onReplayJump!=null && it.scope==currentTrack.scope && it.trackId==currentTrack.id && !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs}
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(RiffDesktop.dockHeight)
+            .height(dockHeightForReplay(target?.positionMs))
             .riffGlassPanel()
             .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.border))
             .padding(horizontal = RiffDesktop.largeArtworkRadius, vertical = RiffDesktop.smallRadius)
@@ -146,7 +148,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
 
                 // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
                 // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
-                DockTimeline(position, currentTrack.durationMs, onSeek)
+                PlayerTimeline(position,currentTrack.durationMs,onSeek,target?.positionMs,onReplayJump)
             }
 
             Spacer(Modifier.width(RiffDesktop.panelRadius))
@@ -311,8 +313,11 @@ private fun DockIconButton(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit) {
-    recompositionProbe("dock-time")
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time") {
+    recompositionProbe(probeName)
+    val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
+    Column {
+    if(peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
     val positionMs by position
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = RiffDesktop.smallRadius),
@@ -407,9 +412,14 @@ private fun DockTimeline(position: State<Long>, durationMs: Long, onSeek: (Long)
                     cornerRadius = corner
                 )
             }
+            if(peak!=null)Canvas(Modifier.matchParentSize().testTag("replay_peak_mark")) {
+                val x=size.width*(peak.toDouble()/durationMs).toFloat()
+                drawLine(RiffColors.pink,Offset(x,size.height/2-RiffDesktop.microInset.toPx()),Offset(x,size.height/2+RiffDesktop.microInset.toPx()),strokeWidth=RiffDesktop.hairline.toPx())
+            }
         }
 
         Spacer(Modifier.width(RiffDesktop.cardInset))
         RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffColors.muted)
     }
+}
 }

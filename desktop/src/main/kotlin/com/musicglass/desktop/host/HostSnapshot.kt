@@ -23,6 +23,7 @@ internal sealed interface DesktopCommand {
     data object NavigateForward : Shell
     data object TogglePlayPause : Playback
     data class SetPlaying(val isPlaying: Boolean) : Playback
+    data class JumpToReplayPeak(val expected:ReplayPeakState):Playback
     data class SeekTo(val positionMs: Long) : Playback
     data object NextTrack : Playback
     data object PreviousTrack : Playback
@@ -158,6 +159,7 @@ internal data class HostSnapshot(
     val inspectorTab: InspectorTab = InspectorTab.None,
     val backgroundTrack: SongItem? = null,
     val currentTrack: SongItem = EmptyDesktopTrack,
+    val replayPeak:ReplayPeakState?=null,
     val isPlaying: Boolean = false,
     val playWhenReady: Boolean = false,
     val isBuffering: Boolean = false,

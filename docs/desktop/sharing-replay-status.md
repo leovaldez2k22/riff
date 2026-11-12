@@ -1,6 +1,6 @@
 # Sharing and most replayed — R2.15 / PLAN 12.6
 
-12 November 2026. Step 11, two commits as required by its brief. Part 1 implements sharing; Part 2 and the final desktop lane are pending.
+Completed 13 November 2026. Step 11, two commits as required by its brief. Part 1 is committed as c06e458; Part 2 implements automatic replay lookup and player controls. Both parts meet automated acceptance; owner checks remain listed below.
 
 ## Part 1: locally built sharing
 
@@ -8,4 +8,35 @@ Android SharedLinks.songShareText is ported without changing its canonical norma
 
 Five Android shared-link parsing cases and all three SongShareTextTest cases are copied; Android Intent plumbing is not applicable to the JVM, whose existing strict link parser/host route remains unchanged. A fake-clipboard headless popup case exercises keyboard activation and the actual success notice; no OS clipboard or app window is touched by tests. Focused checks: **4 suites / 15 tests pass, zero failures/errors/skips**. Receipts: `artifacts/desktop/r2-15-share-final.log`.
 
-Real clipboard, screen/large-text/DPI checks remain held in [unfinished acceptance](unfinished-acceptance.md#r215--plan-126--sharing-and-most-replayed). No new host/library, credentials or account write. The most-replayed portion has not yet started at this commit; the task is not called complete.
+Real clipboard, screen/large-text/DPI checks remain held in [unfinished acceptance](unfinished-acceptance.md#r215--plan-126--sharing-and-most-replayed). No new host/library, credentials or account write. Part 1 was committed independently before starting replay lookup, as required by the brief; final acceptance covers both halves.
+
+## Part 2: replay model, isolated client and host lifecycle
+
+- ReplayBucket/parser/peak selection and the original synthetic heatmap fixture are ported from the two Android Plus files. The first ten seconds are skipped; earliest tied maximum wins; flat scores give no peak. The parser admits only matching video/type, 2–1,000 finite ordered non-overlapping buckets scored 0–1, ending within duration + 3 seconds. Safe primitive casts and overflow checks additionally reject malformed values instead of throwing or wrapping. Desktop accepts its canonical youtube: IDs and legacy yt: spelling.
+- The JDK HttpClient is dedicated, lazy, cookie-handler/authenticator-free, redirect-free and bounded to 4,000,000 streamed bytes, with exact HTTPS destination and Android's WEB context/Origin/User-Agent fields. No provider transport or account state is sent. Main explicitly supplies the service; other test/headless host construction has no service unless a fake is injected. Tests never send a real request.
+- The host observes current occurrence/track/scope/duration/live/account keys, not screen composition. Clock ticks satisfy actual-playing/not-buffering position >=5,000 ms once; they cannot cancel/restart an in-flight request. Changing the current identity cancels work. Positive answers and misses share the 64-entry access-order memory cache; misses expire at 600,000 ms. Offline attempts are not misses, and cancellation does not cache a miss. Known peaks may display before a new five-second gate and while offline, matching Android's cache behavior. OS link availability is a local interface check, not a claim of internet reachability.
+- The current result is transient host state, scoped to the presented occurrence and guarded again when clicked. The dedicated JumpToReplayPeak command routes through the existing seek operation only while its expected target still matches. Ctrl+Alt+R is unique, disabled while typing and does nothing without a current valid peak. There is no replay menu item.
+- The pill and mark share the dock/full-player timeline. Full player previously had deck scrubbing without an explicit time bar, so the shared timeline was added. Artwork reserves its space, and the dock gains one row only when a peak is known. Main-window notices follow that height; Mini behavior is unchanged. Both original clock-reader invariants remain: 100 ticks update dock-time and, on the full player, player-time; no structural region recomposes for time alone.
+
+## Verification and corrections
+
+- **12 suites / 46 distinct focused tests pass, zero failures/errors/skips**, including all copied Android model/cache/eligibility cases, the five-second host/UI case, cancellation, LRU/ten-minute boundary, malformed/overflow/bucket bounds, strict anonymous HTTP fields, streamed byte limit, current/stale seek dispatch, clipboard success/failure, shortcut collision/typing, player/deck, nonblocking actor, design lint and clock recomposition. Receipts: `artifacts/desktop/r2-15-focused-final.json`, `r2-15-focused-gallery-final.log`.
+- The final seven UI/clipboard/design cases pass after the token-based pill background adjustment (`r2-15-controls-final.log`). Part 1's earlier 15-case batch remains its commit receipt; repeated cases are not additional coverage.
+- **10 final offscreen PNGs, zero windows**, covering public-song menus plus known/unknown replay in dock/full player at 800×600 and 1280×800. Manifest: `artifacts/desktop/gallery/r2-15-final/manifest.json`. Menu, narrow dock and wide full-player images inspected.
+- Initial compilation fixes: an incomplete source-edit batch briefly referenced the newly added timeline helper before that file was included; fresh compilation resolved it. A fake's ambiguous coroutine/JDK CancellationException import was qualified, and a nested test helper was split onto proper lines. Those focused feature batches had no executed failures; the later full-lane failure and fixture isolation are recorded below.
+- Gallery inspection exposed a clipped full-player timeline. Reserving timeline/pill height in artwork sizing fixed it; the added narrow/wide semantics check requires the full time labels and pill to remain visible. No assertion was relaxed. Shortcut count and the focused player's additional legitimate time-reader expectation were updated for the new controls.
+
+Final desktop lane passes; receipts and parity/watch counts are recorded below. Native/listening, actual clipboard/browser/service availability, screen/large-text/DPI and physical offline checks remain owner acceptance.
+
+### First full lane and paused-clamp fixture
+
+The first lane ran **150 suites / 803 tests: one failure, zero skips**, in `WorkspaceLayoutTest.hostHandlesPlaybackAndClockAdvancement` (expected paused end 218,000 ms, observed 0). Compile/provider-jvm passed. It passed alone but is not on README's known-flake list, so that rerun was not accepted as a flake. A temporary 40-run diagnostic reproduced **2 failures** (iterations 35 and 39), preserving the same expected/observed values.
+
+The inline fixture's playing/seek callbacks were still part of the scenario that then demanded an exact paused EOF position. The paused clamp is now its own fresh, never-playing host scenario. The exact end-position assertion remains, with added current-occurrence and paused/intent assertions; the original play and intermediate seek assertions remain in their original case. No production playback policy or audio engine was changed to pass this check. Both scenarios then passed all 40 repetitions (80 scenario executions). The temporary diagnostic was removed before the final lane; its passing XML is retained at `artifacts/desktop/r2-15-clock-isolated.xml`, and the focused WorkspaceLayoutTest class also passed. Final lane verification passes, as recorded below. This is a test-precondition correction, not an accepted known flake.
+
+## Completion — 13 November 2026
+
+- Final lane **PASS_LOCAL**, exit 0: compile PASS, unit **150 suites / 804 tests / zero failures, errors or skips**, provider-jvm PASS. Receipts: `artifacts/quality/lanes/r2-15-desktop-final/lane-summary.json`, `desktop-unit.json`, and `artifacts/desktop/r2-15-lane-final.log`. The first failed lane is preserved separately at `artifacts/quality/lanes/r2-15-desktop/`.
+- Source coverage: **290 Android files, zero missing rows, 101 unfinished parity rows**. ReplayPeak.kt and ReplayPeaks.kt are adapted. Sharing formatter evidence is attached to SharedLinks.kt (corrected from the Part 1 note accidentally attached to SearchHistory.kt). Watched ports: **198 pairs, only two pre-existing ArtworkMath warnings** (`artifacts/desktop/r2-15-drift.json`).
+- README rule 9: PLAN 12.6 checked with dated implementation/verification/holds; recovery R2.15 marked done; parity/capability/privacy/SBOM/ported-file records updated; owner clipboard/screen/offline/service/heard-jump checks retained in unfinished-acceptance. No Android source, new artifact/host, schema or native engine change. No app window, speaker output, credentials or real-account write.
+- Part 1 is c06e458. Part 2 is committed separately with `Desktop: most-replayed jump (PLAN 12.6, recovery R2.15 part 2)`; consult Git for its hash. Step 12 has not been started.

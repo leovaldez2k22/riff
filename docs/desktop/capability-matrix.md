@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 12 November 2026 for R2.16 search by lyrics; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
+Updated 13 November 2026 for R2.15 sharing/replay; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -22,6 +22,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Downloads: pause, resume, remove with undo, folder choice | `$D/DesktopDownloads.kt`, `DownloadsStage.kt` | Native playback of a download |
 | Lyrics: eight sources, word sweep, timing offset, romanisation, bounded translations, per-song source choice, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste, translated-song/source-picker screen check; [R2.14 status](lyrics-translations-status.md) |
 | Search by lyrics: local complete downloads, original excerpts and highlights | `$D/catalog/LyricsSearch.kt`, `DesktopLyricsSearch.kt`, `SearchStage.kt` | Real saved-download/narrow-wide/keyboard/DPI and owner-change screen check; [R2.16 status](lyrics-search-status.md); R2.31 retention remains separate |
+| Most-replayed jump: automatic public heatmap, player pill/mark and Ctrl+Alt+R | `$D/catalog/ReplayPeak.kt`, `ReplayPeakController.kt`, dock/full player | Actual service/screen/heard-jump and physical offline checks held; [R2.15 status](sharing-replay-status.md) |
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
@@ -49,13 +50,13 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm`. Live on 11 November (R1.7): search, radio, continuation, resolve, whole-stream capture and a full decode pass | Live seek measured by `:desktop:remoteSeekTimingAcceptance` (R1.11), with no audio output. The first capture was cut by the server at 1.72 of 3.43 MB on a non-SABR profile; the retry chose SABR and completed. Download-to-playback needs the listening hold lifted |
 | Seeking in a stream | Indexed seek on range-request streams since 11 November (R1.11): cold seek to 3:00 takes 0.7 to 1.2 s, down from 4.4 to 4.9 s, and matches the linear decode sample for sample | SABR streams fall back to decoding from the start and say so in `primarySeekPath`; they need SABR's own start-position request |
 | Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
-| Parity | 290-file register, including 0.30.0's files since R1.5 | 104 unfinished source/feature rows |
+| Parity | 290-file register, including 0.30.0's files since R1.5 | 101 unfinished source/feature rows |
 
 ## Not on desktop yet
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **0.30.0 features** (Phase 12, before the first release under D12): scrobbling, playlist import, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

@@ -54,7 +54,7 @@ fun main(rawArgs: Array<String>) {
     val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
     try {
         application {
-            val host = remember { DesktopHost() }
+            val host = remember { DesktopHost(replayPeaks=ReplayPeaks()) }
             val hostSnapshot by host.state.collectAsState()
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
@@ -334,7 +334,7 @@ fun main(rawArgs: Array<String>) {
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .padding(start=RiffDesktop.screenVerticalInset,end=RiffDesktop.screenVerticalInset,bottom=RiffDesktop.dockHeight+RiffDesktop.rowInset),
+                                    .padding(start=RiffDesktop.screenVerticalInset,end=RiffDesktop.screenVerticalInset,bottom=dockHeightForReplay(hostSnapshot.replayTarget()?.positionMs.takeIf{hostSnapshot.windowMode==WindowMode.Main})+RiffDesktop.rowInset),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Row(

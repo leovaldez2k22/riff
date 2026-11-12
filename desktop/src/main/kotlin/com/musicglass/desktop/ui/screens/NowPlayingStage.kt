@@ -7,10 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import com.musicglass.data.PageState
 
-internal data class NowPlayingState(val track:SongItem,val previous:SongItem?,val next:SongItem?,val playing:Boolean,val buffering:Boolean,val canGoBack:Boolean,val entryId:String?,val previousId:String?,val nextId:String?,val revision:Long,val queueOpen:Boolean)
+internal data class NowPlayingState(val track:SongItem,val previous:SongItem?,val next:SongItem?,val playing:Boolean,val buffering:Boolean,val canGoBack:Boolean,val entryId:String?,val previousId:String?,val nextId:String?,val revision:Long,val queueOpen:Boolean,val replay:ReplayPeakState?=null)
 internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
     val index=snapshot.queueEntries.indexOfFirst{it.queueId==snapshot.currentEntryId}
-    return NowPlayingState(snapshot.currentTrack,snapshot.queueEntries.getOrNull(index-1)?.song,snapshot.queueEntries.getOrNull(index+1)?.song,snapshot.playWhenReady,snapshot.isBuffering,snapshot.canNavigateBack,snapshot.currentEntryId,snapshot.queueEntries.getOrNull(index-1)?.queueId,snapshot.queueEntries.getOrNull(index+1)?.queueId,snapshot.queueRevision,snapshot.inspectorTab==InspectorTab.Queue)
+    return NowPlayingState(snapshot.currentTrack,snapshot.queueEntries.getOrNull(index-1)?.song,snapshot.queueEntries.getOrNull(index+1)?.song,snapshot.playWhenReady,snapshot.isBuffering,snapshot.canNavigateBack,snapshot.currentEntryId,snapshot.queueEntries.getOrNull(index-1)?.queueId,snapshot.queueEntries.getOrNull(index+1)?.queueId,snapshot.queueRevision,snapshot.inspectorTab==InspectorTab.Queue,snapshot.replayTarget())
 }
 
 @Composable internal fun NowPlayingStage(state:NowPlayingState,position:State<Long>,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
@@ -23,7 +23,8 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
     RiffSongContextMenu(state.track) {
         BoxWithConstraints(modifier.fillMaxSize().riffGlassPanel().padding(RiffSpace.screenEdge)) {
             val wide=maxWidth>=RiffDesktop.playerWideThreshold
-            val art=minOf(if(wide)(maxWidth-RiffSpace.block)/2 else maxWidth,maxHeight-RiffDesktop.playerControlArea).coerceAtLeast(RiffDesktop.collectionArtworkCompact)
+            val controlArea=RiffDesktop.playerControlArea+if(state.replay==null)RiffDesktop.screenVerticalInset else RiffDesktop.screenVerticalInset+RiffDesktop.desktopRowHeight
+            val art=minOf(if(wide)(maxWidth-RiffSpace.block)/2 else maxWidth,maxHeight-controlArea).coerceAtLeast(RiffDesktop.collectionArtworkCompact)
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     DataAction("Back"){dispatch(if(state.canGoBack)DesktopCommand.NavigateBack else DesktopCommand.SetRoute(WorkspaceRoute.Home))}
@@ -66,5 +67,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
             state.next?.let{RiffIconButton(RiffIcons.Next,"Next track"){dispatch(DesktopCommand.NextTrack)}}
             PlaybackSpeedChip()
         }
+        PlayerTimeline(position,state.track.durationMs,{dispatch(DesktopCommand.SeekTo(it))},state.replay?.positionMs,
+            state.replay?.let{target->{dispatch(DesktopCommand.JumpToReplayPeak(target))}},probeName="player-time")
     }
 }

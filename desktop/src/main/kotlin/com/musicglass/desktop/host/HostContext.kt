@@ -34,7 +34,8 @@ internal class HostContext(
     internal val catalogGateway:(suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage)?=null,
     internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
     internal val sessionTiming: SessionTiming = SessionTiming(),
-    internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup()
+    internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
+    internal val replayPeaks:ReplayPeaks?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -265,6 +266,7 @@ internal class HostContext(
             if(authentication.configured)authenticationJob=scope.launch{try{authentication.restoreSession()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage="Session restoration failed; sign in again")}}}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
+        replayPeaks?.let(::observeReplayPeaks)
         val initialLyricsAuthority=accounts.token.value
         scope.launch {
             var previous=initialLyricsAuthority
@@ -832,6 +834,7 @@ internal class HostContext(
         } finally {
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+            replayPeaks?.close()
             (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
             downloads?.close()

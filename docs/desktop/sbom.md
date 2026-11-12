@@ -105,3 +105,7 @@ No new runtime artifact, library or network host. Android's matcher uses the JDK
 ## song.link sharing — R2.15 Part 1 (12 November 2026)
 
 No new dependency or runtime network request. Android's SharedLinks songShareText formatter builds the address locally; the existing Compose clipboard port copies it on explicit action and reports success/failure. song.link is a recipient-opened landing page, not a desktop API host. Tests inject a fake clipboard and open no window. See [privacy](../privacy.md#windows-songlink-sharing-12-november-2026) and [status](sharing-replay-status.md).
+
+## Most replayed — R2.15 Part 2 (12 November 2026)
+
+Android's existing anonymous WEB-client POST to `www.youtube.com/youtubei/v1/next?prettyPrint=false` is approved under D14 for the same public video ID/client context and five-second current-song trigger. Desktop uses only the existing JDK HttpClient and JSON stack: no artifact, dependency download or account/provider-client reuse. A dedicated client has no cookie handler/authenticator, no redirects, exact destination checks and a streamed 4,000,000-byte limit. Finite, ordered, non-overlapping 2–1,000 buckets for the same video/type/duration are validated before selecting a peak after ten seconds. Cached peaks/misses are memory-only, 64 entries, ten-minute miss suppression. Main explicitly supplies this service; test/headless hosts default to none unless a fake is injected. See [privacy](../privacy.md#windows-most-replayed-lookup-12-november-2026) and [status](sharing-replay-status.md).

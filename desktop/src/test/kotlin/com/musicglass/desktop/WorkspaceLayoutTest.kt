@@ -74,11 +74,23 @@ class WorkspaceLayoutTest {
         host.dispatch(DesktopCommand.SeekTo(45_000L))
         assertEquals(45_000L, host.liveSnapshot.playbackPositionMs)
 
-        // Verify the exact paused clamp; a playing EOF may legitimately transition to the next song.
         host.dispatch(DesktopCommand.SetPlaying(false))
-        val duration = host.snapshot.currentTrack.durationMs
-        host.dispatch(DesktopCommand.SeekTo(duration + 100_000L))
-        assertEquals(duration, host.liveSnapshot.playbackPositionMs)
+    }
+
+    @Test
+    fun pausedEndClampPreservesTheOccurrenceAndExactPosition() {
+        // The inline fixture delivers worker events on other threads. A fresh paused session makes this a
+        // clamp check, independent of callbacks from the preceding playing/seek scenario.
+        val host=hosts.create()
+        assertFalse(host.snapshot.isPlaying)
+        assertFalse(host.snapshot.playWhenReady)
+        val entry=host.snapshot.currentEntryId
+        val duration=host.snapshot.currentTrack.durationMs
+        host.dispatch(DesktopCommand.SeekTo(duration+100_000L))
+        assertEquals(entry,host.snapshot.currentEntryId)
+        assertEquals(duration,host.liveSnapshot.playbackPositionMs)
+        assertFalse(host.snapshot.isPlaying)
+        assertFalse(host.snapshot.playWhenReady)
     }
 
     @Test
