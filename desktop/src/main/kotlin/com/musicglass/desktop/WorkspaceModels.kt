@@ -81,7 +81,8 @@ internal data class RadioStationItem(
 internal enum class InspectorTab {
     None,
     Queue,
-    Lyrics
+    Lyrics,
+    Background
 }
 
 /** Top-level desktop window display mode. */

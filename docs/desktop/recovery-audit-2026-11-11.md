@@ -181,7 +181,7 @@ Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12.
 | R2.21 | Pause on mute, resume on reconnect | 12.11 | `native/riff-audio/riff_audio.cpp`, `$D/host/PlaybackController.kt` |
 | R2.22 | Visualizer | 12.12 | `$D/DesktopDualDeckMixer.kt`, `$D/ui/screens/NowPlayingStage.kt` |
 | R2.23 | Mixes from Encore | 12.16 | `$DD/encore/EncoreRepository.kt`, `$D/ui/screens/HomeStage.kt` |
-| R2.24 | About this song | 12.18 | `$D/ui/SongActions.kt`, new dialog in `$D/ui/` |
+| R2.24 | **Implemented, 12 November 2026.** On-demand recording/work/artist background, preferred/English Wikipedia, attribution and bounded public cache; shared genre rate/cooldown | 12.18; [background status](song-background-status.md) | `$D/InspectorPane.kt`, `$D/catalog/SongBackground.kt`, SongBackgroundPanel, menu/host shell command and desktop-data cache. Both source rows close. Final desktop lane PASS_LOCAL: 136 suites / 730 tests, zero failures/skips; focused/regression/lifecycle and 14-image offscreen receipts in status. Owner screen/browser check held |
 | R2.25 | DJ order | 12.20 | `$D/automix/`, `$D/host/QueuePlanner.kt` |
 | R2.26 | M4A export | 12.15 | `$D/DesktopDownloads.kt` |
 | R2.27 | Sing | 12.21 | `$D/automix/` (ONNX runtime is already bundled) |

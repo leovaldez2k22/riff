@@ -89,3 +89,7 @@ Kernel32, Advapi32 and COM libraries are operating-system components, not redist
 Discord presence was removed rather than shipping a placeholder client ID.
 
 Phase 6 mood photographs: no new library dependency. Owner approved Openverse/Wikimedia lookup and returned licensed-image hosts on 8 November 2026. Pure selection/license policy is adapted from Android MoodPhotoPolicy.kt; image author, source page and license metadata stay with each cached photograph. The UI exposes attribution.
+
+## About this song — R2.24 (12 November 2026)
+
+No runtime library or artifact added. Existing JDK HTTP, Ktor URL and kotlinx JSON/coroutines support the isolated public-metadata client. Android feature 17 / D14 approves `musicbrainz.org` recording/work/artist lookups, `www.wikidata.org/w/api.php` sitelinks and language-only `<language>.wikipedia.org/api/rest_v1/page/summary/` paths. Trigger/fields: open Background (or Retry), title/primary artist, then returned entity IDs/article titles and preferred/English language. No account/session client or Genius. HTTPS exact destinations, no redirects, 512 KiB bodies, shared 1.1-second MusicBrainz gate and Retry-After cooldown. Excerpts are plain text with Wikipedia language/source links; facts retain MusicBrainz links. Local cache: thirty days, 200 answers, 64 KiB each, no failed answers or backup/export. See [privacy](../privacy.md#windows-about-this-song-12-november-2026).

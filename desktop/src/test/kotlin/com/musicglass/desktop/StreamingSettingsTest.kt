@@ -34,7 +34,11 @@ class StreamingSettingsTest {
             assertTrue(scene.renderedText().contains("Stream cache: 512 MB"))
             val file=File("../artifacts/desktop/phase7-streaming/settings.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
-        }finally{scene.close()}
+        }finally{
+            // Apply lazy-content disposal on the scene's UI thread before closing its owner. Closing the owner
+            // directly can race pending subcomposition/RectManager cleanup after the last policy update.
+            try { scene.setContent {}; frames() } finally { scene.close() }
+        }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
     @Test fun hostAppliesOnePolicyCommandWithoutResettingOrPausingTheOpenDeck(){
