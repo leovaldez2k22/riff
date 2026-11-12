@@ -103,7 +103,7 @@ Work the tasks in this order. Each task is one change with its own focused check
 | D3 | 4.1.3 | `PlaybackSources.kt`, `DeferredProviderSource.kt` | Download validation off the playback looper **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
 | D4 | 4.2 | `QueueCoordinator.kt`, `ProviderStreamResolver.kt` | Key by entry id; release on replace and tail release **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
 | D5 | 4.3.1 | `CastSupport.kt` | Selected item first, queue fill in background **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
-| D6 | 4.3.2 | `CatalogScreens.kt`, `QueueCoordinator.kt` | Start the tapped song; append pages after (needs A6, B2). **Owner gate:** changes visible behaviour, ask first **Not started:** owner gate; waiting for the owner |
+| D6 | 4.3.2 | `CatalogScreens.kt`, `QueueCoordinator.kt` | Start the tapped song; append pages after (needs A6, B2). **Owner gate:** changes visible behaviour, ask first **Done 12 Nov:** approved by the owner on 12 November; focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E |
 | D7 | 4.4 | `SabrPlaybackTransport.kt` | Share acquired bytes across reopenings **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
 | D8 | 4.5 | — | Measure playback RAM; no policy change without numbers **Not started:** needs measurements on the phone |
 | D9 | 4.6.2 | `ProviderStreamResolver.kt`, `PlaybackSources.kt` | Metered state and quality preference from listeners; hoist the id regex **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
@@ -118,17 +118,17 @@ Work the tasks in this order. Each task is one change with its own focused check
 | E1 | 5.1 | `RiffGlass.kt` | Cache path, rim, effect by key only (cut down, owner 11 Nov) **Done 12 Nov:** focused tests (`GlassKeyTest`) and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
 | E2 | 0.2, 9.1 | benchmark lanes | Measure on the phone before Phase 6: no glass and current glass after E1. This is the baseline Kyant is compared with **Waiting for the owner (12 Nov):** it installs builds on the phone |
 | ~~Owner gate~~ | 0.3 | — | Decided 11 Nov: migrate the whole app to Kyant |
-| E3 | 5.2 | `PlayerPresentation.kt` | Player morph in layout/draw, not composition |
-| E4 | 5.3 | `CollectionTools.kt`, `HomeFeed.kt`, `ArtistShelfScreen.kt`, `DownloadsScreen.kt` | Retained projections; stable keys; content types |
-| E5 | 5.4 | `LyricsKaraoke.kt` | Reuse scratch paths; cache static clips |
-| E6 | 5.5 | `ArtworkImageLoader.kt`, `ProviderArtwork.kt`, `ArtworkColor.kt`, `InlineQueue.kt` | Artwork size by role; shared fallback. **Owner gate** for the size-by-role half: it reverses the deliberate one-1024-px-file design; the shared fallback needs no gate |
+| E3 | 5.2 | `PlayerPresentation.kt` | Player morph in layout/draw, not composition **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
+| E4 | 5.3 | `CollectionTools.kt`, `HomeFeed.kt`, `ArtistShelfScreen.kt`, `DownloadsScreen.kt` | Retained projections; stable keys; content types **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
+| E5 | 5.4 | `LyricsKaraoke.kt` | Reuse scratch paths; cache static clips **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
+| E6 | 5.5 | `ArtworkImageLoader.kt`, `ProviderArtwork.kt`, `ArtworkColor.kt`, `InlineQueue.kt` | Artwork size by role; shared fallback. **Owner gate** for the size-by-role half: it reverses the deliberate one-1024-px-file design; the shared fallback needs no gate **Owner 12 Nov: keep 1024 px everywhere**, so the size-by-role half is not done. **Fallback done 12 Nov** for queue rows only; mini player, queue header and hero share one morphing layer and wait for a phone comparison |
 | E7 | 5.6 | see 5.6 table | Mini-player status, search, Home/Library tiles, keyboard |
-| E8 | 5.8.1–5.8.5 | see 5.8 | Code-health cleanups (small, mechanical) |
+| E8 | 5.8.1–5.8.5 | see 5.8 | Code-health cleanups (small, mechanical) **Done 12 Nov:** 5.8.1–5.8.5 (5.8.5 was already in Batch B); focused tests on both editions and PR lane (PASS_LOCAL) pass; committed with Batch E |
 | E9 | 5.4.1 | `LyricsPanel.kt` | Measure with lyrics blur on and off first; if it is the cost, blur only the two nearest lines and stop animating the radius (owner sees it first; after A5, same file) |
-| E10 | 5.4.2 | `PlayerLyricLine.kt` | Remember the gap-filled lines; cache word bounds and brushes; one sweep draw |
+| E10 | 5.4.2 | `PlayerLyricLine.kt` | Remember the gap-filled lines; cache word bounds and brushes; one sweep draw **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
 | E11 | 5.5.1 | `ArtworkColor.kt`, `StatusBarTone.kt`, `PlayerBackdrop.kt`, `ProviderArtwork.kt` | One shared small decode per cover; hoist the URL regexes (with E6) |
-| E12 | 5.3.3 | `InlineQueue.kt` | Remember the visible queue rows |
-| E13 | 5.9 | Plus `Visualizer.kt`, `SleepTimer.kt` | Visualizer in the draw phase; countdown ticks at its display step (5.9.2 dropped: Phase 7 replaces the backdrop recording) |
+| E12 | 5.3.3 | `InlineQueue.kt` | Remember the visible queue rows **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
+| E13 | 5.9 | Plus `Visualizer.kt`, `SleepTimer.kt` | Visualizer in the draw phase; countdown ticks at its display step (5.9.2 dropped: Phase 7 replaces the backdrop recording) **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
 | **Owner gate** | 5.8.6–5.8.7 | every source file | Package split and service extraction: ask before starting, the diff touches most files |
 
 **Batch F — Kyant migration (committed, owner 11 Nov).** Phases 6–8 after E2's baseline, every glass surface in the app. Phase 9 closes each finished track. The 5.7 proposals wait for product decisions.
@@ -1155,6 +1155,19 @@ LaunchedEffect(complete, growing) {
 
 **Verify:** delayed second page, selected duplicate, pagination failure, shuffle and user replacement during loading.
 
+
+**As implemented (12 November, D6; owner approved 12 November):**
+
+- A tapped row in a collection that is still loading plays at once from the loaded part, when the list is in its own order (`Original`, or the sort the service already applied).
+- Play, Shuffle and a locally sorted list keep the existing wait and its notice.
+- `playGrowingCollection` sends the queue with a `growing` request id. `install` stores it as `growingCollection`, and any other new queue (`resetForNewQueue`) clears it.
+- When every page has arrived, the screen sends the rest with `appendTo` = that id. The service adds the songs at the end, each with its own entry (duplicates included), saves the queue, and closes the request.
+- An append whose id does not match is dropped (`collection_append_dropped`). That covers a replaced queue, an account switch, a car queue, or a second append.
+- The whole queue is still capped at 2,000 songs.
+- Not done: if the screen is left before the last page arrives, the rest is never appended, and the queue keeps the loaded part.
+- Test: `QueueCoordinatorTest.theRestOfAGrowingCollectionJoinsOnlyTheQueueItsRequestInstalled`.
+- Not checked on the phone.
+
 ### 4.4 Preserve SABR acquisition across reopenings
 
 **S-P1-8.** Share representation-scoped acquisition/acquired bytes across readers in `SabrPlaybackTransport.kt`. A nonzero reopen/cache hole should attach to acquired data rather than reacquire/discard the encoded prefix. Any segment/time resume extension must preserve generated-container layout and seek index. Whole-track caching cannot make first acquisition of future bytes instantaneous. Coordinate lifetime with 4.2.
@@ -1400,7 +1413,7 @@ Box(Modifier
 6. Check with Layout Inspector's recomposition counts: during a drag, `PlayerMorphHost` and `NowPlayingPanel` should show 0–2 recompositions (the two thresholds), not one per frame.
 7. Reduced motion and predictive back drive the same `progress` lambda and need no separate path.
 
-**Verify:** drag, settle, reverse, queue transitions, song changes, artwork/text handoff, predictive back, wide panes and reduced motion. Continuous progress no longer recomposes static content; placement/drawing still occurs.
+**As implemented (12 November, E3):** `PlayerMorphHost` reads progress through `pNow`/`tNow` lambdas. `shown`, `settled` and `moving` are `derivedStateOf`, so composition sees only those three switches. The container is placed in `layout {}` with fixed constraints, shaped and clipped in `graphicsLayer`, filled in `drawBehind` and rimmed in `drawWithContent` (the `border` modifier is gone). The flying copies move with `offset {}` and a private `morphSize {}` layout helper, with alpha and scale read in `graphicsLayer`. `PlayerArtwork` gained an overload whose `blend` is read while drawing. Test: `PlayerFixesTest.draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost` (state reads while idle: 0; while moving: at most 12, down from 92). Not yet seen on the phone.
 
 ### 5.3 Retain projections and lazy identity
 
@@ -1474,7 +1487,7 @@ itemsIndexed(shown, key = { index, _ -> keys[index] }, contentType = { _, _ -> "
 4. `shown`, `orderedHomeShelves(shown)` and `homeDiscoveryShelves(musicShelves)` at 171–172 are computed inside the `LazyColumn` content lambda on every recomposition; hoist them into `remember(musicShelves, mood, loading, error)` above it.
 5. Test: a Compose test that inserts a shelf at the top and asserts the inner `LazyRow` of a later shelf keeps its scroll offset.
 
-**Verify:** default view, search/sort changes, insertion/reordering, duplicates and item-state preservation. Frame gains require measurement.
+**As implemented (12 November, E4):** `collectionView` compiles its regexes once, skips normalising for an empty search, returns before any comparator for Original and TopVoted, and makes the collator lazily. Downloads, the immersive collection's tracks and Home's ordered shelves are `remember`ed on their inputs. New `occurrenceKeys(items, id)` gives each item its own id, plus `#2`, `#3`... for repeats. It keys Home's shelves (by title), Home's cards and the artist shelf grid. Every Home item has a key and a content type. Frame gains are not measured.
 
 #### 5.3.3 Inline queue rows
 
@@ -1500,7 +1513,7 @@ val visible = dragOrder ?: upcoming
 3. Keep `latestQueue by rememberUpdatedState(...)` and `rowKey` as they are; keys are per entry id and do not depend on this change.
 4. If allocation still shows for 2,000-song queues, skip the `IndexedValue` list altogether: `items(count = queue.size - first, key = { rowKey(queue[first + it]) }) { i -> Row(queue[first + i], first + i) }` with `first = if (history) 0 else index + 1`; the drag path keeps its own list.
 
-**Verify:** history toggle, drag reorder, song change and removal still show the right rows with stable keys.
+**As implemented (12 November, E12):** `upcoming = remember(queue, current, history)`, and `visible = dragOrder ?: upcoming`. The queue rows also use the catalog's cover fallback (5.5 step 6).
 
 ### 5.4 Reduce karaoke allocations and repeated painting
 
@@ -1540,7 +1553,7 @@ Overlapping (backing) parts whose times are not monotonic stay in the per-word l
 6. Reset: `remember(layout)` gives a fresh scratch when the text is re-measured (font scale, width, new line), so cached paths can never refer to old geometry.
 7. Check with the allocation tracker on the lyrics screen for 30 s: no `Path`, `ArrayList` or `Paint` allocations from `LyricsKaraoke` in steady state.
 
-**Verify:** full lyrics at 60 Hz/high refresh, held words, moving letters and overlap. Draw-phase isolation alone does not establish low CPU/GPU cost.
+**As implemented (12 November, E5):** a private `KaraokeScratch`, remembered with the measured line, holds the cut, up, down and sung paths, the popping and moving lists, and the layer paint. Each frame rewinds these instead of making new ones. Highlights already sung are merged into one clip and drawn once while no word is held. The merge starts again when the position falls below the latest merged end (a seek back). A held word that is fully swept is a plain `DstIn` fill, not a one-colour gradient. The merge is the internal `SungMerge`; test: `SungMergeTest`. Allocation and frame time are not measured.
 
 #### 5.4.1 Full lyrics: fewer blur layers
 
@@ -1628,6 +1641,8 @@ clipPath(w.path) {
 This gives a hard edge. If the current soft edge must stay (compare on the phone), keep one gradient brush per word created in step 4 with the word's own bounds, and move the edge by translating the canvas inside the clip rather than rebuilding the brush.
 7. The second loop (`withFrameMillis { }; now = playback.currentPositionMs()`) already runs only while there are timed parts; leave it, but make sure `now` is read inside the draw block (a `mutableLongStateOf` read in `drawWithContent`), so a frame invalidates drawing only.
 
+**As implemented (12 November, E10, 5.4.2):** new `PlayerLyrics`, `remember`ed per document, holds the sung lines and the gap-filled timed lines. `playerLyricRow(document, at)` is now `PlayerLyrics.of(document)?.rowAt(at)`, with the same rules and the same tests. The collapsed player computes the row in `derivedStateOf`, so a 250 ms position tick recomposes only when the row changes. `SweptLyricLine` keeps each word's bounds with its path. It draws the fully sung words through one `SungMerge` clip and uses top-level colours and gradient stops. The soft edge is still one gradient per word being sung. Tests: `PlayerLyricWordSyncTest`, `LyricGapsTest`, `PlayerRedesignTest`, `SungMergeTest`.
+
 **Verify (5.4.1–5.4.2):** 60 Hz and high refresh, line changes, instrumental gaps, backing vocals, RTL, manual scroll and return, seek, offset change, reduced motion; frame timing and allocation rate before and after.
 
 ### 5.5 Request artwork by role and share fallbacks
@@ -1666,7 +1681,7 @@ add(object : Mapper<String, String> {
 6. Fallback artwork: route the bare `AsyncImage` calls in `InlineQueue.kt` and the mini-player through the same `ArtworkFallback` composable the catalog uses (placeholder and error painters), and give local-media items (`local:` ids with no artwork) the placeholder directly instead of a failed request.
 7. Measure on a cold cache: bytes downloaded and decode time while scrolling a 200-row playlist, before and after (Coil's `EventListener` gives both).
 
-**Verify:** cold/warm scrolling, palette loads, hero quality, missing/local artwork and network payload versus decode size.
+**As implemented (12 November, step 6 only):** the owner kept 1024 px everywhere (12 November), so steps 1–5 are not done. The queue rows now draw through `CatalogArtwork`, keyed by media id, so a song with no cover (a local file) or a failed one shows the stable placeholder without a request. The mini player, the queue header and the player hero share one morphing artwork layer. Giving only one of them the placeholder could show a pop during the morph, so they wait for a phone comparison.
 
 #### 5.5.1 One small decode per cover; no regex per request
 
@@ -1802,6 +1817,8 @@ These E product opportunities are not prerequisites for performance/correctness 
 3. Queue provenance/duration: manual versus recommended entries and remaining time using existing automatic-entry information.
 4. Recovery in place: covered by 5.6.1 if accepted; avoid a second status system.
 
+A page on each, with the questions for the owner, is in [proposals-5.7-2026-11-12.md](proposals-5.7-2026-11-12.md) (12 November, for discussion on 13 November).
+
 ### 5.8 Code health
 
 **R-M12 and R minor findings (new).** None changes behaviour. 5.8.1–5.8.5 are small and can ride with nearby work; 5.8.6–5.8.7 touch most files and need the owner's go-ahead first.
@@ -1819,6 +1836,16 @@ These E product opportunities are not prerequisites for performance/correctness 
 Formatting: `MusicPlaybackService.kt` and `OfflineMusicStore.kt` mix two spacing styles. There is an `.editorconfig`; R found no ktlint or detekt configuration at the repository root. Adding one is the owner's call, since the first run reformats many files.
 
 Security, for the record: apart from 1.5.1, R found nothing exploitable in what it read. Controllers are checked by package and uid, the widget intent carries a token, every WebView client extends `StrictWebViewClient`, outbound links pass `httpsAddress`, SQL is parameterized, backups and cleartext are off, the FileProvider exposes one cache folder, and the updater pins redirect hosts and checks package, signer, edition and version. `LASTFM_SECRET` is in `BuildConfig` and can be read from the APK; that is how Last.fm's mobile flow works, so treat it as public.
+
+**As implemented (12 November, 5.8.4; owner approved 12 November):** every release asset in the feed (`v0.10.0` through `v0.30.0`) carries GitHub's `sha256:` digest, as read from the releases API on 12 November. `ApkTransfer.fetch` now returns `WrongDigest` for an asset with no digest before making any request, and the digest comparison no longer has a null escape. Test: `UpdateInstallerTest` (no request is made without a digest; the switch fixture now lists one).
+
+**As implemented (12 November, 5.8.1–5.8.3, 5.8.5):**
+- **5.8.1:** removed the `SDK_INT < 31` Cast workaround, `GLASS_CAN_BLUR` (from `RiffGlass.kt` and `FrostedPopup.kt`) and `MediaKeyHold`'s `SDK_INT >= 29` branch, with their Android 11 comments.
+- **5.8.2:** `PLAYABLE_ID` in `QueueCoordinator.kt` is the one compiled video-id pattern. Every inline `Regex("[A-Za-z0-9_-]{11}")` in both editions now uses it; file-local names (`VIDEO_ID`, `COLLECTION_ID`, `SONG_KEY`, `QUEUE_VIDEO_ID`) now refer to it rather than compiling their own. `QUEUE_FILE` was already hoisted by D11.
+- **5.8.3:** new `Digests.kt` with `hex(ByteArray)` and `sha256Hex` for `ByteArray` and `String`. It is used by `AccountSession`, `OfflineMusicStore`, `UpdateInstaller` (two places), `LegacyStateMigration` (two), `SignInFlow` and Plus `Sing` and `SongBackground`. The output is the same lowercase hex. `MoodPhotos` (truncated) and the MD5 in `Scrobble` are left as they were.
+- **5.8.5:** already done in Batch B: `rows()` resolves column positions once per query.
+
+Tests: focused account, migration, update, offline, glass and sign-in tests (Riff), and Sing, background and Blend tests (Plus).
 
 **Verify:** both editions compile and pass unit tests after each subphase; release lint clean; for 5.8.6 the baseline profile and R8 rules still name the right classes.
 
@@ -1884,6 +1911,12 @@ Canvas(modifier) { frame; drawBars(levels) }                // reading `frame` h
 ```
 
 `sleepCountdown` rounds up to whole seconds (`+999`) and `sleepMinutesRemaining` to whole minutes (`+59_999`), so waking on the boundary of the remaining time shows each value for its full second or minute. `elapsedRealtime` keeps counting in deep sleep, so the label is right as soon as the screen is back.
+
+**As implemented (12 November, E13):**
+- **5.9.1:** `VisualizerTap.feed` reads samples with absolute `get(index)`, so it makes no `duplicate()` on the audio thread and never moves the caller's position.
+- The strip keeps one `levels` array and an int `frame` state that only the `Canvas` draw block reads. The loop runs on `withFrameMillis`, with at most one picture every 33 ms. The FFT stays on `Dispatchers.Default`, into reused arrays. Once the bars have fallen to rest with nothing new arriving, the loop stops asking for redraws.
+- **5.9.3:** new `sleepTickDelay(left, step)`. The countdown wakes once a second and the sheet's minutes once a minute, each when its shown value changes.
+- Tests: `PhaseFiveTest.theTapReadsFromTheBuffersOwnPositionWithoutMovingIt` and `Rc15PolicyTest.theCountdownWakesOnlyWhenTheShownValueChanges`.
 
 **Verify:** visualizer follows the music with reduced motion respected and no audio-thread allocation; backdrop and glass over it look the same through artwork transitions; sleep-timer label and expiry unchanged.
 

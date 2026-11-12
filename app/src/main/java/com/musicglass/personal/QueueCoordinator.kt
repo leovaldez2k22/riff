@@ -26,11 +26,12 @@ internal class InternalChange {
     inline fun <T> run(block: () -> T): T { val was = active; active = true; try { return block() } finally { active = was } }
 }
 
+/** 5.8.2: the one compiled form of an 11-character video id; every check of one uses it. */
 internal val PLAYABLE_ID = Regex("[A-Za-z0-9_-]{11}")
 
 /** A whole new queue built off main (2.1): its songs and their entries, and how the request asked for it to start. */
 internal class PreparedQueue(val tracks: List<ProviderTrack>, val items: List<MediaItem>, val index: Int,
-    val shuffle: Boolean, val title: String, val autoplay: Boolean, val automatic: Boolean)
+    val shuffle: Boolean, val title: String, val autoplay: Boolean, val automatic: Boolean, val growing: String? = null)
 internal val STREAM_HEADERS = setOf("user-agent", "accept", "accept-language", "referer", "origin")
 private fun providerMediaHost(uri: Uri) = uri.scheme == "https" && (uri.host == "googlevideo.com" || uri.host.orEmpty().endsWith(".googlevideo.com"))
 
@@ -198,7 +199,14 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         player()?.setPlaylistMetadata(MediaMetadata.EMPTY)
     }
     /** [reset], and the addresses handed to the player for the old queue stop being answerable. */
+    /**
+     * 4.3.2: the request id of a collection that was started before all its pages had loaded. Its later pages may
+     * be appended only while the queue is still the one that request installed; any other new queue clears it.
+     */
+    var growingCollection: String? = null; private set
+
     fun resetForNewQueue(keepQueuedIds: Boolean = false) {
+        growingCollection = null
         reset(); sabrSelections.clear(); streamHeaders.clear(); held.clear(); headerUses.clear(); SabrAcquisitions.closeAll()
         if (!keepQueuedIds) queuedIds.clear()
     }
@@ -232,6 +240,23 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (saved == null || saved.queue.any { !it.mediaId.startsWith("yt:") }) return SessionResult(SessionError.ERROR_BAD_VALUE)
         val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music) }
         if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
+        if (args.containsKey("appendTo")) {
+            // 4.3.2: the rest of a collection that started playing from its loaded part. Dropped when the queue has
+            // been replaced since (another play, an account switch, a car queue): it belongs to that request only.
+            val request = args.getString("appendTo")
+            if (request == null || request != growingCollection || player.mediaItemCount == 0) {
+                events.append("collection_append_dropped count=${tracks.size}")
+                return SessionResult(SessionError.INFO_CANCELLED)
+            }
+            // Every occurrence keeps its own entry, as in the loaded part: a duplicate on page three is appended too.
+            val items = tracks.map { catalogItem(it) }
+            queuedIds.addAll(tracks.map { it.videoId })
+            player.addMediaItems(player.mediaItemCount, items)
+            if (args.getBoolean("last")) growingCollection = null
+            events.append("collection_appended count=${tracks.size}")
+            persistence().save(player)
+            return SessionResult(SessionResult.RESULT_SUCCESS)
+        }
         if (args.containsKey("enqueueNext") && tracks.size > 1 && player.mediaItemCount > 0) {
             // Feature 22: each song not already queued goes in after the last one the user added next, in the
             // order given; the current song and the rest of the queue stay where they are.
@@ -277,7 +302,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music) }
         if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return null
         val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
-        return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"))
+        return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"),
+            growing = args.getString("growing"))
     }
 
     /** Main thread: puts a [prepareCatalogQueue] result on the player. Only checks and player changes are left here. */
@@ -293,6 +319,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         PerfTrace.block("queue_set_items") {
             if (prepared.shuffle) player.setMediaItems(shuffledAround(items, prepared.index), 0, 0) else player.setMediaItems(items, prepared.index, 0) }
         chosenEntry = player.currentMediaItem?.entryId()
+        growingCollection = prepared.growing
         if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.

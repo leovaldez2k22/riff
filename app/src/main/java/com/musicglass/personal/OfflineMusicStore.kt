@@ -34,7 +34,7 @@ internal class OfflineMusicStore private constructor(private val context:Context
         // Construction does no I/O (2.3): the lock is held only to create the object, and the start-up check is begun
         // on an I/O thread rather than run by whichever thread, often main, asked first.
         fun get(context:Context)=instance ?: synchronized(this) {instance ?: OfflineMusicStore(context.applicationContext).also {instance=it;it.warm()}}
-        private val VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
+        private val VIDEO_ID = PLAYABLE_ID
         /** A row whose files are gone: what is left is the name and the listening totals. */
         /** Lists ask by owner and state (3.3.2). */
         private const val SONGS_INDEX="CREATE INDEX IF NOT EXISTS songs_scope_state ON songs(scope,state)"
@@ -123,7 +123,7 @@ internal class OfflineMusicStore private constructor(private val context:Context
     fun awaitingRemoval(scope:String,id:String)="$scope/$id" in undoable
     /** [rows] without the downloads waiting to be removed: what the lists show. */
     fun shown(scope:String,rows:List<OfflineSong> = rows(scope))=if(undoable.isEmpty()) rows else rows.filter {!awaitingRemoval(scope,it.track.videoId)}
-    private fun scopeDirectory(scope:String)=File(root,MessageDigest.getInstance("SHA-256").digest(scope.toByteArray()).joinToString("") {"%02x".format(it.toInt() and 255)})
+    private fun scopeDirectory(scope:String)=File(root,sha256Hex(scope))
     fun directory(scope:String,id:String):File {
         require(id.matches(VIDEO_ID))
         return File(scopeDirectory(scope),id)

@@ -136,10 +136,6 @@ class MusicPlaybackService : MediaLibraryService() {
      */
     @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun castable(shown: Player, local: ExoPlayer): Player = try {
-        // Android 11: Media3 asks Play services for the CastContext on a background thread, and older Play services
-        // (20.18, as on the API 30 emulator image) throw there, on a thread no catch here reaches, ending the app.
-        // Made first on this (main) thread, Media3 finds it already built. Android 12+ is unchanged.
-        if (android.os.Build.VERSION.SDK_INT < 31) @Suppress("DEPRECATION") com.google.android.gms.cast.framework.CastContext.getSharedInstance(this)
         androidx.media3.cast.Cast.getSingletonInstance(this).initialize()
         val sync = CastSync(serviceScope, {mainPlayer}, {item->provider.resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
             android.widget.Toast.makeText(this, getString(R.string.cast_song_refused, item.mediaMetadata.title ?: ""), android.widget.Toast.LENGTH_SHORT).show()
@@ -433,7 +429,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     if(inline==null && !name.matches(QUEUE_FILE)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                     // Queue files reach ~6 MB for 2,000 tracks, so read and decode them off the main thread.
                     // A single decoding lane keeps rapid successive requests in the order they were sent.
-                    val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition")
+                    val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition") && !args.containsKey("appendTo")
                     // Read on main, once: an account switch while the queue is built cannot mix two accounts' artwork.
                     val scope=if(replaces) offline.currentScope else null
                     return queueCommand(replaces=replaces,

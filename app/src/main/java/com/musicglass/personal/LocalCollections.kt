@@ -43,7 +43,7 @@ internal fun mergeCollectionScope(context: Context, from: String, to: String): B
 }
 
 /** Compiled once (3.4.2), not once per saved song per read. */
-private val COLLECTION_ID = Regex("[A-Za-z0-9_-]{11}")
+private val COLLECTION_ID = PLAYABLE_ID
 private val SCOPED_COLLECTIONS = listOf("online_favorites", "online_playlist", "online_history")
 /** How many tracks each saved list holds at most. */
 internal val COLLECTION_LIMITS = mapOf("online_favorites" to 200, "online_playlist" to 200, "online_history" to 50)

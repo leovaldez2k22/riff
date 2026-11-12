@@ -25,7 +25,7 @@ import kotlinx.serialization.json.*
  */
 internal data class NeverPlayEntry(val key: String, val artist: Boolean, val name: String = "", val at: Long = 0)
 
-private val SONG_KEY = Regex("[A-Za-z0-9_-]{11}")
+private val SONG_KEY = PLAYABLE_ID
 private val ARTIST_KEY = Regex("UC[A-Za-z0-9_-]{10,40}")
 internal const val NEVER_PLAY_LIMIT = 1000
 /** How many blocked entries in a row are passed over before playback stops with a reason. */

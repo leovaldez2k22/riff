@@ -127,6 +127,27 @@ class QueueCoordinatorTest {
         assertEquals(1, resets)
     }
 
+    @Test fun theRestOfAGrowingCollectionJoinsOnlyTheQueueItsRequestInstalled() {
+        // 4.3.2: a tapped song plays from the loaded part; later pages are appended, duplicates included.
+        val grow = Bundle().apply { putBoolean("autoplay", false); putString("growing", "request-1") }
+        queue.playCatalogQueue(player, grow, saved("yt:fxsong00001", "yt:fxsong00002", index = 1), ticket()) { false }
+        assertEquals(1, player.currentMediaItemIndex)
+        fun append(request: String) = code(queue.playCatalogQueue(player, Bundle().apply { putString("appendTo", request); putBoolean("last", true) },
+            saved("yt:fxsong00003", "yt:fxsong00001"), ticket(false)) { false })
+        assertEquals("another request's pages are refused", SessionError.INFO_CANCELLED, append("request-2"))
+        assertEquals(SessionResult.RESULT_SUCCESS, append("request-1"))
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00002", "yt:fxsong00003", "yt:fxsong00001"), ids())
+        assertEquals("each occurrence keeps its own entry", 4, entries().toSet().size)
+        assertEquals("the selected song is untouched", 1, player.currentMediaItemIndex)
+        assertEquals("saved with the rest", 4, snapshots.load("owner-a")!!.snapshot.queue.size)
+        assertEquals("the last page closes the request", SessionError.INFO_CANCELLED, append("request-1"))
+        // A queue replaced in between is never added to.
+        queue.playCatalogQueue(player, grow, saved("yt:fxsong00001"), ticket()) { false }
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) }, saved("yt:fxsong00005"), ticket()) { false }
+        assertEquals(SessionError.INFO_CANCELLED, append("request-1"))
+        assertEquals(listOf("yt:fxsong00005"), ids())
+    }
+
     @Test fun aQueueWithAnythingButCatalogSongsIsRefusedAndNothingChanges() {
         queue.playCatalogQueue(player, Bundle(), saved("yt:fxsong00001"), ticket()) { false }
         val before = entries()

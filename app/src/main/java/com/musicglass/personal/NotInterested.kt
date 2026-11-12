@@ -48,7 +48,7 @@ internal fun decodeNotInterested(json: String?, legacyKeys: String?): List<NotIn
     }.getOrDefault(emptyList())
     // Before the list in Settings, only the keys were saved.
     val legacy = legacyKeys.orEmpty().split('\n').filter(String::isNotBlank).filter { key -> parsed.none { it.key == key } }
-        .map { NotInterestedEntry(it, song = it.matches(Regex("[A-Za-z0-9_-]{11}"))) }
+        .map { NotInterestedEntry(it, song = it.matches(PLAYABLE_ID)) }
     return legacy + parsed
 }
 

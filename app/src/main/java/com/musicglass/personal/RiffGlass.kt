@@ -206,8 +206,7 @@ internal class GlassPiece {
     val layer = rememberGraphicsLayer()
     val piece = remember { GlassPiece() }
     val solid = style.quality == GlassQuality.Solid
-    // Android 11 has no blur: the glass reads nothing and draws its tinted fill, as it does with no page beneath.
-    val page = backdrop.takeIf { GLASS_CAN_BLUR }
+    val page = backdrop
     val view = LocalView.current
     DisposableEffect(page, solid, view) {
         val reading = page.takeUnless { solid }
@@ -260,13 +259,8 @@ internal class GlassPiece {
 /** Everything a piece of glass's path, rim and effect depend on. */
 internal data class GlassKey(val size: Size, val radius: Float, val spec: GlassSpec, val density: Float, val fontScale: Float, val zoom: Float)
 
-/** RenderEffect, and with it every blur the glass draws, arrived in Android 12 (API 31). */
-@get:ChecksSdkIntAtLeast(api = 31)
-internal val GLASS_CAN_BLUR: Boolean = Build.VERSION.SDK_INT >= 31
-
 internal fun glassEffect(piece: GlassPiece, spec: GlassSpec, blur: Float, reach: Float, width: Float, height: Float,
     radius: Float, density: Float, zoom: Float): androidx.compose.ui.graphics.RenderEffect? {
-    if (!GLASS_CAN_BLUR) return null
     val blurEffect = if (blur > 0f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null
     if (!spec.lens || Build.VERSION.SDK_INT < 33) return blurEffect?.asComposeRenderEffect()
     val lens = (piece.lens as? GlassLens) ?: GlassLens().also { piece.lens = it }

@@ -242,6 +242,8 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
         }
     }
     val letters = remember(layout, highlights) { layout?.let { if (highlights.isEmpty()) null else lyricLetters(text, it, highlights) } }
+    // 5.4: reused every frame, made again with the measured line, so its paths never refer to old geometry.
+    val scratch = remember(layout, highlights) { KaraokeScratch() }
     // Q18-056: a line lights at once when it starts (a slow fade read as late); it dims at the usual pace.
     val baseColor by animateColorAsState(if (active) White.copy(alpha = if (parts.isEmpty()) 1f else .38f)
         else White.copy(alpha = .40f), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
@@ -260,14 +262,20 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                 val raise = if (motion.reduced) 0f else RiffLyrics.letterRise.toPx()
                 if (measured == null || (!active && (lifted == null || raise == 0f))) { drawContent(); return@drawWithContent }
                 val now = position()
-                val popping = if (!active) emptyList() else heldWords.filter { now >= it.word.startMs && now < it.word.endMs + HELD_RELEASE_MS }
+                val popping = scratch.popping; popping.clear()
+                if (active) for (i in heldWords.indices) { val w = heldWords[i]; if (now >= w.word.startMs && now < w.word.endMs + HELD_RELEASE_MS) popping += w }
                 // The held word is drawn again on its own, grown; the copy in the line must not show under it.
-                val cut = if (popping.isEmpty()) null else Path().apply { popping.forEach { addPath(it.path) } }
+                val cut = if (popping.isEmpty()) null else scratch.cut.apply { rewind(); for (i in popping.indices) addPath(popping[i].path) }
+                // Words already sung are one clip and one text draw (5.4), not one each. Kept only while no word is
+                // held (a held word skips the highlights it overlaps), and made again after a seek back.
+                val merged = if (active && popping.isEmpty()) scratch.mergeSung(highlights, now) else 0
                 // The line as it stands now: dim letters, and while it is current, white where it has been sung.
                 fun DrawScope.paint() {
                     if (cut == null) this@drawWithContent.drawContent() else clipPath(cut, ClipOp.Difference) { this@drawWithContent.drawContent() }
                     if (!active) return
-                    for (highlight in highlights) {
+                    if (merged > 0) clipPath(scratch.sung) { drawText(measured, color = White) }
+                    for (index in merged until highlights.size) {
+                        val highlight = highlights[index]
                         val part = highlight.part
                         if (popping.any { part.from < it.word.to && part.to > it.word.from }) continue
                         val fraction = ((now - part.startMs).toFloat() / (part.endMs - part.startMs)).coerceIn(0f, 1f)
@@ -291,14 +299,14 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                         translate(top = -raise) { clipPath(lifted.all) { paint() } }
                     }
                     else -> {
-                        val up = Path()
-                        val moving = ArrayList<LyricLetter>()
+                        val up = scratch.up.apply { rewind() }
+                        val moving = scratch.moving.apply { clear() }
                         for (letter in lifted.letters) when {
                             now <= letter.litMs -> Unit
                             now >= letter.litMs + LETTER_POP_MS -> up.addRect(letter.column)
                             else -> moving += letter
                         }
-                        val down = Path().apply { addPath(up); moving.forEach { addRect(it.column) } }
+                        val down = scratch.down.apply { rewind(); addPath(up); for (i in moving.indices) addRect(moving[i].column) }
                         clipPath(down, ClipOp.Difference) { paint() }
                         translate(top = -raise) { clipPath(up) { paint() } }
                         for (letter in moving) {
@@ -309,12 +317,22 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
                         }
                     }
                 }
-                for (word in popping) drawHeldWord(word, now, baseColor, motion.reduced)
+                for (word in popping) drawHeldWord(word, now, baseColor, motion.reduced, scratch.layerPaint)
             })
 }
 
+/** 5.4: scratch for one measured line, reused every frame and never shared between lines. */
+private class KaraokeScratch {
+    val cut = Path(); val up = Path(); val down = Path(); val sung = Path()
+    val popping = ArrayList<HeldWord>(2); val moving = ArrayList<LyricLetter>(8)
+    val layerPaint = Paint()
+    private val merge = SungMerge(sung)
+    fun mergeSung(highlights: List<LyricHighlight>, now: Long): Int = merge.merge(highlights.size, now, { highlights[it].part.endMs }) { highlights[it].path }
+
+}
+
 /** Grown and raised around its own centre (not under reduced motion), white where sung, with a pink glow. */
-private fun DrawScope.drawHeldWord(held: HeldWord, now: Long, dim: Color, reduced: Boolean) {
+private fun DrawScope.drawHeldWord(held: HeldWord, now: Long, dim: Color, reduced: Boolean, layerPaint: Paint) {
     val word = held.word
     val emphasis = if (reduced) 0f else heldEmphasis(now, word)
     val glow = heldGlow(now, word)
@@ -342,15 +360,15 @@ private fun DrawScope.drawHeldWord(held: HeldWord, now: Long, dim: Color, reduce
         eachLetter { drawText(it.glyph, color = dim, topLeft = it.at) }
         val reach = pad + lift * 1.2f + shake
         val area = Rect(held.topLeft.x - reach, held.topLeft.y - reach, held.topLeft.x + width + reach, held.topLeft.y + height + reach)
-        drawContext.canvas.saveLayer(area, Paint())
+        drawContext.canvas.saveLayer(area, layerPaint)
         eachLetter {
             drawText(it.glyph, color = White, topLeft = it.at,
                 shadow = if (glow > 0f) Shadow(RiffLyrics.glow.copy(alpha = .9f * glow), Offset.Zero, glowRadius * glow) else null)
         }
         // Keep what has been sung; past the sweep the letters and their glow fade out over a short soft edge.
-        val keep = if (sweep >= 1f) {
-            Brush.horizontalGradient(listOf(Color.Black, Color.Black), startX = area.left, endX = area.right)
-        } else if (held.rtl) {
+        // Fully swept, everything is kept: a plain fill, not a one-colour gradient made each frame.
+        if (sweep >= 1f) { drawRect(Color.Black, topLeft = area.topLeft, size = area.size, blendMode = BlendMode.DstIn); drawContext.canvas.restore(); return@withTransform }
+        val keep = if (held.rtl) {
             val edge = held.topLeft.x + width * (1 - sweep)
             Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = edge - soft / 2, endX = edge + soft / 2)
         } else {
@@ -359,5 +377,21 @@ private fun DrawScope.drawHeldWord(held: HeldWord, now: Long, dim: Color, reduce
         }
         drawRect(keep, topLeft = area.topLeft, size = area.size, blendMode = BlendMode.DstIn)
         drawContext.canvas.restore()
+    }
+}
+
+/**
+ * 5.4: the highlights already sung, merged into one path. Merges in list order and only while every earlier one has
+ * ended, so a backing part that ends later keeps its own sweep; a seek back before any merged end starts again.
+ */
+internal class SungMerge(val sung: Path) {
+    var count = 0; private set
+    /** The latest end among the merged highlights: a time before it means one of them is not fully sung. */
+    private var mergedEnd = Long.MIN_VALUE
+
+    fun merge(size: Int, now: Long, end: (Int) -> Long, path: (Int) -> Path): Int {
+        if (count > size || (count > 0 && now < mergedEnd)) { sung.rewind(); count = 0; mergedEnd = Long.MIN_VALUE }
+        while (count < size && now >= end(count)) { sung.addPath(path(count)); mergedEnd = maxOf(mergedEnd, end(count)); count++ }
+        return count
     }
 }

@@ -407,4 +407,4 @@ internal fun secondPlayerToPreload(signedIn: Boolean, premiumHigh: Boolean, sign
 internal fun laterPlayerToPreload(early: String?, now: String?): String? = now?.takeIf { it != early }
 
 /** Compiled once (4.6.2), not per lookup. */
-private val STREAM_VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val STREAM_VIDEO_ID = PLAYABLE_ID

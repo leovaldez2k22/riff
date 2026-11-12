@@ -106,7 +106,7 @@ internal open class SingStore(private val dir: File, private val limit: Long = S
     /** Bumped whenever an instrumental is added or removed, so the player and the screens look again. */
     val generation = MutableStateFlow(0)
 
-    fun file(mediaId: String) = File(dir, MessageDigest.getInstance("SHA-256").digest(mediaId.toByteArray()).joinToString("") { "%02x".format(it) }.take(32) + ".pcm")
+    fun file(mediaId: String) = File(dir, sha256Hex(mediaId).take(32) + ".pcm")
 
     fun has(mediaId: String) = file(mediaId).isFile
 

@@ -51,6 +51,12 @@ class Rc15PolicyTest {
         assertEquals("1:00",sleepCountdown(60_001,1));assertEquals("0:01",sleepCountdown(60_001,60_000));assertEquals("0:00",sleepCountdown(60_001,60_002))
         assertEquals(0f,sleepFadeGain(-5),0f);assertEquals(1f,sleepFadeGain(16000),0f);assertEquals(.5f,sleepFadeGain(7500),0f)
     }
+    @Test fun theCountdownWakesOnlyWhenTheShownValueChanges() {
+        // 5.9.3: m:ss changes on whole seconds left, the sheet's minutes on whole minutes left.
+        assertEquals(500L,sleepTickDelay(2_500,1_000));assertEquals(1_000L,sleepTickDelay(2_000,1_000));assertEquals(1L,sleepTickDelay(1,1_000))
+        assertEquals(30_000L,sleepTickDelay(90_000,60_000));assertEquals(60_000L,sleepTickDelay(120_000,60_000))
+        assertEquals("0:03",sleepCountdown(2_500,0));assertEquals("0:02",sleepCountdown(2_500,500))
+    }
     @Test fun photoSearchRejectsNonPhotographsAndUntrustedSources() {
         fun row(id:String,license:String="by-sa",url:String="https://live.staticflickr.com/1/photo.jpg",title:String="Mountain lake")="""{"id":"$id","title":"$title","url":"$url","creator":"Photographer","license":"$license","license_version":"4.0","license_url":"https://creativecommons.org/licenses/by-sa/4.0/","foreign_landing_url":"https://www.flickr.com/photos/1/2","width":1024,"height":768}"""
         val id="f9812900-83f8-49a6-9d86-f2185f64e142"

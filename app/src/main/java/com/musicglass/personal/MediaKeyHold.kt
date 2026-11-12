@@ -28,9 +28,8 @@ internal class MediaKeyHold(private val service: Service) {
             service.getString(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID), NotificationManager.IMPORTANCE_LOW))
         val notification = Notification.Builder(service, DefaultMediaNotificationProvider.DEFAULT_CHANNEL_ID)
             .setSmallIcon(R.drawable.tile_riff).setContentTitle(service.getString(R.string.app_name)).build()
-        if (Build.VERSION.SDK_INT >= 29) service.startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification,
+        service.startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification,
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        else service.startForeground(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID, notification)
     }
 
     /** The queue came back, so Media3's notification takes over from here. */

@@ -182,7 +182,7 @@ internal class LegacyStateMigration(context: Context, private val db: LibrarySta
             val buffer = ByteArray(64 * 1024)
             while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
         }
-        val hex = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val hex = hex(digest.digest())
         return Fingerprint("history-v1:${file.length()}:$hex", hex.take(16))
     }
 
@@ -303,7 +303,7 @@ internal class LegacyStateMigration(context: Context, private val db: LibrarySta
             if (quarantinedQueue.exists() && !quarantinedQueue.delete()) return LegacyResult.Failed("freeze", "replace")
             if (!temp.renameTo(quarantinedQueue)) return LegacyResult.Failed("freeze", "rename")
             checkpoint("queue:SourceFrozen:after")
-            val hex = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val hex = sha256Hex(text)
             db.write { d -> db.putMigrationRun(d, MigrationRun("snapshot-v1", "snapshot-v1:${text.length}:$hex", "archived", 1, 0, now)) }
             checkpoint("queue:Committed:after")
             // Only now is the old copy retired; until this line a restart simply repeats the steps above.

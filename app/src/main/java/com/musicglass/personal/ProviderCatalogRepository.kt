@@ -311,7 +311,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         searchPage(query).map(ProviderSearchPage::tracks)
 
     suspend fun lyricsFor(videoId: String, durationMs: Long): LyricsDocument? = withContext(dependencies.dispatchers.io) {
-        if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@withContext null
+        if (!videoId.matches(PLAYABLE_ID)) return@withContext null
         val revision = authRevision
         val next = innerTube.next(YouTubeClient.WEB_REMIX, videoId = videoId)
         if (next.status.value >= 400) return@withContext null

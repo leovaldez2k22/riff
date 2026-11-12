@@ -55,15 +55,20 @@ internal fun restoreSleepTimer(savedDeadline:Long,savedBoot:Int,now:Long,boot:In
     else -> SleepRestore.Expired
 }
 internal fun sleepMinutesRemaining(deadline:Long,now:Long):Long=((deadline-now).coerceAtLeast(0)+59_999)/60_000
-@Composable private fun sleepTimerNow(deadline:Long):Long {
-    val now by produceState(SystemClock.elapsedRealtime(),deadline) {
-        while(value<deadline) {delay(250);value=SystemClock.elapsedRealtime()}
+/**
+ * 5.9.3: how long until a label rounded up to whole [stepMs] shows its next value, with [left] ms to go: the
+ * countdown (m:ss) changes once a second, the sheet's minutes once a minute.
+ */
+internal fun sleepTickDelay(left:Long,stepMs:Long):Long=((left-1)%stepMs+1).coerceAtMost(left)
+@Composable private fun sleepTimerNow(deadline:Long,stepMs:Long):Long {
+    val now by produceState(SystemClock.elapsedRealtime(),deadline,stepMs) {
+        while(value<deadline) {delay(sleepTickDelay(deadline-value,stepMs));value=SystemClock.elapsedRealtime()}
     }
     return now
 }
 /** Keep countdown ticks inside this small subtree, independently of song position. */
 @Composable internal fun SleepTimerCountdown(deadline:Long,onClick:()->Unit) {
-    val now=sleepTimerNow(deadline)
+    val now=sleepTimerNow(deadline,1_000)
     Row(Modifier.fillMaxWidth().testTag("player_sleep_countdown").clickable(onClick=onClick),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
         Icon(Icons.Rounded.Bedtime,null,tint=Muted,modifier=Modifier.size(13.dp));Spacer(Modifier.width(5.dp))
         Text(string(R.string.sleep_in_x, sleepCountdown(deadline,now)),color=Muted,fontSize=11.sp,maxLines=1)
@@ -95,7 +100,7 @@ private fun Modifier.sleepListHints(list:LazyListState)=graphicsLayer {compositi
     fun setSongs(songs:Int) {playback.setSleepTimerSongs(songs);uiHaptic(HapticCue.Confirm);onDismiss()}
     val context=androidx.compose.ui.platform.LocalContext.current
     FrostedAlertDialog(onDismissRequest=onDismiss,title={Text(string(R.string.sleep_timer))},text={Column(Modifier.testTag("sleep_timer")) {
-        if(playback.state.sleepDeadlineMs>0) Text(string(R.string.x_minutes_remaining, sleepMinutesRemaining(playback.state.sleepDeadlineMs,sleepTimerNow(playback.state.sleepDeadlineMs))))
+        if(playback.state.sleepDeadlineMs>0) Text(string(R.string.x_minutes_remaining, sleepMinutesRemaining(playback.state.sleepDeadlineMs,sleepTimerNow(playback.state.sleepDeadlineMs,60_000))))
         val list=rememberLazyListState()
         LazyColumn(Modifier.heightIn(max=RiffSleep.listMax).sleepListHints(list),state=list) {
             listOf(5,10,15,30,45,60,90).forEach {minutes->item {
