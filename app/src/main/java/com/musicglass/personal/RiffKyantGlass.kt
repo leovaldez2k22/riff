@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -64,7 +65,8 @@ import kotlin.math.min
 @Composable private fun KyantProofButton(backdrop: LayerBackdrop, solid: Boolean, clicks: Int, onClick: () -> Unit) {
     val shape = remember { RoundedCornerShape(KyantProof.corner) }
     val label = string(R.string.kyant_proof_button, clicks)
-    val surface = if (solid) Modifier.background(Raised, shape) else Modifier.drawBackdrop(backdrop, shape = { shape },
+    // Solid matches Riff's own solid glass (RiffGlass.kt): the same dark fill and light edge.
+    val surface = if (solid) Modifier.background(Color(0xFF11131A), shape).border(KyantProof.edge, White.copy(alpha = .72f), shape) else Modifier.drawBackdrop(backdrop, shape = { shape },
         effects = {
             val lens = kyantProofLens(KyantProof.height.toPx(), KyantProof.amount.toPx(), size.width, size.height)
             vibrancy(); blur(KyantProof.blur.toPx()); lens(lens.first, lens.second)
