@@ -34,7 +34,7 @@ $versionLine = Get-Content (Join-Path $project 'app\build.gradle.kts') |
     Select-String 'versionName\s*=\s*"([^"]+)"' | Select-Object -First 1
 if (-not $versionLine) { throw 'Cannot determine versionName from app/build.gradle.kts.' }
 $versionName = $versionLine.Matches[0].Groups[1].Value
-# Riff's 16 MiB ceiling is checked below; Riff+ has no size limit (owner, 8 November 2026). Only Plus carries ONNX and its models.
+# Riff's 30 MiB ceiling (owner, 12 November 2026) is checked below; Riff+ has no size limit (owner, 8 November 2026). Only Plus carries ONNX and its models.
 
 foreach ($tool in @($gradle, $keytool, $apksigner)) {
     if (-not (Test-Path -LiteralPath $tool)) { throw "Required build tool missing: $tool" }
@@ -153,7 +153,7 @@ try {
         # Beside the candidate, never the tracked docs file: that would change the source under the build.
         & $Python (Join-Path $project 'scripts\audit_dependency_licenses.py') $dependencyGraph (Join-Path $releaseDir "$prefix-license-audit.csv")
         if ($LASTEXITCODE -ne 0) { throw "$edition license audit failed." }
-        $maxApkBytes = if ($edition -eq 'riff') { 16MB } else { [long]::MaxValue }
+        $maxApkBytes = if ($edition -eq 'riff') { 30MB } else { [long]::MaxValue }
         $apkBytes = (Get-Item -LiteralPath $apk).Length
         if ($apkBytes -gt $maxApkBytes) { throw "$edition APK exceeds the current $($maxApkBytes / 1MB) MiB ceiling." }
         Copy-Item -LiteralPath $apk -Destination $releaseApk -Force

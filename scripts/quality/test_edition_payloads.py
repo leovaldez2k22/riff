@@ -49,7 +49,8 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(self.passing(names + ["assets/sing/other.onnx"], [BINDINGS], "plus"), "an unreviewed model")
 
     def test_each_edition_enforces_its_own_ceiling(self):
-        self.assertFalse(self.passing([], [], "riff", size=16 * 1024 * 1024 + 1))
+        self.assertFalse(self.passing([], [], "riff", size=30 * 1024 * 1024 + 1))
+        self.assertTrue(self.passing([], [], "riff", size=30 * 1024 * 1024), "Riff may reach 30 MiB (owner, 12 November 2026)")
         self.assertTrue(self.passing(RUNTIME + [MODEL, SING, PROFILES], [BINDINGS], "plus", size=20 * 1024 * 1024))
         self.assertTrue(self.passing(RUNTIME + [MODEL, SING, PROFILES], [BINDINGS], "plus", size=400 * 1024 * 1024),
                         "Riff+ has no size limit (owner, 8 November 2026)")
