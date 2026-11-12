@@ -48,7 +48,7 @@ class PrivacyDataScreenTest {
 
     /** The stores are one per process; each test starts with its own. */
     @Before fun freshStores() {
-        OfflineMusicStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        resetOfflineStoreForTest(); OfflineMusicStore.get(context).startupReport
         SearchHistory::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
         previousProcess = processField.get(null)
     }

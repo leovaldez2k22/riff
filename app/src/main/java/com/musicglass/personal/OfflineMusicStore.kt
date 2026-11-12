@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.ContentValues
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteDatabase
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.future.await
 import kotlinx.coroutines.flow.update
 import java.io.File
 import java.security.MessageDigest
@@ -27,7 +29,9 @@ internal class OfflineMusicStore private constructor(private val context:Context
     companion object {
         // Lint (StaticFieldLeak): get() passes the application context, which lives as long as the process (Q15 review).
         @Volatile private var instance:OfflineMusicStore?=null
-        fun get(context:Context)=instance ?: synchronized(this) {instance ?: OfflineMusicStore(context.applicationContext).also {instance=it}}
+        // Construction does no I/O (2.3): the lock is held only to create the object, and the start-up check is begun
+        // on an I/O thread rather than run by whichever thread, often main, asked first.
+        fun get(context:Context)=instance ?: synchronized(this) {instance ?: OfflineMusicStore(context.applicationContext).also {instance=it;it.warm()}}
         private val VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
         /** A row whose files are gone: what is left is the name and the listening totals. */
         private val CLEARED=arrayOf<Pair<String,Any>>("state" to DownloadState.Metadata.db,"downloaded_at" to 0L,"bytes" to 0L,"total" to 0L,
@@ -47,7 +51,7 @@ internal class OfflineMusicStore private constructor(private val context:Context
     }.apply {setWriteAheadLoggingEnabled(true)}
     private val prefs=context.getSharedPreferences("offline_settings",Context.MODE_PRIVATE)
     val revision=MutableStateFlow(0L)
-    val root=File(context.filesDir,"offline-music-v1").apply {mkdirs()}
+    val root=File(context.filesDir,"offline-music-v1")
     val smartEnabled get()=prefs.getBoolean("smart_enabled",false)
     val allowMobileData get()=prefs.getBoolean("allow_mobile_data",false)
     val budgetBytes get()=prefs.getLong("budget_bytes",4L*1024*1024*1024)
@@ -55,12 +59,23 @@ internal class OfflineMusicStore private constructor(private val context:Context
     /** Every scope that owns rows; used to recognise an account's existing data without reading it. */
     @Synchronized fun scopes():Set<String> = db.readableDatabase.rawQuery("SELECT DISTINCT scope FROM songs",null).use {c->buildSet {while(c.moveToNext()) add(c.getString(0))}}
     @Volatile var playbackBusy=false
-    /** What the check at start-up found; for the event log and tests. */
-    val startupReport:ReconcileReport
-    init {
-        startupReport=reconcile()
-        if(startupReport!=ReconcileReport()) PlaybackEventLog(context).append("download_reconcile requeued=${startupReport.requeued} removals=${startupReport.removalsFinished} unrecognised=${startupReport.unrecognised} swept=${startupReport.filesSwept}")
+    private val readyLock=Any()
+    private var ready:java.util.concurrent.CompletableFuture<ReconcileReport>?=null
+    /**
+     * Starts the start-up check once, on an I/O thread: folders made, database opened and upgraded, interrupted
+     * downloads put back in the queue. A check that failed (a disk error) is started again by the next caller.
+     */
+    fun warm():java.util.concurrent.CompletableFuture<ReconcileReport> = synchronized(readyLock) {
+        ready?.takeUnless {it.isCompletedExceptionally} ?: java.util.concurrent.CompletableFuture.supplyAsync({
+            root.mkdirs()
+            reconcile().also {r->
+                if(r!=ReconcileReport()) PlaybackEventLog(context).append("download_reconcile requeued=${r.requeued} removals=${r.removalsFinished} unrecognised=${r.unrecognised} swept=${r.filesSwept}")}
+        },kotlinx.coroutines.Dispatchers.IO.asExecutor()).also {ready=it}
     }
+    /** Suspends until the start-up check has finished; rethrows its failure. */
+    suspend fun awaitReady():ReconcileReport = warm().await()
+    /** What the check at start-up found; for tests. Waits for it, so never read on the main thread. */
+    val startupReport:ReconcileReport get()=warm().join()
     fun setSmart(enabled:Boolean) {prefs.edit().putBoolean("smart_enabled",enabled).apply();changed();if(!enabled) cancelAutomatic(currentScope);OfflineDownloadScheduler.schedule(context,immediate=enabled)}
     fun setAllowMobileData(enabled:Boolean) {prefs.edit().putBoolean("allow_mobile_data",enabled).apply();changed();OfflineDownloadScheduler.schedule(context,immediate=smartEnabled)}
     fun setBudget(bytes:Long) {prefs.edit().putLong("budget_bytes",bytes).apply();changed();OfflineDownloadScheduler.schedule(context)}
@@ -124,7 +139,13 @@ internal class OfflineMusicStore private constructor(private val context:Context
      * A transfer takes the row. Returns the row's generation, which the transfer shows with every later
      * write, or null when the row is not waiting (removed, paused, finished, or already taken).
      */
-    @Synchronized fun beginDownload(scope:String,id:String):Long? {
+    fun beginDownload(scope:String,id:String):Long? {
+        // A transfer never starts before the start-up check: it would put this very row back in the queue. The wait is
+        // taken before the store's lock, which the check itself needs. The engine calls this on an I/O thread.
+        warm().join()
+        return claim(scope,id)
+    }
+    @Synchronized private fun claim(scope:String,id:String):Long? {
         val row=song(scope,id)?:return null
         if(row.status!=DownloadState.Queued && row.status!=DownloadState.Failed) return null
         update(scope,id,"state" to DownloadState.Resolving.db,"error" to "")

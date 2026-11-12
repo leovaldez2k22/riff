@@ -12,6 +12,7 @@ import androidx.media3.session.SessionResult
 import com.metrolist.innertubex.sabr.SabrBootstrap
 import com.metrolist.innertubex.sabr.requireAllowedSabrUrl
 import kotlinx.coroutines.CancellationException
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -26,6 +27,10 @@ internal class InternalChange {
 }
 
 internal val PLAYABLE_ID = Regex("[A-Za-z0-9_-]{11}")
+
+/** A whole new queue built off main (2.1): its songs and their entries, and how the request asked for it to start. */
+internal class PreparedQueue(val tracks: List<ProviderTrack>, val items: List<MediaItem>, val index: Int,
+    val shuffle: Boolean, val title: String, val autoplay: Boolean, val automatic: Boolean)
 internal val STREAM_HEADERS = setOf("user-agent", "accept", "accept-language", "referer", "origin")
 private fun providerMediaHost(uri: Uri) = uri.scheme == "https" && (uri.host == "googlevideo.com" || uri.host.orEmpty().endsWith(".googlevideo.com"))
 
@@ -114,9 +119,12 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             m.artworkUri?.toString(), e?.getString("artistId"), e?.getString("albumId"), m.albumTitle?.toString().orEmpty(), e?.getBoolean("live") == true, e?.getBoolean("music", true) != false)
     }
     /** An entry whose stream is looked up only when the player reaches it. */
-    fun catalogItem(track: ProviderTrack, entryId: String = newEntryId()): MediaItem = MediaItem.Builder().setMediaId("yt:${track.videoId}")
+    fun catalogItem(track: ProviderTrack, entryId: String = newEntryId()): MediaItem =
+        buildCatalogItem(track, entryId, offline.indexedArtwork(offline.currentScope, track.videoId))
+    /** Any thread: [catalogItem] with the downloaded artwork already looked up. Touches no store and no coordinator state. */
+    fun buildCatalogItem(track: ProviderTrack, entryId: String, artwork: File?): MediaItem = MediaItem.Builder().setMediaId("yt:${track.videoId}")
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
-            .setAlbumTitle(track.album).setArtworkUri(offline.indexedArtwork(offline.currentScope, track.videoId)?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
+            .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
             .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
     fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId()): MediaItem {
@@ -191,11 +199,15 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (args.containsKey("enqueueNext") && tracks.size > 1 && player.mediaItemCount > 0) {
             // Feature 22: each song not already queued goes in after the last one the user added next, in the
             // order given; the current song and the rest of the queue stay where they are.
-            val seen = HashSet<String>()
-            val fresh = tracks.filter { seen.add(it.videoId) && indexOfRecording(player, it) == null }
-            for (track in fresh) {
-                queuedIds.add(track.videoId); val item = catalogItem(track)
-                player.addMediaItem(queueOrder.nextSlot(player), item); queueOrder.userAdded(item)
+            // The queue is read once: each song is then checked in constant time, and a song that repeats one
+            // earlier in the same batch is refused as the single-song path would refuse it.
+            val ids = HashSet<String>(); val recordings = HashSet<String>()
+            for (i in 0 until player.mediaItemCount) { val item = player.getMediaItemAt(i); ids += item.mediaId; recordings += item.recordingKey() }
+            val fresh = tracks.filter { ids.add("yt:${it.videoId}") && recordings.add(it.recordingKey()) }
+            val items = fresh.map { catalogItem(it) }
+            if (items.isNotEmpty()) {
+                queuedIds.addAll(fresh.map { it.videoId })
+                player.addMediaItems(queueOrder.nextSlot(player), items); items.forEach(queueOrder::userAdded)
             }
             events.append("batch_play_next count=${fresh.size}")
             return SessionResult(SessionResult.RESULT_SUCCESS)
@@ -216,18 +228,39 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             player.replaceMediaItem(index, catalogItem(tracks[0], keepEntry(player.currentMediaItem))); player.seekTo(index, args.getLong("replacePosition")); player.prepare(); player.playWhenReady = wants
             return SessionResult(SessionResult.RESULT_SUCCESS)
         }
+        return install(player, prepareCatalogQueue(saved, args, offline.currentScope) ?: return SessionResult(SessionError.ERROR_BAD_VALUE), ticket, stale)
+    }
+
+    /**
+     * Any thread (2.1): a whole new queue, its songs checked and its entries built, ready for [install]. Touches no
+     * Player and no coordinator state; [scope] is the account read on main before the hop. Null rejects the request,
+     * as one bad entry always has: nothing is silently dropped.
+     */
+    fun prepareCatalogQueue(saved: PlaybackSnapshot, args: Bundle, scope: String): PreparedQueue? {
+        if (saved.queue.any { !it.mediaId.startsWith("yt:") }) return null
+        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music) }
+        if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return null
+        val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
+        return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"))
+    }
+
+    /** Main thread: puts a [prepareCatalogQueue] result on the player. Only checks and player changes are left here. */
+    fun install(player: Player, prepared: PreparedQueue, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
+        if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
+        val items = prepared.items; val tracks = prepared.tracks
         player.stop(); resetForNewQueue()
-        val items = tracks.map { catalogItem(it) }
         // Shuffled once, here: the list is the play order from now on, with the chosen song first.
-        queueOrder.loaded(saved.shuffle, if (saved.shuffle) items.map { it.entryId() } else null)
-        player.shuffleModeEnabled = saved.shuffle; player.repeatMode = Player.REPEAT_MODE_OFF
+        queueOrder.loaded(prepared.shuffle, if (prepared.shuffle) items.map { it.entryId() } else null)
+        player.shuffleModeEnabled = prepared.shuffle; player.repeatMode = Player.REPEAT_MODE_OFF
         queuedIds.addAll(tracks.map { it.videoId })
-        if (saved.shuffle) player.setMediaItems(shuffledAround(items, saved.index), 0, 0) else player.setMediaItems(items, saved.index, 0)
+        // Media3's own share of the main thread, recorded apart from the app's.
+        PerfTrace.block("queue_set_items") {
+            if (prepared.shuffle) player.setMediaItems(shuffledAround(items, prepared.index), 0, 0) else player.setMediaItems(items, prepared.index, 0) }
         chosenEntry = player.currentMediaItem?.entryId()
-        if (args.getBoolean("automatic") && !tracks[0].isLive) radioSeed = tracks[0].videoId
-        player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(saved.collectionTitle).setSubtitle(if (saved.collectionTitle.isBlank()) "Album order" else "Collection order").build())
+        if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }
+        player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.
-        if (order.autoplay(ticket, args.getBoolean("autoplay", true))) { player.prepare(); player.play() } else player.playWhenReady = false
+        if (order.autoplay(ticket, prepared.autoplay)) { player.prepare(); player.play() } else player.playWhenReady = false
         persistence().save(player); events.append("album_queue_selected count=${tracks.size}")
         return SessionResult(SessionResult.RESULT_SUCCESS)
     }
@@ -285,7 +318,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     /** Where the same video or the same recording already is in the queue. */
     private fun indexOfRecording(player: Player, track: ProviderTrack) = (0 until player.mediaItemCount).firstOrNull {
         val item = player.getMediaItemAt(it); val m = item.mediaMetadata
-        sameRecording(item.mediaId, m.title.toString(), m.artist.toString(), track)
+        sameRecording(item.mediaId, m.title?.toString(), m.artist?.toString(), track)
     }
     private fun status(player: Player, loading: Boolean, message: String) {
         player.setPlaylistMetadata(MediaMetadata.Builder().setSubtitle(message)
@@ -308,7 +341,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
                     val (tracks, token) = provider.recommendations(seed, radioContinuation).getOrThrow()
                     if (started != generation || !sessions.accepts(owner)) return@launch
                     radioContinuation = token; radioEnded = token == null
-                    val known = (0 until player.mediaItemCount).map { val m = player.getMediaItemAt(it).mediaMetadata; queueRecordingKey(m.title.toString(), m.artist.toString()) }.toSet()
+                    val known = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).recordingKey() }
                     val hidden = NotInterestedStore.get(context).keys
                     val never = NeverPlayStore.get(context).set(offline.currentScope)
                     candidates.addAll(queueCandidates(tracks, queuedIds + hidden, known).filterNot { never.blocks(it.videoId, it.artistId) })
@@ -318,10 +351,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
                     val track = candidates.removeFirst(); attempted++
                     if (track.videoId in queuedIds) continue
                     if (started != generation || !isActive || !sessions.accepts(owner)) return@launch
-                    if (track.videoId in queuedIds || (0 until player.mediaItemCount).any {
-                        val m = player.getMediaItemAt(it).mediaMetadata
-                        queueRecordingKey(m.title.toString(), m.artist.toString()) == queueRecordingKey(track.title, track.artist)
-                    }) continue
+                    val key = track.recordingKey()
+                    if (track.videoId in queuedIds || (0 until player.mediaItemCount).any { player.getMediaItemAt(it).recordingKey() == key }) continue
                     if (!queuedIds.add(track.videoId)) continue
                     player.addMediaItem(catalogItem(track).also { autoEntries.add(it.entryId()) }); added++
                     if (added == 1) status(player, true, string(R.string.adding_youtube_music_recommendations))
@@ -396,8 +427,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
 }
 
 /** One recording in the queue: the same video, or the same song by the same main artist from another upload. */
-internal fun sameRecording(mediaId: String, title: String, artist: String, track: ProviderTrack) =
-    mediaId == "yt:${track.videoId}" || queueRecordingKey(title, artist) == queueRecordingKey(track.title, track.artist)
+internal fun sameRecording(mediaId: String, title: String?, artist: String?, track: ProviderTrack) =
+    mediaId == "yt:${track.videoId}" || queueRecordingKey(title, artist, mediaId.removePrefix("yt:")) == track.recordingKey()
 
 internal enum class EnqueueOutcome { Added, AlreadyQueued }
 /** What Add to queue does to [queue], by the rule the service follows: a recording already queued is never added twice (Q18-018). */

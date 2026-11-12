@@ -94,10 +94,10 @@ internal fun decodePlaybackSnapshot(text: String): PlaybackSnapshot? = (decodePl
 internal fun deduplicateRadioSnapshot(snapshot:PlaybackSnapshot):PlaybackSnapshot {
     if(snapshot.radioSeed==null) return snapshot
     val selected=snapshot.queue[snapshot.index]
-    val selectedKey=queueRecordingKey(selected.title,selected.artist)
+    val selectedKey=queueRecordingKey(selected.title,selected.artist,selected.mediaId.removePrefix("yt:"))
     val seen=mutableSetOf<String>()
     val kept=snapshot.queue.withIndex().filter {entry->
-        val key=queueRecordingKey(entry.value.title,entry.value.artist)
+        val key=queueRecordingKey(entry.value.title,entry.value.artist,entry.value.mediaId.removePrefix("yt:"))
         if(key==selectedKey && entry.index!=snapshot.index) false else seen.add(key)
     }
     return snapshot.copy(queue=kept.map {it.value},index=kept.indexOfFirst {it.index==snapshot.index}.coerceAtLeast(0))

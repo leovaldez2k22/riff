@@ -290,15 +290,25 @@ internal fun youtubeInitialData(html: String): JsonElement? {
     return null
 }
 
+// Compiled once: a batch of Play next compares every song in it with the queue.
+private val RECORDING_TITLE_NOISE=Regex("(?i)\\s*[\\[(](?:official\\s+)?(?:music\\s+)?(?:video|audio|lyrics?|visuali[sz]er)[\\])]")
+private val RECORDING_ARTIST_SPLIT=Regex("(?i)\\s+(?:&|feat\\.?|ft\\.?)\\s+|,\\s*")
+private val QUEUE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
 /** Audio and official-video copies of one recording should not repeat in automatic radio. */
 internal fun queueRecordingKey(title:String,artist:String):String {
-    val clean=title.replace(Regex("(?i)\\s*[\\[(](?:official\\s+)?(?:music\\s+)?(?:video|audio|lyrics?|visuali[sz]er)[\\])]"),"")
-    val primary=playerArtistLabel(artist).removeSuffix(" - Topic").split(Regex("(?i)\\s+(?:&|feat\\.?|ft\\.?)\\s+|,\\s*")).first().trim()
+    val clean=title.replace(RECORDING_TITLE_NOISE,"")
+    val primary=playerArtistLabel(artist).removeSuffix(" - Topic").split(RECORDING_ARTIST_SPLIT).first().trim()
     return lyricsNormalize(clean)+":"+lyricsNormalize(primary)
 }
+/** Which recording this is. A song with no title is only ever itself: two untitled songs are not one recording. */
+internal fun queueRecordingKey(title:String?,artist:String?,videoId:String):String =
+    if(title.isNullOrBlank()) "id:$videoId" else queueRecordingKey(title,artist.orEmpty())
+internal fun ProviderTrack.recordingKey()=queueRecordingKey(title,artist,videoId)
+/** The recording key of a queue entry; see [queueRecordingKey]. */
+internal fun androidx.media3.common.MediaItem.recordingKey()=queueRecordingKey(mediaMetadata.title?.toString(),mediaMetadata.artist?.toString(),mediaId.removePrefix("yt:"))
 internal fun queueCandidates(tracks: List<ProviderTrack>, known: Set<String>, knownRecordings:Set<String> = emptySet()): List<ProviderTrack> =
-    tracks.filter { !it.isLive && it.videoId !in known && queueRecordingKey(it.title,it.artist) !in knownRecordings && it.videoId.matches(Regex("[A-Za-z0-9_-]{11}")) }
-        .distinctBy(ProviderTrack::videoId).distinctBy {queueRecordingKey(it.title,it.artist)}
+    tracks.filter { !it.isLive && it.videoId !in known && it.recordingKey() !in knownRecordings && it.videoId.matches(QUEUE_VIDEO_ID) }
+        .distinctBy(ProviderTrack::videoId).distinctBy {it.recordingKey()}
 
 internal fun catalogSearchFilter(root: JsonElement, label: String): String? {
     fun visit(node: JsonElement): String? = when(node) {

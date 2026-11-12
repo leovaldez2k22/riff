@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import java.io.File
 import org.junit.Assert.*
+import kotlinx.coroutines.async
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,7 +21,8 @@ import org.robolectric.annotation.Config
 class DownloadReconcileTest {
     private val context:Context get()=RuntimeEnvironment.getApplication()
     /** A store opened as the app opens it after a restart. */
-    private fun open()=OfflineMusicStore::class.java.getDeclaredConstructor(Context::class.java).apply {isAccessible=true}.newInstance(context)
+    // As get() does: the start-up check begins at once; it is waited for, as a store opened by a new process would be by the engine.
+    private fun open()=OfflineMusicStore::class.java.getDeclaredConstructor(Context::class.java).apply {isAccessible=true}.newInstance(context).also {it.startupReport}
     private val scope="reconcile"
     private val mp4=byteArrayOf(0,0,0,0x18)+"ftypisom".toByteArray()+ByteArray(60) {7}
     private fun track(n:Int)=ProviderTrack("reconcile%02d".format(n),"Song $n","Artist")
@@ -288,5 +290,15 @@ class DownloadReconcileTest {
         assertEquals(ReconcileReport(requeued=2,removalsFinished=1),store.startupReport)
         // And it works as a table of this version.
         assertNotNull(store.beginDownload(scope,id(2)))
+    }
+
+    @Test fun openingTheStoreDoesNoWorkAndTheCheckRunsOnceForEveryoneWaiting()=kotlinx.coroutines.runBlocking {
+        val root=java.io.File(context.filesDir,"offline-music-v1");root.deleteRecursively()
+        val store=OfflineMusicStore::class.java.getDeclaredConstructor(Context::class.java).apply {isAccessible=true}.newInstance(context)
+        assertFalse("construction touches no files",root.exists())
+        val first=store.warm();val second=store.warm()
+        assertSame("one check, shared",first,second)
+        val reports=listOf(async(kotlinx.coroutines.Dispatchers.IO) {store.awaitReady()},async(kotlinx.coroutines.Dispatchers.IO) {store.awaitReady()}).map {it.await()}
+        assertSame(reports[0],reports[1]);assertTrue("the folders are made by the check",root.isDirectory)
     }
 }

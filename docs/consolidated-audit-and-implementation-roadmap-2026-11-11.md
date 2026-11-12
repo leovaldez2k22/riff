@@ -76,9 +76,9 @@ Work the tasks in this order. Each task is one change with its own focused check
 
 | Task | Subphase | Files | Change |
 |---|---|---|---|
-| B1 | 2.2 | `QueueCoordinator.kt`, `ProviderCatalog.kt`, `QueueOrder.kt` | Linear batch Play next, hoisted regexes, one `addMediaItems`, null-title fix |
-| B2 | 2.1 | `QueueCoordinator.kt`, `MusicPlaybackService.kt` | Build queues off main; main only validates and mutates |
-| B3 | 2.3 | `OfflineMusicStore.kt` and its consumers | Light constructor; one shared asynchronous initialization |
+| B1 | 2.2 | `QueueCoordinator.kt`, `ProviderCatalog.kt`, `QueueOrder.kt` | Linear batch Play next, hoisted regexes, one `addMediaItems`, null-title fix **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| B2 | 2.1 | `QueueCoordinator.kt`, `MusicPlaybackService.kt` | Build queues off main; main only validates and mutates **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| B3 | 2.3 | `OfflineMusicStore.kt` and its consumers | Light constructor; one shared asynchronous initialization **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
 
 **Batch C — events, persistence, invalidation (Phase 3).**
 
@@ -507,6 +507,8 @@ class OfflineMusicStore private constructor(private val context: Context) {
 6. Test: construct the store on a test main dispatcher with a file system that fails if touched from main; `get()` returns at once; two concurrent `awaitReady()` calls run `reconcile` once.
 
 **Verify:** cold store, migration, removals, legacy files, concurrent consumers, failure/retry and service startup. Trace monitor waits as well as direct I/O.
+
+**As implemented (12 November):** `get()` creates the store without I/O and starts one shared start-up check (`warm()`, a `CompletableFuture` on `Dispatchers.IO`); `awaitReady()` suspends on it and a failed check is started again by the next caller. Instead of each consumer awaiting, the one invariant that matters is enforced in the store: `beginDownload` waits for the check (off main, before taking the store's lock) and the engine awaits it before choosing rows. Screens need no change: the check's `changed()` raises the revision they already follow. Still open from step 3: store calls made on the main thread can wait on the store's lock while the check runs; moving them off main is a follow-up. Tests that reopen the store now wait for the old instance's check (`resetOfflineStoreForTest`). `PrivacyDataScreenTest` fails about one run in three on the code before this change too (a Compose `LazyList` index error); it is not caused by 2.3.
 
 **Phase exit:** queue contracts preserved, main spans measured independently, no main initialization I/O/lock wait, PR lane passed.
 

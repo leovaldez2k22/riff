@@ -423,12 +423,19 @@ class MusicPlaybackService : MediaLibraryService() {
                     if(!name.matches(Regex("queue-request-[a-f0-9-]{36}\\.json"))) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                     // Queue files reach ~6 MB for 2,000 tracks, so read and decode them off the main thread.
                     // A single decoding lane keeps rapid successive requests in the order they were sent.
-                    return queueCommand(replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition"),
+                    val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition")
+                    // Read on main, once: an account switch while the queue is built cannot mix two accounts' artwork.
+                    val scope=if(replaces) offline.currentScope else null
+                    return queueCommand(replaces=replaces,
                         onSuperseded={java.io.File(cacheDir,name).delete()},prepare={
                         withContext(queueDecoder) {val file=java.io.File(cacheDir,name)
-                            try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}}
-                            catch(_:Exception) {null} finally {file.delete()}}
-                    }) {ticket,saved->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}}
+                            val saved=try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}}
+                            catch(_:Exception) {null} finally {file.delete()}
+                            // A whole new queue is also built here (2.1); main is left only the checks and the player's changes.
+                            saved to scope?.let {s->saved?.let {PerfTrace.block("queue_prepare") {queue.prepareCatalogQueue(it,args,s)}}}}
+                    }) {ticket,(saved,prepared)->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {
+                        if(prepared!=null) queue.install(player,prepared,ticket) {staleSession(args)}
+                        else queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}}
                 }
                 if (customCommand.customAction == PLAY_LOCAL_AUDIO) {
                     if (checkSelfPermission(audioLibraryPermission()) !=
