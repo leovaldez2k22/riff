@@ -107,6 +107,8 @@ internal object KyantProof {
     val blur = 2.dp
     val height = 12.dp
     val amount = 24.dp
+    /** Solid controls' edge, as Riff's own solid glass draws it. */
+    val edge = 1.dp
     const val DRIFT_MS = 6_000
 }
 
