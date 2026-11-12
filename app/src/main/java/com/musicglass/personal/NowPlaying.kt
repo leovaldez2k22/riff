@@ -216,12 +216,12 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     onQueue: () -> Unit, onLibrary: () -> Unit, onEqualizer: () -> Unit = {},
     onLyrics: () -> Unit, onArtist: () -> Unit, onAlbum: () -> Unit, onFailureAction: (FailureAction) -> Unit,
     onNotice: (String) -> Unit) {
-    val state = playback.state
+    val state by remember(playback) { derivedStateOf { playback.state.forPanel() } }
     val songTransition=rememberSongPresentationTransition(state)
     val artworkColor=rememberArtworkColorState(state.artworkUrl)
     val context = LocalContext.current
     val motion = LocalMotionPolicy.current
-    val hasQueue = state.queue.size > 1
+    val hasQueue by remember(playback) { derivedStateOf { playback.state.queue.size > 1 } }
     val scope=rememberCoroutineScope()
     val videoId=state.mediaId.removePrefix("yt:")
     val favorite=provider.songLikes[videoId] == true
@@ -485,7 +485,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 PlayerActionMenu(expanded = toolsExpanded, onDismissRequest = { toolsExpanded = false }, anchorBounds = moreAnchor,
                     paneTitle = string(R.string.playback_tools)) {
                     editionPlayerOptions(listOf("Sleep timer", "Playback speed", singOption(state), "Equalizer")).forEach { option ->
-                        SongActionItem(if(option=="Sleep timer" && state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
+                        SongActionItem(if(option=="Sleep timer" && playback.state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(playback.state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
                             toolsExpanded = false
                             when (option) {
                                 "Sleep timer" -> sleepTimerVisible=true
@@ -501,38 +501,9 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         if(preferences.playerLyricLine && !state.live && !state.video && fontScale < 1.5f)
             PlayerLyricLine(playback, provider, visible = interactive && !queueOpen, onLyrics = onLyrics)
         SeekControl(playback, state.mediaId, state.durationMs)
-        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = transportAlpha() },
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically) {
-            TransportButton(RoundedTransportIcons.Shuffle,
-                if (state.shuffle) string(R.string.shuffle_on) else string(R.string.shuffle_off), playback::toggleShuffle,
-                modifier = Modifier.testTag("playback_shuffle"), active = state.shuffle,
-                enabled = hasQueue, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true, cue = HapticCue.Spin)
-            TransportButton(Icons.Rounded.FastRewind, string(R.string.previous_track), playback::previous,
-                // Q18-063: Previous starts a song on its own again, so it is never greyed while a song is loaded.
-                modifier = Modifier.testTag("playback_previous"), enabled = state.mediaId.isNotEmpty(),
-                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.SkipBack)
-            TransportButton(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (state.playing) string(R.string.pause) else string(R.string.play), playback::toggle,
-                modifier = Modifier.testTag("playback_toggle")
-                    .graphicsLayer { alpha = sharedContentAlpha() }
-                    .onGloballyPositioned {
-                        onMorphElementBounds("play", it) },
-                diameter = RiffPlayer.play, iconSize = RiffPlayer.playIcon, cue = if (state.playing) HapticCue.Pause else HapticCue.Play)
-            TransportButton(Icons.Rounded.FastForward, string(R.string.next_track), playback::next,
-                modifier = Modifier.testTag("playback_next")
-                    .graphicsLayer { alpha = sharedContentAlpha() }
-                    .onGloballyPositioned {
-                        onMorphElementBounds("next", it) }, enabled = hasQueue,
-                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.Skip)
-            TransportButton(if (state.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat,
-                when (state.repeat) { 1 -> string(R.string.repeat_one); 2 -> string(R.string.repeat_all); else -> string(R.string.repeat_off) },
-                playback::cycleRepeat, modifier = Modifier.testTag("playback_repeat"),
-                active = state.repeat != 0, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true)
-        }
+        PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
         AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue)
-        if(state.sleepDeadlineMs>0) SleepTimerCountdown(state.sleepDeadlineMs) {uiHaptic();sleepTimerVisible=true}
-        PlaybackProblem(state.notice, state.error, state.playback.failure, onFailureAction)
+        PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
     }
     }
@@ -554,6 +525,61 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
  * What recovery tells the user (Q07): a notice while it waits for a connection, or a failure with
  * what can be done about it. Waiting is not a failure: Pause ends it, and nothing else needs doing.
  */
+
+/** The transport row (3.4.3): it reads only shuffle, repeat, play state and whether a song is loaded. */
+@Composable
+private fun PlayerTransport(playback: PlaybackGateway, hasQueue: Boolean, transportAlpha: () -> Float, sharedContentAlpha: () -> Float,
+    onMorphElementBounds: (String, androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
+    val t by remember(playback) { derivedStateOf { playback.state.let { TransportView(it.shuffle, it.playing, it.repeat, it.mediaId.isNotEmpty()) } } }
+        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = transportAlpha() },
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            TransportButton(RoundedTransportIcons.Shuffle,
+                if (t.shuffle) string(R.string.shuffle_on) else string(R.string.shuffle_off), playback::toggleShuffle,
+                modifier = Modifier.testTag("playback_shuffle"), active = t.shuffle,
+                enabled = hasQueue, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true, cue = HapticCue.Spin)
+            TransportButton(Icons.Rounded.FastRewind, string(R.string.previous_track), playback::previous,
+                // Q18-063: Previous starts a song on its own again, so it is never greyed while a song is loaded.
+                modifier = Modifier.testTag("playback_previous"), enabled = t.loaded,
+                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.SkipBack)
+            TransportButton(if (t.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (t.playing) string(R.string.pause) else string(R.string.play), playback::toggle,
+                modifier = Modifier.testTag("playback_toggle")
+                    .graphicsLayer { alpha = sharedContentAlpha() }
+                    .onGloballyPositioned {
+                        onMorphElementBounds("play", it) },
+                diameter = RiffPlayer.play, iconSize = RiffPlayer.playIcon, cue = if (t.playing) HapticCue.Pause else HapticCue.Play)
+            TransportButton(Icons.Rounded.FastForward, string(R.string.next_track), playback::next,
+                modifier = Modifier.testTag("playback_next")
+                    .graphicsLayer { alpha = sharedContentAlpha() }
+                    .onGloballyPositioned {
+                        onMorphElementBounds("next", it) }, enabled = hasQueue,
+                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.Skip)
+            TransportButton(if (t.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat,
+                when (t.repeat) { 1 -> string(R.string.repeat_one); 2 -> string(R.string.repeat_all); else -> string(R.string.repeat_off) },
+                playback::cycleRepeat, modifier = Modifier.testTag("playback_repeat"),
+                active = t.repeat != 0, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true)
+        }
+}
+
+private data class TransportView(val shuffle: Boolean, val playing: Boolean, val repeat: Int, val loaded: Boolean)
+
+/** The sleep-timer countdown and what went wrong, each read here alone (3.4.3). */
+@Composable
+private fun PlayerStatus(playback: PlaybackGateway, onSleepTimer: () -> Unit, onFailureAction: (FailureAction) -> Unit) {
+    val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }
+    val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
+    if(sleep>0) SleepTimerCountdown(sleep, onSleepTimer)
+    PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
+}
+
+/**
+ * What NowPlayingPanel's own body shows (3.4.3): the fields its children read for themselves (transport, sleep timer,
+ * problems, the queue) are left at their defaults, so a change to them does not recompose the panel.
+ */
+private fun PlaybackUiState.forPanel() = copy(playing = false, wantsPlayback = false, positionMs = 0, shuffle = false,
+    repeat = 0, sleepDeadlineMs = 0, error = null, notice = null, queue = emptyList(), index = 0, playback = PlaybackState())
+
 @Composable
 internal fun PlaybackProblem(notice: String?, error: String?, failure: PlaybackFailure?, onAction: (FailureAction) -> Unit) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {

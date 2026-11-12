@@ -51,6 +51,21 @@ internal fun castAvailable(context: Context): Boolean =
 internal fun castingTo(context: Context): String? =
     Cast.getSingletonInstance(context).takeUnless { it.needsInitialization() }?.currentCastSession?.takeIf { it.isConnected }?.castDevice?.friendlyName
 
+/**
+ * Calls [changed] when a Cast speaker is selected, changed or let go (3.4.4). Passive: no discovery is started.
+ * Returns what stops it.
+ */
+internal fun watchCastSessions(context: Context, changed: () -> Unit): () -> Unit {
+    val router = MediaRouter.getInstance(context)
+    val callback = object : MediaRouter.Callback() {
+        override fun onRouteSelected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = changed()
+        override fun onRouteUnselected(router: MediaRouter, route: MediaRouter.RouteInfo, reason: Int) = changed()
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = changed()
+    }
+    router.addCallback(castSelector, callback, 0)
+    return { router.removeCallback(callback) }
+}
+
 private val castSelector = MediaRouteSelector.Builder()
     .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)).build()
 

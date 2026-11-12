@@ -5,6 +5,13 @@ import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,6 +42,8 @@ internal fun mergeCollectionScope(context: Context, from: String, to: String): B
     return true
 }
 
+/** Compiled once (3.4.2), not once per saved song per read. */
+private val COLLECTION_ID = Regex("[A-Za-z0-9_-]{11}")
 private val SCOPED_COLLECTIONS = listOf("online_favorites", "online_playlist", "online_history")
 /** How many tracks each saved list holds at most. */
 internal val COLLECTION_LIMITS = mapOf("online_favorites" to 200, "online_playlist" to 200, "online_history" to 50)
@@ -46,7 +55,7 @@ internal fun storedCollection(context: Context, owner: String, name: String): Li
     (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         val id = item.optString("id")
-        if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return@mapNotNull null
+        if (!id.matches(COLLECTION_ID)) return@mapNotNull null
         ProviderTrack(id, item.optString("title"), item.optString("artist"), item.optString("artwork").takeIf { it.startsWith("https://") },
             isLive = item.optBoolean("live", false), isMusic = item.optBoolean("music", true))
     }
@@ -96,6 +105,7 @@ internal fun savedCollectionCount(context: Context, owner: String): Int {
 internal fun clearCollectionRecents(context: Context, owner: String): Int? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     val key = "account_${owner}_online_history"
+    LocalCollections.forget(listOf(key))
     val count = storedCount(prefs, key)
     return if (prefs.edit().remove(key).commit()) count else null
 }
@@ -104,6 +114,7 @@ internal fun clearCollectionRecents(context: Context, owner: String): Int? {
 internal fun clearCollectionScope(context: Context, owner: String): Int? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     val keys = SCOPED_COLLECTIONS.map { "account_${owner}_$it" }
+    LocalCollections.forget(keys)
     val count = keys.sumOf { storedCount(prefs, it) }
     val editor = prefs.edit(); keys.forEach(editor::remove)
     return if (editor.commit()) count else null
@@ -124,12 +135,12 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         private set
     private fun accountKey(key: String): String? = accountScope?.let { "account_${it}_$key" }
 
-    private fun readProvider(key: String): List<ProviderTrack> = runCatching {
+    private fun readProvider(key: String): List<ProviderTrack> = pending[key] ?: runCatching {
         val array = JSONArray(prefs.getString(key, "[]"))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("id")
-            if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return@mapNotNull null
+            if (!id.matches(COLLECTION_ID)) return@mapNotNull null
             ProviderTrack(id, item.optString("title"), item.optString("artist"),
                 item.optString("artwork").takeIf { it.startsWith("https://") } ?: providerArtworkUrl(id),
                 isLive = item.optBoolean("live", false), isMusic = item.optBoolean("music", true))
@@ -138,15 +149,25 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
     private fun readScopedProvider(key: String): List<ProviderTrack> =
         accountKey(key)?.let(::readProvider).orEmpty()
 
+    /**
+     * Encoded and stored on the lists' own thread (3.4.2), in the order asked. Until it is stored, a read of the same
+     * list answers with what was asked for, so a refresh in between never brings back the older list.
+     */
     private fun saveProvider(key: String, tracks: List<ProviderTrack>) {
         val scopedKey = accountKey(key) ?: return
-        val array = JSONArray()
-        tracks.take(200).forEach { track ->
-            array.put(JSONObject().put("id", track.videoId)
-                .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
-                .put("live", track.isLive).put("music", track.isMusic))
+        val copy = tracks.take(200)
+        synchronized(pending) { pending[scopedKey] = copy }
+        writer.launch {
+            // A newer save of the same list, or a deletion, came first: this one is not written.
+            if (pending[scopedKey] !== copy) return@launch
+            val array = JSONArray()
+            copy.forEach { track ->
+                array.put(JSONObject().put("id", track.videoId)
+                    .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
+                    .put("live", track.isLive).put("music", track.isMusic))
+            }
+            synchronized(pending) { if (pending[scopedKey] === copy) { prefs.edit().putString(scopedKey, array.toString()).apply(); pending.remove(scopedKey) } }
         }
-        prefs.edit().putString(scopedKey, array.toString()).apply()
     }
 
     fun bindAccountScope(scope: String?) {
@@ -179,11 +200,24 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         return true
     }
 
-    fun refresh() {
-        historyEnabled = prefs.getBoolean("history_enabled", true)
-        onlineFavorites = readScopedProvider("online_favorites")
-        onlinePlaylist = readScopedProvider("online_playlist")
-        onlineHistory = readScopedProvider("online_history")
+    private class Loaded(val historyEnabled: Boolean, val favorites: List<ProviderTrack>, val playlist: List<ProviderTrack>, val history: List<ProviderTrack>)
+    private fun load() = Loaded(prefs.getBoolean("history_enabled", true), readScopedProvider("online_favorites"),
+        readScopedProvider("online_playlist"), readScopedProvider("online_history"))
+    private fun publish(loaded: Loaded) {
+        historyEnabled = loaded.historyEnabled
+        onlineFavorites = loaded.favorites; onlinePlaylist = loaded.playlist; onlineHistory = loaded.history
+    }
+
+    /**
+     * Reads the lists again. Only where storage can differ from memory (3.4.2): start-up, an account change, a
+     * restore, an import or a deletion. This process is the lists' only other writer and keeps them in memory.
+     */
+    fun refresh() = publish(load())
+    /** As [refresh], read on the lists' own thread; dropped if the account changed meanwhile. */
+    suspend fun reload() {
+        val scope = accountScope
+        val loaded = withContext(disk) { load() }
+        if (scope == accountScope) publish(loaded)
     }
     fun updateHistoryPreference(enabled: Boolean) {
         historyEnabled = enabled
@@ -198,5 +232,15 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         if (accountScope == null || !historyEnabled) return
         onlineHistory = (listOf(track) + onlineHistory.filterNot { it.videoId == track.videoId }).take(50)
         saveProvider("online_history", onlineHistory)
+    }
+
+    internal companion object {
+        /** Drops saves of [keys] not stored yet; call before removing them, so a save in flight cannot bring them back. */
+        fun forget(keys: Collection<String>) = synchronized(pending) { keys.forEach(pending::remove) }
+        /** One thread for the lists' reads and writes, so a write is never overtaken by an earlier one. */
+        private val disk = Executors.newSingleThreadExecutor { Thread(it, "collections-disk").apply { isDaemon = true } }.asCoroutineDispatcher()
+        private val writer = CoroutineScope(SupervisorJob() + disk)
+        /** Lists asked to be stored and not stored yet, by preference key; shared, as every instance writes the same file. */
+        private val pending = ConcurrentHashMap<String, List<ProviderTrack>>()
     }
 }

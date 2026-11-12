@@ -105,7 +105,8 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     val lyricsMode=model.searchFilter==LYRICS_SEARCH_FILTER
     var lyricHits by remember { mutableStateOf<List<LyricsSearchHit>?>(null) }
     val downloadsRevision by remember(context) { OfflineMusicStore.get(context).revision }.collectAsStateWithLifecycle()
-    LaunchedEffect(model.searchQuery,lyricsMode,downloadsRevision) {
+    val lyricsRevision by remember(context) { OfflineMusicStore.get(context).lyricsRevision }.collectAsStateWithLifecycle()
+    LaunchedEffect(model.searchQuery,lyricsMode,downloadsRevision,lyricsRevision) {
         if(!lyricsMode || model.searchQuery.isBlank()) { lyricHits=null;return@LaunchedEffect }
         delay(250);lyricHits=withContext(Dispatchers.IO) {LyricsSearchIndex.search(context,model.searchQuery)}
     }

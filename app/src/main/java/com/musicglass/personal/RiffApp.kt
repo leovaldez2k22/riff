@@ -45,6 +45,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -105,12 +107,16 @@ internal fun LayoutCoordinates.unclippedBoundsInRoot(): Rect {
 private fun PlaybackRootEffects(playback: PlaybackGateway, model: ShellModel, collections: LocalCollections,
     lyricsRepository: LyricsRepository, provider: YouTubeMusicProvider, snackbar: SnackbarHostState) {
     val context = LocalContext.current
-    LaunchedEffect(playback.state.mediaId, playback.state.playing) {
-        collections.refresh()
-        if (playback.state.playing && playback.state.source == "YouTube Music")
-            collections.recordOnlinePlayed(ProviderTrack(playback.state.mediaId.removePrefix("yt:"),
-                playback.state.title, playback.state.artist, playback.state.artworkUrl,
-                isLive=playback.state.live,isMusic=playback.state.music))
+    // The recently played row (3.4.2): recorded once per queue entry, when it first plays. A pause and resume of the same
+    // entry writes nothing, and nothing is read back: this process is the only writer and keeps the lists in memory.
+    val entry by remember(playback) { derivedStateOf { playback.state.let { s -> s.mediaId + "|" + s.queue.getOrNull(s.index)?.queueId.orEmpty() } } }
+    LaunchedEffect(entry) {
+        if (entry.startsWith("|")) return@LaunchedEffect
+        snapshotFlow { playback.state.playing }.first { it }
+        val state = playback.state
+        if (state.source == "YouTube Music")
+            collections.recordOnlinePlayed(ProviderTrack(state.mediaId.removePrefix("yt:"), state.title, state.artist, state.artworkUrl,
+                isLive=state.live,isMusic=state.music))
     }
     LaunchedEffect(playback.state.playing) { PerfTrace.shown("play_toggle"); if (playback.state.playing) PerfTrace.shown("first_audio") }
     LaunchedEffect(playback.state.mediaId) {
@@ -162,9 +168,9 @@ internal fun RiffApp() {
     
     LaunchedEffect(provider.authRevision, provider.storageRevision) {
         model.searchOwnerIs(provider.storageScopeKey())
-        collections.bindAccountScope(provider.accountScopeKey()); collections.refresh()
+        collections.bindAccountScope(provider.accountScopeKey()); collections.reload()
         // A restored account's file waits for that account; signed in now, it is added.
-        if (provider.accountScopeDigests().isNotEmpty() && AppContainer.get(context).localBackup.restoreWaiting() > 0) collections.refresh()
+        if (provider.accountScopeDigests().isNotEmpty() && AppContainer.get(context).localBackup.restoreWaiting() > 0) collections.reload()
     }
     val sessions = remember(context) { AppContainer.get(context).sessions }
     DisposableEffect(sessions, collections) {
@@ -431,7 +437,7 @@ internal fun RiffApp() {
                 }
             }
             CardPeekLayer(cardPeek, model, provider, playback, onNotice = { scope.launch { snackbar.showSnackbar(it) } })
-            RestoreOffer(onNotice = { scope.launch { snackbar.showSnackbar(it) } }, onRestored = { collections.refresh() })
+            RestoreOffer(onNotice = { scope.launch { snackbar.showSnackbar(it) } }, onRestored = { scope.launch { collections.reload() } })
             // Feature 2: snack bars are one panel of Menu glass over the page; a dark tint in the same shape keeps them
             // readable over bright covers. Not Material's Snackbar: it pads its own container inside whatever it is
             // given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).

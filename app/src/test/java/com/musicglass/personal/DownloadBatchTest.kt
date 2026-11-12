@@ -36,6 +36,47 @@ class DownloadBatchTest {
         assertEquals("queued",store.song(scope,fresh.videoId)?.state)
         assertNotNull(store.audio(scope,ready.videoId));assertTrue(store.rows(scope).all {it.pinned})
     }
+    @Test fun aLargePlaylistIsEnqueuedInOneChange() {
+        // Roadmap 3.3.3: one transaction and one notification, not three a song.
+        val store=store().also {it.startupReport};val scope="large"
+        val before=store.revision.value
+        assertEquals(500,store.enqueueSongs((1..500).map {track("big%08d".format(it))},scope))
+        assertEquals(500,store.rows(scope).size);assertTrue(store.rows(scope).all {it.pinned && it.state=="queued"})
+        assertEquals("one revision change for the whole playlist",before+1,store.revision.value)
+        val paused=store.revision.value
+        assertEquals(500,store.pauseManual(scope));assertEquals(paused+1,store.revision.value)
+    }
+    @Test fun progressListeningAndLyricsEachRaiseTheirOwnSignal() {
+        // Roadmap 3.3.1: a transfer's bytes move one row; a play of a listed song is not a membership change.
+        val store=store().also {it.startupReport};val scope="signals";val song=track("signal00001")
+        store.enqueue(song,scope=scope);val generation=store.beginDownload(scope,song.videoId)!!
+        assertTrue(store.updateDownload(scope,song.videoId,generation,"state" to "transferring","total" to 2_000_000L,"bytes" to 0L))
+        val listing=store.revision.value
+        assertTrue(store.updateDownload(scope,song.videoId,generation,"bytes" to 512_000L))
+        assertEquals("progress alone re-queries nothing",listing,store.revision.value)
+        assertEquals(512_000L,store.progress.value["$scope/${song.videoId}"])
+        assertEquals("what is used counts the bytes so far",512_000L,store.usedBytes(scope))
+        val stats=store.statsRevision.value
+        store.remember(song,scope)
+        assertEquals(listing,store.revision.value);assertEquals(stats+1,store.statsRevision.value)
+        val lyrics=store.lyricsRevision.value
+        assertTrue(store.updateDownload(scope,song.videoId,generation,"lyrics" to "available"))
+        assertEquals(listing,store.revision.value);assertEquals(lyrics+1,store.lyricsRevision.value)
+        assertTrue(store.updateDownload(scope,song.videoId,generation,"state" to "validating","bytes" to 4L))
+        assertEquals(listing+1,store.revision.value)
+        assertNull("a state change carries the bytes itself",store.progress.value["$scope/${song.videoId}"])
+    }
+    @Test fun finishedSongsCountEveryFileInTheirFolder() {
+        val store=store().also {it.startupReport};val scope="sizes";val song=track("sizes000001")
+        store.enqueue(song,scope=scope);bundle(store,scope,song.videoId)
+        // audio.media 4, ready 1, artwork 3, lyrics.json 6
+        assertEquals(14L,store.usedBytes(scope));assertEquals(14L,store.song(scope,song.videoId)?.size)
+        assertEquals(4L to 1,store.completeTotals(scope))
+        store.hideUntilRemoved(scope,song.videoId)
+        assertEquals(0L,store.usedBytes(scope,shownOnly=true));assertEquals(14L,store.usedBytes(scope))
+        store.unhide(scope,song.videoId);store.remove(scope,song.videoId)
+        assertEquals(0L,store.usedBytes(scope))
+    }
     @Test fun deleteAllCancelsPendingWorkRemovesBundlesAndPreservesOtherAccountsAndHistory() {
         val store=store();val scope="delete"
         store.enqueue(track("delete00001"),scope=scope);bundle(store,scope,"delete00001")

@@ -84,15 +84,15 @@ Work the tasks in this order. Each task is one change with its own focused check
 
 | Task | Subphase | Files | Change |
 |---|---|---|---|
-| C1 | 3.1.1 | `MusicPlaybackService.kt` | Save and widget work only on structural events |
-| C2 | 3.1.2 | `PlaybackGateway.kt` | Rebuild queue rows only on timeline or metadata events |
-| C3 | 3.4.1 | `PlaybackGateway.kt` | Stop the ticker in background and while paused |
-| C4 | 3.3.3 | `OfflineMusicStore.kt` | One transaction and one notification per download batch |
-| C5 | 3.3.1–3.3.2 | `OfflineMusicStore.kt`, `DownloadsScreen.kt`, `LibraryShortcuts.kt`, `LyricsSearch.kt` | Separate revisions; narrow queries |
-| C6 | 3.2.1–3.2.2 | `PlaybackPersistence.kt`, `LibraryState.kt` | Queue body by revision, O(1) checkpoints, acknowledged writer (A3's latch moves onto this writer) |
-| C7 | 3.4.2 | `RiffApp.kt`, `LocalCollections.kt` | Process-owned observable collections |
-| C8 | 3.4.3 | `PlaybackGateway.kt`, `RiffApp.kt`, `NowPlaying.kt` | Narrow playback-state reads; no full rebuild on an idle tick; seek labels from whole seconds (with C2, C3) **Steps 1, 2 and 4 done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness. Step 3 (`NowPlayingPanel`, `InlineQueue`) is left for C2, as the plan says |
-| C9 | 3.4.4 | `AudioOutputControls.kt`, `RouteWatch.kt` | Volume and route from callbacks, not a 500 ms poll |
+| C1 | 3.1.1 | `MusicPlaybackService.kt` | Save and widget work only on structural events **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C2 | 3.1.2 | `PlaybackGateway.kt` | Rebuild queue rows only on timeline or metadata events **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C3 | 3.4.1 | `PlaybackGateway.kt` | Stop the ticker in background and while paused **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C4 | 3.3.3 | `OfflineMusicStore.kt` | One transaction and one notification per download batch **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C5 | 3.3.1–3.3.2 | `OfflineMusicStore.kt`, `DownloadsScreen.kt`, `LibraryShortcuts.kt`, `LyricsSearch.kt` | Separate revisions; narrow queries **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C6 | 3.2.1–3.2.2 | `PlaybackPersistence.kt`, `LibraryState.kt` | Queue body by revision, O(1) checkpoints, acknowledged writer (A3's latch moves onto this writer) **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C7 | 3.4.2 | `RiffApp.kt`, `LocalCollections.kt` | Process-owned observable collections **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| C8 | 3.4.3 | `PlaybackGateway.kt`, `RiffApp.kt`, `NowPlaying.kt` | Narrow playback-state reads; no full rebuild on an idle tick; seek labels from whole seconds (with C2, C3) **Done 12 Nov:** steps 1, 2 and 4 committed earlier; step 3 landed with C2, focused tests and PR lane pass |
+| C9 | 3.4.4 | `AudioOutputControls.kt`, `RouteWatch.kt` | Volume and route from callbacks, not a 500 ms poll **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
 
 **Batch D — audio, startup, resources (Phase 4).**
 
@@ -533,6 +533,8 @@ override fun onEvents(player: Player, events: Player.Events) {
 
 Check which events the widgets and `lookUpNext` really need before settling the list; the five-second checkpoint stays.
 
+**As implemented (12 November, C1):** `onEvents` still refreshes the media buttons, the audio effects and the published state for every event; saving, widgets, the widget ticker and the look-ahead run only when an event other than volume, device volume, loading, available commands, tracks, audio session or surface size is in the set (`onlyIncidental`). An empty set is not skipped. `Player.Events` wraps an Android `SparseBooleanArray`, so `ServiceEventFanOutTest` tests the flag overload.
+
 #### 3.1.2 Queue projection
 
 **E-P0.1; S-P2-4; R-M5.** In `PlaybackGateway.kt`, rebuild queue rows only for timeline/row-changing metadata events with cached revision information. Refresh selected index, transport and position independently. Equality after allocation does not avoid reconstruction.
@@ -547,6 +549,8 @@ override fun onEvents(player: Player, events: Player.Events) =
 Keep the full read on connect. Reuse one `Timeline.Window` in `entryKey`.
 
 **Verify:** blend write/allocation counts with small/large queues. Nonstructural events allocate zero queue rows; edits, metadata, seeks, pause intent and restoration stay correct.
+
+**As implemented (12 November, C2):** `PlaybackGateway.onEvents` reads the queue only when `EVENT_TIMELINE_CHANGED` or `EVENT_MEDIA_METADATA_CHANGED` is in the set; other events keep the same rows (`assertSame` in `PlaybackConnectionTest`). `entryKey` reuses one `Timeline.Window`.
 
 ### 3.2 Incremental, acknowledged, nonblocking persistence
 
@@ -613,6 +617,14 @@ for (write in writes) when (write) {
 3. Expose `lastStored` to the diagnostics screen/event log so a restore that comes back older than expected can be explained.
 4. Tests: a repository that fails the next write: one event, `lastStored` unchanged, the following good save advances it; `Stale` is not logged as a failure.
 
+**As implemented (12 November, 3.2.1 and 3.2.2):**
+
+- The checkpoint is `QueueCheckpoint` (index, position, shuffle, repeat, duration) encoded as five comma-separated numbers. Schema version 4 of `library-state.db` adds `checkpoint` and `queue_revision` to `playback_snapshots`. Writing the whole queue replaces the row and so drops any checkpoint; a checkpoint is an `UPDATE … WHERE queue_revision=?`, so a row replaced since (an import, a migration, a save without a revision) gets the whole queue again. Old rows have no checkpoint and load as before.
+- `decodePlaybackSnapshotDetailed` takes the checkpoint and uses its fields in place of the queue's own, before `deduplicateRadioSnapshot`, so a radio queue's index is still mapped correctly.
+- Queue revisions come from one process-wide counter seeded with the clock, so a new service never reuses a revision the repository has already written. The revision also changes when the radio seed or the collection title changes, since both live in the queue text.
+- A routine save that would send the same owner, revision and checkpoint as the last one is not sent; after a failed save the next one is sent again. Commits and the teardown flush are never skipped.
+- The writer records outcomes: `lastStored` is the newest capture known to be on disk; a `Failed` outcome is logged once per kind (`queue_save_failed reason=…`) through a new `events` parameter; `Stale` and the new `StoreOutcome.Superseded` are not failures. `lastStored` is not shown on a diagnostics screen yet.
+
 #### 3.2.3 Shutdown without blocking main
 
 **E-P0.8; S-P1-7; R-C2.** The bounded wait itself is done first, in 1.7; what remains here is moving it onto the acknowledged writer. Capture on main, commit on writer and finish explicit shutdown through completion. Keep `onDestroy()` a nonblocking fallback using the latest committed checkpoint. Bound acknowledgement waits without structurally awaiting blocking DB termination. Coroutine timeout around monitors/synchronous SQLite is not a hard I/O deadline.
@@ -625,6 +637,8 @@ for (write in writes) when (write) {
 4. `onTaskRemoved` does the explicit flush; `onDestroy` calls the same function, which is a no-op when `closed` is already set, so nothing blocks twice.
 
 **Verify:** writer held beyond 1.5 seconds, storage failure, superseded saves, process death, migrations and owner changes. Main returns within the intended bound and restore uses a known successful checkpoint.
+
+**As implemented (12 November, 3.2.3):** `flushAndClose` and `commit` send `Write.Save(pending, force = true, done)` to the same channel as every routine save. The writer runs in its own `SupervisorJob` scope, so cancelling the service's scope does not stop the last write, and it ends when `flushAndClose` closes the channel. The main thread waits on a latch completed by `done.invokeOnCompletion`, bounded by `FLUSH_WAIT_MS`. The `queue-flush` executor is gone, and the constructor no longer takes the service's scope. If the channel is already closed, `commit` writes directly as before.
 
 ### 3.3 Split offline revisions and targeted queries
 
@@ -657,6 +671,8 @@ private fun update(scope: String, id: String, vararg values: Pair<String, Any?>,
 4. `LibraryShortcuts` counts collect `revision`; Encore/history collect `statsRevision`; `CatalogScreens.kt:108` (`downloadsRevision` feeding the lyric search) collects `lyricsRevision` plus `revision`.
 5. Combine with 3.3.3's `batch { }`: the batch records which signals were raised and emits each once at the end.
 
+**As implemented (12 November):** signals are `revision` (membership and state), `progress` (a `scope/id` to bytes map), `statsRevision` and `lyricsRevision`; a batch emits each raised signal once. `update()` classifies by the fields written: `bytes` alone is progress; `lyrics` alone raises `lyricsRevision`; `priority` alone raises nothing, since it is read only by the next download run; anything else raises `revision` and drops the song's progress entry. `remember()` raises `revision` only when it adds the row or changes its stored track text, otherwise `statsRevision`; `listened()` and `resetListening()` raise `statsRevision`. Artwork writes stay on `revision`, since the lists show the artwork. Download rows read their own bytes from `progress` (`withProgress`). The lyric search stamp includes `lyricsRevision`, and the privacy screen follows `statsRevision`. Lyric search orders songs by last played; a play no longer rebuilds its index, so that order can be one rebuild old.
+
 #### 3.3.2 Narrow projections and reconciliation
 
 Use SQL summary projections, filtered queries and indexes rather than decoding all song JSON. Maintain storage totals incrementally. Reconcile integrity on entry/relevant file changes. Conflate genuine structural listing requests; cancellation does not instantly stop synchronous DB/filesystem loops. Update `DownloadsScreen.kt`, `LibraryShortcuts.kt` and `LyricsSearch.kt` consumers together.
@@ -678,6 +694,17 @@ Rows hidden for Undo are subtracted by passing their ids (`AND id NOT IN (…)`)
 5. **Index.** Add `CREATE INDEX IF NOT EXISTS songs_scope_state ON songs(scope, state)` in the same schema upgrade as `size`.
 6. **Conflate.** In the listing effect, collect `revision` with `collectLatest` over a `conflate()`d flow so a burst produces one re-query, and call `ensureActive()` between rows inside the store loop so a superseded listing stops early.
 
+**As implemented (12 November):**
+
+1. Done. Schema version 5 of `offline-music.db` adds `size` and the `songs_scope_state` index. `update()` keeps `size` in step: the folder's summed file size when a song becomes complete, otherwise the `bytes` written. `CLEARED` sets it to 0. A damaged song keeps the size of its remaining files. The start-up check re-measures folders it sweeps, and once after the upgrade (the `sizes_filled` preference) it measures every listed song. `usedBytes(scope, shownOnly)` is one `SUM` query; `shownOnly` leaves out removals waiting on Undo. The download engine's budget checks use the same query.
+2. Done. `verifyComplete` runs in `LaunchedEffect(provider.authRevision)` on I/O.
+3. Done differently: `rows(scope, except = …)` filters states in SQL (Downloads, Library tiles), and `completeTotals` gives the storage tile its sum and count. `isComplete` was not added; the song menu already reads one row.
+4. Done. Decoded tracks are cached by `scope/id` together with the text they came from; column positions are resolved once per query.
+5. Done (with step 1).
+6. Partly done. The listing effect restarts on a new revision, which cancels the earlier listing, and `StateFlow` conflates bursts. `ensureActive()` inside the store's synchronous loops was not added.
+
+Tests: `DownloadBatchTest.progressListeningAndLyricsEachRaiseTheirOwnSignal` and `finishedSongsCountEveryFileInTheirFolder`.
+
 #### 3.3.3 Batch writes in one transaction
 
 **R-M6 (new).** `OfflineMusicStore.enqueueSongs` has no transaction. Per track it runs about five queries and three autocommit writes (`remember` inserts and updates, `enqueue` updates) and raises `revision` three times, so a 500-song playlist is roughly 1,500 commits and 1,500 invalidations. `listened()` raises `revision` twice every five seconds for the same reason (`remember`, then its own). `pauseManual`, `cancelAutomatic` and `removeAll` loop the same way.
@@ -698,6 +725,8 @@ All callers already hold the store's monitor, so the counters need no further gu
 **Verify:** 500-song enqueue: one revision change, one transaction, same rows as before; a failure in the middle leaves no partial batch.
 
 **Verify:** large active downloads during playback with Downloads/Library/lyric search visible. Listening causes no rescan; progress affects its row; actual membership/file/artwork/lyric changes refresh matching consumers.
+
+**As implemented (12 November):** `batch(transaction)` wraps `enqueueSongs`, `pauseManual`, `cancelAutomatic` and `listened`. `removeAll` uses `batch(transaction = false)`, because its file deletions must not sit in a transaction. Signals raised inside a batch are emitted once at the end, after the commit. Test: `DownloadBatchTest.aLargePlaylistIsEnqueuedInOneChange` (500 songs, one revision change, same rows; `pauseManual` also raises it once).
 
 ### 3.4 Remove redundant presentation work
 
@@ -731,6 +760,8 @@ private val listener = object : Player.Listener {
 3. While buffering, `isPlaying` is false; position does not move then, and the `onEvents` for the state change refreshes the UI. If a "buffered ahead" indicator reads the ticker, tick while `playWhenReady && playbackState == STATE_BUFFERING` too.
 4. `connect()` calls `retick()` once the controller is ready; `release()` removes callbacks as now.
 
+**As implemented (12 November, C3):** the ticker runs only while the app is in the foreground and the player is playing, or wants to play and is buffering. `retick()` runs after every player event, on connect and on return to the foreground. It starts a tick only when none is waiting, so a blend's many volume events cannot keep pushing the next tick back. `backgrounded()` removes the ticker. Test: `PlaybackConnectionTest` checks `tickScheduled` while paused and across background and foreground.
+
 #### 3.4.2 Process-owned collections
 
 **E JSON; S-P2-6.** Replace transport-triggered preference JSON reloads in `RiffApp.kt` / `LocalCollections.kt` with observable process-owned data. Load/encode on I/O; record logical playback entries rather than each transition to playing. Preserve service-history versus UI-recents semantics.
@@ -757,6 +788,15 @@ suspend fun refresh() { val loaded = withContext(disk) { Loaded(read("online_fav
 5. The service's own listening history (`offline.listened`, Encore) is separate and unchanged; this list is only the UI's "recently played" row.
 
 **Verify:** pause/resume same entry, new entries, collection changes, background/foreground, reconnection and account switch.
+
+**As implemented (12 November):** the instance stays per screen (`remember` in `RiffApp`), with no process singleton. The process-owned part is the storage path: one daemon thread does every list encode and write, in order. A list waiting to be written answers reads of its key from memory, so a refresh in between cannot bring back the older list. `clearCollectionScope` and `clearCollectionRecents` drop waiting writes first (`LocalCollections.forget`), so a deletion is not undone by a write still in flight.
+
+1. Done. Writers outside the class were checked: the local-data import, the backup restore, the privacy actions, account merge, and `addToCollections`. Each is followed by a refresh: the privacy screen's callbacks, `RestoreOffer.onRestored`, or the `authRevision`/`storageRevision` effect.
+2. Done. The effect is keyed on the current entry (`mediaId` plus the queue entry's id) and records when `playing` first becomes true.
+3. Done. The new `reload()` reads on the lists' thread and is used by the account effect, restore and privacy actions. The import and backup callbacks keep the synchronous `refresh()`, because they are non-suspending lambdas that run once per user action.
+4. Done with a local constant (`COLLECTION_ID`); 5.8.2's shared constant does not exist yet.
+
+Test: `LocalCollectionsWriteTest`.
 
 #### 3.4.3 Narrow playback-state reads
 
@@ -824,7 +864,7 @@ Use the two remembered strings for both the labels and the semantics `stateDescr
 - **Step 1 (idle tick).** Instead of a `dirty` flag set by both listeners, the listeners keep refreshing at once as before. The ticker calls `tick()`, which only moves `positionMs` unless the state is stale: `commandError` changed, which is the one locally held input written without a refresh of its own. A full rebuild still runs every `FULL_REFRESH_TICKS` (4) ticks, two seconds, for what changes with time alone, such as a live stream's duration.
 - **Step 2 (root effects).** The shell's playback effects moved to `PlaybackRootEffects` in `RiffApp.kt`.
 - **Step 4 (seek labels).** `SeekControl` reads whole seconds through `derivedStateOf`, one for elapsed and one for remaining. The remaining clock has its own value because rounding it from the elapsed seconds would change its text by a second; `RestoredPositionTest` caught that. Only `SeekSlider` reads the position on every tick. `playerClock` uses integer arithmetic, and the clock style is built once.
-- **Step 3** waits for C2.
+- **Step 3 (with C2).** `NowPlayingPanel` reads `playback.state.forPanel()` through `derivedStateOf`: the fields its children read for themselves (transport, sleep timer, problems, queue, position) are set to defaults, so a change to them does not recompose the panel. The transport row is `PlayerTransport` and the sleep countdown and problems are `PlayerStatus`, each reading its own fields. `InlineQueue` reads `forQueue()`, which leaves out play state, position, sleep timer, problems, speed and pitch.
 
 **Verify:** play/pause, buffering, like, shuffle/repeat, song change and queue edits each recompose only their readers (Layout Inspector counts); seek labels, TalkBack `stateDescription`, mini-player and Riff+ replay-peak slider unchanged; position still advances after reconnect.
 
@@ -873,6 +913,9 @@ DisposableEffect(audio, router) {
 **Verify:** hardware volume keys, Bluetooth connect/disconnect, wired headset, Cast start/stop and speaker fallback all update the row; no periodic work remains while the player is open and idle.
 
 **Phase exit:** no blend-driven structural work, no unrelated index rebuilds, no unchanged paused checkpoints, durable restore and PR lane passed.
+
+
+**As implemented (12 November):** `AudioOutputControls` reads once, then re-reads on an `AudioDeviceCallback`, a volume `ContentObserver` (same URI and main-thread handler as `RouteWatch`), and passive `MediaRouter2` route, controller and transfer callbacks. All are removed in `onDispose`. For the Cast name, it uses a passive androidx `MediaRouter.Callback` on the Cast selector (`watchCastSessions` in `CastPicker.kt`, no discovery flags) instead of a `SessionManagerListener`, so no Cast SDK listener is needed. The Cast name is read only when `canCast` is true. A `dragging` flag, set by the volume slider and cleared by `onValueChangeFinished`, keeps the observer from moving the thumb. `RouteWatch.kt` needed no change. Not checked on a phone: route switches, Bluetooth connecting and disconnecting, Cast start and stop, and volume keys.
 
 ## Phase 4 — Audio preparation, startup and resource lifetimes
 

@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal suspend fun requestSongDownload(context:Context,track:ProviderTrack,onNotice:(String)->Unit) {
     try {
@@ -162,6 +164,13 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     Edition.SingStorageRow(onNotice)
 }
 
+/** A transferring song with the bytes received so far (3.3.1): only its own row follows the progress. */
+@Composable private fun OfflineSong.withProgress(store:OfflineMusicStore):OfflineSong {
+    if(status!=DownloadState.Transferring) return this
+    val key="$scope/${track.videoId}"
+    val bytes by remember(key) {store.progress.map {it[key]}.distinctUntilChanged()}.collectAsStateWithLifecycle(null)
+    return bytes?.let {copy(bytes=it)}?:this
+}
 private data class DownloadDisplay(val song:OfflineSong,val ready:Boolean,val artwork:String?)
 private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Long)
 @Composable internal fun DownloadsScreen(model:ShellModel,bottom:Dp,playback:PlaybackGateway,onNotice:(String)->Unit) {
@@ -190,15 +199,16 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
             finally {deleting=false}
         }},modifier=Modifier.testTag("confirm_delete_downloads")) {Text(if(deleteFailure==null) string(R.string.delete_all_downloads_2) else string(R.string.try_again),color=Pink)}},
         dismissButton={TextButton(enabled=!deleting,onClick={deleteScope=null;deleteFailure=null}) {Text(if(deleteFailure==null) string(R.string.cancel) else string(R.string.close))}})}
+    // A finished download whose files have gone is shown as needing a new download, not as downloaded. Checked when
+    // the screen opens or the account changes (3.3.2), not on every change: what it finds raises the revision itself.
+    LaunchedEffect(provider.authRevision) {withContext(Dispatchers.IO) {store.verifyComplete(store.currentScope)}}
     LaunchedEffect(revision,provider.authRevision) {
         val scopeKey=store.currentScope
         val result=withContext(Dispatchers.IO) {
-            // A finished download whose files have gone is shown as needing a new download, not as downloaded.
-            store.verifyComplete(scopeKey)
-            val songs=store.shown(scopeKey).filter {it.status!=DownloadState.Metadata && it.status!=DownloadState.Cancelled}
+            val songs=store.shown(scopeKey,store.rows(scopeKey,except=listOf(DownloadState.Metadata,DownloadState.Cancelled)))
                 .sortedWith(compareByDescending<OfflineSong> {it.downloadedAt}.thenBy {it.track.title.lowercase(java.util.Locale.ROOT)}.thenBy {it.track.videoId})
             songs.map {song->DownloadDisplay(song,store.audio(scopeKey,song.track.videoId)!=null,
-                store.artwork(scopeKey,song.track.videoId)?.toURI()?.toString()?:song.track.artworkUrl)}.let {DownloadListing(it,store.usedBytes(scopeKey,store.shown(scopeKey)))}
+                store.artwork(scopeKey,song.track.videoId)?.toURI()?.toString()?:song.track.artworkUrl)}.let {DownloadListing(it,store.usedBytes(scopeKey,shownOnly=true))}
         }
         // Written on the main thread: an effect's dispatcher need not bring it back there (a test's unconfined one
         // does not), and a write from elsewhere can land while the list is being measured ("Index 3, size 3").
@@ -259,7 +269,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 else if(filter=="Pending") string(R.string.all_downloads_are_ready) else string(R.string.no_downloaded_songs_yet))
         }
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
-            val song=entry.song;var menu by remember(song.track.videoId) {mutableStateOf(false)}
+            val song=entry.song.withProgress(store);var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
             val own=entry.ready && !active && song.scope==store.currentScope
