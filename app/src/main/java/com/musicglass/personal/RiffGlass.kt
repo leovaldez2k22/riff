@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -162,6 +163,21 @@ internal class GlassPiece {
     var area = IntSize.Zero
     var reach = 0f
     var density: Density? = null
+    /** What [path], [rim] and the layer's effect were built for (5.1, cut down): a redraw with the same key builds none of them. */
+    var key: GlassKey? = null; private set
+    var path: Path? = null
+    var rim: Brush? = null
+    /** The key the layer's effect was built for; separate, since glass with no page under it draws no effect. */
+    var effectKey: GlassKey? = null
+    /** How many times this piece built its path, rim or effect; for tests. */
+    var builds = 0; private set
+
+    /** True when [next] differs from what was built last, and records it as built. */
+    fun rebuild(next: GlassKey): Boolean {
+        if (next == key) return false
+        key = next; builds++
+        return true
+    }
 
     /**
      * The page under this piece, recorded into [layer] from where both are now. Android redraws a blurred piece of glass
@@ -206,31 +222,43 @@ internal class GlassPiece {
     }
     return onGloballyPositioned { piece.coordinates = it; piece.position = it.positionInRoot() }.drawWithContent {
         val radius = glassRadius(size.width, size.height, cornerRadius?.toPx())
-        val shape = RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))
         if (solid) {
             drawRoundRect(Color(0xFF11131A), cornerRadius = CornerRadius(radius))
             drawRoundRect(Color.White.copy(alpha = .72f), cornerRadius = CornerRadius(radius), style = Stroke(density))
             drawContent(); return@drawWithContent
         }
-        val path = Path().apply { addRoundRect(shape) }
+        // Built again only when size, shape, style, density or zoom change. A zooming lens changes its key each frame by
+        // design; every other redraw (a scroll under the glass, a press) reuses them.
+        val key = GlassKey(size, radius, spec, density, fontScale, zoom())
+        if (piece.rebuild(key)) {
+            piece.path = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))) }
+            // The rim catches the light at the top and fades along the sides.
+            piece.rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f + .5f * spec.highlight), Color.White.copy(alpha = .08f),
+                Color.White.copy(alpha = .16f * spec.highlight)))
+        }
+        val path = piece.path!!
         if (page == null) drawPath(path, Color(0xFF171C27).copy(alpha = .9f))
         else {
-            val blur = spec.blur * density
-            // A rim that reads outward reads as far out as it bends.
-            val reach = glassReach(blur) + if (spec.outward) ceil(spec.bend * density) else 0f
-            val area = IntSize(ceil(size.width + 2 * reach).toInt(), ceil(size.height + 2 * reach).toInt())
-            layer.renderEffect = glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, zoom())
-            piece.area = area; piece.reach = reach; piece.density = Density(density, fontScale)
+            if (piece.effectKey != key) {
+                piece.effectKey = key
+                val blur = spec.blur * density
+                // A rim that reads outward reads as far out as it bends.
+                val reach = glassReach(blur) + if (spec.outward) ceil(spec.bend * density) else 0f
+                piece.area = IntSize(ceil(size.width + 2 * reach).toInt(), ceil(size.height + 2 * reach).toInt())
+                layer.renderEffect = glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, key.zoom)
+                piece.reach = reach; piece.density = Density(density, fontScale)
+            }
             piece.read(layer, page)
-            clipPath(path) { translate(-reach, -reach) { drawLayer(layer) } }
+            clipPath(path) { translate(-piece.reach, -piece.reach) { drawLayer(layer) } }
         }
         drawPath(path, spec.tint)
-        // The rim catches the light at the top and fades along the sides.
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f + .5f * spec.highlight), Color.White.copy(alpha = .08f),
-            Color.White.copy(alpha = .16f * spec.highlight))), cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
+        drawRoundRect(piece.rim!!, cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
         drawContent()
     }
 }
+
+/** Everything a piece of glass's path, rim and effect depend on. */
+internal data class GlassKey(val size: Size, val radius: Float, val spec: GlassSpec, val density: Float, val fontScale: Float, val zoom: Float)
 
 /** RenderEffect, and with it every blur the glass draws, arrived in Android 12 (API 31). */
 @get:ChecksSdkIntAtLeast(api = 31)

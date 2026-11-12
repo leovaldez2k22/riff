@@ -91,7 +91,7 @@ Work the tasks in this order. Each task is one change with its own focused check
 | C5 | 3.3.1–3.3.2 | `OfflineMusicStore.kt`, `DownloadsScreen.kt`, `LibraryShortcuts.kt`, `LyricsSearch.kt` | Separate revisions; narrow queries |
 | C6 | 3.2.1–3.2.2 | `PlaybackPersistence.kt`, `LibraryState.kt` | Queue body by revision, O(1) checkpoints, acknowledged writer (A3's latch moves onto this writer) |
 | C7 | 3.4.2 | `RiffApp.kt`, `LocalCollections.kt` | Process-owned observable collections |
-| C8 | 3.4.3 | `PlaybackGateway.kt`, `RiffApp.kt`, `NowPlaying.kt` | Narrow playback-state reads; no full rebuild on an idle tick; seek labels from whole seconds (with C2, C3) |
+| C8 | 3.4.3 | `PlaybackGateway.kt`, `RiffApp.kt`, `NowPlaying.kt` | Narrow playback-state reads; no full rebuild on an idle tick; seek labels from whole seconds (with C2, C3) **Steps 1, 2 and 4 done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness. Step 3 (`NowPlayingPanel`, `InlineQueue`) is left for C2, as the plan says |
 | C9 | 3.4.4 | `AudioOutputControls.kt`, `RouteWatch.kt` | Volume and route from callbacks, not a 500 ms poll |
 
 **Batch D — audio, startup, resources (Phase 4).**
@@ -115,8 +115,8 @@ Work the tasks in this order. Each task is one change with its own focused check
 
 | Task | Subphase | Files | Change |
 |---|---|---|---|
-| E1 | 5.1 | `RiffGlass.kt` | Cache path, rim, effect by key only (cut down, owner 11 Nov) |
-| E2 | 0.2, 9.1 | benchmark lanes | Measure on the phone before Phase 6: no glass and current glass after E1. This is the baseline Kyant is compared with |
+| E1 | 5.1 | `RiffGlass.kt` | Cache path, rim, effect by key only (cut down, owner 11 Nov) **Done 12 Nov:** focused tests (`GlassKeyTest`) and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| E2 | 0.2, 9.1 | benchmark lanes | Measure on the phone before Phase 6: no glass and current glass after E1. This is the baseline Kyant is compared with **Waiting for the owner (12 Nov):** it installs builds on the phone |
 | ~~Owner gate~~ | 0.3 | — | Decided 11 Nov: migrate the whole app to Kyant |
 | E3 | 5.2 | `PlayerPresentation.kt` | Player morph in layout/draw, not composition |
 | E4 | 5.3 | `CollectionTools.kt`, `HomeFeed.kt`, `ArtistShelfScreen.kt`, `DownloadsScreen.kt` | Retained projections; stable keys; content types |
@@ -818,6 +818,13 @@ val remaining = remember(second, duration) { playerClock(duration - second * 100
 Use the two remembered strings for both the labels and the semantics `stateDescription`. Replace `String.format` in `playerClock` (117–122) with integer arithmetic and `padStart`, which also removes the locale lookup.
 
 5. Order: step 1 is self-contained and safe to land first (it cuts the work even before the readers are narrowed); steps 2–4 need 3.1.2's event split to be in place so `dirty` and `readQueue` are decided in one spot.
+
+**As implemented (12 November), steps 1, 2 and 4:**
+
+- **Step 1 (idle tick).** Instead of a `dirty` flag set by both listeners, the listeners keep refreshing at once as before. The ticker calls `tick()`, which only moves `positionMs` unless the state is stale: `commandError` changed, which is the one locally held input written without a refresh of its own. A full rebuild still runs every `FULL_REFRESH_TICKS` (4) ticks, two seconds, for what changes with time alone, such as a live stream's duration.
+- **Step 2 (root effects).** The shell's playback effects moved to `PlaybackRootEffects` in `RiffApp.kt`.
+- **Step 4 (seek labels).** `SeekControl` reads whole seconds through `derivedStateOf`, one for elapsed and one for remaining. The remaining clock has its own value because rounding it from the elapsed seconds would change its text by a second; `RestoredPositionTest` caught that. Only `SeekSlider` reads the position on every tick. `playerClock` uses integer arithmetic, and the clock style is built once.
+- **Step 3** waits for C2.
 
 **Verify:** play/pause, buffering, like, shuffle/repeat, song change and queue edits each recompose only their readers (Layout Inspector counts); seek labels, TalkBack `stateDescription`, mini-player and Riff+ replay-peak slider unchanged; position still advances after reconnect.
 
