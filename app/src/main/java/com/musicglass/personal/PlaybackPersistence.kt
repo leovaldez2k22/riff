@@ -9,10 +9,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /** A queue captured on the main thread, waiting to be written. */
@@ -25,7 +28,9 @@ internal class PendingSnapshot(val sequence: Long, val ticket: ScopeTicket, val 
  */
 internal class PlaybackPersistence(private val scope: CoroutineScope, private val snapshots: PlaybackSnapshotRepository,
     private val stateReady: () -> Deferred<Unit>, private val currentScope: () -> String, private val radioSeed: () -> String?,
-    private val io: CoroutineDispatcher = Dispatchers.IO) {
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    /** Runs the last write at teardown. Not [scope]: the service cancels that right after asking for the flush. */
+    private val flusher: Executor = sharedFlusher, private val flushWaitMs: Long = FLUSH_WAIT_MS) {
     private sealed interface Write {
         class Save(val pending: PendingSnapshot) : Write
         class Clear(val sequence: Long, val scope: String) : Write
@@ -99,11 +104,18 @@ internal class PlaybackPersistence(private val scope: CoroutineScope, private va
     /**
      * Lifecycle handoff, after which nothing more is saved. Waits a bounded time for the write: Android gives no
      * later moment to finish it. If the process ends first, the last routine save stands.
+     *
+     * The bound is real. The write takes a lock and runs synchronous SQLite, neither of which a coroutine timeout can
+     * interrupt, so it runs on its own thread and the main thread waits on a latch that gives up at [flushWaitMs]
+     * whether or not the write has finished. A write still running then completes if the process lives on.
      */
     fun flushAndClose(player: Player?) {
         val pending = player?.let(::capture); closed = true
         if (pending == null) return
-        runBlocking { withTimeoutOrNull(FLUSH_WAIT_MS) { withContext(io) { runCatching { persist(pending) } } } }
+        val done = CountDownLatch(1)
+        try { flusher.execute { try { runCatching { persist(pending) } } finally { done.countDown() } } }
+        catch (_: RejectedExecutionException) { return }
+        done.await(flushWaitMs, TimeUnit.MILLISECONDS)
     }
 
     /** Writes [pending] now, whatever was captured after it. For a queue that is about to be removed from the player. */
@@ -126,7 +138,11 @@ internal class PlaybackPersistence(private val scope: CoroutineScope, private va
     }
     suspend fun load(ownerKey: String): StoredSnapshot? = withContext(io) { runCatching { snapshots.load(ownerKey) }.getOrNull() }
 
-    private companion object { const val FLUSH_WAIT_MS = 1500L }
+    private companion object {
+        const val FLUSH_WAIT_MS = 1500L
+        /** One idle daemon thread for the process; teardown flushes are rare and must never wait on the scope's dispatcher. */
+        val sharedFlusher: Executor by lazy { Executors.newSingleThreadExecutor { Thread(it, "queue-flush").apply { isDaemon = true } } }
+    }
 }
 
 /** The selected song's length: the player's once it knows it, else the one the restored item carries (Q18-019); 0 when neither does. */

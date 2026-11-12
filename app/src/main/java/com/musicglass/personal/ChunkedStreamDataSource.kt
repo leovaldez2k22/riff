@@ -86,7 +86,9 @@ internal class ChunkedStreamDataSource(private val upstream: DataSource, private
             }
             rangeLeft = 0
         }
-        return C.RESULT_END_OF_INPUT
+        // Bytes are still owed. Reporting the end here would cut the song short as if it had finished, and
+        // recovery would never run; an EOFException is a network fault it retries from this position.
+        throw java.io.EOFException("Stream ended $left bytes early at $position")
     }
 
     override fun getUri(): Uri? = upstream.uri ?: spec?.uri

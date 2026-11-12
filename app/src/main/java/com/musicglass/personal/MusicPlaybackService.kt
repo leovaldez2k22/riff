@@ -33,7 +33,10 @@ class MusicPlaybackService : MediaLibraryService() {
     private val audio by lazy {AudioTransitionCoordinator(this,serviceScope,runtime,events) {mainPlayer}}
     private val events by lazy { PlaybackEventLog(this) }
     private val runtime by lazy {AppContainer.get(this).runtime}
-    private val serviceScope by lazy {CoroutineScope(SupervisorJob()+runtime.dispatchers.main)}
+    // The handler is a net, not the fix: a failure that reaches it ends only the coroutine that threw, never the
+    // process. Each write that can fail still handles its own failure where it happens.
+    private val serviceScope by lazy {CoroutineScope(SupervisorJob()+runtime.dispatchers.main+
+        CoroutineExceptionHandler {_,e->runCatching {events.append("service_coroutine_failed type=${e::class.simpleName}")}})}
     @OptIn(ExperimentalCoroutinesApi::class)
     private val queueDecoder by lazy {runtime.dispatchers.io.limitedParallelism(1)}
     private val provider by lazy { YouTubeMusicProvider.shared(this) }
@@ -157,7 +160,9 @@ class MusicPlaybackService : MediaLibraryService() {
     private var sleepDeadlineMs=0L
     private var publishedState=""
     /** Feature 14: the library Android Auto browses. */
-    private val car by lazy {CarBrowse(serviceScope,CarLibrary(ServiceCarSource(this) {runtime.networkConditions().validated},runtime.clocks::monotonicMillis))}
+    /** Set once the car first browses; an account switch clears its folders. */
+    private var carLibrary:CarLibrary?=null
+    private val car by lazy {CarBrowse(serviceScope,CarLibrary(ServiceCarSource(this) {runtime.networkConditions().validated},runtime.clocks::monotonicMillis).also {carLibrary=it})}
     /** Queue revision, owner and what is being done for the selected entry, for every controller. Main thread. */
     private fun publishState() {
         val media=session?:return;val player=mainPlayer?:return
@@ -483,10 +488,14 @@ class MusicPlaybackService : MediaLibraryService() {
             if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
                 val track=queue.trackFromItem(player.currentMediaItem!!);val id=track.videoId
                 val duration=player.duration.coerceAtLeast(0);val newPlay=id!=listeningId;listeningId=id
-                withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}
+                recordListened(newPlay) {withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}}
             }
         }}
     }
+
+    private val listenedFailures=ListenedWriteFailures {events.append(it)}
+    /** A full disk or a database error while recording listening time must not stop playback or the five-second tick. */
+    private suspend fun recordListened(newPlay:Boolean,write:suspend ()->Unit)=listenedFailures.record(newPlay,write)
 
     private val mediaKeyHold=MediaKeyHold(this)
     private var queueLoaded=false
@@ -533,7 +542,8 @@ class MusicPlaybackService : MediaLibraryService() {
     }
     /** Account switch: save the outgoing owner's provider or mixed queue paused, then remove it. */
     private suspend fun quiesceForAccountSwitch() {
-        withContext(Dispatchers.Main.immediate) {routeWatch?.cancel()}
+        // Before anything that can return early: the car's folders belong to the outgoing owner whatever the queue does.
+        withContext(Dispatchers.Main.immediate) {routeWatch?.cancel();carLibrary?.ownerChanged()}
         var stops=false
         val save=withContext(Dispatchers.Main.immediate) {
             val player=mainPlayer?:return@withContext null
