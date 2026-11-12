@@ -9,7 +9,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,7 +30,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.log10
@@ -61,12 +61,14 @@ internal object VisualizerTap {
         val buffer = ring ?: return
         if (channels <= 0) return
         sampleRate = rate
-        val data = pcm.duplicate().order(ByteOrder.LITTLE_ENDIAN)
-        val frames = data.remaining() / (2 * channels)
+        // 5.9.1: absolute reads of 16-bit little-endian samples; nothing is allocated on the audio thread and the
+        // caller's position never moves.
+        var i = pcm.position()
+        val frames = (pcm.limit() - i) / (2 * channels)
         var at = (written % SIZE).toInt()
         for (f in 0 until frames) {
             var sum = 0
-            for (c in 0 until channels) sum += data.short.toInt()
+            for (c in 0 until channels) { sum += ((pcm.get(i).toInt() and 0xFF) or (pcm.get(i + 1).toInt() shl 8)).toShort().toInt(); i += 2 }
             buffer[at] = sum / (channels * 32768f)
             at = if (at + 1 == SIZE) 0 else at + 1
         }
@@ -161,36 +163,44 @@ private const val VISUALIZER_FALL = .85f
         Bars(still, strip.semantics { contentDescription = string(R.string.visualizer_still) }, .35f)
         return
     }
-    var levels by remember { mutableStateOf(FloatArray(24)) }
+    // 5.9.1: the bars read [levels] while drawing; a new picture bumps [frame], which only the draw block reads, so
+    // nothing is composed again 30 times a second. [levels] is written and read on the main thread only.
+    val levels = remember { FloatArray(24) }
+    val frame = remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         // Only while Now Playing is in front: off with the screen, in the background or when it is closed.
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             VisualizerTap.start()
             val bars = SpectrumBars(); val window = FloatArray(bars.size); val shownLevels = FloatArray(bars.bands)
-            var seen = -1L
+            var seen = -1L; var last = 0L
             try {
                 while (true) {
+                    // On vsync, at most one picture every VISUALIZER_FRAME_MS.
+                    val now = withFrameMillis { it }
+                    if (now - last < VISUALIZER_FRAME_MS) continue
+                    last = now
                     val fresh = VisualizerTap.written != seen
                     seen = VisualizerTap.written
-                    val next = withContext(Dispatchers.Default) {
+                    // Paused or buffering, once the bars have fallen to rest there is nothing to draw again.
+                    if (!fresh && shownLevels.all { it < .001f }) { delay(VISUALIZER_FRAME_MS); continue }
+                    withContext(Dispatchers.Default) {
                         if (fresh && VisualizerTap.latest(window)) {
                             val target = bars.compute(window, VisualizerTap.sampleRate)
                             for (i in shownLevels.indices) shownLevels[i] = maxOf(target[i], shownLevels[i] * VISUALIZER_FALL)
                         } else for (i in shownLevels.indices) shownLevels[i] *= VISUALIZER_FALL
-                        shownLevels.copyOf()
                     }
-                    levels = next
-                    delay(VISUALIZER_FRAME_MS)
+                    shownLevels.copyInto(levels); frame.intValue++
                 }
             } finally { VisualizerTap.stop() }
         }
     }
-    Bars(levels, strip.semantics { contentDescription = string(R.string.visualizer_label) }, 1f)
+    Bars(levels, strip.semantics { contentDescription = string(R.string.visualizer_label) }, 1f) { frame.intValue }
 }
 
-@Composable private fun Bars(levels: FloatArray, modifier: Modifier, alpha: Float) {
+@Composable private fun Bars(levels: FloatArray, modifier: Modifier, alpha: Float, frame: () -> Int = { 0 }) {
     Canvas(modifier) {
+        frame()
         val gap = RiffVisualizer.gap.toPx(); val width = (size.width - gap * (levels.size - 1)) / levels.size
         levels.forEachIndexed { i, level ->
             val h = (size.height * level).coerceAtLeast(RiffVisualizer.leastBar.toPx())

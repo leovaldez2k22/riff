@@ -10,7 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.flow.StateFlow
 
 internal fun providerArtworkUrl(videoId: String): String? =
-    videoId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+    videoId.takeIf { it.matches(PLAYABLE_ID) }
         ?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
 internal data class ProviderTrack(val videoId: String, val title: String, val artist: String,

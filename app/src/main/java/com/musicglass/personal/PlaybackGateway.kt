@@ -92,6 +92,9 @@ internal interface PlaybackGateway {
     fun restoreAudio(track:ProviderTrack,position:Long)
     fun playAlbum(tracks: List<ProviderTrack>, index: Int)
     fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean=false)
+    /** 4.3.2: plays from a collection's loaded part; returns the id [appendToCollection] names. Without support, a plain play. */
+    fun playGrowingCollection(tracks:List<ProviderTrack>,index:Int,title:String):String {playCollection(tracks,index,title);return ""}
+    fun appendToCollection(request:String,tracks:List<ProviderTrack>) {}
     fun stageLive(track:ProviderTrack)
     fun replaceProvider(track:ProviderTrack,stream:ProviderStream,position:Long)
     fun attachVideo(surface:android.view.SurfaceView?)
@@ -452,6 +455,16 @@ internal class MusicPlaybackGateway(context: Context,
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int)=sendCatalogQueue(tracks,index,true)
     override fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle)}
+    /**
+     * 4.3.2: plays a collection from its loaded part while later pages still load. Returns the request's id, which
+     * [appendToCollection] names so the rest joins only the queue this request installed.
+     */
+    override fun playGrowingCollection(tracks:List<ProviderTrack>,index:Int,title:String):String {
+        embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false
+        return java.util.UUID.randomUUID().toString().also {sendCatalogQueue(tracks,index,true,title,growing=it)}
+    }
+    /** The rest of a growing collection, added at the end; the service drops it if the queue has changed hands. */
+    override fun appendToCollection(request:String,tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,false,appendTo=request)}
     override fun playSong(track:ProviderTrack) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
     fun enqueueSong(track:ProviderTrack) {sendCatalogQueue(listOf(track),0,true,enqueueNext=true)}
     /** Feature 22: several songs to play next, in this order, in one request. */
@@ -470,9 +483,9 @@ internal class MusicPlaybackGateway(context: Context,
     // One lane, so requests reach the service in the order the user made them.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val requestLane=dependencies.dispatchers.io.limitedParallelism(1)
-    private fun sendCatalogQueue(tracks:List<ProviderTrack>,index:Int,autoplay:Boolean,title:String="",shuffle:Boolean=false,automatic:Boolean=false,replacePosition:Long?=null,enqueueNext:Boolean?=null,insertAt:Int?=null) {
+    private fun sendCatalogQueue(tracks:List<ProviderTrack>,index:Int,autoplay:Boolean,title:String="",shuffle:Boolean=false,automatic:Boolean=false,replacePosition:Long?=null,enqueueNext:Boolean?=null,insertAt:Int?=null,growing:String?=null,appendTo:String?=null) {
         if(tracks.isEmpty() || index !in tracks.indices || tracks.size>2000) {commandError=PlaybackFailure(PlaybackFailureKind.CollectionInvalid);return}
-        val replaces=replacePosition==null && enqueueNext==null
+        val replaces=replacePosition==null && enqueueNext==null && appendTo==null
         val generation=if(replaces) ++replaceSequence else replaceSequence
         val owner=YouTubeMusicProvider.shared(appContext).session.value
         val pressed=transportSequence
@@ -497,7 +510,7 @@ internal class MusicPlaybackGateway(context: Context,
                     if (generation != replaceSequence) { deleteQueueRequest(file); return@withPlayer }
                     val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
                     commandError=null
-                    val args=Bundle().apply {inline?.let {putString("queueInline",it)}?:putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)}}
+                    val args=Bundle().apply {inline?.let {putString("queueInline",it)}?:putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)};growing?.let {putString("growing",it)};appendTo?.let {putString("appendTo",it);putBoolean("last",true)}}
                     val command=player.sendCustomCommand(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY),args)
                     queueRequests.remove(file) // Service owns this request until its acknowledgement.
                     command.addListener({if(replaces) PerfTrace.ended("queue_prepare");try {if(command.get().resultCode !in setOf(SessionResult.RESULT_SUCCESS,SessionError.INFO_CANCELLED)) commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}

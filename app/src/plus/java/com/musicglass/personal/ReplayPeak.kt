@@ -42,7 +42,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal const val REPLAY_LOOKUP_AFTER_MS = 5_000L
 /** Buckets that start this early are left out: every play starts there, so the opening always looks replayed. */
 internal const val REPLAY_SKIP_OPENING_MS = 10_000L
-private val REPLAY_VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val REPLAY_VIDEO_ID = PLAYABLE_ID
 
 /** One heatmap bucket: from [startMs] for [durationMs], with YouTube's 0–1 score. */
 internal data class ReplayBucket(val startMs: Long, val durationMs: Long, val intensity: Double)

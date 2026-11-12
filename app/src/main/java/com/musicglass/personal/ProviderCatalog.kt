@@ -112,7 +112,7 @@ internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
                     val image = lockup["contentImage"]
                     val live = image.toString().contains("THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE")
                         || catalogValue(image,"text") == "LIVE"
-                    if(id?.matches(Regex("[A-Za-z0-9_-]{11}")) == true && title.isNotBlank()) {
+                    if(id?.matches(PLAYABLE_ID) == true && title.isNotBlank()) {
                         val creator = catalogLockupCreator(meta)
                         val card = ProviderHomeCard(title,creator?.first.orEmpty(),providerThumbnail(image),videoId=id,artistId=creator?.second,
                             kind=if(live) CatalogKind.Live else CatalogKind.Song)
@@ -134,7 +134,7 @@ internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
                     val video = (catalogValue(navigation,"videoId") ?: catalogValue(item["playlistItemData"],"videoId")
                         ?: (item["videoId"] as? JsonPrimitive)?.contentOrNull
                         ?: catalogValue(item["playNavigationEndpoint"],"videoId")
-                        ?: catalogValue(catalogRenderer(item["overlay"],"musicPlayButtonRenderer")?.get("playNavigationEndpoint"),"videoId"))?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+                        ?: catalogValue(catalogRenderer(item["overlay"],"musicPlayButtonRenderer")?.get("playNavigationEndpoint"),"videoId"))?.takeIf { it.matches(PLAYABLE_ID) }
                     val live = item.toString().contains("\"LIVE\"") || item.toString().contains("BADGE_STYLE_TYPE_LIVE_NOW")
                     val kind = catalogKind(page,browse,subtitle,live).let {
                         if(it == CatalogKind.Song && (catalogValue(navigation,"musicVideoType") ?: catalogValue(item["playNavigationEndpoint"],"musicVideoType")) == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE") CatalogKind.Episode else it }
@@ -293,7 +293,7 @@ internal fun youtubeInitialData(html: String): JsonElement? {
 // Compiled once: a batch of Play next compares every song in it with the queue.
 private val RECORDING_TITLE_NOISE=Regex("(?i)\\s*[\\[(](?:official\\s+)?(?:music\\s+)?(?:video|audio|lyrics?|visuali[sz]er)[\\])]")
 private val RECORDING_ARTIST_SPLIT=Regex("(?i)\\s+(?:&|feat\\.?|ft\\.?)\\s+|,\\s*")
-private val QUEUE_VIDEO_ID=Regex("[A-Za-z0-9_-]{11}")
+private val QUEUE_VIDEO_ID = PLAYABLE_ID
 /** Audio and official-video copies of one recording should not repeat in automatic radio. */
 internal fun queueRecordingKey(title:String,artist:String):String {
     val clean=title.replace(RECORDING_TITLE_NOISE,"")

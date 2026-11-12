@@ -18,7 +18,7 @@ internal sealed interface SharedTarget {
     data class Collection(val browseId: String) : SharedTarget
 }
 
-private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val VIDEO_ID = PLAYABLE_ID
 private val LIST_ID = Regex("[A-Za-z0-9_-]{2,200}")
 private val URL_IN_TEXT = Regex("https?://[^\\s\"'<>]+")
 private val YOUTUBE_HOSTS = setOf("music.youtube.com", "www.youtube.com", "m.youtube.com", "youtube.com", "youtu.be")

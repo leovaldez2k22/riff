@@ -21,8 +21,11 @@ internal fun playerBackground(color:Color=Color(0xFF283444)) = Brush.verticalGra
     0f to color.readableArtworkTone(), .48f to color.readableArtworkTone(), 1f to color.readableArtworkTone())
 
 @Composable
-internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: Float = 1f) {
-    val fade = blend.coerceIn(0f, 1f)
+internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: Float = 1f) = PlayerArtwork(url, modifier) { blend }
+
+/** [blend] is read only while drawing (5.2), so a morph that moves it every frame does not recompose the artwork. */
+@Composable
+internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: () -> Float) {
     val context=LocalContext.current
     // A morph changes layout constraints every frame; keep its bitmap request dimensions stable.
     val image=remember(url,context) {ImageRequest.Builder(context).data(url).size(1024).build()}
@@ -30,6 +33,7 @@ internal fun PlayerArtwork(url: String?, modifier: Modifier = Modifier, blend: F
         modifier = modifier.clipToBounds().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
+                val fade = blend().coerceIn(0f, 1f)
                 drawRect(Brush.verticalGradient(
                     0f to Color.White, .40f to Color.White,
                     .60f to Color.White.copy(alpha = 1f - .15f * fade),

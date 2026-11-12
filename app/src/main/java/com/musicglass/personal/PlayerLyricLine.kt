@@ -1,5 +1,7 @@
 package com.musicglass.personal
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.Path
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -69,19 +71,32 @@ internal fun playerLyricSweep(part: LyricPart, atMs: Long): Float =
  * or the first to come, dimmed; the dots during an instrumental stretch; the first line of untimed lyrics. Null, and
  * no row, for an instrumental song or no lyrics.
  */
-internal fun playerLyricRow(document: LyricsDocument?, atMs: Long): PlayerLyricRow? {
-    if (document == null || document.instrumental) return null
-    val sung = document.lines.filter { it.text.isNotBlank() }
-    if (sung.isEmpty()) return null
-    if (!document.timed) return PlayerLyricRow.Line(sung.first().text, past = false)
-    val lines = withInstrumentalGaps(document.lines)
+internal fun playerLyricRow(document: LyricsDocument?, atMs: Long): PlayerLyricRow? = PlayerLyrics.of(document)?.rowAt(atMs)
+
+/**
+ * 5.4.2: a song's lyrics made ready for the player's line once, when they arrive: the sung lines and the timed
+ * lines with their instrumental gaps. [rowAt] then allocates nothing but the row it returns.
+ */
+internal class PlayerLyrics private constructor(private val timed: Boolean, private val first: String, private val lines: List<LyricLine>) {
+    companion object {
+        /** Null for no lyrics, an instrumental song, or lyrics with nothing sung. */
+        fun of(document: LyricsDocument?): PlayerLyrics? {
+            if (document == null || document.instrumental) return null
+            val first = document.lines.firstOrNull { it.text.isNotBlank() } ?: return null
+            return PlayerLyrics(document.timed, first.text, if (document.timed) withInstrumentalGaps(document.lines) else emptyList())
+        }
+    }
+
+    fun rowAt(atMs: Long): PlayerLyricRow {
+    if (!timed) return PlayerLyricRow.Line(first, past = false)
     lines.firstOrNull { it.gap && atMs >= it.startMs && atMs < it.endMs }?.let {
         return PlayerLyricRow.Gap(((atMs - it.startMs).toFloat() / (it.endMs - it.startMs).coerceAtLeast(1)).coerceIn(0f, 1f))
     }
     val active = activeLyricLine(lines, atMs)
     if (active >= 0) return PlayerLyricRow.Line(lines[active].text, past = false, parts = lines[active].parts)
     val last = lines.lastOrNull { !it.gap && it.text.isNotBlank() && it.startMs in 0..atMs }
-    return PlayerLyricRow.Line((last ?: sung.first()).text, past = true)
+    return PlayerLyricRow.Line(last?.text ?: first, past = true)
+    }
 }
 
 /**
@@ -108,7 +123,10 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
         position = playback.currentPositionMs()
         while (visible && state.playing) { delay(PLAYER_LYRIC_POLL_MS); position = playback.currentPositionMs() }
     }
-    val row = if (visible) playerLyricRow(document, position + DEFAULT_LYRICS_OFFSET_MS) else null
+    // 5.4.2: prepared when the lyrics arrive; the row is worked out from the 250 ms position, but what shows it is
+    // composed again only when the row itself changes.
+    val prepared = remember(document) { PlayerLyrics.of(document) }
+    val row by remember(prepared, visible) { derivedStateOf { if (visible) prepared?.rowAt(position + DEFAULT_LYRICS_OFFSET_MS) else null } }
     val motion = LocalMotionPolicy.current
     // A word-synced line follows the music each frame while it is shown; only its drawing reads the time.
     val parts = (row as? PlayerLyricRow.Line)?.takeUnless { it.past }?.parts.orEmpty()
@@ -154,13 +172,15 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
 @Composable
 internal fun SweptLyricLine(text: String, parts: List<LyricPart>, size: androidx.compose.ui.unit.TextUnit = RiffPlayer.lyricLine, position: () -> Long) {
     var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
+    // 5.4.2: each word's path, direction and bounds once per measured line; the words sung so far merged into one path.
     val words = remember(layout, parts) {
         val measured = layout ?: return@remember emptyList()
         parts.filter { it.to <= text.length }.map { part ->
             val path = measured.getPathForRange(part.from, part.to)
-            Triple(part, path, measured.getBidiRunDirection(part.from) == ResolvedTextDirection.Rtl)
+            SweptWord(part, path, measured.getBidiRunDirection(part.from) == ResolvedTextDirection.Rtl, path.getBounds())
         }
     }
+    val sung = remember(words) { SungMerge(Path()) }
     Text(text, color = White.copy(alpha = .45f), fontSize = size, fontWeight = FontWeight.SemiBold,
         maxLines = 1, overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = Modifier.drawWithContent {
@@ -168,18 +188,26 @@ internal fun SweptLyricLine(text: String, parts: List<LyricPart>, size: androidx
             val measured = layout ?: return@drawWithContent
             val at = position()
             val soft = RiffLyrics.sweepEdge.toPx()
-            for ((part, path, rtl) in words) {
-                val fraction = playerLyricSweep(part, at)
+            // Wholly sung words: one clip and one text draw for all of them.
+            val merged = sung.merge(words.size, at, { words[it].part.endMs }) { words[it].path }
+            if (merged > 0) clipPath(sung.sung) { drawText(measured, SweptLit) }
+            for (index in merged until words.size) {
+                val word = words[index]
+                val fraction = playerLyricSweep(word.part, at)
                 if (fraction <= 0f) continue
-                val bounds = path.getBounds()
-                val lit = White.copy(alpha = .92f)
+                val bounds = word.bounds
                 // Wholly sung, plain white; being sung, white up to the sweep and fading out over the soft edge.
-                val brush = if (fraction >= 1f) SolidColor(lit) else {
-                    val edge = if (rtl) bounds.right - bounds.width * fraction else bounds.left + bounds.width * fraction
-                    val colors = if (rtl) listOf(Color.Transparent, lit) else listOf(lit, Color.Transparent)
-                    Brush.horizontalGradient(colors, startX = edge - soft / 2f, endX = edge + soft / 2f)
+                val brush = if (fraction >= 1f) SweptLit else {
+                    val edge = if (word.rtl) bounds.right - bounds.width * fraction else bounds.left + bounds.width * fraction
+                    Brush.horizontalGradient(if (word.rtl) SweptFadeIn else SweptFadeOut, startX = edge - soft / 2f, endX = edge + soft / 2f)
                 }
-                clipPath(path) { drawText(measured, brush) }
+                clipPath(word.path) { drawText(measured, brush) }
             }
         })
 }
+
+private class SweptWord(val part: LyricPart, val path: Path, val rtl: Boolean, val bounds: androidx.compose.ui.geometry.Rect)
+private val SweptLitColor = White.copy(alpha = .92f)
+private val SweptLit = SolidColor(SweptLitColor)
+private val SweptFadeOut = listOf(SweptLitColor, Color.Transparent)
+private val SweptFadeIn = listOf(Color.Transparent, SweptLitColor)

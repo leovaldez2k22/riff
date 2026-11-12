@@ -101,6 +101,9 @@ internal class ApkTransfer(client: Call.Factory) {
 
     suspend fun fetch(asset: ReleaseAsset, file: File, progress: (Long) -> Unit): InstallFailure? {
         var address = asset.url?.toHttpUrlOrNull() ?: return InstallFailure.Refused
+        // 5.8.4: every published release lists a sha256 for each asset (checked 12 November 2026); one without it is
+        // refused before anything is downloaded, rather than trusting the length alone.
+        if (asset.sha256 == null) return InstallFailure.WrongDigest
         for (hop in 0 until MAX_HOPS) {
             currentCoroutineContext().ensureActive()
             val request = Request.Builder().url(address).get()
@@ -143,8 +146,8 @@ internal class ApkTransfer(client: Call.Factory) {
             out.fd.sync()
         }
         if (done != asset.bytes) return InstallFailure.WrongSize
-        val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        return if (asset.sha256 != null && asset.sha256 != sha) InstallFailure.WrongDigest else null
+        val sha = hex(digest.digest())
+        return if (asset.sha256 != sha) InstallFailure.WrongDigest else null
     }
 
     private companion object { const val MAX_HOPS = 6 }
@@ -325,7 +328,7 @@ internal class UpdateInstaller(
 
         private fun signersOf(info: android.content.pm.PackageInfo): Set<String> =
             info.signingInfo?.apkContentsSigners.orEmpty().map { signature ->
-                MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+                sha256Hex(signature.toByteArray())
             }.toSet()
 
         private const val FACT_FLAGS = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_META_DATA

@@ -160,7 +160,7 @@ internal class BackgroundLookup(private val get: suspend (HttpUrl) -> String?, p
 /** The kept copy: one small JSON file per song in the app's cache, 30 days, at most 200 files. */
 internal class BackgroundCache(private val dir: File, private val now: () -> Long = System::currentTimeMillis) {
     private val keepMs = 30L * 86_400_000
-    private fun file(key: String) = File(dir, MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(32) + ".json")
+    private fun file(key: String) = File(dir, sha256Hex(key).take(32) + ".json")
 
     fun get(key: String): SongBackground? = runCatching {
         val f = file(key); if (!f.isFile || now() - f.lastModified() > keepMs) return null

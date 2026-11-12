@@ -214,10 +214,13 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
         // does not), and a write from elsewhere can land while the list is being measured ("Index 3, size 3").
         withContext(Dispatchers.Main.immediate) {listing=result}
     }
-    val ready=entries.filter {it.ready};val tracks=ready.map {it.song.track}
-    val filtered=entries.filter {filter=="All" || if(filter=="Downloaded") it.ready else !it.ready}
+    // 5.3.1: rebuilt only when the rows, the filter, the search or the sort change, not on every recomposition.
+    val ready=remember(entries) {entries.filter {it.ready}};val tracks=remember(ready) {ready.map {it.song.track}}
     val sort=CollectionSort.valueOf(sortName)
-    val visible=collectionView(filtered,query,sort,{it.song.track.title},{it.song.track.artist},{it.song.downloadedAt.takeIf {date->date>0}}).map {it.value}
+    val visible=remember(entries,filter,query,sort) {
+        val filtered=entries.filter {filter=="All" || if(filter=="Downloaded") it.ready else !it.ready}
+        collectionView(filtered,query,sort,{it.song.track.title},{it.song.track.artist},{it.song.downloadedAt.takeIf {date->date>0}}).map {it.value}
+    }
     val cover=ready.maxByOrNull {it.song.downloadedAt}?.artwork
     val tone=rememberArtworkColor(cover).readableArtworkTone()
     val height=(LocalConfiguration.current.screenHeightDp*.57f).dp

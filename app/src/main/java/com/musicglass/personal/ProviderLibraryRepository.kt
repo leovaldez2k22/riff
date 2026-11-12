@@ -146,7 +146,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         }
     }
     suspend fun addPlaylistSong(id:String,videoId:String):Result<Unit> {
-        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return Result.failure(IllegalStateException(string(R.string.this_song_cannot_be_added_to_a)))
+        if(!videoId.matches(PLAYABLE_ID)) return Result.failure(IllegalStateException(string(R.string.this_song_cannot_be_added_to_a)))
         return playlistMutation(id,"add:$videoId",{page->page.albumTracks.any {it.videoId==videoId}}) {innerTube.addToPlaylist(YouTubeClient.WEB_REMIX,id,videoId)}
     }
     /**
@@ -229,7 +229,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     suspend fun setSongLike(videoId: String, liked: Boolean): Result<Unit> = providerResult {
         likeGate.withLock {
             check(signedIn) { string(R.string.sign_in_to_like_songs_on_youtube) }
-            require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { string(R.string.this_song_cannot_be_liked) }
+            require(videoId.matches(PLAYABLE_ID)) { string(R.string.this_song_cannot_be_liked) }
             val revision = authRevision
             val outcome = sentOutcome {
                 val response = if(liked) innerTube.likeVideo(YouTubeClient.WEB_REMIX,videoId) else innerTube.unlikeVideo(YouTubeClient.WEB_REMIX,videoId)
@@ -264,7 +264,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     suspend fun sendNotInterested(videoId: String?, token: String?): Result<NotInterestedSent> = providerResult {
         if (!signedIn) return@providerResult NotInterestedSent.None
         val revision = authRevision
-        val song = videoId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        val song = videoId?.takeIf { it.matches(PLAYABLE_ID) }
         val feedback = token ?: song?.let { id ->
             val response = innerTube.next(YouTubeClient.WEB_REMIX, videoId = id, playlistId = "RDAMVM$id")
             if (response.status.value >= 400) null

@@ -99,7 +99,7 @@ internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheck
         val c=checkpoint
         val index=(c?.index?:o.getValue("index").jsonPrimitive.int).coerceIn(queue.indices)
         SnapshotDecode.Ok(deduplicateRadioSnapshot(PlaybackSnapshot(queue,index,if(queue[index].live) 0 else (c?.positionMs?:o.getValue("position").jsonPrimitive.long).coerceAtLeast(0),
-            c?.shuffle?:(o["shuffle"]?.jsonPrimitive?.booleanOrNull==true),(c?.repeat?:o["repeat"]?.jsonPrimitive?.intOrNull)?.coerceIn(0,2)?:0,o["radioSeed"]?.jsonPrimitive?.contentOrNull?.takeIf {it.matches(Regex("[A-Za-z0-9_-]{11}"))},o["collectionTitle"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT),
+            c?.shuffle?:(o["shuffle"]?.jsonPrimitive?.booleanOrNull==true),(c?.repeat?:o["repeat"]?.jsonPrimitive?.intOrNull)?.coerceIn(0,2)?:0,o["radioSeed"]?.jsonPrimitive?.contentOrNull?.takeIf {it.matches(PLAYABLE_ID)},o["collectionTitle"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT),
             if(queue[index].live) 0 else (c?.durationMs?:o["duration"]?.jsonPrimitive?.longOrNull)?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0)))
     }.getOrElse {SnapshotDecode.Invalid("item")}
 }

@@ -124,7 +124,7 @@ internal fun signInCookieIdentity(cookies: String?): Map<String, String> = cooki
  */
 internal fun cookieIdentityDigest(cookies: String?): String? = signInCookieIdentity(cookies).takeIf { it.isNotEmpty() }
     ?.toSortedMap()?.entries?.joinToString(";") { "${it.key}=${it.value}" }
-    ?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b.toInt() and 255) } }
+    ?.let { sha256Hex(it) }
 
 /**
  * Follow only an approved web destination from an Android app link; never execute the intent. An app store page

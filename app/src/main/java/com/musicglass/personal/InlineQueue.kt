@@ -71,7 +71,10 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
     // row and the scroll position fighting: it doubled over its neighbours, and at the top the list jumped (owner's video, 5 Nov).
     var dragOrder by remember {mutableStateOf<List<IndexedValue<QueueEntry>>?>(null)}
     var landed by remember {mutableStateOf<Pair<String,Int>?>(null)}
-    val visible=dragOrder?:state.queue.withIndex().filter {history || it.index>state.index}
+    // 5.3.3: rebuilt when the queue, the current song or the history toggle changes; drop() calls no predicate per row.
+    val queue=state.queue;val current=state.index
+    val upcoming=remember(queue,current,history) {if(history) queue.withIndex().toList() else queue.withIndex().drop(current+1)}
+    val visible=dragOrder?:upcoming
     val latestVisible by rememberUpdatedState(visible)
     LaunchedEffect(landed) {
         val (key,to)=landed?:return@LaunchedEffect
@@ -180,7 +183,8 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                             uiHaptic(if(action==QueueRowAction.Remove) HapticCue.Remove else HapticCue.Selection);true
                         }}
                     },verticalAlignment=Alignment.CenterVertically) {
-                    AsyncImage(item.artworkUrl,null,contentScale=ContentScale.Crop,modifier=Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)))
+                    // 5.5 step 6: the catalog's cover fallback, so a row with no or a broken cover (a local file) shows one.
+                    CatalogArtwork(item.artworkUrl,item.mediaId,Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)))
                     Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                         Text(item.title,color=White,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(playerArtistLabel(item.artist),color=White.copy(alpha=.6f),fontSize=11.sp,maxLines=1)

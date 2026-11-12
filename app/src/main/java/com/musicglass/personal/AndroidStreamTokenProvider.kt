@@ -65,7 +65,7 @@ internal class AndroidStreamTokenProvider(
         withContext(Dispatchers.IO) {
             StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
                 check(!closed) { "Token provider is closed" }
-                require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid video ID" }
+                require(videoId.matches(PLAYABLE_ID)) { "Invalid video ID" }
                 require(
                     visitorData.isNotBlank() && visitorData.length <= 4096 && visitorData.all { it.code in 0x21..0x7e },
                 ) { "Invalid visitor data" }
