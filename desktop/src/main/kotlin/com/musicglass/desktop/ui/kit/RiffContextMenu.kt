@@ -90,3 +90,19 @@ internal fun neverPlayActions(song:SongItem,entries:List<com.musicglass.data.Nev
         MenuAction("never-$kind",if(blocked)"Play this $kind again"else"Never play this $kind"){dispatch(DesktopCommand.SetNeverPlay(entry,!blocked,token))}
     }
 }
+
+/** The platform clipboard is touched only by an explicit menu action; tests supply a local fake. */
+@Composable internal fun rememberSongLinkCopy(dispatch:HostCommandSink):(String)->Unit {
+    val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+    return {text->
+        val message=try{clipboard.setText(androidx.compose.ui.text.AnnotatedString(text));"Song link copied"}
+            catch(_:Exception){"Could not copy the song link"}
+        dispatch(DesktopCommand.OsCapabilityNotice(message))
+    }
+}
+internal fun songLinkActions(song:SongItem,copyText:((String)->Unit)?):List<MenuAction> {
+    val id=publicSongId(song)?:return emptyList();val copy=copyText?:return emptyList()
+    return listOf(false,true).map{universal->MenuAction(if(universal)"song-link"else"song-share",if(universal)"Copy song.link"else"Copy song link",RiffIcons.Open){
+        songShareText(song.title,song.artist,id,universal)?.let(copy)
+    }}
+}

@@ -1943,6 +1943,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** The same link formatter as Android. The same heat-marker parser and "earliest tied peak" rule.
   - **Implementation Details:** Sharing on desktop copies to the clipboard and says so. The link is built locally, with no API call (Q8). The jump is in the context menu and has a shortcut in `ShortcutRegistry` (Task 5.15), checked against the existing keys. It shows only where Android found data for the same kind of item.
   - **Verification Step:** Android's formatter and heat-marker fixtures pass on desktop. Local files never produce a link.
+  - **Part 1 implemented 12 November 2026 (R2.15):** Shared normal/song.link formatter and explicit clipboard actions in row/player menus, valid public IDs including downloads only; local files excluded. Copied Android parsing/formatter cases and fake-clipboard controls verified; real clipboard remains an owner screen check. Part 2 and the final desktop lane are still required before this task closes. [Status](docs/desktop/sharing-replay-status.md).
 
 - **[x] Task 12.7: Never play this artist or song (#5)**
   - **Goal:** Per-account song/artist rules, applied wherever a queue is built. Needs Task 6.2 and selection Task 12.8 (R2.12).
