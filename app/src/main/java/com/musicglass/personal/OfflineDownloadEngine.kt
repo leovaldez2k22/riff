@@ -53,6 +53,8 @@ internal object OfflineDownloadEngine {
     suspend fun run(context:Context,automatic:Boolean,
         dependencies:RuntimeDependencies=AppContainer.get(context).runtime,progress:(String)->Unit):Boolean=withContext(dependencies.dispatchers.io) {
         val store=OfflineMusicStore.get(context)
+        // Interrupted downloads are put back in the queue first; nothing is picked from a list not yet checked.
+        store.awaitReady()
         if(automatic && !automaticConditionsAllowed(context,store,dependencies)) return@withContext false
         if(!gate.tryLock()) return@withContext false
         var ownedProvider:YouTubeMusicProvider?=null

@@ -379,6 +379,75 @@ class QueueCoordinatorTest {
         assertEquals(1, resets)
     }
 
+    @Test fun aBatchIsInsertedInOneChangeAndRefusesTwoUploadsOfOneRecordingWithinIt() {
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) }, saved("yt:fxsong00001", "yt:fxsong00002"), ticket()) { false }
+        var changes = 0
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { changes++ } })
+        // Two uploads of one recording in the same batch: the second is refused, as Play next on it alone would be.
+        val batch = PlaybackSnapshot(listOf(SavedQueueItem("yt:fxsong00007", "Same Song", "Singer"),
+            SavedQueueItem("yt:fxsong00008", "Same Song (Official Video)", "Singer"), SavedQueueItem("yt:fxsong00009", "Other", "Singer")), 0, 0)
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("enqueueNext", true) }, batch, ticket(false)) { false }
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00007", "yt:fxsong00009", "yt:fxsong00002"), ids())
+        assertEquals("one addMediaItems for the whole batch", 1, changes)
+    }
+
+    @Test fun untitledSongsAreNotTakenForOneRecording() {
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) },
+            PlaybackSnapshot(listOf(SavedQueueItem("yt:fxsong00001", "", "")), 0, 0), ticket()) { false }
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("enqueueNext", true) },
+            PlaybackSnapshot(listOf(SavedQueueItem("yt:fxsong00002", "", ""), SavedQueueItem("yt:fxsong00003", "", "")), 0, 0), ticket(false)) { false }
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00002", "yt:fxsong00003"), ids())
+        assertTrue(sameRecording("yt:fxsong00002", null, null, ProviderTrack("fxsong00002", "", "")))
+        assertFalse(sameRecording("yt:fxsong00002", null, null, ProviderTrack("fxsong00003", "", "")))
+    }
+
+    @Test fun aLargeBatchIsAddedWholeAfterTheAddedSongs() {
+        fun unique(ids: List<String>) = PlaybackSnapshot(ids.map { SavedQueueItem(it, "Title $it", "Artist $it") }, 0, 0)
+        val start = (1..1500).map { "yt:" + "q%010d".format(it) }
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) }, unique(start), ticket()) { false }
+        val more = (1..500).map { "yt:" + "r%010d".format(it) }
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("enqueueNext", true) }, unique(more), ticket(false)) { false }
+        assertEquals(2000, player.mediaItemCount)
+        assertEquals(more, ids().subList(1, 501)); assertEquals(start[1], ids()[501])
+    }
+
+    /** Runs [work] on a thread that is not main, as the decoding lane does. */
+    private fun <T> offMain(work: () -> T): T {
+        var out: Result<T>? = null
+        Thread { out = runCatching(work) }.apply { start(); join(5_000) }
+        return out!!.getOrThrow()
+    }
+
+    @Test fun aQueueBuiltOffMainIsInstalledOnMainAsTheOldPathWould() {
+        val saved = saved("yt:fxsong00001", "yt:fxsong00002", "yt:fxsong00003", index = 1)
+        val args = Bundle().apply { putBoolean("autoplay", false) }
+        val scope = OfflineMusicStore.get(context).currentScope
+        val prepared = offMain { queue.prepareCatalogQueue(saved, args, scope) }!!
+        assertEquals("nothing reaches the player while it is built", 0, player.mediaItemCount)
+        assertEquals(SessionResult.RESULT_SUCCESS, queue.install(player, prepared, ticket()) { false }.resultCode)
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00002", "yt:fxsong00003"), ids())
+        assertEquals(1, player.currentMediaItemIndex); assertFalse(player.playWhenReady)
+        assertEquals("Fixture Album", player.playlistMetadata.title.toString())
+        assertEquals("every entry has its own identity", 3, entries().toSet().size)
+        assertEquals(1, resets)
+    }
+
+    @Test fun aBuiltQueueIsDroppedWhenANewerRequestArrivedMeanwhile() {
+        queue.playCatalogQueue(player, Bundle().apply { putBoolean("autoplay", false) }, saved("yt:fxsong00009"), ticket()) { false }
+        val first = ticket()
+        val prepared = offMain { queue.prepareCatalogQueue(saved("yt:fxsong00001"), Bundle(), "owner-a") }!!
+        ticket()
+        assertEquals(SessionError.INFO_CANCELLED, queue.install(player, prepared, first) { false }.resultCode)
+        assertEquals(SessionError.INFO_CANCELLED, queue.install(player, prepared, ticket()) { true }.resultCode)
+        assertEquals("the queue in place is untouched", listOf("yt:fxsong00009"), ids())
+    }
+
+    @Test fun oneBadEntryStillRejectsTheWholeBuiltQueue() {
+        assertNull(queue.prepareCatalogQueue(saved("yt:fxsong00001", "local:42"), Bundle(), "owner-a"))
+        assertNull(queue.prepareCatalogQueue(saved("yt:fxsong00001", "yt:bad"), Bundle(), "owner-a"))
+    }
+
     @Test fun aBlockedSongIsPassedOverButTheOneTheUserStartedPlays() {
         // Feature 5: the never-play list of the account playing.
         val owner = OfflineMusicStore.get(context).currentScope
