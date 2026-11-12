@@ -32,8 +32,11 @@ class ChunkedStreamDataSourceTest {
     private val file = ByteArray(2_500) { (it % 251).toByte() }
     private val small: (Uri) -> Long = { 1_000L }
 
-    /** Serves [file] at the range it is asked for. [served] caps what a single open sends; [refuseFrom] fails an open there. */
-    private inner class Upstream(val served: Int = Int.MAX_VALUE, val refuseFrom: Long = -1) : BaseDataSource(true) {
+    /**
+     * Serves [file] at the range it is asked for. [served] caps what a single open sends; [refuseFrom] fails an open there;
+     * nothing at or after [stopAt] is ever sent, as when a connection drops for good mid-song.
+     */
+    private inner class Upstream(val served: Int = Int.MAX_VALUE, val refuseFrom: Long = -1, val stopAt: Int = Int.MAX_VALUE) : BaseDataSource(true) {
         val specs = mutableListOf<DataSpec>()
         var opens = 0; var closes = 0
         private var at = 0; private var sent = 0; private var end = 0
@@ -41,7 +44,7 @@ class ChunkedStreamDataSourceTest {
             specs += dataSpec; opens++
             if (dataSpec.position == refuseFrom) throw HttpDataSource.InvalidResponseCodeException(403, "Forbidden", null, emptyMap(), dataSpec, ByteArray(0))
             at = dataSpec.position.toInt(); sent = 0
-            end = if (dataSpec.length == C.LENGTH_UNSET.toLong()) file.size else minOf(file.size.toLong(), dataSpec.position + dataSpec.length).toInt()
+            end = minOf(stopAt, if (dataSpec.length == C.LENGTH_UNSET.toLong()) file.size else minOf(file.size.toLong(), dataSpec.position + dataSpec.length).toInt())
             return (end - at).toLong()
         }
         override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -110,12 +113,35 @@ class ChunkedStreamDataSourceTest {
         assertEquals(listOf(0L, 400L, 800L), upstream.specs.take(3).map { it.position })
     }
 
-    @Test fun `a host that sends nothing ends the read instead of spinning`() {
+    @Test fun `a host that sends nothing fails the read instead of spinning or ending the song`() {
         val upstream = Upstream(served = 0)
         val source = ChunkedStreamDataSource(upstream, rangeBytes = small)
         source.open(spec(withLength))
-        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        // Not RESULT_END_OF_INPUT: that would be taken as the clean end of the song and skip recovery.
+        assertThrows(java.io.EOFException::class.java) { source.read(ByteArray(10), 0, 10) }
         assertEquals(3, upstream.opens)
+        source.close()
+    }
+
+    @Test fun `a stream cut off mid-song delivers what arrived, then fails at the cut`() {
+        val upstream = Upstream(stopAt = 1_500)
+        val source = ChunkedStreamDataSource(upstream, rangeBytes = small)
+        source.open(spec(withLength))
+        val out = ByteArrayOutputStream(); val buffer = ByteArray(700)
+        val cut = assertThrows(java.io.EOFException::class.java) {
+            while (true) { val count = source.read(buffer, 0, buffer.size); out.write(buffer, 0, count) }
+        }
+        assertArrayEquals(file.copyOfRange(0, 1_500), out.toByteArray())
+        assertTrue(cut.message.orEmpty().contains("1000 bytes early at 1500"))
+        source.close()
+    }
+
+    @Test fun `the real end of the file is still a clean end`() {
+        val source = ChunkedStreamDataSource(Upstream(), rangeBytes = small)
+        source.open(spec(withLength))
+        assertArrayEquals(file, source.drain())
+        assertEquals(C.RESULT_END_OF_INPUT, source.read(ByteArray(10), 0, 10))
+        source.close()
     }
 
     @Test fun `opening at the end of the file makes no request`() {

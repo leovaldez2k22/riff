@@ -133,6 +133,36 @@ class PlaybackPersistenceTest {
         persistence.flushAndClose(null)
     }
 
+    @Test fun aWriteHeldPastTheBoundDoesNotHoldTheMainThreadAndStillLands() {
+        // R-C2: the writer is stuck (a busy disk, a long queue); the caller must get its thread back at the bound.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val written = java.util.concurrent.CountDownLatch(1)
+        val stuck = java.util.concurrent.Executor { task -> Thread { release.await(); task.run(); written.countDown() }.start() }
+        val closing = PlaybackPersistence(scope, snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined, stuck, flushWaitMs = 100)
+        player.setMediaItems(listOf(song("fixtureA001"), song("fixtureA002")), 1, 0)
+        val started = System.nanoTime()
+        closing.flushAndClose(player)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("returned after ${waitedMs} ms", waitedMs in 90..1_000)
+        assertNull("not written yet: the writer is still held", snapshots.load("owner-a"))
+        release.countDown()
+        assertTrue(written.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals("the save lands once the writer is free", 1, snapshots.load("owner-a")!!.snapshot.index)
+        // A second flush is a no-op: nothing is captured after closing.
+        val again = System.nanoTime(); closing.flushAndClose(player)
+        assertTrue((System.nanoTime() - again) / 1_000_000 < 90)
+    }
+
+    @Test fun aWriteThatFinishesInTimeReturnsAtOnce() {
+        val inline = java.util.concurrent.Executor { it.run() }
+        val closing = PlaybackPersistence(scope, snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined, inline, flushWaitMs = 10_000)
+        player.setMediaItems(listOf(song("fixtureA001")), 0, 0)
+        val started = System.nanoTime()
+        closing.flushAndClose(player)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
+        assertNotNull(snapshots.load("owner-a"))
+    }
+
     @Test fun theNewestOfTheOwnersAndTheDevicesQueueIsLoadedOnceOlderStateHasMoved() = runBlocking {
         val moving = CompletableDeferred<Unit>()
         val waiting = PlaybackPersistence(scope, snapshots, { moving }, { owner }, { seed }, Dispatchers.Unconfined)
