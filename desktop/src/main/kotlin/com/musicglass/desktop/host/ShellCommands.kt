@@ -40,8 +40,13 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> navigate(WorkspaceRoute.FocusedPlayer)
+                is DesktopCommand.OpenSongBackground -> {
+                    showMain()
+                    mutableState.value=snapshot.copy(inspectorTab=InspectorTab.Background,
+                        backgroundTrack=command.track.takeUnless { it.id==snapshot.asPresented().currentTrack.id && it.scope==snapshot.asPresented().currentTrack.scope })
+                }
                 is DesktopCommand.ToggleInspector -> {
-                    mutableState.value = snapshot.copy(inspectorTab = if (snapshot.inspectorTab == command.tab) InspectorTab.None else command.tab)
+                    mutableState.value = snapshot.copy(inspectorTab = if (snapshot.inspectorTab == command.tab) InspectorTab.None else command.tab, backgroundTrack=null)
                     if (snapshot.inspectorTab == InspectorTab.Lyrics) loadLyrics()
                 }
                 is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)

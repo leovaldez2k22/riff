@@ -30,6 +30,7 @@ internal sealed interface DesktopCommand {
     data object ToggleShuffle : Queue
     data object ToggleRepeat : Playback
     data class SetVolume(val fraction: Float) : Playback
+    data class OpenSongBackground(val track:SongItem) : Shell
     data class ToggleInspector(val tab: InspectorTab) : Shell
     data class SetWindowMode(val mode: WindowMode) : Shell
     data class PlayPlaylist(val id:String): Playback
@@ -152,6 +153,7 @@ internal data class HostSnapshot(
     val savedRouteBeforeMini: WorkspaceRoute = WorkspaceRoute.Home,
     val savedInspectorTabBeforeMini: InspectorTab = InspectorTab.None,
     val inspectorTab: InspectorTab = InspectorTab.None,
+    val backgroundTrack: SongItem? = null,
     val currentTrack: SongItem = EmptyDesktopTrack,
     val isPlaying: Boolean = false,
     val playWhenReady: Boolean = false,

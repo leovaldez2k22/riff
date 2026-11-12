@@ -36,6 +36,7 @@ internal class HostContext(
     internal val sessionTiming: SessionTiming = SessionTiming(),
     internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup()
 ) : AutoCloseable {
+    internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
     private var neverPlayRepeatSuppressed=false
@@ -988,6 +989,7 @@ internal class HostContext(
         moveClockToSnapshot()
     }
     override fun close() {
+        if(backgroundService.isInitialized())backgroundService.value.close()
         sourceExecutor.shutdownNow()
         if(snapshot.running) {
             val done=java.util.concurrent.CompletableFuture<Unit>()

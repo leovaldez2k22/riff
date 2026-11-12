@@ -28,6 +28,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
     if(song.album.isNotBlank())add(MenuAction("album","Go to album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})
     if(song.artist.isNotBlank())add(MenuAction("artist","Go to artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenArtistDetail(song.artistId?:"artist:${song.artist}"))})
+    if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
     addAll(neverPlayActions(song,context.neverPlay,context.accountToken,context.dispatch))
     context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
 }

@@ -85,3 +85,9 @@ No new listening check or decision is required for selection. Existing `nativeAu
 - **Account-write hold:** Android’s 9 November song feedback/undo is intentionally deferred to Step 20 / D8. Local rule changes and backup import/export send nothing to YouTube Music. No new owner decision is needed for this local implementation.
 
 Receipts and adaptations: [Never play status](never-play-status.md). Earlier Step 6 references to Never play being hidden describe that step’s state; R2.13 now wires the action.
+
+## R2.24 / PLAN 12.18 — About this song
+
+**Owner screen check:** open About this song from a current-song and another song's menu; inspect Background alongside Queue/Lyrics at narrow/wide sizes, large text and DPI. Confirm readable plain text, MusicBrainz attribution and links, preferred-language article and labelled English fallback, no-article, ambiguous, unavailable and Retry states. Follow source links in the actual default browser only when the screen hold is lifted. Headless rendering and fake HTTP checks do not claim live service availability or actual browser acceptance.
+
+No listening or new product decision is needed. Existing `nativeAudioTest`, `nativeBackgroundTest` and endpoint-opening acceptance remain held and were not run. No account, credentials, real-account writes, speaker output or app window is used. Evidence: [background status](song-background-status.md).

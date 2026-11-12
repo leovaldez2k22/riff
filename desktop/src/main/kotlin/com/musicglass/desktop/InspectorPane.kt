@@ -57,7 +57,7 @@ import kotlinx.coroutines.launch
  * Alt+Up/Down, multiselect, context menus, Undo) and real-time synchronized karaoke Lyrics.
  */
 @Composable
-internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queue: List<SongItem>, queueEntries: List<QueueEntry> = remember(queue) { queue.map { QueueEntry(song = it) } }, queueRevision: Long = 0L, currentEntryId: String? = null, position: State<Long>, lastRemovedItem: Pair<Int, QueueEntry>? = null, onSelectTab: (InspectorTab) -> Unit, onClose: () -> Unit, onPlayTrack: (SongItem) -> Unit, onPlayQueueEntry: (String,Long) -> Unit = { id,_ -> queueEntries.firstOrNull{it.queueId==id}?.let{onPlayTrack(it.song)} }, onReorder: (from: Int, to: Int) -> Unit = { _, _ -> }, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit = { _, _, _ -> }, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit = { _, _, _ -> }, onRemove: (String) -> Unit = {}, onRemoveEntry: (String) -> Unit = { id -> onRemove(id) }, onUndoRemove: () -> Unit = {}, onOpenAlbum: (String) -> Unit = {}, onOpenArtist: (String) -> Unit = {}, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queue: List<SongItem>, queueEntries: List<QueueEntry> = remember(queue) { queue.map { QueueEntry(song = it) } }, queueRevision: Long = 0L, currentEntryId: String? = null, position: State<Long>, lastRemovedItem: Pair<Int, QueueEntry>? = null, onSelectTab: (InspectorTab) -> Unit, onClose: () -> Unit, onPlayTrack: (SongItem) -> Unit, onPlayQueueEntry: (String,Long) -> Unit = { id,_ -> queueEntries.firstOrNull{it.queueId==id}?.let{onPlayTrack(it.song)} }, onReorder: (from: Int, to: Int) -> Unit = { _, _ -> }, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit = { _, _, _ -> }, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit = { _, _, _ -> }, onRemove: (String) -> Unit = {}, onRemoveEntry: (String) -> Unit = { id -> onRemove(id) }, onUndoRemove: () -> Unit = {}, onOpenAlbum: (String) -> Unit = {}, onOpenArtist: (String) -> Unit = {}, onSeek: (Long) -> Unit, backgroundTrack: SongItem? = null, backgroundLookup: BackgroundQuery? = null, modifier: Modifier = Modifier) {
     // PLAN.md Task 3.4: the pane passes the position on to the lyrics, which read it; the pane itself never does.
     recompositionProbe("inspector")
 
@@ -74,17 +74,7 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Tab Pill Selector (Queue vs Lyrics)
-            Row(
-                modifier = Modifier
-                    .background(RiffColors.white.copy(alpha = RiffOpacity.card), RoundedCornerShape(RiffDesktop.rowInset))
-                    .padding(RiffDesktop.microInset),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                InspectorTabButton(label = "Queue", isSelected = activeTab == InspectorTab.Queue, onClick = { onSelectTab(InspectorTab.Queue) })
-                Spacer(Modifier.width(RiffDesktop.microInset))
-                InspectorTabButton(label = "Lyrics", isSelected = activeTab == InspectorTab.Lyrics, onClick = { onSelectTab(InspectorTab.Lyrics) })
-            }
+            InspectorTabs(activeTab,onSelectTab,Modifier.weight(1f))
 
             // Close Inspector Button
             RiffTooltip("Close inspector") { Box(
@@ -115,9 +105,24 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
                 InspectorTab.Lyrics -> {
                     LyricsView(currentTrack = currentTrack, position = position, onSeek = onSeek)
                 }
+                InspectorTab.Background -> SongBackgroundPanel(backgroundTrack ?: currentTrack, lookup=backgroundLookup)
                 InspectorTab.None -> {}
             }
         }
+    }
+}
+
+/** The tab scrollbar's idle animation must not invalidate the inspector/lyrics region. */
+@Composable private fun InspectorTabs(activeTab:InspectorTab,onSelectTab:(InspectorTab)->Unit,modifier:Modifier) {
+    val scroll=rememberScrollState()
+    LaunchedEffect(activeTab,scroll.maxValue) { scroll.scrollTo(if(activeTab==InspectorTab.Background)scroll.maxValue else 0) }
+    Row(modifier=modifier.riffHorizontalScroll(scroll)
+        .background(RiffColors.white.copy(alpha=RiffOpacity.card),RoundedCornerShape(RiffDesktop.rowInset))
+        .padding(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
+        InspectorTabButton("Queue",activeTab==InspectorTab.Queue) {onSelectTab(InspectorTab.Queue)}
+        Spacer(Modifier.width(RiffDesktop.microInset))
+        InspectorTabButton("Lyrics",activeTab==InspectorTab.Lyrics) {onSelectTab(InspectorTab.Lyrics)}
+        InspectorTabButton("Background",activeTab==InspectorTab.Background) {onSelectTab(InspectorTab.Background)}
     }
 }
 

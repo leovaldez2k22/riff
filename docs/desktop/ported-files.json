@@ -894,6 +894,42 @@
       "android": "app/src/test/java/com/musicglass/personal/NeverPlayTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.13: all six Android NeverPlayTest cases split between data/host/UI tests, with projection, bounded auto-boundary/repeat, metadata and migration/backup regressions added. Memory decoder/output only."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/SongBackground.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/SongBackground.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24 / PLAN 12.18, 12 November 2026. MusicBrainz identity/work/artist and Wikidata preferred/English article lookup; bounded desktop cache adapter."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/SongBackgroundPanel.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/SongBackgroundDialog.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24 / PLAN 12.18, 12 November 2026. On-demand inspector replaces Android dialog; cancellation, retry, plain text and attributed source links."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/BackgroundPayloadCache.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/SongBackground.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24: thirty-day/200-answer cache adapted to atomic desktop files, additional 64 KiB per-answer limit."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/MusicBrainzGate.kt",
+      "android": "app/src/main/java/com/musicglass/personal/EncoreGenres.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24: shared 1.1-second start gate, cancellation and server cooldown."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SongBackgroundTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/SongBackgroundTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24 / PLAN 12.18, 12 November 2026: All six Android cases copied without Android/OkHttp dependencies; invented responses and no network."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/MetadataHttp.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/SongBackground.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.24 / PLAN 12.18, 12 November 2026: backgroundGet adapted to isolated JDK HTTP, exact paths/hosts, bounded responses, no redirects and shared Retry-After cooldown."
     }
   ]
 }

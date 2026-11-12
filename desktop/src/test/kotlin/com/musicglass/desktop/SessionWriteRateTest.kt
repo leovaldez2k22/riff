@@ -59,14 +59,16 @@ class SessionWriteRateTest {
         rig.start()
         repeat(12) {
             Thread.sleep(250 + it * 37L)
-            // Read what is saved first, then what has been heard: a save landing in between can only be older than that.
+            // Bracket the durable read: the 10x player keeps advancing while opening/reading SQLite. The saved
+            // position belongs to some instant in this window, not to the later time when deserialization finishes.
+            val heardBeforeRead = rig.anchor().contentPositionMs
             val restored = rig.restoredNow()
             val heard = rig.anchor().contentPositionMs
             val saved = restored.getValue("position").jsonPrimitive.long
             assertEquals("q0", restored.getValue("current").jsonPrimitive.content)
             // The interval is 250 ms of the rig, about 2.5 s of content at its 10x speed. The rest of the 5 s allows for
             // scheduling delay on a loaded machine, which the 10x speed magnifies tenfold.
-            assertTrue(saved <= heard && heard - saved <= 5_000, "restored $saved ms with $heard ms heard")
+            assertTrue(saved <= heard && heardBeforeRead - saved <= 5_000, "restored $saved ms with $heardBeforeRead..$heard ms heard across the durable read")
         }
     }
 

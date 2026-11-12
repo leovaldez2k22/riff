@@ -3,9 +3,6 @@ package com.musicglass.desktop
 import com.musicglass.data.*
 import com.musicglass.data.encore.EncoreGenreArtist
 import java.net.URI
-import java.net.http.*
-import java.time.Duration
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -33,32 +30,19 @@ internal sealed interface ArtistGenreMatch {
     data object Ambiguous:ArtistGenreMatch
 }
 internal interface GenreHttp:AutoCloseable { suspend fun read(uri:URI):JsonObject }
-internal class MusicBrainzHttp:GenreHttp {
-    private val client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
-    val requests=AtomicLong()
-    override suspend fun read(uri:URI):JsonObject=runInterruptible(Dispatchers.IO){
-        require(uri.scheme=="https"&&uri.host=="musicbrainz.org"&&uri.userInfo==null&&uri.fragment==null&&uri.port==-1&&uri.path.startsWith("/ws/2/artist/"))
-        val version=checkNotNull(DesktopBuildIdentity.version())
-        val request=HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15)).header("Accept","application/json")
-            .header("User-Agent","RiffDesktop/$version (https://github.com/leovaldez2k22/riff)").GET().build()
-        requests.incrementAndGet()
-        val exchange=client.sendAsync(request,HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(1000000)})
-        try{
-            val response=exchange.get(20,TimeUnit.SECONDS)
-            check(response.statusCode()==200){"MusicBrainz HTTP ${response.statusCode()}"}
-            Json.parseToJsonElement(response.body().toString(Charsets.UTF_8)).jsonObject
-        }finally{if(!exchange.isDone)exchange.cancel(true)}
+internal class MusicBrainzHttp(private val http:MetadataHttp=MetadataHttp()):GenreHttp {
+    val requests get()=http.requests
+    override suspend fun read(uri:URI):JsonObject {
+        require(uri.host=="musicbrainz.org")
+        return Json.parseToJsonElement(http.read(uri)).jsonObject
     }
-    override fun close(){client.shutdownNow()}
+    override fun close()=http.close()
 }
 /** Exact unique artist identity is required; a high fuzzy score alone never assigns a genre. */
-internal class MusicBrainzGenreClient(private val http:GenreHttp=MusicBrainzHttp()):AutoCloseable {
-    companion object {private val requestGuard=Mutex();private var lastStart=0L}
-    private suspend fun request(uri:URI,allowed:()->Boolean):JsonObject=requestGuard.withLock{
-        val wait=1100000000L-(System.nanoTime()-lastStart)
-        if(wait>0)delay((wait+999999)/1000000)
-        check(allowed()){"Genre lookup is disabled or the connection is metered/unknown"}
-        lastStart=System.nanoTime();http.read(uri)
+internal class MusicBrainzGenreClient(private val http:GenreHttp=MusicBrainzHttp(), private val gate:MusicBrainzGate=MusicBrainzGate.shared):AutoCloseable {
+    private suspend fun request(uri:URI,allowed:()->Boolean):JsonObject {
+        gate.awaitTurn(allowed)
+        return http.read(uri)
     }
     suspend fun lookup(name:String,allowed:()->Boolean={true}):ArtistGenreMatch {
         require(name.length in 1..180&&name.none{it<' '})
