@@ -19,6 +19,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 import android.net.Uri
 import java.io.BufferedOutputStream
 import java.io.File
@@ -299,31 +302,45 @@ internal class SingChain(model: SpectrogramMask, rate: Int, private val channels
 /** Where a preparation stands, for the panel: running (with progress, null while unknown), or how it ended. */
 internal data class SingJob(val mediaId: String, val progress: Float?, val failure: SingFailure? = null, val running: Boolean = true)
 
-/** The one preparation at a time; it carries on if the panel closes. */
+/**
+ * The one preparation at a time; it carries on if the panel closes. A stopped preparation can still be inside the model
+ * (it leaves at the next chunk), so the next one waits on [gate] before it starts its own, and only the preparation
+ * that is current may write [state]: a late end of the stopped one never clears the next song's progress.
+ */
 internal object SingWork {
     val state = MutableStateFlow<SingJob?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val gate = Mutex()
+    private val current = AtomicInteger()
     private var job: Job? = null
+    /** The heavy part; tests replace it. */
+    @Volatile internal var prepare: suspend (Context, String, Long, (Float) -> Unit) -> SingFailure? = ::prepareSing
 
-    fun start(context: Context, mediaId: String, durationMs: Long) {
-        if (job?.isActive == true) return
+    @Synchronized fun start(context: Context, mediaId: String, durationMs: Long) {
+        if (state.value?.running == true) return
+        val mine = current.incrementAndGet()
+        fun publish(value: SingJob?) { synchronized(this) { if (current.get() == mine) state.value = value } }
         val app = context.applicationContext
-        state.value = SingJob(mediaId, if (durationMs > 0) 0f else null)
+        val work = prepare
+        publish(SingJob(mediaId, if (durationMs > 0) 0f else null))
         job = scope.launch {
-            val thread = Process.myTid()
-            val priority = Process.getThreadPriority(thread)
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-            try {
-                val failure = suspendCatching { prepareSing(app, mediaId, durationMs) { p -> if (durationMs > 0) state.value = SingJob(mediaId, p) } }
-                    .getOrElse { Log.w("RiffSing", "failed", it); SingFailure.Failed }
-                state.value = SingJob(mediaId, 1f, failure, running = false)
-            } finally {
-                Process.setThreadPriority(priority)
+            gate.withLock {
+                ensureActive()
+                val thread = Process.myTid()
+                val priority = Process.getThreadPriority(thread)
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                try {
+                    val failure = suspendCatching { work(app, mediaId, durationMs) { p -> if (durationMs > 0) publish(SingJob(mediaId, p)) } }
+                        .getOrElse { Log.w("RiffSing", "failed", it); SingFailure.Failed }
+                    publish(SingJob(mediaId, 1f, failure, running = false))
+                } finally {
+                    Process.setThreadPriority(priority)
+                }
             }
-        }.also { it.invokeOnCompletion { cause -> if (cause is kotlinx.coroutines.CancellationException) state.value = null } }
+        }.also { it.invokeOnCompletion { cause -> if (cause is kotlinx.coroutines.CancellationException) publish(null) } }
     }
 
-    fun cancel() { job?.cancel(); job = null; state.value = null }
+    @Synchronized fun cancel() { current.incrementAndGet(); job?.cancel(); job = null; state.value = null }
 }
 
 /**

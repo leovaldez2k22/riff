@@ -44,8 +44,12 @@ class ProviderMutationTest {
     @Test fun anAcknowledgedAddIsSentOnceAndTheCachedPlaylistIsDropped()=runBlocking {
         val w=world();w.script {ok("edit-succeeded.json")}
         w.provider.completeCollection(owned).getOrThrow();assertNotNull(w.provider.cachedCollection(owned))
+        w.provider.browseCatalog(owned).getOrThrow()
+        val pageOne=w.provider.feedKey(collectionPageKey(owned))
+        assertNotNull(w.provider.collectionCache.peek<CatalogPage>(pageOne))
         val reads=w.reads()
         assertTrue(w.provider.addPlaylistSong(owned,absent).isSuccess)
+        assertNull("The car's first page is dropped too",w.provider.collectionCache.peek<CatalogPage>(pageOne))
         assertEquals(1,w.edits());assertEquals("An acknowledged change needs no read",reads,w.reads())
         val sent=w.calls.single {it.endpoint=="browse/edit_playlist"}
         assertEquals("PLfixtureOwned0000000001",sent.field("playlistId"));assertTrue(sent.body["actions"].toString().contains(absent))
