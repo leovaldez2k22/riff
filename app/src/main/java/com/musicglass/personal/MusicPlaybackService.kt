@@ -550,6 +550,8 @@ class MusicPlaybackService : MediaLibraryService() {
             // A pure on-device queue belongs to the device and keeps playing.
             if(!queueStopsWithAccount((0 until player.mediaItemCount).map {player.getMediaItemAt(it).mediaId})) return@withContext null
             stops=true;audio.cancelBlend();internally {player.pause()}
+            // A speaker holds this owner's songs too, and resolutions for them may still be on their way.
+            cast?.ownerChanged()
             persistence.capture(player)
         }
         if(!stops) return

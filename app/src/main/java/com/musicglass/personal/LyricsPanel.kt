@@ -88,7 +88,8 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val owner = LocalLifecycleOwner.current
     var position by remember(state.mediaId) { mutableLongStateOf(playback.currentPositionMs()) }
     val timed = document?.timed == true
-    val shownOffsetMs = offsetMs + if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L
+    // Read at run time by the remembered blocks below: moving the offset slider shifts words, gaps and scrolling at once.
+    val shownOffset = rememberUpdatedState(offsetMs + if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L)
     LaunchedEffect(playback,state.mediaId,state.playing,timed,owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (state.playing && timed) {
@@ -107,14 +108,9 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val accessibilitySettings = LocalAccessibilitySettings.current
     val translationLanguage = if (accessibilitySettings.lyricsTranslation) languages.getOrNull(translationIndex) ?: languages.firstOrNull() else null
     // Every line being sung now: two voices can overlap (Q16A). The list only changes when a line starts or ends.
-    val activeLines by remember(songLyrics) { derivedStateOf {
-        if (songLyrics?.timed == true) activeLyricLines(songLyrics.lines,position+shownOffsetMs) else emptyList()
-    } }
-    // Follow the earliest line still sung, so overlapping lines stay in view. Silence has no active line, but
-    // reopening must still center the latest sung line.
-    val scrollIndex by remember(songLyrics) { derivedStateOf {
-        if (songLyrics?.timed == true) activeLines.firstOrNull() ?: startedLyricLine(songLyrics.lines,position+shownOffsetMs) else -1
-    } }
+    val cursor = rememberLyricCursor(songLyrics) { position+shownOffset.value }
+    val activeLines by cursor.activeLines
+    val scrollIndex by cursor.scrollIndex
     LaunchedEffect(scrollIndex,follow,songLyrics) {
         if (follow && scrollIndex >= 0) {
             val inset = -(list.layoutInfo.viewportSize.height / 3)
@@ -174,7 +170,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                             itemsIndexed(songLyrics.lines,key = { index,line -> "${line.startMs}:$index" }) { index,line ->
                                 val active by remember(songLyrics,index) { derivedStateOf { index in activeLines } }
                                 val backingActive by remember(songLyrics,index) { derivedStateOf {
-                                    line.backing?.let { (position+shownOffsetMs) in it.startMs until it.endMs } == true } }
+                                    line.backing?.let { (position+shownOffset.value) in it.startMs until it.endMs } == true } }
                                 val blurTarget by remember(songLyrics,index,blurOn) { derivedStateOf { lyricLineBlur(index,scrollIndex,active,blurOn) } }
                                 val blur by animateDpAsState(blurTarget,GlassMotion.timed(GlassMotion.selectionMs,motion),label = "lyric blur")
                                 val chosen = shareRange?.contains(index) == true
@@ -188,8 +184,8 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                                 // A gap has no words, so it is never one of the active lines: it opens while the
                                 // music is inside it, as the player's line does (phone checks 29 Oct, bug 13).
                                 val inGap by remember(songLyrics,index) { derivedStateOf {
-                                    line.gap && (position+shownOffsetMs).let { it >= line.startMs && it < line.endMs } } }
-                                if (line.gap) LyricGapRow(line, (active || inGap) && !sharing, { position+shownOffsetMs }, motion,
+                                    line.gap && (position+shownOffset.value).let { it >= line.startMs && it < line.endMs } } }
+                                if (line.gap) LyricGapRow(line, (active || inGap) && !sharing, { position+shownOffset.value }, motion,
                                     onSeek = if (sharing) null else seek, modifier = Modifier.testTag("lyric_gap_$index"))
                                 else CompositionLocalProvider(LocalViewConfiguration provides holdConfiguration) {
                                     val lineModifier = Modifier.then(if (blur.value > 0f) Modifier.blur(blur,BlurredEdgeTreatment.Unbounded) else Modifier)
@@ -204,13 +200,13 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                                     val roman = remember(line,romanMode) { if (romanMode == LyricsRomanMode.Original) null else lyricRomanized(line) }
                                     val translation = translationLanguage?.let { line.translations[it] }
                                     val lit = active && !sharing
-                                    if (roman == null && translation == null) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffsetMs },motion,"lyric_backing_$index",
+                                    if (roman == null && translation == null) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffset.value },motion,"lyric_backing_$index",
                                         modifier = lineModifier)
                                     else Column(lineModifier) {
                                         // Word timing belongs to the original letters; the romanized line and the
                                         // translation light as a whole. Order (owner, Q1): original, translation, romanization.
                                         val under = romanMode == LyricsRomanMode.Both || roman == null
-                                        if (under) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffsetMs },motion,"lyric_backing_$index")
+                                        if (under) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffset.value },motion,"lyric_backing_$index")
                                         else LyricAid(roman!!,lit,false,"lyric_roman_$index")
                                         if (translation != null) LyricAid(translation,lit,true,"lyric_translation_$index")
                                         if (roman != null && under) LyricAid(roman,lit,true,"lyric_roman_$index")
@@ -342,6 +338,22 @@ internal fun LyricsSourceDialog(sources: List<String>, choice: String?, missed: 
 internal const val LYRICS_OFFSET_STEP_MS = 100L
 internal const val LYRICS_OFFSET_LIMIT_MS = 5000L
 /** The offset as it is shown: signed, in seconds. */
+/** Where the lyrics are now. [now] is read at run time, so a new position or offset moves both without a new document. */
+internal class LyricCursor(val activeLines: State<List<Int>>, val scrollIndex: State<Int>)
+
+@Composable
+internal fun rememberLyricCursor(lyrics: LyricsDocument?, now: () -> Long): LyricCursor {
+    val latest = rememberUpdatedState(now)
+    return remember(lyrics) {
+        // Every line being sung now: two voices can overlap (Q16A). The list only changes when a line starts or ends.
+        val active = derivedStateOf { if (lyrics?.timed == true) activeLyricLines(lyrics.lines, latest.value()) else emptyList() }
+        // Follow the earliest line still sung, so overlapping lines stay in view. Silence has no active line, but
+        // reopening must still center the latest sung line.
+        LyricCursor(active, derivedStateOf {
+            if (lyrics?.timed == true) active.value.firstOrNull() ?: startedLyricLine(lyrics.lines, latest.value()) else -1 })
+    }
+}
+
 internal fun lyricsOffsetLabel(offsetMs: Long) = string(R.string.x_seconds_short, "${if (offsetMs >= 0) "+" else ""}${offsetMs / 1000f}")
 /** One step later or earlier, kept inside the limit. */
 internal fun lyricsOffsetStep(offsetMs: Long, later: Boolean) =

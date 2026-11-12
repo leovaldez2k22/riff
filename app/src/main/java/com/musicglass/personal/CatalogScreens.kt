@@ -214,7 +214,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     var moreError by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id,provider.authRevision,provider.libraryRevision,retry) {
         loading=true;error=null;moreError=null
-        (if(id.startsWith("VL") || id.startsWith("MPRE")) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
+        (if(collectionNeedsAll(id)) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
     }
     val shown=page?:provider.partialCollection(id)
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("UC") || id.startsWith("VL"))) {

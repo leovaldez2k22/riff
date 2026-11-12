@@ -115,7 +115,7 @@ internal class CastSync(
     private val events: (String) -> Unit,
     private val refused: (MediaItem) -> Unit,
 ) : CastPlayer.TransferCallback {
-    var remote: RemoteCastPlayer? = null
+    var remote: Player? = null
         set(value) { field?.removeListener(remoteListener); field = value; value?.addListener(remoteListener) }
     /** True while a speaker plays. */
     var casting = false; private set
@@ -123,6 +123,18 @@ internal class CastSync(
     private var wantPlay = false
     private var load: Job? = null
     private var ahead: Job? = null
+    /** Bumped when the queue's owner changes (main thread only): a resolution from before never reaches the speaker. */
+    private var generation = 0
+
+    /**
+     * The account is switching: nothing resolved for the outgoing owner may reach the speaker, and the speaker stops
+     * playing the outgoing owner's songs. Casting itself carries on; the next queue is sent as usual.
+     */
+    fun ownerChanged() {
+        generation++
+        load?.cancel(); ahead?.cancel()
+        if (casting) remote?.let { it.stop(); it.clearMediaItems() }
+    }
 
     override fun transferState(source: Player, target: Player) {
         when {
@@ -132,7 +144,7 @@ internal class CastSync(
         }
     }
 
-    private fun start(source: Player) {
+    internal fun start(source: Player) {
         wantPlay = source.playWhenReady
         val index = source.currentMediaItemIndex; val position = source.currentPosition
         source.pause()
@@ -163,6 +175,7 @@ internal class CastSync(
     /** Replaces what the speaker holds with the phone's queue from [from], starting at [position] in that song. */
     private fun send(from: Int, position: Long) {
         load?.cancel(); ahead?.cancel()
+        val mine = generation
         load = scope.launch {
             val player = local() ?: return@launch
             val items = ArrayList<MediaItem>()
@@ -170,12 +183,14 @@ internal class CastSync(
             while (items.size <= CAST_AHEAD && index in 0 until player.mediaItemCount) {
                 val item = player.getMediaItemAt(index)
                 val ready = forSpeaker(item)
+                // A resolution cut short by the switch is not a song the speaker refused.
+                if (mine != generation) return@launch
                 if (ready != null) { if (items.isEmpty() && index == from) start = position; items += ready }
                 else if (items.isEmpty()) refused(item)
                 index++
             }
             val speaker = remote ?: return@launch
-            if (!casting) return@launch
+            if (!casting || mine != generation) return@launch
             if (items.isEmpty()) { speaker.stop(); return@launch }
             speaker.setMediaItems(items, 0, start)
             speaker.prepare()
@@ -192,11 +207,16 @@ internal class CastSync(
         if (count == 0 || count - speaker.currentMediaItemIndex - 1 >= CAST_AHEAD) return
         val last = nearestEntry(entries(player), speaker.getMediaItemAt(count - 1).entryId(), player.currentMediaItemIndex)
         if (last < 0) return
+        val mine = generation
         ahead = scope.launch {
             val items = ArrayList<MediaItem>()
             var index = last + 1
-            while (items.size < CAST_AHEAD && index < player.mediaItemCount) { forSpeaker(player.getMediaItemAt(index))?.let(items::add); index++ }
-            if (casting && items.isNotEmpty() && remote === speaker) speaker.addMediaItems(items)
+            while (items.size < CAST_AHEAD && index < player.mediaItemCount) {
+                val ready = forSpeaker(player.getMediaItemAt(index))
+                if (mine != generation) return@launch
+                ready?.let(items::add); index++
+            }
+            if (casting && mine == generation && items.isNotEmpty() && remote === speaker) speaker.addMediaItems(items)
         }
     }
 

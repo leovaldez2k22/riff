@@ -67,10 +67,10 @@ Work the tasks in this order. Each task is one change with its own focused check
 | A2 | 1.6 | `MusicPlaybackService.kt`, `OfflineMusicStore.kt` | Contain storage failures in the 5-second tick; give `serviceScope` an exception handler **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
 | A3 | 1.7 | `PlaybackPersistence.kt` | Replace the `runBlocking` flush with a latch wait that really times out **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
 | A4 | 1.5.1 | `CarLibrary.kt`, `CarBrowse.kt`, `MusicPlaybackService.kt` | Key car folders by owner; clear on switch; drop late loads **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
-| A5 | 1.3 | `LyricsPanel.kt` | Recheck, then fix lyric-offset dependencies |
-| A6 | 1.2 | `ProviderCatalogRepository.kt`, `CarBrowse.kt`, `CatalogScreens.kt`, `PlaylistEditing.kt` | Typed completeness for collections |
-| A7 | 1.4 | Plus `Sing.kt` | Serialize preparation; guard by job identity |
-| A8 | 1.5.2 | `MusicPlaybackService.kt`, `CastSupport.kt` | Cast joins the account switch |
+| A5 | 1.3 | `LyricsPanel.kt` | Recheck, then fix lyric-offset dependencies (bug confirmed; active line and scroll moved into `rememberLyricCursor`, tested in `LyricsOffsetCursorTest`) **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| A6 | 1.2 | `ProviderCatalogRepository.kt`, `CarBrowse.kt`, `CatalogScreens.kt`, `PlaylistEditing.kt` | Typed completeness for collections (two keys, `collectionNeedsAll`, `dropCollection`; see the 1.2 note) **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| A7 | 1.4 | Plus `Sing.kt` | Serialize preparation; guard by job identity (tested in Plus `SingWorkTest`) **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
+| A8 | 1.5.2 | `MusicPlaybackService.kt`, `CastSupport.kt` | Cast joins the account switch (tested in `CastOwnerChangeTest`) **Done 12 Nov:** focused tests and PR lane (PASS_LOCAL) pass; committed on branch batch-a-correctness |
 
 **Batch B — main-thread stalls (Phase 2).**
 
@@ -222,6 +222,8 @@ suspend fun completeCollection(id: String) = collectionCache.get(completeKey(id)
 4. `CatalogScreens.kt:217` already picks `completeCollection` for `VL`/`MPRE`; move that test to the repository's `needsAll` so the screen and `cachedCollection` cannot disagree. `complete = page != null` is then true only for a page that came from the complete key.
 5. `PlaylistEditing.kt` 52–59 already calls `completeCollection`; with step 1 it can no longer be given page one. `CarBrowse.kt` keeps `browseCatalog` (page one is what the car shows).
 6. Test (`ProviderCatalogRepositoryTest`): browse page one, then `cachedCollection` for a `VL` id is null and `completeCollection` makes the continuation requests; a truncated load leaves `cachedCollection` null.
+
+**As implemented (12 November), differs from steps 2 and 6:** a truncated list (`truncation != null`) is still cached under the complete key, as it was before. It is typed: it carries its own truncation label, which the screen, playlist edits (`readBack`) and downloads already check, so it cannot pass for a whole list. Not caching it would reload up to 20 pages every time a playlist over the 2,000-song limit is opened. The page-one bug this subphase is about is fixed by the separate keys. Tests: `ProviderContractTest.theCarsFirstPageNeverStandsInForTheWholePlaylist`, and `ProviderMutationTest` checks that an edit drops both keys.
 
 **Verify:** car page-one browse followed by phone open/play/download/membership checks for the same multi-page playlist, including later-page duplicates and pagination failure. This precedes 4.3.2.
 

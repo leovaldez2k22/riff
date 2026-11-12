@@ -53,8 +53,9 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     // Home always waits for a fresh feed (rc17 behaviour, kept by the owner on 2026-10-03), so no Home
     // snapshot is stored. Unreleased test builds of plan W3 wrote one here; remove it once.
     private val retiredSnapshots=if (dependencies.startProviderBackgroundWork) runtimeScope.launch {runCatching {java.io.File(appContext.noBackupFilesDir,"feed-snapshots").deleteRecursively()}} else null
-    fun cachedCollection(id:String):CatalogPage?=collectionCache.peek(feedKey("collection:$id"))
+    fun cachedCollection(id:String):CatalogPage?=collectionCache.peek(feedKey(if(collectionNeedsAll(id)) collectionAllKey(id) else collectionPageKey(id)))
     fun checkFeedWindow()=feedCache.checkWindow()
+    /** After an edit or a library change, both of a collection's entries are stale. */ fun dropCollection(id:String) {collectionCache.invalidate(feedKey(collectionPageKey(id)));collectionCache.invalidate(feedKey(collectionAllKey(id)))}
     fun discardPageMemory() {cachedHome=emptyList();podcastEndpoint=null;feedCache.clear();collectionCache.clear();homeMoods=emptyList()}
     private val searchCache = object : LinkedHashMap<String, Pair<Long, ProviderSearchPage>>(24, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, ProviderSearchPage>>?) =
@@ -175,7 +176,7 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
     suspend fun browseCatalog(id: String)=browseCatalog(id,null)
     suspend fun browseCatalog(id: String, token: String?): Result<CatalogPage> = providerResult {
         require(id.matches(Regex("[A-Za-z0-9_-]{2,200}"))) { string(R.string.collection_is_unavailable) }
-        if(token!=null) requestCatalog(id,token) else collectionCache.get(feedKey("collection:$id")) {requestCatalog(id)}
+        if(token!=null) requestCatalog(id,token) else collectionCache.get(feedKey(collectionPageKey(id))) {requestCatalog(id)}
     }
     /** Feature 8: one page of an artist shelf's "See all" grid; [token] is the next page's continuation. */
     suspend fun artistShelfPage(more: ProviderMoreEndpoint, token: String?): Result<CatalogPage> = providerResult {
@@ -185,13 +186,13 @@ internal class ProviderCatalogRepository(private val session: ProviderSessionMan
         else collectionCache.get(feedKey("shelf:${more.browseId}:${more.params.orEmpty()}")) { requestCatalog(more.browseId, params = more.params) }
     }
     suspend fun completeCollection(id:String):Result<CatalogPage> = providerResult {
-        collectionCache.get(feedKey("collection:$id")) {completeCollectionFresh(id).getOrThrow()}
+        collectionCache.get(feedKey(collectionAllKey(id))) {completeCollectionFresh(id).getOrThrow()}
     }
     // Pages loaded so far for collections still fetching their continuations, so screens can render before the last page.
     private val partialCollections=mutableStateMapOf<String,CatalogPage>()
-    fun partialCollection(id:String):CatalogPage?=partialCollections[feedKey("collection:$id")]
+    fun partialCollection(id:String):CatalogPage?=partialCollections[feedKey(collectionAllKey(id))]
     internal suspend fun completeCollectionFresh(id:String, sort:CollectionSortEndpoint?=null):Result<CatalogPage> = providerResult {
-        val revision=authRevision;val key=feedKey("collection:$id")
+        val revision=authRevision;val key=feedKey(collectionAllKey(id))
         val publishPartial=sort==null
         fun styled(page:CatalogPage)=if(id=="VLLM") page.copy(artworkUrl=likedArtwork()) else page
         try {
