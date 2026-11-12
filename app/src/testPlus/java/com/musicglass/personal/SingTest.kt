@@ -4,6 +4,8 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.joinAll
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,9 +90,11 @@ class SingTest {
 
     private fun processor(store: SingStore, id: String, rate: Int = 44_100, channels: Int = 2, atUs: Long = 0): SingProcessor {
         val timeline = SinglePeriodTimeline(60_000_000, true, false, false, null, MediaItem.Builder().setMediaId(id).build())
+        val metadata = AudioProcessor.StreamMetadata.Builder().setTimeline(timeline).setPeriodUid(timeline.getUidOfPeriod(0)).setPositionOffsetUs(atUs).build()
         return SingProcessor { store }.apply {
             configure(AudioProcessor.AudioFormat(rate, channels, C.ENCODING_PCM_16BIT))
-            flush(AudioProcessor.StreamMetadata.Builder().setTimeline(timeline).setPeriodUid(timeline.getUidOfPeriod(0)).setPositionOffsetUs(atUs).build())
+            // 4.1.2: the first flush starts opening the instrumental on I/O; once it is open, the song starts again.
+            flush(metadata); runBlocking { preparing().joinAll() }; flush(metadata)
         }
     }
 
@@ -115,6 +119,35 @@ class SingTest {
             // Another song, or another format, passes through too.
             assertTrue(processor(store, "local:8").run(pcm(10, 2) { _, _ -> 5 }).all { it == 5.toShort() })
             assertTrue(processor(store, "local:7", rate = 48_000).run(pcm(10, 2) { _, _ -> 5 }).all { it == 5.toShort() })
+        } finally { SingSwitch.setForTest(false) }
+    }
+
+    @Test fun theAudioThreadNeverOpensAFile() {
+        // 4.1.2: hashing, opening, mapping and the file's date happen on the loader, never in flush or queueInput.
+        val audioThread = Thread.currentThread()
+        val opens = java.util.concurrent.atomic.AtomicInteger()
+        val store = object : SingStore(File(folder.root, "sing")) {
+            override fun open(mediaId: String): SingTrack? {
+                check(Thread.currentThread() !== audioThread) { "opened on the audio thread" }
+                opens.incrementAndGet(); return super.open(mediaId)
+            }
+        }
+        store.keep("local:7", 44_100) { _, _ -> 10_000 }
+        SingSwitch.setForTest(true)
+        try {
+            val timeline = SinglePeriodTimeline(60_000_000, true, false, false, null, MediaItem.Builder().setMediaId("local:7").build())
+            val metadata = AudioProcessor.StreamMetadata.Builder().setTimeline(timeline).setPeriodUid(timeline.getUidOfPeriod(0)).build()
+            val p = SingProcessor { store }.apply { configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT)); flush(metadata) }
+            // Not open yet: the song plays, nothing blocks.
+            p.run(pcm(10, 2) { _, _ -> 5 })
+            runBlocking { p.preparing().joinAll() }
+            assertEquals(1, opens.get())
+            // Ready now: the instrumental glides in over the next buffers.
+            val out = p.run(pcm(4_000, 2) { _, _ -> 0 })
+            assertEquals(10_000.toShort(), out[out.size - 2])
+            // A seek reuses what is open.
+            p.flush(metadata); p.run(pcm(10, 2) { _, _ -> 0 }); runBlocking { p.preparing().joinAll() }
+            assertEquals(1, opens.get())
         } finally { SingSwitch.setForTest(false) }
     }
 

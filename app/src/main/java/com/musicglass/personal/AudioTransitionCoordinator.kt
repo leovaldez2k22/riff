@@ -267,7 +267,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
      * Builds the crossfade. The outgoing song plays on a second player made here on demand: same sources and
      * loudness, no audio focus and no session of its own.
      */
-    fun createCrossfade(mediaFactory: MediaSource.Factory, sleepActive: () -> Boolean, tailItem: (MediaItem) -> MediaItem) {
+    fun createCrossfade(mediaFactory: MediaSource.Factory, sleepActive: () -> Boolean, tailItem: (MediaItem) -> MediaItem,
+        tailReleased: (MediaItem) -> Unit = {}) {
         val audioAttributes = AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build()
         val pcmOnly = TrackSelectionParameters.AudioOffloadPreferences.Builder()
             .setAudioOffloadMode(TrackSelectionParameters.AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED).build()
@@ -292,7 +293,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 }
             })
             tail to { tailStages.release(); if (tailAudioEffects === effects) tailAudioEffects = null; if (tailNormalization?.first === tail) tailNormalization = null; effects.release() }
-        }, sleepActive = sleepActive, tailItem = tailItem,
+        }, sleepActive = sleepActive, tailItem = tailItem, tailReleased = tailReleased,
             onBlend = { SongCrossfadeState.active = it }, clock = runtime.clocks::monotonicMillis, wait = runtime.wait,
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelves = editionAudio.shelves,
             echo = editionAudio.echo) { events.append(it) }

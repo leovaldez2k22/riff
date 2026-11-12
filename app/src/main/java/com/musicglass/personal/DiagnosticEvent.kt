@@ -37,12 +37,12 @@ internal class DiagnosticEvent private constructor(val text: String) {
 
         private val numbers = setOf(
             "pid", "epoch", "buffered_ms", "position_ms", "queue_index",
-            "active_ms", "added", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts",
-            "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db",
+            "active_ms", "added", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts", "copies",
+            "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db", "headers",
             "hold_ms", "http", "importance", "imported", "index", "itag", "kbps", "left", "lookup", "loudness_db", "mainState", "malformed", "media",
             "mixed_rows", "mixed_shelves", "mixed_song_rows", "ms", "not_stored", "over_limit", "page", "parsed", "quiet_ms", "playback_state",
             "present", "pss_kb", "records", "rejected", "remaining", "removals", "removed", "requeued", "restored", "rss_kb",
-            "rows", "sections", "speed", "standby_bucket", "state", "status", "suppression", "swept", "tailState",
+            "rows", "sabr", "sections", "speed", "standby_bucket", "state", "status", "suppression", "swept", "tailState",
             "unmerged_rows", "unrecognised", "waiting")
         private val booleans = setOf(
             "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",

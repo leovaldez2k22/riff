@@ -59,14 +59,16 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** Read at each lookup, so a change applies from the next song without interrupting this one. */
     private fun chosenQuality(download:Boolean):AudioQuality = streamingAudioQuality(dataSaverPrefs.getBoolean("enabled",false),download,
         // Feature 17: Wi-Fi and mobile data each have their own; a metered hotspot counts as mobile data.
-        networkSongQuality(dataSaverPrefs, appContext.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered != false))
+        networkSongQuality(dataSaverPrefs, MeteredNetwork.metered(appContext)))
     /** Bytes kept at one quality are not offered when another is chosen. */
     fun streamQualityName():String = chosenQuality(false).name
     /** Q18-090: Premium is known for an account only once YouTube served it a Premium-only format. */
     private fun premiumConfirmed():Boolean = session.signedIn && session.accountScopeKey()?.let {qualityPrefs.getBoolean("premium:$it",false)}==true
     private var streamRevision=0L
     private val streamCache=linkedMapOf<String,ProviderStream>()
-    private val streamFlights=mutableMapOf<String,Deferred<Result<ProviderStream>>>()
+    /** One lookup in flight and how many callers wait on it (4.2): it is cancelled only when the last of them stops waiting. */
+    private class Flight(val job:Deferred<Result<ProviderStream>>) { var users=0 }
+    private val streamFlights=mutableMapOf<String,Flight>()
     private val configStore = RemotePlayerConfigStore(http, AppPlayerConfigRepository(context))
     private val configParser = YtConfigParserImpl(http, innerTube, configStore)
     private val streamTokens = AndroidStreamTokenProvider(context.applicationContext, http, onEvent = { playbackEvents.append(it) })
@@ -110,7 +112,18 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             warmedAtMs=dependencies.clocks.monotonicMillis()
             runtimeScope.launch {dependencies.wait(2000);prewarm("start")}
         }
-        session.onReset { synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.cancel()};streamFlights.clear()} }
+        // 4.6.2 and 4.6.3, at once rather than after the prewarm's two seconds: a widget or notification tap can ask
+        // for a song straight away. The metered state starts following the system, and the disk cache loads its index
+        // here instead of under the first play. Gated like the prewarm, so JVM tests (no solver) never open the shared
+        // disk cache in the background of another test.
+        if (cipherIsolated && dependencies.startProviderBackgroundWork) runtimeScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {MeteredNetwork.start(appContext)}
+            val started=dependencies.clocks.monotonicMillis()
+            runCatching {MusicDiskCache.get(appContext);MusicDiskCache.index(appContext)}
+                .onSuccess {playbackEvents.append("disk_cache_ready ms=${dependencies.clocks.monotonicMillis()-started}")}
+                .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
+        }
+        session.onReset { synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()} }
     }
 
     /**
@@ -174,7 +187,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             val key="$authRevision:$videoId:$live:$video:$download:$quality:$revision"
             StartupDiagnostics.point(StartupDiagnostics.Stage.UrlCache, StartupDiagnostics.Kind.Provider, streamCache[key]?.let { it.expiresAtMs - dependencies.clocks.wallTimeMillis() } ?: -1L)
             streamCache[key]?.takeIf { reusableStream(it.expiresAtMs,dependencies.clocks.wallTimeMillis(),live) }?.let {return Result.success(it)}
-            streamFlights[key] ?: runtimeScope.async(start = CoroutineStart.LAZY) {
+            (streamFlights[key] ?: Flight(runtimeScope.async(start = CoroutineStart.LAZY) {
                 val result=withinLookupDeadline(60_000) {
                     try {resolveFresh(videoId,live,emptySet(),video,download,quality)}
                     catch(e:CancellationException) {
@@ -184,11 +197,20 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                     }
                 }
                 val flightJob = currentCoroutineContext()[Job]
-                result.getOrNull()?.let {stream->synchronized(cacheLock) {if(revision==streamRevision && streamFlights[key] === flightJob) {streamCache[key]=stream;while(streamCache.size>32) streamCache.remove(streamCache.keys.first())}}}
+                result.getOrNull()?.let {stream->synchronized(cacheLock) {if(revision==streamRevision && streamFlights[key]?.job === flightJob) {streamCache[key]=stream;while(streamCache.size>32) streamCache.remove(streamCache.keys.first())}}}
                 result
-            }.also {job->streamFlights[key]=job;job.invokeOnCompletion {synchronized(cacheLock) {if(streamFlights[key]===job) streamFlights.remove(key)}}}
+            }).also {flight->streamFlights[key]=flight;flight.job.invokeOnCompletion {synchronized(cacheLock) {if(streamFlights[key]===flight) streamFlights.remove(key)}}})
+                .also {it.users++}
         }
-        return StartupDiagnostics.await(StartupDiagnostics.Stage.FlightWait, StartupDiagnostics.Kind.Provider) { flight.await() }
+        try {
+            return StartupDiagnostics.await(StartupDiagnostics.Stage.FlightWait, StartupDiagnostics.Kind.Provider) { flight.job.await() }
+        } finally {
+            // A skipped song's lookup stops once nobody waits for it; one another caller still waits on keeps going.
+            // Under the lock, and out of the map first, so no new caller can join a flight that is being cancelled.
+            synchronized(cacheLock) {
+                if(--flight.users==0 && !flight.job.isCompleted) { streamFlights.values.removeAll { it===flight }; flight.job.cancel() }
+            }
+        }
     }
     /** Drops the minted attestation so the next stream mints a fresh one (it can go stale after a network change). */
     suspend fun invalidateAttestation() {
@@ -212,7 +234,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         fun failure(error:Throwable)=Result.failure<ProviderStream>(keepSolverCause(error,remoteCipher.unavailableCount!=solverFailures))
         try {
             val revision = authRevision
-            require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid video ID" }
+            require(videoId.matches(STREAM_VIDEO_ID)) { "Invalid video ID" }
             requireSolver()
             val signedOut = !session.signedIn
             val hints = streamHints(video,live,download,quality,premiumConfirmed(),signedOut)
@@ -383,3 +405,6 @@ internal fun secondPlayerToPreload(signedIn: Boolean, premiumHigh: Boolean, sign
 
 /** Q18-098: the second player still to fetch once this start's own answers are in: none when the early one was it. */
 internal fun laterPlayerToPreload(early: String?, now: String?): String? = now?.takeIf { it != early }
+
+/** Compiled once (4.6.2), not per lookup. */
+private val STREAM_VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")

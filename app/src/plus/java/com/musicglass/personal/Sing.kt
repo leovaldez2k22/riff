@@ -101,7 +101,7 @@ internal class SingModel private constructor(context: Context) : SpectrogramMask
 internal class SingTrack(val mediaId: String, val rate: Int, val channels: Int, val frames: Long, val samples: ShortBuffer)
 
 /** The instrumentals on the phone, in noBackupFilesDir/sing, one file each, the oldest used removed past [SING_CACHE_BYTES]. */
-internal class SingStore(private val dir: File, private val limit: Long = SING_CACHE_BYTES,
+internal open class SingStore(private val dir: File, private val limit: Long = SING_CACHE_BYTES,
     private val keepFree: Long = CACHE_KEEP_FREE_BYTES, private val free: () -> Long = { dir.usableSpace }) {
     /** Bumped whenever an instrumental is added or removed, so the player and the screens look again. */
     val generation = MutableStateFlow(0)
@@ -111,7 +111,7 @@ internal class SingStore(private val dir: File, private val limit: Long = SING_C
     fun has(mediaId: String) = file(mediaId).isFile
 
     /** The instrumental for [mediaId], mapped, or null when there is none or it is unreadable (then it is removed). */
-    fun open(mediaId: String): SingTrack? {
+    open fun open(mediaId: String): SingTrack? {
         val file = file(mediaId).takeIf { it.isFile } ?: return null
         return try {
             RandomAccessFile(file, "r").use { raf ->
@@ -120,7 +120,10 @@ internal class SingStore(private val dir: File, private val limit: Long = SING_C
                 require(header.int == SING_MAGIC && header.int == SING_VERSION)
                 val rate = header.int; val channels = header.int; val frames = header.long
                 require(rate in 8_000..384_000 && channels in 1..2 && frames > 0 && SING_HEADER + frames * channels * 2 <= raf.length())
-                val data = raf.channel.map(FileChannel.MapMode.READ_ONLY, SING_HEADER.toLong(), frames * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
+                val mapped = raf.channel.map(FileChannel.MapMode.READ_ONLY, SING_HEADER.toLong(), frames * channels * 2)
+                // Asks the kernel to page the mapping in now, on this I/O thread, rather than under the audio callback (4.1.2).
+                mapped.load()
+                val data = mapped.order(ByteOrder.LITTLE_ENDIAN)
                 file.setLastModified(System.currentTimeMillis())
                 SingTrack(mediaId, rate, channels, frames, data.asShortBuffer())
             }
@@ -353,8 +356,17 @@ internal object SingWork {
 internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioProcessor() {
     private var mediaId: String? = null
     private var frame = 0L
-    private var track: SingTrack? = null
-    private var seenGeneration = -1
+    /**
+     * Instrumentals opened on I/O (4.1.2), by media id: the song playing and the ones that may follow it, so a gapless
+     * join finds the next one ready. The audio thread only reads this; hashing, opening, the header, the mapping and the
+     * file's date all happen in [loader]. Kept for one store generation.
+     */
+    private val opened = java.util.concurrent.ConcurrentHashMap<String, SingTrack>()
+    private val missing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val loading = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    @Volatile private var openedGeneration = -1
+    private var wanted: List<String> = emptyList()
+    private val loader = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** 0 = the song, 1 = its instrumental; glides toward Sing's switch. */
     private var mix = 0f
 
@@ -364,25 +376,57 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-        mediaId = runCatching {
+        val ids = runCatching {
             val timeline = streamMetadata.timeline; val uid = streamMetadata.periodUid
-            if (uid == null || timeline.isEmpty) null
-            else timeline.getWindow(timeline.getPeriodByUid(uid, Timeline.Period()).windowIndex, Timeline.Window()).mediaItem.mediaId
-        }.getOrNull()
+            if (uid == null || timeline.isEmpty) emptyList()
+            else {
+                val window = Timeline.Window()
+                val index = timeline.getPeriodByUid(uid, Timeline.Period()).windowIndex
+                // The song after this one in either order: the processor is not told whether shuffle is on.
+                val next = listOf(false, true).map { shuffled -> timeline.getNextWindowIndex(index, androidx.media3.common.Player.REPEAT_MODE_OFF, shuffled) }
+                (listOf(index) + next).filter { it != C.INDEX_UNSET }.map { timeline.getWindow(it, window).mediaItem.mediaId }.distinct()
+            }
+        }.getOrDefault(emptyList())
+        mediaId = ids.firstOrNull()
         val rate = inputAudioFormat.sampleRate
         frame = if (rate > 0) (streamMetadata.positionOffsetUs.coerceAtLeast(0) * rate + 500_000) / 1_000_000 else 0
-        if (track?.mediaId != mediaId) { track = null; seenGeneration = -1 }
+        wanted = ids; prepare()
         mix = if (SingSwitch.on && usable() != null) 1f else 0f
     }
 
-    override fun onReset() { mediaId = null; track = null; seenGeneration = -1; frame = 0; mix = 0f }
+    override fun onReset() { mediaId = null; wanted = emptyList(); frame = 0; mix = 0f }
+
+    /**
+     * Starts opening whatever [wanted] needs and is not open yet. Never waits: it only launches work on [loader]. A
+     * track that is not ready yet plays the song itself, and the instrumental glides in when it is.
+     */
+    private fun prepare() {
+        val s = store() ?: return
+        val generation = s.generation.value
+        if (generation != openedGeneration) { opened.clear(); missing.clear(); openedGeneration = generation }
+        opened.keys.retainAll(wanted.toSet())
+        for (id in wanted) {
+            if (opened.containsKey(id) || id in missing || loading.containsKey(id)) continue
+            loading[id] = loader.launch {
+                try {
+                    val track = s.open(id)
+                    // A generation that moved meanwhile (an instrumental added or removed) is opened again next time.
+                    if (s.generation.value == generation && openedGeneration == generation) {
+                        if (track != null) opened[id] = track else missing += id
+                    }
+                } finally { loading.remove(id) }
+            }
+        }
+    }
+
+    /** The preparations still running; for tests. */
+    internal fun preparing(): List<Job> = loading.values.toList()
 
     private fun usable(): SingTrack? {
         val id = mediaId ?: return null
         val s = store() ?: return null
-        val generation = s.generation.value
-        if (generation != seenGeneration) { seenGeneration = generation; track = s.open(id) }
-        return track?.takeIf { it.rate == inputAudioFormat.sampleRate && it.channels == inputAudioFormat.channelCount }
+        if (s.generation.value != openedGeneration) prepare()
+        return opened[id]?.takeIf { it.rate == inputAudioFormat.sampleRate && it.channels == inputAudioFormat.channelCount }
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {

@@ -98,18 +98,18 @@ Work the tasks in this order. Each task is one change with its own focused check
 
 | Task | Subphase | Files | Change |
 |---|---|---|---|
-| D1 | 4.1.1 | Plus `EqualizerProcessor.kt`, `EqualizerCurve.kt` | Precompute sections and preamp off the audio thread |
-| D2 | 4.1.2 | Plus `Sing.kt` | Open instrumentals on I/O; callbacks read a published reference |
-| D3 | 4.1.3 | `PlaybackSources.kt`, `DeferredProviderSource.kt` | Download validation off the playback looper |
-| D4 | 4.2 | `QueueCoordinator.kt`, `ProviderStreamResolver.kt` | Key by entry id; release on replace and tail release |
-| D5 | 4.3.1 | `CastSupport.kt` | Selected item first, queue fill in background |
-| D6 | 4.3.2 | `CatalogScreens.kt`, `QueueCoordinator.kt` | Start the tapped song; append pages after (needs A6, B2). **Owner gate:** changes visible behaviour, ask first |
-| D7 | 4.4 | `SabrPlaybackTransport.kt` | Share acquired bytes across reopenings |
-| D8 | 4.5 | — | Measure playback RAM; no policy change without numbers |
-| D9 | 4.6.2 | `ProviderStreamResolver.kt`, `PlaybackSources.kt` | Metered state and quality preference from listeners; hoist the id regex |
-| D10 | 4.6.3 | `MusicDiskCache.kt`, `ProviderStreamResolver.kt` | Open the disk cache in the delayed prewarm |
-| D11 | 4.6.4 | `PlaybackGateway.kt`, `MusicPlaybackService.kt` | Small queues travel in the command, not a file (needs B2) |
-| D12 | 4.6.1 | `Crossfade.kt` | Small next-song preload when crossfade is off (needs D8's numbers) |
+| D1 | 4.1.1 | Plus `EqualizerProcessor.kt`, `EqualizerCurve.kt` | Precompute sections and preamp off the audio thread **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D2 | 4.1.2 | Plus `Sing.kt` | Open instrumentals on I/O; callbacks read a published reference **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D3 | 4.1.3 | `PlaybackSources.kt`, `DeferredProviderSource.kt` | Download validation off the playback looper **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D4 | 4.2 | `QueueCoordinator.kt`, `ProviderStreamResolver.kt` | Key by entry id; release on replace and tail release **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D5 | 4.3.1 | `CastSupport.kt` | Selected item first, queue fill in background **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D6 | 4.3.2 | `CatalogScreens.kt`, `QueueCoordinator.kt` | Start the tapped song; append pages after (needs A6, B2). **Owner gate:** changes visible behaviour, ask first **Not started:** owner gate; waiting for the owner |
+| D7 | 4.4 | `SabrPlaybackTransport.kt` | Share acquired bytes across reopenings **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D8 | 4.5 | — | Measure playback RAM; no policy change without numbers **Not started:** needs measurements on the phone |
+| D9 | 4.6.2 | `ProviderStreamResolver.kt`, `PlaybackSources.kt` | Metered state and quality preference from listeners; hoist the id regex **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D10 | 4.6.3 | `MusicDiskCache.kt`, `ProviderStreamResolver.kt` | Open the disk cache in the delayed prewarm **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D11 | 4.6.4 | `PlaybackGateway.kt`, `MusicPlaybackService.kt` | Small queues travel in the command, not a file (needs B2) **Done 12 Nov:** focused tests and PR lane pass; committed on branch batch-a-correctness |
+| D12 | 4.6.1 | `Crossfade.kt` | Small next-song preload when crossfade is off (needs D8's numbers) **Not started:** waits for the numbers from D8 |
 
 **Batch E — rendering and UI (Phase 5).**
 
@@ -951,6 +951,8 @@ private fun buildPlan(): Plan {
 6. `sections.forEachIndexed { … }` allocates an iterator and a lambda per call on some runtimes; use an indexed `for` over the list in the audio path.
 7. Test: feed the same PCM through the old and new processor across a settings change and a sample-rate change and assert identical output samples (the maths is unchanged; only when it runs moved).
 
+**As implemented (12 November, D1):** `PcmEqualizer` publishes an immutable `Plan` (shaping sections and their preamp, the two Automix cut sections, target preamp and balance, glide factor, pass-through flag) through a `@Volatile` field. The setters, `configure` and `reset` rebuild it under the lock; a change to only the Automix cuts keeps the ten shaping sections and their 64-probe preamp from the previous plan. `process` reads the plan once per buffer, returns the input unchanged when the plan is pass-through and every glide has settled on it, and recomputes a section's coefficients only while its gain or width moves (or for a new plan). Test: `EqualizerPlanTest` compares the output sample for sample with `ReferencePcmEqualizer`, a test-only copy of the old code, across a steady curve, a config change mid-buffer and an Automix blend.
+
 #### 4.1.2 Sing playback buffers — Plus
 
 **E-P0.2; S-P1-4; R-M8.** R confirmed: `usable()` runs from `onFlush()` and `queueInput()` and, when the store's generation moved, calls `SingStore.open()`, which hashes the id, opens and maps the file, and writes its modified time. Prepare/validate instrumental files on an I/O owner and publish readiness atomically. Remove hashing, stat/open, header reads, mapping setup and timestamp updates from `onFlush()`/`queueInput()`. Worker-created mapping alone does not eliminate cold page faults: use a bounded prefilled PCM ring or managed prefetched windows. Keep callbacks to prepared-memory access/mixing, with explicit readiness/seek handling.
@@ -993,6 +995,8 @@ internal class SingProcessor(…) {
 5. Compute `SingStore.file()`'s id hash once per song inside `prepare`, not per call.
 6. Test: a `SingStore` that fails if called from the audio thread; toggling Sing, seeking and changing songs never calls it from `queueInput`/`onFlush`.
 
+**As implemented (12 November, D2):** `SingProcessor` keeps instrumentals opened on an I/O scope in a map by media id, for the song playing and the songs that may follow it (the next window with shuffle off and on, since the processor is not told which). `onFlush` and `queueInput` only read the map; a track that is not open yet plays the song itself, and the instrumental glides in once it is. `SingStore.open` calls `MappedByteBuffer.load()` so the pages are read on I/O. Tests: `SingTest` (the helper waits for `preparing()`), and `theAudioThreadNeverOpensAFile`.
+
 #### 4.1.3 Download validation — shared
 
 **E-P0.2.** Move marker/container checks and reads from deferred-source playback-looper preparation to I/O. Return prepared results to the correct looper; preserve format checks/final validation in `PlaybackSources.kt` and `DeferredProviderSource.kt`.
@@ -1019,6 +1023,8 @@ val bundle = withContext(Dispatchers.IO) {
 4. The validator's verdict is used exactly as before (a damaged bundle falls back to streaming); nothing about format checking changes.
 
 **Verify:** settled/dragged EQ, cold Sing files, seeks, toggles, crossfade and storage contention. Record processor duration, allocation, storage reads and underruns; preserve sound equivalence.
+
+**As implemented (12 November, D3):** the download validator, `markDamaged` and its event run in `localBundle()` inside the resolve lambda's `withContext(Dispatchers.IO)`, together with the stream quality name; the bundle is used only if the offline scope is still the one it was read for.
 
 ### 4.2 Bound resolver and stream-resource ownership
 
@@ -1062,6 +1068,15 @@ fun trim(player: Player, activeTail: String?) {
 
 **Verify:** repeated SABR blends/recovery without queue reset, long sessions and delayed extraction during rapid skips. Resource counts/retained memory return to bounded steady state.
 
+**As implemented (12 November, D4):**
+
+- `resolvedStreams` is keyed by entry id (`item:<mediaId>` for an item without one). Each built copy records its SABR keys and header addresses under a slot (the entry id, or `<entry>:tail` for a crossfade copy). Header addresses are reference-counted, because a main copy and its crossfade copy can share one URL.
+- `providerItem` releases the slot's previous copy first, so a recovery or re-prepare replaces keys instead of adding them. `Crossfade` calls the new `tailReleased` in the `finally` that releases its tail player, so an abandoned blend releases too.
+- `trim(player)` runs from the service's `onEvents` on `EVENT_TIMELINE_CHANGED`. Main-copy slots and streams of entries no longer in the player are released; crossfade copies are left to the crossfade. When anything went, the event log gets `stream_resources copies=N sabr=N headers=N`.
+- Releasing a SABR key also closes its shared acquisition (4.4). `resetForNewQueue` clears everything as before.
+- Resolver flights carry a waiter count. A caller that stops waiting decrements it, and the last one cancels the lookup under the lock, removing it from the map first, so no new caller joins a cancelled flight. "Not for the current or next entry" is not checked separately: the look-ahead is itself a waiter, so its flight lives while it waits.
+- Test: `QueueCoordinatorTest.streamsAndKeysGoWhenTheirEntryLeavesTheQueue`. The resolver has no unit-test seam (it needs a real context and HTTP stack), so the flight count is checked only by compiling and by the long-session check on the phone.
+
 ### 4.3 Remove future work from selected playback startup
 
 #### 4.3.1 Cast
@@ -1097,6 +1112,8 @@ private fun send(from: Int, position: Long) {
 4. The start position is applied only when the first playable item is the one the user selected; a skipped-to replacement starts at zero (the existing rule, kept).
 
 **Verify:** fast selected resolution with delayed/failing next tracks; selected playback does not wait for them.
+
+**As implemented (12 November, D5):** `send()` resolves only the selected song, or the first one after it the speaker can play, and starts the speaker with that one. When that load finishes, `topUp()` runs from its completion. `topUp()` looks up the next songs two at a time (`Semaphore(2)`) and adds each with `addMediaItem` as soon as the songs before it are added. The owner generation, casting state and speaker are checked before every add. Test: `CastOwnerChangeTest.theSelectedSongStartsWithoutWaitingForTheNextOnes`. Not checked with a real speaker.
 
 #### 4.3.2 Loaded collection selection
 
@@ -1169,6 +1186,15 @@ private val acquisitions = ConcurrentHashMap<String, SabrAcquisition>()      // 
 7. Tests: open at 0, read 1 MB, close, open at 512 kB → no second network request and correct bytes; two readers at different offsets; producer failure reaches both; grace expiry frees the spool.
 
 **Verify:** cold/warm/partial cache, holes, forward/backward seeks, recovery, representation change and network loss.
+
+**As implemented (12 November, D7):**
+
+- New `SabrAcquisition.kt`. `SabrAcquisitions` keeps one `SabrAcquisition` per `scheme:key`. Readers attach and detach; the download runs at most 512 KiB past the furthest reader, close to the old per-reader channel.
+- `SabrSpool` keeps the first 8 MiB in memory and spills the rest to `cacheDir/sabr-spool/`. The service clears that folder at start-up and then sets it.
+- A reader waits on a condition, re-checked every 250 ms against its own open state. A producer failure reaches every reader as `SabrPlaybackFailure`, after the bytes that did arrive. With no readers, the acquisition is freed after a 10-second grace period.
+- `SabrAudioDataSource` now only keeps an offset; the per-open channel and the skip-counting loop are gone. Fault injection stays in the producer.
+- Tests: `SabrAcquisitionTest`. It covers a reopen at 512 kB with one download, reads into the spilled part, two readers at different offsets, a failure reaching both readers, the grace period freeing the bytes, and the registry sharing one download per key.
+- Not checked on the phone: seeks, cache holes, recovery, network loss.
 
 ### 4.5 Measure playback RAM before policy changes
 
@@ -1243,6 +1269,8 @@ private fun chosenQuality(download: Boolean) = streamingAudioQuality(dataSaverPr
 5. 4.6.1 and the download engine's own metered checks can read the same field.
 6. Test: a fake `MeteredWatch` flips while a lookup is pending; the next lookup uses the new quality; no `ConnectivityManager` call is made from the lookup path.
 
+**As implemented (12 November, D9):** new `MeteredNetwork` object. `start` reads `isActiveNetworkMetered` once, then follows `registerDefaultNetworkCallback`; unknown and lost count as metered. `metered(context)` starts the watch the first time it is called, so the first lookup never sees the default before the real state. The resolver's quality choice and the Encore genre lookup read it. `PlayerDeckParts` still reads the system state in composition; left as is. The video-id regex is a compiled private constant in the resolver; 5.8.2's shared constant does not exist yet. Test: `MeteredNetworkTest`.
+
 #### 4.6.3 Open the disk cache before the first play
 
 **S2-P2-3.** `MusicDiskCache` creates its `SimpleCache` lazily; the first users are in the play path (`PlaybackSources.kt` 105, 150, 165). The cache has no size cap (`FreeSpaceCacheEvictor` keeps 2 GiB free), so the index load can be large. Touch it on I/O from the resolver's existing two-second prewarm.
@@ -1260,6 +1288,8 @@ runtimeScope.launch(Dispatchers.IO) {
 1. `MusicDiskCache.get` is already safe to call from any thread (it builds lazily under its own lock); this only moves the first call off the play path. If the first play arrives while the warm-up is running, it waits on the same lock for the remainder instead of doing the whole load itself.
 2. Do not delay it by two seconds like the provider prewarm: start it as soon as the service is created, since a widget or notification tap can ask for playback immediately.
 3. Record the load time once in the event log (`disk_cache_ready ms=…`), so 0.2's tap-to-sound numbers can show whether this was ever on the critical path.
+
+**As implemented (12 November, D10):** the resolver's `init` launches one I/O job, without the prewarm's two-second wait, that starts `MeteredNetwork`, opens `MusicDiskCache` and its stream index, and logs `disk_cache_ready ms=…` (or `disk_cache_warm_failed`). It runs under the same condition as the prewarm (the solver bridge is installed and background provider work is enabled). An ungated first version ran in every JVM UI test that built the resolver, and three PR lane runs then failed on different UI tests that timed out.
 
 #### 4.6.4 Small queues in the command
 
@@ -1293,6 +1323,8 @@ val prepared = withContext(queueDecoder) { text?.let(::decodePlaybackSnapshot)?.
 **Verify:** cold and warm tap-to-sound, skip-next with crossfade off and on, metered/unmetered switch mid-session, Data Saver, quality preference change, large queue (file path) and one-song tap (inline path), account switch.
 
 **Phase exit:** equivalent audio, prompt selected startup, correct cache/recovery behavior, bounded obsolete work and mandatory PR lane passed.
+
+**As implemented (12 November, D11):** `sendCatalogQueue` puts a queue whose encoded text is at most `INLINE_QUEUE_CHARS` (32 k characters, about 64 KiB in a parcel) in the command as `queueInline`, and writes a file only for a larger queue. The service accepts either, with the file-name pattern compiled once (`QUEUE_FILE`). Both go through `readQueueRequest`: an inline queue wins and leaves any file alone, and a file is size-checked, read and deleted. Test: `QueueRequestTest`. On the phone, check the tap-to-sound numbers for a one-song tap and a large playlist.
 
 ## Phase 5 — Existing rendering, artwork and UI improvements
 

@@ -151,7 +151,7 @@ internal class AppContainer(context: Context, val runtime: RuntimeDependencies =
     val encore: EncoreRepository by lazy { EncoreRepository(libraryState, genres = { names -> encoreGenres.cached(names) }) }
     val encoreGenres: EncoreGenres by lazy {
         EncoreGenres(libraryState, runtime.httpCalls, runtime.clocks::wallTimeMillis, enabled = { encoreGenresOn(app) },
-            unmetered = { app.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered == false })
+            unmetered = { !MeteredNetwork.metered(app) })
     }
     val snapshots: PlaybackSnapshotRepository by lazy {
         PlaybackSnapshotRepository(libraryState, epochs, runtime.clocks::wallTimeMillis,
