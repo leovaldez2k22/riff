@@ -12,10 +12,11 @@ internal class DesktopHostTestFixture : ExternalResource() {
     fun create(
         directory: java.io.File = temporary.newFolder(),
         catalogGateway: (suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage)? = null,
-        enableDataLayer:Boolean=false
+        enableDataLayer:Boolean=false,
+        decoder:PcmDecoderFactory=TestDecoderFactory
     ): DesktopHost {
         val entries=FixtureTracks.all.map{QueueEntry(song=it)}
-        return DesktopHost(audioBridge=testAudioBridge(directory),directory=directory,
+        return DesktopHost(audioBridge=testAudioBridge(directory,decoder),directory=directory,
             executor=java.util.concurrent.Executor{it.run()},
             audioExecutor=java.util.concurrent.Executor{it.run()},
             lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(searchSuggestionsEnabled=false,currentTrack=entries.first().song,currentEntryId=entries.first().queueId,queueEntries=entries,libraryTracks=FixtureTracks.all),

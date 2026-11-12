@@ -53,17 +53,18 @@ class DesktopBackupExporter(private val store:SqliteLibraryRepository,
                 }
                 line(buildJsonObject{put("riff","local-data");put("schema",1);put("exported_at",now());put("app","Riff Desktop")})
                 store.withDatabaseRead{store.readSnapshot{
-                    val scopes=(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_occurrence UNION SELECT scope FROM playlist UNION SELECT scope FROM download_job"){it.getString(1)}+deviceRecords.map{it.scope}).distinct().sortedWith(compareBy<String>{when(it){Scopes.LOCAL->0;Scopes.GUEST->1;else->2}}.thenBy{it})
+                    val scopes=(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_occurrence UNION SELECT scope FROM playlist UNION SELECT scope FROM download_job UNION SELECT scope FROM never_play"){it.getString(1)}+deviceRecords.map{it.scope}).distinct().sortedWith(compareBy<String>{when(it){Scopes.LOCAL->0;Scopes.GUEST->1;else->2}}.thenBy{it})
                     var owners=0
                     for(scope in scopes){
                         active();ownerKey=scope
                         val account=digest(scope);val supported=scope in setOf(Scopes.LOCAL,Scopes.GUEST)||account!=null
                         if(!supported||owners>=64){
-                            val n=store.query("SELECT (SELECT count(*) FROM history_occurrence WHERE scope=?)+(SELECT count(*) FROM playlist_entry WHERE scope=?)+(SELECT count(*) FROM download_job WHERE scope=?)",scope,scope,scope){it.getInt(1)}.single()+deviceRecords.count{it.scope==scope}
+                            val n=store.query("SELECT (SELECT count(*) FROM history_occurrence WHERE scope=?)+(SELECT count(*) FROM playlist_entry WHERE scope=?)+(SELECT count(*) FROM download_job WHERE scope=?)+(SELECT count(*) FROM never_play WHERE scope=?)",scope,scope,scope,scope){it.getInt(1)}.single()+deviceRecords.count{it.scope==scope}
                             skip("unmapped_owner",n);continue
                         }
                         owners++
                         line(buildJsonObject{put("t","owner");put("kind",when(scope){Scopes.LOCAL->"device";Scopes.GUEST->"guest";else->"provider"});account?.let{put("id",it)}})
+                        if(scope!=Scopes.LOCAL)NeverPlayRepository(store).entries(scope).forEach{e->put("never_play",buildJsonObject{put("t","never_play");put("key",e.key);put("artist",e.artist);put("name",e.name.take(180));put("at",e.at)},1000)}
                         for(record in deviceRecords.filter{it.scope==scope})when(record.type){
                             "setting"->{val name=record.value.text("k");val value=record.value["v"] as? JsonPrimitive
                                 if(scope!=Scopes.LOCAL||value==null||AndroidBackupSettings.value(name,value)==null)skip("setting")

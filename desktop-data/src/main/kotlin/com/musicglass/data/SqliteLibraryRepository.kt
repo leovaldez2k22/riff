@@ -39,15 +39,15 @@ class SqliteLibraryRepository(
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
         JdbcSqliteDriver(url).use {driver->
             val version=driver.executeQuery(null,"PRAGMA user_version",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
-            check(version in 0..9){"Library was written by a newer app"}
-            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=9",0)}}
-            if(version in 1L..8L){LibraryDb(driver).transaction{
+            check(version in 0..10){"Library was written by a newer app"}
+            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=10",0)}}
+            if(version in 1L..9L){LibraryDb(driver).transaction{
                 val collisions=driver.executeQuery(null,"SELECT count(*) FROM(SELECT scope,occurrence FROM history_span GROUP BY scope,occurrence HAVING count(DISTINCT track_id)>1)",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
                 check(collisions==0L){"Legacy listening occurrence contains multiple recording identities; database preserved for review"}
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_DDL)
-                LibraryDb.Schema.migrate(driver,version,9)
+                LibraryDb.Schema.migrate(driver,version,10)
                 migrationObserver(LibraryMigrationCheckpoint.AFTER_DDL)
-                driver.execute(null,"PRAGMA user_version=9",0)
+                driver.execute(null,"PRAGMA user_version=10",0)
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_COMMIT)
             };migrationObserver(LibraryMigrationCheckpoint.AFTER_COMMIT)}
         }

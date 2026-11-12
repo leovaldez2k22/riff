@@ -77,3 +77,11 @@ R2.29 all-silence, R2.30 transition eligibility/analysis integration and R2.31 d
 **Owner screen check:** In Library, albums, playlists (including two copies of one song), search and Encore → Listening history, inspect the check gutter and glass popup at narrow/wide sizes, large text and multiple DPI settings. Use Ctrl-click, Shift-click, Ctrl+A, Shift+arrows, Space and Escape; verify tap order after sorting, keyboard access to all four actions, local playlist choice, skip notices and clearing when leaving/changing account. Headless keyboard tests and gallery images are narrower evidence. See [selection status](selection-status.md).
 
 No new listening check or decision is required for selection. Existing `nativeAudioTest`, `nativeBackgroundTest` and endpoint-opening acceptance remain held and were not run. Account playlist writes stay hidden until Step 20 and D8; Never play stays hidden until Step 7. Neither later step was started.
+
+## R2.13 / PLAN 12.7 — Never play
+
+- **Native / listening hold:** a blocked song next in line during a blend. Confirm the prepared next deck cannot be heard, blocking the presented incoming song skips now, and stop/repeat/direct-once behavior is correct through real output. Memory decoder/output and host/protocol checks cannot close this gate. `nativeAudioTest`, `nativeBackgroundTest` and endpoint-opening acceptance remain held and were not run.
+- **Owner screen check:** song/player menus and Play again labels, selection Never play and skipped/capacity notices, Settings → Library → Not interested and Undo, narrow/wide/large-text/DPI views. Inspect current-account list switching once the account UI exists. No window was opened by this step.
+- **Account-write hold:** Android’s 9 November song feedback/undo is intentionally deferred to Step 20 / D8. Local rule changes and backup import/export send nothing to YouTube Music. No new owner decision is needed for this local implementation.
+
+Receipts and adaptations: [Never play status](never-play-status.md). Earlier Step 6 references to Never play being hidden describe that step’s state; R2.13 now wires the action.

@@ -27,6 +27,8 @@ internal class LibraryCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Library) {
         with(host) {
             when (command) {
+                is DesktopCommand.SetNeverPlay -> changeNeverPlay(command.entry,command.blocked,command.expected)
+                is DesktopCommand.NeverPlaySelection -> blockSelection(command.tracks,command.expected)
                 is DesktopCommand.AddSelectionToPlaylist -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)

@@ -42,6 +42,8 @@ internal sealed interface DesktopCommand {
     data class RemoveFromQueue(val trackId: String) : Queue
     data class RemoveQueueEntry(val queueId: String) : Queue
     data object UndoQueueAction : Queue
+    data class SetNeverPlay(val entry:NeverPlayEntry,val blocked:Boolean,val expected:AccountToken):Library
+    data class NeverPlaySelection(val tracks:List<SongItem>,val expected:AccountToken):Library
     data class QueueSelection(val tracks:List<SongItem>,val next:Boolean,val expected:AccountToken):Queue
     data class DownloadSelection(val tracks:List<SongItem>,val expected:AccountToken):Library
     data class AddSelectionToPlaylist(val id:String,val tracks:List<SongItem>,val expected:AccountToken):Library
@@ -129,6 +131,9 @@ internal sealed interface DesktopCommand {
 
 /** Complete snapshot of desktop application state. */
 internal data class HostSnapshot(
+    val neverPlayEntries:List<NeverPlayEntry> = emptyList(),
+    val neverPlayScope:String="guest",
+    val neverPlayOverride:String?=null,
     val protocolMajor: Int = 2,
     val running: Boolean = true,
     val closeToTray: Boolean = false,

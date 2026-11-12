@@ -5,9 +5,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),DataTransfer("Data transfer") }
+internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),DataTransfer("Data transfer") }
 
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState()) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null) {
+    val host=LocalDesktopHost.current
+    val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
     val glassQuality=state.glassQuality;val reducedMotion=state.reducedMotion;val volumeBoost=state.volumeBoost;val crossfadeEnabled=state.crossfadeEnabled
     val onSetGlassQuality:(GlassQuality)->Unit={dispatch(DesktopCommand.SetGlassQuality(it))}
     val onSetReducedMotion:(Boolean)->Unit={dispatch(DesktopCommand.SetReducedMotion(it))}
@@ -64,6 +66,16 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         }}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
+                    }
+                    SettingsSection.Library->{
+                        item{RiffText("Not interested",style=RiffText.sectionHeading);RiffText("Songs and artists that never play automatically for this account. A song you choose directly can play once. Kept only on this device.",color=RiffColors.muted,maxLines=4)}
+                        if(neverPlay.isEmpty())item{RiffText("No songs or artists blocked")}
+                        items(neverPlay.asReversed(),key={"never:${it.artist}:${it.key}"}){entry->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                                Column(Modifier.weight(1f)){RiffText(entry.name.ifBlank{entry.key});RiffText(if(entry.artist)"Artist"else"Song",color=RiffColors.muted)}
+                                if(token!=null)DataAction("Undo"){dispatch(DesktopCommand.SetNeverPlay(entry,false,token))}
+                            }
+                        }
                     }
                     SettingsSection.Privacy->{
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}

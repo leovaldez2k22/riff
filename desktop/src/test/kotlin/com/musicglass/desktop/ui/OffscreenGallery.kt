@@ -55,7 +55,8 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play")))
+        if(args.getOrNull(1)=="never-play"){finish(NeverPlayGallery.render());return}
         if(args.getOrNull(1)=="selection"){finish(SelectionGallery.render());return}
         if(args.getOrNull(1)=="data-transfer"){finish(DataTransferGallery.render());return}
         val fixtures=DesktopHostTestFixture();fixtures.before()
@@ -94,6 +95,7 @@ internal object OffscreenGallery {
             files+=PhaseEightGallery.render(host)
             files+=DataTransferGallery.render()
             files+=SelectionGallery.render()
+            files+=NeverPlayGallery.render().filter{it !in files}
         }finally {fixtures.after()}
         finish(files)
     }

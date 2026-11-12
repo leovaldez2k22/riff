@@ -1,0 +1,4 @@
+CREATE TABLE never_play (
+ scope TEXT NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,added_at INTEGER NOT NULL,
+ PRIMARY KEY(scope,kind,id),CHECK(kind IN ('song','artist')),CHECK(added_at>=0)
+);

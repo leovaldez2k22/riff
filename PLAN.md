@@ -1941,12 +1941,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Sharing on desktop copies to the clipboard and says so. The link is built locally, with no API call (Q8). The jump is in the context menu and has a shortcut in `ShortcutRegistry` (Task 5.15), checked against the existing keys. It shows only where Android found data for the same kind of item.
   - **Verification Step:** Android's formatter and heat-marker fixtures pass on desktop. Local files never produce a link.
 
-- **[ ] Task 12.7: Never play this artist or song (#5)**
-  - **Goal:** The block list, applied wherever a queue is built. Needs Task 6.2.
-  - **Files to Create / Modify / Delete:** Create the block-list table in `desktop-data`. Modify `$D/host/QueuePlanner.kt`, `$D/ui/kit/RiffContextMenu.kt`, the Settings screen.
+- **[x] Task 12.7: Never play this artist or song (#5)**
+  - **Goal:** Per-account song/artist rules, applied wherever a queue is built. Needs Task 6.2 and selection Task 12.8 (R2.12).
+  - **Files to Create / Modify / Delete:** `$SQ/9.sqm` (schema 10), `$DD/NeverPlayRepository.kt`, host queue/playback/radio adapters, menu/selection/Settings UI, backup import/export and tests.
   - **Key Classes, Interfaces & Signatures:** The same rules as Android, in `riff-core` if it exists.
   - **Implementation Details:** Q5 applies: blocked songs are skipped in automatic play and chosen queues, with a one-time override on a direct play. Blocking the playing song skips it now. The check reads the planner's state, never the mixer thread, so Risk 1's rules still hold.
-  - **Verification Step:** Android's block-list cases pass. A queue that is entirely blocked stops with a reason. **Native** passes with a blocked song next in line during a blend.
+  - **Verification Step:** Android's block-list cases pass. A queue that is entirely blocked stops with a reason. **Native owner acceptance (held):** verify a blocked song next in line during a blend.
+  - **Done 12 November 2026 (R2.13):** Stable song/channel IDs, 1,000 entries per owner, Settings → Library → Not interested with Undo, song/player menus and selection action. The visible queue retains occurrences; an immutable host projection removes blocked entries from worker preparation and transitions, with a 50-entry barrier and bounded repeat/direct-once handling. Blocking the presented song skips now. Schema-1 backup import/export now carries never-play rules. **Source correction:** Android’s 9 November `neverPlayEverywhere` also sends song feedback to YouTube; desktop stays local-only under the owner’s no-account-write rule and Task 9.5 / Step 20 / D8. No account write was implemented. Automated receipts, fixes and held screen/Native checks: [Never play status](docs/desktop/never-play-status.md). Checks: 147 focused tests plus 18 final ownership checks pass; 198 offscreen images, zero windows; full desktop lane PASS_LOCAL, 132 suites / 713 tests, zero failures/skips. Earlier real failures were reproduced alone and fixed; no assertion was weakened or failure accepted as a flake.
 
 - **[x] Task 12.8: Select several songs (#22)**
   - **Goal:** Ctrl-click, Shift-click and Ctrl+A in lists, then Play next, Download or Add to playlist. Needs Phase 6.

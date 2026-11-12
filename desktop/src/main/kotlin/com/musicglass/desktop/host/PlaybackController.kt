@@ -27,22 +27,24 @@ internal class PlaybackController(private val host: HostContext) {
                     handle(DesktopCommand.PlayCollection(tracks))
                 }
                 is DesktopCommand.PlayQueueEntry -> if (command.expectedRevision == snapshot.queueRevision) {
-                    snapshot.queueEntries.firstOrNull { it.queueId == command.entryId }?.let { entry -> select(entry) }
+                    snapshot.queueEntries.firstOrNull { it.queueId == command.entryId }?.let { entry -> select(entry,direct=true) }
                 }
                 is DesktopCommand.PlayTrack -> {
                     cancelLinkedResolution()
                     val entry = snapshot.queueEntries.firstOrNull { it.song.id == command.track.id && it.song.scope == command.track.scope }
                     if (entry == null) {
                         val added = QueueEntry(song = command.track)
+                        mutableState.value=snapshot.copy(neverPlayOverride=added.queueId)
                         commitQueue(snapshot.queueEntries + added, added.queueId, 0, true)
                     } else {
-                        select(entry, cancelLink = false)
+                        select(entry, cancelLink = false,direct=true)
                     }
                 }
                 is DesktopCommand.PlayCollection -> if (command.tracks.isNotEmpty()) {
                     cancelLinkedResolution()
                     val entries = command.tracks.map { QueueEntry(song = it) }
                     val selected=entries[command.startIndex.coerceIn(entries.indices)].queueId
+                    mutableState.value=snapshot.copy(neverPlayOverride=selected)
                     queueOrder.loaded(snapshot.isShuffle,entries.map{it.queueId}.takeIf{snapshot.isShuffle})
                     val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
                     mutableState.value=snapshot.copy(unshuffledOrder=entries.map{it.queueId})
@@ -53,7 +55,7 @@ internal class PlaybackController(private val host: HostContext) {
                     val mode = RepeatMode.entries[(snapshot.repeatMode.ordinal + 1) % RepeatMode.entries.size]
                     mutableState.value = snapshot.copy(repeatMode = mode)
                     persistPlaybackSnapshot()
-                    liveOrReload { listOf(AudioCommand.SetRepeatMode(audioBridge.nextId(), mode)) }
+                    liveOrReload { listOf(AudioCommand.SetRepeatMode(audioBridge.nextId(), effectiveNeverPlayRepeat(snapshot))) }
                 }
                 is DesktopCommand.SetVolume -> {
                     require(command.fraction.isFinite())
@@ -145,8 +147,9 @@ internal class PlaybackController(private val host: HostContext) {
     }
 
     /** Plays [entry] from the start: a pick from the queue, Next, Previous, or Play on a track already queued. */
-    private fun HostContext.select(entry: QueueEntry, cancelLink: Boolean = true, positionMs: Long = 0, play: Boolean = true) {
+    private fun HostContext.select(entry: QueueEntry, cancelLink: Boolean = true, positionMs: Long = 0, play: Boolean = true,direct:Boolean=false) {
         if (cancelLink) cancelLinkedResolution()
+        if(direct)mutableState.value=snapshot.copy(neverPlayOverride=entry.queueId)
         mutableState.value = snapshot.copy(currentEntryId = entry.queueId, currentTrack = entry.song, playbackPositionMs = positionMs, presentation = null, secondaryEntryId = null, secondaryPositionMs = 0, playWhenReady = play)
         persistPlaybackSnapshot()
         applyQueue(HostContext.SelectIntent(entry.queueId, positionMs))
@@ -197,6 +200,7 @@ internal class PlaybackController(private val host: HostContext) {
 
     private fun HostContext.advance(next: Boolean) {
         cancelLinkedResolution()
+        if(advanceNeverPlay(next))return
         if (snapshot.queueEntries.isEmpty()) return
         val index = snapshot.queueEntries.indexOfFirst { it.queueId == snapshot.asPresented().currentEntryId }.coerceAtLeast(0)
         val target = index + if (next) 1 else -1
