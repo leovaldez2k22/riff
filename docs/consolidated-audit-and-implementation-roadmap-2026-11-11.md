@@ -131,7 +131,7 @@ Work the tasks in this order. Each task is one change with its own focused check
 | E13 | 5.9 | Plus `Visualizer.kt`, `SleepTimer.kt` | Visualizer in the draw phase; countdown ticks at its display step (5.9.2 dropped: Phase 7 replaces the backdrop recording) **Done 12 Nov (no phone):** focused tests and PR lane (PASS_LOCAL) pass; committed with Batch E; phone check overnight |
 | **Owner gate** | 5.8.6–5.8.7 | every source file | Package split and service extraction: ask before starting, the diff touches most files |
 
-**Batch F — Kyant migration (committed, owner 11 Nov).** Phases 6–8 after E2's baseline, every glass surface in the app. Phase 9 closes each finished track. The 5.7 proposals wait for product decisions.
+**Batch F — Kyant migration (committed, owner 11 Nov).** Phases 6–8 after E2's baseline, every glass surface in the app. Phase 9 closes each finished track. The 5.7 proposals were decided and built on 13 November (see 5.7).
 
 ## Phase 0 — Preparation and reliable measurements
 
@@ -1818,6 +1818,15 @@ These E product opportunities are not prerequisites for performance/correctness 
 4. Recovery in place: covered by 5.6.1 if accepted; avoid a second status system.
 
 A page on each, with the questions for the owner, is in [proposals-5.7-2026-11-12.md](proposals-5.7-2026-11-12.md) (12 November, for discussion on 13 November).
+
+**Owner's decisions, 13 November, built the same day before Kyant (focused tests and PR lane; phone screenshots pending):**
+
+1. Offline Home: Home stays as it is. When the feed fails and the phone has no internet at all, Home's can't-load row adds "Go to Downloads" (`offlineDownloadsShortcut`, `HomeOfflineTest`).
+2. Lyric seek preview, reshaped by the owner: the seek bar draws a YouTube-style loaded layer (dark track, lighter buffered part, white played part, from `Player.bufferedPosition`). While the thumb is dragged, the "High quality" label under the bar shows the lyric line at the thumb's time and returns when the drag ends or between lines. No bubble, no cached mark (`seekLyricLine`, `rememberSeekLyrics`).
+3. Queue: the header always says the time left: the rest of this song plus every queued song, "About" when a song has no known length, "· autoplay on" while autoplay adds songs (`QueueTime.kt`). No provenance marks and no "Clear suggestions". A refresh button replaces only the songs autoplay added; the current song and the user's picks stay (`REFRESH_SUGGESTIONS`, `QueueCoordinator.refreshSuggestions`).
+4. Recovery in place: approved; 5.6.1 is it.
+
+The owner's own ideas, built the same day: no "NOW PLAYING" heading in the player, and pull down at the top of Home to refresh the feed (the shelves on screen stay while it loads).
 
 ### 5.8 Code health
 

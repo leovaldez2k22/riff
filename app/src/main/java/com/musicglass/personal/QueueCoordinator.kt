@@ -124,16 +124,17 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun trackFromItem(item: MediaItem): ProviderTrack {
         val m = item.mediaMetadata; val e = m.extras
         return ProviderTrack(item.mediaId.removePrefix("yt:"), m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(),
-            m.artworkUri?.toString(), e?.getString("artistId"), e?.getString("albumId"), m.albumTitle?.toString().orEmpty(), e?.getBoolean("live") == true, e?.getBoolean("music", true) != false)
+            m.artworkUri?.toString(), e?.getString("artistId"), e?.getString("albumId"), m.albumTitle?.toString().orEmpty(), e?.getBoolean("live") == true, e?.getBoolean("music", true) != false, m.durationMs)
     }
     /** An entry whose stream is looked up only when the player reaches it. */
-    fun catalogItem(track: ProviderTrack, entryId: String = newEntryId()): MediaItem =
-        buildCatalogItem(track, entryId, offline.indexedArtwork(offline.currentScope, track.videoId))
+    fun catalogItem(track: ProviderTrack, entryId: String = newEntryId(), automatic: Boolean = false): MediaItem =
+        buildCatalogItem(track, entryId, offline.indexedArtwork(offline.currentScope, track.videoId), automatic)
     /** Any thread: [catalogItem] with the downloaded artwork already looked up. Touches no store and no coordinator state. */
-    fun buildCatalogItem(track: ProviderTrack, entryId: String, artwork: File?): MediaItem = MediaItem.Builder().setMediaId("yt:${track.videoId}")
+    fun buildCatalogItem(track: ProviderTrack, entryId: String, artwork: File?, automatic: Boolean = false): MediaItem = MediaItem.Builder().setMediaId("yt:${track.videoId}")
         .setUri("catalog://${track.videoId}").setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
             .setAlbumTitle(track.album).setArtworkUri(artwork?.let(Uri::fromFile) ?: validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse))
-            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic) }).build()).build()
+            .setDurationMs(track.durationMs)
+            .setExtras(Bundle().apply { putString(ENTRY_ID, entryId); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putBoolean("video", track.isLive); putBoolean("music", track.isMusic); putBoolean(AUTOMATIC, automatic) }).build()).build()
     /** An entry with its stream. The stream's address and headers stay in this process and are never saved. */
     fun providerItem(listedTrack: ProviderTrack, stream: ProviderStream, entryId: String = newEntryId(), tail: Boolean = false): MediaItem {
         val track = resolvedPlaybackTrack(listedTrack, stream)
@@ -149,7 +150,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         val videoUri = stream.sabrVideoBootstrap?.let { Uri.parse("sabrvideo://${sabr(it)}") } ?: stream.videoUrl?.let(Uri::parse)
         videoUri?.let(::headers)
         held[slot] = Held(sabrKeys, headerUris)
-        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || track.isLive || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate) }
+        val extra = Bundle().apply { putString(ENTRY_ID, entryId); putString("videoUri", videoUri?.toString()); putBoolean("video", videoUri != null || track.isLive || stream.includesVideo); putString("artistId", track.artistId); putString("albumId", track.albumId); putBoolean("live", track.isLive); putString("profileId", stream.profileId); putString("sourceVideoId", stream.sourceVideoId ?: track.videoId); putBoolean("music", track.isMusic); putInt("itag", stream.itag); putInt("bitrate", stream.bitrate); putBoolean(AUTOMATIC, entryId in autoEntries) }
         val hls = stream.mimeType?.contains("mpegurl", true) == true
         // HLS forbids MediaItem custom cache keys; live/video also bypass the audio cache.
         val cacheKey = if (!hls && !track.isLive && !stream.includesVideo && videoUri == null)
@@ -158,7 +159,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         return MediaItem.Builder().setMediaId("yt:${track.videoId}").setUri(uri).setCustomCacheKey(cacheKey)
             .apply { if (hls) setMimeType(MimeTypes.APPLICATION_M3U8) }
             .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist).setAlbumTitle(track.album)
-                .setArtworkUri(validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse)).setExtras(extra).build()).build()
+                .setArtworkUri(validProviderArtworkUrl(track.artworkUrl)?.let(Uri::parse)).setDurationMs(track.durationMs).setExtras(extra).build()).build()
             .also { resolvedStreams[entryId] = stream; audio.learnLoudness(it, stream.loudnessDb) }
     }
     /** The outgoing song's copy for a crossfade: its resolved stream when there is one. */
@@ -417,13 +418,30 @@ internal class QueueCoordinator(private val context: Context, private val scope:
                     val key = track.recordingKey()
                     if (track.videoId in queuedIds || (0 until player.mediaItemCount).any { player.getMediaItemAt(it).recordingKey() == key }) continue
                     if (!queuedIds.add(track.videoId)) continue
-                    player.addMediaItem(catalogItem(track).also { autoEntries.add(it.entryId()) }); added++
+                    player.addMediaItem(catalogItem(track, automatic = true).also { autoEntries.add(it.entryId()) }); added++
                     if (added == 1) status(player, true, string(R.string.adding_youtube_music_recommendations))
                 }
                 status(player, false, if (added > 0) string(R.string.music_from_youtube_music) else string(R.string.no_more_playable_recommendations_right_now))
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (started == generation) status(player, false, string(R.string.couldn_t_load_recommendations_your_current_s)) }
         }
+    }
+
+    /**
+     * Owner, 13 Nov: the queue's refresh button. The songs autoplay added after the one playing go; the ones the user
+     * chose stay where they are. A fresh batch follows, seeded by the song playing now. Songs taken out stay in
+     * [queuedIds], so the new batch does not bring them back.
+     */
+    fun refreshSuggestions(player: Player) {
+        val current = player.currentMediaItem ?: return
+        if (current.mediaMetadata.extras?.getBoolean("live") == true || !current.mediaId.startsWith("yt:")) return
+        radioJob?.cancel(); radioJob = null
+        for (index in player.mediaItemCount - 1 downTo player.currentMediaItemIndex + 1) {
+            val entry = player.getMediaItemAt(index).entryId()
+            if (entry in autoEntries) { player.removeMediaItem(index); autoEntries.remove(entry) }
+        }
+        radioSeed = current.mediaId.removePrefix("yt:"); radioContinuation = null; radioEnded = false; candidates.clear()
+        replenish(player, onDemand = true)
     }
 
     /**

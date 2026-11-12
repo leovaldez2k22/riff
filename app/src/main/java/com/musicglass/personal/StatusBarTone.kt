@@ -24,7 +24,7 @@ import kotlin.math.pow
 
 /**
  * Feature 33: the status bar's clock and icons turn dark over a light picture and back to white over Riff's dark
- * screens. Riff's own controls over the same picture (close, "NOW PLAYING") follow the same decision through
+ * screens. Riff's own controls over the same picture (the close button) follow the same decision through
  * [LocalLightPicture]. Screens inside the shell (album, artist and playlist headers, Home's photo) sit under Feature
  * 11's top fade, which darkens the strip under the status bar enough for white icons on any picture, so the
  * full-screen player, drawn over that fade, is the one place that asks.

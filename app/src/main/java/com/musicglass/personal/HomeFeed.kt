@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 internal const val SPEED_DIAL_SCRIM_DP = 42
 internal val speedDialScrim = arrayOf(0f to Color.Transparent, .45f to Color.Black.copy(alpha = .62f), 1f to Color.Black.copy(alpha = .9f))
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGateway,
     collections: LocalCollections, provider: YouTubeMusicProvider, onNotice: (String) -> Unit,
@@ -85,11 +86,13 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
     var loading by remember(mood,provider.authRevision,epoch) { mutableStateOf(!feedReady) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    // Pulled down at the top (owner, 13 Nov): the shelves on screen stay while the fresh feed loads.
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(provider.authRevision, mood, epoch, refresh) {
-        error = null; loading = provider.cachedFeed("home:$mood")==null
+        error = null; loading = provider.cachedFeed("home:$mood")==null && shelves.isEmpty()
         provider.homeSections(mood).fold(onSuccess = { shelves = it;feedReady=true },
             onFailure = { error = it.message ?: string(R.string.youtube_music_is_unavailable) })
-        loading = false
+        loading = false; refreshing = false
     }
     LaunchedEffect(provider.authRevision, epoch, refresh) {
         if (provider.signedIn) provider.profile()
@@ -129,6 +132,12 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
     val shelfKeys = remember(orderedShelves) { occurrenceKeys(orderedShelves) { "shelf:" + it.title } }
     Box(Modifier.fillMaxSize()) {
     if(mood.isNotBlank()) MoodBackdrop(mood)
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, state = pull,
+        onRefresh = { uiHaptic(); refreshing = true; provider.feedCache.invalidate(provider.feedKey("home:$mood")); refresh++ },
+        modifier = Modifier.fillMaxSize().testTag("home_pull_refresh"),
+        indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing,
+            color = Pink, modifier = Modifier.align(Alignment.TopCenter).padding(top = statusInset)) }) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = statusInset + 2.dp, bottom = bottom + 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item(key = "home_heading", contentType = "home_heading") {
@@ -157,6 +166,9 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(message, color = Muted)
                 Text(string(R.string.retry), color = Pink, modifier = Modifier.clickable { uiHaptic();  refresh++ }.padding(8.dp))
+                // With no connection at all, the songs that play anyway are one tap away (owner, 13 Nov).
+                if (offlineDownloadsShortcut(error, phoneHasInternet(photoContext))) Text(string(R.string.go_to_downloads), color = Pink,
+                    modifier = Modifier.testTag("home_go_downloads").clickable { uiHaptic(); model.push(Route.Downloads) }.padding(RiffSpace.item))
             }
         } }
         if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") {
@@ -192,6 +204,7 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
             Text(string(R.string.no_recommendations_available_search_for_musi), color = Muted,
                 modifier = Modifier.padding(horizontal = 20.dp))
         }
+    }
     }
     }
 }

@@ -17,3 +17,7 @@ internal const val RESHUFFLE_QUEUE = "com.musicglass.personal.RESHUFFLE_QUEUE"
 internal const val REORDER_QUEUE = "com.musicglass.personal.REORDER_QUEUE"
 /** Tries the selected entry again after a failure. Carries the entry it was asked for. */
 internal const val RETRY_PLAYBACK = "com.musicglass.personal.RETRY_PLAYBACK"
+/** Owner, 13 Nov: swap the songs autoplay added after the current one for a fresh batch; the user's own picks stay. */
+internal const val REFRESH_SUGGESTIONS = "com.musicglass.personal.REFRESH_SUGGESTIONS"
+/** A queue item's extra: autoplay (radio) added it, the user did not choose it. */
+internal const val AUTOMATIC = "automatic"

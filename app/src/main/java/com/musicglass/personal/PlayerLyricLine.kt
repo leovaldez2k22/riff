@@ -77,7 +77,7 @@ internal fun playerLyricRow(document: LyricsDocument?, atMs: Long): PlayerLyricR
  * 5.4.2: a song's lyrics made ready for the player's line once, when they arrive: the sung lines and the timed
  * lines with their instrumental gaps. [rowAt] then allocates nothing but the row it returns.
  */
-internal class PlayerLyrics private constructor(private val timed: Boolean, private val first: String, private val lines: List<LyricLine>) {
+internal class PlayerLyrics private constructor(val timed: Boolean, private val first: String, private val lines: List<LyricLine>) {
     companion object {
         /** Null for no lyrics, an instrumental song, or lyrics with nothing sung. */
         fun of(document: LyricsDocument?): PlayerLyrics? {
@@ -97,6 +97,37 @@ internal class PlayerLyrics private constructor(private val timed: Boolean, priv
     val last = lines.lastOrNull { !it.gap && it.text.isNotBlank() && it.startMs in 0..atMs }
     return PlayerLyricRow.Line(last?.text ?: first, past = true)
     }
+}
+
+/**
+ * Owner, 13 Nov: the line sung at [atMs], for the seek bar's drag; null between lines (an instrumental stretch) and for
+ * untimed lyrics, which have no place in time.
+ */
+internal fun seekLyricLine(lyrics: PlayerLyrics, atMs: Long): String? {
+    if (!lyrics.timed) return null
+    return (lyrics.rowAt(atMs + DEFAULT_LYRICS_OFFSET_MS) as? PlayerLyricRow.Line)?.text?.takeIf { it.isNotBlank() }
+}
+
+/**
+ * The current song's lyrics for the seek bar: the same load as [PlayerLyricLine] (the repository shares it), so a drag
+ * asks for nothing. Recomposes only when the song or its lyrics change.
+ */
+@Composable
+internal fun rememberSeekLyrics(state: PlaybackUiState, provider: YouTubeMusicProvider): PlayerLyrics? {
+    val context = LocalContext.current
+    val repository = remember(context) { LyricsRepository.get(context) }
+    // Taken from the state the panel already read, so the seek bar adds no read of its own (PlayerFixesTest).
+    val track = remember(state.mediaId, state.title, state.artist, state.album, state.durationMs, state.live, state.video) {
+        if (state.mediaId.isEmpty() || state.live || state.video) null
+        else LyricsTrack(state.mediaId, state.title, state.artist, state.album, state.durationMs)
+    }
+    var document by remember(track) { mutableStateOf<LyricsDocument?>(null) }
+    LaunchedEffect(track) {
+        val wanted = track ?: return@LaunchedEffect
+        repository.observe(wanted) { provider.lyricsFor(wanted.mediaId.removePrefix("yt:"), wanted.durationMs) }
+            .collect { document = it.document }
+    }
+    return remember(document) { PlayerLyrics.of(document) }
 }
 
 /**

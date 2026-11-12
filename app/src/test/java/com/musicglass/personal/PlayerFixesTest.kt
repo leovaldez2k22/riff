@@ -94,8 +94,8 @@ class PlayerFixesTest {
         val player = java.io.File(source, "NowPlaying.kt").readText()
         assertFalse(player.contains("scrimForControl"))
         assertTrue(player.contains("OverPictureIcon(Icons.Rounded.Close"))
-        // Feature 33: the heading's shadow follows the cover: the same deep shadow over a dark one, a light one over a light cover.
-        assertTrue(player.contains("TextStyle(shadow = overPictureShadow(lightPicture))"))
+        // Feature 33's heading is gone (owner, 13 Nov: no "NOW PLAYING"); the shadow still follows the cover elsewhere.
+        assertFalse(player.contains("R.string.now_playing"))
         assertEquals(RiffOverPicture.textShadow, overPictureShadow(light = false))
         val parts = java.io.File(source, "ScreenParts.kt").readText()
         assertFalse(parts.contains("scrimPatch"))

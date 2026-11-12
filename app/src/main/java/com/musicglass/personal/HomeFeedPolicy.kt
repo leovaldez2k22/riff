@@ -25,3 +25,13 @@ internal fun homeSpeedDialCandidates(recent: List<ProviderHomeCard>, shelves: Li
     val other = recent + musicShelves.filterNot(::listenAgainShelf).flatMap { it.cards }
     return (listen + other.filter { it.playableSong() }).distinctBy { it.key() }.take(SPEED_DIAL_SIZE)
 }
+
+/** Home's can't-load row offers Downloads only when the phone has no internet at all, not when YouTube Music failed. */
+internal fun offlineDownloadsShortcut(error: String?, online: Boolean): Boolean = error != null && !online
+
+/** Whether any network the phone uses now offers the internet. */
+internal fun phoneHasInternet(context: android.content.Context): Boolean {
+    val manager = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+    return manager.getNetworkCapabilities(manager.activeNetwork)
+        ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+}

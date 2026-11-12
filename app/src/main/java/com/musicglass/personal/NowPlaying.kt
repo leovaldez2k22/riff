@@ -107,7 +107,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import androidx.compose.runtime.LaunchedEffect
@@ -160,7 +159,7 @@ internal val LIVE_SEEK_EXPLANATION: String get() = string(R.string.live_radio_ca
 
 /** Position ticks only recompose this small subtree; the thumb follows a drag exactly. */
 @Composable
-internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs: Long) {
+internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs: Long, lyrics: PlayerLyrics? = null) {
     var dragging by remember(mediaId) { mutableStateOf(false) }
     var preview by remember(mediaId) { mutableFloatStateOf(0f) }
     val live by remember { derivedStateOf { playback.state.live } }
@@ -175,16 +174,24 @@ internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs:
     val elapsed = remember(shownSecond) { playerClock(shownSecond * 1000) }
     val remaining = remember(shownLeft) { playerClock(shownLeft * 1000) }
     val total = remember(duration) { playerClock(duration) }
+    // Owner, 13 Nov: while the thumb is held, the quality label gives way to the lyric line at the thumb's time. Only
+    // lyrics the player already has are read (the same load as the line above the bar); a drag asks for nothing.
+    val lyricAtThumb by remember(lyrics) { derivedStateOf { if (dragging) lyrics?.let { seekLyricLine(it, preview.toLong()) } else null } }
     Column {
         Edition.Visualizer(playback)
         Edition.ReplayPeakSeek(playback, mediaId, durationMs) {
             SeekSlider(playback, live, dragging, preview, duration, enabled = durationMs > 0 && !live,
                 description = if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, elapsed, total),
-                onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false })
+                onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false },
+                loaded = { if(live) 0f else playback.bufferedMs.toFloat() / duration })
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(if(live) string(R.string.live) else elapsed, color = if(live) Pink else White.copy(alpha = .55f), style = ClockStyle)
-            if(!live) PlayerQualityLabel(mediaId)
+            if(!live) Box(Modifier.weight(1f).padding(horizontal = RiffSpace.item), contentAlignment = Alignment.Center) {
+                lyricAtThumb?.let { Text(it, color = White, style = ClockStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("seek_lyric").semantics { liveRegion = LiveRegionMode.Polite; contentDescription = string(R.string.seek_lyric_at, it) }) }
+                    ?: PlayerQualityLabel(mediaId)
+            }
             Text(if(live) LIVE_SEEK_EXPLANATION else "−$remaining", color = White.copy(alpha = .55f), style = ClockStyle)
         }
     }
@@ -193,11 +200,11 @@ internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs:
 /** The seek bar alone: the one part of the player that reads the position on every tick. */
 @Composable
 private fun SeekSlider(playback: PlaybackGateway, live: Boolean, dragging: Boolean, preview: Float, duration: Long, enabled: Boolean,
-    description: String, onDrag: (Float) -> Unit, onRelease: () -> Unit) {
+    description: String, onDrag: (Float) -> Unit, onRelease: () -> Unit, loaded: () -> Float) {
     val position = if(live) 0f else if (dragging) preview else playback.positionMs
         .coerceIn(0L, duration).toFloat()
     ThinSlider(value=position.coerceIn(0f,duration.toFloat()), onValueChange=onDrag, onValueChangeFinished=onRelease,
-        valueRange=0f..duration.toFloat(), enabled=enabled,
+        valueRange=0f..duration.toFloat(), enabled=enabled, loaded=loaded,
         // Said as a time, not as a percentage; a live stream says why it cannot be moved.
         modifier=Modifier.fillMaxWidth().testTag("playback_seek").semantics {
             contentDescription=string(R.string.position)
@@ -379,11 +386,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 IconButton(onClick = hapticClick(onClose),enabled=!queueOpen, modifier = Modifier.testTag("player_close")) {
                     OverPictureIcon(Icons.Rounded.Close, string(R.string.close_player))
                 }
-                Box(Modifier.weight(1f)) {
-                    Text(string(R.string.now_playing), color = overPictureInk(lightPicture), fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, maxLines = 1,
-                        style = TextStyle(shadow = overPictureShadow(lightPicture)))
-                }
+                // No "NOW PLAYING" heading beside the close button (owner, 13 Nov).
+                Spacer(Modifier.weight(1f))
             }
             }
         }
@@ -500,7 +504,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         }
         if(preferences.playerLyricLine && !state.live && !state.video && fontScale < 1.5f)
             PlayerLyricLine(playback, provider, visible = interactive && !queueOpen, onLyrics = onLyrics)
-        SeekControl(playback, state.mediaId, state.durationMs)
+        SeekControl(playback, state.mediaId, state.durationMs, rememberSeekLyrics(state, provider))
         PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
         AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue)
         PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)

@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.DpSize
 @Composable
 internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier, onValueChangeFinished: (() -> Unit)? = null, enabled: Boolean = true,
-    haptics: SliderHaptics = SliderHaptics.Seek, idle: Dp = RiffPlayer.seekIdle, dragged: Dp = RiffPlayer.seekDragged) {
+    haptics: SliderHaptics = SliderHaptics.Seek, idle: Dp = RiffPlayer.seekIdle, dragged: Dp = RiffPlayer.seekDragged,
+    /** How much has loaded, 0 to 1, drawn between the track and the played part (13 Nov). Read only while drawing. */
+    loaded: (() -> Float)? = null) {
     val feedback = remember(haptics) { SliderHapticTracker(haptics) }
     val mark = LocalSeekMark.current
     val interaction = remember { MutableInteractionSource() }
@@ -47,6 +49,8 @@ internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange
             Canvas(Modifier.fillMaxWidth().height(height).riffBackdropSource(track)) {
                 val radius = CornerRadius(size.height / 2, size.height / 2)
                 drawRoundRect(White.copy(alpha = if (enabled) .26f else .12f), cornerRadius = radius)
+                val ahead = loaded?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                if (ahead > 0 && enabled) drawRoundRect(White.copy(alpha = .45f), size = Size(size.width * ahead, size.height), cornerRadius = radius)
                 val span = (state.valueRange.endInclusive - state.valueRange.start).coerceAtLeast(.001f)
                 val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
                 if (fraction > 0) drawRoundRect(White.copy(alpha = if (enabled) .92f else .35f), size = Size(size.width * fraction, size.height), cornerRadius = radius)
