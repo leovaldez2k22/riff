@@ -31,6 +31,8 @@ internal object RiffSpace {
     val item = 8.dp
     /** Between a title and the line under it. */
     val tight = 4.dp
+    /** A thin progress line laid over an edge (search updating, 5.6.2). */
+    val progressLine = 2.dp
     /** Between chips or small buttons in a row. */
     val chipGap = 6.dp
     /** Above and below a dense row's words. */

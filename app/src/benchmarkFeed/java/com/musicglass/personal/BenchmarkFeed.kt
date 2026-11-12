@@ -46,6 +46,8 @@ import kotlin.math.sin
  *   content call --uri content://<package>.benchmark-feed --method strict  --arg on|off
  *   content call --uri content://<package>.benchmark-feed --method latency --arg <ms before each audio answer>
  *   content call --uri content://<package>.benchmark-feed --method rate    --arg <audio bytes per second, 0 = unlimited>
+ * and one for the app's own glass (on: as installed; off: Solid controls, no glass drawn), read at the next start:
+ *   content call --uri content://<package>.benchmark-feed --method glass   --arg on|off
  * and one read at each request:
  *   content call --uri content://<package>.benchmark-feed --method tracks  --arg <rows in every playlist, 0 = as the fixture>
  */
@@ -108,6 +110,9 @@ class BenchmarkFeed : ContentProvider() {
             "latency" -> edit.putLong("latency", arg?.toLongOrNull()?.coerceIn(0, 5_000) ?: 0)
             "rate" -> edit.putLong("rate", arg?.toLongOrNull()?.coerceAtLeast(0) ?: 0)
             "tracks" -> edit.putInt("tracks", arg?.toIntOrNull()?.coerceIn(0, 2_000) ?: 0)
+            // E2 (0.2, 9.1): the no-glass baseline. Written into the app's own setting, read when the app next starts.
+            "glass" -> { checkNotNull(context).getSharedPreferences("accessibility_display", Context.MODE_PRIVATE).edit()
+                .putBoolean("solid_controls", arg == "off").commit() }
             else -> return null
         }
         edit.commit()

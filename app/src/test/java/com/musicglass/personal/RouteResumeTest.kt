@@ -51,11 +51,17 @@ class RouteResumeTest {
     }
 
     @Test fun muteOnlyPausesLocalPlayingMusic() {
-        assertTrue(shouldPauseOnMute(true, true, true, 0))
-        assertFalse(shouldPauseOnMute(false, true, true, 0))
-        assertFalse(shouldPauseOnMute(true, false, true, 0))
-        assertFalse("Casting has its own volume", shouldPauseOnMute(true, true, false, 0))
-        assertFalse(shouldPauseOnMute(true, true, true, 3))
+        assertTrue(shouldPauseOnMute(true, true, true, 0, previous = 4))
+        assertFalse(shouldPauseOnMute(false, true, true, 0, previous = 4))
+        assertFalse(shouldPauseOnMute(true, false, true, 0, previous = 4))
+        assertFalse("Casting has its own volume", shouldPauseOnMute(true, true, false, 0, previous = 4))
+        assertFalse(shouldPauseOnMute(true, true, true, 3, previous = 4))
+    }
+
+    @Test fun anotherSettingChangingWhileMutedDoesNotPause() {
+        // 13 Nov, phone check: music started with the volume already at 0 played for twelve minutes, then paused when
+        // the screen dimmed, because the watcher hears every system setting. Only a change to 0 is a mute.
+        assertFalse(shouldPauseOnMute(true, true, true, 0, previous = 0))
     }
 
     @Test fun unmutingPlaysOnlyWhatTheMutePaused() {

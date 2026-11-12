@@ -24,6 +24,11 @@ internal class OrtBeatLogits(model: ByteArray) : BeatLogits {
         // Two threads: on the PC two were 25 % faster than one, four little more than two.
         setIntraOpNumThreads(2)
         setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        // D8 (13 Nov, owner's phone): with the default CPU arena the first run's working memory stayed with the
+        // session for the life of the process: native heap 37 MB before it, 744 MB after. Without the arena each run
+        // frees what it took (67 MB after), and a chunk takes about 1.5 s instead of 1.3 s. Turning memory patterns
+        // off as well saved nothing more and made a chunk 1.95 s.
+        setCPUArenaAllocator(false)
     })
 
     override fun run(spect: FloatArray, frames: Int): Pair<FloatArray, FloatArray> {

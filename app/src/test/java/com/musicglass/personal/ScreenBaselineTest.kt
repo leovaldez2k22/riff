@@ -94,7 +94,8 @@ class ScreenBaselineTest {
         }
     }
     /** Waits, in real time, until the provider's answer has been drawn; test time moves in small fixed steps. */
-    private fun settle(tag: String) { repeat(400) { if (compose.count(tag) > 0) return; compose.mainClock.advanceTimeBy(50); Thread.sleep(5) }; fail("$tag never appeared") }
+    // 5.6.2: rows can show, dimmed, while a later search is still under way; the picture is of the settled rows.
+    private fun settle(tag: String) { repeat(400) { if (compose.count(tag) > 0 && compose.count("search_updating") == 0) return; compose.mainClock.advanceTimeBy(50); Thread.sleep(5) }; fail("$tag never appeared") }
 
     @Test fun empty() { search({ reply("search-empty.json") }); settle("content_empty"); matches("search-empty") }
     @Test fun loading() { search({ reply("search-songs.json") }); compose.mainClock.advanceTimeBy(100); assertEquals(1, compose.count("list_skeleton")); matches("search-loading", settleMs = 0) }

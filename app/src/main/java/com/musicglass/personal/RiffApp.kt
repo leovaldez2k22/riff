@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -333,6 +334,15 @@ internal fun RiffApp() {
         SharedTransitionLayout {
         CompositionLocalProvider(LocalLyricsSharedScope provides this) {
         Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current).background(Ink)
+            // 5.6.5: keyboard shortcuts for whatever the focused element left unused (see shellShortcut).
+            .onKeyEvent { event -> when (shellShortcut(event)) {
+                ShellShortcut.PlayPause -> { playback.toggle(); true }
+                ShellShortcut.Search -> { model.tab = "Search"; model.searchFocusRequest++; true }
+                ShellShortcut.Next -> { playback.next(); true }
+                ShellShortcut.Previous -> { playback.previous(); true }
+                ShellShortcut.Back -> { model.back(); true }
+                null -> false
+            } }
             .frostedBackdropSource(frostedBackdrop)
             .onSizeChanged { area = it }
             .semantics { testTagsAsResourceId = true }) {

@@ -59,14 +59,15 @@ internal data class DownloadSummary(val ready: Int, val active: Int, val covers:
     LaunchedEffect(permitted) {
         if (permitted) deviceCount = LocalAudioRepository(context).list().getOrNull()?.size
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ShortcutTile("library:tile:downloads", string(R.string.downloads), downloads?.label ?: " ", Modifier.weight(1f).testTag("library_downloads"),
+    // 5.6.4: the two tiles grow with their text and share the taller one's height.
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShortcutTile("library:tile:downloads", string(R.string.downloads), downloads?.label ?: " ", Modifier.weight(1f).fillMaxHeight().testTag("library_downloads"),
             { model.push(Route.Downloads) }) { CoverCollage(downloads?.covers.orEmpty(), Icons.Rounded.DownloadDone) }
         ShortcutTile("library:tile:device", keyLabel("On device"), when {
             !permitted -> string(R.string.allow_access)
             deviceCount == null -> " "
             else -> songCountLabel(deviceCount!!, "file")
-        }, Modifier.weight(1f).testTag("library_device"), { model.push(Route.DeviceAudio) }) {
+        }, Modifier.weight(1f).fillMaxHeight().testTag("library_device"), { model.push(Route.DeviceAudio) }) {
             Box(Modifier.fillMaxSize().background(Pink.copy(alpha = .18f)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.PhoneAndroid, null, tint = Pink, modifier = Modifier.size(20.dp))
             }
@@ -87,7 +88,7 @@ internal data class DownloadSummary(val ready: Int, val active: Int, val covers:
     SideEffect { chips?.let { val style = it[key]; if (style?.corner != corner || style.content !== body)
         it[key] = GlassChipStyle("", false, corner = corner, content = body) } }
     DisposableEffect(key, bounds, chips) { onDispose { bounds?.remove(key); chips?.remove(key) } }
-    Box(modifier.height(58.dp).onGloballyPositioned { bounds?.set(key, it.transformedBoundsInRoot()) }
+    Box(modifier.heightIn(min = 58.dp).onGloballyPositioned { bounds?.set(key, it.transformedBoundsInRoot()) }
         .clip(RoundedCornerShape(16.dp)).then(if (glass) Modifier else Modifier.background(White.copy(alpha = .06f)))
         .clickable(onClick = hapticClick(onClick))) {
         Box(Modifier.graphicsLayer { alpha = if (glass) 0f else 1f }) { body() }
@@ -95,7 +96,7 @@ internal data class DownloadSummary(val ready: Int, val active: Int, val covers:
 }
 
 @Composable private fun TileBody(title: String, subtitle: String, visual: @Composable () -> Unit) {
-    Row(Modifier.fillMaxSize().padding(horizontal = 9.dp),
+    Row(Modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = RiffSpace.item),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))) { visual() }
         Column(Modifier.weight(1f)) {

@@ -9,7 +9,30 @@ import coil3.request.allowHardware
 import coil3.request.ImageRequest
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+
+/** 5.5.1: the size of the one software copy of a cover that the palette, the status-bar tone and the backdrop share. */
+internal const val ARTWORK_SAMPLE_PX = 128
+private val artworkSamples = android.util.LruCache<String, kotlinx.coroutines.Deferred<android.graphics.Bitmap?>>(6)
+private val artworkSampleScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+/**
+ * A small software bitmap of [url], decoded once and shared by its three readers (5.5.1), not one request each at
+ * 72, 128 and 256 px. A failed load is forgotten, so the next asker tries again.
+ */
+internal suspend fun artworkSample(context: android.content.Context, url: String): android.graphics.Bitmap? {
+    val app = context.applicationContext
+    val load = synchronized(artworkSamples) {
+        artworkSamples[url] ?: artworkSampleScope.async {
+            val request = ImageRequest.Builder(app).data(url).size(ARTWORK_SAMPLE_PX).allowHardware(false).build()
+            suspendCatching { SingletonImageLoader.get(app).execute(request).image?.toBitmap() }.getOrNull()
+        }.also { artworkSamples.put(url, it) }
+    }
+    val bitmap = load.await()
+    if (bitmap == null) synchronized(artworkSamples) { if (artworkSamples[url] === load) artworkSamples.remove(url) }
+    return bitmap
+}
 
 private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHashMap<String,Color>(64,.75f,true) {
     override fun removeEldestEntry(eldest:MutableMap.MutableEntry<String,Color>?)=size>100
@@ -22,8 +45,11 @@ private val artworkColors=java.util.Collections.synchronizedMap(object:LinkedHas
         if(url==null) return@LaunchedEffect
         artworkColors[url]?.let {target=it;return@LaunchedEffect}
         val color=withContext(Dispatchers.IO) {suspendCatching {
-            val image=SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(72).allowHardware(false).build()).image?:return@suspendCatching null
-            val bitmap=image.toBitmap();val pixels=IntArray(bitmap.width*bitmap.height)
+            // The shared sample, scaled to the 72 px the palette was tuned on.
+            val sample=artworkSample(context,url)?:return@suspendCatching null
+            val scale=72f/maxOf(sample.width,sample.height)
+            val bitmap=if(scale>=1f) sample else android.graphics.Bitmap.createScaledBitmap(sample,(sample.width*scale).toInt().coerceAtLeast(1),(sample.height*scale).toInt().coerceAtLeast(1),true)
+            val pixels=IntArray(bitmap.width*bitmap.height)
             bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
             val rgb=dominantArtworkRgb(pixels)
             Color(0xFF000000.toInt() or rgb)

@@ -29,10 +29,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toIntSize
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -189,8 +185,8 @@ internal fun rememberPlayerBackdrop(url: String?): PlayerBackdropImages? {
         // the first cover (phone checks 29 Oct, bug 2).
         url?.let(backdropCache::get)?.let { value = it; return@produceState }
         if (url.isNullOrBlank()) { value = null; return@produceState }
-        val request = ImageRequest.Builder(context).data(url).size(BACKDROP_SAMPLE_PX * 2).allowHardware(false).build()
-        val bitmap = suspendCatching { SingletonImageLoader.get(context).execute(request).image?.toBitmap() }.getOrNull() ?: return@produceState
+        // 5.5.1: the cover's shared sample, already BACKDROP_SAMPLE_PX (it was a 256 px request scaled down to 128).
+        val bitmap = artworkSample(context, url) ?: return@produceState
         value = withContext(Dispatchers.Default) { runCatching { backdropImages(bitmap) }.getOrNull() }?.also { backdropCache.put(url, it) }
     }
     return images
