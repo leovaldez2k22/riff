@@ -49,7 +49,7 @@ internal data class DesktopSettings(
     val dataSaver:Boolean=false,
     val cacheSizeBytes:Long=256L*1024*1024,
     val blendMode:BlendMode=BlendMode.Crossfade,
-    val blendLengthMs:Int=2000,
+    val blendLengthMs:Int=6000,
     val equalizer: EqualizerConfig = EqualizerConfig(),
     val eqPreset: String = "Flat",
     val volumeBoost: Boolean = false,
@@ -91,7 +91,7 @@ internal data class DesktopSettings(
                 inspectorWidthDp = width("inspectorWidthDp", WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH, WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH, d.inspectorWidthDp),
                 alwaysOnTop = field("alwaysOnTop") { it.booleanOrNull } ?: d.alwaysOnTop,
                 blendMode=field("blendMode"){p->BlendMode.entries.firstOrNull{it.wire==p.contentOrNull}}?:d.blendMode,
-                blendLengthMs=field("blendLengthMs"){it.intOrNull?.takeIf{ms->ms in 1000..12000}}?:d.blendLengthMs,
+                blendLengthMs=field("blendLengthMs"){it.intOrNull?.takeIf{ms->ms in 1000..12000}}?:2000, // Existing files without a valid value retain the former desktop default.
                 unmeteredQuality=field("unmeteredQuality"){p->StreamQuality.entries.firstOrNull{it.key==p.contentOrNull}}?:d.unmeteredQuality,
                 meteredQuality=field("meteredQuality"){p->StreamQuality.entries.firstOrNull{it.key==p.contentOrNull}}?:d.meteredQuality,
                 dataSaver=field("dataSaver"){it.booleanOrNull}?:d.dataSaver,

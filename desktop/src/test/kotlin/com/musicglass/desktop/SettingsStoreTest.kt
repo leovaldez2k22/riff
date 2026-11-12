@@ -48,7 +48,7 @@ class SettingsStoreTest {
             "sidebarWidthDp":5000,"inspectorWidthDp":"wide","episodeRate":99,"equalizer":"broken"}""").jsonObject
         val settings = DesktopSettings.fromJson(json)
         assertEquals(DesktopSettings(reducedMotion = true, sidebarWidthDp = WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat(),
-            episodePlaybackRate = settings.episodePlaybackRate), settings)
+            episodePlaybackRate = settings.episodePlaybackRate,blendLengthMs=2000), settings)
         assertTrue(settings.episodePlaybackRate in 0.25f..4f, "the rate is checked: ${settings.episodePlaybackRate}")
     }
 
@@ -135,4 +135,27 @@ class SettingsStoreTest {
         assertEquals(260f, json.getValue("sidebarWidthDp").jsonPrimitive.float)
         assertTrue(directory.listFiles()!!.none { it.name.startsWith("settings-") }, "no temporary file is left")
     }
+    @Test fun newSettingsUseAndroidSixSecondsButExistingFilesKeepTheirChoice(){
+        assertEquals(6000,DesktopSettings().blendLengthMs)
+        assertEquals(2000,DesktopSettings.fromJson(Json.parseToJsonElement("{} ").jsonObject).blendLengthMs)
+        assertEquals(9000,DesktopSettings.fromJson(Json.parseToJsonElement("""{"blendLengthMs":9000}""").jsonObject).blendLengthMs)
+        val host=hosts.create(folder.newFolder());host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(6000,host.snapshot.blendLengthMs);assertEquals(false,host.snapshot.crossfadeEnabled)
+    }
+    @Test fun sessionFallbackKeepsModernChoicesAndLegacySessionsKeepTwoSeconds(){
+        for(legacy in listOf(false,true)){
+            val root=folder.newFolder()
+            hosts.create(root).use{host->host.dispatch(DesktopCommand.SetBlend(com.musicglass.desktop.automix.BlendMode.Smart,9000,true));host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)}
+            assertTrue(File(root,SettingsStore.FILE_NAME).delete())
+            if(legacy)DesktopSessionRepository(root).use{repository->
+                val old=assertNotNull(repository.load());repository.save(kotlinx.serialization.json.JsonObject(old-"blendLengthMs"-"blendMode"),0)
+            }
+            hosts.create(root).use{host->
+                host.awaitIdle().get(20,java.util.concurrent.TimeUnit.SECONDS)
+                assertEquals(if(legacy)2000 else 9000,host.snapshot.blendLengthMs)
+                assertEquals(if(legacy)com.musicglass.desktop.automix.BlendMode.Crossfade else com.musicglass.desktop.automix.BlendMode.Smart,host.snapshot.blendMode)
+            }
+        }
+    }
+
 }

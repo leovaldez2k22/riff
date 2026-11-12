@@ -25,4 +25,23 @@ class AnalysisCacheValidationTest {
         val invalid=TrackEnvelope(0,floatArrayOf(Float.NaN),floatArrayOf(-12f),100)
         assertNull(decodeEnvelope(encodeEnvelope(invalid,"key"),"key"))
     }
+    @Test fun switchingToLightReusesEnvelopeAndPreservesModelBytesForTheReturn(){
+        val directory=kotlin.io.path.createTempDirectory("riff-analysis-compat-").toFile()
+        try{
+            val learned=AnalysisStore(directory,version=ANALYSIS_VERSION_MODEL)
+            learned.write("shared:tail",envelope());val file=directory.listFiles()!!.single();val original=file.readBytes()
+            val light=assertNotNull(AnalysisStore(directory).read("shared:tail",beatModel=false))
+            assertContentEquals(envelope().loudnessDb,light.loudnessDb);assertNull(light.beats)
+            assertContentEquals(original,file.readBytes());assertNotNull(learned.read("shared:tail")!!.beats)
+        }finally{directory.deleteRecursively()}
+    }
+    @Test fun unsupportedModelRequestDoesNotDeleteValidLearnedCache(){
+        val directory=kotlin.io.path.createTempDirectory("riff-analysis-keep-").toFile()
+        try{
+            val learned=AnalysisStore(directory,version=ANALYSIS_VERSION_MODEL);learned.write("shared:head",envelope())
+            val light=AnalysisStore(directory);assertNull(light.read("shared:head",beatModel=true))
+            assertNotNull(light.read("shared:head",beatModel=false));assertNotNull(learned.read("shared:head"))
+        }finally{directory.deleteRecursively()}
+    }
+
 }
