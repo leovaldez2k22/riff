@@ -40,9 +40,9 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     var selectedFilter by remember { mutableStateOf("All") }
     val filters = listOf("All", "Songs", "Artists", "Albums")
 
-    val matchingTracks = remember(query, catalog) {
+    val matchingTracks = remember(query, catalog, state.cards) {
         if (query.isBlank()) catalog.all
-        else (catalog.searchResults + catalog.all.filter {
+        else (catalog.searchResults + state.cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}.map{it.song()} + catalog.all.filter {
             it.title.contains(query, ignoreCase = true) ||
             it.artist.contains(query, ignoreCase = true) ||
             it.album.contains(query, ignoreCase = true)
@@ -58,6 +58,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         }
     }
 
+    RiffTrackSelectionScope(if(selectedFilter in listOf("All","Songs"))matchingTracks.map(::songSelectionKey)else emptyList(),matchingTracks.associateBy(::songSelectionKey),listKey=query to selectedFilter,dispatch=dispatch) {
     RiffLazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = RiffDesktop.screenHorizontalInset, vertical = RiffDesktop.screenVerticalInset),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.screenEdge)
@@ -91,8 +92,8 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
             }
         }
 
-        if(selectedFilter=="All"&&topSong!=null)item{RiffText("TOP SONG",style=RiffText.subtitle,color=RiffColors.muted);ProviderTile(topSong,false,dispatch,compact=true)}
-        if(selectedFilter=="All")state.top?.let{card->item{
+        if(selectedFilter=="All"&&topSong!=null)item{RiffText("TOP SONG",style=RiffText.subtitle,color=RiffColors.muted);TrackListRow(topSong.song()){onPlayTrack(topSong.song())}}
+        if(selectedFilter=="All")state.top?.takeUnless{it.videoId!=null&&it.kind==CatalogKind.Song}?.let{card->item{
             RiffProviderCardContextMenu(card) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.raised).riffClickable(role=Role.Button){if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}}.padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)){
                 Box(Modifier.size(RiffTopResult.artwork).clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song()))
@@ -132,4 +133,5 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
             }
         }
     }
+}
 }

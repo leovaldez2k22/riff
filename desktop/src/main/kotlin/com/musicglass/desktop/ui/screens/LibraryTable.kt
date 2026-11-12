@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
     var sort by remember{mutableStateOf(TrackSort.TITLE)}
     var descending by remember{mutableStateOf(false)}
     val revision by source.revisions.collectAsState()
-    var ids by remember(source,sort,descending,revision){mutableStateOf<List<String>>(emptyList())}
+    var ids by remember(source){mutableStateOf<List<String>>(emptyList())}
     var failure by remember(source,sort,descending,revision){mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
@@ -25,23 +25,24 @@ import java.time.format.DateTimeFormatter
     val pages=remember(source,sort,descending,revision){mutableStateMapOf<Int,List<LibraryTableRecord>>()}
     val loadingPages=remember(pages){mutableSetOf<Int>()}
     val order=remember(ids){ids.map{"local:$it"}}
-    val selection=remember{RowSelection(order)}
-    SideEffect{selection.update(order)}
-    fun runSelection(clicked:String,play:Boolean) {
-        val selected=if("local:$clicked" in selection.selected)selection.selected else setOf("local:$clicked")
-        val chosen=ids.filter{"local:$it" in selected}
-        if(chosen.isEmpty()||chosen.size>5000||busy)return
-        busy=true
-        scope.launch {
-            try {
-                val songs=withContext(Dispatchers.IO){source.tracks(chosen)}
-                if(songs.size!=chosen.size||songs.any{!it.available})failure="Some selected files are unavailable"
-                else dispatch(if(play)DesktopCommand.PlayCollection(songs)else DesktopCommand.AddTracksToQueue(songs))
-            }catch(cancel:CancellationException){throw cancel}catch(error:Exception){failure=error.message?:"Selection unavailable"}finally{busy=false}
+    RiffTrackSelectionScope(order,listKey=source,retainMissing=false,dispatch=dispatch,modifier=modifier,resolve={keys->withContext(Dispatchers.IO){source.tracks(keys.map{it.removePrefix("local:")})}}) {
+        val selection=checkNotNull(LocalRowSelection.current)
+        val host=LocalDesktopHost.current
+        fun runSelection(clicked:String,play:Boolean) {
+            val keys=if("local:$clicked" in selection.selected)selection.picks else listOf("local:$clicked")
+            if(keys.isEmpty()||keys.size>5000||busy)return
+            val expected=host?.accounts?.token?.value?:AccountToken("guest",0,"offscreen")
+            busy=true
+            scope.launch {
+                try{
+                    val songs=withContext(Dispatchers.IO){source.tracks(keys.map{it.removePrefix("local:")})}
+                    if(host!=null&&!host.accounts.isCurrent(expected))return@launch
+                    if(songs.size!=keys.size)failure="Some selected rows are no longer available"
+                    else{dispatch(if(play)DesktopCommand.PlayCollection(songs)else DesktopCommand.QueueSelection(songs,false,expected));selection.clear()}
+                }catch(cancel:CancellationException){throw cancel}catch(_:Exception){failure="Selection unavailable"}finally{busy=false}
+            }
         }
-    }
-    CompositionLocalProvider(LocalRowSelection provides selection) {
-        BoxWithConstraints(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             val artist=maxWidth>=RiffDesktop.tableArtistThreshold
             val album=maxWidth>=RiffDesktop.tableAlbumThreshold
             val date=maxWidth>=RiffDesktop.tableDateThreshold
@@ -73,12 +74,14 @@ import java.time.format.DateTimeFormatter
                             val song=record.song
                             val chosen=if(songSelectionKey(song) in selection.selected)selection.selected.size else 1
                             val actions=listOf(
+                                MenuAction("select",if(songSelectionKey(song) in selection.selected)"Unselect"else"Select"){selection.toggle(songSelectionKey(song))},
                                 MenuAction("play-selection","Play $chosen selected",enabled=chosen<=5000&&!busy){runSelection(song.id,true)},
                                 MenuAction("queue-selection","Add $chosen selected to queue",enabled=chosen<=5000&&!busy){runSelection(song.id,false)})
                             RiffContextMenu(actions) {
                                 Row(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight)
                                     .riffSelectableSong(songSelectionKey(song)){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                     .padding(horizontal=RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                    SelectionCheckbox(songSelectionKey(song))
                                     RiffText(song.title,modifier=Modifier.weight(1f))
                                     if(artist)RiffText(song.artist,color=RiffColors.muted,modifier=Modifier.weight(1f))
                                     if(album)RiffText(song.album,color=RiffColors.muted,modifier=Modifier.weight(1f))

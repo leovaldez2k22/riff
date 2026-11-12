@@ -68,7 +68,7 @@ Meanwhile Android shipped 0.30.0: 50 new source files, and two features that des
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
 - **Data transfer:** Android backup import, export (9.7, 9.8).
-- **All of 0.30.0:** lyric translations and source choice, lyric search, Never play, scrobbling, multi-select in every list (desktop has it only in the Songs table), playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq headphone profiles, pitch (Key), Mixes from Encore, About this song, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **All of 0.30.0:** lyric translations and source choice, lyric search, Never play, scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq headphone profiles, pitch (Key), Mixes from Encore, About this song, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Not applicable:** ringtone, launcher icons, haptics, Android Auto.
 
 ## 2. Core architecture and plumbing gaps
@@ -169,7 +169,7 @@ Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12.
 
 | ID | Feature | PLAN task | Main files |
 |---|---|---|---|
-| R2.12 | Select several songs everywhere | 12.8 | `$D/ui/kit/RiffList.kt`, `$D/ui/kit/RiffSelection.kt`, `$D/host/QueuePlanner.kt` |
+| R2.12 | **Implemented, 12 November 2026.** Tap-ordered occurrence selection, keyboard and batch actions in song lists; account writes and Never play remain behind their later steps | 12.8; [selection status](selection-status.md) | `$D/ui/kit/RiffSelection.kt`, queue/library batch commands, paged SQLite; focused/offscreen/lane receipts and owner screen check in status ledger |
 | R2.13 | Never play | 12.7 | `$DD` new table, `$D/host/QueuePlanner.kt`, `$D/ui/SongActions.kt` |
 | R2.14 | Lyric translations and source choice | 12.4 | `$D/LyricModels.kt`, `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt` |
 | R2.15 | song.link and most-replayed jump | 12.6 | `$D/DesktopSharedLinks.kt`, `$D/DesktopCatalogParser.kt`, `$D/DesktopDock.kt` |
@@ -211,7 +211,7 @@ Why this order: R2.11 first so every later port is watched for drift; R2.9 after
 Corrections found while writing the briefs (each brief says what to change in `PLAN.md` when its task lands):
 
 - R2.10 has **20** rows, not 17 (counted 11 November).
-- R2.12: the owner chose **tap order** for selections on 8 November, and Play next inserts after the user's added-next songs. `PLAN.md` 12.8 says visible order and "after the current song".
+- R2.12: **corrected 12 November.** The owner chose **tap order** on 8 November; Play next follows the user’s added-next run. PLAN 12.8 now follows the shipped Android code rather than the old visible-order/immediate-insertion proposal.
 - R2.16: Android shipped an in-memory index, not FTS5; FTS5 only if a 10,000-song measurement misses the 10 ms budget.
 - R2.15: the most-replayed jump is a pill on the player, not a context-menu item.
 - R2.21: the owner decided on 10 November that **unmuting resumes**; `PLAN.md` 12.11 says it doesn't.

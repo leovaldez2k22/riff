@@ -1,14 +1,16 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 
-@Composable internal fun ImmersiveCollection(title:String,subtitle:String,tracks:List<SongItem>,onPlay:(SongItem)->Unit,onPlayCollection:(List<SongItem>,Int)->Unit,onBack:()->Unit,modifier:Modifier=Modifier,tools:@Composable ()->Unit={}) {
-    RiffTrackSelectionScope(remember(tracks){tracks.map(::songSelectionKey)}) {
+@Composable internal fun ImmersiveCollection(title:String,subtitle:String,tracks:List<SongItem>,onPlay:(SongItem)->Unit,onPlayCollection:(List<SongItem>,Int)->Unit,onBack:()->Unit,modifier:Modifier=Modifier,listKey:Any=title,occurrenceOffset:Long=0,dispatch:HostCommandSink?=null,status:@Composable ()->Boolean={false},tools:@Composable ()->Unit={}) {
+    val keys=remember(tracks,occurrenceOffset){tracks.mapIndexed{index,song->songSelectionKey(song)+":"+(occurrenceOffset+index)}}
+    RiffTrackSelectionScope(keys,keys.zip(tracks).toMap(),listKey=listKey,dispatch=dispatch) {
+        if(status())return@RiffTrackSelectionScope
         BoxWithConstraints(modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
             @Composable fun Header(modifier:Modifier) {
                 Column(modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
@@ -21,7 +23,7 @@ import androidx.compose.ui.draw.clip
             val artworkWidth=minOf(maxWidth*.35f,RiffDesktop.searchMaximum)
             if(maxWidth>=RiffDesktop.tableAlbumThreshold)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 Header(Modifier.width(artworkWidth))
-                RiffLazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){item{tools()};items(tracks){TrackListRow(it){onPlay(it)}}}
+                RiffLazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}}
             }else RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 item{DataAction("Back",onClick=onBack)}
                 item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
@@ -32,7 +34,7 @@ import androidx.compose.ui.draw.clip
                         if(tracks.isNotEmpty())DataAction("Play loaded tracks (${tracks.size})"){onPlayCollection(tracks,0)}
                     }
                 }}
-                item{tools()};items(tracks){TrackListRow(it){onPlay(it)}}
+                item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}
             }
         }
     }

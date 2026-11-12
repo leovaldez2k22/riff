@@ -6,8 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable internal fun ArtistDetailStage(state:CollectionScreenState,albums:List<AlbumItem>,source:CollectionPageSource?,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
-    if(CollectionStatus(state,dispatch))return
-    ImmersiveCollection(state.title,state.subtitle,state.tracks,{dispatch(DesktopCommand.PlayTrack(it))},{tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},{dispatch(DesktopCommand.NavigateBack)},modifier) {
+    ImmersiveCollection(state.title,state.subtitle,state.tracks,{dispatch(DesktopCommand.PlayTrack(it))},{tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},{dispatch(DesktopCommand.NavigateBack)},modifier,listKey=state.kind to state.id,occurrenceOffset=state.offset,dispatch=dispatch,status={CollectionStatus(state,dispatch)}) {
         Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             CollectionPaging(state,dispatch)
             if(source!=null)ArtistAlbumShelf(source,state.id,dispatch)

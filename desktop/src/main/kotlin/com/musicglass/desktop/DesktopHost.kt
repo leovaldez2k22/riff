@@ -50,6 +50,15 @@ internal class DesktopHost(
     /** Saved-state reads since start, for the tests. */
     internal val savedLookups: java.util.concurrent.atomic.AtomicLong get() = context.savedLookups
 
+    override val selectionHistoryAvailable get()=context.library!=null
+    override suspend fun selectionHistory(offset:Long):HistorySelectionPage {
+        val scopes=listOf("local",context.accounts.token.value.scope).distinct()
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+            val data=context.library?:return@withContext HistorySelectionPage(emptyList(),false)
+            val rows=data.history.recentOccurrences(scopes,offset,501)
+            HistorySelectionPage(rows.take(500).map{HistorySelectionRow(it.scope+":"+it.occurrence,data.song(it.track),it.startedMs)},rows.size>500)
+        }
+    }
     override suspend fun encoreGenreFacts(names: List<String>): Map<String, List<String>> = context.encoreGenreFacts(names)
     override suspend fun encoreHistory(kind: String, key: String): com.musicglass.data.encore.EncoreHistory? = context.encoreHistory(kind, key)
     override suspend fun encoreArtistPhoto(artist:com.musicglass.data.encore.EncoreItem):String?=context.encoreArtistPhoto(artist)

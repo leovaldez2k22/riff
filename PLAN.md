@@ -1948,12 +1948,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Q5 applies: blocked songs are skipped in automatic play and chosen queues, with a one-time override on a direct play. Blocking the playing song skips it now. The check reads the planner's state, never the mixer thread, so Risk 1's rules still hold.
   - **Verification Step:** Android's block-list cases pass. A queue that is entirely blocked stops with a reason. **Native** passes with a blocked song next in line during a blend.
 
-- **[ ] Task 12.8: Select several songs (#22)**
+- **[x] Task 12.8: Select several songs (#22)**
   - **Goal:** Ctrl-click, Shift-click and Ctrl+A in lists, then Play next, Download or Add to playlist. Needs Phase 6.
-  - **Files to Create / Modify / Delete:** Modify `$D/ui/kit/RiffList.kt`, `$D/host/QueuePlanner.kt`, `$D/host/LibraryCommands.kt`.
-  - **Key Classes, Interfaces & Signatures:** Selection keyed by occurrence ID. One batch command that inserts once after the current song.
-  - **Implementation Details:** Selection keeps the list's visible order (Q22). Escape clears it, and changing account clears it too. Playlist writes wait for Task 9.5 and D8. Until then that action is hidden, not shown greyed out.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/kit/RiffSelection.kt`, `$D/host/QueuePlanner.kt`, `$D/host/QueueCommands.kt`, `$D/host/LibraryCommands.kt`, the song-list adapters and `$DD/Repositories.kt`.
+  - **Key Classes, Interfaces & Signatures:** Selection keyed by occurrence ID. One batch command inserts once after the current song and the user’s existing added-next run.
+  - **Implementation Details:** Selection keeps **tap order** (owner decision, 8 November; Android `SongSelection`), independent of sorting. Shift ranges append in current list order. Escape, leaving the list and changing account clear it. Local playlist batches work; **account** playlist writes stay hidden until Task 9.5 / Step 20 and D8.
   - **Verification Step:** Android's cases pass (select B, D, C; duplicates; reverse sort). Play next keeps the current song and the rest of the queue. Keyboard-only selection works in the offscreen tests.
+  - **Done 12 November 2026 (recovery R2.12):** Ordered occurrence selection and a nonfocusable glass-popup action bar cover the paged Library, albums/artists, playlists, song search, provider collections and retained listening history. Queue batches preserve the current occurrence and rest of the queue in one revision; downloads and atomic local-playlist batches report skips. Android’s shipped behavior corrects the old visible-order and immediate-after-current proposals above. Automated receipts, adaptations and held owner screen checks: [selection status](docs/desktop/selection-status.md). No account write or Never play action is exposed by this step. Final checks: 22 focused suites / 118 tests and desktop lane 129 suites / 695 tests pass, zero failures/skips; 192 full-gallery images plus four final selection renders, zero windows. Initial text-check lint failure reproduced alone and fixed using the existing vector icon; no flake accepted.
 
 - **[ ] Task 12.9: Playlist import (#12)**
   - **Goal:** Import from Spotify export files, CSV or M3U, with a preview. Needs Tasks 12.8 and 9.4.

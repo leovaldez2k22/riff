@@ -33,8 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable internal fun AlbumDetailStage(state:CollectionScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
-    if(CollectionStatus(state,dispatch))return
-    ImmersiveCollection(state.title,state.subtitle,state.tracks,{dispatch(DesktopCommand.PlayTrack(it))},{tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},{dispatch(DesktopCommand.NavigateBack)},modifier){CollectionPaging(state,dispatch)}
+    ImmersiveCollection(state.title,state.subtitle,state.tracks,{dispatch(DesktopCommand.PlayTrack(it))},{tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},{dispatch(DesktopCommand.NavigateBack)},modifier,listKey=state.kind to state.id,occurrenceOffset=state.offset,dispatch=dispatch,status={CollectionStatus(state,dispatch)}){CollectionPaging(state,dispatch)}
 }
 
 @Composable
@@ -42,7 +41,8 @@ internal fun PlaylistDetailStage(playlist:PlaylistItem?,dispatch:HostCommandSink
     if(playlist==null){StageStateView("Playlist unavailable","This playlist is no longer in the local library.");return}
     val onPlayTrack:(SongItem)->Unit={dispatch(DesktopCommand.PlayTrack(it))}
     val onBack:()->Unit={dispatch(DesktopCommand.NavigateBack)}
-    RiffTrackSelectionScope(playlist.tracks.mapIndexed{index,song->playlist.entryIds.getOrNull(index)?:songSelectionKey(song)+":"+index}) {
+    val keys=playlist.tracks.mapIndexed{index,song->playlist.entryIds.getOrNull(index)?:songSelectionKey(song)+":"+index}
+    RiffTrackSelectionScope(keys,keys.zip(playlist.tracks).toMap(),listKey=playlist.id,dispatch=dispatch) {
     RiffLazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = RiffDesktop.screenHorizontalInset, vertical = RiffDesktop.screenVerticalInset),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.screenEdge)

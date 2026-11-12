@@ -30,3 +30,5 @@ sealed interface PageState<out T> {
     data object NotFound:PageState<Nothing>
     data class Unsupported(val reason:String):PageState<Nothing>
 }
+
+data class HistoryOccurrenceRecord(val scope:String,val occurrence:String,val startedMs:Long,val track:TrackRecord)

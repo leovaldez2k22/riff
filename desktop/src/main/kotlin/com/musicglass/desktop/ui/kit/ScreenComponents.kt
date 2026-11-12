@@ -172,9 +172,11 @@ internal fun ArtistRow(artist: ArtistItem, onClick: () -> Unit) {
 
 @Composable
 internal fun TrackListRow(track: SongItem, isDownloaded: Boolean = false, selectionKey:String=songSelectionKey(track), onClick: () -> Unit) {
+    val selection=LocalRowSelection.current
+    SideEffect{selection?.rememberSongs(mapOf(selectionKey to track))}
     val offline=isDownloaded||LocalDesktopHost.current?.state?.collectAsState()?.value?.downloads?.any{it.song.id==track.id&&it.job.state==com.musicglass.data.DownloadState.Complete}==true
 
-    RiffSongContextMenu(track) {
+    RiffSongContextMenu(track,selectionKey=selectionKey) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,6 +186,7 @@ internal fun TrackListRow(track: SongItem, isDownloaded: Boolean = false, select
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        SelectionCheckbox(selectionKey)
         Box(
             modifier = Modifier
                 .size(44.dp)

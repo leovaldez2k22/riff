@@ -42,6 +42,21 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         execute("INSERT INTO playlist_entry VALUES(?,?,?,?,?)",scope,playlist,entry,ordinal,track.id)
         execute("UPDATE playlist SET updated_ms=? WHERE scope=? AND id=?",System.currentTimeMillis(),scope,playlist);entry
     }
+    /** Read the destination once; add unique recordings atomically without changing existing occurrences. */
+    fun addBatchLocal(playlist:String,tracks:List<TrackRecord>):Pair<Int,Int> = store.transaction(durable=true){
+        require(tracks.size<=5000)
+        val target=query("SELECT remote_id FROM playlist WHERE scope='local' AND id=?",playlist){it.getString(1)}
+        check(target.size==1&&target.single()==null){"A local playlist is required"}
+        val seen=query("SELECT track_id FROM playlist_entry WHERE scope='local' AND playlist_id=?",playlist){it.getString(1)}.toHashSet()
+        var ordinal=query("SELECT COALESCE(max(ordinal),-1)+1 FROM playlist_entry WHERE scope='local' AND playlist_id=?",playlist){it.getLong(1)}.single()
+        var added=0
+        for(track in tracks)if(seen.add(track.id)){
+            if(get(Scopes.LOCAL,track.id)==null)upsert(track.copy(scope=Scopes.LOCAL))
+            execute("INSERT INTO playlist_entry VALUES('local',?,?,?,?)",playlist,UUID.randomUUID().toString(),ordinal++,track.id);added++
+        }
+        if(added>0)execute("UPDATE playlist SET updated_ms=? WHERE scope='local' AND id=?",System.currentTimeMillis(),playlist)
+        added to (tracks.size-added)
+    }
     fun count(scope:String,playlist:String):Long=store.query("SELECT count(*) FROM playlist_entry WHERE scope=? AND playlist_id=?",Scopes.validate(scope),playlist){it.getLong(1)}.single()
     fun moveBy(scope:String,playlist:String,entry:String,up:Boolean)=store.transaction(durable=true){
         Scopes.validate(scope)
@@ -90,6 +105,10 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
             val scopes=(listOf(Scopes.LOCAL,Scopes.GUEST)+query("SELECT DISTINCT scope FROM history_span UNION SELECT scope FROM daily_total"){it.getString(1)}).distinct()
             scopes.forEach{ensureDaily(it);encore.ensure(it)}
         }
+    }
+    fun recentOccurrences(scopes:List<String>,offset:Long=0,limit:Int=500):List<HistoryOccurrenceRecord>{
+        require(scopes.size in 1..4&&offset>=0&&limit in 1..501);scopes.forEach(Scopes::validate)
+        return store.query("SELECT h.scope AS owner,h.occurrence AS event,h.started_ms AS at,t.* FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN(${scopes.joinToString{"?"}}) ORDER BY h.started_ms DESC,h.scope,h.occurrence LIMIT ? OFFSET ?",*scopes.toTypedArray(),limit,offset){HistoryOccurrenceRecord(it.getString("owner"),it.getString("event"),it.getLong("at"),SqliteLibraryRepository.track(it))}
     }
     fun epoch(scope:String):Long=store.query("SELECT epoch FROM history_epoch WHERE scope=?",Scopes.validate(scope)){it.getLong(1)}.singleOrNull()?:0L
     private fun ensureDaily(scope:String){

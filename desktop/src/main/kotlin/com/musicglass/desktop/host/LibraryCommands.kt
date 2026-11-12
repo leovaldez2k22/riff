@@ -27,6 +27,28 @@ internal class LibraryCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Library) {
         with(host) {
             when (command) {
+                is DesktopCommand.AddSelectionToPlaylist -> {
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    require(command.tracks.size in 1..5000)
+                    val songs=command.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.scope in setOf("local","guest",command.expected.scope)}
+                    val result=checkNotNull(library){"Library unavailable"}.playlists.addBatchLocal(command.id,songs.map{it.record()})
+                    savedStateDirty=true
+                    mutableState.value=snapshot.copy(notificationMessage="${result.first} added to local playlist; ${result.second} already there or repeated; ${command.tracks.size-songs.size} unavailable or unsupported")
+                }
+                is DesktopCommand.DownloadSelection -> {
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    require(command.tracks.size in 1..5000)
+                    val manager=checkNotNull(downloads){"Downloads need local storage"}
+                    val seen=manager.repository.list().mapTo(hashSetOf()){it.scope to it.trackId}
+                    var added=0;var skipped=0;var failed=0
+                    for(song in command.tracks){
+                        if(!song.available||song.isLive||song.isEpisode||song.scope !in setOf("local","guest")||!song.playbackSource.startsWith("youtube:")){skipped++;continue}
+                        val key=manager.keyFor(song)
+                        if(!seen.add(key)){skipped++;continue}
+                        try{manager.request(song);added++}catch(_:Exception){failed++}
+                    }
+                    mutableState.value=snapshot.copy(notificationMessage="$added download requests added; $skipped already present, repeated or not downloadable; $failed failed")
+                }
                 is DesktopCommand.PreviewAndroidBackup -> previewAndroidBackup(command.file)
                 DesktopCommand.ImportAndroidBackup -> importAndroidBackup()
                 is DesktopCommand.ExportDesktopBackup -> exportDesktopBackup(command.file)

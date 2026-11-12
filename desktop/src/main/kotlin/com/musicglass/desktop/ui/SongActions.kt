@@ -30,14 +30,16 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
 }
 
-@Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),content:@Composable ()->Unit) {
+@Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),selectionKey:String=songSelectionKey(song),content:@Composable ()->Unit) {
+    val selection=LocalRowSelection.current
+    val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val host=LocalDesktopHost.current
     if(host==null){content();return}
     val snapshot by host.state.collectAsState();var choosing by remember {mutableStateOf(false)}
     val choose:(()->Unit)?=if(snapshot.libraryPlaylists.isEmpty())null else ({choosing=true})
     Box {
         RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,
-            saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+extraActions,content)
+            saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,content)
         if(choosing)RiffMenuPopup(snapshot.libraryPlaylists.map {playlist->
             MenuAction(playlist.id,playlist.name,RiffIcons.Library){host.dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));choosing=false}
         }){choosing=false}
@@ -48,7 +50,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
 @Composable internal fun RiffProviderCardContextMenu(card:ProviderHomeCard,extraActions:List<MenuAction> = emptyList(),content:@Composable ()->Unit) {
     val host=LocalDesktopHost.current
     if(host==null){content();return}
-    if(card.videoId!=null)RiffSongContextMenu(card.song(),extraActions,content)
+    if(card.videoId!=null)RiffSongContextMenu(card.song(),extraActions,content=content)
     else RiffContextMenu(listOfNotNull(card.browseId?.let {id->
         MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id))}
     })+extraActions,content)

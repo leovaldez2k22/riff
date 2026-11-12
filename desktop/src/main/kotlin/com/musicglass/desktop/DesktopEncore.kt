@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.*
 
 /** Desktop containers around the actual Android Encore rules, tokens, chart geometry and motion. */
 @Composable internal fun DesktopEncoreStage(state:EncoreScreenState,host:EncoreDataSource,dispatch:HostCommandSink,modifier:Modifier=Modifier){
+    var selectingHistory by remember{mutableStateOf(false)}
+    if(selectingHistory){SelectionHistoryStage(host,dispatch){selectingHistory=false};return}
     val dialogOwner=LocalDesktopWindow.current
     val genreState by host.genreLookupState.collectAsState()
     var selectedGenre by remember{mutableStateOf<String?>(null)}
@@ -88,6 +90,7 @@ import kotlinx.coroutines.flow.*
     }}
     val artistPhotos=rememberEncoreArtistPhotos(summary,host)
     RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.largeArtworkRadius)){
+        if(host.selectionHistoryAvailable)item{DataAction("Listening history"){selectingHistory=true}}
         item{RiffText("Encore", style=RiffText.largeTitle, color=RiffColors.white);RiffText("Your listening, kept on this computer", style=RiffText.body, color=RiffColors.muted)}
         item{GlassSegmented(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
