@@ -11,6 +11,20 @@ internal data class PlaybackSnapshot(val queue: List<SavedQueueItem>, val index:
     /** The selected song's length, so a restored queue that is not prepared yet can show where it is (Q18-019). 0 when unknown. */
     val durationMs: Long = 0)
 
+/**
+ * Where the player is in a saved queue (3.2.1). While the queue itself is unchanged only this is written, in a few
+ * dozen bytes, instead of the whole queue again.
+ */
+internal data class QueueCheckpoint(val index: Int, val positionMs: Long, val shuffle: Boolean, val repeat: Int, val durationMs: Long) {
+    fun encode() = "$index,$positionMs,${if (shuffle) 1 else 0},$repeat,$durationMs"
+    companion object {
+        /** Null for text this build cannot read: the queue's own position is used then. */
+        fun decode(text: String?): QueueCheckpoint? = text?.split(',')?.takeIf { it.size == 5 }?.let { p ->
+            runCatching { QueueCheckpoint(p[0].toInt(), p[1].toLong(), p[2] == "1", p[3].toInt(), p[4].toLong()) }.getOrNull() }
+    }
+}
+internal fun PlaybackSnapshot.checkpoint() = QueueCheckpoint(index, positionMs, shuffle, repeat, durationMs)
+
 /** One ceiling for a queue sent to the service and for a queue kept on disk, measured in UTF-8 bytes. */
 internal const val MAX_SNAPSHOT_BYTES = 6 * 1024 * 1024
 internal const val MAX_SNAPSHOT_ITEMS = 2000
@@ -60,7 +74,8 @@ internal sealed interface SnapshotDecode {
     data class Invalid(val reason: String) : SnapshotDecode
 }
 
-internal fun decodePlaybackSnapshotDetailed(text: String): SnapshotDecode {
+/** [checkpoint], when given, says where the player is in place of the position stored with the queue (3.2.1). */
+internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheckpoint? = null): SnapshotDecode {
     // A character is at least one byte, so this rejects without scanning anything larger than the ceiling.
     if(text.length>MAX_SNAPSHOT_BYTES || utf8Size(text)>MAX_SNAPSHOT_BYTES) return SnapshotDecode.Invalid("size")
     val o=runCatching {Json.parseToJsonElement(text).jsonObject}.getOrNull()?:return SnapshotDecode.Invalid("json")
@@ -81,10 +96,11 @@ internal fun decodePlaybackSnapshotDetailed(text: String): SnapshotDecode {
     }}.getOrNull()?:return SnapshotDecode.Invalid("item")
     if(queue.isEmpty()) return SnapshotDecode.Invalid("empty")
     return runCatching {
-        val index=o.getValue("index").jsonPrimitive.int.coerceIn(queue.indices)
-        SnapshotDecode.Ok(deduplicateRadioSnapshot(PlaybackSnapshot(queue,index,if(queue[index].live) 0 else o.getValue("position").jsonPrimitive.long.coerceAtLeast(0),
-            o["shuffle"]?.jsonPrimitive?.booleanOrNull==true,o["repeat"]?.jsonPrimitive?.intOrNull?.coerceIn(0,2)?:0,o["radioSeed"]?.jsonPrimitive?.contentOrNull?.takeIf {it.matches(Regex("[A-Za-z0-9_-]{11}"))},o["collectionTitle"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT),
-            if(queue[index].live) 0 else o["duration"]?.jsonPrimitive?.longOrNull?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0)))
+        val c=checkpoint
+        val index=(c?.index?:o.getValue("index").jsonPrimitive.int).coerceIn(queue.indices)
+        SnapshotDecode.Ok(deduplicateRadioSnapshot(PlaybackSnapshot(queue,index,if(queue[index].live) 0 else (c?.positionMs?:o.getValue("position").jsonPrimitive.long).coerceAtLeast(0),
+            c?.shuffle?:(o["shuffle"]?.jsonPrimitive?.booleanOrNull==true),(c?.repeat?:o["repeat"]?.jsonPrimitive?.intOrNull)?.coerceIn(0,2)?:0,o["radioSeed"]?.jsonPrimitive?.contentOrNull?.takeIf {it.matches(Regex("[A-Za-z0-9_-]{11}"))},o["collectionTitle"]?.jsonPrimitive?.contentOrNull.orEmpty().take(MAX_TEXT),
+            if(queue[index].live) 0 else (c?.durationMs?:o["duration"]?.jsonPrimitive?.longOrNull)?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0)))
     }.getOrElse {SnapshotDecode.Invalid("item")}
 }
 

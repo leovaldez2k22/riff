@@ -116,7 +116,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
     private var taskRemoved=false
     private var saveJob: Job?=null
-    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(serviceScope,process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed})}}
+    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
     /** Feature 2: plays sent to ListenBrainz and Last.fm, when connected. */
@@ -243,7 +243,11 @@ class MusicPlaybackService : MediaLibraryService() {
             addListener(object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) = audio.audioSessionChanged(audioSessionId)
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = queue.queueOrder.shuffleChanged(this@apply,shuffleModeEnabled)
-                override fun onEvents(player: Player,events: Player.Events) {refreshMediaButtons();audio.update();persistence.save(player);publishState();publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)}
+                override fun onEvents(player: Player,events: Player.Events) {refreshMediaButtons();audio.update();publishState()
+                    // A blend's volume steps (and loading or track-list updates) change nothing that is saved, shown on a
+                    // widget or looked up ahead (3.1.1); the five-second checkpoint still runs.
+                    if(onlyIncidental(events)) return
+                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)}
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
                     if(reason==Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) order.edited()
                 }
@@ -647,3 +651,10 @@ class MusicPlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 }
+
+/** Player events that change nothing the service saves, puts on a widget or looks up ahead for (3.1.1). */
+private val INCIDENTAL_EVENTS = intArrayOf(Player.EVENT_VOLUME_CHANGED, Player.EVENT_DEVICE_VOLUME_CHANGED, Player.EVENT_IS_LOADING_CHANGED,
+    Player.EVENT_AVAILABLE_COMMANDS_CHANGED, Player.EVENT_TRACKS_CHANGED, Player.EVENT_AUDIO_SESSION_ID, Player.EVENT_SURFACE_SIZE_CHANGED)
+/** True when every event in [events] is incidental; an empty set is not. */
+internal fun onlyIncidental(events: Player.Events): Boolean = onlyIncidental(IntArray(events.size()) { events.get(it) })
+internal fun onlyIncidental(events: IntArray): Boolean = events.isNotEmpty() && events.all { it in INCIDENTAL_EVENTS }

@@ -94,4 +94,27 @@ class PlaybackConnectionTest {
             assertEquals(1, builds)
         }
     }
+
+    @Test fun queueRowsAreKeptAcrossEventsThatDoNotChangeTheQueueAndTheTickerRunsOnlyWhilePlayingOnScreen() {
+        ProviderWorld(context).use { world ->
+            val player = ExoPlayer.Builder(context).build()
+            val session = MediaSession.Builder(context, player).setId("rows").build()
+            val gateway = MusicPlaybackGateway(context, world.runtime.copy(dispatchers = AppDispatchers())) { listener ->
+                MediaController.Builder(context, session.token).setListener(listener).buildAsync()
+            }
+            try {
+                player.setMediaItems(listOf(MediaItem.fromUri("file:///a.wav"), MediaItem.fromUri("file:///b.wav")))
+                until { gateway.state.ready && gateway.state.queue.size == 2 }
+                val rows = gateway.state.queue
+                player.volume = .4f; player.repeatMode = androidx.media3.common.Player.REPEAT_MODE_ALL
+                until { gateway.state.repeat == androidx.media3.common.Player.REPEAT_MODE_ALL }
+                assertSame("no queue rows were rebuilt for a volume step or a repeat change", rows, gateway.state.queue)
+                player.addMediaItem(MediaItem.fromUri("file:///c.wav"))
+                until { gateway.state.queue.size == 3 }
+                assertFalse("paused: nothing ticks", gateway.tickScheduled)
+                gateway.backgrounded(); gateway.foregrounded()
+                assertFalse("still paused after coming back", gateway.tickScheduled)
+            } finally { gateway.close(); session.release(); player.release() }
+        }
+    }
 }

@@ -103,10 +103,7 @@ internal val PinkInk = Color(0xFF4B1528)
     val store = remember(context) { OfflineMusicStore.get(context) }
     val revision by store.revision.collectAsStateWithLifecycle()
     val kept by produceState(0L to 0, revision) {
-        value = withContext(Dispatchers.IO) {
-            val done = store.rows().filter { it.status == DownloadState.Complete }
-            done.sumOf { it.bytes } to done.size
-        }
+        value = withContext(Dispatchers.IO) { store.completeTotals() }
     }
     val budget = remember(revision) { store.budgetBytes }
     val share by animateFloatAsState(if (budget > 0) (kept.first.toFloat() / budget).coerceIn(0f, 1f) else 0f,

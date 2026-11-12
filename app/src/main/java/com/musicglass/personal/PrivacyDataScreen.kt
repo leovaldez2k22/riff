@@ -101,6 +101,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
     val plays by process.history.revision.collectAsStateWithLifecycle()
     val queues by process.snapshots.revision.collectAsStateWithLifecycle()
     val downloadsRevision by remember { OfflineMusicStore.get(context).revision }.collectAsStateWithLifecycle()
+    val listeningRevision by remember { OfflineMusicStore.get(context).statsRevision }.collectAsStateWithLifecycle()
     var refresh by remember { mutableIntStateOf(0) }
     val ownerKey = remember(provider.authRevision, provider.storageRevision) { provider.storageScopeKey() }
     val verified = ownerKey != UNVERIFIED_SCOPE_KEY
@@ -113,7 +114,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
     var pendingRetentionCount by remember { mutableIntStateOf(0) }
     var working by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(plays, queues, downloadsRevision, refresh, ownerKey) {
+    LaunchedEffect(plays, queues, downloadsRevision, listeningRevision, refresh, ownerKey) {
         val (found, waiting) = withContext(process.runtime.dispatchers.io) {
             // A reading that was superseded must not answer: caught, its cancellation would show everything as empty.
             try { process.stateReady.await(); data.summary(ownerKey) to process.legacyState.inventory() }
@@ -142,7 +143,7 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                         collections.updateHistoryPreference(action == PrivacyAction.HistoryOn); DataActionResult.Done(0)
                     }
                 }
-                collections.refresh()
+                collections.reload()
                 if (result is DataActionResult.Done) { asking = null; failure = null; uiHaptic(HapticCue.Confirm); onNotice(privacyOutcome(action, result, pendingRetention)) }
                 else failure = privacyOutcome(action, result)
             } finally { working = false; refresh++ }

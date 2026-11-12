@@ -52,7 +52,8 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
     onClose:()->Unit,onLike:()->Unit,onMore:()->Unit,artworkModifier:Modifier=Modifier,onMoreBounds:(IntRect)->Unit={},
     /** Feature 2: the player's backdrop, which the queue's buttons and toggles bend. */
     glass:RiffBackdrop?=null) {
-    val state=playback.state
+    // Only what the queue shows (3.4.3): play state, timers and problems change without recomposing the list.
+    val state by remember(playback) { derivedStateOf { playback.state.forQueue() } }
     val songTransition=rememberSongPresentationTransition(state)
     val motion=LocalMotionPolicy.current
     var history by remember {mutableStateOf(false)}
@@ -252,3 +253,7 @@ internal fun queueDragTarget(nearest:Int,from:Int,firstVisible:Int,firstOffset:I
 /** The dragged row stays whole inside the list at both edges, rather than mostly hidden above the top (seen on the phone, 6 Nov). */
 internal fun queueDraggedTop(wanted:Float,viewportStart:Int,viewportEnd:Int,rowSize:Int):Float =
     if(viewportEnd-viewportStart<rowSize) wanted else wanted.coerceIn(viewportStart.toFloat(),(viewportEnd-rowSize).toFloat())
+
+/** The queue sheet's view of the playback state: fields it never shows are left at their defaults (3.4.3). */
+private fun PlaybackUiState.forQueue() = copy(playing = false, wantsPlayback = false, positionMs = 0, sleepDeadlineMs = 0,
+    error = null, notice = null, playback = PlaybackState(), speed = 1f, pitch = 1f)

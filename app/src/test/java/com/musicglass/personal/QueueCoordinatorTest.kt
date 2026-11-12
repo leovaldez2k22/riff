@@ -49,7 +49,7 @@ class QueueCoordinatorTest {
     private var resets = 0
     private val queue: QueueCoordinator = QueueCoordinator(context, scope, world.provider, sessions, OfflineMusicStore.get(context), events, order, audio,
         { persistence }, InternalChange(), { player }) { resets++ }
-    private val persistence: PlaybackPersistence = PlaybackPersistence(scope, snapshots, { CompletableDeferred(Unit) }, { "owner-a" }, { queue.radioSeed }, Dispatchers.Unconfined).also { it.start() }
+    private val persistence: PlaybackPersistence = PlaybackPersistence(snapshots, { CompletableDeferred(Unit) }, { "owner-a" }, { queue.radioSeed }, Dispatchers.Unconfined).also { it.start() }
     @After fun close() { player.release(); scope.cancel(); world.close(); db.close(); rejected.delete() }
 
     private fun saved(vararg ids: String, index: Int = 0, title: String = "Fixture Album") =

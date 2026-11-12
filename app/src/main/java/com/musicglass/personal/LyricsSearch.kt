@@ -53,7 +53,7 @@ internal object LyricsSearchIndex {
     fun search(context: Context, query: String): List<LyricsSearchHit> {
         val store = OfflineMusicStore.get(context)
         val scope = store.currentScope
-        val stamp = "$scope\u0000${store.revision.value}"
+        val stamp = "$scope\u0000${store.revision.value}\u0000${store.lyricsRevision.value}"
         val index = synchronized(this) { built?.takeIf { it.first == stamp }?.second } ?: store.shown(scope)
             .filter { it.status == DownloadState.Complete && it.lyricsState == "available" }
             .take(LYRICS_SEARCH_MAX_SONGS)

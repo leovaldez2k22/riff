@@ -145,12 +145,17 @@ internal class MusicPlaybackGateway(context: Context,
     override var positionMs by mutableLongStateOf(0L)
         private set
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            // Queue rows are rebuilt only when the queue or a song's details changed (3.1.2); a crossfade's volume
+            // steps, a pause or a seek leave them as they are.
+            refresh(readQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED))
+            retick()
+        }
     }
     private val ticker = object : Runnable {
         override fun run() {
             tick()
-            handler.postDelayed(this, 500L)
+            if (ticking()) handler.postDelayed(this, 500L)
         }
     }
 
@@ -159,6 +164,20 @@ internal class MusicPlaybackGateway(context: Context,
      * once. A full rebuild still runs every [FULL_REFRESH_TICKS] ticks for what changes with time alone (a live
      * stream's growing duration, a buffering state with no event of its own).
      */
+    /**
+     * The ticker runs only while the app is on screen and the position moves (3.4.1): in the background or paused it
+     * stops, and the next player event or return to the foreground starts it again.
+     */
+    private fun ticking() = foreground && controller?.let { it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING) } == true
+    /** Whether a tick is waiting; for tests. */
+    internal val tickScheduled get() = handler.hasCallbacks(ticker)
+    private fun retick() {
+        if (!ticking()) handler.removeCallbacks(ticker)
+        // Only when none is waiting: events can come many times a second (a blend's volume steps) and must not keep
+        // pushing the next tick away.
+        else if (!handler.hasCallbacks(ticker)) handler.postDelayed(ticker, 500L)
+    }
+
     private fun tick() {
         val player = controller ?: return
         if (stale || ++quietTicks >= FULL_REFRESH_TICKS) refresh(readQueue = false)
@@ -168,8 +187,8 @@ internal class MusicPlaybackGateway(context: Context,
     init { connect() }
 
     /** All connection state belongs to the main thread, just like MediaController itself. */
-    fun foregrounded() { foreground = true; connect() }
-    fun backgrounded() { foreground = false }
+    fun foregrounded() { foreground = true; connect(); refresh(readQueue = false); retick() }
+    fun backgrounded() { foreground = false; handler.removeCallbacks(ticker) }
 
     private fun disconnect() {
         handler.removeCallbacks(ticker)
@@ -215,7 +234,7 @@ internal class MusicPlaybackGateway(context: Context,
                 refresh()
                 while (pending.isNotEmpty() && connected.isConnected) pending.removeFirst().invoke(connected)
                 handler.removeCallbacks(ticker)
-                handler.post(ticker)
+                retick()
             } catch (error: Exception) {
                 disconnect()
                 // The user is told this failed, so it must not start by surprise when a later return reconnects.
@@ -238,8 +257,9 @@ internal class MusicPlaybackGateway(context: Context,
             status = if (state.playback.status == PlaybackStatus.Idle) PlaybackStatus.Idle else PlaybackStatus.Failed))
     }
     /** The entry's own identifier; an item without one falls back to the window identity. */
+    private val window = androidx.media3.common.Timeline.Window()
     private fun entryKey(player: Player, index: Int): String = player.getMediaItemAt(index).entryId().ifBlank {
-        player.currentTimeline.getWindow(index, androidx.media3.common.Timeline.Window()).uid.toString() }
+        player.currentTimeline.getWindow(index, window).uid.toString() }
     /**
      * The position in the player of the entry the user acted on. [shown] is its position in the queue
      * as displayed, which can be behind the player's; null when that entry is no longer queued.
