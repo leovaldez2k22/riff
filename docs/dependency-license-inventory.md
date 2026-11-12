@@ -64,7 +64,7 @@ own extractor behind the `MediaExtractor` API. It needs nothing beyond `media3-e
 |---|---|---|
 | Riff (this repository) | 0.10.0-rc1 | GNU GPL-3.0; root `LICENSE` |
 | InnerTubeX, QuackJS | 0.11.2, 0.1.2 (JitPack) | GNU GPL-3.0; [InnerTubeX](https://github.com/MetrolistGroup/innertubex), [QuackJS](https://github.com/MetrolistGroup/quackjs) |
-| AndroidX: Compose BOM, Activity, Media3 (with Cast), MediaRouter, Profile installer | 2026.06.01, 1.13.0, 1.11.1, 1.8.1, 1.4.1 | Apache-2.0; [AndroidX](https://github.com/androidx/androidx) |
+| AndroidX: Compose BOM, Activity, Media3 (with Cast), MediaRouter, Profile installer | 2026.09.00 (Kyant branch, 13 Nov; 2026.06.01 in 0.30.0), 1.13.0, 1.11.1, 1.8.1, 1.4.1 | Apache-2.0; [AndroidX](https://github.com/androidx/androidx) |
 | Google Play services Cast framework (through `media3-cast`) | 22.3.1 | Android Software Development Kit License; closed source |
 | Kotlin, kotlinx coroutines and serialization | 2.4.10, 1.11.0, 1.11.0 | Apache-2.0; [Kotlin](https://github.com/JetBrains/kotlin) |
 | Ktor client | 3.6.0 | Apache-2.0; [upstream](https://github.com/ktorio/ktor) |
@@ -74,6 +74,7 @@ own extractor behind the `MediaExtractor` API. It needs nothing beyond `media3-e
 | SLF4J API (transitive) | 2.0.18 | MIT; [license](https://www.slf4j.org/license.html) |
 | ONNX Runtime for Android (`com.microsoft.onnxruntime:onnxruntime-android`), native code for arm64 | 1.31.1 | MIT; [upstream](https://github.com/microsoft/onnxruntime), `licenses/ONNXRUNTIME-MIT.txt`; in releases from 0.20.0; Riff+ only after the edition split |
 | ZXing core (`com.google.zxing:core`), Riff+ only | 3.5.3 | Apache-2.0; [upstream](https://github.com/zxing/zxing); makes and reads the blend code (feature 24, from 0.30.0) |
+| Kyant Backdrop (`io.github.kyant0:backdrop`) and Shapes (`io.github.kyant0:shapes`), both editions, branch `kyant-phase6` | 2.0.1, 1.2.1 | Apache-2.0 (POM); [upstream](https://github.com/Kyant0/AndroidLiquidGlass). Brings JetBrains Compose 1.12.0 wrappers (Apache-2.0) and `org.jetbrains:annotations` 26.1.0 (Apache-2.0). AAR and Gradle module SHA-256 values recorded in verification-metadata.xml match Maven Central's published ones (13 Nov). Roadmap Phase 6 |
 | CameraX (`androidx.camera:camera-camera2`, `-lifecycle`, `-view`, with `-core` and `-video`), Riff+ only | 1.4.2 | Apache-2.0; [upstream](https://developer.android.com/jetpack/androidx/releases/camera); the blend scanner (feature 24, from 0.30.0) |
 | Tests only, never in the APK: JUnit, Robolectric, AndroidX Test, Macrobenchmark | 4.13.2, 4.17, 1.5.0, 1.5.0 | EPL-1.0 (JUnit); Apache-2.0 (the rest) |
 

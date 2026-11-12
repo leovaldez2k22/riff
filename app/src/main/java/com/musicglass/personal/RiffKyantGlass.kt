@@ -1,0 +1,102 @@
+package com.musicglass.personal
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Kyant Phase 6.3: one diagnostic button drawn by Kyant's Backdrop renderer over a moving test pattern, before any
+ * production control moves (roadmap 6.3). It counts clicks and does nothing else: no playback, no account.
+ * Riff keeps the policy (6.2): Solid controls draw it opaque and skip the capture; reduced motion stops the pattern.
+ * On API 31-32 the library itself leaves out the lens (no runtime shaders) and keeps the blur and colour.
+ */
+@Composable internal fun KyantProofSection() {
+    val settings = LocalAccessibilitySettings.current
+    val backdrop = rememberLayerBackdrop()
+    val drift = if (settings.reduceMotion) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "kyant_proof")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(KyantProof.DRIFT_MS, easing = LinearEasing), RepeatMode.Restart), label = "drift")
+    var clicks by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxWidth().height(KyantProof.area).testTag("kyant_proof"), contentAlignment = Alignment.Center) {
+        // The source: drawn into Kyant's layer, read again by the button. The drift is read while drawing only.
+        Canvas(Modifier.matchParentSize().layerBackdrop(backdrop)) { movingPattern(drift) }
+        KyantProofButton(backdrop, solid = settings.solidControls, clicks = clicks) { uiHaptic(); clicks++ }
+    }
+}
+
+@Composable private fun KyantProofButton(backdrop: LayerBackdrop, solid: Boolean, clicks: Int, onClick: () -> Unit) {
+    val shape = remember { RoundedCornerShape(KyantProof.corner) }
+    val label = string(R.string.kyant_proof_button, clicks)
+    val surface = if (solid) Modifier.background(Raised, shape) else Modifier.drawBackdrop(backdrop, shape = { shape },
+        effects = {
+            val lens = kyantProofLens(KyantProof.height.toPx(), KyantProof.amount.toPx(), size.width, size.height)
+            vibrancy(); blur(KyantProof.blur.toPx()); lens(lens.first, lens.second)
+        },
+        // 6.2.1: the defaults' highlight and shadow are off until the owner has seen the plain glass.
+        highlight = null, shadow = null)
+    Box(Modifier.size(KyantProof.button).then(surface)
+        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }.testTag("kyant_proof_button"), contentAlignment = Alignment.Center) {
+        Text(label, color = White, style = RiffText.subtitle)
+    }
+}
+
+/**
+ * The lens's height and amount in pixels, kept finite, not negative and within the button: the height is at most
+ * half the shorter side, the amount at most the shorter side. Kyant draws nothing for a zero.
+ */
+internal fun kyantProofLens(height: Float, amount: Float, width: Float, tall: Float): Pair<Float, Float> {
+    fun clean(v: Float) = if (v.isFinite()) max(v, 0f) else 0f
+    val side = clean(min(width, tall))
+    return min(clean(height), side / 2f) to min(clean(amount), side)
+}
+
+/** Stripes that slide sideways under fine white lines, so a stale capture or a misplaced lens shows at once. */
+private fun DrawScope.movingPattern(drift: State<Float>) {
+    val colours = listOf(Pink, Color(0xFF3D7BFF), Color(0xFFFFC23D), Color(0xFF2ED19A), Color(0xFF8B5CF6))
+    val band = size.width / 8f
+    val shift = drift.value * band * colours.size
+    for (i in -colours.size until 8 + colours.size) {
+        val x = i * band + shift % (band * colours.size)
+        drawRect(colours[(i % colours.size + colours.size) % colours.size], Offset(x, 0f), androidx.compose.ui.geometry.Size(band, size.height))
+    }
+    val step = size.height / 16f
+    for (i in 0..16) drawLine(White.copy(alpha = .7f), Offset(0f, i * step), Offset(size.width, i * step), strokeWidth = 1.5f)
+}
