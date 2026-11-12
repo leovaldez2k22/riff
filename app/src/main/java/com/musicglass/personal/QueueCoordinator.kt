@@ -402,7 +402,11 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         radioJob = scope.launch {
             status(player, true, string(R.string.finding_more_music_on_youtube_music))
             try {
-                if (candidates.isEmpty()) {
+                // A page with nothing new (after Refresh suggestions, every song on the first page was just taken
+                // out) is followed by the next one, up to three.
+                var pages = 0
+                while (candidates.isEmpty() && pages < 3 && !(radioEnded && pages > 0)) {
+                    pages++
                     val (tracks, token) = provider.recommendations(seed, radioContinuation).getOrThrow()
                     if (started != generation || !sessions.accepts(owner)) return@launch
                     radioContinuation = token; radioEnded = token == null
@@ -410,6 +414,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
                     val hidden = NotInterestedStore.get(context).keys
                     val never = NeverPlayStore.get(context).set(offline.currentScope)
                     candidates.addAll(queueCandidates(tracks, queuedIds + hidden, known).filterNot { never.blocks(it.videoId, it.artistId) })
+                    if (radioEnded) break
                 }
                 var added = 0; var attempted = 0
                 while (candidates.isNotEmpty() && added < 6 && attempted < 12) {
