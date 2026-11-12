@@ -11,7 +11,7 @@ internal sealed interface LyricsLoadState {
     data object Idle:LyricsLoadState
     data object Loading:LyricsLoadState
     data object NoLyrics:LyricsLoadState
-    data class Loaded(val document:LyricsDocument,val offsetMs:Long=0,val romanized:Boolean=false,val cached:Boolean=false,val romanMode:LyricsRomanMode=if(romanized)LyricsRomanMode.Romanized else LyricsRomanMode.Original,val findingFiner:Boolean=false,val documentId:String=""):LyricsLoadState
+    data class Loaded(val document:LyricsDocument,val offsetMs:Long=0,val romanized:Boolean=false,val cached:Boolean=false,val romanMode:LyricsRomanMode=if(romanized)LyricsRomanMode.Romanized else LyricsRomanMode.Original,val findingFiner:Boolean=false,val documentId:String="",val transient:Boolean=false):LyricsLoadState
     data class Ambiguous(val candidates:List<LyricsCandidate>):LyricsLoadState{val count get()=candidates.size}
     data class Failed(val message:String):LyricsLoadState
 }
@@ -47,6 +47,14 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         cache.put(song.scope,song.id,payload.toString())
         LyricsLoadState.Loaded(doc,previous?.offsetMs?:200,previous?.romanized?:false,romanMode=previous?.romanMode?:LyricsRomanMode.Original,documentId=LyricsCacheRepository.documentId(song.scope,song.id,payload.toString()))
     }
+    /** A selected source is a presentation answer, never an automatic-cache or download write. */
+    fun preview(song:SongItem,candidate:LyricsCandidate):LyricsLoadState.Loaded? {
+        require(candidate.raw.length<=1_000_000 && candidate.url.length<=4096)
+        val doc=document(song,candidate)?:return null
+        val preferences=cached(song)
+        val id="manual:"+java.security.MessageDigest.getInstance("SHA-256").digest(listOf(candidate.source,candidate.raw,candidate.format,candidate.url,candidate.instrumental.toString()).joinToString("\u0000").toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
+        return LyricsLoadState.Loaded(doc,preferences?.offsetMs?:200,romanMode=preferences?.romanMode?:LyricsRomanMode.Original,documentId=id,transient=true)
+    }
     fun preferences(song:SongItem,offset:Long,romanized:Boolean,mode:LyricsRomanMode?=null,expectedDocumentId:String?=null):LyricsLoadState.Loaded {
         val entry=checkNotNull(cache.get(song.scope,song.id)){"No lyrics document selected"}
         val id=expectedDocumentId?:LyricsCacheRepository.documentId(song.scope,song.id,entry.payload)
@@ -77,6 +85,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
             "lrc"->parseLrc(raw,duration,source,url)
             "qrc"->parseQrc(raw,duration,song.title,song.artist)
             "yrc"->parseNetEaseYrc(raw,duration,url)
+            "netease"->netEaseLyrics(Json.parseToJsonElement(raw).jsonObject,duration,url.substringAfter("id="))
             "youtube"->parseYoutubeLyrics(Json.parseToJsonElement(raw),duration)
             "txt"->LyricsDocument(source,url,raw.lineSequence().take(2000).filterNot(::lyricCredit).map{LyricLine(-1,-1,it.take(16384))}.toList())
             else->null

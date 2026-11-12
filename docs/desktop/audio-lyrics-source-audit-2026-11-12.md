@@ -78,7 +78,7 @@ Evidence: `CanonicalEqualizerContractTest wire/bounds/shapes/headroom/flat/mono 
 
 Automatic eligible title/artist/positive duration; eight sources, timing tiers/rank, 15 s provider limit, 1 s word lead, 2 s rank-swap window, 100 ms watchdog, one timed-out word retry, plain last. Better/QQ/Kugou floor 0.8, Better normalized-artists/no-album retry, NetEase ten results/three candidates and verification checks, LRCLIB score/version/instrumental rules, anonymous YouTube. Ported Better keyless 401 as an answered cache miss; other sites 401 remain failures. Desktop has an LRCLIB tie prompt rather than arbitrary first-match. See cache/transport detail below.
 
-Evidence: `LyricsHttpTransportTest (two copied BetterLyricsCacheTest scenarios); LyricsSourceLadderTest; LyricsVersionCheckTest; LyricsLoadPolicyTest; LyricsProductionTest`. Remaining: **R2.31: durable downloaded lyrics, cache expiry, upgrade/persistence/schema integration. R2.14: source choice/translations. Current SQLite word/instrumental rows do not age out after Android seven days.**
+Evidence: `LyricsHttpTransportTest (two copied BetterLyricsCacheTest scenarios); LyricsSourceLadderTest; LyricsVersionCheckTest; LyricsLoadPolicyTest; LyricsProductionTest`. Remaining: **R2.31: durable downloaded lyrics, cache expiry, upgrade/persistence/schema integration. R2.14 source choice/translations subsequently completed in Step 9 ([status](lyrics-translations-status.md)). Current SQLite word/instrumental rows do not age out after Android seven days.**
 
 ### OriginalAudioEngine
 
@@ -102,7 +102,7 @@ Evidence: `OriginalAudioPolicyTest all policy branches; OriginalAudioEngineTest`
 
 Sound: blend switch/drawing/modes, enable on mode selection, whole-second 1–12 s plain slider only, variable Smart timing; boost dial/100–300%, normalization, end/all silence, reconnect/mute, EQ. Supported desktop controls are real; fresh 6 s by owner choice, all switches off. Android bento/haptics/edition gating are platform/design adaptation. File also contains Look/Lyrics previews, glass sliders, motion, contrast and haptics, not just Sound.
 
-Evidence: `BlendConfigurationTest; SettingsStoreTest; DesktopSoundPolicyTest; OutputDeviceControlsTest`. Remaining: **R2.29/R2.21 missing sound controls; R3.2/R3.4 remaining settings/appearance layout; R2.14 lyric controls. Do not claim whole-file parity from one tile.**
+Evidence: `BlendConfigurationTest; SettingsStoreTest; DesktopSoundPolicyTest; OutputDeviceControlsTest`. Remaining: **R2.29/R2.21 missing sound controls; R3.2/R3.4 remaining settings/appearance layout; R2.14 lyric controls completed in Step 9. Do not claim whole-file parity from one tile.**
 
 ### SilenceWatch
 
@@ -158,7 +158,7 @@ Evidence: `BeatModelTest front-end/fake-runtime contract; DesktopBeatRuntime sou
 
 **Lyrics automatic/transport rules reviewed:** public metadata only/no account cookies; body <=1,000,000 bytes, query fields <=220 characters; per-endpoint queues 400 ms apart, host-wide 429, retry-after 1 s–one day, low quota <=5, reject waits >30 s. Android network client 5/8/10 s connect/read/call is adapted to CIO 8/15/15 s bounded by the same 15 s source budget. Desktop enforces HTTPS/approved paths/no auth headers and bounded gzip/deflate beneath InnerTube; no new source/host was added.
 
-Android additionally has downloaded lyrics first, cached upgrades/guest verification, 12 h word/version markers, five-minute negative cooldown bounded at 100 keys, hierarchy-v4 recording identity, seven-day network-cache lifetime, 80 JSON/80 retry-file cap, eight active entries and 32 recently heard documents. Desktop uses scoped SQLite raw documents/preferences (5,000 rows per scope), local TTML/LRC/TXT sidecars, actor/generation ownership and a 12 h checked timestamp. Local sidecar precedence and stale offset/scope/upgrade behavior are tested. **This does not establish downloaded-lyrics retention or seven-day network expiry**: those remain R2.31. Source-choice/miss/unreachable and translation UI remain R2.14. Different file/SQLite schemas require explicit compatibility evidence, not a count-only claim.
+Android additionally has downloaded lyrics first, cached upgrades/guest verification, 12 h word/version markers, five-minute negative cooldown bounded at 100 keys, hierarchy-v4 recording identity, seven-day network-cache lifetime, 80 JSON/80 retry-file cap, eight active entries and 32 recently heard documents. Desktop uses scoped SQLite raw documents/preferences (5,000 rows per scope), local TTML/LRC/TXT sidecars, actor/generation ownership and a 12 h checked timestamp. Local sidecar precedence and stale offset/scope/upgrade behavior are tested. **This does not establish downloaded-lyrics retention or seven-day network expiry**: those remain R2.31. Step 9 / R2.14 subsequently implemented source choice/miss/unreachable, transient manual answers and translation UI, with compatibility tests for these raw rows ([status](lyrics-translations-status.md)). Different file/SQLite schemas require explicit compatibility evidence, not a count-only claim.
 
 ## Named remaining work
 
@@ -166,9 +166,9 @@ Android additionally has downloaded lyrics first, cached upgrades/guest verifica
 |---|---|---|
 | R2.29 / PLAN 7.11 | DesktopDualDeckMixer, decoder/audio contract/worker, SettingsStore/SettingsStage, new tests; native code only after its required gate | Owner approved a separate all-silence task. Android-equivalent skip accounting, off-by-default durable control, timing/seek/history/queue invariants and PCM tests pass, headless controls/lane pass; audible acceptance stays R1.13. Larger than an audit constant fix. |
 | R2.30 / PLAN 7.12 | host source metadata/transition hints, automix analysis/cache leases, DesktopDownloads, DesktopDualDeckMixer | Explicit repeat-one, short-track, all-sleep, live/video eligibility; real track numbers reach album-order checks; acquired sparse Smart head/tail and download priming without fetching; model-vs-light/cancellation/immutable-plan/allocation checks pass. Spans several state machines, not safe to disguise as a small port. Android duplicate-tail synchronization is excluded for the reason above. |
-| R2.31 / PLAN 8.8 | DesktopDownloads, SyncedLyricsRepository, DesktopLyricsLookup, desktop-data lyrics/download stores | Downloaded lyrics survive network-cache eviction and reopen, content-bound offline reads and cached upgrades work without network; seven-day network expiry preserves fallback/preferences; explicit desktop bound/Android 80-file mapping and cross-schema/cross-scope tests pass. Existing 5,000-row persistence is not relabeled equivalent. Source choice stays R2.14. |
+| R2.31 / PLAN 8.8 | DesktopDownloads, SyncedLyricsRepository, DesktopLyricsLookup, desktop-data lyrics/download stores | Downloaded lyrics survive network-cache eviction and reopen, content-bound offline reads and cached upgrades work without network; seven-day network expiry preserves fallback/preferences; explicit desktop bound/Android 80-file mapping and cross-schema/cross-scope tests pass. Existing 5,000-row persistence is not relabeled equivalent. Source choice/translations closed under R2.14; these download/expiry gaps remain. |
 
-R2.21, R2.14, R2.25/R2.27 and R3.2/R3.4 already name the other outstanding features/design work; no duplicate implementation was started.
+R2.21, R2.25/R2.27 and R3.2/R3.4 already name the other outstanding features/design work; no duplicate implementation was started.
 
 ## Verification and holds
 

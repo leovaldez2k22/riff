@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal enum class LyricsSurface{Inspector,Player,Mini}
 private fun Long?.orZero()=this?:0L
-private data class LyricsViewSnapshot(val lyricsState:LyricsLoadState,val lyricsTrackId:String?,val lyricsTrackScope:String?,val playing:Boolean,val currentEntryId:String?,val blur:Boolean)
-private fun HostSnapshot.lyricsViewSnapshot()=LyricsViewSnapshot(lyricsState,lyricsTrackId,lyricsTrackScope,isPlaying&&!isBuffering,currentEntryId,lyricsBlur)
+private data class LyricsViewSnapshot(val lyricsState:LyricsLoadState,val lyricsTrackId:String?,val lyricsTrackScope:String?,val playing:Boolean,val currentEntryId:String?,val blur:Boolean,val selection:LyricsSourceSelection,val translation:Boolean)
+private fun HostSnapshot.lyricsViewSnapshot()=LyricsViewSnapshot(lyricsState,lyricsTrackId,lyricsTrackScope,isPlaying&&!isBuffering,currentEntryId,lyricsBlur,lyricsSelection,lyricsTranslation)
 @Composable
 internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit,frameSource:LyricsFrameSource=ComposeLyricsFrameSource,surface:LyricsSurface=LyricsSurface.Inspector) {
     // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
@@ -46,7 +46,7 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
     }
     CompositionLocalProvider(LocalCandidateDispatch provides {id:String->host?.dispatch(DesktopCommand.SelectLyricsCandidate(id))}){LyricsPanel(currentTrack,loaded,lyricState,presentedPosition,onSeek,{offset,mode->
         if(loaded!=null)host?.dispatch(lyricsPreferenceCommand(currentTrack,loaded,offset,mode))
-    },{host?.dispatch(DesktopCommand.RetryLyrics)},surface,onNudge={delta->if(loaded!=null)host?.dispatch(lyricsNudgeCommand(currentTrack,loaded,delta))},blurEnabled=hostState?.blur?:true)}
+    },{host?.dispatch(DesktopCommand.RetryLyrics)},surface,onNudge={delta->if(loaded!=null)host?.dispatch(lyricsNudgeCommand(currentTrack,loaded,delta))},translationEnabled=hostState?.translation,onTranslationEnabled=host?.let {h->{enabled:Boolean->h.dispatch(DesktopCommand.SetLyricsTranslation(enabled))}},blurEnabled=hostState?.blur?:true,sourceSelection=hostState?.selection?:LyricsSourceSelection(),onChooseSource=host?.let { h -> {source:String?->h.dispatch(DesktopCommand.ChooseLyricsSource(source,currentTrack.id,currentTrack.scope))} })}
 }
 internal fun lyricsPreferenceCommand(track:SongItem,loaded:LyricsLoadState.Loaded,offset:Long,mode:LyricsRomanMode=loaded.romanMode)=
     DesktopCommand.SetLyricsPreferences(offset.coerceIn(-5000,5000),mode!=LyricsRomanMode.Original,mode,track.id,track.scope,loaded.documentId.takeIf{it.isNotBlank()})
@@ -55,10 +55,14 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
 
 /** One presentation component shared by the inspector, full player and compact lyric surface. */
 @Composable internal fun LyricsPanel(track:SongItem,loaded:LyricsLoadState.Loaded?,status:LyricsLoadState,position:()->Long,onSeek:(Long)->Unit,
-    onPreferences:(Long,LyricsRomanMode)->Unit,onRetry:()->Unit,surface:LyricsSurface=LyricsSurface.Inspector,onLineComposition:((Int)->Unit)?=null,onNudge:(Long)->Unit={delta->if(loaded!=null)onPreferences((loaded.offsetMs+delta).coerceIn(-5000,5000),loaded.romanMode)},blurEnabled:Boolean=true) {
+    onPreferences:(Long,LyricsRomanMode)->Unit,onRetry:()->Unit,surface:LyricsSurface=LyricsSurface.Inspector,onLineComposition:((Int)->Unit)?=null,onNudge:(Long)->Unit={delta->if(loaded!=null)onPreferences((loaded.offsetMs+delta).coerceIn(-5000,5000),loaded.romanMode)},blurEnabled:Boolean=true,sourceSelection:LyricsSourceSelection=LyricsSourceSelection(),onChooseSource:((String?)->Unit)?=null,initialTranslation:String?=null,translationEnabled:Boolean?=null,onTranslationEnabled:((Boolean)->Unit)?=null) {
     val candidateDispatch=LocalCandidateDispatch.current
     val document=loaded?.document
     val lyrics=remember(document,track.lyrics){document?.let{if(it.timed)withInstrumentalGaps(it.lines)else it.lines}?:track.lyrics}
+    val languages=remember(document){lyricsTranslationOrder(document?.translationLanguages.orEmpty(),listOf(java.util.Locale.getDefault()))}
+    var translation by remember(track.scope,track.id){mutableStateOf(initialTranslation)}
+    var localTranslation by remember {mutableStateOf(initialTranslation!=null)}
+    val language=if(translationEnabled?:localTranslation)translation?.takeIf {it in languages}?:languages.firstOrNull()else null
     val timed=document?.timed?:lyrics.any{it.startMs>=0}
     val latestPosition by rememberUpdatedState(position)
     val activeIndices by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition())else emptyList()}}
@@ -97,20 +101,23 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
         }
         if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))DataAction(if(loaded==null)"Retry lyrics"else "Refresh lyrics",onClick=onRetry)
         if(loaded!=null){
-            RiffText(loaded.document.source+if(loaded.cached)" · cached"else "",style=RiffText.subtitle,color=RiffColors.muted)
+            if(onChooseSource==null)RiffText(loaded.document.source+if(loaded.cached)" · cached"else "",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.findingFiner)RiffText("Finding finer timing…",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics",color=RiffColors.muted)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
                 DataAction("Timing · ${loaded.offsetMs} ms"){timing=true}
+                if(languages.isNotEmpty())DataAction("Translation: "+(language?.let(::lyricLanguageName)?:"Off")) {val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)}
                 if(lyricsCanRomanize(lyrics))DataAction(loaded.romanMode.name){onPreferences(loaded.offsetMs,loaded.romanMode.next)}
                 if(shareable.isNotEmpty())DataAction(if(sharing)"Cancel selection"else "Select lines"){sharing=!sharing;anchor=-1;selection=null}
                 if(sharing&&selection!=null)DataAction("Share ${selection!!.count()} lines"){sharePopup=true}
             }
         }
+        if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
+            LyricsSourceControl(track,document?.source,sourceSelection,onChooseSource,document?.sourceUrl)
         RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=padding),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val selectedIndex=shareableIndices.indexOf(index);val chosen=sharing&&selection?.contains(selectedIndex)==true
-                LyricsPanelLine(line,index,index in activeIndices,scrollIndex,blur,sharing,chosen,loaded?.romanMode?:LyricsRomanMode.Original,latestPosition,motion,onLineComposition){
+                LyricsPanelLine(line,index,index in activeIndices,scrollIndex,blur,sharing,chosen,loaded?.romanMode?:LyricsRomanMode.Original,latestPosition,motion,onLineComposition,language){
                     if(sharing){if(selectedIndex>=0){if(anchor<0)anchor=selectedIndex;selection=lyricShareSelection(anchor,selectedIndex,shareable.size)}}
                     else if(line.startMs>=0){follow.onLineTap();onSeek((line.startMs-(loaded?.offsetMs?:0)).coerceAtLeast(0))}
                 }
@@ -123,7 +130,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
 }
 internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{null}
 @Composable private fun LyricsPanelLine(line:LyricLine,index:Int,active:Boolean,focus:Int,blur:Boolean,sharing:Boolean,chosen:Boolean,mode:LyricsRomanMode,
-    position:()->Long,motion:MotionPolicy,onComposed:((Int)->Unit)?,onTap:()->Unit){
+    position:()->Long,motion:MotionPolicy,onComposed:((Int)->Unit)?,translationLanguage:String?,onTap:()->Unit){
     if(onComposed!=null)SideEffect{onComposed(index)}
     val latestClock by rememberUpdatedState(position)
     val backingActive by remember(line){derivedStateOf{line.backing?.let{latestClock() in it.startMs..it.endMs}==true}}
@@ -138,10 +145,12 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
                 if(line.startMs<0)RiffText(line.text,style=RiffText.settingsRow,color=RiffColors.white,maxLines=20)
                 else KaraokeLine(line,active,backingActive,position,motion,"desktop-backing-$index")
             }
+            if(mode!=LyricsRomanMode.Romanized)translationLanguage?.let {language->line.translations[language]?.let {LyricsTranslationAid(it,language,active)}}
             if(mode!=LyricsRomanMode.Original&&line.romanized!=null){
                 RiffText(line.romanized,style=RiffText.body.copy(fontSize=if(mode==LyricsRomanMode.Both)RiffLyrics.romanUnder else RiffLyrics.text,lineHeight=if(mode==LyricsRomanMode.Both)RiffLyrics.romanUnderLine else RiffLyrics.textLine),color=RiffColors.white.copy(alpha=if(mode==LyricsRomanMode.Both)RiffLyrics.romanUnderAlpha else 1f),maxLines=10)
                 if(line.romanizedAuto)RiffText("Auto",style=RiffText.subtitle,color=RiffColors.muted)
             }
+            if(mode==LyricsRomanMode.Romanized)translationLanguage?.let {language->line.translations[language]?.let {LyricsTranslationAid(it,language,active)}}
         }
     }
 }
@@ -160,3 +169,27 @@ internal fun Modifier.lyricsEdgeFade()=graphicsLayer{compositingStrategy=Composi
         }
     }
 }
+
+internal fun nextLyricsTranslation(languages:List<String>,shown:String?):String?=languages.getOrNull((shown?.let(languages::indexOf)?:-1)+1)
+internal fun lyricLanguageName(tag:String):String=java.util.Locale.forLanguageTag(tag).getDisplayLanguage(java.util.Locale.getDefault()).ifBlank {tag}.replaceFirstChar {it.titlecase(java.util.Locale.getDefault())}
+@Composable private fun LyricsTranslationAid(text:String,language:String,active:Boolean) {
+    RiffText(text,style=RiffText.body.copy(fontSize=RiffLyrics.romanUnder,lineHeight=RiffLyrics.romanUnderLine),
+        color=if(active)RiffColors.white.copy(alpha=RiffLyrics.romanUnderAlpha)else RiffColors.muted,
+        modifier=Modifier.semantics {contentDescription="Translation $language"},maxLines=Int.MAX_VALUE)
+}
+@Composable internal fun LyricsSourceControl(track:SongItem,shown:String?,selection:LyricsSourceSelection,onChoose:(String?)->Unit,sourceUrl:String?=null,openPage:((String)->Unit)?=null) {
+    val uri=androidx.compose.ui.platform.LocalUriHandler.current
+    var picking by remember(track.scope,track.id){mutableStateOf(false)}
+    var pageError by remember(track.scope,track.id){mutableStateOf(false)}
+    DataAction(shown?:"Source for this song"){picking=true}
+    if(selection.loading)RiffText("Looking in ${selection.source}…",style=RiffText.subtitle,color=RiffColors.muted,maxLines=2)
+    selection.fallback?.let {reason->RiffText("${selection.fallbackSource}: "+if(reason==LyricsFallback.Miss)"No match; using Automatic."else "Could not connect; using Automatic.",style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)}
+    if(pageError)RiffText("Could not open source page.",color=RiffColors.muted,maxLines=2)
+    if(picking)RiffMenuPopup(lyricsSourceMenu(track,selection,sourceUrl?.takeIf(::lyricsSourcePage)?.let {url-> {pageError=runCatching {if(openPage!=null)openPage(url)else uri.openUri(url)}.isFailure;picking=false} }){onChoose(it);picking=false},showDisabled=true) {picking=false}
+}
+internal fun lyricsSourceMenu(track:SongItem,selection:LyricsSourceSelection,openPage:(()->Unit)?=null,onChoose:(String?)->Unit):List<MenuAction> =
+    (listOf<String?>(null)+lyricsSourceChoices(track)).map {source->
+        val missed=source in selection.missed
+        MenuAction("source:"+(source?:"automatic"),source?:"Automatic",shortcut=when {missed->"No match";source==selection.source->"Selected";else->null},enabled=!missed){onChoose(source)}
+    } + listOfNotNull(openPage?.let {MenuAction("source-page","Open source page",RiffIcons.Open,run=it)})
+internal fun lyricsSourcePage(url:String):Boolean=runCatching {val u=java.net.URI(url);u.scheme=="https" && u.userInfo==null && u.port==-1 && u.host in setOf("betterlyrics.org","lrclib.net","lrc.red","music.163.com","music.youtube.com","lyrics.ovh")}.getOrDefault(false)

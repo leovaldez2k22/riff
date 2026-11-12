@@ -47,11 +47,11 @@ internal fun desktopLyricsSources(http:LyricsHttpTransport):List<LyricsSource> {
                 val answer=http.request("https://music.163.com/api/song/lyric",mapOf("id" to id,"lv" to "-1","kv" to "-1","tv" to "-1","yv" to "-1")) as? JsonObject
                 checkNetEaseResponse(answer)
                 val url="https://music.163.com/song?id=$id"
-                val yrc=(answer?.get("yrc") as? JsonObject)?.get("lyric")?.jsonPrimitive?.contentOrNull
-                val lrc=(answer?.get("lrc") as? JsonObject)?.get("lyric")?.jsonPrimitive?.contentOrNull
-                val word=yrc?.let{parseNetEaseYrc(it,query.track.durationMs,url)}
-                val doc=word?:lrc?.let{parseLrc(it,query.track.durationMs,"NetEase Cloud Music",url)}
-                if(doc!=null&&doc.quality>quality){quality=doc.quality;found=candidate(query,if(word!=null)checkNotNull(yrc)else checkNotNull(lrc),if(word!=null)"yrc"else "lrc","NetEase Cloud Music",url,id)}
+                val doc=netEaseLyrics(answer,query.track.durationMs,id)
+                if(doc!=null&&doc.quality>quality){
+                    val payload=buildJsonObject { for(name in listOf("yrc","lrc","tlyric"))answer?.get(name)?.let {put(name,it)} }
+                    quality=doc.quality;found=candidate(query,payload.toString(),"netease","NetEase Cloud Music",url,id)
+                }
                 if(quality==3)break
             }
             LyricsSourceAnswer(found)

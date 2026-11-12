@@ -55,7 +55,8 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations")))
+        if(args.getOrNull(1)=="lyrics-translations"){finish(LyricsTranslationGallery.render());return}
         if(args.getOrNull(1)=="background"){finish(BackgroundGallery.render());return}
         if(args.getOrNull(1)=="never-play"){finish(NeverPlayGallery.render());return}
         if(args.getOrNull(1)=="selection"){finish(SelectionGallery.render());return}
@@ -92,6 +93,7 @@ internal object OffscreenGallery {
                     }
                 }
             }
+            files+=LyricsTranslationGallery.render()
             files+=BackgroundGallery.render()
             files+=PhaseSixGallery.render()
             files+=PhaseEightGallery.render(host)

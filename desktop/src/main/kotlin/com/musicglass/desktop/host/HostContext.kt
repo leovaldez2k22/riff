@@ -130,6 +130,8 @@ internal class HostContext(
     internal var downloads:DesktopDownloads?=null
     internal var downloadRemovalGeneration=0L
     internal val downloadProvider=lazy{DesktopProvider(File(directory,"download-provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
+    internal var lyricsMemoryKey:LyricsMemoryKey?=null
+    internal val lyricsChoiceMemory=linkedMapOf<LyricsMemoryKey,RememberedLyricsChoice>()
     internal var lyricsRequestGeneration=0L
     internal var lyricsPreferencesJob:kotlinx.coroutines.Job?=null
     internal var lyricsRepository:SyncedLyricsRepository?=null
@@ -260,7 +262,18 @@ internal class HostContext(
             if(authentication.configured)authenticationJob=scope.launch{try{authentication.restoreSession()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage="Session restoration failed; sign in again")}}}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
-        scope.launch {accounts.token.collect {enqueue{if(snapshot.initialized&&snapshot.running)refreshNeverPlay()}}}
+        val initialLyricsAuthority=accounts.token.value
+        scope.launch {
+            var previous=initialLyricsAuthority
+            accounts.token.collect {token->enqueue {
+                if(token!=previous){
+                    lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
+                    mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Idle,lyricsTrackId=null,lyricsTrackScope=null,lyricsSelection=LyricsSourceSelection())
+                    previous=token
+                }
+                if(snapshot.initialized&&snapshot.running)refreshNeverPlay()
+            }}
+        }
         scope.launch { audioBridge.clockAnchor.collect { anchor -> if(anchor!=null) enqueue {
             if(!audioOperationPending&&anchor.timelineEpoch>=lastEpoch && anchor.monotonicTimestampNanos>=workerStartedNanos && snapshot.running) {
                 val wasSameEpoch=lastEpoch==anchor.timelineEpoch
@@ -921,7 +934,7 @@ internal class HostContext(
             put("sleep",buildJsonObject{put("mode",value.sleep.mode.name);put("deadline",value.sleep.deadlineMs);put("left",value.sleep.songsLeft);put("fade",value.sleep.fadeMs)})
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
-            put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
+            put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
             put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
@@ -981,6 +994,7 @@ internal class HostContext(
             searchSuggestionsEnabled=json["searchSuggestionsEnabled"]?.jsonPrimitive?.boolean?:true,
             recentSearches=json["recentSearches"]?.jsonObject?.entries?.take(20)?.associate{(scope,queries)->scope to queries.jsonArray.take(20).map{it.jsonPrimitive.content.take(200)}}?:emptyMap(),
             encoreSeen=json["encoreSeen"]?.jsonArray?.takeLast(256)?.mapNotNull{item->item.jsonPrimitive.content.takeIf{it.matches(Regex("(Day|Week|Month|Year|All):[0-9]{4}-[0-9]{2}-[0-9]{2}"))}}?.toSet()?:emptySet(),
+            lyricsTranslation=json["lyricsTranslation"]?.jsonPrimitive?.booleanOrNull?:false,
             lyricsRomanMode=json["lyricsRomanMode"]?.jsonPrimitive?.content?.let{LyricsRomanMode.valueOf(it)}?:LyricsRomanMode.Original,
             sourceDescriptors=json["sources"]?.jsonArray?.map{sourceFromJson(it.jsonObject)}?.associateBy{it.key}?:emptyMap(),
             sleep=json["sleep"]?.jsonObject?.let{SleepPlan(SleepMode.valueOf(it.getValue("mode").jsonPrimitive.content),it.getValue("deadline").jsonPrimitive.long,it.getValue("left").jsonPrimitive.int,it.getValue("fade").jsonPrimitive.long).restored(System.currentTimeMillis())}?:SleepPlan(),

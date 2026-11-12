@@ -27,6 +27,24 @@ internal class LyricsSourceLadder(
     private val clock:()->Long={System.nanoTime()/1_000_000}
 ) {
     init{require(sources.size<=8&&sources.map{it.id}.distinct().size==sources.size);require(providerLimitMs in 1..60_000&&staggerMs in 0..15_000&&swapWindowMs in 0..15_000);sources.forEach{require(it.tier in 0..3)}}
+    /** A manual source bypasses tier/rank selection and all cache writes. */
+    fun choose(query:LyricsQuery,song:SongItem,repository:SyncedLyricsRepository,only:String):Flow<LyricsLoadState> = flow {
+        val source=sources.singleOrNull {it.id==only && (it.id!="YouTube Music" || query.videoId!=null)}
+        if(source==null){emit(LyricsLoadState.NoLyrics);return@flow}
+        try {
+            val answer=withTimeoutOrNull(providerLimitMs){source.find(query)}
+            if(answer==null){emit(LyricsLoadState.Failed("Lyrics source timed out"));return@flow}
+            require(answer.ambiguous.size<=20)
+            fun valid(c:LyricsCandidate)=c.source==source.id && c.raw.length<=1_000_000 && c.url.length<=4096 &&
+                lyricsMatchScore(query.track,c.title,c.artist,c.durationMs)>0
+            val alternatives=answer.ambiguous.filter(::valid).filter {repository.document(song,it)!=null}
+            if(alternatives.isNotEmpty()){emit(LyricsLoadState.Ambiguous(alternatives));return@flow}
+            val result=answer.candidate?.takeIf(::valid)?.let {repository.preview(song,it)}
+            currentCoroutineContext().ensureActive()
+            emit(result?.takeIf {it.document.instrumental || it.document.lines.any {line->line.text.isNotBlank() || line.backing!=null}}?:LyricsLoadState.NoLyrics)
+        }catch(cancel:CancellationException){throw cancel}
+        catch(_:Exception){emit(LyricsLoadState.Failed("Lyrics source could not be reached"))}
+    }
     private data class Best(val document:LyricsDocument?,val shownAt:Long)
     private class Running(val source:LyricsSource){var job:Job?=null;@Volatile var timedOut=false}
     fun observe(query:LyricsQuery,song:SongItem,repository:SyncedLyricsRepository,known:LyricsLoadState.Loaded?=null):Flow<LyricsLoadState> = channelFlow {
@@ -49,6 +67,7 @@ internal class LyricsSourceLadder(
             ranking.withLock {
                 val current=best.get()
                 if(lyricsReplaces(document,current.document,clock()-current.shownAt,swapWindowMs,guest)){
+                    currentCoroutineContext().ensureActive()
                     val accepted=repository.accept(song,candidate.raw,candidate.format,candidate.source,candidate.url,candidate.instrumental,markSearched=false)
                     if(accepted is LyricsLoadState.Loaded){best.set(Best(accepted.document,clock()));send(accepted)}
                 }

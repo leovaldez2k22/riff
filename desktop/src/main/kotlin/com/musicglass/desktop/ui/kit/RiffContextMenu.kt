@@ -28,7 +28,7 @@ import androidx.compose.ui.window.PopupProperties
 
 internal data class MenuAction(val id:String,val label:String,val icon:ImageVector?=null,val shortcut:String?=null,val enabled:Boolean=true,val run:()->Unit)
 
-@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,onDismiss:()->Unit) {
+@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,onDismiss:()->Unit) {
     val available=actions.filter {it.enabled};if(available.isEmpty())return
     var selected by remember {mutableIntStateOf(0)};val focus=remember {FocusRequester()}
     val position=remember(offset) {object:PopupPositionProvider {
@@ -49,14 +49,15 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
                     else->true
                 }
             }.padding(6.dp).semantics {contentDescription="Actions"}) {
-            available.forEachIndexed {index,action->
+            (if(showDisabled)actions else available).forEach {action->
+                val index=available.indexOf(action)
                 Row(Modifier.fillMaxWidth().heightIn(min=RiffDesktop.desktopRowHeight)
-                    .riffClickable(role=Role.Button,label=action.label){action.run();onDismiss()}
+                    .riffClickable(enabled=action.enabled,role=Role.Button,label=action.label){action.run();onDismiss()}
                     .then(if(index==selected)Modifier.riffSelectedMenuItem() else Modifier)
                     .padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     action.icon?.let {RiffIcon(it)}
-                    RiffText(action.label,style=RiffMenu.text,modifier=Modifier.weight(1f))
+                    RiffText(action.label,style=RiffMenu.text,color=if(action.enabled)RiffColors.white else RiffColors.muted,modifier=Modifier.weight(1f))
                     action.shortcut?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
                 }
             }
