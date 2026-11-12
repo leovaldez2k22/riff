@@ -6,7 +6,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import java.io.File
 
-internal data class DataTransferState(val preview:ImportPreview?=null,val busy:Boolean=false,val progress:Float=0f,val message:String?=null)
+internal data class DataTransferState(val preview:ImportPreview?=null,val busy:Boolean=false,val progress:Float=0f,val message:String?=null,val exportResult:ExportResult?=null)
 
 /** Host owns all UI/settings changes. Parsing and database staging run on the IO dispatcher. */
 internal fun HostContext.previewAndroidBackup(file:File){

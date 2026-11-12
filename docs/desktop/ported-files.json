@@ -300,6 +300,36 @@
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/EncoreRollup.kt",
       "portedFrom": "930b7e5fe5baa586ba9f5d4deaf6ed6c44968212",
       "note": "R2.8 imported play-count / unknown heard-time semantics and six-hour estimate grace; no completion inferred."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/DesktopBackupExporter.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SpeedDialPins.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/DesktopBackupExporter.kt",
+      "portedFrom": "e9007109d4bc80ffe024bde3e7133af9cc2c7c93",
+      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LocalDataTransfer.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopBackupExport.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/LocalDataTransferTest.kt",
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/DesktopBackupExporterTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/LocalDataTransferTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/DesktopBackupExportHostTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
     }
   ]
 }

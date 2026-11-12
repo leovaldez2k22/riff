@@ -71,6 +71,7 @@ internal sealed interface DesktopCommand {
     data class OpenPlaylistDetail(val playlistId: String) : Shell
     data class PreviewAndroidBackup(val file:File):Library
     data object ImportAndroidBackup:Library
+    data class ExportDesktopBackup(val file:File):Library
     data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null): Provider
     data class LocalCollectionPage(val offset:Long): Library

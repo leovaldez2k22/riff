@@ -1,6 +1,6 @@
 # Android backup import — recovery R2.8
 
-12 November 2026. Status: implemented, real-file check pending. This is PLAN 9.7 only; export remains Step 4 / R2.9.
+12 November 2026. Status: implemented, real-file check pending. This is PLAN 9.7 only; Step 4 / R2.9 export is now implemented separately in [export status](backup-export-status.md).
 
 ## Format and adaptation
 
@@ -33,4 +33,4 @@ Development failures are retained in `artifacts/desktop/r2-8-*.log`: a Kotlin zo
 
 - Import a real backup from the owner's phone, compare per-owner counts and supported settings, then import it again and confirm no duplicate data.
 - Check the real Settings → Data transfer file picker, preview, deferred-record messages and result while the screen hold is explicitly lifted.
-- Sign-in and credentials are outside this import. Existing `nativeAudioTest`, `nativeBackgroundTest` and audio-endpoint acceptance holds remain; none is required or run for this step. Export is still R2.9; deferred never-play and phone playlists belong to their later steps.
+- Sign-in and credentials are outside this import. Existing `nativeAudioTest`, `nativeBackgroundTest` and audio-endpoint acceptance holds remain; none is required or run for this step. Export is implemented separately in R2.9; deferred never-play and phone playlists belong to their later steps.
