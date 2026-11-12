@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 12 November 2026 for R2.14 lyric translations/source choice; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
+Updated 12 November 2026 for R2.16 search by lyrics; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -21,6 +21,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
 | Downloads: pause, resume, remove with undo, folder choice | `$D/DesktopDownloads.kt`, `DownloadsStage.kt` | Native playback of a download |
 | Lyrics: eight sources, word sweep, timing offset, romanisation, bounded translations, per-song source choice, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste, translated-song/source-picker screen check; [R2.14 status](lyrics-translations-status.md) |
+| Search by lyrics: local complete downloads, original excerpts and highlights | `$D/catalog/LyricsSearch.kt`, `DesktopLyricsSearch.kt`, `SearchStage.kt` | Real saved-download/narrow-wide/keyboard/DPI and owner-change screen check; [R2.16 status](lyrics-search-status.md); R2.31 retention remains separate |
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
@@ -54,7 +55,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): search by lyrics, scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **0.30.0 features** (Phase 12, before the first release under D12): scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

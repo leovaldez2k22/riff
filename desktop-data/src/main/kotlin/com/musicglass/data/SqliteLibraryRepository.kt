@@ -33,6 +33,11 @@ class SqliteLibraryRepository(
     private val metadataRevision=MutableStateFlow(0L)
     val metadataRevisions:StateFlow<Long> = metadataRevision
     private var metadataTouched=false
+    private val lyricsSearchRevision=MutableStateFlow(0L)
+    val lyricsSearchRevisions:StateFlow<Long> = lyricsSearchRevision
+    private var lyricsSearchTouched=false
+    private val lyricsWrite=Regex("(?i)\\b(?:INSERT(?:\\s+OR\\s+\\w+)?\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+lyrics_cache\\b")
+    internal fun touchLyricsSearch(){lyricsSearchTouched=true}
     private val metadataWrite=Regex("""(?i)\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:track|album|artist)\b""")
     init {
         check(directory.mkdirs()||directory.isDirectory)
@@ -63,6 +68,7 @@ class SqliteLibraryRepository(
             statement.execute("CREATE INDEX IF NOT EXISTS artist_scope_name ON artist(scope,name COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS album_scope_artist ON album(scope,artist_id,title COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS encore_repeat ON encore_daily(kind,day,key,scope,plays,title)")
+            statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_phrase_fts USING fts5(scope UNINDEXED,track UNINDEXED,tokens,detail=none)")
             statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS track_fts USING fts5(title,artist,album,scope UNINDEXED,content='track',content_rowid='row_id',tokenize='unicode61 remove_diacritics 2')")
             statement.execute("CREATE TRIGGER IF NOT EXISTS track_ai AFTER INSERT ON track BEGIN INSERT INTO track_fts(rowid,title,artist,album,scope) VALUES(new.row_id,new.title,new.artist,new.album,new.scope); END")
             statement.execute("CREATE TRIGGER IF NOT EXISTS track_ad AFTER DELETE ON track BEGIN INSERT INTO track_fts(track_fts,rowid,title,artist,album,scope) VALUES('delete',old.row_id,old.title,old.artist,old.album,old.scope); END")
@@ -77,8 +83,8 @@ class SqliteLibraryRepository(
         if(!connection.autoCommit)return action()
         if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=FULL")}
         connection.autoCommit=false
-        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;metadataTouched=false;return result}
-        catch(error:Throwable){connection.rollback();metadataTouched=false;clearTrackCache();throw error}
+        try {val result=action();connection.commit();revision.value++;if(metadataTouched)metadataRevision.value++;if(lyricsSearchTouched)lyricsSearchRevision.value++;metadataTouched=false;lyricsSearchTouched=false;return result}
+        catch(error:Throwable){connection.rollback();metadataTouched=false;lyricsSearchTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
     /** Export reads one committed generation without emitting a write revision. Caller holds the swap read gate. */
@@ -92,8 +98,9 @@ class SqliteLibraryRepository(
     @Synchronized internal fun <T> savepoint(action:()->T):T {
         val point=connection.setSavepoint()
         val priorMetadataTouched=metadataTouched
+        val priorLyricsTouched=lyricsSearchTouched
         try {val result=action();connection.releaseSavepoint(point);return result}
-        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;clearTrackCache();throw error}
+        catch(error:Throwable){connection.rollback(point);connection.releaseSavepoint(point);metadataTouched=priorMetadataTouched;lyricsSearchTouched=priorLyricsTouched;clearTrackCache();throw error}
     }
     private fun statement(sql:String,args:Array<out Any?>):PreparedStatement=statements.getOrPut(sql){connection.prepareStatement(sql)}.also{statement->
         statement.clearParameters();args.forEachIndexed{index,value->statement.setObject(index+1,value)}
@@ -102,6 +109,7 @@ class SqliteLibraryRepository(
         clearTrackCache()
         val changed=statement(sql,args).executeUpdate()
         if(changed>0&&metadataWrite.containsMatchIn(sql))metadataTouched=true
+        if(changed>0&&(metadataWrite.containsMatchIn(sql)||lyricsWrite.containsMatchIn(sql)))lyricsSearchTouched=true
         return changed
     }
     @Synchronized internal fun <T> query(sql:String,vararg args:Any?,map:(ResultSet)->T):List<T> = statement(sql,args).executeQuery().use{rows->buildList{while(rows.next())add(map(rows))}}

@@ -135,6 +135,7 @@ DESKTOP_EXCLUDED_TESTS = {
             "plays through the Windows audio device and records it; left out of nativeBackgroundTest too, run by hand",
         "CodecAcceptanceTest": "needs the codec corpus; run by :desktop:nativeCodecTest",
         "AutomixRecordedIntegrationTest": "needs the recorded Automix corpus; run by :desktop:automixRecordedTest",
+        "LyricsSearchTimingTest": "10k-song warm query timing; run alone by :desktop:lyricsSearchTimingTest",
         "LargeLibraryBenchmarkTest": "a wall-clock 50k-row query limit, unstable in a loaded lane; run alone by :desktop:largeLibraryTimingTest",
     },
     ":desktop-data": {

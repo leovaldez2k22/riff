@@ -1,6 +1,6 @@
 # Lyric translations and source choice — R2.14 / PLAN 12.4
 
-12 November 2026. Step 9 only; search by lyrics (Step 10) is not started.
+12 November 2026. Step 9 only; search by lyrics is tracked separately in [R2.16 status](lyrics-search-status.md).
 
 ## Contract and desktop adaptations
 

@@ -522,3 +522,14 @@ tasks.register<JavaExec>("phaseSixCatalogProbe") {
     args(rootProject.file("artifacts/desktop/phase6/live-catalog").absolutePath)
     systemProperty("java.awt.headless","true")
 }
+
+// R2.16: the 10,000-song warm-query budget is measured by itself, never under the desktop lane's load.
+tasks.test { exclude("**/LyricsSearchTimingTest*") }
+tasks.register<Test>("lyricsSearchTimingTest") {
+    testClassesDirs=sourceSets.test.get().output.classesDirs
+    classpath=sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("com.musicglass.desktop.LyricsSearchTimingTest") }
+    systemProperty("java.awt.headless","true")
+    systemProperty("riff.lyrics.memoryBaseline",providers.gradleProperty("riffLyricsMemoryBaseline").getOrElse("false"))
+    testLogging.showStandardStreams=true
+}

@@ -23,6 +23,7 @@ class DownloadRepository(private val store:SqliteLibraryRepository) {
         val old=this@DownloadRepository.get(job.scope,job.trackId)?:return@transaction false
         if(old.state !in expected)return@transaction false
         execute("UPDATE download_job SET state=?,bytes=?,total=?,sha256=?,error_code=?,updated_ms=? WHERE scope=? AND track_id=?",job.state.name,job.bytes,job.total,job.sha256,job.errorCode,System.currentTimeMillis(),job.scope,job.trackId)
+        if(old.state==DownloadState.Complete || job.state==DownloadState.Complete)touchLyricsSearch()
         true
     }
     fun forget(scope:String,id:String)=store.transaction(durable=true){execute("DELETE FROM download_job WHERE scope=? AND track_id=? AND state='Removing'",Scopes.validate(scope),id)}

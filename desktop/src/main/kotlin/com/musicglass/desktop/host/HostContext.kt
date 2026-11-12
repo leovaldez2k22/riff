@@ -143,6 +143,8 @@ internal class HostContext(
     val isAuthenticationConfigured get()=authentication.configured
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
+    internal var lyricsSearchSource:LyricsSearchSource?=null
+    internal var lyricsSearchWatch:kotlinx.coroutines.Job?=null
     internal var searchJob: kotlinx.coroutines.Job? = null
     internal var suggestionsJob:kotlinx.coroutines.Job?=null
     internal var linkJob:kotlinx.coroutines.Job?=null
@@ -219,6 +221,7 @@ internal class HostContext(
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)})
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
+                attachLyricsSearch(DesktopLyricsSearch(library!!.store,checkNotNull(lyricsRepository)))
                 if(saved!=null)library!!.migrate(saved.toString(),snapshot.libraryTracks)
                 if(System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile)library!!.importLegacy(File(System.getProperty("user.home"),".riff/db"))
                 // Upgrade old checkpoints from the already-authoritative local metadata, with no network fetch.
@@ -268,6 +271,9 @@ internal class HostContext(
             accounts.token.collect {token->enqueue {
                 if(token!=previous){
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
+                    searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
+                    mutableState.value=snapshot.copy(searchQuery="",lyricsSearchHits=emptyList(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null)
+                    lyricsSearchSource?.let {source->launchLyricsWork{source.invalidate()}}
                     mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Idle,lyricsTrackId=null,lyricsTrackScope=null,lyricsSelection=LyricsSourceSelection())
                     previous=token
                 }

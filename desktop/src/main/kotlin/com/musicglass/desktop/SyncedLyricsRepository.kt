@@ -38,6 +38,12 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         val doc=parsed.copy(instrumental=value["instrumental"]?.jsonPrimitive?.booleanOrNull?:false)
         LyricsLoadState.Loaded(doc,value["offset"]?.jsonPrimitive?.long?:200,value["romanized"]?.jsonPrimitive?.boolean?:false,true,value["romanMode"]?.jsonPrimitive?.content?.let{runCatching{LyricsRomanMode.valueOf(it)}.getOrNull()}?:if(value["romanized"]?.jsonPrimitive?.boolean==true)LyricsRomanMode.Romanized else LyricsRomanMode.Original,documentId=LyricsCacheRepository.documentId(song.scope,song.id,entry.payload))
     }catch(_:Exception){null}}
+    fun savedDocument(song:SongItem,payload:String):LyricsDocument?=runCatching {
+        val value=Json.parseToJsonElement(payload).jsonObject
+        require(value.getValue("v").jsonPrimitive.int==1 && payload.length<=2*1024*1024)
+        parse(song,value.getValue("raw").jsonPrimitive.content,value.getValue("format").jsonPrimitive.content,value.getValue("source").jsonPrimitive.content,value.getValue("url").jsonPrimitive.content,enrich=false)
+            ?.copy(instrumental=value["instrumental"]?.jsonPrimitive?.booleanOrNull?:false)
+    }.getOrNull()
     fun accept(song:SongItem,raw:String,format:String,source:String,url:String,instrumental:Boolean=false,markSearched:Boolean=true):LyricsLoadState=store.transaction {
         require(raw.length<=1_000_000)
         val parsed=parse(song,raw,format,source,url)?:return@transaction LyricsLoadState.Failed("Lyrics document is malformed or exceeds parsing bounds")
@@ -78,7 +84,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         cache.put(song.scope,song.id,JsonObject(values).toString(),entry.fetchedMs)
     }
     fun document(song:SongItem,candidate:LyricsCandidate):LyricsDocument?=parse(song,candidate.raw,candidate.format,candidate.source,candidate.url)?.copy(instrumental=candidate.instrumental)
-    private fun parse(song:SongItem,raw:String,format:String,source:String,url:String):LyricsDocument? {
+    private fun parse(song:SongItem,raw:String,format:String,source:String,url:String,enrich:Boolean=true):LyricsDocument? {
         val duration=song.durationMs.takeIf{it>0}?:86_400_000
         val doc=when(format){
             "ttml"->parseTtml(raw,duration,source)?.copy(sourceUrl=url)
@@ -90,7 +96,8 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
             "txt"->LyricsDocument(source,url,raw.lineSequence().take(2000).filterNot(::lyricCredit).map{LyricLine(-1,-1,it.take(16384))}.toList())
             else->null
         }?:return null
-        val enriched=DesktopLyricsRomanize.enrich(doc.withoutTitleLine(LyricsTrack(song.id,song.title,song.artist,song.album,song.durationMs)))
+        val filtered=doc.withoutTitleLine(LyricsTrack(song.id,song.title,song.artist,song.album,song.durationMs))
+        val enriched=if(enrich)DesktopLyricsRomanize.enrich(filtered)else filtered
         return if(song.durationMs==0L)enriched.copy(lines=enriched.lines.mapIndexed{index,line->if(index==doc.lines.lastIndex&&line.startMs>=0&&!line.knownEnd)line.copy(endMs=Long.MAX_VALUE)else line})else enriched
     }
 }

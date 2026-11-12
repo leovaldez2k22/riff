@@ -15,6 +15,9 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     val playlists=PlaylistRepository(store)
     val history=HistoryRepository(store)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private var lyricsSearch:LyricsSearchSource?=null
+    internal fun ownLyricsSearch(source:LyricsSearchSource){lyricsSearch=source}
+    internal fun launchLyricsWork(block:suspend CoroutineScope.()->Unit):Job=scope.launch(block=block)
     val genres=DesktopEncoreGenres(store)
     private var genreJob:Job?=null
     private var lastGenreCheck=0L
@@ -171,7 +174,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
         val list=playlists.list(Scopes.LOCAL).map{p->val selected=selectedPlaylist==p.id;val entries=playlists.entries(p.scope,p.id,if(selected)500 else 1,if(selected)playlistOffset else 0);val songs=entries.map{song(it.track)};PlaylistItem(p.id,p.title,p.description,songs.firstOrNull()?.dominantColor?:RiffColors.raised,songs,if(selected)entries.map{it.entryId}else emptyList(),playlists.count(p.scope,p.id),if(selected)playlistOffset else 0)}
         publish(LibraryProjection(tracks,store.count(Scopes.LOCAL),pageOffset,list,history.summary(listOf(Scopes.LOCAL,Scopes.GUEST)),store.privacy(Scopes.LOCAL),store.scanIssues(),DownloadRepository(store).list().mapNotNull{job->store.get(job.scope,job.trackId)?.let{DesktopDownloadItem(job,song(it))}},projectionRevision))
     }
-    override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()}}};scope.cancel();genres.close();store.close()}
+    override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }
 
 internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs,if(playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode)

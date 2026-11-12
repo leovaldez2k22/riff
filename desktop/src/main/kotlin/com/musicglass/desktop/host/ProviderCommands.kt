@@ -15,6 +15,7 @@ internal class ProviderCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Provider) {
         with(host) {
             when (command) {
+                is DesktopCommand.SetSearchMode -> setSearchMode(command.mode)
                 is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
                 is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
                 is DesktopCommand.SelectHomeMood -> {mutableState.value=snapshot.copy(homeMood=command.mood);homeFeed.load(null)}
@@ -27,6 +28,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.SubmitSearch -> {
                     val query = command.query.trim().take(200)
+                    if (snapshot.searchMode==SearchMode.Lyrics){search(query);return}
                     if (query.isBlank()) return
                     if (parseYouTubeLink(command.query) != null) {
                         handle(DesktopCommand.OpenYouTubeLink(command.query))
@@ -115,6 +117,7 @@ internal class ProviderCommands(private val host: HostContext) {
 
     /** Local matches after 450 ms, then the provider's; suggestions after their own debounce. */
     private fun HostContext.search(text: String) {
+        if(snapshot.searchMode==SearchMode.Lyrics){searchLyrics(text);return}
         val query = text.take(200)
         val generation = searchGeneration.incrementAndGet()
         mutableState.value = snapshot.copy(searchQuery = query, searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null, suggestions = SearchSuggestions(),
@@ -123,7 +126,7 @@ internal class ProviderCommands(private val host: HostContext) {
         suggestionsJob?.cancel()
         if (query.isBlank()) return
         val token = accounts.token.value
-        fun current() = generation == searchGeneration.get() && accounts.isCurrent(token)
+        fun current() = generation == searchGeneration.get() && snapshot.searchMode==SearchMode.Catalog && accounts.isCurrent(token)
         if (snapshot.searchSuggestionsEnabled) suggestionsJob = scope.launch(Dispatchers.IO) {
             try {
                 delay(SEARCH_SUGGESTIONS_DEBOUNCE_MS)
