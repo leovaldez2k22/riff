@@ -396,6 +396,24 @@ class QueueCoordinatorTest {
         assertFalse("nothing after the last entry", queue.skipUnavailable(entries()[2]))
     }
 
+    @Test fun refreshingSuggestionsReplacesOnlyWhatAutoplayAdded() {
+        // Owner, 13 Nov: the queue's refresh button keeps the song playing and the user's picks.
+        order.userIntent(false); val asked = ticket(); order.userIntent(false)
+        queue.playProviderStream(player, streamArgs(), providerStreamRequest(streamArgs())!!, asked) { false }
+        world.route = { ProviderWorld.Reply(providerFixture("watch-next.json")) }
+        queue.replenish(playing())
+        until("recommendations") { player.mediaItemCount == 3 && player.playlistMetadata.extras?.getBoolean("queueLoading") == false }
+        add("yt:fxsong00009")
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00009", "yt:fxsong00002", "yt:fxsong00003"), ids())
+        var asks = 0
+        world.route = { asks++; ProviderWorld.Reply(providerFixture("watch-next.json")) }
+        queue.refreshSuggestions(playing())
+        until("refreshed") { player.playlistMetadata.extras?.getBoolean("queueLoading") == false && asks > 0 }
+        assertEquals("the user's pick stays; the songs just taken out do not come back",
+            listOf("yt:fxsong00001", "yt:fxsong00009"), ids())
+        assertTrue("a page with nothing new is followed by the next, at most three", asks in 1..3)
+    }
+
     @Test fun recommendationsForAQueueThatWasReplacedAreDropped() {
         order.userIntent(false); val asked = ticket(); order.userIntent(false)
         queue.playProviderStream(player, streamArgs(), providerStreamRequest(streamArgs())!!, asked) { false }

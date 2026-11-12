@@ -210,6 +210,22 @@ internal fun shouldPrepareCrossfade(fadeMs:Long,positionMs:Long,durationMs:Long,
     durationMs-positionMs<=fadeMs+30_000 && shouldStartCrossfade(fadeMs,maxOf(positionMs,durationMs-fadeMs),durationMs,
         playing,hasNext,repeatOne,skipItem,sleepActive)
 
+/** 4.6.1 (D12): with crossfade off, enough of the next song to open its stream and read its header before it is due. */
+internal const val NEXT_SONG_PRELOAD_US = 4_000_000L
+private const val CROSSFADE_PRELOAD_US = 12_000_000L
+
+/**
+ * How much of the next song the player loads ahead, in microseconds; 0 is Media3's default (nothing ahead).
+ * Crossfade needs 12 s as before. Without it a small 4 s start, so a song change does not wait for a connection,
+ * but none on paid data (Data Saver or a metered network) and none on a low-RAM phone. D8 (13 Nov): playback holds
+ * 65-67 MB of native heap; 4 s of a 160 kbit/s stream is about 80 kB, read through the same cache as the song itself.
+ */
+internal fun nextSongPreloadUs(crossfade: Boolean, dataSaver: Boolean, metered: Boolean, lowRam: Boolean): Long = when {
+    crossfade -> CROSSFADE_PRELOAD_US
+    dataSaver || metered || lowRam -> 0L
+    else -> NEXT_SONG_PRELOAD_US
+}
+
 /**
  * Blends songs with a second, short-lived player: it picks up the end of the current song at the same
  * position, the main player moves on to the next song, and their volumes cross over. The main player
@@ -230,6 +246,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     /** Report 1.5: arms (or, with null, disarms) the outgoing (tail) player's echo-out. */
     private val echo:((EchoOut?)->Unit)?=null,private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
+    private val dataSaver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
+    private val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
     private var monitor: Job? = null
     private var fade: Job? = null
     private var handledKey: String? = null
@@ -271,13 +289,14 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         mainPlayer=main;main.addListener(listener)
         prefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         monitor = scope.launch {
-            var preloading:Boolean?=null
+            var preloadingUs:Long?=null
             while (isActive) {
                 wait(if (main.isPlaying) 200 else 1_000)
                 val enabled=prefs.getBoolean("enabled",false)
-                if(preloading!=enabled) {
-                    main.setPreloadConfiguration(if(enabled) ExoPlayer.PreloadConfiguration(12_000_000L) else ExoPlayer.PreloadConfiguration.DEFAULT)
-                    preloading=enabled
+                val wantedUs=nextSongPreloadUs(enabled,dataSaver.getBoolean("enabled",false),MeteredNetwork.metered(context),lowRam)
+                if(preloadingUs!=wantedUs) {
+                    main.setPreloadConfiguration(if(wantedUs>0) ExoPlayer.PreloadConfiguration(wantedUs) else ExoPlayer.PreloadConfiguration.DEFAULT)
+                    preloadingUs=wantedUs
                 }
                 // Qualify the member: CoroutineScope.cancel() would kill this monitor forever.
                 if(!enabled) {this@Crossfader.cancel();handledKey=null;continue}

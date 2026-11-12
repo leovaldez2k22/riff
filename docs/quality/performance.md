@@ -274,6 +274,12 @@ network loss was not checked: switching Wi-Fi or data is the owner's call. `dump
 the full player had frames at P50 8 ms, P90 9, P95 11, P99 16 (0.25 % janky); the lyrics screen had P50 15 ms, P90 18,
 P95 19, P99 31 (0.63 % janky). That is the starting point for E9, the lyrics blur.
 
+**E9, lyrics blur on and off (13 Nov, 02:54, Riff+ debug side-by-side, same song, word-synced lyrics playing,
+`dumpsys gfxinfo` over 20 s, two runs each).** Blur on: P50 15 ms, P90 17–18, P95 21, P99 26 (0.91–1.21 % janky).
+Blur off (the debug app's own `lyrics_blur` preference, restored afterwards): P50 15–16, P90 17, P95 19–20, P99 25–28
+(0.62–1.09 % janky). The difference is within the run-to-run spread, so the blur is not the cost and E9 changes
+nothing; the plan's fallback (blur only the two nearest lines) is not needed. Screenshots: `artifacts/quality/13nov-items/e9-lyrics-blur-on.png`, `-off.png`.
+
 ### Emulator timings, for the record only
 
 Six cold starts of `benchmarkRelease`, read from the system's own log lines: first frame 0.55 to 0.80 s, fully
