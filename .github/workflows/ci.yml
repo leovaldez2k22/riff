@@ -1,6 +1,6 @@
 # Riff CI: the deterministic pull-request lane of scripts/quality/verify.py (Q16): script tests, static checks,
 # JVM and Compose tests, release lint, an unsigned shrunk release with its build identity, the release content
-# check, the 16 MiB Riff ceiling (Riff+ has no size limit) and the solver seam. The signing key never comes here: release builds are unsigned.
+# check, the 30 MiB Riff ceiling (Riff+ has no size limit) and the solver seam. The signing key never comes here: release builds are unsigned.
 # The emulator lane is emulator.yml; physical-device, benchmark and live lanes run locally (docs/quality/ci-lanes.md).
 name: CI
 
