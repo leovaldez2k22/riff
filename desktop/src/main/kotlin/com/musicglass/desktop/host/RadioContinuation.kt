@@ -23,7 +23,7 @@ internal class RadioContinuation(private val host:HostContext) {
                 val page=catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId=seed))?:publicCatalogProvider.value.recommendations(seed)
                 enqueue {
                     if(snapshot.running&&accounts.isCurrent(token)&&snapshot.queueRevision==revision&&snapshot.queueEntries.lastOrNull()?.queueId==entry.queueId) {
-                        val additions=radioCandidates(page.cards,snapshot.queueEntries).take(minOf(25,5000-snapshot.queueEntries.size)).map{QueueEntry(song=it)}
+                        val additions=radioCandidates(page.cards,snapshot.queueEntries,snapshot.neverPlayEntries).take(minOf(25,5000-snapshot.queueEntries.size)).map{QueueEntry(song=it)}
                         if(additions.isNotEmpty())commitQueue(snapshot.queueEntries+additions)
                     }
                 }

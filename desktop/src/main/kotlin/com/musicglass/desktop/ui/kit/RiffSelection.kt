@@ -89,7 +89,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 val tracks=resolve?.invoke(keys)?:selection.resolve(keys)
                 if(host!=null&&!host.accounts.isCurrent(token))return@launch
                 if(tracks.size!=keys.size){message="Some selected rows are no longer available. Refresh the list and select again.";return@launch}
-                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,true,token);"queue"->DesktopCommand.QueueSelection(tracks,false,token);"download"->DesktopCommand.DownloadSelection(tracks,token);else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
+                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,true,token);"queue"->DesktopCommand.QueueSelection(tracks,false,token);"download"->DesktopCommand.DownloadSelection(tracks,token);"never"->DesktopCommand.NeverPlaySelection(tracks,token);else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
                 sink?.invoke(command);selection.clear();choosing=false
             }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
             catch(_:Exception){message="Selected songs could not be read. Refresh the list and try again."}
@@ -102,6 +102,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 event.key==Key.Escape&&selection.selected.isNotEmpty()->{selection.clear();choosing=false;true}
                 event.isCtrlPressed&&event.key==Key.A->{selection.all();true}
                 event.isCtrlPressed&&event.key==Key.Enter->{act(if(event.isShiftPressed)"queue"else"next");true}
+                event.isCtrlPressed&&event.isShiftPressed&&event.key==Key.B->{act("never");true}
                 event.isCtrlPressed&&event.key==Key.D->{act("download");true}
                 event.isCtrlPressed&&event.key==Key.P&&selection.selected.isNotEmpty()->{choosing=true;true}
                 event.key==Key.Spacebar->{(selection.focusedKey?:order.firstOrNull())?.let(selection::toggle);true}
@@ -109,9 +110,9 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 else->false
             }
         }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
-            Box(if(selection.selected.isEmpty())Modifier.fillMaxSize()else Modifier.fillMaxSize().padding(top=RiffDesktop.desktopRowHeight*3)){content()}
+            Box(if(selection.selected.isEmpty())Modifier.fillMaxSize()else Modifier.fillMaxSize().padding(top=RiffDesktop.desktopRowHeight*4)){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.TopCenter,properties=PopupProperties(focusable=false)){
-                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true})
+                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")})
                 if(choosing){
                     if(playlists.isEmpty())RiffMenuPopup(listOf(MenuAction("none","Create a local playlist in Library first"){choosing=false})){choosing=false}
                     else RiffMenuPopup(playlists.map{playlist->MenuAction(playlist.id,playlist.name){act("playlist",playlist.id)}}){choosing=false}
@@ -120,13 +121,14 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }
     }
 }
-@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit){
+@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={}){
     Column(Modifier.widthIn(max=RiffDesktop.historyWidth).fillMaxWidth().riffGlassPanel().padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite});DataAction("Clear",onClick=onClear)}
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
         else if(!busy)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             DataAction("Play next",onClick=onNext);DataAction("Add to queue",onClick=onQueue);DataAction("Download",onClick=onDownload);DataAction("Add to local playlist",onClick=onPlaylist)
         }else RiffText("Reading selected songs…")
+        if(!busy&&count<=5000)DataAction("Never play · Ctrl+Shift+B",onClick=onNever)
         RiffText(message?:"Ctrl+Enter: next · Ctrl+Shift+Enter: queue · Ctrl+D: download · Ctrl+P: local playlist · Escape: clear",color=RiffColors.muted,maxLines=3)
     }
 }

@@ -97,7 +97,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 enqueue {
                     if (ticket == linkGeneration.get() && accounts.isCurrent(token)) {
                         val entry = QueueEntry(song = song)
-                        mutableState.value = snapshot.copy(notificationMessage = null)
+                        mutableState.value = snapshot.copy(notificationMessage = null,neverPlayOverride=entry.queueId)
                         commitQueue(listOf(entry), entry.queueId, if (song.durationMs > 0) target.startMs.coerceAtMost(song.durationMs) else target.startMs, true)
                     }
                 }

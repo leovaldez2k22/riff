@@ -9,7 +9,7 @@
 - Account token generation, list identity and disposal own selection lifetime. Captured asynchronous row reads recheck the token; every batch host command also rejects an expired token. Leaving a list clears its picks. No credentials or account write operation is invoked.
 - Play next deduplicates recordings against the queue and within the picks, skips live/unavailable/wrong-scope rows, and inserts after the existing user-added-next run. One queue revision and one planner patch preserve the current occurrence, position, play intent and remaining entries. Capacity skips are counted. Add to queue appends occurrences in tap order, preserving intentional duplicates. Both report added/skipped counts.
 - Download uses the existing durable download manager, rejects unsupported/live/episode/local-file rows, deduplicates existing jobs and batch repeats, and reports requests/skips/failures. Tests inject an offline source; no network playback occurs.
-- Add to local playlist reads the whole destination membership once, including beyond its first 500 rows, and inserts unique recordings in one durable SQLite transaction. It reports added/already-there/unsupported counts and rejects a remotely bound destination. Remote playlists are hidden until Step 20 / D8; Never play is hidden until Step 7.
+- Add to local playlist reads the whole destination membership once, including beyond its first 500 rows, and inserts unique recordings in one durable SQLite transaction. It reports added/already-there/unsupported counts and rejects a remotely bound destination. Remote playlists are hidden until Step 20 / D8; Never play was hidden in Step 6 and is now wired by R2.13 (see update below).
 - The shared bar covers Library Songs, album/artist collections, local playlists, song search and provider collection songs. Encore → Listening history exposes retained local/current-owner occurrences in 500-row pages; it reads existing history, not account history sync. List adapters pass their actual dispatch sink, list identity and occurrence keys.
 
 ## Source and plan corrections
@@ -29,3 +29,7 @@ PLAN 12.8’s visible-order proposal and immediate-after-current insertion were 
 ## Owner acceptance
 
 Actual-window keyboard, check gutter, popup/glass, large-text/DPI, local playlist picker and skip-notice inspection remain the **Owner screen check** in `unfinished-acceptance.md`. No window was opened. No new listening check or owner decision is required. Existing nativeAudioTest, nativeBackgroundTest and audio-endpoint acceptance tasks remain held. Later Step 7 and Step 20/D8 work was not started.
+
+## R2.13 update — 12 November 2026
+
+The formerly held Never play action is now wired: click it or press Ctrl+Shift+B. It admits unique supported song IDs to the current owner’s local list, reports unsupported/repeated/already-present/capacity counts, and clears the picks. Existing rules are preserved at the 1,000-entry limit. The separate popup and check gutter remain; its reserved height accommodates the extra action. Account playlist writes still wait for Step 20/D8. See [Never play status](never-play-status.md) for implementation, tests and held Native/screen acceptance.

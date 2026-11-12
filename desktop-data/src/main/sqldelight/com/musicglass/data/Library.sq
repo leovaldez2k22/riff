@@ -96,3 +96,20 @@ CREATE TABLE encore_artist_genre (
 
 countTracks:
 SELECT count(*) FROM track WHERE scope = ?;
+
+CREATE TABLE never_play (
+ scope TEXT NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,name TEXT NOT NULL,added_at INTEGER NOT NULL,
+ PRIMARY KEY(scope,kind,id),CHECK(kind IN ('song','artist')),CHECK(added_at>=0)
+);
+
+neverPlayEntries:
+SELECT * FROM never_play WHERE scope = ? ORDER BY rowid;
+
+removeNeverPlay:
+DELETE FROM never_play WHERE scope = ? AND kind = ? AND id = ?;
+
+insertNeverPlay:
+INSERT OR REPLACE INTO never_play(scope,kind,id,name,added_at) VALUES(?,?,?,?,?);
+
+clearNeverPlay:
+DELETE FROM never_play WHERE scope = ?;

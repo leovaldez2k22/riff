@@ -79,3 +79,13 @@ private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.W
         if(expanded)RiffMenuPopup(actions,offset){expanded=false}
     }
 }
+
+/** Reused by card and player menus. Explicit token makes stale popup actions harmless. */
+internal fun neverPlayActions(song:SongItem,entries:List<com.musicglass.data.NeverPlayEntry>,token:AccountToken?,dispatch:HostCommandSink):List<MenuAction> {
+    if(token==null)return emptyList()
+    return neverPlayEntries(song).map{entry->
+        val blocked=entries.any{it.key==entry.key&&it.artist==entry.artist}
+        val kind=if(entry.artist)"artist"else"song"
+        MenuAction("never-$kind",if(blocked)"Play this $kind again"else"Never play this $kind"){dispatch(DesktopCommand.SetNeverPlay(entry,!blocked,token))}
+    }
+}

@@ -28,10 +28,11 @@ internal fun HostContext.importAndroidBackup(){
             val result=AndroidBackupImporter(data.store).import(preview){progress->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(progress=progress))}}
             enqueue{if(snapshot.running){
                 try{
+                    refreshNeverPlay()
                     applyBackupDeviceRecords(result.deviceRecords)
                     saveSettings();persistPlaybackSnapshot()
                     mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,progress=1f,
-                        message="Imported ${result.added} entries; ${result.present} already present. Settings, recent searches and pinned items merged. "+result.notImported.filterKeys{it in setOf("expired_play","history_full")}.entries.joinToString{"${backupRecordLabel(it.key)}: ${it.value} not imported. "}+"Your previous library was backed up."))
+                        message="Imported ${result.added} entries; ${result.present} already present. Settings, recent searches and pinned items merged. "+result.notImported.filterKeys{it in setOf("expired_play","history_full","never_play_full")}.entries.joinToString{"${backupRecordLabel(it.key)}: ${it.value} not imported. "}+"Your previous library was backed up."))
                 }catch(_:Exception){mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,progress=1f,message="Database imported; some settings or device data could not be saved. The previous database backup is available; retry this file."))}
             }}
         }catch(_:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,message="Import could not finish. Check the file and storage, then retry. If replacement began, the previous database backup is retained."))}}

@@ -106,3 +106,31 @@ internal fun playNextSelection(picks:List<SongItem>,queued:List<SongItem>):Selec
     val songs=picks.filter{it.available&&!it.isLive&&seen.add(selectionRecordingKey(it))}
     return SelectionQueuePlan(songs,picks.size-songs.size)
 }
+
+/** Immutable host-owned projection: blocked entries never reach the engine, including its prepared next deck. */
+internal data class NeverPlayQueuePlan(val entries:List<QueueEntry>,val current:String?,val stopReason:String?=null)
+internal fun neverPlayVideoId(song:SongItem)=song.id.removePrefix("youtube:").removePrefix("yt:").takeIf{song.id.startsWith("youtube:")||song.id.startsWith("yt:")}
+internal fun neverPlayBlocks(song:SongItem,entries:List<com.musicglass.data.NeverPlayEntry>):Boolean = neverPlayVideoId(song)?.let{com.musicglass.data.NeverPlaySet(entries).blocks(it,song.artistId)}?:false
+internal fun neverPlayEntries(song:SongItem):List<com.musicglass.data.NeverPlayEntry>{
+    if(song.isLive)return emptyList()
+    val video=neverPlayVideoId(song)?:return emptyList()
+    return listOfNotNull(com.musicglass.data.NeverPlayEntry(video,false,song.title),song.artistId?.let{com.musicglass.data.NeverPlayEntry(it,true,song.artist)}).filter{com.musicglass.data.neverPlayValid(it)}
+}
+internal fun neverPlayQueue(entries:List<QueueEntry>,current:String?,blocked:List<com.musicglass.data.NeverPlayEntry>,overrideEntry:String?):NeverPlayQueuePlan{
+    if(blocked.isEmpty())return NeverPlayQueuePlan(entries,current)
+    val set=com.musicglass.data.NeverPlaySet(blocked)
+    fun blocks(index:Int)=entries[index].let{e->e.queueId!=overrideEntry&&(neverPlayVideoId(e.song)?.let{set.blocks(it,e.song.artistId)}?:false)}
+    var at=entries.indexOfFirst{it.queueId==current}.coerceAtLeast(0)
+    if(entries.isEmpty())return NeverPlayQueuePlan(emptyList(),null)
+    if(blocks(at))at=com.musicglass.data.neverPlayNext(at,entries.size,::blocks)
+    if(at<0)return NeverPlayQueuePlan(emptyList(),null,"Everything left is blocked by Never play (limit: 50 in a row)")
+    val allowed=entries.take(at).filterIndexed{index,_->!blocks(index)}.toMutableList()
+    allowed+=entries[at]
+    var run=0
+    for(index in at+1 until entries.size){
+        if(blocks(index)){if(++run>=com.musicglass.data.NEVER_PLAY_SKIP_LIMIT)return NeverPlayQueuePlan(allowed,entries[at].queueId,"Stopped after 50 blocked entries in a row")}
+        else{run=0;allowed+=entries[index]}
+    }
+    return NeverPlayQueuePlan(allowed,entries[at].queueId,if(run>0)"Everything left is blocked by Never play"else null)
+}
+internal fun effectiveNeverPlayRepeat(state:HostSnapshot):RepeatMode = if(state.neverPlayEntries.isEmpty())state.repeatMode else if(state.repeatMode==RepeatMode.One&&!neverPlayBlocks(state.currentTrack,state.neverPlayEntries))RepeatMode.One else RepeatMode.Off

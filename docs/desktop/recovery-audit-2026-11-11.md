@@ -68,7 +68,7 @@ Meanwhile Android shipped 0.30.0: 50 new source files, and two features that des
 
 - **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
 - **Data transfer:** Android backup import, export (9.7, 9.8).
-- **All of 0.30.0:** lyric translations and source choice, lyric search, Never play, scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq headphone profiles, pitch (Key), Mixes from Encore, About this song, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **All of 0.30.0:** lyric translations and source choice, lyric search, scrobbling, playlist import, song.link sharing, most-replayed jump, pause on mute, visualizer, AutoEq headphone profiles, pitch (Key), Mixes from Encore, About this song, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Not applicable:** ringtone, launcher icons, haptics, Android Auto.
 
 ## 2. Core architecture and plumbing gaps
@@ -170,7 +170,7 @@ Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12.
 | ID | Feature | PLAN task | Main files |
 |---|---|---|---|
 | R2.12 | **Implemented, 12 November 2026.** Tap-ordered occurrence selection, keyboard and batch actions in song lists; account writes and Never play remain behind their later steps | 12.8; [selection status](selection-status.md) | `$D/ui/kit/RiffSelection.kt`, queue/library batch commands, paged SQLite; focused/offscreen/lane receipts and owner screen check in status ledger |
-| R2.13 | Never play | 12.7 | `$DD` new table, `$D/host/QueuePlanner.kt`, `$D/ui/SongActions.kt` |
+| R2.13 | **Implemented, 12 November 2026.** Local per-owner song/artist rules, bounded worker projection, skip-now/direct-once, menus/selection/Undo and backup integration | 12.7; [Never play status](never-play-status.md) | Automated receipts in status ledger; Native blocked-next-during-blend and owner screen checks held. Android’s newer YouTube feedback write remains Step 20/D8 |
 | R2.14 | Lyric translations and source choice | 12.4 | `$D/LyricModels.kt`, `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt` |
 | R2.15 | song.link and most-replayed jump | 12.6 | `$D/DesktopSharedLinks.kt`, `$D/DesktopCatalogParser.kt`, `$D/DesktopDock.kt` |
 | R2.16 | Search by lyrics | 12.5 | `desktop-data/src/main/sqldelight/` new migration, `$D/ui/screens/SearchStage.kt` |
