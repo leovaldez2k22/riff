@@ -502,7 +502,6 @@
     <string name="nothing_playing">Nothing playing</string>
     <string name="nothing_was_changed">" Nothing was changed."</string>
     <string name="nothing_was_removed_riff_could_not_change">Nothing was removed. Riff could not change its storage.</string>
-    <string name="now_playing">NOW PLAYING</string>
     <string name="older_app_saved_tracks_imported_to_this">Older app-saved tracks imported to this account</string>
     <string name="oldest_first">Oldest first</string>
     <string name="on_device">On device</string>
@@ -1391,4 +1390,10 @@
     <string name="never_play_all_blocked">Paused: the rest of the queue is on your never-play list.</string>
     <string name="playback_tools">Playback tools</string>
     <string name="share_youtube_music_link">Share YouTube Music link</string>
+    <string name="go_to_downloads">Go to Downloads</string>
+    <string name="queue_time_left">%1$s left</string>
+    <string name="queue_time_left_about">About %1$s left</string>
+    <string name="queue_time_left_autoplay">%1$s · autoplay on</string>
+    <string name="refresh_suggestions">Refresh suggestions</string>
+    <string name="seek_lyric_at">Lyric at this point: %1$s</string>
 </resources>

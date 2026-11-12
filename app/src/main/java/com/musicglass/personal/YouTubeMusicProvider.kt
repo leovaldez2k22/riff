@@ -16,7 +16,9 @@ internal fun providerArtworkUrl(videoId: String): String? =
 internal data class ProviderTrack(val videoId: String, val title: String, val artist: String,
     val artworkUrl: String? = providerArtworkUrl(videoId),
     val artistId: String? = null, val albumId: String? = null, val album: String = "",
-    val isLive: Boolean = false, val isMusic: Boolean = true)
+    val isLive: Boolean = false, val isMusic: Boolean = true,
+    /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
+    val durationMs: Long? = null)
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
 internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artworkUrl: String?, val videoId: String? = null, val browseId: String? = null, val kind: CatalogKind = CatalogKind.Song,

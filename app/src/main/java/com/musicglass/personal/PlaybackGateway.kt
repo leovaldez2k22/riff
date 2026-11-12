@@ -49,11 +49,17 @@ internal data class PlaybackUiState(
     val playback: PlaybackState = PlaybackState(),
 )
 
-internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="")
+internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
+    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
+    val durationMs: Long? = null,
+    /** Autoplay added it; the user did not choose it. */
+    val automatic: Boolean = false)
 
 internal interface PlaybackGateway {
     val state: PlaybackUiState
     val positionMs: Long
+    /** How far the current song has loaded, in its own time (13 Nov, the seek bar's loaded layer). */
+    val bufferedMs: Long get() = 0L
     fun currentPositionMs(): Long = positionMs
     fun toggle()
     fun setSleepTimer(minutes:Int)
@@ -65,6 +71,8 @@ internal interface PlaybackGateway {
     fun setPitchSteps(steps:Int) {}
     /** Q18-096: the open queue reached its last song; asks for more recommendations. */
     fun loadMoreQueue() {}
+    /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one. */
+    fun refreshSuggestions() {}
     /** The whole queue in a new order, around the song playing. */
     fun reshuffleQueue() {}
     /** Feature 18 (Riff+): the entries put to play next, which keep their place in a new order; null with no player. */
@@ -146,6 +154,7 @@ internal class MusicPlaybackGateway(context: Context,
     override var state by mutableStateOf(PlaybackUiState())
         private set
     override var positionMs by mutableLongStateOf(0L)
+    override var bufferedMs by mutableLongStateOf(0L)
         private set
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -184,7 +193,7 @@ internal class MusicPlaybackGateway(context: Context,
     private fun tick() {
         val player = controller ?: return
         if (stale || ++quietTicks >= FULL_REFRESH_TICKS) refresh(readQueue = false)
-        else positionMs = player.currentPosition.coerceAtLeast(0)
+        else { positionMs = player.currentPosition.coerceAtLeast(0); bufferedMs = player.bufferedPosition.coerceAtLeast(0) }
     }
 
     init { connect() }
@@ -337,10 +346,12 @@ internal class MusicPlaybackGateway(context: Context,
             queue = if (!readQueue) state.queue else (0 until player.mediaItemCount).map { index ->
                 val item = player.getMediaItemAt(index)
                 QueueEntry(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(),
-                    item.mediaMetadata.artist?.toString().orEmpty(),item.mediaMetadata.artworkUri?.toString(),entryKey(player,index))
+                    item.mediaMetadata.artist?.toString().orEmpty(),item.mediaMetadata.artworkUri?.toString(),entryKey(player,index),
+                    item.mediaMetadata.durationMs?.takeIf { it > 0 },item.mediaMetadata.extras?.getBoolean(AUTOMATIC)==true)
             },
         )
         positionMs = updated.positionMs
+        bufferedMs = player.bufferedPosition.coerceAtLeast(0)
         // Position ticks must not invalidate metadata, artwork, queue, and chrome.
         if (updated.copy(positionMs = state.positionMs) != state) state = updated
     }
@@ -390,6 +401,7 @@ internal class MusicPlaybackGateway(context: Context,
         return result?.takeIf { it.resultCode == SessionResult.RESULT_SUCCESS }?.extras
     }
     override fun loadMoreQueue() = withPlayer {it.sendCustomCommand(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
+    override fun refreshSuggestions() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle.EMPTY)}
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}
     override fun setSleepTimerSongs(songs:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("songs",songs)})}

@@ -23,7 +23,7 @@ internal fun catalogRowLabel(kind:CatalogKind,subtitle:String):String {
     return if(first.equals(label,ignoreCase=true)) subtitle.trim() else "$label \u00B7 $subtitle"
 }
 internal fun ProviderHomeCard.track(): ProviderTrack? = videoId?.takeIf { kind in setOf(CatalogKind.Song,CatalogKind.Episode,CatalogKind.Live) }?.let {
-    ProviderTrack(it,title,playerArtistLabel(subtitle),artworkUrl,artistId,albumId,album,kind == CatalogKind.Live,kind == CatalogKind.Song)
+    ProviderTrack(it,title,playerArtistLabel(subtitle),artworkUrl,artistId,albumId,album,kind == CatalogKind.Live,kind == CatalogKind.Song,durationMs)
 }
 /** The text of a primitive, or null for anything else. A field of the wrong type is a missing field, not a crash. */
 internal val JsonElement.textOrNull:String? get()=(this as? JsonPrimitive)?.contentOrNull

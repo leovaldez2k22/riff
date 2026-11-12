@@ -153,6 +153,16 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.continue_playing),color=White,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
                 Text(if(state.queueTitle.isNotBlank()) string(R.string.from_x, state.queueTitle) else if(state.album.isNotBlank()) string(R.string.from_x, state.album) else keyLabel(state.queueMessage).ifBlank {string(R.string.from_youtube_music)},color=White.copy(alpha=.6f),fontSize=11.sp,maxLines=1)
+                // Owner, 13 Nov: how long the queue has left. The position is read a minute at a time, so this line is
+                // composed again about once a minute, not on every tick.
+                val minute by remember(playback) {derivedStateOf {playback.positionMs/60_000}}
+                val left = remember(state.queue,state.index,state.durationMs,minute) {
+                    queueTimeLeft(state.queue,state.index,state.durationMs,minute*60_000)?.let(::queueTimeLeftLabel) }
+                left?.let {Text(it,color=White.copy(alpha=.6f),fontSize=RiffType.caption,maxLines=1,modifier=Modifier.testTag("queue_time_left"))}
+            }
+            // Owner, 13 Nov: a fresh batch in place of the songs autoplay added; the user's own picks stay.
+            if(state.queue.drop(state.index+1).any {it.automatic}) IconButton({uiHaptic(HapticCue.Spin);playback.refreshSuggestions()},modifier=Modifier.testTag("queue_refresh_suggestions")) {
+                Icon(Icons.Rounded.Refresh,string(R.string.refresh_suggestions),tint=White)
             }
             TextButton({uiHaptic(HapticCue.Selection);history=!history}) {Text(if(history) string(R.string.up_next) else string(R.string.history),color=White,fontSize=11.sp)}
         }
