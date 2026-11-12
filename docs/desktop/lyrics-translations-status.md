@@ -1,0 +1,34 @@
+# Lyric translations and source choice — R2.14 / PLAN 12.4
+
+12 November 2026. Step 9 only; search by lyrics (Step 10) is not started.
+
+## Contract and desktop adaptations
+
+- LyricLine translations retain BCP 47 tags, at most four languages and 500 characters per translation. TTML head metadata joins only a unique line key (lrc/itunes); inline translations require a language. Source head transliteration fills missing non-Latin romanization before existing ICU Auto enrichment. Main text/times/word parts are unchanged. Duplicate/same-text translations are omitted.
+- NetEase tlyric joins one main line within ±250 ms, including either boundary. Ambiguous nearby main lines or multiple translations leave it empty. The actual adapter retains only yrc/lrc/tlyric in a bounded raw envelope instead of discarding translation fields.
+- Automatic cache identity remains scope/track, with document-v1 payloads and the existing 5,000-row-per-scope bound. Old TTML/LRC/YRC rows still read; old TTML can gain translations immediately on reparse, while old NetEase rows gain them on refresh. No SQL schema migration or new key. This differs from Android's serialized-document cache and is why compatibility is tested against desktop's actual raw payload.
+- Translation display defaults off and persists in desktop settings/session. The chip cycles source languages in system-language-first order, then off. Inspector/full lyrics show original, translation, romanization in Both mode; Romanized-only keeps the Latin main line then translation, following Android. Only original timing drives word sweep, follow, blur and whole-line translation lighting. Existing compact inline lyrics retain their two-line budget.
+- A chosen provider runs alone even over a cached word-timed answer, admitting its validated answer at any timing. The previous document stays while it looks. A confirmed miss records No match and resumes Automatic; transport/timeout fallback does not blacklist the provider. Generation/track/scope/authority guards discard stale results. Source and miss choices are remembered for eight per-song entries; inactive jobs are cancelled, returning completed manual documents needs no request, unfinished choices retry their provider. Account changes clear that memory; none is persisted.
+- Manual documents and their timing changes are transient: preview/parsing reads preferences but performs no cache/download write. Automatic restores the saved automatic answer/preferences. The existing LRCLIB recording-tie prompt remains for manual sources, and choosing a tied recording remains transient. This preserves the desktop's already-audited identity policy. Source-page actions allow only approved HTTPS provider pages and run only on click.
+- No Android/native audio source, network host, runtime dependency or SQLite schema change. Existing secure XML limits, Auto romanization provenance, automatic ranking/version protection and local-sidecar precedence remain. R2.31 download retention/seven-day network expiry/schema integration remains open.
+
+## Verification
+
+- Broad focused regression: **14 suites / 97 tests pass, zero failures/errors/skips** (`artifacts/desktop/r2-14-focused-final.json`, `r2-14-focused-gallery.log`). Includes every copied Android translation/source-choice case available then, existing ladder/tools/production/version/romanization/load-policy/settings/design/recomposition/popup checks, and actual headless controls.
+- Extended source lifecycle: **1 suite / 12 tests pass** (`r2-14-choice-lifecycle.json` and `.log`), adding request order before fallback, transient tied-recording choice and returning to an unfinished provider request.
+- Final host regression: **3 suites / 22 tests pass, zero failures/errors/skips** (`r2-14-host-final.json` and `.log`), including source/timing isolation, existing load-policy and clock/recomposition invariants.
+- Final controls/transport/memory regression: **5 suites / 24 tests pass, zero failures/errors/skips** (`r2-14-final-controls.json` and `.log`), including all 13 source-choice cases, actual disabled No match rows, real NetEase adapter with fake HTTP, design/popup checks and the eight-entry bound including the active song. Across the broad and final batches, **101 distinct focused cases** pass; repeated cases are not additional coverage.
+- Earlier model/first regression and choice/settings batches passed 42 and 36 tests respectively. One new picker UI test failed in a 27-test batch and reproduced alone; it passed alone after the fix below. No known flake was accepted.
+- Offscreen gallery: **4 PNGs, zero windows**, Original+translation and Both at 360×900 / 900×1000. Receipts: `artifacts/desktop/gallery/r2-14-final/manifest.json`; compact Both image inspected for original/translation/romanization order. Reproduce with `:desktop:renderGallery --args="../artifacts/desktop/gallery/r2-14-final lyrics-translations" --offline` after the brief's environment setup.
+- Parity inventory: **290 Android files, zero missing rows, 104 unfinished source/feature rows**. Updated model/provider/panel evidence; LyricsRepository remains unfinished solely for R2.31 lifecycle work. Source watches: **168 pairs**, only the two pre-existing ArtworkMath warnings (`artifacts/desktop/r2-14-drift.json`).
+- **Desktop lane: PASS_LOCAL**, compile/unit/provider-jvm all pass. **140 suites / 758 tests, zero failures/skips**, with no lane flake or failure. Receipts: `artifacts/quality/lanes/r2-14-desktop/lane-summary.json`, `desktop-unit.json`; log `artifacts/desktop/r2-14-lane.log`. Excluded native/corpus/timing tasks retain their separate gates.
+
+## Corrections and failures addressed
+
+PLAN now explains why the existing raw desktop cache needs no table/key migration, and why NetEase needs a retained response envelope. Its existing DesktopLyricsRomanize implementation already gives a source-provided romanization priority and needed no edit.
+
+The first parser test compile used an internal desktop-data query API; the fixture now exercises the public cache API. The new source-picker UI test failed because the shared popup deliberately filtered disabled actions. It reproduced alone. An opt-in showDisabled mode now retains grey No match rows while keyboard navigation and activation use enabled actions only; other menus keep their previous default. The same test passes alone after the fix. No assertion was relaxed and no known flake was accepted.
+
+## Owner acceptance and limits
+
+[Unfinished acceptance](unfinished-acceptance.md#r214--plan-124--lyric-translations-and-source-choice) lists real translated-song, DPI/large-text, keyboard and browser checks. No app window, speaker output, login, password/token/API key or real-account write is used. Native/listening holds remain; no new owner decision is required for this step.

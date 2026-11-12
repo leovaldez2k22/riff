@@ -425,19 +425,19 @@
       "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsSourceLadder.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/SyncedLyricsRepository.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopLyricsLookup.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
@@ -449,7 +449,7 @@
       "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/DesktopLyricsSources.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt",
@@ -930,6 +930,84 @@
       "android": "app/src/plus/java/com/musicglass/personal/SongBackground.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.24 / PLAN 12.18, 12 November 2026: backgroundGet adapted to isolated JDK HTTP, exact paths/hosts, bounded responses, no redirects and shared Retry-After cooldown."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/LyricModels.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsModels.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AdditionalLyricsProviders.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AdditionalLyricsProviders.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/DesktopLyricsSources.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AdditionalLyricsProviders.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LyricsCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/LyricsPanel.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsPanel.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffContextMenu.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsPanel.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LyricsCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/LyricsTranslationTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LyricsTranslationTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14: all Android cases copied/adapted to desktop raw SQLite and host actors; additional bounds, lifecycle, request-order and transient-cache cases. Fakes only."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/LyricsSourceChoiceTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LyricsSourceChoiceTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.14: all Android cases copied/adapted to desktop raw SQLite and host actors; additional bounds, lifecycle, request-order and transient-cache cases. Fakes only."
     }
   ]
 }
