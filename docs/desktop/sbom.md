@@ -101,3 +101,7 @@ No new library, artifact or background network host. Existing XML/JSON parsers, 
 ## Search by lyrics — R2.16 (12 November 2026)
 
 No new runtime artifact, library or network host. Android's matcher uses the JDK Normalizer and existing script detection. After the required memory baseline exceeded 10 ms, the existing SQLite driver's FTS5 narrows candidates using deduplicated, generated bigram/trigram terms; Android's matcher confirms every excerpt. The auxiliary table is initialized beside track_fts, without changing relational schema version 10. Lyrics mode has no provider, suggestion, history or credential route. See [privacy](../privacy.md#windows-search-by-lyrics-12-november-2026) and [status](lyrics-search-status.md).
+
+## song.link sharing — R2.15 Part 1 (12 November 2026)
+
+No new dependency or runtime network request. Android's SharedLinks songShareText formatter builds the address locally; the existing Compose clipboard port copies it on explicit action and reports success/failure. song.link is a recipient-opened landing page, not a desktop API host. Tests inject a fake clipboard and open no window. See [privacy](../privacy.md#windows-songlink-sharing-12-november-2026) and [status](sharing-replay-status.md).

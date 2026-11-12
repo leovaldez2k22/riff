@@ -1068,6 +1068,42 @@
       "android": "app/src/main/java/com/musicglass/personal/LyricsSearch.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.16: desktop adaptation of scoped index lifetime; IO jobs and derived-index cleanup belong to the library existing bounded shutdown, with no actor join."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSharedLinks.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SharedLinks.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/SongActions.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SharedLinks.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffContextMenu.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SharedLinks.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/NowPlayingStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SharedLinks.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SharedLinksTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SharedLinksTest.kt",
+      "portedFrom": "1ee8f95db26fe9be6f48134451cc50ce7c7b1c71",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SharedLinksTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongShareTextTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.15 Part 1: Android public-ID song formatter and shared menu adaptation; locally built normal/song.link text, explicit clipboard action only. Android intent plumbing has no JVM equivalent; desktop strict link parsing remains."
     }
   ]
 }

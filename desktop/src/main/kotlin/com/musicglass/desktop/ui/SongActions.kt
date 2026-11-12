@@ -8,7 +8,8 @@ internal data class ActionContext(
     val queueEntryId:String?=null,val queueRevision:Long=0,
     val onChoosePlaylist:(()->Unit)?=null,
     val saved:Boolean?=null,
-    val neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),val accountToken:AccountToken?=null
+    val neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),val accountToken:AccountToken?=null,
+    val copyText:((String)->Unit)?=null
 )
 
 /**
@@ -29,6 +30,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(song.album.isNotBlank())add(MenuAction("album","Go to album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})
     if(song.artist.isNotBlank())add(MenuAction("artist","Go to artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenArtistDetail(song.artistId?:"artist:${song.artist}"))})
     if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
+    addAll(songLinkActions(song,context.copyText))
     addAll(neverPlayActions(song,context.neverPlay,context.accountToken,context.dispatch))
     context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
 }
@@ -43,7 +45,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val choose:(()->Unit)?=if(snapshot.libraryPlaylists.isEmpty())null else ({choosing=true})
     Box {
         RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,
-            saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,content)
+            copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,content)
         if(choosing)RiffMenuPopup(snapshot.libraryPlaylists.map {playlist->
             MenuAction(playlist.id,playlist.name,RiffIcons.Library){host.dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));choosing=false}
         }){choosing=false}

@@ -34,3 +34,12 @@ internal fun linkStartMs(value:String?):Long{
     val(h,m,s)=match.destructured
     return ((h.toLongOrNull()?:0)*3600+(m.toLongOrNull()?:0)*60+(s.toLongOrNull()?:0)).coerceIn(0,86400)*1000
 }
+
+/** Android's shared formatter: a local landing-page address, never a request to song.link. */
+internal fun songShareText(title:String,artist:String,videoId:String,universal:Boolean=false):String? {
+    if(!Regex("[A-Za-z0-9_-]{11}").matches(videoId))return null
+    val link="https://music.youtube.com/watch?v=$videoId"
+    return "$title · $artist\n"+if(universal)"https://song.link/$link"else link
+}
+internal fun publicSongId(song:SongItem):String? = song.id.takeIf{it.startsWith("youtube:")||it.startsWith("yt:")}
+    ?.substringAfter(':')?.takeIf{Regex("[A-Za-z0-9_-]{11}").matches(it)}
