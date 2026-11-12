@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Tune
                 }
             }
         }
+        // Kyant Phase 6.3: the first control drawn by Kyant's renderer, side by side with Riff's own glass above.
+        item(key = "kyant") { SettingsSection(string(R.string.kyant_proof_title)) { KyantProofSection() } }
         item(key = "controls") {
             SettingsSection(string(R.string.glass_gallery_controls)) {
                 SettingsToggleRow(string(R.string.glass_gallery_switch), on, { on = it }, androidx.compose.material.icons.Icons.Rounded.Tune, "glass_gallery_switch")

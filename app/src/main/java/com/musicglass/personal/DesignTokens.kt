@@ -99,6 +99,17 @@ internal object RiffGlassControl {
     val galleryCard = 110.dp
 }
 
+/** Kyant Phase 6.3: the diagnostic button's size and its first glass (roadmap 6.3, step 2). */
+internal object KyantProof {
+    val area = 220.dp
+    val button = DpSize(200.dp, 64.dp)
+    val corner = 32.dp
+    val blur = 2.dp
+    val height = 12.dp
+    val amount = 24.dp
+    const val DRIFT_MS = 6_000
+}
+
 /** Feature 2: popups' corner when the caller doesn't give one (the song menus'). */
 internal object RiffGlassPopup {
     val corner = RiffMenu.corner

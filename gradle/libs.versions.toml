@@ -1,7 +1,8 @@
 [versions]
 agp = "9.4.1"
 kotlin = "2.4.10"
-composeBom = "2026.06.01"
+# Kyant Phase 6.1 (13 Nov): Backdrop 2.0.1 is built on Compose 1.12.0; 2026.09.00 is the stable BOM with 1.12.1.
+composeBom = "2026.09.00"
 activityCompose = "1.13.0"
 coil = "3.3.0"
 media3 = "1.11.1"
@@ -22,6 +23,8 @@ compose-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
 compose-tooling = { module = "androidx.compose.ui:ui-tooling" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 compose-icons = { module = "androidx.compose.material:material-icons-extended" }
+# Kyant Phase 6 (owner, 11 Nov): Kyant's Backdrop renderer for the liquid glass, Apache 2.0 (Maven Central).
+kyant-backdrop = { module = "io.github.kyant0:backdrop", version = "2.0.1" }
 # Automix stage 4: Beat This! small0 run on the phone (MIT). Debug builds only for now (owner, 30 Oct).
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version = "1.31.1" }
 # Feature 24 (Riff+): the QR code a blend is exchanged with, and the camera that reads it. Apache 2.0.

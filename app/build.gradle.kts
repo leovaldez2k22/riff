@@ -232,6 +232,7 @@ dependencies {
     implementation(libs.compose.tooling.preview)
     implementation(libs.activity.compose)
     implementation(libs.compose.icons)
+    implementation(libs.kyant.backdrop)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.media3.exoplayer)
