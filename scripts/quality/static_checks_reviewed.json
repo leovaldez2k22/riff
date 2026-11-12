@@ -18,7 +18,9 @@
     {"file": "AccountScreen.kt", "contains": "CookieManager.getInstance().setAccept", "reason": "Turns cookies on for the sign-in WebView this screen hosts. It reads no cookie; the session is read by ProviderSessionManager."}
   ],
   "position": [
-    {"file": "NowPlaying.kt", "contains": "val position = if(live) 0f else if (dragging) preview else playback.positionMs", "reason": "The seek bar and its time labels: the one composable that shows the position."},
+    {"file": "NowPlaying.kt", "contains": "val position = if(live) 0f else if (dragging) preview else playback.positionMs", "reason": "SeekSlider: the seek bar alone, the one composable that redraws with the position on every tick."},
+    {"file": "NowPlaying.kt", "contains": "derivedStateOf { playback.positionMs / 1000 }", "reason": "Inside derivedStateOf: the seek control and its clocks recompose once a second, not on every tick (3.4.3)."},
+    {"file": "NowPlaying.kt", "contains": "derivedStateOf { (duration - playback.positionMs.coerceIn(0L, duration)) / 1000 }", "reason": "Inside derivedStateOf: the remaining-time clock changes once a second, not on every tick (3.4.3)."},
     {"file": "LyricsPanel.kt", "contains": "snapshotFlow { playback.positionMs }", "reason": "Read inside a snapshotFlow in an effect, not in composition; only the active line's index reaches the screen."},
     {"file": "PlayerPresentation.kt", "contains": "miniDrag.target = morph.position.value", "reason": "Read once in a drag callback when the drag starts, not in composition."},
     {"file": "PlayerPresentation.kt", "contains": "fullDrag.target = morph.position.value", "reason": "Read once in a drag callback when the drag starts, not in composition."},

@@ -62,6 +62,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -115,11 +116,15 @@ import kotlinx.coroutines.launch
 
 /** 2:13, or 1:43:39 from an hour up. */
 internal fun playerClock(ms: Long): String {
+    // Integer arithmetic: no format string and no locale lookup, since the clocks change every second.
     val seconds = (ms.coerceAtLeast(0) / 1000).toInt()
     val hours = seconds / 3600
-    return if (hours > 0) "%d:%02d:%02d".format(hours, seconds % 3600 / 60, seconds % 60)
-        else "%d:%02d".format(seconds / 60, seconds % 60)
+    fun two(n: Int) = n.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${two(seconds % 3600 / 60)}:${two(seconds % 60)}" else "${seconds / 60}:${two(seconds % 60)}"
 }
+
+// Feature 34: times at 55 % in figures of one width, the quality streams ask for between them. Built once.
+private val ClockStyle = TextStyle(fontFamily = InterFamily, fontSize = RiffPlayer.time, fontFeatureSettings = RiffText.TABULAR)
 
 @Composable
 private fun TransportButton(icon: ImageVector, label: String, onClick: () -> Unit,
@@ -158,32 +163,46 @@ internal val LIVE_SEEK_EXPLANATION: String get() = string(R.string.live_radio_ca
 internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs: Long) {
     var dragging by remember(mediaId) { mutableStateOf(false) }
     var preview by remember(mediaId) { mutableFloatStateOf(0f) }
-    val live=playback.state.live
+    val live by remember { derivedStateOf { playback.state.live } }
     val duration = if(live) 1L else durationMs.coerceAtLeast(1L)
-    val position = if(live) 0f else if (dragging) preview else playback.positionMs
-        .coerceIn(0L, duration).toFloat()
+    // The clocks change once a second (3.4.3), so this control recomposes once a second; the slider below reads the
+    // position itself and is the only part redrawn on every tick.
+    // Each clock is kept in whole seconds of its own, so both read exactly as before and change once a second.
+    val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
+    val left by remember(playback, duration) { derivedStateOf { (duration - playback.positionMs.coerceIn(0L, duration)) / 1000 } }
+    val shownSecond = (if(live) 0L else if (dragging) preview.toLong() / 1000 else second).coerceIn(0L, duration / 1000)
+    val shownLeft = if(dragging) (duration - preview.toLong().coerceIn(0L, duration)) / 1000 else left
+    val elapsed = remember(shownSecond) { playerClock(shownSecond * 1000) }
+    val remaining = remember(shownLeft) { playerClock(shownLeft * 1000) }
+    val total = remember(duration) { playerClock(duration) }
     Column {
         Edition.Visualizer(playback)
         Edition.ReplayPeakSeek(playback, mediaId, durationMs) {
-        ThinSlider(value=position.coerceIn(0f,duration.toFloat()),
-            onValueChange={dragging=true;preview=it},onValueChangeFinished={
-                if(dragging) playback.seekTo(preview.toLong());dragging=false
-            },valueRange=0f..duration.toFloat(),enabled=durationMs>0 && !playback.state.live,
-            // Said as a time, not as a percentage; a live stream says why it cannot be moved.
-            modifier=Modifier.fillMaxWidth().testTag("playback_seek").semantics {
-                contentDescription=string(R.string.position)
-                stateDescription=if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, playerClock(position.toLong()), playerClock(duration))
-            })
+            SeekSlider(playback, live, dragging, preview, duration, enabled = durationMs > 0 && !live,
+                description = if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, elapsed, total),
+                onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false })
         }
-        // Feature 34: times at 55 % in figures of one width, the quality streams ask for between them.
-        val timeStyle = TextStyle(fontFamily = InterFamily, fontSize = RiffPlayer.time, fontFeatureSettings = RiffText.TABULAR)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if(playback.state.live) string(R.string.live) else playerClock(position.toLong()), color = if(playback.state.live) Pink else White.copy(alpha = .55f), style = timeStyle)
+            Text(if(live) string(R.string.live) else elapsed, color = if(live) Pink else White.copy(alpha = .55f), style = ClockStyle)
             if(!live) PlayerQualityLabel(mediaId)
-            Text(if(playback.state.live) LIVE_SEEK_EXPLANATION else "−${playerClock((duration - position.toLong()).coerceAtLeast(0))}",
-                color = White.copy(alpha = .55f), style = timeStyle)
+            Text(if(live) LIVE_SEEK_EXPLANATION else "−$remaining", color = White.copy(alpha = .55f), style = ClockStyle)
         }
     }
+}
+
+/** The seek bar alone: the one part of the player that reads the position on every tick. */
+@Composable
+private fun SeekSlider(playback: PlaybackGateway, live: Boolean, dragging: Boolean, preview: Float, duration: Long, enabled: Boolean,
+    description: String, onDrag: (Float) -> Unit, onRelease: () -> Unit) {
+    val position = if(live) 0f else if (dragging) preview else playback.positionMs
+        .coerceIn(0L, duration).toFloat()
+    ThinSlider(value=position.coerceIn(0f,duration.toFloat()), onValueChange=onDrag, onValueChangeFinished=onRelease,
+        valueRange=0f..duration.toFloat(), enabled=enabled,
+        // Said as a time, not as a percentage; a live stream says why it cannot be moved.
+        modifier=Modifier.fillMaxWidth().testTag("playback_seek").semantics {
+            contentDescription=string(R.string.position)
+            stateDescription=description
+        })
 }
 
 @Composable

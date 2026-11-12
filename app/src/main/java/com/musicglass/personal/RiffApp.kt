@@ -100,6 +100,42 @@ internal fun LayoutCoordinates.unclippedBoundsInRoot(): Rect {
     return Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
 }
 
+/** The shell's reactions to playback (3.4.3). It emits nothing, so the playback state it reads invalidates only itself. */
+@Composable
+private fun PlaybackRootEffects(playback: PlaybackGateway, model: ShellModel, collections: LocalCollections,
+    lyricsRepository: LyricsRepository, provider: YouTubeMusicProvider, snackbar: SnackbarHostState) {
+    val context = LocalContext.current
+    LaunchedEffect(playback.state.mediaId, playback.state.playing) {
+        collections.refresh()
+        if (playback.state.playing && playback.state.source == "YouTube Music")
+            collections.recordOnlinePlayed(ProviderTrack(playback.state.mediaId.removePrefix("yt:"),
+                playback.state.title, playback.state.artist, playback.state.artworkUrl,
+                isLive=playback.state.live,isMusic=playback.state.music))
+    }
+    LaunchedEffect(playback.state.playing) { PerfTrace.shown("play_toggle"); if (playback.state.playing) PerfTrace.shown("first_audio") }
+    LaunchedEffect(playback.state.mediaId) {
+        PerfTrace.shown("skip")
+        model.miniVisible = playback.state.mediaId.isNotBlank()
+        if (!model.miniVisible) model.sheet = ""
+        model.mediaChanged(playback.state.mediaId, System.currentTimeMillis())
+    }
+    LaunchedEffect(playback.state.mediaId,playback.state.title,playback.state.artist,playback.state.durationMs,playback.state.playing) {
+        val state=playback.state
+        if(state.playing && !state.live && state.durationMs>0 && state.mediaId.isNotBlank()) {
+            val track=LyricsTrack(state.mediaId,state.title,state.artist,state.album,state.durationMs)
+            lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"),track.durationMs) }
+        }
+    }
+    val resumeTitle = playback.state.title
+    LaunchedEffect(resumeTitle) { withContext(Dispatchers.IO) { publishAppShortcuts(context, resumeTitle) } }
+    LaunchedEffect(playback.state.error) {
+        playback.state.error?.takeUnless {playback.state.live}?.let { snackbar.showSnackbar(it) }
+    }
+    LaunchedEffect(playback.state.notice) {
+        playback.state.notice?.let { snackbar.showSnackbar(it) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RiffApp() {
@@ -143,30 +179,9 @@ internal fun RiffApp() {
         })
         onDispose { registration.close() }
     }
-    LaunchedEffect(playback.state.mediaId, playback.state.playing) {
-        collections.refresh()
-        if (playback.state.playing && playback.state.source == "YouTube Music")
-            collections.recordOnlinePlayed(ProviderTrack(playback.state.mediaId.removePrefix("yt:"),
-                playback.state.title, playback.state.artist, playback.state.artworkUrl,
-                isLive=playback.state.live,isMusic=playback.state.music))
-    }
-    LaunchedEffect(playback.state.playing) { PerfTrace.shown("play_toggle"); if (playback.state.playing) PerfTrace.shown("first_audio") }
-    LaunchedEffect(playback.state.mediaId) {
-        PerfTrace.shown("skip")
-        model.miniVisible = playback.state.mediaId.isNotBlank()
-        if (!model.miniVisible) model.sheet = ""
-        model.mediaChanged(playback.state.mediaId, System.currentTimeMillis())
-    }
     DisposableEffect(model, playback) {
         SongTaps.listener = { id -> model.songTapped(id, playback.state.mediaId, System.currentTimeMillis()) }
         onDispose { SongTaps.listener = null }
-    }
-    LaunchedEffect(playback.state.mediaId,playback.state.title,playback.state.artist,playback.state.durationMs,playback.state.playing) {
-        val state=playback.state
-        if(state.playing && !state.live && state.durationMs>0 && state.mediaId.isNotBlank()) {
-            val track=LyricsTrack(state.mediaId,state.title,state.artist,state.album,state.durationMs)
-            lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"),track.durationMs) }
-        }
     }
     val snackbar = remember { SnackbarHostState() }
     // Feature 26: removals offer Undo for a few seconds; a newer one replaces the last.
@@ -210,8 +225,6 @@ internal fun RiffApp() {
             AppShortcut.Encore -> model.push(Route.Encore)
         }
     } }
-    val resumeTitle = playback.state.title
-    LaunchedEffect(resumeTitle) { withContext(Dispatchers.IO) { publishAppShortcuts(context, resumeTitle) } }
     val scope = rememberCoroutineScope()
     val cardPeek = remember(scope) { CardPeekController(scope) }
     // Where the player is between the mini bar and the full screen. Its frames are read through lambdas and
@@ -240,12 +253,9 @@ internal fun RiffApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(model.sheet.isNotEmpty(), motion) { player.sheetChanged(model.sheet.isNotEmpty(), motion) }
-    LaunchedEffect(playback.state.error) {
-        playback.state.error?.takeUnless {playback.state.live}?.let { snackbar.showSnackbar(it) }
-    }
-    LaunchedEffect(playback.state.notice) {
-        playback.state.notice?.let { snackbar.showSnackbar(it) }
-    }
+    // Everything the shell does when the playback state changes, in a child that draws nothing (3.4.3): a change
+    // recomposes that child, not the shell and every screen under it.
+    PlaybackRootEffects(playback, model, collections, lyricsRepository, provider, snackbar)
     // Q12A: one notice per newer version, which the user can dismiss. Feature 3: in a release build its action offers
     // the in-app download; otherwise it opens the release page.
     val updates = remember(context) { AppContainer.get(context).updates }

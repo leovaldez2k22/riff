@@ -125,6 +125,13 @@ internal class MusicPlaybackGateway(context: Context,
     private var controller: MediaController? = null
     private var videoSurface:android.view.SurfaceView?=null
     private var commandError: PlaybackFailure? = null
+        set(value) { if (field != value) stale = true; field = value }
+    /**
+     * Something the state is built from changed without a player event or a refresh of its own following (3.4.3), so
+     * the next tick rebuilds the state. Player and session-extras changes refresh at once through their listeners.
+     */
+    private var stale = true
+    private var quietTicks = 0
     // What the user last pressed, so a queue still being prepared does not start playing after a pause.
     private var transportSequence = 0L
     private var transportPlay = true
@@ -142,9 +149,20 @@ internal class MusicPlaybackGateway(context: Context,
     }
     private val ticker = object : Runnable {
         override fun run() {
-            refresh(readQueue = false)
+            tick()
             handler.postDelayed(this, 500L)
         }
+    }
+
+    /**
+     * The common tick only moves the position: nothing else changed unless a listener said so, and those refresh at
+     * once. A full rebuild still runs every [FULL_REFRESH_TICKS] ticks for what changes with time alone (a live
+     * stream's growing duration, a buffering state with no event of its own).
+     */
+    private fun tick() {
+        val player = controller ?: return
+        if (stale || ++quietTicks >= FULL_REFRESH_TICKS) refresh(readQueue = false)
+        else positionMs = player.currentPosition.coerceAtLeast(0)
     }
 
     init { connect() }
@@ -234,6 +252,7 @@ internal class MusicPlaybackGateway(context: Context,
     }
     private fun refresh(readQueue: Boolean = true) {
         val player = controller ?: return
+        stale = false; quietTicks = 0
         val embedded = embeddedId != null && embeddedId == player.currentMediaItem?.mediaId
         val extras = player.sessionExtras
         // A player failure is described by the service, which decides whether it is retried (Q07).
@@ -612,3 +631,6 @@ internal fun removePlaybackQueueItem(player: Player, index: Int) {
     }
     player.removeMediaItem(index)
 }
+
+/** Every fourth tick (two seconds) the playback state is rebuilt even when no listener reported a change. */
+internal const val FULL_REFRESH_TICKS = 4
