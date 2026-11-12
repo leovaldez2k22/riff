@@ -81,6 +81,14 @@ class SqliteLibraryRepository(
         catch(error:Throwable){connection.rollback();metadataTouched=false;clearTrackCache();throw error}
         finally{connection.autoCommit=true;if(durable)connection.createStatement().use{it.execute("PRAGMA synchronous=NORMAL")}}
     }
+    /** Export reads one committed generation without emitting a write revision. Caller holds the swap read gate. */
+    @Synchronized internal fun <T> readSnapshot(action:()->T):T {
+        if(!connection.autoCommit)return action()
+        connection.autoCommit=false
+        try{val result=action();connection.commit();return result}
+        catch(error:Throwable){connection.rollback();throw error}
+        finally{connection.autoCommit=true}
+    }
     @Synchronized internal fun <T> savepoint(action:()->T):T {
         val point=connection.setSavepoint()
         val priorMetadataTouched=metadataTouched

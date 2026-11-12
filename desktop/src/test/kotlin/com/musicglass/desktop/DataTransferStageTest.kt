@@ -37,4 +37,21 @@ class DataTransferStageTest {
         }finally{scene.close()}
     }
 
+    @Test fun exportPickerDispatchesOnlyForAChosenFileAndCancellationIsSilent()=withOffscreenUi{ui->
+        val destination=java.io.File("test-export.jsonl");var selected:java.io.File?=null;var picked=0
+        val commands=mutableListOf<DesktopCommand>()
+        val scene=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){DataTransferStage(DataTransferState(),commands::add,chooseSaveFile={picked++;selected})}}
+        try{
+            repeat(4){Snapshot.sendApplyNotifications();scene.render(it*16_000_000L).close()}
+            // The clickable parent may expose merged text through its child.
+            fun button(node:SemanticsNode):SemanticsNode?=if(node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)!=null&&containsExport(node))node else node.children.firstNotNullOfOrNull(::button)
+            val node=scene.semanticsOwners.firstNotNullOf{button(it.rootSemanticsNode)}
+            fun tap(){scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
+            tap();assertEquals(1,picked);assertTrue(commands.isEmpty())
+            selected=destination;tap();assertEquals(2,picked);assertEquals(listOf<DesktopCommand>(DesktopCommand.ExportDesktopBackup(destination)),commands)
+            assertTrue(java.awt.Window.getWindows().isEmpty())
+        }finally{scene.close()}
+    }
+    private fun containsExport(node:SemanticsNode):Boolean=node.config.getOrNull(SemanticsProperties.Text).orEmpty().any{it.text=="Export backup"}||node.children.any(::containsExport)
+
 }
