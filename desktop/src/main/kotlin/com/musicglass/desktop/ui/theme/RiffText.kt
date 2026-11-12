@@ -22,3 +22,15 @@ internal typealias RiffTextStyle=TextStyle
 ) {
     BasicText(text,modifier=modifier,style=style.copy(color=color),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
 }
+
+/** Annotated text uses the same typography and truncation as plain text. */
+@Composable internal fun RiffText(
+    text:androidx.compose.ui.text.AnnotatedString,
+    style:RiffTextStyle=RiffText.body,
+    color:Color=RiffColors.white,
+    modifier:Modifier=Modifier,
+    maxLines:Int=1,
+    overflow:TextOverflow=TextOverflow.Ellipsis
+) {
+    BasicText(text,modifier=modifier,style=style.copy(color=color),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
+}

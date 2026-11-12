@@ -32,13 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>)
+internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList())
 @Composable internal fun SearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    if(state.mode==SearchMode.Lyrics){LyricsSearchStage(state,dispatch,modifier);return}
     val query=state.query;val catalog=state.catalog
     val onPlayTrack:(SongItem)->Unit={dispatch(DesktopCommand.PlayTrack(it))}
     val onOpenAlbum:(String)->Unit={dispatch(DesktopCommand.OpenAlbumDetail(it))}
     var selectedFilter by remember { mutableStateOf("All") }
-    val filters = listOf("All", "Songs", "Artists", "Albums")
+    val filters = listOf("All", "Songs", "Artists", "Albums", "Lyrics")
 
     val matchingTracks = remember(query, catalog, state.cards) {
         if (query.isBlank()) catalog.all
@@ -83,7 +84,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                         modifier = Modifier
                             .clip(RoundedCornerShape(RiffDesktop.largeArtworkRadius))
                             .background(if (isSelected) RiffColors.pink else RiffColors.white.copy(alpha = RiffOpacity.card))
-                            .riffClickable { selectedFilter = filter }
+                            .riffClickable { if(filter=="Lyrics")dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))else selectedFilter = filter }
                             .padding(horizontal = RiffDesktop.compactInset, vertical = RiffDesktop.compactGap)
                     ) {
                         RiffText(filter, style=RiffText.subtitle, color=if (isSelected) RiffColors.ink else RiffColors.muted)
@@ -134,4 +135,42 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         }
     }
 }
+}
+
+/** Lyrics results never display provider cards, history or suggestions. */
+@Composable private fun LyricsSearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier) {
+    val tracks=state.lyricHits.map{it.track}
+    RiffTrackSelectionScope(tracks.map(::songSelectionKey),tracks.associateBy(::songSelectionKey),listKey=state.query,dispatch=dispatch){
+        RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
+            item {RiffText("Search",style=RiffText.largeTitle);RiffText("Complete downloads · saved lyrics only",color=RiffColors.muted)}
+            item {Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                DataAction("Catalog"){dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))}
+                DataAction("Lyrics",selected=true,textColor=RiffColors.ink){}
+            }}
+            state.status?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=3)}}
+            items(state.lyricHits,key={songSelectionKey(it.track)}){hit->
+                Column {
+                    TrackListRow(hit.track,isDownloaded=true){dispatch(DesktopCommand.PlayTrack(hit.track))}
+                    val text=remember(hit.excerpt,hit.highlight){lyricsSearchExcerpt(hit)}
+                    RiffText(text,color=RiffColors.muted,maxLines=3,modifier=Modifier.padding(horizontal=RiffSpace.block))
+                }
+            }
+        }
+    }
+}
+
+internal fun lyricsSearchExcerpt(hit:LyricsSearchHit):androidx.compose.ui.text.AnnotatedString {
+    val match=hit.highlight
+    var start=((match?.first?:0)-100).coerceAtLeast(0)
+    var end=((match?.last?:0)+160).coerceAtMost(hit.excerpt.length)
+    if(start>0 && hit.excerpt[start].isLowSurrogate())start--
+    if(end<hit.excerpt.length && end>0 && hit.excerpt[end-1].isHighSurrogate())end++
+    return androidx.compose.ui.text.buildAnnotatedString {
+        if(start>0)append("…")
+        val prefix=length
+        append(hit.excerpt.substring(start,end))
+        if(match!=null && match.first>=start && match.last<end)addStyle(
+            androidx.compose.ui.text.SpanStyle(color=RiffColors.pink,fontWeight=FontWeight.Bold),prefix+match.first-start,prefix+match.last+1-start)
+        if(end<hit.excerpt.length)append("…")
+    }
 }

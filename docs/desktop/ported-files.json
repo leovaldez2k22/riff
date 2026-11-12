@@ -1008,6 +1008,66 @@
       "android": "app/src/test/java/com/musicglass/personal/LyricsSourceChoiceTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.14: all Android cases copied/adapted to desktop raw SQLite and host actors; additional bounds, lifecycle, request-order and transient-cache cases. Fakes only."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/LyricsSearch.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsSearch.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.16: exact folding, minimum, single/adjacent-line match and 50-hit cap; desktop SongItem adapter and highlight span."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/DesktopLyricsSearch.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsSearch.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.16: scope/revision and complete-download index lifecycle; measured FTS candidates confirmed with Android matcher."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/DownloadedLyricsRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsSearch.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.16: desktop SQLite complete-download/cache association substitutes Android saved-download lyric files."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LyricsSearchCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CatalogScreens.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.16: local-only 250ms debounced Lyrics search; no history, provider or suggestions; stale authority rejection."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SearchStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CatalogScreens.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.16: Lyrics mode and excerpts; desktop brief additionally requires original-text highlighting."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/LyricsSearchTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/LyricsSearchTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.16: all four Android cases copied and extended for limits, width, original-only matching and highlights."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CatalogScreens.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.16: local Lyrics search mode, cancellation/authority guards and no provider/history/suggestion route, adapted to the desktop actor."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CatalogScreens.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.16: local Lyrics search mode, cancellation/authority guards and no provider/history/suggestion route, adapted to the desktop actor."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt",
+      "android": "app/src/main/java/com/musicglass/personal/CatalogScreens.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.16: local Lyrics search mode, cancellation/authority guards and no provider/history/suggestion route, adapted to the desktop actor."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopLibraryController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/LyricsSearch.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.16: desktop adaptation of scoped index lifetime; IO jobs and derived-index cleanup belong to the library existing bounded shutdown, with no actor join."
     }
   ]
 }

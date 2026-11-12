@@ -54,6 +54,7 @@ internal sealed interface DesktopCommand {
     data class DismissNotification(val dummy: Unit = Unit) : Shell
     data object ClearSearchHistory:Provider
     data class SetSearchQuery(val query: String) : Provider
+    data class SetSearchMode(val mode:SearchMode):Provider
     data class SubmitSearch(val query:String): Provider
     data class OpenYouTubeLink(val text:String): Provider
     data class SetSearchSuggestions(val enabled:Boolean): Provider
@@ -238,6 +239,8 @@ internal data class HostSnapshot(
     val unshuffledOrder: List<String> = emptyList(),
     val lastRemovedQueueItem: Pair<Int, QueueEntry>? = null,
     val notificationMessage: String? = null,
+    val searchMode:SearchMode=SearchMode.Catalog,
+    val lyricsSearchHits:List<LyricsSearchHit> = emptyList(),
     val searchQuery: String = "",
     val sidebarWidthDp: Float = 224f,
     val inspectorWidthDp: Float = 360f,
