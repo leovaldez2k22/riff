@@ -216,7 +216,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun restore(player: Player, stored: StoredSnapshot) {
         val saved = stored.snapshot
         val items = saved.queue.map { q -> if (q.mediaId.startsWith("yt:")) catalogItem(ProviderTrack(q.mediaId.removePrefix("yt:"),
-            q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music)) else MediaItem.Builder().setMediaId(q.mediaId).setUri(q.localUri)
+            q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }), automatic = q.automatic)
+            .also { if (q.automatic) autoEntries.add(it.entryId()) } else MediaItem.Builder().setMediaId(q.mediaId).setUri(q.localUri)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(q.title).setArtist(q.artist).setAlbumTitle(q.album).setExtras(Bundle().apply { putString(ENTRY_ID, newEntryId()) }).build()).build() }
         // The selected song carries its saved length: nothing is prepared before Play, so the player has none (Q18-019).
         val shown = items.mapIndexed { i, item -> if (i != saved.index || saved.durationMs <= 0) item
@@ -239,7 +240,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun playCatalogQueue(player: Player, args: Bundle, saved: PlaybackSnapshot?, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
         if (saved == null || saved.queue.any { !it.mediaId.startsWith("yt:") }) return SessionResult(SessionError.ERROR_BAD_VALUE)
-        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music) }
+        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
         if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return SessionResult(SessionError.ERROR_BAD_VALUE)
         if (args.containsKey("appendTo")) {
             // 4.3.2: the rest of a collection that started playing from its loaded part. Dropped when the queue has
@@ -300,7 +301,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
      */
     fun prepareCatalogQueue(saved: PlaybackSnapshot, args: Bundle, scope: String): PreparedQueue? {
         if (saved.queue.any { !it.mediaId.startsWith("yt:") }) return null
-        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music) }
+        val tracks = saved.queue.map { q -> ProviderTrack(q.mediaId.removePrefix("yt:"), q.title, q.artist, q.artworkUrl, q.artistId, q.albumId, q.album, q.live, q.music, q.durationMs.takeIf { it > 0 }) }
         if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return null
         val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
         return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"),

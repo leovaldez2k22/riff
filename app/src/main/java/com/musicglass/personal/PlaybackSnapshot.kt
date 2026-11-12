@@ -5,7 +5,9 @@ import kotlinx.serialization.json.*
 /** Saves identifiers and metadata, never expiring stream URLs, tokens or request headers. */
 internal data class SavedQueueItem(val mediaId: String, val title: String, val artist: String,
     val artworkUrl: String? = null, val album: String = "", val artistId: String? = null,
-    val albumId: String? = null, val live: Boolean = false, val localUri: String? = null,val music:Boolean=true)
+    val albumId: String? = null, val live: Boolean = false, val localUri: String? = null,val music:Boolean=true,
+    /** Its length, 0 when unknown, and whether autoplay added it: the queue's time left after a restart (13 Nov). */
+    val durationMs: Long = 0, val automatic: Boolean = false)
 internal data class PlaybackSnapshot(val queue: List<SavedQueueItem>, val index: Int,
     val positionMs: Long, val shuffle: Boolean = false, val repeat: Int = 0,val radioSeed:String?=null,val collectionTitle:String="",
     /** The selected song's length, so a restored queue that is not prepared yet can show where it is (Q18-019). 0 when unknown. */
@@ -59,6 +61,7 @@ internal fun encodePlaybackSnapshot(s: PlaybackSnapshot): String = buildJsonObje
     putJsonArray("queue") {s.queue.take(MAX_SNAPSHOT_ITEMS).forEach {q->add(buildJsonObject {
         put("id",q.mediaId);put("title",q.title.take(MAX_TEXT));put("artist",q.artist.take(MAX_TEXT));put("art",q.artworkUrl)
         put("album",q.album.take(MAX_TEXT));put("artistId",q.artistId);put("albumId",q.albumId);put("live",q.live);put("local",q.localUri);put("music",q.music)
+        if(q.durationMs>0) put("ms",q.durationMs); if(q.automatic) put("auto",true)
     })}}
 }.toString()
 
@@ -92,7 +95,8 @@ internal fun decodePlaybackSnapshotDetailed(text: String, checkpoint: QueueCheck
         require(!id.startsWith("local:") || local!=null)
         SavedQueueItem(id,str("title").orEmpty().take(MAX_TEXT),str("artist").orEmpty().take(MAX_TEXT),
             validProviderArtworkUrl(str("art")),str("album").orEmpty().take(MAX_TEXT),str("artistId")?.takeIf(CATALOG_ID::matches),str("albumId")?.takeIf(CATALOG_ID::matches),
-            q["live"]?.jsonPrimitive?.booleanOrNull==true,local,q["music"]?.jsonPrimitive?.booleanOrNull?:true)
+            q["live"]?.jsonPrimitive?.booleanOrNull==true,local,q["music"]?.jsonPrimitive?.booleanOrNull?:true,
+            q["ms"]?.jsonPrimitive?.longOrNull?.takeIf {it in 1..MAX_SAVED_DURATION_MS}?:0,q["auto"]?.jsonPrimitive?.booleanOrNull==true)
     }}.getOrNull()?:return SnapshotDecode.Invalid("item")
     if(queue.isEmpty()) return SnapshotDecode.Invalid("empty")
     return runCatching {
