@@ -116,7 +116,8 @@ internal class PlaybackPersistence(private val snapshots: PlaybackSnapshotReposi
             cachedQueue = (0 until player.mediaItemCount).map { i -> val item = player.getMediaItemAt(i); val m = item.mediaMetadata; val e = m.extras
                 SavedQueueItem(item.mediaId, m.title?.toString().orEmpty(), m.artist?.toString().orEmpty(), m.artworkUri?.toString(),
                     m.albumTitle?.toString().orEmpty(), e?.getString("artistId"), e?.getString("albumId"), e?.getBoolean("live") == true,
-                    item.localConfiguration?.uri?.toString()?.takeIf { item.mediaId.startsWith("local:") }, e?.getBoolean("music", true) != false) }
+                    item.localConfiguration?.uri?.toString()?.takeIf { item.mediaId.startsWith("local:") }, e?.getBoolean("music", true) != false,
+                    m.durationMs?.takeIf { it > 0 } ?: 0, e?.getBoolean(AUTOMATIC) == true) }
             cachedIds = cachedQueue.map { it.mediaId }
             queueChanged = true
         }
