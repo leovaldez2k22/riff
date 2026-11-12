@@ -59,7 +59,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
     val columns=adaptiveGridColumns(maxWidth-RiffDesktop.screenHorizontalInset*2)
-    RiffTrackSelectionScope(catalog.all.map(::songSelectionKey)) {
+    RiffTrackSelectionScope(if(selectedCategory=="Songs")catalog.all.map(::songSelectionKey)else emptyList(),catalog.all.associateBy(::songSelectionKey),listKey=selectedCategory,dispatch=dispatch) {
     RiffLazyColumn(
         modifier = modifier.fillMaxSize().padding(horizontal = RiffDesktop.screenHorizontalInset, vertical = RiffDesktop.screenVerticalInset),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.screenEdge)

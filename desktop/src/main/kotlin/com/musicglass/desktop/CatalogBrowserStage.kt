@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,6 +17,11 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     CatalogBrowserStage(CatalogScreenState(snapshot.catalogTitle,snapshot.catalogSubtitle,snapshot.catalogArtwork,snapshot.catalogSections,snapshot.catalogPage,snapshot.catalogRequest),host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    val songCards=if(state.sections.isEmpty())(state.page as? PageState.Ready)?.items.orEmpty()else emptyList()
+    val keys=songCards.mapIndexed{index,card->card.key()+":"+index}
+    val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song() else null}}
+    val songs=songCards.map{it.song()}
+    RiffTrackSelectionScope(keys.filterIndexed{index,_->songCards[index].videoId!=null}+shelfSongs.map{it.first},keys.zip(songs).toMap()+shelfSongs.toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
@@ -36,13 +42,17 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             is PageState.Failed->item{RiffText(page.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(state.request)}}
             is PageState.Ready->{
                 if(page.cached)item{RiffText("Offline · showing a cached provider page",color=RiffColors.muted)}
-                if(state.sections.isNotEmpty())state.sections.forEach{shelf->
+                if(state.sections.isNotEmpty())state.sections.forEachIndexed{section,shelf->
                     item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params))}}}}
-                    item{RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch)}}}
-                }else items(page.items){ProviderTile(it,false,dispatch,compact=true)}
+                    itemsIndexed(shelf.cards){index,card->
+                        if(card.videoId!=null)TrackListRow(card.song(),selectionKey="shelf:$section:$index:${card.key()}"){dispatch(DesktopCommand.PlayTrack(card.song()))}
+                        else ProviderTile(card,false,dispatch,compact=true)
+                    }
+                }else itemsIndexed(page.items){index,card->if(card.videoId!=null)TrackListRow(card.song(),selectionKey=keys[index]){dispatch(DesktopCommand.PlayTrack(card.song()))}else ProviderTile(card,false,dispatch,compact=true)}
                 page.cursor?.let{cursor->item{DataAction("Load more"){dispatch(state.request.copy(cursor=cursor))}}}
             }
         }
     }
 }
-internal fun ProviderHomeCard.song()=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=Scopes.GUEST,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode)
+}
+internal fun ProviderHomeCard.song()=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=Scopes.GUEST,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live)

@@ -13,6 +13,22 @@ internal class QueueCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Queue) {
         with(host) {
             when (command) {
+                is DesktopCommand.QueueSelection -> {
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
+                    require(command.tracks.size in 1..5000)
+                    val allowed=command.tracks.filter{it.scope in setOf("local","guest",command.expected.scope)}
+                    val plan=if(command.next)playNextSelection(allowed,snapshot.queueEntries.map{it.song})else SelectionQueuePlan(allowed.filter{it.available&&!it.isLive},allowed.count{!it.available||it.isLive})
+                    val room=(5000-snapshot.queueEntries.size).coerceAtLeast(0)
+                    val added=plan.tracks.take(room).map{QueueEntry(song=it)}
+                    val skipped=command.tracks.size-added.size
+                    if(added.isNotEmpty()){
+                        val entries=snapshot.queueEntries.toMutableList()
+                        val slot=if(command.next)queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId)else entries.size
+                        entries.addAll(slot,added);commitQueue(entries)
+                        if(command.next)added.forEach{queueOrder.userAdded(it.queueId)}
+                    }
+                    mutableState.value=snapshot.copy(notificationMessage="${added.size} ${if(command.next)"playing next"else"added to queue"}; $skipped skipped (already queued, repeated, unavailable, live or queue full)")
+                }
                 is DesktopCommand.AddTracksToQueue -> {
                     require(command.tracks.isNotEmpty()&&command.tracks.all{it.available})
                     require(snapshot.queueEntries.size+command.tracks.size<=5000){"Queue limit is 5,000 tracks"}

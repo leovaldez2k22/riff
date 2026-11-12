@@ -558,6 +558,162 @@
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SettingsStoreTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.10 copied/adapted regression or owner-approved fresh/legacy-default case, 12 November 2026."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffSelection.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueuePlanner.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/SongActions.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/ScreenComponents.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/LibraryTable.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/LibraryStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/CollectionStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/ImmersiveCollection.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/ArtistStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SearchStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SelectionHistoryStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/CatalogBrowserStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopHost.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/encore/EncoreDataSource.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/Repositories.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SongSelectionTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongSelectionTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SelectionHostTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongSelectionTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SelectionUiTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongSelectionTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/QueuePlannerTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongSelectionTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop-data/src/test/kotlin/com/musicglass/data/SelectionBatchTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/SongSelectionTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/WorkspaceModels.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12, 12 November 2026: preserve Android selection live-stream skip fact through provider conversion and queue/session restore."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSessionRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.12, 12 November 2026: preserve Android selection live-stream skip fact through provider conversion and queue/session restore."
     }
   ]
 }

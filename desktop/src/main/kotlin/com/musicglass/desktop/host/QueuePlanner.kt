@@ -93,3 +93,16 @@ internal fun planAudio(old: QueueView, new: QueueView, sourcesChanged: Boolean):
         else -> AudioPlan.PatchThenSelect(AudioPlan.Patch(new.entryIds, current, prepare), AudioPlan.Select(current, new.positionMs))
     }
 }
+
+/** Android SongSelection.playNextPlan: tap order, one recording once, never move an existing queue copy. */
+internal data class SelectionQueuePlan(val tracks:List<SongItem>,val skipped:Int)
+internal fun selectionRecordingKey(song:SongItem):String=when {
+    song.id.startsWith("youtube:")->song.id
+    song.id.startsWith("yt:")->"youtube:"+song.id.removePrefix("yt:")
+    else->song.scope+":"+song.id
+}
+internal fun playNextSelection(picks:List<SongItem>,queued:List<SongItem>):SelectionQueuePlan {
+    val seen=queued.mapTo(hashSetOf(),::selectionRecordingKey)
+    val songs=picks.filter{it.available&&!it.isLive&&seen.add(selectionRecordingKey(it))}
+    return SelectionQueuePlan(songs,picks.size-songs.size)
+}

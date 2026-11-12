@@ -98,7 +98,7 @@ internal class DesktopSessionRepository(directory: File) : AutoCloseable {
 internal fun SongItem.toSessionJson(): JsonObject = buildJsonObject {
     require(!id.startsWith("http:") && !id.startsWith("https:") && !id.startsWith("riff:")) { "Expiring URLs cannot be checkpointed" }
     put("id", id); put("title", title); put("artist", artist); put("album", album); put("duration", durationMs)
-    put("episode",isEpisode);put("scope",scope); sourcePath?.let{put("path",it)}; artworkKey?.let{put("artwork",it)}; albumId?.let{put("albumId",it)}; artistId?.let{put("artistId",it)}; put("available",available)
+    put("episode",isEpisode);put("live",isLive);put("scope",scope); sourcePath?.let{put("path",it)}; artworkKey?.let{put("artwork",it)}; albumId?.let{put("albumId",it)}; artistId?.let{put("artistId",it)}; put("available",available)
     put("color", dominantColor.value.toString()); put("mesh", JsonArray(deckMesh.map(::JsonPrimitive)))
 }
 internal fun songFromSession(value: JsonObject): SongItem = SongItem(
@@ -115,5 +115,6 @@ internal fun songFromSession(value: JsonObject): SongItem = SongItem(
     albumId=value["albumId"]?.jsonPrimitive?.contentOrNull,
     artistId=value["artistId"]?.jsonPrimitive?.contentOrNull,
     available=value["available"]?.jsonPrimitive?.boolean ?: true,
-    isEpisode=value["episode"]?.jsonPrimitive?.boolean?:false
+    isEpisode=value["episode"]?.jsonPrimitive?.boolean?:false,
+    isLive=value["live"]?.jsonPrimitive?.boolean?:false
 )

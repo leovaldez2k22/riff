@@ -115,12 +115,13 @@ internal data class SongItem(
     val artistId: String? = null,
     val available: Boolean = true,
     val artworkUrl:String?=null,
-    val isEpisode:Boolean=false
+    val isEpisode:Boolean=false,
+    val isLive:Boolean=false
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is SongItem) return false
-        return id == other.id && title == other.title && artist == other.artist && album == other.album && durationMs == other.durationMs && dominantColor == other.dominantColor && deckMesh.contentEquals(other.deckMesh) && lyrics == other.lyrics && scope == other.scope && sourcePath == other.sourcePath && artworkKey == other.artworkKey && albumId == other.albumId && artistId == other.artistId && available == other.available && artworkUrl == other.artworkUrl && isEpisode==other.isEpisode
+        return id == other.id && title == other.title && artist == other.artist && album == other.album && durationMs == other.durationMs && dominantColor == other.dominantColor && deckMesh.contentEquals(other.deckMesh) && lyrics == other.lyrics && scope == other.scope && sourcePath == other.sourcePath && artworkKey == other.artworkKey && albumId == other.albumId && artistId == other.artistId && available == other.available && artworkUrl == other.artworkUrl && isEpisode==other.isEpisode && isLive==other.isLive
     }
     val playbackSource: String get() = sourcePath ?: id
     override fun hashCode(): Int = 31 * scope.hashCode() + id.hashCode()

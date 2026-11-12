@@ -127,4 +127,18 @@ class QueuePlannerTest {
         assertEquals(mapOf("q1" to song.playbackSource, "q2" to song.playbackSource), built.sources)
         assertEquals(EngineQueue.Loaded, built.engine)
     }
+    @Test fun playNextSelectionIsOnePatchAfterTheExistingUserAddedRun(){
+        val base=FixtureTracks.all.first()
+        fun song(id:String)=base.copy(id="youtube:$id",scope="guest",sourcePath=null)
+        val picks=listOf(song("songBBBBBBB"),song("songDDDDDDD"),song("songCCCCCCC"),song("songBBBBBBB"),song("songAAAAAAA"))
+        val existing=listOf(QueueEntry("a",song("songAAAAAAA")),QueueEntry("u",song("manual00001")),QueueEntry("rest",song("rest0000001")))
+        val batch=playNextSelection(picks,existing.map{it.song});assertEquals(2,batch.skipped)
+        val order=QueueOrder();order.userAdded("u")
+        val additions=batch.tracks.mapIndexed{i,t->QueueEntry("pick-$i",t)}
+        val changed=existing.toMutableList().apply{addAll(order.nextSlot(existing.map{it.queueId},"a"),additions)}
+        assertEquals(listOf("a","u","pick-0","pick-1","pick-2","rest"),changed.map{it.queueId})
+        assertEquals(listOf("songBBBBBBB","songDDDDDDD","songCCCCCCC"),additions.map{it.song.id.removePrefix("youtube:")})
+        assertEquals(AudioPlan.Patch(changed.map{it.queueId},"a",additions.map{it.queueId}),planAudio(QueueView.of(existing,"a"),QueueView.of(changed,"a"),false))
+    }
+
 }
