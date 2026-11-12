@@ -80,3 +80,7 @@ Phase 8 implementation is complete and the required automated desktop/PR gates p
 ## PR lane on the merged tree (recovery R1.3, 11 November 2026)
 
 `python scripts/quality/verify.py --lane pr --offline` on `desktop/foundation` after `main` (0.30.0, `caef2e9`) was merged in (`0720897`): `PASS_LOCAL`, all nine gates passing (script-tests, static, build, artifactIdentity, jvm, lint, release-content, apk, solver-seam) for both editions. Run with `ANDROID_HOME` and `GRADLE_USER_HOME` pointing at the main checkout's `.toolchain/sdk` and `.toolchain/gradle-user-home`; the worktree has neither. The same day, the desktop lane passed 643 of 643 on the merged tree (R1.2).
+
+## R2.10 source audit, 12 November 2026
+
+The [audio/lyrics source ledger](audio-lyrics-source-audit-2026-11-12.md) records a remaining implementation gap beyond the automatic-ladder receipts above: durable downloaded lyrics, upgrades/expiry and cache-schema lifecycle are R2.31; source choice/translations remain R2.14. A small Android parity fix treats Better Lyrics' keyless 401 as a cache miss and retries its extension-style query, without hiding other hosts' authentication failures. Two copied BetterLyricsCacheTest scenarios cover this. Old component/PR receipts do not establish these remaining repository behaviors or lift screen/listening holds.

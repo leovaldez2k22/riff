@@ -19,6 +19,7 @@ class PresentedPlaybackHostTest {
         override fun presentedFrames()=presented.get()
         override fun close(){}
     }
+    // Frame positions below deliberately exercise a two-second overlap, independent of the fresh-user default.
     private class Rig(val directory:File,enableDataLayer:Boolean=false,repeat:RepeatMode=RepeatMode.Off):AutoCloseable {
         private val outputs=CopyOnWriteArrayList<HeldOutput>()
         val output get()=outputs.last()
@@ -27,7 +28,7 @@ class PresentedPlaybackHostTest {
         val bridge=DesktopAudioBridge(runtimeFactory={emit->val endpoint=HeldOutput().also{outputs+=it};DesktopAudioRuntime(emit,{endpoint},PcmDecoderFactory{TestDecoderFactory.open(it)},
             tempo={decoder,rate->SkippingTempo(decoder,rate)},analysisDirectory=File(directory,"analysis"))},onCommand={sent+=it})
         val host=DesktopHost(bridge,directory=directory,lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(queueEntries=queue,currentEntryId="q0",currentTrack=queue[0].song,
-            playbackPositionMs=queue[0].song.durationMs-2300,crossfadeEnabled=true,repeatMode=repeat),describeSource={key,_->DurableAudioSource.Provider(key)},
+            playbackPositionMs=queue[0].song.durationMs-2300,crossfadeEnabled=true,blendLengthMs=2000,repeatMode=repeat),describeSource={key,_->DurableAudioSource.Provider(key)},
             enableDataLayer=enableDataLayer,searchProvider={emptyList()})
         init{await("initial load"){host.snapshot.initialized&&!host.snapshot.busy};idle()}
         fun await(what:String,condition:()->Boolean){val deadline=System.nanoTime()+20_000_000_000;while(!condition()){

@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 12 November 2026 for R2.8 import; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen dispatches a `DesktopCommand`, a host handler acts on it, and the result is stored in SQLite or sent to the audio worker.
+Updated 12 November 2026 for R2.10 source review; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen dispatches a `DesktopCommand`, a host handler acts on it, and the result is stored in SQLite or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -20,10 +20,10 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Lyrics: eight sources, word sweep, timing offset, romanisation, share cards | `$D/lyrics/LyricsSourceLadder.kt`, `$D/ui/lyrics/LyricsPanel.kt`, `LyricsShare.kt` | Heard timing, real clipboard paste |
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
-| Automix: beat model, smart transitions | `$D/automix/` (model copied from `app/src/plus/assets/automix/` since the merge) | Recorded-corpus timing, loopback (7.6, 7.7) |
+
 | Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch |
 | Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
-| Settings persistence, 18 fields | `$D/host/SettingsStore.kt` | None |
+| Settings persistence, 28 fields | `$D/host/SettingsStore.kt` | None |
 | Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |
 | Diagnostics with redacted export, What's New | `DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt` | Save dialog |
 
@@ -31,6 +31,9 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 | Area | What exists | What is missing |
 |---|---|---|
+| Automix / transitions | Shared-clock mixer, model/planner, source hints, fresh six-second default; existing saved choices preserved | R2.30: eligibility/source facts, sparse Smart analysis/download priming; recorded timing/JFR/loopback/listening still held. See [source audit](audio-lyrics-source-audit-2026-11-12.md) |
+| Lyrics repository parity | Automatic eight-source ladder, local sidecars, scoped SQLite preferences, ranking/retry/version protection; Better Lyrics 401 cache miss fixed | R2.31 downloaded lyrics/cache expiry/upgrade/schema integration; R2.14 source choice/translations. Rendering receipts do not close these gaps |
+| Sound control parity | Boost, normalization, EQ and both end-silence paths; owner retains classical protection | R2.29 all-silence control/engine, R2.21 reconnect/mute; listening remains held |
 | Android backup import | Settings → Data transfer, bounded schema-1 preview, staged SQLite import and retained backup; supported device data merged, isolated accounts, duplicate-safe history/collections | Real phone-backup check and owned file picker pending. Hidden items, never-play and phone playlists not imported yet; export is implemented with portable-subset limits. See [import status](backup-import-status.md) |
 | Desktop backup export | Settings → Data transfer → Export backup; atomic schema-1 file, counts/skips, isolated known owners and shared settings | Portable subset: no Windows paths/audio, measured heard time, general desktop playlists or unlinked native accounts. Optional Android-debug restore and real Save dialog pending. See [export status](backup-export-status.md) |
 | Sign-in | Google OAuth with PKCE and a DPAPI vault (`$D/DesktopAuthenticationCoordinator.kt`); `SignIn` and `SignOut` handled in `$D/host/ProviderCommands.kt` | No screen dispatches `SignIn`. It is the YouTube Data API read-only grant, not a YouTube Music session. D7 selected inside-Riff WebView2 investigation on 12 November (R2.1 / ADR-003); integration, dependency approvals and live acceptance remain pending |

@@ -37,9 +37,12 @@ internal class AnalysisStore(private val dir: File, private val keep: Int = ANAL
         if(f.length()>131072)return null
         val bytes = try { f.readBytes() } catch (_: IOException) { return null }
         val light = { decodeEnvelope(bytes, key, ANALYSIS_VERSION) }
-        val envelope = decodeEnvelope(bytes, key, version) ?: (if (beatModel) null else light()) ?: run {
-            // Stage 2's analysis where Automix wants the model's is kept until the model's replaces it; anything else goes.
-            if (light() == null) f.delete()
+        val learned = { decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL) }
+        val envelope = decodeEnvelope(bytes, key, version) ?:
+            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs) } else null) ?:
+            (if (beatModel) null else light()) ?: run {
+            // A light reader must not delete a valid learned analysis needed on a later Automix play.
+            if (light() == null && learned() == null) f.delete()
             return null
         }
         // Used: it goes to the back of the line for pruning.

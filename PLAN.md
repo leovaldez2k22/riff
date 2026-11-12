@@ -1541,6 +1541,8 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 *Done when:* Smart and Automix are selectable and audible, and the loopback gap is resolved or explained.
 
+- **[x] Recovery R2.10: source audit — Done 12 November 2026.** [Audio/lyrics audit](docs/desktop/audio-lyrics-source-audit-2026-11-12.md) reviews the 18 current source rows (the audit's 20 was stale), closes 11 with per-file evidence and assigns seven to specific remaining work. Ports valid learned-cache preservation and Better Lyrics 401 cache-miss handling. Owner chose fresh six-second plain fades, preserved saved/legacy lengths, separate all-silence work and extra classical end-silence protection. Focused 23-suite/153-test receipt and the seven-case presentation rerun pass (160 checks); the final desktop lane passes 678 tests across 125 suites with zero failures/skips. Receipts and the corrected fixture failure are in the audit ledger. This box closes the source review only; listening/screen/native acceptance and the named implementation gaps below remain open.
+
 - **[ ] Task 7.1: Blend over IPC**
   - **Goal:** Make `configureBlend` reachable.
   - **Files to Create / Modify / Delete:** Modify `$D/AudioContract.kt`, `$D/AudioIpcTransport.kt`, `$D/DesktopAudioRuntime.kt`, `$D/AudioWorkerMain.kt`, `$T/PhaseOneProtocolSafetyTest.kt`.
@@ -1601,7 +1603,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** Follow Android's.
   - **Implementation Details:** Read Feature 9's guards. Works on post-decode frames in the mixer thread with no allocation. Don't skip for classical or podcasts.
   - **Verification Step:** PCM fixtures from the existing corpus, and Android's cases ported.
-  - **Implementation / evidence, 9 November 2026:** Protocol 2.14 and the off-by-default durable Playback control connect both Android paths: an acquired-only 45-second tail scan with final-audible margin, and an allocation-free Float32 louder-channel 50 ms RMS watch. Android seek/window/minimum-saved rules and classical/episode/live/repeat/last/blend/sleep guards are retained; plain fades use a known end without changing metadata duration. Generated PCM, memory mixer, leases, settings, offscreen pointer and idle-worker components pass. Acquired-only immutable header/tail readers now cover an uncached middle without fetching or zero-filling holes. Recorded-corpus/Native and listening acceptance remain open; see docs/desktop/phase-7-status.md.
+  - **Implementation / evidence, 9 November 2026:** Protocol 2.14 and the off-by-default durable Playback control connect both Android paths: an acquired-only 45-second tail scan with final-audible margin, and an allocation-free Float32 louder-channel 50 ms RMS watch. Android seek/window/minimum-saved rules and episode/live/repeat/last/blend/sleep guards are retained; the additional desktop classical guard was explicitly approved by the owner on 12 November (R2.10); plain fades use a known end without changing metadata duration. Generated PCM, memory mixer, leases, settings, offscreen pointer and idle-worker components pass. Acquired-only immutable header/tail readers now cover an uncached middle without fetching or zero-filling holes. Recorded-corpus/Native and listening acceptance remain open; see docs/desktop/phase-7-status.md.
 
 - **[ ] Task 7.9: Output device choice**
   - **Goal:** Pick a device.
@@ -1618,6 +1620,16 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Quality and metered behaviour use real network cost. Decide "original audio" by reading the policy, and record it in the register.
   - **Verification Step:** Unit tests, with quality reflected in `diagnostics`.
   - **Implementation / evidence, 9 November 2026:** Protocol 2.15 and 26 durable settings connect per-network quality, conservative Windows cost handling, Data saver, High downloads and a live pinned encoded-cache budget to the actual DesktopProvider path. Original/source-language and non-DRC response filtering now precedes extraction; boost has Android’s 100–300% range with legacy 150% migration. Fifty-one focused policy/settings/pointer/DSP/worker cases pass. Full PR, real playback and later cache/download acceptance remain open; see docs/desktop/phase-7-status.md for exact scope.
+
+- **[ ] Task 7.11: Skip all silence (recovery R2.29)**
+  - **Goal:** Android's off-by-default all-silence control, approved by the owner as separate work on 12 November.
+  - **Files:** `$D/DesktopDualDeckMixer.kt`, decoder/audio contract/worker, `$D/host/SettingsStore.kt`, `$D/ui/screens/SettingsStage.kt`, new PCM/host tests; native changes require their explicit gate.
+  - **Done when:** skipped-frame accounting preserves clock, seek, history and queue invariants; generated-PCM and headless control/restart tests and lane pass. R1.13 retains audible acceptance. This is not implemented by R2.10.
+
+- **[ ] Task 7.12: Transition eligibility and analysis integration (recovery R2.30)**
+  - **Goal:** Close the explicit integration differences found by R2.10, not just compare planner formulas.
+  - **Files:** host source metadata/TransitionHints, `$D/automix/DesktopAutomixAnalysis.kt`, cache leases, `$D/DesktopDownloads.kt`, `$D/DesktopDualDeckMixer.kt`.
+  - **Done when:** repeat-one/short-track/all-sleep/live/video eligibility and actual track-number album-order facts have production coverage; sparse acquired-only Smart head/tail analysis and download priming work without fetching; model/light/cancellation/immutable-plan/allocation cases pass. Android duplicate-outgoing AudioTrack alignment is inapplicable to one shared-clock mixer. Owner chose Android repeat-one/short-track/all-sleep eligibility on 12 November; implement it in R2.30, including the tests that currently cover repeat-one blending; R1.13 remains open.
 
 ## Phase 8: Lyrics
 
@@ -1680,6 +1692,11 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Compare results with Android's on shared lines, since icu4j may differ. Lyrics beside art on wide windows.
   - **Verification Step:** Android's cases pass, with gallery images at each size.
   - **Implementation / evidence, 9 November 2026:** Original/Romanized/Both controls now cycle, source forms remain authoritative and mechanical ICU text is labelled Auto. Shared Android cases and actual SQLite round trips pass. Full-stage wide/narrow and expanded-mini presentations share the document, manual offset and mode. Mini no longer runs an unconditional paused frame loop; each surface passes frame gating. Responsive normal/reduced gallery evidence is recorded in phase-8-status.md.
+
+- **[ ] Task 8.8: Downloaded lyrics and cache lifecycle (recovery R2.31)**
+  - **Goal:** Source-specific persistence/upgrade/expiry parity beyond the existing automatic ladder.
+  - **Files:** `$D/DesktopDownloads.kt`, `$D/SyncedLyricsRepository.kt`, `$D/DesktopLyricsLookup.kt`, desktop-data lyrics/download stores.
+  - **Done when:** content-bound downloaded lyrics survive network-cache eviction/reopen offline; upgrades and Android's seven-day network expiry preserve preferences/fallback; explicit cache bound and schema/cross-scope cases pass. Android's 80-file policy and desktop's current 5,000-row policy are not declared equivalent. Source choice/translations remain R2.14.
 
 ## Phase 9: Account and data
 

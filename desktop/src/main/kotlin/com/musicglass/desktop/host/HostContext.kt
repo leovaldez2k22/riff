@@ -897,7 +897,7 @@ internal class HostContext(
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
-            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
+            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -951,6 +951,8 @@ internal class HostContext(
             outputDeviceId=runCatching{json["outputDeviceId"]?.jsonPrimitive?.contentOrNull?.let(::checkedOutputDeviceId)}.getOrNull(),
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,
             crossfadeEnabled=json["crossfade"]?.jsonPrimitive?.boolean?:false,
+            blendMode=com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==json["blendMode"]?.jsonPrimitive?.content}?:com.musicglass.desktop.automix.BlendMode.Crossfade,
+            blendLengthMs=json["blendLengthMs"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1000..12000}?:2000,
             searchSuggestionsEnabled=json["searchSuggestionsEnabled"]?.jsonPrimitive?.boolean?:true,
             recentSearches=json["recentSearches"]?.jsonObject?.entries?.take(20)?.associate{(scope,queries)->scope to queries.jsonArray.take(20).map{it.jsonPrimitive.content.take(200)}}?:emptyMap(),
             encoreSeen=json["encoreSeen"]?.jsonArray?.takeLast(256)?.mapNotNull{item->item.jsonPrimitive.content.takeIf{it.matches(Regex("(Day|Week|Month|Year|All):[0-9]{4}-[0-9]{2}-[0-9]{2}"))}}?.toSet()?:emptySet(),

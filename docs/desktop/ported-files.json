@@ -330,6 +330,234 @@
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/DesktopBackupExportHostTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.9 read 12 November 2026: schema-1 encoder, shared settings, artwork/pin filtering or Android EXP01/privacy/cancellation/storage regression cases. Desktop representation limits are explicit in backup-export-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AnalysisStore.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSoundPolicy.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioSessionEffects.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/FloatDesktopDsp.kt",
+      "portedFrom": "75356c49c81b8b4463fb3dc545e0783601ed98c2",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioSessionEffects.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt",
+      "portedFrom": "75356c49c81b8b4463fb3dc545e0783601ed98c2",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/EqualizerConfig.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerCurve.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/EqualizerConfig.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsSourceLadder.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/SyncedLyricsRepository.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopLyricsLookup.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/LyricsHttpTransport.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/LyricsRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/lyrics/DesktopLyricsSources.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/OriginalAudioEngine.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopOriginalAudioTransport.kt",
+      "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/OriginalAudioPolicy.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/OriginalAudioPolicy.kt",
+      "portedFrom": "33c9ce0f71c1675d691bd068fdc0800b3c4b1b5d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SettingsSound.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SettingsSound.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/CanonicalEqualizerPanel.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SettingsSound.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SilenceWatch.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceWatch.kt",
+      "portedFrom": "55098ae9eff8e9cbe60a2c95772b0b851454cf5f",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SilenceWatch.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt",
+      "portedFrom": "55098ae9eff8e9cbe60a2c95772b0b851454cf5f",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SmartTransition.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/SmartTransition.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/TrackAnalysis.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/TrackAnalysis.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/BeatModel.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/BeatModel.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/BeatModel.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/EchoProcessor.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/FloatEcho.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/EchoProcessor.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopTransitionRenderer.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/OrtBeatLogits.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopBeatRuntime.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/AnalysisStoreTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/automix/AnalysisCacheValidationTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 copied/adapted regression or owner-approved fresh/legacy-default case, 12 November 2026."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/BetterLyricsCacheTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/LyricsHttpTransportTest.kt",
+      "portedFrom": "1585045d04ce342a31cfdbabe9a4eba28347db85",
+      "note": "R2.10 copied/adapted regression or owner-approved fresh/legacy-default case, 12 November 2026."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SettingsStoreTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.10 copied/adapted regression or owner-approved fresh/legacy-default case, 12 November 2026."
     }
   ]
 }

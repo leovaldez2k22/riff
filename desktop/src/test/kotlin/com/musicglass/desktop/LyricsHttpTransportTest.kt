@@ -98,4 +98,24 @@ class LyricsHttpTransportTest {
             assertEquals(1,fixture.calls.size);assertNull(sources.single{it.id=="Better Lyrics · Kugou"}.find(query).candidate)
         }
     }
+    @Test fun betterLyrics401IsAMissAndRetriesTheExtensionsQuery()=runBlocking {
+        val query=LyricsQuery(LyricsTrack("yt:abcdefghijk","Die With A Smile","Lady Gaga & Bruno Mars","Die With A Smile",252000),"abcdefghijk")
+        val fixture=FixtureEngine{request->
+            if(request.url.parameters["a"]=="Lady Gaga, Bruno Mars"&&request.url.parameters["al"]==null)
+                Reply("""{"ttml":"<tt xmlns='http://www.w3.org/ns/ttml'><body><p begin='2s' end='5s'><span begin='2s' end='3s'>Ooh</span></p></body></tt>"}""".toByteArray())
+            else Reply(status=HttpStatusCode.Unauthorized)
+        }
+        LyricsHttpTransport(fixture,LyricsRequestGates(0)).use{http->
+            val result=desktopLyricsSources(http).single{it.id=="Better Lyrics"}.find(query)
+            assertNotNull(result.candidate);assertEquals(2,fixture.calls.size)
+            assertEquals("Lady Gaga & Bruno Mars",fixture.calls.first().url.parameters["a"])
+        }
+    }
+    @Test fun betterLyricsCacheMissDoesNotHideOtherSitesAuthenticationFailures():Unit=runBlocking {
+        LyricsHttpTransport(FixtureEngine{Reply(status=HttpStatusCode.Unauthorized)},LyricsRequestGates(0)).use{http->
+            for(path in listOf("/getLyrics","/qq/getLyrics","/kugou/getLyrics"))assertNull(http.request("https://api.betterlyrics.org$path"))
+            assertFailsWith<IOException>{http.request("https://lrclib.net/api/get")}
+        }
+    }
+
 }

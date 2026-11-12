@@ -167,7 +167,7 @@ internal data class HostSnapshot(
     val dataSaver:Boolean=false,
     val cacheSizeBytes:Long=256L*1024*1024,
     val blendMode:BlendMode=BlendMode.Crossfade,
-    val blendLengthMs:Int=2000,
+    val blendLengthMs:Int=6000,
     val initialized: Boolean = false,
     val busy: Boolean = false,
     val isCurrentTrackSaved:Boolean=false,
