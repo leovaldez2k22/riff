@@ -2,6 +2,29 @@
 
 What is measured, with what, on which build, and what has and has not been measured so far.
 
+**E2 glass baseline, 12 November 2026 (before Kyant).** Riff `benchmarkRelease` built from d0a8e95 (Batch E), owner's
+phone (vivo I2217, Android 16) at the panel's 120 Hz, `FrameBenchmark`, 5 iterations a test, each run with glass as
+installed and with `-e riff.glass off` (Solid controls). Not in aeroplane mode: changing it is a phone setting, left to
+the owner, so the notification's cover request and a mood photo may have reached the network. Charging, battery
+35 °C, no thermal throttling reported. Evidence: `artifacts/quality/e2-glass-2026-11-12` (the two instrumentation
+outputs, and the glass-off `benchmarkData.json`; the glass-on JSON was overwritten by the second run, so its figures
+are from its instrumentation output).
+
+| Journey (frame CPU time / overrun, ms, P50 · P90 · P95 · P99) | Glass on | Glass off |
+| --- | --- | --- |
+| Home scroll (profile) — CPU | 7.2 · 9.6 · 12.0 · 15.0 | 6.1 · 8.0 · 8.6 · 10.6 |
+| Home scroll (profile) — overrun | −1.6 · 1.9 · 3.7 · 7.3 | −2.0 · −0.1 · 0.4 · 13.5 |
+| Home scroll, no profile — CPU | 9.2 · 12.3 · 13.2 · 18.0 | 8.3 · 11.0 · 12.1 · 13.7 |
+| Home scroll, no profile — overrun | −0.6 · 6.2 · 6.6 · 15.2 | −1.8 · 0.7 · 1.9 · 5.4 |
+| Collection scroll — CPU | 6.8 · 10.0 · 11.3 · 12.9 | 5.7 · 8.4 · 9.0 · 13.3 |
+| Collection scroll — overrun | −2.6 · 0.3 · 0.8 · 4.2 | −5.6 · −3.1 · −2.7 · 2.5 |
+| Player and queue — CPU | 6.7 · 8.3 · 9.4 · 13.0 | 6.1 · 7.6 · 8.4 · 13.8 |
+| Player and queue — overrun | −3.2 · −0.9 · 0.3 · 12.6 | −4.9 · −2.1 · −0.8 · 10.8 |
+
+At 120 Hz a frame has 8.33 ms; a positive overrun is a missed deadline. Glass costs about 1 ms of CPU a frame at the
+median and 1–3.5 ms at P90–P95 on the scrolling screens; the player and queue differ least. Five iterations is few:
+treat differences under about 1 ms as noise. This is the baseline Kyant (Phase 6) is compared with.
+
 **29 October 2026, feat/next-features: unsolved.** A benchmark lane on the same phone measured frames 2–4× worse than the table below and cold start at 1,990 ms p95. rc10's code, rebuilt and run on the phone that day, measured about as badly (Home 18.9 %, collection 20.6 %, player and queue 25.9 %), so the table below is not reproducible on the phone as it is now; the cause was not found and the owner stopped the investigation. The table stays as rc10's record. Details and evidence: the plan's implementation log, "Phone benchmark (29 Oct)".
 
 **Status on 24 October 2026 (0.10.0, measured on rc10).** Tier R is measured on the owner's phone (vivo I2217,
@@ -92,6 +115,10 @@ adb shell content call --uri content://com.musicglass.personal.benchmark.benchma
 | `latency` | milliseconds before each audio answer | at process start |
 | `rate` | audio bytes per second, 0 for no limit | at process start |
 | `tracks` | rows in every playlist page, up to 2,000; 0 for the fixture as it is | at each request |
+| `glass` | `on` / `off`: off writes the app's Solid controls setting, so no glass is drawn (E2 baseline) | at the next start |
+
+`-e riff.glass off` on the instrumentation command makes `cleanSlate()` set `glass off` after the first start,
+so every benchmark in the run measures without glass.
 
 The benchmarks set these themselves.
 
@@ -218,6 +245,34 @@ PSS over blocks of ten journeys, 200-entry queue, emulator:
 The Java heap swings between 15 and 36 MB depending on when the runtime last collected, and returns to
 15-17.5 MB at its low points; the native heap moves between 33 and 40 MB. Nothing here shows a steady climb,
 and nothing here rules one out: the reading is noisier than the allowance. The budget is decided by the soaks.
+
+**D8, playback RAM on the owner's phone, 12–13 November 2026.** Riff+ debug side by side
+(`com.musicglass.personal.debug`, d0a8e95), signed in, autoplay, media volume 0. `dumpsys meminfo` every 30 s;
+evidence in `artifacts/quality/d8-ram-2026-11-12` (`samples.csv`, `heapalloc-skips.csv`, `meminfo-player-open.txt`).
+
+- Total PSS while playing was 716–840 MB, open player or not. Java heap 25–70 MB, graphics 90–170 MB
+  (170 MB with the full player open).
+- Native heap was the bulk. With the full player open, the heap had 750 MB allocated (`Heap Alloc`); 380 MB of that
+  was resident and the rest swapped. Paused for twelve minutes, its PSS fell from 407 to 37 MB only because the
+  kernel swapped the pages out, not because they were freed. Over ten song changes the allocation stayed at 749–752 MB:
+  it is held, not a leak per song.
+- Cause: Plus's beat model (`OrtBeatLogits`, Beat This! small0 on ONNX Runtime). A fresh process had 37 MB of
+  native heap; after the first 1,500-frame run it had 744 MB. The runtime's default CPU arena keeps the largest working
+  set it ever needed, for the life of the session, and the session lives as long as the process.
+- Fix (13 Nov): `setCPUArenaAllocator(false)`. Same check: 45 MB fresh, 65–67 MB after runs, steady over five songs.
+  A chunk takes 1.47–1.54 s instead of 1.29–1.64 s. Turning memory-pattern planning off as well kept 66 MB and made a
+  chunk 1.95 s, so it stays on. Riff (light beat model) does not have the runtime. The released Riff+ 0.30.0 has the
+  arena and so the same 700 MB.
+- Not measured: the transient peak during a run, which the arena hid. Sing's stem model (`Sing.kt`) also uses the
+  default arena, but its session is closed when Sing ends.
+
+**Device checks on the same night (new build, E7 + E11 + the arena fix).** Tap a song in a 198-song playlist:
+the queue held all 198 (already loaded), the tapped song played, and the tap took 0.90 s to playing and 1.07 s until
+audio advanced (D6). The search tap: 0.90 s to playing. Five taps on the seek bar: four rebuffered for 50–94 ms, one
+landed inside the buffer and did not rebuffer. The streams were DIRECT, so SABR was not exercised. Recovery after
+network loss was not checked: switching Wi-Fi or data is the owner's call. `dumpsys gfxinfo` over 20 s at 120 Hz:
+the full player had frames at P50 8 ms, P90 9, P95 11, P99 16 (0.25 % janky); the lyrics screen had P50 15 ms, P90 18,
+P95 19, P99 31 (0.63 % janky). That is the starting point for E9, the lyrics blur.
 
 ### Emulator timings, for the record only
 

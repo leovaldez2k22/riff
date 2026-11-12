@@ -16,11 +16,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import coil3.SingletonImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -143,8 +138,8 @@ internal fun rememberTopLuminance(url: String?, viewWidth: Float, viewHeight: Fl
     val luminance by produceState<Float?>(null, url, viewWidth.toInt(), viewHeight.toInt(), stripPx.toInt()) {
         value = null
         if (url.isNullOrBlank() || viewWidth <= 0f || viewHeight <= 0f) return@produceState
-        val request = ImageRequest.Builder(context).data(url).size(STATUS_STRIP_SAMPLE_W * 4).allowHardware(false).build()
-        val bitmap = (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap() ?: return@produceState
+        // 5.5.1: the cover's shared sample (ARTWORK_SAMPLE_PX, the same 128 px as before).
+        val bitmap = artworkSample(context, url) ?: return@produceState
         value = withContext(Dispatchers.Default) { sampleTopStrip(bitmap, viewWidth, viewHeight, stripPx) }
     }
     return luminance?.let { underScrim(it, scrimAlpha) }

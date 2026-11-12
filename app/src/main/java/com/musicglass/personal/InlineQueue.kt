@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -172,6 +173,15 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                     .graphicsLayer {val info=if(dragged) listState.layoutInfo.visibleItemsInfo.firstOrNull {it.key==key} else null;val view=listState.layoutInfo;translationY=if(info!=null) queueDraggedTop(fingerY-grabY,view.viewportStartOffset,view.viewportEndOffset,info.size)-info.offset else 0f;scaleX=if(dragged) 1.015f else 1f;scaleY=scaleX}
                     .background(if(dragged) White.copy(alpha=.1f) else Color.Transparent,RoundedCornerShape(8.dp))
                     .pointerInput(item.mediaId,index) {detectHorizontalDragGestures(onHorizontalDrag={change,x->val before=swipe;swipe+=x;if(before>= -70.dp.toPx() && swipe< -70.dp.toPx()) uiHaptic(HapticCue.Threshold);change.consume()},onDragCancel={swipe=0f},onDragEnd={if(swipe< -70.dp.toPx()) {playback.removeQueueItemWithUndo(latestIndex);uiHaptic(HapticCue.Confirm)};swipe=0f})}
+                    // 5.6.5: Delete, Alt+Up and Alt+Down on a focused row, as the swipe, the drag and TalkBack's actions do.
+                    .onKeyEvent {event-> queueKeyAction(event)?.takeIf {it in queueRowActions(index,state.index,state.queue.size)}?.let {action->
+                        when(action) {
+                            QueueRowAction.MoveUp->playback.moveQueueItem(index,index-1)
+                            QueueRowAction.MoveDown->playback.moveQueueItem(index,index+1)
+                            QueueRowAction.Remove->playback.removeQueueItemWithUndo(index)
+                        }
+                        uiHaptic(if(action==QueueRowAction.Remove) HapticCue.Remove else HapticCue.Selection);true
+                    }?:false}
                     .clickable { uiHaptic(); playback.seekQueueItem(index)}.semantics {
                         stateDescription=queuePositionLabel(index,state.index,state.queue.size)
                         customActions=queueRowActions(index,state.index,state.queue.size).map {action->CustomAccessibilityAction(action.label) {

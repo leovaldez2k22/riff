@@ -298,7 +298,8 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
         else -> Icons.Rounded.Search
     }
     Column(modifier.fillMaxSize().onKeyEvent {event ->
-        if(event.type==KeyEventType.KeyUp && event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {onClick();true} else false
+        // The key-down is used too (5.6.5), so Space on a focused tab does not also reach the shell's play/pause.
+        if(event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {if(event.type==KeyEventType.KeyUp) onClick();true} else false
     }.focusable().testTag("tab_${name.lowercase()}")
         .semantics {
             contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, keyLabel(name))

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -208,9 +209,16 @@ private fun HomeHeading(title: String, action: (() -> Unit)? = null,
     }
 }
 
+/** 5.6.3: two columns on a narrow window or at large text, so a label has room; three otherwise. */
+internal fun speedDialColumns(widthDp: Float, fontScale: Float): Int = if (widthDp < 340f || fontScale > 1.3f) 2 else 3
+
 @Composable
 internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, onOpen: (ProviderHomeCard) -> Unit) {
-    val pages = ((cards.size + 8) / 9).coerceAtLeast(1)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val density = LocalDensity.current
+    val columns = speedDialColumns(window / density.density, density.fontScale)
+    val perPage = columns * 3
+    val pages = ((cards.size + perPage - 1) / perPage).coerceAtLeast(1)
     val pager = rememberPagerState(pageCount = { pages })
     val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
     var manualPage by remember {mutableStateOf(false)}
@@ -224,8 +232,8 @@ internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, o
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(3) { column ->
-                            val card = cards.getOrNull(page * 9 + row * 3 + column)
+                        repeat(columns) { column ->
+                            val card = cards.getOrNull(page * perPage + row * columns + column)
                             Box(Modifier.weight(1f).aspectRatio(1f)
                                 .then(if (card != null) Modifier.cardPeek(card, 13.dp) { onOpen(card) }
                                     else Modifier).clip(RoundedCornerShape(13.dp))

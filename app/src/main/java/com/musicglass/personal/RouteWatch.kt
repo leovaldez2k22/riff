@@ -59,7 +59,12 @@ internal class RouteResume(private val windowMs: Long = BT_RESUME_WINDOW_MS) {
     }
 }
 
-internal fun shouldPauseOnMute(enabled: Boolean, playing: Boolean, local: Boolean, volume: Int) = enabled && playing && local && volume <= 0
+/**
+ * The volume was just turned down to nothing ([previous] above 0, [volume] 0). The watcher hears every system setting,
+ * so a change elsewhere (the screen dimming) while music already plays muted must not pause it (13 Nov, phone check).
+ */
+internal fun shouldPauseOnMute(enabled: Boolean, playing: Boolean, local: Boolean, volume: Int, previous: Int) =
+    enabled && playing && local && volume <= 0 && previous > 0
 /** Only music the mute paused comes back, on this phone, and only while it is still paused. */
 internal fun shouldResumeOnUnmute(enabled: Boolean, mutePaused: Boolean, playWhenReady: Boolean, local: Boolean, volume: Int) =
     enabled && mutePaused && !playWhenReady && local && volume > 0
@@ -85,6 +90,8 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val resume = RouteResume()
     /** The mute paused the music; cleared when it plays again for any reason, a call, or [cancel]. */
     private var mutePaused = false
+    /** The music volume when the watcher last looked, so only a change to 0 counts as muting. */
+    private var lastLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
     private val settle = Runnable {
         if (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && !player.playWhenReady) {
             events.append("bluetooth_resume"); player.play()
@@ -109,12 +116,13 @@ internal class RouteWatch(context: Context, private val player: Player, private 
             val local = player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL
             val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, false)
             val level = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val previous = lastLevel; lastLevel = level
             if (mutePaused && level > 0) {
                 val back = shouldResumeOnUnmute(enabled, true, player.playWhenReady, local, level) &&
                     player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0
                 mutePaused = false
                 if (back) { events.append("unmute_resume"); player.play() }
-            } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level)) {
+            } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level, previous)) {
                 events.append("mute_pause"); player.pause(); mutePaused = true
             }
         }

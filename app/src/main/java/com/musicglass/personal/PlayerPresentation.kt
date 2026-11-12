@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Close
@@ -148,6 +149,21 @@ private class MorphDragTracker {
     fun reset() { active = false; velocity = 0f; samples = 0 }
 }
 
+/** 5.6.1: what the mini player's second line says instead of the artist while the song is not simply playing or paused. */
+internal data class MiniStatus(val text: String, val failed: Boolean, val retry: Boolean = false)
+
+/**
+ * The full player's own words (its error and notice), so there is one status vocabulary; "Loading…" while the selected
+ * song is looked up, or buffers while it should play. Null when the artist line should show.
+ */
+internal fun miniPlayerStatus(state: PlaybackUiState): MiniStatus? = when {
+    state.error != null -> MiniStatus(state.error, failed = true, retry = state.playback.failure?.actions()?.contains(FailureAction.Retry) == true)
+    state.notice != null -> MiniStatus(state.notice, failed = false)
+    state.playback.status == PlaybackStatus.Resolving ||
+        (state.playback.status == PlaybackStatus.Buffering && state.wantsPlayback) -> MiniStatus(string(R.string.loading_2), failed = false)
+    else -> null
+}
+
 @Composable
 internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
     actionsAlpha: Float = 1f, artworkAlpha: Float = 1f,
@@ -159,6 +175,8 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { CrashNotice.load(context) } }
     LaunchedEffect(state.playing) { if (state.playing) withContext(Dispatchers.IO) { CrashNotice.clear(context) } }
     val crashNotice = CrashNotice.pending
+    // Read on its own, so a change of status recomposes only what shows it.
+    val status by remember(playback) { derivedStateOf { miniPlayerStatus(playback.state) } }
     Row(verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
         songTransition.SongContentFade(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
@@ -186,6 +204,13 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                     modifier = Modifier.testTag("mini_crash_notice")
                         .semantics { liveRegion = LiveRegionMode.Polite
                             contentDescription = string(R.string.playback_stopped_unexpectedly_tap_play_to_co) })
+            else if (song.mediaId == state.mediaId && status != null) status?.let { shown ->
+                // 5.6.1: loading, reconnecting or failed, said where the listener is looking; TalkBack reads it once.
+                Text(shown.text, color = if (shown.failed) Pink else Muted, fontSize = MINI_ARTIST_SIZE,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("mini_status").semantics { liveRegion = LiveRegionMode.Polite }
+                        .onGloballyPositioned { onElementBounds("artist", it.unclippedBoundsInRoot()) })
+            }
             else if (LocalDensity.current.fontScale < 1.8f)
                 Text(playerArtistLabel(song.artist), color = Muted, fontSize = MINI_ARTIST_SIZE,
                     maxLines = 1, modifier = Modifier.onGloballyPositioned {
@@ -197,15 +222,18 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                 modifier = Modifier.size(48.dp).testTag("mini_crash_notice_dismiss")) {
                 Icon(Icons.Rounded.Close, contentDescription = string(R.string.dismiss_notice), tint = Muted)
             }
+        // 5.6.1: after a failure that can be retried, the play button is the full player's Retry.
+        val retry = status?.retry == true
         IconButton(onClick = {
+            if (retry) { uiHaptic(HapticCue.Play); playback.retry(); return@IconButton }
             uiHaptic(if (state.playing) HapticCue.Pause else HapticCue.Play)
             StartupDiagnostics.request(StartupDiagnostics.Stage.MiniTap)
             playback.toggle()
         },
             modifier = Modifier.size(48.dp).graphicsLayer { alpha = actionsAlpha }
                 .testTag("mini_play")) {
-            Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (state.playing) string(R.string.pause) else string(R.string.play), tint = White,
+            Icon(when { retry -> Icons.Rounded.Refresh; state.playing -> Icons.Rounded.Pause; else -> Icons.Rounded.PlayArrow },
+                contentDescription = when { retry -> string(R.string.retry); state.playing -> string(R.string.pause); else -> string(R.string.play) }, tint = White,
                 modifier = Modifier.onGloballyPositioned {
                     onElementBounds("play", it.unclippedBoundsInRoot()) })
         }
