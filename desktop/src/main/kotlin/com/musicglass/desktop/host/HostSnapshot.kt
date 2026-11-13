@@ -73,6 +73,7 @@ internal sealed interface DesktopCommand {
     data class SetBoostPercent(val percent:Int):Playback
     data class SetVolumeBoost(val enabled: Boolean) : Playback
     data class SetNormalization(val enabled:Boolean): Playback
+    data class SetRouteOptions(val resume:Boolean,val mute:Boolean):Playback
     data object RefreshOutputDevices:Playback
     data class SetOutputDevice(val endpointId:String?):Playback
     data class SetStreamingPolicy(val policy:DesktopStreamingPolicy):Playback
@@ -197,8 +198,11 @@ internal data class HostSnapshot(
     val secondaryPositionMs: Long = 0L,
     val crossfadeEnabled: Boolean = false,
     val outputDeviceId:String?=null,
+    val outputRouteState:AudioEvent.OutputRoute?=null,
     val outputDevices:OutputDeviceState=OutputDeviceState(),
     val skipEndSilence: Boolean = false,
+    val resumeOutput:Boolean=false,
+    val pauseOnMute:Boolean=false,
     val unmeteredQuality:StreamQuality=StreamQuality.Medium,
     val meteredQuality:StreamQuality=StreamQuality.Medium,
     val dataSaver:Boolean=false,

@@ -44,7 +44,7 @@ Written 11 November 2026, against `desktop/foundation` at `6b531f8`. One brief p
 
 "Smaller" means a smaller model can do it with this brief. "Stronger" means it needs judgment the brief can't fully write down: design choices, native code, or work that is only right when someone listens to it. If a smaller model hits a "Stop and ask" condition, hand the task up instead of guessing.
 
-If D7 is still open when Stage B ends, go on with Stage D. If R1.13 still hasn't happened when Stage D ends, Stage E waits.
+If D7 is still open when Stage B ends, go on with Stage D. If R1.13 still hasn't happened when Stage D ends, Stage E waits. **Step 25 exception (owner, 14 November 2026):** headless implementation/tests may precede R1.13; its real screen/sound/headset/mixer checks remain held. This does not waive Steps 26–28's start prerequisite.
 
 ## Where to work
 

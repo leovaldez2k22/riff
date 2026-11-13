@@ -83,6 +83,7 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
     if(old.volumeBoost!=next.volumeBoost)handle(DesktopCommand.SetVolumeBoost(next.volumeBoost))
     if(old.boostPercent!=next.boostPercent)handle(DesktopCommand.SetBoostPercent(next.boostPercent))
     if(old.normalizationEnabled!=next.normalizationEnabled)handle(DesktopCommand.SetNormalization(next.normalizationEnabled))
+    if(old.resumeOutput!=next.resumeOutput||old.pauseOnMute!=next.pauseOnMute)handle(DesktopCommand.SetRouteOptions(next.resumeOutput,next.pauseOnMute))
     if(old.skipEndSilence!=next.skipEndSilence)handle(DesktopCommand.SetSkipEndSilence(next.skipEndSilence))
     if(old.equalizer!=next.equalizer)handle(DesktopCommand.SetEqualizer(next.equalizer))
     if(old.crossfadeEnabled!=next.crossfadeEnabled||old.blendMode!=next.blendMode||old.blendLengthMs!=next.blendLengthMs)handle(DesktopCommand.SetBlend(next.blendMode,next.blendLengthMs,next.crossfadeEnabled))

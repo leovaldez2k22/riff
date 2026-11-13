@@ -168,5 +168,10 @@ class CodecAcceptanceTest {
             assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
         }}finally{dir.deleteRecursively()}
     }
+    @Test fun outputRouteCallbackAbiLifetimeAndBoundedQueueNeedNoEndpoint(){
+        assertContentEquals(longArrayOf(1,1,1,0,64,1,1,0),NativeAudio.routeWatchContractProbe())
+        assertFailsWith<java.io.IOException>{NativeAudio.routeWatchPoll(Long.MAX_VALUE)}
+        assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+    }
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 }

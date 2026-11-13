@@ -91,33 +91,16 @@ class ActorNonBlockingTest {
         }
     }
 
-    /**
-     * A lost audio device: the worker restarts, the queue reloads wanting Play, and recovery retries Play every 2 s. The
-     * reload's Play and recovery's first try are refused, so it keeps waiting; the next try plays, and recovery ends
-     * with its notice (and doesn't try again).
-     */
-    @Test
-    fun deviceRecoveryWaitsThroughARefusalAndEndsWhenPlayWorks() {
-        val emitters = java.util.concurrent.CopyOnWriteArrayList<(AudioEvent) -> Unit>()
-        val refusals = java.util.concurrent.atomic.AtomicInteger()
-        val plays = java.util.concurrent.atomic.AtomicInteger()
-        val bridge = DesktopAudioBridge(runtimeFactory = { emit -> emitters += emit; DesktopAudioRuntime(emit, { TestPcmOutput() }, TestDecoderFactory) }, onCommand = { command ->
-            if (command is AudioCommand.SetPlaying && command.isPlaying) {
-                plays.incrementAndGet()
-                if (refusals.getAndUpdate { maxOf(0, it - 1) } > 0) error("no audio endpoint")
-            }
-        })
-        withHost(bridge, inline = false) { host ->
-            host.dispatch(DesktopCommand.SetPlaying(true))
-            await("playback") { host.snapshot.isPlaying && !host.snapshot.busy }
-            refusals.set(2)
-            emitters.last()(AudioEvent.Fault(1, 0, "AUDIO_DEVICE_LOST", "The audio device was removed", true))
-            await("recovery's refused try") { refusals.get() == 0 && host.snapshot.notificationMessage?.startsWith("Waiting for a Windows audio endpoint") == true }
-            await("the resumed notice") { host.snapshot.notificationMessage == "Playback resumed on the Windows default audio endpoint" }
-            assertTrue(host.snapshot.isPlaying)
-            val tries = plays.get()
-            Thread.sleep(4_500)
-            assertEquals(tries, plays.get(), "recovery ended: no more tries after Play worked")
+    /** R2.21: both opt-ins default off. A device fault restarts paused and never retries Play by itself. */
+    @Test fun deviceLossRestartsPausedWithoutAnOptInOrAnUnboundedRetryLoop(){
+        val emitters=java.util.concurrent.CopyOnWriteArrayList<(AudioEvent)->Unit>()
+        val plays=java.util.concurrent.atomic.AtomicInteger()
+        val bridge=DesktopAudioBridge(runtimeFactory={emit->emitters+=emit;DesktopAudioRuntime(emit,{TestPcmOutput()},TestDecoderFactory)},onCommand={if(it is AudioCommand.SetPlaying&&it.isPlaying)plays.incrementAndGet()})
+        withHost(bridge,inline=false){host->
+            host.dispatch(DesktopCommand.SetPlaying(true));await("playback"){host.snapshot.isPlaying&&!host.snapshot.busy}
+            val before=plays.get();emitters.last()(AudioEvent.Fault(1,0,"AUDIO_DEVICE_LOST","The audio device was removed",true))
+            await("paused restart"){emitters.size>=2&&!host.snapshot.busy&&!host.snapshot.isPlaying&&!host.snapshot.playWhenReady}
+            Thread.sleep(2200);assertEquals(before,plays.get())
         }
     }
 

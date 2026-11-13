@@ -34,6 +34,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         item{SettingsCard("Home") {SettingsToggle("Mood filters",state.moodFiltersEnabled){dispatch(DesktopCommand.SetMoodFilters(it))}}}
                     }
                     SettingsSection.Sound->{
+                        item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         item{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
                         item{SettingsCard("Volume") {
@@ -131,5 +132,14 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
         DataAction(if(devices.loading)"Refreshing outputs…"else "Refresh audio outputs"){dispatch(DesktopCommand.RefreshOutputDevices)}
         devices.error?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         RiffText("Uses Windows shared mode. Changing output briefly pauses playback and restores the last heard position.",color=RiffColors.muted,maxLines=4)
+    }
+}
+
+@Composable internal fun RouteOptions(resume:Boolean,mute:Boolean,dispatch:HostCommandSink){
+    SettingsCard("Output behavior"){
+        SettingsToggle("Resume when the output comes back",resume){dispatch(DesktopCommand.SetRouteOptions(it,mute))}
+        RiffText("Only the same device, within ten minutes, after Riff paused it. Manual playback changes cancel the wait.",color=RiffColors.muted,maxLines=4)
+        SettingsToggle("Pause on mute",mute){dispatch(DesktopCommand.SetRouteOptions(resume,it))}
+        RiffText("Windows output mute or zero volume pauses. Unmuting resumes what the mute paused, with no time limit, unless you changed playback.",color=RiffColors.muted,maxLines=4)
     }
 }

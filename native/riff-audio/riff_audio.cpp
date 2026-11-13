@@ -1,6 +1,11 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <audioclient.h>
+#include <endpointvolume.h>
+#include <audiopolicy.h>
+#include <sstream>
+#include <iomanip>
+#include <locale>
 #include <mmdeviceapi.h>
 #include <functiondiscoverykeys_devpkey.h>
 #include <propvarutil.h>
@@ -566,4 +571,132 @@ extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_export
 }
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_exportConvertAac(JNIEnv* e,jobject,jstring source,jstring target,jobject progress){
     try{int code=progress?m4aRun(e,source,target,progress,true):AVERROR(EINVAL);if(code<0){char detail[AV_ERROR_MAX_STRING_SIZE];av_strerror(code,detail,sizeof(detail));std::string message="AAC conversion failed: "+std::to_string(code)+" ("+detail+")";fail(e,message.c_str());}}catch(const std::exception&){fail(e,"AAC conversion failed");}
+}
+
+
+// R2.21: a separate monitor survives a removed renderer and a paused mixer. It never opens IAudioClient.
+struct OutputRouteWatch;
+class OutputRouteCallbacks final:public IMMNotificationClient,public IAudioEndpointVolumeCallback,public IAudioVolumeDuckNotification {
+    std::atomic<ULONG> refs{1};OutputRouteWatch* watch;
+    void changed();
+    void communication(bool active);
+public:
+    explicit OutputRouteCallbacks(OutputRouteWatch* value):watch(value){}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) override {
+        if(!out)return E_POINTER;*out=nullptr;
+        if(id==__uuidof(IUnknown)||id==__uuidof(IMMNotificationClient))*out=static_cast<IMMNotificationClient*>(this);
+        else if(id==__uuidof(IAudioEndpointVolumeCallback))*out=static_cast<IAudioEndpointVolumeCallback*>(this);
+        else if(id==__uuidof(IAudioVolumeDuckNotification))*out=static_cast<IAudioVolumeDuckNotification*>(this);
+        else return E_NOINTERFACE;AddRef();return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override{return ++refs;}
+    ULONG STDMETHODCALLTYPE Release() override{auto n=--refs;if(!n)delete this;return n;}
+    HRESULT STDMETHODCALLTYPE OnVolumeDuckNotification(LPCWSTR,UINT32 count) override{communication(count>0);return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnVolumeUnduckNotification(LPCWSTR) override{communication(false);return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override{changed();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow,ERole role,LPCWSTR) override{if(flow==eRender&&role==eMultimedia)changed();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR) override{changed();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR) override{changed();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR,DWORD) override{changed();return S_OK;}
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR,const PROPERTYKEY) override{return S_OK;}
+};
+struct OutputRouteValue {
+    std::wstring id;bool available=false,muted=false,interrupted=false;float volume=1.f;
+    bool operator==(const OutputRouteValue& b)const{return id==b.id&&available==b.available&&muted==b.muted&&volume==b.volume&&interrupted==b.interrupted;}
+};
+struct OutputRouteWatch {
+    HANDLE ready=CreateEventW(nullptr,TRUE,FALSE,nullptr),wake=CreateEventW(nullptr,FALSE,FALSE,nullptr),thread=nullptr;
+    std::atomic<uint64_t> interruptions{0};std::atomic<bool> stopping{false},communicating{false};std::atomic<HRESULT> status{E_PENDING};
+    std::wstring requested;std::mutex mutex;std::vector<OutputRouteValue> queue;bool overflow=false;
+    void push(const OutputRouteValue& value){if(value.id.empty())return;std::lock_guard<std::mutex> lock(mutex);if(queue.size()==64){overflow=true;return;}queue.push_back(value);}
+    ~OutputRouteWatch(){stopping=true;SetEvent(wake);if(thread){WaitForSingleObject(thread,INFINITE);CloseHandle(thread);}CloseHandle(ready);CloseHandle(wake);}
+};
+void OutputRouteCallbacks::changed(){SetEvent(watch->wake);}
+void OutputRouteCallbacks::communication(bool active){if(active)++watch->interruptions;watch->communicating=active;changed();}
+static void emitOutputRouteState(OutputRouteWatch* w,OutputRouteValue value,OutputRouteValue& previous,bool& havePrevious,uint64_t& seenInterruptions){
+    value.interrupted=w->communicating.load();
+    auto incidents=w->interruptions.load();if(incidents!=seenInterruptions){auto interrupted=value;interrupted.interrupted=true;w->push(interrupted);seenInterruptions=incidents;}
+    if(havePrevious&&value.id!=previous.id){auto gone=previous;gone.available=false;w->push(gone);}
+    if(!havePrevious||!(value==previous)){w->push(value);previous=value;havePrevious=true;}
+}
+static DWORD WINAPI outputRouteThread(void* arg){
+    auto* w=static_cast<OutputRouteWatch*>(arg);HRESULT hr=CoInitializeEx(nullptr,COINIT_MULTITHREADED);bool com=SUCCEEDED(hr);
+    IMMDeviceEnumerator* en=nullptr;IAudioEndpointVolume* volume=nullptr;IAudioSessionManager2* sessions=nullptr;OutputRouteCallbacks* callback=nullptr;
+    std::wstring attached;OutputRouteValue previous;bool havePrevious=false;uint64_t seenInterruptions=0;
+    auto detach=[&](){if(sessions){sessions->UnregisterDuckNotification(callback);sessions->Release();sessions=nullptr;}if(volume){volume->UnregisterControlChangeNotify(callback);volume->Release();volume=nullptr;}attached.clear();w->communicating=false;};
+    if(SUCCEEDED(hr))hr=CoCreateInstance(__uuidof(MMDeviceEnumerator),nullptr,CLSCTX_ALL,__uuidof(IMMDeviceEnumerator),(void**)&en);
+    if(SUCCEEDED(hr)){callback=new OutputRouteCallbacks(w);hr=en->RegisterEndpointNotificationCallback(callback);}
+    w->status=hr;SetEvent(w->ready);
+    while(SUCCEEDED(hr)&&!w->stopping){
+        IMMDevice* device=nullptr;OutputRouteValue value;value.id=w->requested;
+        HRESULT found=w->requested.empty()?en->GetDefaultAudioEndpoint(eRender,eMultimedia,&device):en->GetDevice(w->requested.c_str(),&device);
+        if(SUCCEEDED(found)&&device){LPWSTR id=nullptr;DWORD state=0;
+            if(SUCCEEDED(device->GetId(&id))&&id){value.id=id;CoTaskMemFree(id);}
+            value.available=SUCCEEDED(device->GetState(&state))&&state==DEVICE_STATE_ACTIVE;
+        }
+        if(value.id.empty()&&havePrevious)value.id=previous.id;
+        if(volume&&(!value.available||value.id!=attached))detach();
+        if(value.available&&!volume){
+            auto result=device->Activate(__uuidof(IAudioEndpointVolume),CLSCTX_ALL,nullptr,(void**)&volume);
+            if(SUCCEEDED(result))result=volume->RegisterControlChangeNotify(callback);
+            if(SUCCEEDED(result))result=device->Activate(__uuidof(IAudioSessionManager2),CLSCTX_ALL,nullptr,(void**)&sessions);
+            // Observer only: NULL receives all communications notifications without changing Windows ducking.
+            // https://learn.microsoft.com/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification
+            if(SUCCEEDED(result))result=sessions->RegisterDuckNotification(nullptr,callback);
+            if(FAILED(result)){detach();value.available=false;}else attached=value.id;
+        }
+        if(volume){BOOL muted=FALSE;float scalar=1.f;
+            auto result=volume->GetMute(&muted);if(SUCCEEDED(result))result=volume->GetMasterVolumeLevelScalar(&scalar);
+            if(FAILED(result)){detach();value.available=false;}else if(!std::isfinite(scalar)||scalar<0.f||scalar>1.f){w->status=E_FAIL;if(device)device->Release();break;}
+            else{value.muted=muted!=FALSE;value.volume=scalar;}
+        }
+        emitOutputRouteState(w,value,previous,havePrevious,seenInterruptions);
+        if(device)device->Release();
+        // Callbacks wake immediately. Periodic checks cover coalesced notifications and device-service recovery.
+        WaitForSingleObject(w->wake,500);
+    }
+    detach();
+    if(en){if(callback)en->UnregisterEndpointNotificationCallback(callback);en->Release();}
+    if(callback)callback->Release();if(com)CoUninitialize();return 0;
+}
+static std::unordered_map<int64_t,std::shared_ptr<OutputRouteWatch>> outputRouteWatches;
+extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_routeWatchOpen(JNIEnv* e,jobject,jstring requested){
+    auto w=std::make_shared<OutputRouteWatch>();
+    if(requested){auto n=e->GetStringLength(requested);if(n<1||n>4096){fail(e,"Invalid endpoint identifier");return 0;}
+        auto chars=e->GetStringChars(requested,nullptr);if(!chars)return 0;w->requested.assign((const wchar_t*)chars,n);e->ReleaseStringChars(requested,chars);
+        if(w->requested.find(L'\0')!=std::wstring::npos){fail(e,"Invalid endpoint identifier");return 0;}}
+    w->thread=CreateThread(nullptr,0,outputRouteThread,w.get(),0,nullptr);
+    if(!w->thread||WaitForSingleObject(w->ready,5000)!=WAIT_OBJECT_0||FAILED(w->status)){fail(e,"Windows output monitoring could not start");return 0;}
+    auto id=nextHandle++;{std::lock_guard<std::mutex> lock(handlesMutex);outputRouteWatches[id]=w;}return id;
+}
+extern "C" JNIEXPORT jobjectArray JNICALL Java_com_musicglass_desktop_NativeAudio_routeWatchPoll(JNIEnv* e,jobject,jlong id){
+    std::shared_ptr<OutputRouteWatch> w;{std::lock_guard<std::mutex> lock(handlesMutex);auto it=outputRouteWatches.find(id);if(it==outputRouteWatches.end()){fail(e,"Output monitor is closed");return nullptr;}w=it->second;}
+    std::vector<OutputRouteValue> values;{std::lock_guard<std::mutex> lock(w->mutex);if(w->overflow||FAILED(w->status)){fail(e,"Windows output monitoring failed");return nullptr;}values.swap(w->queue);}
+    auto type=e->FindClass("java/lang/String");if(!type)return nullptr;auto result=e->NewObjectArray((jsize)values.size()*5,type,nullptr);e->DeleteLocalRef(type);if(!result)return nullptr;
+    size_t at=0;for(const auto& value:values){std::ostringstream scalar;scalar.imbue(std::locale::classic());scalar<<std::setprecision(9)<<value.volume;auto ascii=scalar.str();
+        std::wstring fields[5]={value.id,value.available?L"1":L"0",value.muted?L"1":L"0",std::wstring(ascii.begin(),ascii.end()),value.interrupted?L"1":L"0"};
+        for(const auto& field:fields){auto text=e->NewString((const jchar*)field.data(),(jsize)field.size());if(!text)return nullptr;e->SetObjectArrayElement(result,(jsize)at++,text);e->DeleteLocalRef(text);if(e->ExceptionCheck())return nullptr;}}
+    return result;
+}
+extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_routeWatchClose(JNIEnv*,jobject,jlong id){
+    std::shared_ptr<OutputRouteWatch> w;{std::lock_guard<std::mutex> lock(handlesMutex);auto it=outputRouteWatches.find(id);if(it!=outputRouteWatches.end()){w=it->second;outputRouteWatches.erase(it);}}
+}
+
+// Headless ABI/lifetime/queue contract probe. No enumerator, endpoint, volume service or audio client is opened.
+extern "C" JNIEXPORT jlongArray JNICALL Java_com_musicglass_desktop_NativeAudio_routeWatchContractProbe(JNIEnv* e,jobject){
+    jlong values[8]={};
+    {OutputRouteWatch w;auto* callback=new OutputRouteCallbacks(&w);void* volume=nullptr;void* duck=nullptr;
+        values[0]=SUCCEEDED(callback->QueryInterface(__uuidof(IAudioEndpointVolumeCallback),&volume));
+        if(volume)static_cast<IAudioEndpointVolumeCallback*>(volume)->Release();
+        values[1]=SUCCEEDED(callback->QueryInterface(__uuidof(IAudioVolumeDuckNotification),&duck));
+        if(duck)static_cast<IAudioVolumeDuckNotification*>(duck)->Release();
+        callback->OnVolumeDuckNotification(L"contract",1);values[2]=w.communicating.load();
+        callback->OnVolumeUnduckNotification(L"contract");values[3]=w.communicating.load();
+        callback->OnNotify(nullptr);callback->OnDeviceRemoved(L"contract");callback->Release();
+        OutputRouteValue state,previous;state.id=L"contract";bool have=false;uint64_t seen=0;
+        emitOutputRouteState(&w,state,previous,have,seen);values[6]=w.queue.at(0).interrupted;values[7]=w.queue.at(1).interrupted;w.queue.clear();
+        for(int i=0;i<65;i++)w.push(state);
+        values[4]=(jlong)w.queue.size();values[5]=w.overflow;
+    }
+    auto result=e->NewLongArray(8);if(result)e->SetLongArrayRegion(result,0,8,values);return result;
 }
