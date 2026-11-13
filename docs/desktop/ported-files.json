@@ -1356,6 +1356,42 @@
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AutoEqImportTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.19: AutoEq parametric/graphic parsing, exact and rough fits, and first-original Revert cases; unrelated visualizer/pitch cases excluded."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AccountProfile.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AccountProfile.kt",
+      "portedFrom": "1c9805134bb180647e5f8e148272386fbed53a0f",
+      "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AccountSession.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AccountSessionCoordinator.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSession.kt",
+      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
+      "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
+      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
+      "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SessionHealth.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "R2.2: cookie identity/candidate shape or 401 versus unverified account-menu probe policy; see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInFlow.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSession.kt",
+      "portedFrom": "578adc293fe338fa6c3f3ffc2be1e761e4c3d4b5",
+      "note": "R2.2: cookie identity/candidate shape or 401 versus unverified account-menu probe policy; see session-store-status.md."
     }
   ]
 }

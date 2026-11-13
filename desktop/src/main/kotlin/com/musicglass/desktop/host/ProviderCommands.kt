@@ -49,18 +49,17 @@ internal class ProviderCommands(private val host: HostContext) {
                     authenticationJob?.cancel()
                     authenticationJob = scope.launch {
                         try {
-                            authentication.signIn()
-                            enqueue { mutableState.value = snapshot.copy(notificationMessage = "YouTube read-only session verified. Music private-account integration remains unavailable.") }
+                            enqueue { mutableState.value = snapshot.copy(notificationMessage = "Music sign-in is available from the account screen once its browser integration is installed.") }
                         } catch (cancel: kotlinx.coroutines.CancellationException) {
                             throw cancel
                         } catch (error: Exception) {
-                            enqueue { mutableState.value = snapshot.copy(notificationMessage = error.message?.take(160)) }
+                            enqueue { mutableState.value = snapshot.copy(notificationMessage = "The account operation could not be completed") }
                         }
                     }
                 }
                 DesktopCommand.SignOut -> scope.launch {
                     authenticationJob?.cancel()
-                    authentication.signOut()
+                    musicSessions.signOut()
                     linkJob?.cancel()
                     linkGeneration.incrementAndGet()
                     searchJob?.cancel()

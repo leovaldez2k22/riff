@@ -17,7 +17,8 @@ internal class DesktopAuthenticationCoordinator(private val directory:File,priva
     private val vault=DpapiCredentialVault(File(directory,"credentials"))
     private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
     private val configuration get()=File(directory,"desktop-oauth.json")
-    val configured get()=configuration.isFile
+    private val legacyOAuthEnabled=false
+    val configured get()=legacyOAuthEnabled&&configuration.isFile
     private var activeScope:String?=null
     private fun settings():JsonObject {
         require(configuration.isFile&&configuration.length()<=65536){"Configure a Google Desktop OAuth client in desktop-oauth.json first"}
@@ -25,6 +26,7 @@ internal class DesktopAuthenticationCoordinator(private val directory:File,priva
         return root["installed"]?.jsonObject?:error("Only a Desktop OAuth client configuration is supported")
     }
     suspend fun signIn():AccountToken=withContext(Dispatchers.IO){
+        check(legacyOAuthEnabled){"Legacy OAuth is disabled; use the Music account screen"}
         val expected=accounts.token.value
         val config=settings();val client=config.getValue("client_id").jsonPrimitive.content
         require(client.endsWith(".apps.googleusercontent.com"))
@@ -82,6 +84,7 @@ internal class DesktopAuthenticationCoordinator(private val directory:File,priva
         accounts.transitionVerified(channel).also{activeScope=it.scope}
     }
     suspend fun readOnlyLibrary(path:String,parameters:Map<String,String> = emptyMap()):JsonObject=withContext(Dispatchers.IO){
+        check(legacyOAuthEnabled){"Legacy OAuth is disabled"}
         require(path in setOf("playlists","playlistItems","subscriptions","channels"))
         val scope=checkNotNull(activeScope){"Sign in first"};val expected=accounts.token.value;check(expected.scope==scope)
         val config=settings();val secret=checkNotNull(vault.load(scope,"refresh")){"Session expired; sign in again"}

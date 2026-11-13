@@ -61,6 +61,8 @@ internal class AccountSessionCoordinator {
     private val mutex=Mutex()
     private val mutable=MutableStateFlow(AccountToken(Scopes.GUEST,0,nonce))
     val token:StateFlow<AccountToken> = mutable
+    private val display=MutableStateFlow<AccountState>(AccountState.SignedOut)
+    val state:StateFlow<AccountState> = display
     fun isCurrent(expected:AccountToken)=mutable.value==expected
     fun scopeFor(channelId:String):String {
         require(channelId.matches(Regex("UC[A-Za-z0-9_-]{20,30}"))){"Provider did not verify a stable channel identity"}
@@ -70,5 +72,18 @@ internal class AccountSessionCoordinator {
         require(channelId.matches(Regex("UC[A-Za-z0-9_-]{20,30}"))){"Provider did not verify a stable channel identity"}
         AccountToken(scopeFor(channelId),mutable.value.generation+1,nonce).also{mutable.value=it}
     }
-    suspend fun signOut():AccountToken=mutex.withLock{AccountToken(Scopes.GUEST,mutable.value.generation+1,nonce).also{mutable.value=it}}
+    suspend fun restoring(expected:AccountToken)=mutex.withLock{if(isCurrent(expected))display.value=AccountState.Restoring}
+    suspend fun finishWithoutSession(expected:AccountToken)=mutex.withLock{if(isCurrent(expected))display.value=AccountState.SignedOut}
+    suspend fun commitMusic(expected:AccountToken,scope:String,profile:AccountProfile,persist:()->Unit):Boolean=mutex.withLock {
+        if(!isCurrent(expected))return@withLock false
+        Scopes.validate(scope);require(scope.startsWith("account_"));persist()
+        mutable.value=AccountToken(scope,mutable.value.generation+1,nonce);display.value=AccountState.SignedIn(profile);true
+    }
+    suspend fun expireMusic(expected:AccountToken,scope:String?,profile:AccountProfile?,reason:SessionProblem)=mutex.withLock {
+        if(isCurrent(expected)){
+            val owner=scope?.also{Scopes.validate(it);require(it.startsWith("account_"))}?:mutable.value.scope
+            mutable.value=AccountToken(owner,mutable.value.generation+1,nonce);display.value=AccountState.Expired(profile,reason)
+        }
+    }
+    suspend fun signOut():AccountToken=mutex.withLock{AccountToken(Scopes.GUEST,mutable.value.generation+1,nonce).also{mutable.value=it;display.value=AccountState.SignedOut}}
 }
