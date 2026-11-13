@@ -32,6 +32,7 @@ internal class DesktopDownloads(
     private val locations=DownloadLocations(directory)
     val selectedFolder:String get()=locations.selectedFolder
     fun selectFolder(folder:File)=locations.select(folder)
+    private val exportLeases=mutableMapOf<Pair<String,String>,Int>()
     private var active:Pair<Pair<String,String>,Job>?=null
     private val ownershipChannel:java.nio.channels.FileChannel
     private val ownership:java.nio.channels.FileLock
@@ -96,6 +97,13 @@ internal class DesktopDownloads(
         }
         return path.canonicalPath
     }
+    fun exportSource(song:SongItem):DownloadExportLease=synchronized(guard){
+        val key=keyFor(song);val job=repository.get(key.first,key.second)
+        check(job?.state==DownloadState.Complete){"Song is not downloaded"}
+        val source=file(job,false);check(valid(source,job)){"Download failed its integrity check"}
+        exportLeases[key]=(exportLeases[key]?:0)+1
+        DownloadExportLease(source){synchronized(guard){val n=(exportLeases[key]?:1)-1;if(n==0)exportLeases.remove(key)else exportLeases[key]=n};wake.trySend(Unit)}
+    }
     private fun valid(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&digest(path)==job.sha256
     private fun recover(){
         for(job in repository.list())try{
@@ -114,9 +122,11 @@ internal class DesktopDownloads(
         }catch(cancel:CancellationException){throw cancel}catch(error:Exception){if(Thread.currentThread().isInterrupted)throw error;repository.change(job.copy(state=DownloadState.Failed,errorCode="STORAGE_UNAVAILABLE"),setOf(job.state))}
     }
     private fun cleanRemovals(){
-        for(job in repository.list().filter{it.state==DownloadState.Removing})try{
+        for(job in repository.list().filter{it.state==DownloadState.Removing})synchronized(guard){if(exportLeases.containsKey(job.scope to job.trackId))return@synchronized
+        try{
             Files.deleteIfExists(file(job,true).toPath());Files.deleteIfExists(file(job,false).toPath());Files.deleteIfExists(DesktopLoudnessReceipt.path(file(job,false)).toPath());repository.forget(job.scope,job.trackId)
         }catch(error:IOException){ /* Windows may keep an active decoder file locked; retain Removing and retry. */ }
+        }
     }
     private fun storedBytes():Long {
         val jobs=repository.list();if(jobs.size>2000)throw DownloadFailure("STORAGE_LIMIT")
@@ -212,4 +222,9 @@ internal fun verifyDownloadedAudio(file:File){
         }
         if(frames==0L)throw DownloadFailure("EMPTY_AUDIO")
     }
+}
+
+internal class DownloadExportLease(val file:File,private val release:()->Unit):AutoCloseable {
+    private val closed=java.util.concurrent.atomic.AtomicBoolean()
+    override fun close(){if(closed.compareAndSet(false,true))release()}
 }

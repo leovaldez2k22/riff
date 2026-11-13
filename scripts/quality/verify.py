@@ -134,6 +134,7 @@ DESKTOP_EXCLUDED_TESTS = {
         "NativeAudioIntegrationTest.actualDualDeckPipelineReachesWindowsLoopback":
             "plays through the Windows audio device and records it; left out of nativeBackgroundTest too, run by hand",
         "CodecAcceptanceTest": "needs the codec corpus; run by :desktop:nativeCodecTest",
+        "M4aCodecTest": "decode-only AAC remux/conversion exports need the codec corpus; run by :desktop:nativeCodecTest",
         "AutomixRecordedIntegrationTest": "needs the recorded Automix corpus; run by :desktop:automixRecordedTest",
         "PreparedNextTimingTest": "100 ms prepared-Next wall-clock budget; run alone by :desktop:preparedNextTimingTest (functional audio checks remain in test)",
         "LyricsSearchTimingTest": "10k-song warm query timing; run alone by :desktop:lyricsSearchTimingTest",

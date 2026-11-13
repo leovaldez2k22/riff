@@ -122,6 +122,7 @@ internal sealed interface DesktopCommand {
     data class ToggleSavedTrack(val track:SongItem): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
+    data class M4aExport(val action:M4aAction):Library
     data class DownloadTrack(val track:SongItem): Library
     data class PauseDownload(val scope:String,val id:String,val paused:Boolean): Library
     data class RemoveDownload(val scope:String,val id:String): Library
@@ -210,6 +211,7 @@ internal data class HostSnapshot(
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),
     val diagnosticsStatus:String?=null,
+    val m4aExport:M4aView=M4aView(),
     val downloads:List<DesktopDownloadItem> = emptyList(),
     val playlistUndoAvailable:Boolean=false,
     val pendingDownloadRemoval:Pair<String,String>?=null,

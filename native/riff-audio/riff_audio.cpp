@@ -8,6 +8,7 @@
 #include <jni.h>
 #include <SoundTouch.h>
 #include <cmath>
+#include <algorithm>
 #include <exception>
 #include <stdint.h>
 #include <math.h>
@@ -24,6 +25,8 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libswresample/swresample.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/audio_fifo.h>
+#include <libavutil/samplefmt.h>
 }
 
 static void fail(JNIEnv* e,const char* msg){if(!e->ExceptionCheck())e->ThrowNew(e->FindClass("java/io/IOException"),msg);}
@@ -457,3 +460,110 @@ extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_tempoC
 extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_tempoClose(JNIEnv*,jobject,jlong id){std::lock_guard<std::mutex> lock(handlesMutex);tempos.erase(id);}
 extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_tempoHandleCount(JNIEnv*,jobject){std::lock_guard<std::mutex> lock(handlesMutex);return (jint)tempos.size();}
 extern "C" JNIEXPORT jstring JNICALL Java_com_musicglass_desktop_NativeAudio_tempoVersion(JNIEnv* e,jobject){return e->NewStringUTF(soundtouch::SoundTouch::getVersionString());}
+
+// R2.26: file-only export; no audio endpoint or playback decoder handle is involved.
+struct M4aJob {
+    AVFormatContext *input=nullptr,*output=nullptr; AVIOContext* inputIo=nullptr; AVCodecContext *decode=nullptr,*encode=nullptr;
+    SwrContext* swr=nullptr; AVAudioFifo* fifo=nullptr; AVPacket* packet=av_packet_alloc(); AVFrame* frame=av_frame_alloc();
+    ~M4aJob(){av_packet_free(&packet);av_frame_free(&frame);if(fifo)av_audio_fifo_free(fifo);swr_free(&swr);
+        avcodec_free_context(&decode);avcodec_free_context(&encode);avformat_close_input(&input);if(inputIo)avio_closep(&inputIo);
+        if(output){if(output->pb)avio_closep(&output->pb);avformat_free_context(output);}}
+};
+static bool m4aPath(JNIEnv* e,jstring value,std::string& out){
+    if(!value)return false;const jchar* chars=e->GetStringChars(value,nullptr);if(!chars)return false;
+    int n=e->GetStringLength(value);bool absolute=n>2&&((chars[1]==':'&&(chars[2]=='\\'||chars[2]=='/'))||(chars[0]=='\\'&&chars[1]=='\\'));
+    for(int i=0;i<n;i++)if(!chars[i])absolute=false;
+    int count=absolute&&n<=32768?WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,(LPCWCH)chars,n,nullptr,0,nullptr,nullptr):0;
+    if(count>0){out.resize(count);WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,(LPCWCH)chars,n,out.data(),count,nullptr,nullptr);}
+    e->ReleaseStringChars(value,chars);return count>0;
+}
+static int m4aRun(JNIEnv* e,jstring source,jstring target,jobject callback,bool convert){
+    std::string from,to;if(!m4aPath(e,source,from)||!m4aPath(e,target,to)||from==to)return AVERROR(EINVAL);
+    jclass cls=e->GetObjectClass(callback);jmethodID update=e->GetMethodID(cls,"update","(F)Z");e->DeleteLocalRef(cls);if(!update)return AVERROR_EXIT;
+    auto alive=[&](float progress){jboolean ok=e->CallBooleanMethod(callback,update,std::clamp(progress,0.f,1.f));return !e->ExceptionCheck()&&ok;};
+    if(!alive(0))return AVERROR_EXIT;
+    M4aJob j;if(!j.packet||!j.frame)return AVERROR(ENOMEM);
+    j.input=avformat_alloc_context();if(!j.input)return AVERROR(ENOMEM);j.input->io_open=denyNestedOpen;
+    AVDictionary* opts=nullptr;av_dict_set(&opts,"protocol_whitelist","file",0);av_dict_set(&opts,"format_whitelist","mov,ogg,matroska,webm,aac",0);
+    int status=avio_open2(&j.inputIo,from.c_str(),AVIO_FLAG_READ,nullptr,&opts);
+    if(status>=0){j.input->pb=j.inputIo;j.input->flags|=AVFMT_FLAG_CUSTOM_IO;status=avformat_open_input(&j.input,from.c_str(),nullptr,&opts);}
+    av_dict_free(&opts);if(status<0)return status;
+    if((status=avformat_find_stream_info(j.input,nullptr))<0)return status;
+    const AVCodec* decoderCodec=nullptr;int index=av_find_best_stream(j.input,AVMEDIA_TYPE_AUDIO,-1,-1,&decoderCodec,0);if(index<0)return index;
+    auto* input=j.input->streams[index];auto id=input->codecpar->codec_id;
+    if(convert?(id!=AV_CODEC_ID_OPUS&&id!=AV_CODEC_ID_VORBIS):(id!=AV_CODEC_ID_AAC))return AVERROR(EINVAL);
+    if((status=avformat_alloc_output_context2(&j.output,nullptr,"ipod",to.c_str()))<0||!j.output)return AVERROR(ENOMEM);
+    auto* output=avformat_new_stream(j.output,nullptr);if(!output)return AVERROR(ENOMEM);
+    if(!convert){
+        if((status=avcodec_parameters_copy(output->codecpar,input->codecpar))<0)return status;
+        output->codecpar->codec_tag=0;output->time_base=input->time_base;
+    }else{
+        j.decode=avcodec_alloc_context3(decoderCodec);if(!j.decode)return AVERROR(ENOMEM);
+        if((status=avcodec_parameters_to_context(j.decode,input->codecpar))<0||(status=avcodec_open2(j.decode,decoderCodec,nullptr))<0)return status;
+        if(j.decode->sample_rate<8000||j.decode->sample_rate>192000||j.decode->ch_layout.nb_channels<1||j.decode->ch_layout.nb_channels>8)return AVERROR(EINVAL);
+        const AVCodec* encoder=avcodec_find_encoder(AV_CODEC_ID_AAC);if(!encoder)return AVERROR_ENCODER_NOT_FOUND;
+        j.encode=avcodec_alloc_context3(encoder);if(!j.encode)return AVERROR(ENOMEM);
+        const int* rates=nullptr;int rateCount=0;
+        if(avcodec_get_supported_config(j.encode,encoder,AV_CODEC_CONFIG_SAMPLE_RATE,0,(const void**)&rates,&rateCount)<0||!rates||rateCount<1)return AVERROR(EINVAL);
+        int rate=rates[0];for(int k=1;k<rateCount;k++)if(std::abs(rates[k]-j.decode->sample_rate)<std::abs(rate-j.decode->sample_rate))rate=rates[k];
+        j.encode->sample_rate=rate;j.encode->sample_fmt=AV_SAMPLE_FMT_FLTP;j.encode->bit_rate=256000;j.encode->profile=AV_PROFILE_AAC_LOW;
+        if((status=av_channel_layout_copy(&j.encode->ch_layout,&j.decode->ch_layout))<0)return status;
+        j.encode->time_base=AVRational{1,j.encode->sample_rate};if(j.output->oformat->flags&AVFMT_GLOBALHEADER)j.encode->flags|=AV_CODEC_FLAG_GLOBAL_HEADER;
+        if((status=avcodec_open2(j.encode,encoder,nullptr))<0)return status;
+        if((status=avcodec_parameters_from_context(output->codecpar,j.encode))<0)return status;
+        output->time_base=j.encode->time_base;
+        if((status=swr_alloc_set_opts2(&j.swr,&j.encode->ch_layout,j.encode->sample_fmt,j.encode->sample_rate,&j.decode->ch_layout,j.decode->sample_fmt,j.decode->sample_rate,0,nullptr))<0||(status=swr_init(j.swr))<0)return status;
+        j.fifo=av_audio_fifo_alloc(j.encode->sample_fmt,j.encode->ch_layout.nb_channels,1024);if(!j.fifo)return AVERROR(ENOMEM);
+    }
+    if((status=avio_open(&j.output->pb,to.c_str(),AVIO_FLAG_WRITE))<0)return status;
+    if((status=avformat_write_header(j.output,nullptr))<0)return status;
+    int64_t samples=0;bool wrote=false;
+    auto writePackets=[&]()->int{
+        while(true){int r=avcodec_receive_packet(j.encode,j.packet);if(r==AVERROR(EAGAIN)||r==AVERROR_EOF)return 0;if(r<0)return r;
+            av_packet_rescale_ts(j.packet,j.encode->time_base,output->time_base);j.packet->stream_index=output->index;j.packet->pos=-1;
+            r=av_interleaved_write_frame(j.output,j.packet);av_packet_unref(j.packet);if(r<0)return r;wrote=true;}
+    };
+    auto drainFifo=[&](bool last)->int{
+        while(av_audio_fifo_size(j.fifo)>=j.encode->frame_size||(last&&av_audio_fifo_size(j.fifo)>0)){
+            if(!alive(j.input->duration>0?(float)((double)samples/j.encode->sample_rate*AV_TIME_BASE/j.input->duration):0))return AVERROR_EXIT;
+            AVFrame* f=av_frame_alloc();if(!f)return AVERROR(ENOMEM);
+            f->nb_samples=std::min(av_audio_fifo_size(j.fifo),j.encode->frame_size);f->format=j.encode->sample_fmt;f->sample_rate=j.encode->sample_rate;
+            int r=av_channel_layout_copy(&f->ch_layout,&j.encode->ch_layout);if(r>=0)r=av_frame_get_buffer(f,0);
+            if(r>=0&&av_audio_fifo_read(j.fifo,(void**)f->data,f->nb_samples)!=f->nb_samples)r=AVERROR(EIO);
+            f->pts=samples;samples+=f->nb_samples;if(r>=0)r=avcodec_send_frame(j.encode,f);av_frame_free(&f);if(r<0)return r;
+            r=writePackets();if(r<0)return r;
+        }return 0;
+    };
+    auto resample=[&](AVFrame* inputFrame)->int{
+        int count=swr_get_out_samples(j.swr,inputFrame?inputFrame->nb_samples:0);if(count<0||count>1048576)return AVERROR(EINVAL);if(count==0)return 0;
+        AVFrame* f=av_frame_alloc();if(!f)return AVERROR(ENOMEM);f->nb_samples=count;f->format=j.encode->sample_fmt;f->sample_rate=j.encode->sample_rate;
+        int r=av_channel_layout_copy(&f->ch_layout,&j.encode->ch_layout);if(r>=0)r=av_frame_get_buffer(f,0);
+        if(r>=0)r=swr_convert(j.swr,f->data,count,inputFrame?(const uint8_t**)inputFrame->extended_data:nullptr,inputFrame?inputFrame->nb_samples:0);
+        if(r>0){int n=r;if(av_audio_fifo_realloc(j.fifo,av_audio_fifo_size(j.fifo)+n)<0)r=AVERROR(ENOMEM);else if(av_audio_fifo_write(j.fifo,(void**)f->data,n)!=n)r=AVERROR(EIO);else r=0;}
+        av_frame_free(&f);return r<0?r:drainFifo(false);
+    };
+    auto receiveFrames=[&]()->int{
+        while(true){int r=avcodec_receive_frame(j.decode,j.frame);if(r==AVERROR(EAGAIN)||r==AVERROR_EOF)return 0;if(r<0)return r;
+            r=resample(j.frame);av_frame_unref(j.frame);if(r<0)return r;}
+    };
+    while((status=av_read_frame(j.input,j.packet))>=0){
+        if(!alive(j.input->duration>0&&j.packet->pts!=AV_NOPTS_VALUE?(float)(j.packet->pts*av_q2d(input->time_base)*AV_TIME_BASE/j.input->duration):0))return AVERROR_EXIT;
+        if(j.packet->stream_index!=index){av_packet_unref(j.packet);continue;}
+        if(!convert){av_packet_rescale_ts(j.packet,input->time_base,output->time_base);j.packet->stream_index=output->index;j.packet->pos=-1;status=av_interleaved_write_frame(j.output,j.packet);wrote=true;}
+        else status=avcodec_send_packet(j.decode,j.packet);
+        av_packet_unref(j.packet);if(status<0)return status;if(convert&&(status=receiveFrames())<0)return status;
+    }
+    if(status!=AVERROR_EOF)return status;
+    if(convert){if((status=avcodec_send_packet(j.decode,nullptr))<0||(status=receiveFrames())<0||(status=resample(nullptr))<0||(status=drainFifo(true))<0)return status;
+        if((status=avcodec_send_frame(j.encode,nullptr))<0||(status=writePackets())<0)return status;}
+    if(!wrote||!alive(1))return AVERROR_EXIT;
+    if((status=av_write_trailer(j.output))<0)return status;
+    avio_flush(j.output->pb);if(j.output->pb->error<0)return j.output->pb->error;
+    return avio_closep(&j.output->pb);
+}
+extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_exportAac(JNIEnv* e,jobject,jstring source,jstring target,jobject progress){
+    try{int code=progress?m4aRun(e,source,target,progress,false):AVERROR(EINVAL);if(code<0){char detail[AV_ERROR_MAX_STRING_SIZE];av_strerror(code,detail,sizeof(detail));std::string message="AAC export failed: "+std::to_string(code)+" ("+detail+")";fail(e,message.c_str());}}catch(const std::exception&){fail(e,"AAC export failed");}
+}
+extern "C" JNIEXPORT void JNICALL Java_com_musicglass_desktop_NativeAudio_exportConvertAac(JNIEnv* e,jobject,jstring source,jstring target,jobject progress){
+    try{int code=progress?m4aRun(e,source,target,progress,true):AVERROR(EINVAL);if(code<0){char detail[AV_ERROR_MAX_STRING_SIZE];av_strerror(code,detail,sizeof(detail));std::string message="AAC conversion failed: "+std::to_string(code)+" ("+detail+")";fail(e,message.c_str());}}catch(const std::exception&){fail(e,"AAC conversion failed");}
+}

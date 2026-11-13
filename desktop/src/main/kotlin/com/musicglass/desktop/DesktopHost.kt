@@ -30,8 +30,9 @@ internal class DesktopHost(
     scrobbleFactory:((File,com.musicglass.data.SqliteLibraryRepository)->DesktopScrobbling)?=null,
     accountRuntimeFactory:((File,AccountSessionCoordinator,kotlinx.coroutines.CoroutineScope)->DesktopAccountRuntime)?=null,
     accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null,
+    m4aBackend:M4aBackend?=null,
 ) : AutoCloseable,EncoreDataSource {
-    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory)
+    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory,m4aBackend)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
     val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)

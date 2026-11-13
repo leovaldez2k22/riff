@@ -123,6 +123,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
+                M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
                 AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
 
                 // Floating glass overlay sheet for narrow widths when inspector cannot dock
