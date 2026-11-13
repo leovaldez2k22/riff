@@ -282,6 +282,18 @@ internal class QueueCoordinator(private val context: Context, private val scope:
             if (existing == null) { queuedIds.add(track.videoId); val item = catalogItem(track)
                 if (insertAt >= 0) player.addMediaItem(insertAt.coerceAtMost(player.mediaItemCount), item)
                 else { player.addMediaItem(queueOrder.nextSlot(player), item); queueOrder.userAdded(item) } }
+            else if (insertAt < 0) {
+                // Owner, 13 Nov: Add to queue on a song already queued moves it to play right after the current one.
+                val current = player.currentMediaItemIndex
+                val target = playNextIndex(existing, current)
+                if (target != null) {
+                    if (target != existing) player.moveMediaItem(existing, target)
+                    // Now the user's choice: no longer a recommendation passed over when it cannot play.
+                    val moved = player.getMediaItemAt(target); autoEntries.remove(moved.entryId()); queueOrder.userAdded(moved)
+                    events.append("queued_song_moved_next")
+                    persistence().save(player)
+                }
+            }
             return SessionResult(SessionResult.RESULT_SUCCESS)
         }
         if (args.containsKey("replacePosition") && tracks.size == 1 && player.mediaItemCount > 0) {
@@ -517,13 +529,29 @@ internal class QueueCoordinator(private val context: Context, private val scope:
 internal fun sameRecording(mediaId: String, title: String?, artist: String?, track: ProviderTrack) =
     mediaId == "yt:${track.videoId}" || queueRecordingKey(title, artist, mediaId.removePrefix("yt:")) == track.recordingKey()
 
-internal enum class EnqueueOutcome { Added, AlreadyQueued }
-/** What Add to queue does to [queue], by the rule the service follows: a recording already queued is never added twice (Q18-018). */
-internal fun enqueueOutcome(queue: List<QueueEntry>, track: ProviderTrack): EnqueueOutcome =
-    if (queue.any { sameRecording(it.mediaId, it.title, it.artist, track) }) EnqueueOutcome.AlreadyQueued else EnqueueOutcome.Added
-/** The notice for [outcome]: it says what happened, and nothing when nothing did. */
+internal enum class EnqueueOutcome { Added, MovedNext, Playing }
+/**
+ * What Add to queue does to [queue] (its song at [current] playing), by the rule the service follows: a recording already
+ * queued is never added twice (Q18-018); it moves to play right after the current song instead (owner, 13 Nov), unless
+ * it is the song playing.
+ */
+internal fun enqueueOutcome(queue: List<QueueEntry>, current: Int, track: ProviderTrack): EnqueueOutcome {
+    val at = queue.indexOfFirst { sameRecording(it.mediaId, it.title, it.artist, track) }
+    return when { at < 0 -> EnqueueOutcome.Added; at == current -> EnqueueOutcome.Playing; else -> EnqueueOutcome.MovedNext }
+}
+/**
+ * Where a queued song at [existing] goes to play right after the song at [current], as Media3's moveMediaItem target;
+ * null for the song playing. A song from earlier in the queue lands at [current], since the current song shifts up one.
+ */
+internal fun playNextIndex(existing: Int, current: Int): Int? = when {
+    existing == current -> null
+    existing < current -> current
+    else -> current + 1
+}
+/** The notice for [outcome]: it says what happened. */
 internal fun enqueueNotice(outcome: EnqueueOutcome) = when (outcome) {
-    EnqueueOutcome.AlreadyQueued -> string(R.string.already_in_the_queue)
+    EnqueueOutcome.MovedNext -> string(R.string.moved_to_play_next)
+    EnqueueOutcome.Playing -> string(R.string.already_playing)
     EnqueueOutcome.Added -> string(R.string.added_to_queue)
 }
 
