@@ -73,12 +73,18 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
             app?.viewTreeObserver?.takeIf {it.isAlive}?.removeOnPreDrawListener(refresh)
         }
     }
+    // Phase 8.2: every pop-out is Kyant glass over the app beneath, lined up by screen positions (RiffKyantPopup.kt).
+    // Solid controls and a pop-out with nothing to read keep the opaque drawing below.
+    if(backdrop!=null && intensity>=0f && style.quality!=GlassQuality.Solid) {
+        val screen=remember(backdrop) {ScreenBackdrop(backdrop) {appFrame}}
+        return kyantPopupGlass(screen,cornerRadius,intensity,style)
+    }
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
         if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
             if(backdrop!=null) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
-                val blur=22f*density*intensity.coerceAtLeast(0f)
+                val blur=RiffMenu.blur.value*density*intensity.coerceAtLeast(0f)
                 val reach=glassReach(blur)
                 val radius=cornerRadius.toPx().coerceAtMost(size.minDimension/2f)
                 blurred.renderEffect=glassEffect(piece,spec,blur,reach,size.width,size.height,radius,density,1f)
@@ -119,7 +125,8 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
  */
 @Composable internal fun GlassNotice(data:SnackbarData) {
     val shape=RoundedCornerShape(RiffRadius.card)
-    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card)
+    // Drawn after GlassScene closes, so outside the scene it reads: Kyant glass (8.3, notices).
+    Row(Modifier.padding(horizontal=RiffSpace.block).fillMaxWidth().riffGlass(GlassRole.Menu,RiffRadius.card,kyant=true)
         .clip(shape).background(Color(0xFF171C27).copy(alpha=.35f)).heightIn(min=RiffSpace.touch).padding(start=RiffSpace.block,end=RiffSpace.tight),
         verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(data.visuals.message,color=White,style=RiffText.body,modifier=Modifier.weight(1f).padding(vertical=RiffSpace.rowGap))

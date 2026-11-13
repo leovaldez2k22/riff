@@ -157,6 +157,8 @@ internal object RiffGlassPopup {
  */
 internal object RiffMenu {
     val corner = 28.dp
+    /** The pop-outs' frosted blur at 100% Frost intensity. */
+    val blur = 22.dp
     val minWidth = 230.dp
     val maxWidth = 290.dp
     val row = 48.dp
