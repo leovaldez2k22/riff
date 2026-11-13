@@ -1698,6 +1698,36 @@
       "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
       "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
       "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/BlendCode.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/BlendCode.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.28: v1 wire/merge and scoped local playlist flow; D16 replaces camera with bounded pasted/dropped raster input. Owner-fenced six-wide label jobs survive the 30 s UI wait and dialog close. No account write."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/BlendImages.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/BlendScreen.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.28: v1 wire/merge and scoped local playlist flow; D16 replaces camera with bounded pasted/dropped raster input. Owner-fenced six-wide label jobs survive the 30 s UI wait and dialog close. No account write."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/BlendController.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/BlendScreen.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.28: v1 wire/merge and scoped local playlist flow; D16 replaces camera with bounded pasted/dropped raster input. Owner-fenced six-wide label jobs survive the 30 s UI wait and dialog close. No account write."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/BlendStage.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/BlendScreen.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.28: v1 wire/merge and scoped local playlist flow; D16 replaces camera with bounded pasted/dropped raster input. Owner-fenced six-wide label jobs survive the 30 s UI wait and dialog close. No account write."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/BlendCodeTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/BlendCodeTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.28: every shipped packing/Base45/QR/refusal/deduplication/fusion case copied."
     }
   ]
 }

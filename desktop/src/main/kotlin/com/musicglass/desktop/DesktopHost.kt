@@ -31,8 +31,9 @@ internal class DesktopHost(
     accountRuntimeFactory:((File,AccountSessionCoordinator,kotlinx.coroutines.CoroutineScope)->DesktopAccountRuntime)?=null,
     accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null,
     m4aBackend:M4aBackend?=null,
+    blendLookup:(suspend(String)->ProviderHomeCard?)?=null,blendWaitMs:Long=30000,
 ) : AutoCloseable,EncoreDataSource {
-    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory,m4aBackend)
+    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory,accountRuntimeFactory,accountMutationFactory,m4aBackend,blendLookup,blendWaitMs)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
     val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)

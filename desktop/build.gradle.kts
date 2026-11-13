@@ -13,6 +13,7 @@ kotlin { jvmToolchain(21) }
 
 dependencies {
     implementation(project(":desktop-data"))
+    implementation(libs.zxing.core)
     implementation("com.ibm.icu:icu4j:78.3")
     implementation("com.microsoft.onnxruntime:onnxruntime:1.31.1")
     implementation(compose.desktop.currentOs)
@@ -49,7 +50,7 @@ val copyRiffFont = tasks.register<Copy>("copyRiffFont") {
 }
 sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/riffResources")) }
 val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
-    from(rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"))
+    from(rootProject.file("licenses/ZXING-APACHE-2.0.txt"),rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"))
     into(layout.buildDirectory.dir("generated/riffResources/META-INF/licenses"))
 }
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }

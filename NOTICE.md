@@ -103,3 +103,6 @@ locally per scope. Source matching, guest-version checks and parsers are adapted
 own GPL-3.0 implementation. The existing Ktor CIO dependency supplies the dedicated metadata client.
 
 Desktop sign-in includes the signed x64 WebView2Loader.dll and native SDK headers from Microsoft.Web.WebView2 1.0.3650.58. Copyright Microsoft Corporation; BSD-3-Clause package license: licenses/WEBVIEW2-BSD-3-CLAUSE.txt. Evergreen WebView2 Runtime is a separately installed prerequisite and is not bundled.
+
+
+Riff Desktop uses ZXing core 3.5.3, copyright its contributors, under the Apache License, Version 2.0. The license is reproduced in licenses/ZXING-APACHE-2.0.txt and packaged under META-INF/licenses. ZXing reads and draws Blend QR codes locally; no camera library is bundled.

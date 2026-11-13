@@ -60,5 +60,8 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
 }
 
 /** OS drops route playlist files into the same preview as the explicit picker; no file URL is opened. */
-internal fun desktopDroppedFile(file:java.io.File):DesktopCommand = if(file.extension.lowercase() in setOf("csv","m3u","m3u8","json"))
-    DesktopCommand.PlaylistImport(PlaylistImportAction.Read(file)) else DesktopCommand.AddFileToQueue(file)
+internal fun desktopDroppedFile(file:java.io.File,blendOpen:Boolean=false):DesktopCommand = when {
+    blendOpen||file.extension.lowercase() in setOf("png","jpg","jpeg","bmp","gif","webp")->DesktopCommand.Blend(BlendAction.Read(BlendImage.FileImage(file)))
+    file.extension.lowercase() in setOf("csv","m3u","m3u8","json")->DesktopCommand.PlaylistImport(PlaylistImportAction.Read(file))
+    else->DesktopCommand.AddFileToQueue(file)
+}
