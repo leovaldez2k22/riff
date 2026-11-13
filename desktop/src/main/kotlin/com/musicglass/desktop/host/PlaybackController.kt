@@ -120,9 +120,18 @@ internal class PlaybackController(private val host: HostContext) {
                         }
                     }
                 }
+                is DesktopCommand.ApplyHeadphoneProfile -> {
+                    val (config,profile)=applyHeadphoneProfile(snapshot.equalizerConfig,snapshot.headphoneProfile,command.fit)
+                    handle(DesktopCommand.SetEqualizer(config))
+                    mutableState.value=snapshot.copy(headphoneProfile=profile);persistPlaybackSnapshot()
+                }
+                DesktopCommand.RevertHeadphoneProfile -> {
+                    snapshot.headphoneProfile?.let{profile->handle(DesktopCommand.SetEqualizer(revertHeadphoneProfile(snapshot.equalizerConfig,profile)))}
+                    mutableState.value=snapshot.copy(headphoneProfile=null);persistPlaybackSnapshot()
+                }
                 is DesktopCommand.SetEqualizer -> {
                     val config = checkedEqualizer(command.configuration)
-                    mutableState.value = snapshot.copy(equalizerConfig = config, eqPreset = config.preset)
+                    mutableState.value = snapshot.copy(equalizerConfig = config, eqPreset = config.preset,headphoneProfile=snapshot.headphoneProfile.takeIf{config.manual==snapshot.equalizerConfig.manual&&config.preset==snapshot.equalizerConfig.preset})
                     sendDsp()
                     persistPlaybackSnapshot()
                 }

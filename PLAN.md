@@ -1994,12 +1994,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** The tap copies into a buffer allocated in advance, and the bars are computed off the render thread, so Task 7.5's allocation-free path still holds. Desktop taps after the mix, so a blend never counts twice. With reduced motion, the view is a still image (Q10).
   - **Verification Step:** Output samples are bit-identical with the view on and off. Task 7.5's allocation test still passes. No IPC frames are sent while the view is hidden.
 
-- **[ ] Task 12.13: AutoEq headphone presets (#11)**
+- **[x] Task 12.13: AutoEq headphone presets (#11)**
   - **Goal:** Searchable headphone presets for the equalizer. Needs Task 7.3.
   - **Files to Create / Modify / Delete:** Modify `$D/CanonicalEqualizerCurve.kt` and the sound settings screen. Use the same fitted dataset file as Android's Plus build.
   - **Key Classes, Interfaces & Signatures:** The same preset format and fit-error label as Android.
   - **Implementation Details:** Share the data file instead of copying it, as Task 1.5 does with tokens. Applying a preset keeps the listener's own curve for Revert.
   - **Verification Step:** Desktop's curve for each preset matches Android's within the 1.5e-5 equalizer tolerance. No clipping on Android's headroom sweeps at 44.1 and 48 kHz.
+  - **Done 13 November 2026 (Step 14 / R2.19):** Single pinned Android TSV consumed by a checked Gradle resource copy, all 8,827 profiles with source/rig attribution; lazy off-thread search, bounded local ParametricEQ/GraphicEQ fit/preview and Manual-only apply/Revert. Original curve and profile survive restart; manual editing/preset choice forget profile ownership. Source correction: bundled data contains pre-fitted gains and error, not original filters; its preview shows the fitted curve only. All five Android library cases plus import/host/oracle/PCM/UI/regression checks pass: 9 suites / 26 tests, zero failures/skips. A one-byte-changed temporary copy is refused; packaged data and MIT license match exactly. Four offscreen PNGs, zero windows. Final desktop lane PASS_LOCAL: 167 suites / 866 tests, zero failures/skips, compile/provider-jvm PASS. Three parity rows closed (94 unfinished); 226 watched pairs retain only two old ArtworkMath warnings. Hearing, native picker/screen/DPI and endpoint acceptance remain held. canonicalEqualizerAcceptance was inspected and not run because even muted it opens WASAPI. [Status/receipts](docs/desktop/autoeq-status.md).
 
 - **[ ] Task 12.14: Pitch independent of speed (#23)**
   - **Goal:** ±6 semitones for songs, per session (Q23). Needs Task 7.1.
