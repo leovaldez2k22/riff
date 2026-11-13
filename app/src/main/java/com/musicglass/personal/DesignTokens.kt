@@ -101,15 +101,34 @@ internal object RiffGlassControl {
 
 /** Kyant Phase 6.3: the diagnostic button's size and its first glass (roadmap 6.3, step 2). */
 internal object KyantProof {
-    val area = 220.dp
+    val area = 300.dp
     val button = DpSize(200.dp, 64.dp)
     val corner = 32.dp
-    val blur = 2.dp
-    val height = 12.dp
-    val amount = 24.dp
+    /**
+     * Owner, 13 Nov: bend and frost follow the user's own settings. Per 100 % of Glass intensity (150 % by default):
+     * the lens edge and how far it bends, in dp. Blur is [BLUR_BASE] plus Frost intensity times [FROST_RANGE] when
+     * Frosted glass is on (10 % by default).
+     */
+    const val HEIGHT_PER = 16f
+    const val AMOUNT_PER = 32f
+    const val BLUR_BASE = 2f
+    const val FROST_RANGE = 24f
     /** Solid controls' edge, as Riff's own solid glass draws it. */
     val edge = 1.dp
     const val DRIFT_MS = 6_000
+}
+
+/** Kyant's liquid switch, at the demo's sizes (RiffLiquidToggle.kt); the touch area is at least 48 dp tall. */
+internal object RiffLiquidSwitch {
+    val touch = DpSize(64.dp, 48.dp)
+    val track = DpSize(64.dp, 28.dp)
+    val thumb = DpSize(40.dp, 24.dp)
+    val travel = 20.dp
+    val inset = 2.dp
+    val blur = 8.dp
+    val lensHeight = 5.dp
+    val lensAmount = 10.dp
+    val shadow = 4.dp
 }
 
 /** Feature 2: popups' corner when the caller doesn't give one (the song menus'). */

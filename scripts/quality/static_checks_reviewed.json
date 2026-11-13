@@ -34,6 +34,11 @@
     {"file": "LibraryHistoryScreens.kt", "contains": "Text(\"YouTube Music\")", "reason": "The provider's name, the same in every language."}
   ],
   "motion": [
+    {"file": "RiffLiquidToggle.kt", "contains": "VALUE = spring(1f, 1000f, .001f)", "reason": "Kyant's liquid switch springs, as in the demo (owner, 13 Nov): they follow the finger and settle it; reduced motion snaps the value and skips the press swell."},
+    {"file": "RiffLiquidToggle.kt", "contains": "VELOCITY = spring(.5f, 300f, .01f)", "reason": "Kyant's liquid switch springs, as in the demo (owner, 13 Nov): they follow the finger and settle it; reduced motion snaps the value and skips the press swell."},
+    {"file": "RiffLiquidToggle.kt", "contains": "PRESS = spring(1f, 1000f, .001f)", "reason": "Kyant's liquid switch springs, as in the demo (owner, 13 Nov): they follow the finger and settle it; reduced motion snaps the value and skips the press swell."},
+    {"file": "RiffLiquidToggle.kt", "contains": "SCALE_X = spring(.6f, 250f, .001f)", "reason": "Kyant's liquid switch springs, as in the demo (owner, 13 Nov): they follow the finger and settle it; reduced motion snaps the value and skips the press swell."},
+    {"file": "RiffLiquidToggle.kt", "contains": "SCALE_Y = spring(.7f, 250f, .001f)", "reason": "Kyant's liquid switch springs, as in the demo (owner, 13 Nov): they follow the finger and settle it; reduced motion snaps the value and skips the press swell."},
     {"file": "AccountScreen.kt", "contains": "glow.animateTo(1f, tween(900))", "reason": "Sign-in's designed sequence (Q18-013, sign-in-design.md): its own long, deliberate timings, already calm; reduced motion snaps it."},
     {"file": "AccountScreen.kt", "contains": "grow.animateTo(1.4f, tween(1000", "reason": "Sign-in's designed sequence (Q18-013, sign-in-design.md): its own long, deliberate timings, already calm; reduced motion snaps it."},
     {"file": "AccountScreen.kt", "contains": "aura.animateTo(1f, tween(1600))", "reason": "Sign-in's designed sequence (Q18-013, sign-in-design.md): its own long, deliberate timings, already calm; reduced motion snaps it."},

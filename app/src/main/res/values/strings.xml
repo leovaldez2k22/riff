@@ -956,6 +956,7 @@
     <string name="glass_gallery_slider">A glass slider</string>
     <string name="kyant_proof_title">Kyant glass (test)</string>
     <string name="kyant_proof_button">Kyant · %1$d</string>
+    <string name="kyant_proof_switch">Kyant switch (test)</string>
     <string name="diagnostics_detail">How Riff last closed, as Android reports it, and the errors Riff recorded. Nothing leaves the phone unless you share it.</string>
     <string name="last_exits">Last exits</string>
     <string name="no_exits_recorded">No exits recorded yet.</string>
