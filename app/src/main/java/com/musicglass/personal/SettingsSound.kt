@@ -314,7 +314,7 @@ import kotlin.math.sin
                 }
             }
             Box(Modifier.align(Alignment.Center).fillMaxWidth(.62f).height(RiffSettings.glassPill)
-                .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes))
+                .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes, kyant = true))
             Text(string(R.string.settings_preview), color = White, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(RiffSpace.item).background(Color.Black.copy(alpha = .25f), RoundedCornerShape(RiffRadius.pill))
                     .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight / 2))
