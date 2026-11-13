@@ -36,11 +36,15 @@ class AutomixTransitionStats {
         val tails = windows.associate { (n, duration, tailStart) -> n to envelope(File(folder, "$n.tail.pcm"), tailStart, duration, grids["$n.tail"]) }
         val heads = windows.associate { (n, duration, _) -> n to envelope(File(folder, "$n.head.pcm"), 0, duration, grids["$n.head"]) }
         val automix = HashMap<String, MutableList<Long>>(); val smart = HashMap<String, MutableList<Long>>()
-        var echoes = 0; var narrow = 0
+        var echoes = 0; var narrow = 0; var clashes = 0; var keyed = 0; var shortened = 0; var cutMs = 0L
         for (a in windows.map { it.first }) for (b in windows.map { it.first }) {
             if (a == b) continue
             val tail = tails[a]!!; val head = heads[b]!!
-            planSmartTransition(tail, head, onBeat = true, shelved = true)?.let { p ->
+            if (tail.key != null && head.key != null) { keyed++; if (keysClash(tail.key, head.key)) clashes++ }
+            val unkeyed = planSmartTransition(tail.withoutKey(), head.withoutKey(), onBeat = true, shelved = true)
+            planSmartTransition(tail, head, onBeat = true, shelved = true)?.also { p ->
+                if (unkeyed != null && unkeyed.blendMs > p.blendMs) { shortened++; cutMs += unkeyed.blendMs - p.blendMs }
+            }?.let { p ->
                 automix.getOrPut(p.why) { ArrayList() } += p.blendMs
                 p.echo?.let { echoes++; if (echoLoudAndPercussive(tail, it.cutMs)) narrow++ }
             }
@@ -60,9 +64,19 @@ class AutomixTransitionStats {
         table("Automix (Riff+)", automix); table("Smart", smart)
         out.append(String.format(Locale.ROOT, "Echo-outs: %d; the narrower row (loud and percussive at the cut) would keep %d (%.0f %%). Not applied: the owner listens first (Q1).\n",
             echoes, narrow, if (echoes == 0) 0.0 else 100.0 * narrow / echoes))
+        // Automix plan 2.5: the set has each song's start and end only, so a window's key is checked against the
+        // other end's (a proxy for the whole song's): how often the two agree, MIREX-weighted.
+        val both = windows.map { it.first }.mapNotNull { n -> tails[n]!!.key?.let { t -> heads[n]!!.key?.let { h -> t to h } } }
+        fun MusicalKeyOf(k: KeyGuess) = MusicalKey(k.tonic, k.minor)
+        val mirex = both.map { (t, h) -> MusicalKey.mirexScore(MusicalKeyOf(t), MusicalKeyOf(h)) }
+        out.append(String.format(Locale.ROOT, "\nKeys (2.5): a sure key in %d of %d tails and %d of %d heads; both ends of %d songs, agreeing at %.3f MIREX-weighted (%d exactly). " +
+            "Pairs with both keys: %d; clashing (more than 2 steps): %d (%.1f %%), whose blends are held to 6 s. Automix blends the keys shortened: %d, by %.1f s on average.\n",
+            tails.values.count { it.key != null }, tails.size, heads.values.count { it.key != null }, heads.size, both.size,
+            if (mirex.isEmpty()) 0.0 else mirex.average(), mirex.count { it == 1.0 }, keyed, clashes, if (keyed == 0) 0.0 else 100.0 * clashes / keyed, shortened, if (shortened == 0) 0.0 else cutMs / 1_000.0 / shortened))
         File(folder, "transition-stats.md").writeText(out.toString())
     }
 
+    private fun TrackEnvelope.withoutKey() = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, beats, kDb, null, vocalDb)
     private fun TrackEnvelope.withoutBeats() = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, null, kDb, key, vocalDb)
 
     private fun envelope(file: File, startMs: Long, durationMs: Long, grid: BeatGrid?): TrackEnvelope {
