@@ -168,17 +168,17 @@ internal fun providerThumbnail(node:JsonElement?):String? {
     visit(node);return urls.maxByOrNull{it.second}?.first
 }
 internal class ProviderUnavailableException(message:String):java.io.IOException(message)
-internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="")
+internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false)
 internal fun parseDesktopCatalogPage(root:JsonElement):DesktopCatalogPage {
     val notice=catalogRenderer(root,"musicTastebuilderRenderer")?.let{catalogText(it["message"])}
     val restriction=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE).containsMatchIn(root.toString())
     if(restriction)throw ProviderUnavailableException("YouTube Music reports it is unavailable in this network’s country. Local music and public YouTube search remain available.")
     check(catalogRenderer(root,"error")==null){"Provider returned an error envelope"}
-    val header=listOf("musicResponsiveHeaderRenderer","musicDetailHeaderRenderer","musicImmersiveHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
+    val header=listOf("musicEditablePlaylistDetailHeaderRenderer","musicResponsiveHeaderRenderer","musicDetailHeaderRenderer","musicImmersiveHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // A playlist row is an occurrence; preserve repeated video IDs by parsing each row separately.
     val contents=collection?.get("contents") as? JsonArray
-    return DesktopCatalogPage(contents?.flatMap(::parseCatalogCards)?:parseCatalogCards(root),catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root),moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")))
+    return DesktopCatalogPage(contents?.flatMap(::parseCatalogCards)?:parseCatalogCards(root),catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root),moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

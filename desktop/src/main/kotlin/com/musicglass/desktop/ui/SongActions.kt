@@ -9,11 +9,12 @@ internal data class ActionContext(
     val onChoosePlaylist:(()->Unit)?=null,
     val saved:Boolean?=null,
     val neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),val accountToken:AccountToken?=null,
-    val copyText:((String)->Unit)?=null
+    val copyText:((String)->Unit)?=null,
+    val accountConnected:Boolean=false,val accountLiked:Boolean?=null
 )
 
 /**
- * Only actions backed by a real host operation are offered; no account-write action. "Add to queue" plays next, as
+ * Only actions backed by a real, scoped host operation are offered. "Add to queue" plays next, as
  * Android's single-song action does (`enqueueNext`): after the current song and earlier picks (QueueOrder.nextSlot).
  */
 internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> = buildList {
@@ -23,8 +24,14 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
         })
         add(MenuAction("queue","Add to queue",RiffIcons.Queue){context.dispatch(DesktopCommand.AddTrackToQueue(song))})
     }
-    add(MenuAction("save",when(context.saved){true->"Remove local save";false->"Save locally";null->"Toggle saved locally"},RiffIcons.Library,"Ctrl+L") {context.dispatch(DesktopCommand.ToggleSavedTrack(song))})
-    context.onChoosePlaylist?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
+
+    val token=context.accountToken
+    val remote=context.accountConnected&&token!=null&&song.accountVideoId()!=null&&!song.isLive&&!song.isEpisode&&song.scope in setOf("local","guest",token.scope)
+    if(remote||song.scope in setOf("local","guest"))add(MenuAction("save",if(remote)if(context.accountLiked==true)"Unlike on YouTube Music"else"Like on YouTube Music"else when(context.saved){true->"Remove local save";false->"Save locally";null->"Toggle saved locally"},RiffIcons.Library,"Ctrl+L") {
+        context.dispatch(if(remote)DesktopCommand.AccountWrite(AccountWriteAction.Like(song,context.accountLiked!=true,checkNotNull(token)))else DesktopCommand.ToggleSavedTrack(song))
+    })
+    if(remote)add(MenuAction("account-playlist","Add to playlist (account)",RiffIcons.Add){context.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),checkNotNull(token))))})
+    context.onChoosePlaylist?.takeIf{!song.scope.startsWith("account_")||context.accountToken?.scope==song.scope}?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
     if(song.available&&song.playbackSource.startsWith("youtube:")&&song.scope in setOf("local","guest"))
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
     if(song.album.isNotBlank())add(MenuAction("album","Go to album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})
@@ -40,13 +47,14 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val host=LocalDesktopHost.current
     if(host==null){content();return}
-    val token by host.accounts.token.collectAsState()
-    val snapshot by host.state.collectAsState();var choosing by remember {mutableStateOf(false)}
-    val choose:(()->Unit)?=if(snapshot.libraryPlaylists.isEmpty())null else ({choosing=true})
+    val observedToken by host.accounts.token.collectAsState()
+    val snapshot by host.state.collectAsState();val token=snapshot.accountToken?:observedToken;var choosing by remember {mutableStateOf(false)}
+    val eligiblePlaylists=snapshot.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
+    val choose:(()->Unit)?=if(eligiblePlaylists.isEmpty())null else ({choosing=true})
     Box {
-        RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,
+        RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
             copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,content)
-        if(choosing)RiffMenuPopup(snapshot.libraryPlaylists.map {playlist->
+        if(choosing)RiffMenuPopup(eligiblePlaylists.map {playlist->
             MenuAction(playlist.id,playlist.name,RiffIcons.Library){host.dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));choosing=false}
         }){choosing=false}
     }

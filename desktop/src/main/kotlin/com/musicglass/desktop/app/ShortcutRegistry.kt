@@ -6,7 +6,7 @@ internal data class KeyCombo(val key:Key,val ctrl:Boolean=false,val shift:Boolea
 internal data class Shortcut(val id:String,val keys:KeyCombo,val label:String,val whenTyping:Boolean=false)
 internal object ShortcutRegistry {
     val all=listOf(
-        Shortcut("play",KeyCombo(Key.Spacebar),"Play or pause"),Shortcut("save",KeyCombo(Key.L,ctrl=true),"Toggle local save"),
+        Shortcut("play",KeyCombo(Key.Spacebar),"Play or pause"),Shortcut("save",KeyCombo(Key.L,ctrl=true),"Like or save locally"),
         Shortcut("next",KeyCombo(Key.DirectionRight,ctrl=true),"Next track"),Shortcut("previous",KeyCombo(Key.DirectionLeft,ctrl=true),"Previous track"),
         Shortcut("search",KeyCombo(Key.K,ctrl=true),"Search",true),Shortcut("seek-back",KeyCombo(Key.DirectionLeft),"Seek back 5 seconds"),
         Shortcut("seek-forward",KeyCombo(Key.DirectionRight),"Seek forward 5 seconds"),Shortcut("seek-back-far",KeyCombo(Key.DirectionLeft,shift=true),"Seek back 30 seconds"),
@@ -33,7 +33,7 @@ internal object ShortcutRegistry {
         when(id) {
             "lyrics-offset-down","lyrics-offset-up"->{val loaded=s.lyricsState as? LyricsLoadState.Loaded?:return false;if(s.lyricsTrackId!=s.currentTrack.id||s.lyricsTrackScope!=s.currentTrack.scope)return false;dispatch(lyricsNudgeCommand(s.currentTrack,loaded,if(id=="lyrics-offset-up")100 else -100))}
             "replay-peak"->{val peak=s.replayTarget()?:return false;dispatch(DesktopCommand.JumpToReplayPeak(peak))}
-            "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(DesktopCommand.ToggleSavedTrack(s.currentTrack))
+            "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
             "seek-back"->seek(-5000);"seek-forward"->seek(5000);"seek-back-far"->seek(-30000);"seek-forward-far"->seek(30000)

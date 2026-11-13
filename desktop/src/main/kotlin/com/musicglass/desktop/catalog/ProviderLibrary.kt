@@ -3,13 +3,17 @@ import com.musicglass.data.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal enum class AccountLibraryKind(val label:String,val browseId:String) {
     Playlists("Playlists","FEmusic_liked_playlists"),Favorites("Liked songs","VLLM"),Albums("Albums","FEmusic_liked_albums"),Artists("Artists","FEmusic_library_corpus_track_artists")
 }
 internal data class AccountLibraryView(val owner:String?=null,val pages:Map<AccountLibraryKind,PageState<ProviderHomeCard>> = emptyMap(),val refreshing:Boolean=false,val message:String?=null,val connected:Boolean=false)
 /** Android ProviderLibraryRepository read facade. The stable owner and content revision are part of this cache's identity. */
-internal class ProviderLibrary(val token:AccountToken,val revision:Long,private val request:suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage,private val current:()->Boolean) {
+internal class ProviderLibrary(val token:AccountToken,val revision:Long,private val request:suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage,private val current:()->Boolean,private val mutations:AccountMutationClient?) {
+    constructor(token:AccountToken,revision:Long,request:suspend(DesktopCommand.BrowseProvider)->DesktopCatalogPage,current:()->Boolean):this(token,revision,request,current,null)
     init{Scopes.validate(token.scope);require(token.scope.startsWith("account_")&&revision>=0)}
     private val cache=ConcurrentHashMap<Pair<AccountLibraryKind,String?>,DesktopCatalogPage>()
     private fun checkOwner(){if(!current())throw CancellationException("Account changed while reading library")}
@@ -43,6 +47,61 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
         checkOwner();return cards.values.toList()
     }
     suspend fun editablePlaylists()=scanLibraryPlaylists().filter{it.browseId !in setOf("VLLM","VLSE")}
+    private val editGate=Mutex()
+    private val uncertainLikes=mutableSetOf<String>()
+    private fun video(id:String){require(id.matches(Regex("[A-Za-z0-9_-]{11}"))){"Choose a YouTube Music song"}}
+    private fun writer()=checkNotNull(mutations){"Account writes are unavailable"}
+    private suspend fun sent(send:suspend()->MutationOutcome):MutationOutcome=try{send()}catch(c:CancellationException){currentCoroutineContext().ensureActive();MutationOutcome.Unknown}catch(e:MusicSessionRefused){throw e}catch(e:Exception){
+        val neverSent=generateSequence<Throwable>(e){it.cause}.take(8).any{it is java.net.UnknownHostException||it is java.net.ConnectException||it is java.net.NoRouteToHostException}
+        if(neverSent)MutationOutcome.Rejected else MutationOutcome.Unknown
+    }
+    private fun failed(error:Exception,added:Int=0,already:Int=0)=WriteResult(false,added,already,if(error is AccountMutationUnconfirmed)error.message else "YouTube Music could not confirm the change. Review the account and try again.",error is AccountMutationUnconfirmed)
+    suspend fun rating(id:String):Boolean? {video(id);checkOwner();return writer().rating(id).also{checkOwner()}}
+    private suspend fun readBackRating(id:String):Boolean=try{rating(id)?:throw AccountMutationUnconfirmed()}catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){throw AccountMutationUnconfirmed()}
+    suspend fun setLiked(id:String,liked:Boolean):WriteResult=editGate.withLock {
+        try {video(id);checkOwner()
+            if(id in uncertainLikes){val known=readBackRating(id);uncertainLikes.remove(id);if(known==liked)return@withLock WriteResult(true).also{cache.clear()}}
+            val outcome=sent{likeOutcome(writer().rate(id,liked))};checkOwner()
+            when(outcome){
+                MutationOutcome.Acknowledged->Unit
+                MutationOutcome.Rejected->throw AccountMutationRejected()
+                MutationOutcome.Unknown->{uncertainLikes+=id;val known=readBackRating(id);uncertainLikes.remove(id);if(known!=liked)throw AccountMutationRejected()}
+            }
+            cache.clear();WriteResult(true)
+        }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(e:Exception){failed(e)}
+    }
+    /** Fresh and complete; preserves repeated occurrences for resumable copying. */
+    suspend fun completePlaylist(id:String):AccountPlaylistContents {
+        checkedRemotePlaylist(id);checkOwner();var cursor:String?=null;var editable=false;val seen=mutableSetOf<String>();val songs=mutableListOf<String>()
+        do{val p=request(DesktopCommand.BrowseProvider(id,cursor,accountScope=token.scope));checkOwner();if(cursor==null)editable=p.editable
+            songs+=p.cards.mapNotNull{it.videoId?.takeIf{v->v.matches(Regex("[A-Za-z0-9_-]{11}"))}};check(songs.size<=100000){"Playlist is too large to check safely"}
+            cursor=p.next;if(cursor!=null)check(seen.add(cursor)){"Playlist paging did not finish"}
+        }while(cursor!=null)
+        return AccountPlaylistContents(songs,editable)
+    }
+    private suspend fun appendChecked(id:String,videoId:String,before:Int){
+        checkOwner();val outcome=sent{playlistEditOutcome(writer().append(id,videoId))};checkOwner();cache.clear()
+        when(outcome){MutationOutcome.Acknowledged->Unit;MutationOutcome.Rejected->throw AccountMutationRejected();MutationOutcome.Unknown->{val now=try{completePlaylist(id).ids.count{it==videoId}}catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){throw AccountMutationUnconfirmed()};if(now<=before)throw AccountMutationUnconfirmed()}}
+    }
+    /** One occurrence, including repeats, for an explicitly confirmed playlist copy. */
+    suspend fun appendOccurrence(id:String,videoId:String):Result<Unit> =editGate.withLock {
+        try{video(videoId);val list=completePlaylist(id);check(list.editable){"Playlist is read-only"};appendChecked(id,videoId,list.ids.count{it==videoId});Result.success(Unit)}
+        catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(e:Exception){Result.failure(if(e is AccountMutationUnconfirmed)e else AccountMutationRejected())}
+    }
+    suspend fun addToPlaylist(playlistId:String,ids:List<String>):WriteResult=editGate.withLock {
+        var added=0;var already=0
+        try{require(ids.size in 1..5000);ids.forEach(::video);val list=completePlaylist(playlistId);check(list.editable){"Playlist is read-only"};val there=list.ids.toMutableSet()
+            for(id in ids){if(!there.add(id)){already++;continue};appendChecked(playlistId,id,0);added++}
+            WriteResult(true,added,already)
+        }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(e:Exception){failed(e,added,already)}
+    }
+    suspend fun createPlaylist(title:String):Result<String> =editGate.withLock {
+        try{checkOwner();val name=title.trim();require(name.isNotEmpty()&&name.length<=150){"Use a playlist name up to 150 characters"};var reply:MutationReply?=null
+            val outcome=sent{writer().create(name).also{reply=it}.let(::createPlaylistOutcome)};checkOwner();cache.clear()
+            when(outcome){MutationOutcome.Acknowledged->Result.success(checkNotNull(createdPlaylistId(checkNotNull(reply))).let{if(it.startsWith("VL"))it else "VL$it"});MutationOutcome.Rejected->Result.failure(com.musicglass.data.PlaylistCreateRejected());MutationOutcome.Unknown->Result.failure(com.musicglass.data.PlaylistCreateUnconfirmed())}
+        }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){Result.failure(com.musicglass.data.PlaylistCreateRejected())}
+    }
+
 }
 internal fun encodeLibraryCard(card:ProviderHomeCard):String=buildJsonObject{
     encodeSpeedDialPins(listOf(card)).single().jsonObject.forEach{(key,value)->put(key,value)}

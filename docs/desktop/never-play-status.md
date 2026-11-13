@@ -35,4 +35,4 @@ Early failures were fixed, not accepted as flakes: append order initially used t
 
 **Native/listening held:** blocked next during a blend, skip-now during presented overlap, real repeat/direct-once output behavior. Memory tests do not close that gate. `nativeAudioTest`, `nativeBackgroundTest` and audio-endpoint acceptance were not run.
 
-**Owner screen check:** menus/labels, selection counts and capacity notices, Settings list/Undo, DPI/large text and account list switching when the account UI exists. No window was opened. Account feedback/undo stays Step 20/D8; no new decision is required for the local implementation. No later feature step was started.
+**Owner screen check:** menus/labels, selection counts and capacity notices, Settings list/Undo, DPI/large text and account list switching when the account UI exists. No window was opened. R2.7 implements D8’s enumerated like/add/confirmed-copy brief; account NotInterested feedback/dislike/Undo remains the named 9.5 follow-up. no new decision is required for the local implementation. No later feature step was started.

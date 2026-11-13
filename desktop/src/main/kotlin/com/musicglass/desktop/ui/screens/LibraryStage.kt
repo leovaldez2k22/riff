@@ -38,6 +38,7 @@ internal data class LibraryScreenState(val catalog:DesktopCatalog,val downloads:
 @Composable
 internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPlayTrack: (SongItem) -> Unit, onOpenAlbum: (String) -> Unit = {}, onOpenArtist: (String) -> Unit = {}, onOpenPlaylist: (String) -> Unit = {}, modifier: Modifier = Modifier) {
     LaunchedEffect(state.accountAvailable){if(state.accountAvailable)dispatch(DesktopCommand.LoadAccountLibrary)}
+    val copyAccount=LocalDesktopHost.current?.state?.collectAsState()?.value
     val catalog=state.catalog
     val downloadRows=state.downloads.filter{(it.job.scope to it.job.trackId)!=state.pendingRemoval}
     var selectedCategory by rememberSaveable { mutableStateOf("Playlists") }
@@ -70,6 +71,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
             RiffText("Your Library", style=RiffText.largeTitle, color=RiffColors.white)
             Spacer(Modifier.height(RiffSpace.tight))
             RiffText("Your collections, playlists, and offline music", style=RiffText.body, color=RiffColors.muted)
+            if(copyAccount?.accountState is AccountState.SignedIn)DataAction("Copy a device playlist to YouTube Music"){copyAccount.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Sources(it)))}}
         }
 
         item { LibraryTools() }
