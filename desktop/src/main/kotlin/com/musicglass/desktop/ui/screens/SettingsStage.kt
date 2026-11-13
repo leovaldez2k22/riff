@@ -5,9 +5,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 
-internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),DataTransfer("Data transfer") }
+internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer") }
 
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState()) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
     val glassQuality=state.glassQuality;val reducedMotion=state.reducedMotion;val volumeBoost=state.volumeBoost;val crossfadeEnabled=state.crossfadeEnabled
@@ -21,11 +21,12 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
             SettingsSection.entries.forEach{value->DataAction(value.label,selected=section==value){section=value}}
         }
         @Composable fun Detail(modifier:Modifier) {
+            if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,modifier);return}
             if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,modifier);return}
             RiffLazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 item{RiffText(section.label,style=RiffText.largeTitle)}
                 when(section) {
-                    SettingsSection.DataTransfer->Unit
+                    SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
                     SettingsSection.Appearance->{
                         item{SettingsCard("Glass quality") {GlassQuality.entries.forEach{quality->DataAction(quality.name,selected=quality==glassQuality){onSetGlassQuality(quality)}}}}
                         item{SettingsCard("Lyrics") {SettingsToggle("Blur other lyric lines",state.lyricsBlur){dispatch(DesktopCommand.SetLyricsBlur(it))}}}
@@ -78,6 +79,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         }
                     }
                     SettingsSection.Privacy->{
+                        item{DataAction("Scrobbling"){section=SettingsSection.Scrobbling}}
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
                         item{SettingsCard("Search") {SettingsToggle("Provider suggestions",state.searchSuggestionsEnabled){dispatch(DesktopCommand.SetSearchSuggestions(it))}}}
                         item{RiffText("Mood photographs send mood words to Openverse and Wikimedia Commons. Image attribution appears on the mood header. Lyrics lookup sends the playing track’s title, artist, album and duration to the approved lyrics services.",color=RiffColors.muted,maxLines=8)}

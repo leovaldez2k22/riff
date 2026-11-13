@@ -27,8 +27,9 @@ internal class DesktopHost(
     sessionTiming: SessionTiming = SessionTiming(),
     lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
     replayPeaks:ReplayPeaks?=null,
+    scrobbleFactory:((File,com.musicglass.data.SqliteLibraryRepository)->DesktopScrobbling)?=null,
 ) : AutoCloseable,EncoreDataSource {
-    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks)
+    private val context = HostContext(audioBridge, directory, executor, initialState, describeSource, audioExecutor, enableDataLayer, catalogGateway, searchProvider, sessionTiming,lyricsLookup,replayPeaks,scrobbleFactory)
     /** The same flow as the context's; `AsyncControllerContractTest` reaches it by reflection. */
     @Suppress("unused") private val mutableState: MutableStateFlow<HostSnapshot> = context.mutableState
     val state: StateFlow<HostSnapshot> = ProjectedStateFlow(context.state, HostSnapshot::asPresented)

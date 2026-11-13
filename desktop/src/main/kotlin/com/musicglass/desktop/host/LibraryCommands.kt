@@ -53,6 +53,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     }
                     mutableState.value=snapshot.copy(notificationMessage="$added download requests added; $skipped already present, repeated or not downloadable; $failed failed")
                 }
+                is DesktopCommand.Scrobble -> { val service=scrobbling?:return;scope.launch(Dispatchers.IO){service.act(command.action)} }
                 is DesktopCommand.PlaylistImport -> { if(command.action is PlaylistImportAction.Read)host.handle(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist));playlistImports.handle(command.action,command.expected) }
                 is DesktopCommand.PreviewAndroidBackup -> previewAndroidBackup(command.file)
                 DesktopCommand.ImportAndroidBackup -> importAndroidBackup()
