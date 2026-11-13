@@ -8,6 +8,7 @@ import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,7 +37,8 @@ internal class HostContext(
     internal val sessionTiming: SessionTiming = SessionTiming(),
     internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
     internal val replayPeaks:ReplayPeaks?=null,
-    internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null
+    internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null,
+    internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -141,9 +143,10 @@ internal class HostContext(
     val artworkRepository get()=library?.artwork
     val accounts=AccountSessionCoordinator()
     internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
-    internal val authentication=DesktopAuthenticationCoordinator(directory,accounts)
-    internal val musicSessions=DesktopMusicSessions(directory,accounts)
-    val isAuthenticationConfigured get()=authentication.configured
+    internal val authentication by lazy{DesktopAuthenticationCoordinator(directory,accounts)}
+    internal val accountRuntime=accountRuntimeFactory?.invoke(directory,accounts,scope)?:DesktopAccountRuntime(directory,accounts,scope)
+    internal val musicSessions get()=accountRuntime.sessions
+    val isAuthenticationConfigured get()=accountRuntime.state.value.available
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
     internal var lyricsSearchSource:LyricsSearchSource?=null
@@ -210,6 +213,7 @@ internal class HostContext(
     private val lyricsCommands = LyricsCommands(this)
     private val shellCommands = ShellCommands(this)
     init {
+        mutableState.value=snapshot.copy(accountState=accounts.state.value,accountToken=accounts.token.value,musicSignIn=accountRuntime.state.value)
         enqueue {
             repository = DesktopSessionRepository(directory)
             val saved=repository?.load()
@@ -273,6 +277,13 @@ internal class HostContext(
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
         replayPeaks?.let(::observeReplayPeaks)
+        scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
+            if(snapshot.running){mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
+                if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
+                    if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
+                }
+            }
+        }}}
         val initialLyricsAuthority=accounts.token.value
         scope.launch {
             var previous=initialLyricsAuthority
@@ -842,7 +853,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
-            musicSessions.close()
+            accountRuntime.close()
             scrobbling?.close()
             (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()

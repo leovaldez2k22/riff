@@ -80,11 +80,11 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     }
     suspend fun restore() {
         val ticket=operation.incrementAndGet();val expected=accounts.token.value
-        accounts.restoring(expected)
         var owner:String?=null;var display:AccountProfile?=null
         try {
             val pointer=vault.load(Scopes.GUEST,"music_active")
             if(pointer==null){accounts.finishWithoutSession(expected);return}
+            accounts.restoring(expected)
             try{require(pointer.size<=8192);val index=Json.parseToJsonElement(pointer.toString(Charsets.UTF_8)).jsonObject
                 owner=index.getValue("scope").jsonPrimitive.content.also{Scopes.validate(it);require(it.startsWith("account_"))}
                 if(index["signedOut"]?.jsonPrimitive?.booleanOrNull==true){
@@ -121,11 +121,11 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         operation.incrementAndGet()
         gate.withLock {
             val owner=activeScope?:accounts.token.value.scope.takeIf{it.startsWith("account_")}
-            credential=null
             if(owner!=null){
                 val intent=buildJsonObject{put("scope",owner);put("signedOut",true)}.toString().toByteArray()
                 try{vault.store(Scopes.GUEST,"music_active",intent)}finally{intent.fill(0)}
             }
+            credential=null
             accounts.signOut()
             // An interrupted/failed cleanup leaves the sealed logout intent, never a reusable active pointer.
             clearBrowser()

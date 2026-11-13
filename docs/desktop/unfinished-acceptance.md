@@ -119,7 +119,7 @@ Account copy is hidden, implemented/tested with fakes only, and waits for Steps 
 - **Owner screen/account check:** connect a real ListenBrainz account and see one scrobble after enough listening; confirm once per repeat, separate now-playing/local-file opt-ins, pause/seek behavior, history-off and disconnect removal. No real token/account was used by the agent.
 - **Optional Last.fm:** owner supplies registered build key/secret, rebuilds and authorizes in the system browser; verify a scrobble, now-playing and reconnect. Without both properties the service remains hidden. No new product decision is needed for this step.
 - **Owner screen check:** narrow/wide/DPI, keyboard, masked token entry and disconnect popup on the real window. Twelve headless gallery renders are supplementary, not physical acceptance.
-- **Integration follow-up in Step 16:** connect its future account-local-data deletion action to DesktopScrobbling.clearOwner. Storage/runtime owner cleanup is implemented and fake-tested; no account deletion UI exists yet.
+- **Future explicit account-data erasure:** call DesktopScrobbling.clearOwner if such a feature is added. Android AccountScreen has no erasure action; Step 16 sign-out retains local history/outboxes. The previous Step 16 requirement was incorrect.
 - NativeAudioTest, nativeBackgroundTest, endpoint acceptance and audible checks remain held; none was run for this step.
 
 ## R2.19 / Step 14 — AutoEq owner acceptance
@@ -129,3 +129,7 @@ Account copy is hidden, implemented/tested with fakes only, and waits for Steps 
 ## R2.2 / Step 15 — Music session-store acceptance
 
 After Step 16 and the separately approved browser integration, the owner signs in, restarts, sees the same account, then signs out and verifies a subsequent restart stays signed out. Check refusal/offline/corruption reconnect wording with the original account's local data retained. No real sign-in/window was used for store verification. Browser user-data cleanup is a Step 16 requirement, worker delivery is Step 19; neither is proved by fake store tests. D8 now permits account-write features with fake-provider tests, while each real-account write remains individually held.
+
+## R2.3 account screen and approved WebView2 integration
+
+**Owner screen check:** sign in from the account screen; verify Google compatibility, profile, change-account, Cancel/Continue, reconnect banner, narrow/wide/DPI/keyboard, confirm/cancel sign-out and signed-out restart. No unattended window, credential entry or account write. Existing Runtime only; no Runtime installation. Audio/nativeBackground/endpoint checks remain held. See [status](account-screen-status.md).

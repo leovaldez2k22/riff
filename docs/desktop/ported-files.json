@@ -1392,6 +1392,72 @@
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSession.kt",
       "portedFrom": "578adc293fe338fa6c3f3ffc2be1e761e4c3d4b5",
       "note": "R2.2: cookie identity/candidate shape or 401 versus unverified account-menu probe policy; see session-store-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/GoogleDomains.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/GoogleDomains.kt",
+      "portedFrom": "b41fc0cccac26095a336d012aa79bc3aeacf0fc9",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/GoogleDomains.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/MusicSignInBrowser.kt",
+      "portedFrom": "b41fc0cccac26095a336d012aa79bc3aeacf0fc9",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SessionBanner.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/AccountStage.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInDesign.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/AccountStage.kt",
+      "portedFrom": "75954bfa2f115453d199699079e0bf1b8ca69113",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInDesign.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SignInStage.kt",
+      "portedFrom": "75954bfa2f115453d199699079e0bf1b8ca69113",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInScreens.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopAccountRuntime.kt",
+      "portedFrom": "777aec916f20ab9296d7bcccc400a82ded434485",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInScreens.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/MusicSignInBrowser.kt",
+      "portedFrom": "777aec916f20ab9296d7bcccc400a82ded434485",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SignInScreens.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SignInStage.kt",
+      "portedFrom": "777aec916f20ab9296d7bcccc400a82ded434485",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/AccountScreen.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/AccountStage.kt",
+      "portedFrom": "c4b02430caa9f47ee65c3d1c2b320407b6503e78",
+      "note": "R2.3 source read in full; desktop account/browser adaptation and explicit remaining mobile choreography in account-screen-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/SignInDesignTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AccountScreenTest.kt",
+      "portedFrom": "578adc293fe338fa6c3f3ffc2be1e761e4c3d4b5",
+      "note": "R2.3 adapted state/verification/retry/confirmation/cancel/storage-failure cases with fake browser and headless Compose; saved-account/mobile-animation cases remain explicit Phase 9 audit."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/AccountScreenSessionTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AccountScreenTest.kt",
+      "portedFrom": "5ede9fa83a5fe00131a4555aceda28c2db03aebf",
+      "note": "R2.3 adapted state/verification/retry/confirmation/cancel/storage-failure cases with fake browser and headless Compose; saved-account/mobile-animation cases remain explicit Phase 9 audit."
     }
   ]
 }

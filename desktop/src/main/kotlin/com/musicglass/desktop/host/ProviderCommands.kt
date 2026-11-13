@@ -45,21 +45,16 @@ internal class ProviderCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
                 is DesktopCommand.BrowseProvider -> browse(command)
-                DesktopCommand.SignIn -> {
-                    authenticationJob?.cancel()
-                    authenticationJob = scope.launch {
-                        try {
-                            enqueue { mutableState.value = snapshot.copy(notificationMessage = "Music sign-in is available from the account screen once its browser integration is installed.") }
-                        } catch (cancel: kotlinx.coroutines.CancellationException) {
-                            throw cancel
-                        } catch (error: Exception) {
-                            enqueue { mutableState.value = snapshot.copy(notificationMessage = "The account operation could not be completed") }
-                        }
-                    }
-                }
-                DesktopCommand.SignOut -> scope.launch {
-                    authenticationJob?.cancel()
-                    musicSessions.signOut()
+                DesktopCommand.SignIn,DesktopCommand.SignOut -> navigate(WorkspaceRoute.Account)
+                is DesktopCommand.BeginMusicSignIn -> {navigate(WorkspaceRoute.SignIn);accountRuntime.begin(command.owner)}
+                DesktopCommand.FinishMusicSignIn -> accountRuntime.finish()
+                DesktopCommand.CancelMusicSignIn -> {accountRuntime.cancel();navigate(WorkspaceRoute.Account)}
+                DesktopCommand.DismissSessionBanner -> mutableState.value=snapshot.copy(sessionBannerDismissed=true)
+                is DesktopCommand.ConfirmSignOut -> {
+                    if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="The account changed. Review it before signing out.");return}
+                    try{persistPlaybackSnapshot()}catch(_:Exception){mutableState.value=snapshot.copy(notificationMessage="Could not sign out safely. Try again.");return}
+                    accountRuntime.signOut(command.expected)
+
                     linkJob?.cancel()
                     linkGeneration.incrementAndGet()
                     searchJob?.cancel()
@@ -69,7 +64,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     lyricsJob?.cancel()
                     enqueue {
                         mutableState.value = snapshot.copy(lyricsSelection=LyricsSourceSelection(), lyricsState = LyricsLoadState.Idle, lyricsTrackId = null,lyricsTrackScope=null, suggestions = SearchSuggestions(), searchResults = emptyList(),
-                            searchCards = emptyList(), searchTopResult = null, catalogPage = PageState.Empty, notificationMessage = "Signed out")
+                            searchCards = emptyList(), searchTopResult = null, catalogPage = PageState.Empty)
                     }
                 }
             }

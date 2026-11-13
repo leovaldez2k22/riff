@@ -89,3 +89,7 @@ D8: the owner permits desktop likes, playlist additions and explicitly confirmed
 A concrete [WebView2 SDK integration proposal](webview2-integration-proposal.md) is prepared. The owner approved its pinned SDK/library integration on 13 November; no artifact or live browser/session was added by the session-store work. Screen, account entry and actual provider compatibility remain held.
 
 The owner also approved using the signed x64 WebView2Loader.dll from that exact verified SDK after the static-library ABI incompatibility was demonstrated. No separate MSVC/.NET runtime or runtime installer is added. See the proposal's dated packaging correction and hashes.
+
+### R2.3 concrete integration approval, 13 November 2026
+
+Owner approved SDK 1.0.3650.58 from api.nuget.org and subsequently the signed x64 WebView2Loader.dll from that same verified archive, superseding static linking after five MSVC ABI/runtime failures. Native bridge uses existing Zig/MinGW and JNA; no Runtime installation, new compiler or wrapper. Pin/provenance: native/riff-webview/dependencies.json. [Account implementation and held acceptance](account-screen-status.md). Native windows/credentials/real-account writes remain owner-only.

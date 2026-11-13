@@ -18,6 +18,8 @@ internal enum class WorkspaceRoute(val label: String) {
     PlaylistDetail("Playlist"),
     FocusedPlayer("Now Playing"),
     Settings("Settings"),
+    Account("Account"),
+    SignIn("Sign in"),
     Encore("Encore")
 }
 

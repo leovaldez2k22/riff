@@ -254,7 +254,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         val appDir = image.resolve("app")
         copy {
             from(layout.buildDirectory.dir("native"))
-            include("riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
+            include("riff_webview.dll", "WebView2Loader.dll", "riff_windows.dll", "riff_audio.dll", "avutil-60.dll", "swresample-6.dll", "avcodec-62.dll", "avformat-62.dll")
             into(appDir.resolve("native"))
         }
         copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
@@ -514,6 +514,7 @@ tasks.register<JavaExec>("renderGallery") {
     classpath=sourceSets.test.get().runtimeClasspath
     mainClass.set("com.musicglass.desktop.OffscreenGallery")
     args(providers.gradleProperty("riffGalleryOutput").getOrElse(rootProject.file("artifacts/desktop/gallery/current").absolutePath))
+    providers.gradleProperty("riffGallerySection").orNull?.let{args(it)}
     maxHeapSize="1536m"
 }
 
@@ -572,3 +573,13 @@ tasks.processResources {
     dependsOn(copyDesktopAutoEq)
     from(rootProject.file("licenses/AUTOEQ-MIT.txt")){into("META-INF/licenses")}
 }
+
+// Approved pinned WebView2 SDK; normal builds use only the verified offline cache.
+val buildWebView2Native=tasks.register<Exec>("buildWebView2Native") {
+    workingDir(rootProject.projectDir)
+    commandLine("python","scripts/desktop/build-webview2-native.py")
+    inputs.files(rootProject.fileTree("native/riff-webview"),rootProject.file("scripts/desktop/build-webview2-native.py"),rootProject.file("scripts/desktop/prepare-webview2-sdk.py"))
+    outputs.files(layout.buildDirectory.file("native/riff_webview.dll"),layout.buildDirectory.file("native/WebView2Loader.dll"))
+}
+tasks.matching{it.name=="run"||it.name=="createDistributable"}.configureEach{dependsOn(buildWebView2Native)}
+tasks.processResources{from(rootProject.file("licenses/WEBVIEW2-BSD-3-CLAUSE.txt")){into("META-INF/licenses")}}

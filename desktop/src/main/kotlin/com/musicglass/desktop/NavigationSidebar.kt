@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Boolean, onNavigate: (WorkspaceRoute) -> Unit, modifier: Modifier = Modifier) {
+internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Boolean, onNavigate: (WorkspaceRoute) -> Unit, modifier: Modifier = Modifier,account:AccountState=AccountState.SignedOut) {
     recompositionProbe("sidebar")
     Column(
         modifier = modifier
@@ -78,7 +78,8 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
             WorkspaceRoute.Radio,
             WorkspaceRoute.Settings,
             WorkspaceRoute.Diagnostics,
-            WorkspaceRoute.Encore
+            WorkspaceRoute.Encore,
+            WorkspaceRoute.Account
         )
         // One list state for the sidebar's life, seeded at the first route; a state per route made the list jump on
         // every navigation. Seed layout directly: scrolling from a first-layout continuation can re-enter offscreen
@@ -92,7 +93,12 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
         }
         RiffLazyColumn(Modifier.fillMaxWidth().weight(1f),state=routeList,verticalArrangement=Arrangement.spacedBy(RiffDesktop.compactGap)) {
             items(primaryRoutes,key={it.name}) {route->
-                SidebarItem(route=route,isSelected=currentRoute==route,isCompact=isCompactRail,onClick={onNavigate(route)})
+                if(route==WorkspaceRoute.Account){
+                Row(Modifier.fillMaxWidth().riffClickable{onNavigate(WorkspaceRoute.Account)}.padding(RiffDesktop.rowInset).semantics{contentDescription="Account"},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+            RiffIcon(RiffIcons.Account)
+            if(!isCompactRail)Column{RiffText("Account");RiffText(accountSummary(account),style=RiffText.subtitle,color=RiffColors.muted,maxLines=1)}
+        }
+                }else SidebarItem(route=route,isSelected=currentRoute==route,isCompact=isCompactRail,onClick={onNavigate(route)})
             }
         }
 
