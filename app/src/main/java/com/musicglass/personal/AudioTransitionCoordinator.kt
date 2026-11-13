@@ -17,6 +17,16 @@ import kotlinx.coroutines.launch
  * Automix plan 0.1: the start of each `automix_plan` line, so a blend that fell back says why. [tail] and [head]: where
  * each analysis came from (store, file, cache), null when there was none; beats: whose, when both songs have a grid.
  */
+/** Automix plan 1.5: a read of a song's analysis that failed [tries] times, the last at [atMs]. */
+internal data class AnalysisFailure(val tries: Int, val atMs: Long)
+/** How long after a failed read it is tried again, and how many times. */
+internal const val ANALYSIS_RETRY_MS = 60_000L
+internal const val ANALYSIS_RETRIES = 2
+
+/** Whether a read that failed as [failure] is tried again at [nowMs]: a minute on, two retries at most. */
+internal fun analysisRetryDue(failure: AnalysisFailure?, nowMs: Long): Boolean =
+    failure != null && failure.tries <= ANALYSIS_RETRIES && failure.atMs != Long.MAX_VALUE && nowMs - failure.atMs >= ANALYSIS_RETRY_MS
+
 internal fun automixInputs(tail: String?, head: String?, tailBeats: BeatGrid?, headBeats: BeatGrid?, model: Boolean): String =
     "tail=${tail ?: "none"} head=${head ?: "none"} beats=${if (tailBeats == null || headBeats == null) "none" else if (model) "model" else "light"}"
 
@@ -52,6 +62,9 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 48
     })
     private val crossfadePrefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
+    /** Automix plan 1.5: reads that failed, by key, so they are tried again later. */
+    private val failures = java.util.concurrent.ConcurrentHashMap<String, AnalysisFailure>()
+    private fun failed(key: String) { failures[key] = AnalysisFailure((failures[key]?.tries ?: 0) + 1, runtime.clocks.monotonicMillis()) }
     /** Whether [envelopes] were read for Automix, with the beat model. */
     @Volatile private var envelopesWithModel: Boolean? = null
     /** Each song's analysis, kept on the phone so it is decoded once (engine report, stage A). */
@@ -75,9 +88,13 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val model = mode == BlendMode.Automix && Edition.plus
         // Automix plan 1.8: only Automix reads beats; Smart and the silence skip build no onsets.
         val beats = mode == BlendMode.Automix
-        if (model != envelopesWithModel) { envelopes.clear(); envelopesWithModel = model }
+        if (model != envelopesWithModel) { envelopes.clear(); failures.clear(); envelopesWithModel = model }
         val wanted = smart || part == "tail" && boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
-        if (!wanted || envelopes.containsKey(key)) return
+        if (!wanted) return
+        // Automix plan 1.5: a read that failed is tried again a minute later, twice.
+        val failed = failures[key]
+        if (envelopes.containsKey(key) && !analysisRetryDue(failed, runtime.clocks.monotonicMillis())) return
+        failed?.let { failures[key] = it.copy(atMs = Long.MAX_VALUE) }
         envelopes[key] = null
         scope.launch(runtime.dispatchers.io) {
             if (smart && item.mediaId !in classical) classical[item.mediaId] =
@@ -98,7 +115,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             val cached = try { if (local == null && known != null) (if (part == "tail") TrackAnalysis.cachedSource(context, item, known) else TrackAnalysis.cachedHead(context, item, known)) else null }
                 catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) {
-                    // Left marked as read, so a stream whose cache cannot be copied is not tried every 2 s.
+                    // Left marked as read, so a stream whose cache cannot be copied is not tried every 2 s; 1.5 tries a minute on.
+                    failed(key)
                     events.append("automix_analysis part=$part found=0 source=cache failure=${e::class.simpleName ?: "error"}"); return@launch
                 }
             if (local == null && cached == null) {
@@ -120,6 +138,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model, beats)
             }
             envelopes[key] = envelope
+            if (envelope == null) failed(key) else failures.remove(key)
             if (envelope != null) origins[key] = if (cached != null) "cache" else "file"
             envelope?.let { analysisStore.write(key, it, model) }
             val beats = envelope?.beats

@@ -202,4 +202,28 @@ class CrossfadeAndSeekTest {
         assertEquals("tail=file head=cache beats=model", automixInputs("file", "cache", grid, grid, true))
         assertEquals("tail=cache head=store beats=light", automixInputs("cache", "store", grid, grid, false))
     }
+
+    // Automix plan 1.5.
+    @Test fun aPlanThatArrivesDuringTheWaitIsUsed() {
+        val plan = SmartPlan(startMs = 190_000, endMs = 198_000, incomingStartMs = 0)
+        assertTrue("13 s or more ahead", adoptLatePlan(plan, positionMs = 170_000, durationMs = 200_000))
+        assertTrue(adoptLatePlan(plan, positionMs = 177_000, durationMs = 200_000))
+    }
+
+    @Test fun aPlanThatArrivesTooLateIsNot() {
+        val plan = SmartPlan(startMs = 190_000, endMs = 198_000, incomingStartMs = 0)
+        assertFalse("under 13 s ahead", adoptLatePlan(plan, positionMs = 177_001, durationMs = 200_000))
+        assertFalse("already started", adoptLatePlan(plan, positionMs = 192_000, durationMs = 200_000))
+        assertFalse("past the song's end", adoptLatePlan(plan, positionMs = 170_000, durationMs = 197_000))
+        assertFalse("no duration yet", adoptLatePlan(plan, positionMs = 170_000, durationMs = 0))
+    }
+
+    @Test fun aFailedReadIsTriedAgainAMinuteLaterTwice() {
+        assertFalse("never failed", analysisRetryDue(null, 1_000_000))
+        assertFalse("too soon", analysisRetryDue(AnalysisFailure(1, 1_000_000), 1_059_999))
+        assertTrue(analysisRetryDue(AnalysisFailure(1, 1_000_000), 1_060_000))
+        assertTrue("the second retry", analysisRetryDue(AnalysisFailure(2, 1_000_000), 1_060_000))
+        assertFalse("then no more", analysisRetryDue(AnalysisFailure(3, 1_000_000), 2_000_000))
+        assertFalse("a retry in progress", analysisRetryDue(AnalysisFailure(1, Long.MAX_VALUE), 2_000_000))
+    }
 }
