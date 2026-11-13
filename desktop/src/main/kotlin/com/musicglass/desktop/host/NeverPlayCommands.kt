@@ -8,6 +8,8 @@ internal fun HostContext.refreshNeverPlay(enforce:Boolean=true){
     val list=library?.store?.let{NeverPlayRepository(it).entries(token.scope)}.orEmpty()
     if(snapshot.neverPlayScope==token.scope&&snapshot.neverPlayEntries==list)return
     mutableState.value=snapshot.copy(neverPlayScope=token.scope,neverPlayEntries=list,neverPlayOverride=if(snapshot.neverPlayScope==token.scope)snapshot.neverPlayOverride else null)
+    mutableState.value=snapshot.copy(encoreMixes=snapshot.encoreMixes.map{mix->mix.copy(tracks=mix.tracks.filterNot{neverPlayBlocks(it,list)})}.filter{it.tracks.size>=MIX_MIN_SONGS})
+    if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
     if(enforce)enforceNeverPlay()
 }
 internal fun HostContext.neverPlayPlan(state:HostSnapshot=snapshot)=neverPlayQueue(state.queueEntries,state.currentEntryId,state.neverPlayEntries,state.neverPlayOverride)

@@ -30,6 +30,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Search by lyrics: local complete downloads, original excerpts and highlights | `$D/catalog/LyricsSearch.kt`, `DesktopLyricsSearch.kt`, `SearchStage.kt` | Real saved-download/narrow-wide/keyboard/DPI and owner-change screen check; [R2.16 status](lyrics-search-status.md); R2.31 retention remains separate |
 | Most-replayed jump: automatic public heatmap, player pill/mark and Ctrl+Alt+R | `$D/catalog/ReplayPeak.kt`, `ReplayPeakController.kt`, dock/full player | Actual service/screen/heard-jump and physical offline checks held; [R2.15 status](sharing-replay-status.md) |
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
+| Mixes from Encore | Eight local mix kinds from read-only Encore history, 8–50 eligible songs, Never play and owner-fenced daily/day-part cache; Home shelf plays the actual ranked list | [Automated evidence and owner screen hold](encore-mixes-status.md) |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
 | Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch |
@@ -62,7 +63,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 - **Account:** real-account acceptance and later Not interested/history-sync/token-backend/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
+- **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

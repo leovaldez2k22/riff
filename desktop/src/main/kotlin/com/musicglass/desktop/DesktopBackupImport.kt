@@ -28,6 +28,7 @@ internal fun HostContext.importAndroidBackup(){
             val result=AndroidBackupImporter(data.store).import(preview){progress->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(progress=progress))}}
             enqueue{if(snapshot.running){
                 try{
+                    encoreMixes.accountChanged()
                     refreshNeverPlay()
                     applyBackupDeviceRecords(result.deviceRecords)
                     saveSettings();persistPlaybackSnapshot()

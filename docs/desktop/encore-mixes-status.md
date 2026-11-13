@@ -1,0 +1,42 @@
+# Mixes from Encore — R2.23 / Step 21
+
+Implementation 13 November 2026. The current Android Plus `EncoreMixes.kt`, `EncoreMixShelf.kt` and all seven shipped `EncoreMixesTest` cases were read at e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d. The desktop files named in the brief still exist. The existing EncoreRepository already exposes its bounded read-only snapshot connection, so this port uses it directly: Android stats_daily maps to encore_daily and history_events maps to the existing encore_plays view joined to scoped track metadata. No Encore schema, screen, writer, retention or scheduled work was changed.
+
+The eight mix kinds retain Android’s periods, thresholds, deterministic score/listening-time/key ordering and eight-to-fifty-song gate. Artist kinds can produce three cards; genres can produce two, so there may be eleven cards in total. Only resolvable, available YouTube songs from the current owner plus device-local scope qualify; episodes, device files, malformed/legacy noncanonical IDs and other private owners are excluded. Stable song and artist Never play rules filter before the size gate. Genres read existing cached facts only when the existing Encore genre setting is on; no network lookup is triggered by building a mix.
+
+Home shows the shelf below speed dial. Each card queues its actual ranked list through the existing PlayCollection path, with no synthetic release data. Cover mosaics and accessible play descriptions follow the Android shelf using canonical desktop tokens. Empty or sparse history has no shelf. Builds run off the host/UI actor through the existing read-only WAL snapshot. Current metadata resolves through the scoped desktop library rather than inventing a stream source from display text.
+
+The instance-owned memory cache holds only bounded derived lists. It keys owner, day, part of day, history start and genre switch as Android does, plus the system zone, clear epochs and block rules. Same-key Home opens reuse the cached list; ordinary listening does not continuously rebuild it. Explicit clear/account/privacy/import changes cancel and fence old publications, and Never play immediately removes unsafe visible tracks. A build finishing after invalidation cannot refill the cache. Clearing the cache does not wait for a long ranking read. The extra invalidations deliberately prevent stale recommendations after desktop time-zone/history/owner/policy changes.
+
+PLAN corrections: eight shipped kinds instead of the obsolete two; no riff-core module exists; scoring is deterministic and has no random seed. Desktop history uses presented five-second spans and its existing qualifying-play/estimated view: Android fixture listening minutes are expressed as those spans under one occurrence, preserving fixture plays, dates and credited time without bypassing the store. Initial tests exposed this span-size requirement; the fixture was corrected. A test visibility compile error was corrected without adding a library. Final source-contract review also excludes legacy yt: IDs because the desktop worker resolves the canonical youtube: source format; the host fixture covers that exclusion.
+
+Focused validation: 56 distinct tests across eleven suites pass with zero failures/errors/skips (43 desktop and 13 desktop-data). The final three mix suites reran 16 tests, all passing, including the added fake-session account transition. Receipts: artifacts/desktop/r2-23-focused-complete.json and r2-23-last-edits.json; the earlier focused receipt has 55 tests before adding that transition case. The initial nine-test mixer run had six fixture failures (oversized listening spans); all were corrected and rerun successfully. A later test compilation found the fixture rule’s internal visibility requirement; it was fixed. No known flake needed a rerun. The final source guard reran all 16 mix tests with zero failures/errors/skips (r2-23-source-guard.json); a separate final UI rerun passed all three offscreen UI tests. The final gallery rendered eight PNGs at 800×600 and 1280×800, densities 1 and 1.5, covering populated and empty Home, zero windows; final images were inspected and the description/scrollbar overlap was corrected with content padding. Receipts: artifacts/desktop/r2-23-gallery-final.log and artifacts/desktop/gallery/r2-23-encore-mixes-final/. **Final desktop lane: PASS_LOCAL**, 186 suites / 968 tests, zero failures/skips; compile, unit and provider-jvm all pass. Receipts: artifacts/quality/lanes/r2-23-desktop-final/ and artifacts/desktop/r2-23-lane-final.log. The earlier passing 968-test lane is retained under r2-23-desktop; the final run also covers the canonical source guard. Source drift remains advisory: two pre-existing ArtworkMath pairs among 275 watches. Parity coverage passes for 290 Android files with zero missing rows and 90 unfinished rows (the two mix rows are now adapted). No app window, speaker endpoint, real account, new host/library, Android edit or push was used. Owner screen checks remain in unfinished-acceptance.md. Steps 22 onward are not included in this commit.
+
+## File-by-file changes
+
+| File | Change |
+|---|---|
+| `PLAN.md` | Correct the eight-kind scope, remove the nonexistent riff-core/seed claims and record verification. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/DesktopBackupImport.kt` | Retire derived mix caches after replacing the library database. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/DesktopWorkspace.kt` | Pass the current mixes and initialization/owner metadata to Home. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/catalog/EncoreMixCache.kt` | Cache bounded lists by owner/calendar/history/settings/policy with safe invalidation. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/catalog/EncoreMixes.kt` | Port all eight shipped ranking kinds onto the existing read-only Encore tables. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/EncoreMixController.kt` | Build off the actor, resolve scoped real tracks and fence stale results. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt` | Own the mix controller and refresh it after account or Encore-setting changes. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt` | Add the derived mix list and explicit Home mix-load command. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt` | Retire mixes when clearing history or changing its privacy settings. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/NeverPlayCommands.kt` | Remove newly blocked tracks immediately and rebuild the current Home shelf. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderCommands.kt` | Route Home mix-load requests to the local controller. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncoreMixShelf.kt` | Render accessible cover cards and queue their actual ranked collections. |
+| `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HomeStage.kt` | Load on Home entry and show mixes below speed dial. |
+| `desktop/src/test/kotlin/com/musicglass/desktop/EncoreMixHostTest.kt` | Cover song/artist blocks, clear-history retirement and fake account transitions. |
+| `desktop/src/test/kotlin/com/musicglass/desktop/EncoreMixUiTest.kt` | Check empty hiding, ranked collection playback, placement and initialization. |
+| `desktop/src/test/kotlin/com/musicglass/desktop/EncoreMixesTest.kt` | Port every Android case and add cache/calendar/scope/limit/read-only regressions. |
+| `desktop/src/test/kotlin/com/musicglass/desktop/ui/EncoreMixGallery.kt` | Render populated/empty Home at two sizes and two densities without windows. |
+| `desktop/src/test/kotlin/com/musicglass/desktop/ui/OffscreenGallery.kt` | Register the isolated encore-mixes offscreen gallery section. |
+| `docs/desktop/capability-matrix.md` | Record implemented mixes and retain real-window acceptance. |
+| `docs/desktop/encore-mixes-status.md` | Record source decisions, validation evidence and one-line changes for every file. |
+| `docs/desktop/parity-register.md` | Close both Encore mix source rows with scoped desktop adaptation evidence. |
+| `docs/desktop/ported-files.json` | Watch the five exact Android source/test port pairs. |
+| `docs/desktop/recovery-audit-2026-11-11.md` | Record R2.23 implementation, verification and owner screen hold. |
+| `docs/desktop/unfinished-acceptance.md` | List the owner screen/DPI/keyboard journeys and retained listening holds. |

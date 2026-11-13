@@ -94,14 +94,14 @@ internal class LibraryCommands(private val host: HostContext) {
                     checkNotNull(library).playlists.restoreLocal(before);undo=null;undoGeneration++
                     mutableState.value=snapshot.copy(playlistUndoAvailable=false,notificationMessage="Playlist restored")
                 }
-                is DesktopCommand.SetHistoryPrivacy -> library?.setHistoryPrivacy(command.preferences)
+                is DesktopCommand.SetHistoryPrivacy -> {encoreMixes.accountChanged();library?.setHistoryPrivacy(command.preferences)}
                 is DesktopCommand.MarkEncoreStorySeen -> {
                     val key = "${command.period.range}:${command.period.start}"
                     mutableState.value = snapshot.copy(encoreSeen = (snapshot.encoreSeen + key).toList().takeLast(256).toSet())
                     persistPlaybackSnapshot()
                 }
                 DesktopCommand.ClearHistory -> {
-                    library?.clearHistory()
+                    encoreMixes.accountChanged();library?.clearHistory()
                     mutableState.value = snapshot.copy(encoreSeen = emptySet())
                     persistPlaybackSnapshot()
                 }

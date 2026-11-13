@@ -248,6 +248,7 @@ internal class HostContext(
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
     internal val radioContinuation=RadioContinuation(this)
     internal val publicFeeds=PublicFeedController(this)
+    internal val encoreMixes=EncoreMixController(this)
     internal val homeFeed=HomeFeedController(this)
     internal val providerLibrary=ProviderLibraryController(this)
     private val providerCommands = ProviderCommands(this)
@@ -265,7 +266,9 @@ internal class HostContext(
                     // An in-flight pre-import projection must not overwrite the imported preferences/data.
                     if(snapshot.running&&projection.owner==accounts.token.value.scope&&projection.revision==(library?.store?.revisions?.value?:projection.revision)){
                         if(projection.playlists!=snapshot.libraryPlaylists)savedStateDirty=true
+                        val mixSettingsChanged=projection.privacy!=snapshot.historyPrivacy
                         mutableState.value=snapshot.copy(libraryTracks=projection.tracks,libraryCount=projection.count,libraryOffset=projection.offset,libraryPlaylists=projection.playlists,encore=projection.encore,historyPrivacy=projection.privacy,scanIssues=projection.scanIssues,downloads=projection.downloads)
+                        if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
                 downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)})
@@ -329,7 +332,7 @@ internal class HostContext(
                 if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }

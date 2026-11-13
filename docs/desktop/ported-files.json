@@ -1620,6 +1620,36 @@
       "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
       "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
       "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/EncoreMixes.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/EncoreMixes.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/EncoreMixCache.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/EncoreMixShelf.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/EncoreMixController.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/EncoreMixShelf.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/EncoreMixShelf.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/EncoreMixShelf.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/EncoreMixesTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/EncoreMixesTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
     }
   ]
 }

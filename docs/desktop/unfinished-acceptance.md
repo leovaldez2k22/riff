@@ -150,3 +150,8 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.7 account writes
 
 **Owner real-account check:** one owner-approved like and unlike on the real account, with specific approval for each write at that time. Any real playlist add/create/copy likewise needs its own approval; no agent test wrote to an account. **Owner screen check:** correct account/target in menus, dock/Ctrl+L, optimistic rollback notices, single/selection account picker, device source picker, copy confirmation every time, cancel/restart/resume and unknown-create existing-target recovery; narrow/wide/DPI/keyboard. nativeAudioTest/nativeBackgroundTest/endpoint/listening holds remain. Separate NotInterested feedback/dislike/Undo and mixed source audits are named follow-up implementation, not a completed R2.7 feature. [Status](account-writes-status.md).
+
+
+## R2.23 · Encore mixes — owner screen check
+
+Inspect “Made from your listening” below speed dial on Home at narrow/wide sizes, large text and multiple DPI settings. Check horizontal scrolling, keyboard activation, four-cover artwork, sparse-history hiding and the normal queue order when playing a card. Verify returning to Home across a day/part-of-day/time-zone change, account switching, history clearing and Never play changes. Automated store/cache/offscreen checks are recorded in [mix status](encore-mixes-status.md); they do not replace real-window acceptance. No listening was performed. Existing nativeAudioTest/nativeBackgroundTest and endpoint/listening holds remain. No new owner decision is needed for this feature.
