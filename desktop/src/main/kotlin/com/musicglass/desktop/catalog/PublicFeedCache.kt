@@ -19,3 +19,5 @@ internal fun decodePublicFeed(value:JsonElement):List<ProviderHomeSection> = val
     val id=shelf["browse"]?.jsonPrimitive?.contentOrNull?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{1,300}"))}
     ProviderHomeSection(shelf.getValue("title").jsonPrimitive.content,cards,id?.let{ProviderMoreEndpoint(it,shelf["params"]?.jsonPrimitive?.contentOrNull?.takeIf{it.length<=32768})})
 }
+
+internal fun publicFeedKey(scope:String,podcasts:Boolean,category:String)=ScopedFeedKey(if(podcasts)scope else com.musicglass.data.Scopes.GUEST,if(podcasts)"public-podcasts"else"public-radio:$category")

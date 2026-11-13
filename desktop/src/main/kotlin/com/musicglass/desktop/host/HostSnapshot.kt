@@ -240,6 +240,8 @@ internal data class HostSnapshot(
     val homeMoods:List<HomeMood> = emptyList(),
     val homeMood:HomeMood?=null,
     val speedDialPins:List<ProviderHomeCard> = emptyList(),
+    val homeFeedScope:String="guest",
+    val podcastFeedScope:String="guest",
     val moodFiltersEnabled:Boolean=true,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
     val libraryPlaylists:List<PlaylistItem> = emptyList(),

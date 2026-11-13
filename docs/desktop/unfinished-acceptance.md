@@ -133,3 +133,7 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.3 account screen and approved WebView2 integration
 
 **Owner screen check:** sign in from the account screen; verify Google compatibility, profile, change-account, Cancel/Continue, reconnect banner, narrow/wide/DPI/keyboard, confirm/cancel sign-out and signed-out restart. No unattended window, credential entry or account write. Existing Runtime only; no Runtime installation. Audio/nativeBackground/endpoint checks remain held. See [status](account-screen-status.md).
+
+## R2.4 personalised feeds
+
+**Owner screen check:** Home matches the phone. Compare signed-in Home and Podcasts, switch owners and sign out, inspect cached-page wording and reconnect/anonymous recovery at narrow/wide sizes, DPI and keyboard. No real account or browser window was used. Existing listening/native endpoint holds remain. [Implementation and receipts](signed-in-feeds-status.md).

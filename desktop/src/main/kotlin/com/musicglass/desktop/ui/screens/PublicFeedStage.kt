@@ -11,12 +11,12 @@ import com.musicglass.data.PageState
         item{RiffText(title,style=RiffText.largeTitle);header()}
         when(state) {
             PageState.Loading->item{RiffText("Loading…",color=RiffColors.muted)}
-            PageState.Empty->item{RiffText("No public items are available yet",color=RiffColors.muted);DataAction("Refresh"){dispatch(retry)}}
+            PageState.Empty->item{RiffText("No items are available yet",color=RiffColors.muted);DataAction("Refresh"){dispatch(retry)}}
             PageState.NotFound->item{RiffText("This feed is unavailable",color=RiffColors.muted)}
             is PageState.Failed->item{RiffText(state.message,color=RiffColors.muted);DataAction("Retry"){dispatch(retry)}}
             is PageState.Unsupported->item{RiffText(state.reason,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(retry)}}
             is PageState.Ready->{
-                if(state.cached)item{RiffText("Offline · cached public feed",color=RiffColors.muted)}
+                if(state.cached)item{RiffText("Showing cached feed",color=RiffColors.muted)}
                 state.items.forEach{shelf->
                     item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params))}}}}
                     item{RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch)}}}

@@ -86,3 +86,5 @@ internal fun mergeHomeSections(previous:List<ProviderHomeSection>,next:List<Prov
     }
     return merged.values.toList()
 }
+
+internal fun homeFeedKey(scope:String,command:DesktopCommand.BrowseProvider)=ScopedFeedKey(scope,"home:${command.id}:${command.params.orEmpty()}",command.cursor)

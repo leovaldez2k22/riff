@@ -1727,10 +1727,11 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** Offscreen gallery. **Owner check:** the owner signs in.
 
 - **[ ] Task 9.4: Read-only library**
+  - [x] **R2.4 / signed-in Home and Podcasts — Done 13 November 2026:** isolated session clients, scoped memory/raw caches, token/state/lease fences, lazy owner reload and expiry→anonymous reconnect recovery. [Source/validation/owner holds](docs/desktop/signed-in-feeds-status.md). Task 9.4 library readers remain Step 18.
   - **Goal:** See the account's music.
   - **Files to Create / Modify / Delete:** Create `$D/catalog/ProviderLibrary.kt` from `$A/ProviderLibraryRepository.kt`. Modify `$D/DesktopProvider.kt`, `$D/DesktopLibraryController.kt`, `$D/ui/screens/LibraryStage.kt`, `$D/ui/screens/HomeStage.kt`.
   - **Key Classes, Interfaces & Signatures:** `suspend fun playlists()`, `albums()`, `artists()`, `likedSongs()`, all paged.
-  - **Implementation Details:** Read-only. Cache in the account's scope. Signed-out use still works. Podcasts and Home upgrade to signed-in responses.
+  - **Implementation Details:** Read-only. Cache in the account's scope. Signed-out use still works. R2.4 Home/Podcasts use verified Music sessions. Android clears revision memory and waits for fresh Home; desktop retains its existing scoped offline/raw cache and reuses the anonymous page after sign-out as the R2.4 brief explicitly tests. This is a desktop adaptation, not full mobile cache-window parity.
   - **Verification Step:** Parser tests. **Owner check:** library matches the phone.
 
 - **[ ] Task 9.5: Account writes**
