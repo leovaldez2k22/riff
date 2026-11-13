@@ -2157,8 +2157,8 @@ Maintain a task log keyed by the [executable plan](#executable-plan)'s task IDs,
 |---|---|---|---|---|
 | 6 (diagnostic proof) | Verified | unit tests, both editions compile | Glass gallery button, owner approved the tuned look 13 Nov | — |
 | 7.1–7.2 (capture graph, buttons, switches, sliders, seek thumb) | In progress | unit/Compose tests per step, static checks | switches and sliders seen on the phone 13 Nov | seek thumb, cards on the phone |
-| 7.3 (shell: mini-player, bar, rail, Search, pop-out tab selection, chips) | In progress | unit/Compose tests per step | none yet (phone unplugged) | owner's look at the pop-out selection (item 4); 16 dp bar growth not copied |
-| 8 (window adapter; menus, dialogs, sheets, selection bar, notices) | In progress | `RiffKyantPopupTest`, both editions compile | none yet | moving windows, RenderThread stability under repeated menus (9.2) |
+| 7.3 (shell: mini-player, bar, rail, Search, pop-out tab selection, chips) | In progress | unit/Compose tests per step, `KyantTabMotionTest` | pop-out tab pill (Kyant's `LiquidBottomTabs`, with the 16 dp bar growth, glow inside the pill and bent edges) approved by the owner on the phone 13 Nov | mini-player, rail, Search and chips on the phone |
+| 8 (window adapter; menus, dialogs, sheets, selection bar, notices) | In progress | `RiffKyantPopupTest`, both editions compile | menus, dialogs and notices line up on the phone; 20 menu open/close rounds without a crash (13 Nov, 93fe461) | a sheet dragged while open |
 | 9.1–9.3 (measurements, matrix, budgets) | Blocked | one PR lane after 7–9 | — | needs the phone: comparable traces vs E2's baseline, API 31/33/36, baseline profile regeneration |
 | 9.4 (retire Riff's renderer) | Blocked | — | — | waits for acceptance of every migrated surface. Riff's renderer is still required for Solid controls, the Glass gallery's comparison pieces and the cards nested in the What's New sheet |
 | Owner fixes 13 Nov | Done | `RiffGlassTest`, `EnqueueNoticeTest`, `QueueCoordinatorTest` | — | heat/battery-saver glass policy and both notices removed; Add to queue moves a queued song to play next |
