@@ -150,7 +150,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
     val fill by animateColorAsState(if(on) Pink else White.copy(alpha=.06f),GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick fill")
     val ink by animateColorAsState(if(on) PinkInk else White,GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick ink")
     val shape=RoundedCornerShape(RiffRadius.hero)
-    Column(modifier.heightIn(min=RiffSettings.quick).riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current).clip(shape)
+    Column(modifier.heightIn(min=RiffSettings.quick).riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
         .background(fill).border(RiffSettings.hairline,if(on) Pink else White.copy(alpha=.12f),shape)
         .toggleable(on,role=Role.Switch,onValueChange=hapticToggle(onChange)).testTag(tag).padding(vertical=RiffSpace.item),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
@@ -176,7 +176,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
 /** Search over the sections: their names, what is set in them, and the words for what is inside. */
 @Composable private fun SettingsSearch(query:String,onQuery:(String)->Unit,modifier:Modifier) {
     val shape=RoundedCornerShape(RiffRadius.pill)
-    Row(modifier.fillMaxWidth().height(RiffSettings.search).riffGlass(GlassRole.Card,RiffRadius.pill,backdrop=LocalPageBackdrop.current).clip(shape)
+    Row(modifier.fillMaxWidth().height(RiffSettings.search).riffGlass(GlassRole.Card,RiffRadius.pill,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
         .border(RiffSettings.hairline,White.copy(alpha=.12f),shape).padding(horizontal=RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.Search,null,tint=Muted,modifier=Modifier.size(RiffSettings.badgeIcon))
@@ -213,7 +213,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
         Text(title.uppercase(),color=Muted,fontSize=RiffType.detail,fontWeight=FontWeight.SemiBold,letterSpacing=.8.sp,
             modifier=Modifier.padding(start=RiffSpace.item).semantics {heading()})
         // Feature 2: a glass card over the screen's artwork-coloured background.
-        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current),
+        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current, kyant = true),
             shape=RoundedCornerShape(RiffRadius.hero),color=Color.Transparent) {
             Column(Modifier.padding(horizontal=RiffSpace.block,vertical=RiffSpace.tight),content=content)
         }

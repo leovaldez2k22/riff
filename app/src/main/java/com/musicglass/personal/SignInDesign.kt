@@ -233,7 +233,7 @@ internal val LocalSignInBackdrop = staticCompositionLocalOf<RiffBackdrop?> { nul
 @Composable internal fun Modifier.signInGlass(corner: Dp = RiffSignIn.glass): Modifier {
     val shape = RoundedCornerShape(corner)
     val backdrop = LocalSignInBackdrop.current
-    return (if (backdrop != null) riffGlass(GlassRole.Card, corner, backdrop = backdrop) else this).clip(shape)
+    return (if (backdrop != null) riffGlass(GlassRole.Card, corner, backdrop = backdrop, kyant = true) else this).clip(shape)
         .background(Color(0xFF171C27).copy(alpha = if (backdrop != null) .45f else .63f))
         .background(Brush.linearGradient(listOf(White.copy(alpha = .13f), Color.Transparent), Offset.Zero, Offset(700f, 700f)))
         .border(RiffSignIn.glassEdge, White.copy(alpha = .15f), shape)

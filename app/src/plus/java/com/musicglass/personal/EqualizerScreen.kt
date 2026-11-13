@@ -113,7 +113,7 @@ import kotlin.math.roundToInt
         if (title != null) Text(title.uppercase(), color = Muted, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = RiffSpace.item, bottom = RiffSpace.item))
         // Feature 2: a glass card over the screen's background, like Settings'.
-        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current),
+        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current, kyant = true),
             shape = RoundedCornerShape(RiffRadius.hero), color = Color.Transparent) {
             Column(Modifier.padding(horizontal = RiffSpace.block, vertical = RiffSpace.tight), content = content)
         }
@@ -129,7 +129,7 @@ import kotlin.math.roundToInt
     val motion = LocalMotionPolicy.current
     val words = rememberRiffBackdrop()
     val position by animateFloatAsState(EqMode.entries.indexOf(mode).toFloat(), GlassMotion.settle(motion), label = "equalizer mode")
-    Box(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current).padding(RiffSpace.tight)) {
+    Box(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current, kyant = true).padding(RiffSpace.tight)) {
         Row(Modifier.fillMaxWidth().riffBackdropSource(words)) {
             EqMode.entries.forEach { tab ->
                 val chosen = tab == mode
@@ -147,7 +147,7 @@ import kotlin.math.roundToInt
             val width = constraints.maxWidth / count
             val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place((position * width).roundToInt(), 0) }
-        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words).background(White.copy(alpha = .12f), shape))
+        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words, kyant = true).background(White.copy(alpha = .12f), shape))
     }
 }
 

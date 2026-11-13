@@ -164,6 +164,7 @@ import kotlin.math.abs
     }
     val source = if (backdrop == null) trackView else rememberCombinedBackdrop(backdrop, trackView)
     val inset = with(density) { RiffLiquidSwitch.inset.toPx() }
+    val canvas = remember { CanvasProbe() }
     Box(modifier.then(motion.modifier), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.layerBackdrop(trackBackdrop).clip(LIQUID_CAPSULE).drawBehind { drawRect(lerp(LIQUID_TRACK, Pink, motion.value)) }
             .size(RiffLiquidSwitch.track))
@@ -171,7 +172,7 @@ import kotlin.math.abs
             translationX = if (ltr) lerp(inset, inset + travel, motion.value) else lerp(-inset, -(inset + travel), motion.value)
         }
         if (solid) Box(thumb.size(RiffLiquidSwitch.thumb).background(White, CircleShape))
-        else Box(thumb.drawBackdrop(
+        else Box(thumb.probeCanvas(canvas).drawBackdrop(
             backdrop = source,
             shape = { LIQUID_CAPSULE },
             effects = {
@@ -179,8 +180,8 @@ import kotlin.math.abs
                 blur(RiffLiquidSwitch.blur.toPx() * (1f - p))
                 lens(RiffLiquidSwitch.lensHeight.toPx() * p, RiffLiquidSwitch.lensAmount.toPx() * p, chromaticAberration = true)
             },
-            highlight = { Highlight.Ambient.copy(width = Highlight.Ambient.width / 1.5f, blurRadius = Highlight.Ambient.blurRadius / 1.5f,
-                alpha = motion.pressProgress) },
+            highlight = { canvas.highlight(Highlight.Ambient.copy(width = Highlight.Ambient.width / 1.5f, blurRadius = Highlight.Ambient.blurRadius / 1.5f,
+                alpha = motion.pressProgress)) },
             shadow = { Shadow(radius = RiffLiquidSwitch.shadow, color = Color.Black.copy(alpha = .05f)) },
             innerShadow = { val p = motion.pressProgress; InnerShadow(radius = RiffLiquidSwitch.shadow * p, alpha = p) },
             layerBlock = {
