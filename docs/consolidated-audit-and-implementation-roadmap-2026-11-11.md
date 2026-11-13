@@ -1,12 +1,12 @@
 # Riff consolidated audit and phased implementation report
 
 **Date: 11 November 2026**  
-**Target: 0.40.0 (37), the version after the published 0.30.0 (36); Android 12 / API 31+, Riff and Riff+**  
+**Target: 0.35.0 (37; renamed from 0.40.0 by the owner, 13 November), the version after the published 0.30.0 (36); Android 12 / API 31+, Riff and Riff+**  
 **Status: consolidated findings and proposed work; no application implementation claimed.**
 
 **Owner decisions, 11 November 2026 (supersede the gate wording below where they differ):**
 
-- **Kyant glass ships in 0.40.0, on every glass surface in the app.** This answers 0.3's migrate/selective/none question and supersedes the earlier decision to keep Riff's custom renderer. Phases 6–8 are committed work, not conditional; 8.3's "optional" surfaces are in scope.
+- **Kyant glass ships in 0.35.0, on every glass surface in the app.** This answers 0.3's migrate/selective/none question and supersedes the earlier decision to keep Riff's custom renderer. Phases 6–8 are committed work, not conditional; 8.3's "optional" surfaces are in scope.
 - **E1 is cut down** to the effect/path/rim cache key only (see 5.1). The single-read-per-frame work and 5.9.2 are dropped, because Phase 7 replaces that recording.
 - **Comparative performance tolerance is set after implementation**, from the E2 baseline and Phase 9 measurements; it does not block Phases 6–8.
 - **Navigation lens:** still to confirm on the device. Kyant's demo tab bar pops out on press (see 7.3), so the owner expects its look to be acceptable in place of the outward-reading lens; the diagnostic and navigation reviews in 6.3 and 7.3 confirm it.
@@ -167,7 +167,7 @@ Trace queue construction separately from Media3 installation, glass effect creat
 
 ### 0.3 Resolve Kyant decisions before dependent work
 
-**Resolved by the owner on 11 November 2026:** migrate every glass surface to Kyant in 0.40.0; set the performance tolerance after implementation; the navigation look is confirmed on the device in 6.3/7.3. The remaining engineering items below (compatible Compose BOM, resolved graph, safe source baseline) still apply. The original wording is kept for the record.
+**Resolved by the owner on 11 November 2026:** migrate every glass surface to Kyant in 0.35.0; set the performance tolerance after implementation; the navigation look is confirmed on the device in 6.3/7.3. The remaining engineering items below (compatible Compose BOM, resolved graph, safe source baseline) still apply. The original wording is kept for the record.
 
 - **Timing (R-M9):** put this decision to the owner only after 5.1 is done and re-measured (tasks E1, E2). The retained numbers show about 15% missed deadlines on Home, collection and player alike with cause shares unmeasured, and `riffGlass` currently rebuilds its effect, path and gradient on every draw and records the page twice per frame. Until that is removed, the cost of the current renderer is not known, so neither is what Kyant would save. Kyant also needs a Compose generation bump for the whole app and has no outward-lens or zoom parameter.
 - Select no migration, selective migration or eventual replacement, and record supersession of the prior custom-renderer decision if one is chosen.
@@ -1343,7 +1343,7 @@ val prepared = withContext(queueDecoder) { text?.let(::decodePlaybackSnapshot)?.
 
 ### 5.1 Cache glass resources and use one fresh capture owner
 
-**Cut down (owner, 11 November 2026):** Kyant replaces this renderer in 0.40.0, so only the `GlassKey` cache below is done, which gives E2 a fair baseline. The single pre-draw owner and once-per-frame read are dropped, along with the rest of this section's coalescing work.
+**Cut down (owner, 11 November 2026):** Kyant replaces this renderer in 0.35.0, so only the `GlassKey` cache below is done, which gives E2 a fair baseline. The single pre-draw owner and once-per-frame read are dropped, along with the rest of this section's coalescing work.
 
 **E Glass; S-P1-2.** In `RiffGlass.kt`, retain effect chains, paths, geometry and rim gradients keyed by size, density, spec, radius and zoom. Unchanged geometry/style should make zero effect-factory calls per redraw. Then coalesce pre-draw/draw sampling by frame/geometry generation so required fresh content is sampled once.
 
