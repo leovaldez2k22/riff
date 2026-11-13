@@ -47,6 +47,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,28 +85,69 @@ import kotlin.math.abs
  */
 @Composable internal fun RiffLiquidToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit, backdrop: Backdrop,
     label: String, modifier: Modifier = Modifier) {
-    val settings = LocalAccessibilitySettings.current
-    val reduced = settings.reduceMotion
     val current by rememberUpdatedState(checked)
     val change by rememberUpdatedState(onCheckedChange)
     fun set(value: Boolean) { if (value != current) { uiHaptic(if (value) HapticCue.ToggleOn else HapticCue.ToggleOff); change(value) } }
+    LiquidSwitch(checked, ::set, ownsTap = true, backdrop = backdrop,
+        modifier = modifier.size(RiffLiquidSwitch.touch).testTag("liquid_toggle").semantics(mergeDescendants = true) {
+            role = Role.Switch; contentDescription = label
+            toggleableState = ToggleableState(checked)
+            onClick { set(!current); true }
+        })
+}
+
+/**
+ * Phase 7.2.2: the app's switch, drawn as Kyant's. Only drawing and a drag: the row around it is what toggles and what a
+ * screen reader hears, so this adds no semantics and leaves taps to the row. With [onCheckedChange], the thumb can also
+ * be dragged across, as on Kyant's; the drag consumes the touch, so the row does not toggle a second time. It samples
+ * its own track only (7.1: the thumb is never part of the source it bends).
+ */
+@Composable internal fun GlassSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: ((Boolean) -> Unit)? = null) {
+    val current by rememberUpdatedState(checked)
+    val change by rememberUpdatedState(onCheckedChange)
+    val drag: ((Boolean) -> Unit)? = if (onCheckedChange == null) null else { value ->
+        if (value != current) { uiHaptic(if (value) HapticCue.ToggleOn else HapticCue.ToggleOff); change?.invoke(value) }
+    }
+    LiquidSwitch(checked, drag, ownsTap = false, backdrop = null, modifier = modifier.size(RiffLiquidSwitch.track))
+}
+
+/**
+ * Kyant's switch itself. [ownsTap]: a tap on it flips it (the gallery's own switch) rather than the row around it.
+ * [set] null: it cannot be dragged, only pressed. [backdrop] null: the thumb bends its own track only.
+ */
+@Composable private fun LiquidSwitch(checked: Boolean, set: ((Boolean) -> Unit)?, ownsTap: Boolean, backdrop: Backdrop?, modifier: Modifier) {
+    val settings = LocalAccessibilitySettings.current
+    val reduced = settings.reduceMotion
+    val solid = settings.solidControls || LocalGlassStyle.current.quality == GlassQuality.Solid
+    val current by rememberUpdatedState(checked)
+    val setter by rememberUpdatedState(set)
+    val slop = LocalViewConfiguration.current.touchSlop
 
     val density = LocalDensity.current
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val travel = with(density) { RiffLiquidSwitch.travel.toPx() }
     val scope = rememberCoroutineScope()
     var dragged by remember { mutableStateOf(false) }
+    val pulled = remember { floatArrayOf(0f) }
     var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
     val motion = remember(scope, reduced) {
         LiquidDrag(scope, fraction, pressedScale = if (reduced) 1f else LIQUID_PRESSED_SCALE, reduced = reduced,
             onDragStopped = {
-                if (dragged) { fraction = if (targetValue >= .5f) 1f else 0f; dragged = false } else fraction = if (current) 0f else 1f
-                set(fraction == 1f)
+                pulled[0] = 0f
+                val to = setter
+                when {
+                    dragged && to != null -> { fraction = if (fraction >= .5f) 1f else 0f; to(fraction == 1f) }
+                    ownsTap && to != null -> { fraction = if (current) 0f else 1f; to(fraction == 1f) }
+                }
+                dragged = false
             },
             onDrag = { amount ->
-                if (!dragged) dragged = amount.x != 0f
-                val delta = amount.x / travel
-                fraction = (if (ltr) fraction + delta else fraction - delta).fastCoerceIn(0f, 1f)
+                // A drag only once the finger has moved past the touch slop, so a shaky tap still reaches the row.
+                if (setter == null) return@LiquidDrag false
+                pulled[0] += amount.x
+                if (!dragged && abs(pulled[0]) > slop) dragged = true
+                if (dragged) { val delta = amount.x / travel; fraction = (if (ltr) fraction + delta else fraction - delta).fastCoerceIn(0f, 1f) }
+                dragged
             })
     }
     LaunchedEffect(motion) { snapshotFlow { fraction }.collectLatest { motion.updateValue(it) } }
@@ -115,25 +157,21 @@ import kotlin.math.abs
     }
 
     val trackBackdrop = rememberLayerBackdrop()
+    val trackView = rememberBackdrop(trackBackdrop) { draw ->
+        val p = motion.pressProgress
+        scale(lerp(2f / 3f, .75f, p), lerp(0f, .75f, p)) { draw() }
+    }
+    val source = if (backdrop == null) trackView else rememberCombinedBackdrop(backdrop, trackView)
     val inset = with(density) { RiffLiquidSwitch.inset.toPx() }
-    Box(modifier.size(RiffLiquidSwitch.touch).testTag("liquid_toggle")
-        .semantics(mergeDescendants = true) {
-            role = Role.Switch; contentDescription = label
-            toggleableState = ToggleableState(checked)
-            onClick { set(!current); true }
-        }
-        .then(motion.modifier), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.then(motion.modifier), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.layerBackdrop(trackBackdrop).clip(LIQUID_CAPSULE).drawBehind { drawRect(lerp(LIQUID_TRACK, Pink, motion.value)) }
             .size(RiffLiquidSwitch.track))
         val thumb = Modifier.graphicsLayer {
             translationX = if (ltr) lerp(inset, inset + travel, motion.value) else lerp(-inset, -(inset + travel), motion.value)
         }
-        if (settings.solidControls) Box(thumb.size(RiffLiquidSwitch.thumb).background(White, CircleShape))
+        if (solid) Box(thumb.size(RiffLiquidSwitch.thumb).background(White, CircleShape))
         else Box(thumb.drawBackdrop(
-            backdrop = rememberCombinedBackdrop(backdrop, rememberBackdrop(trackBackdrop) { draw ->
-                val p = motion.pressProgress
-                scale(lerp(2f / 3f, .75f, p), lerp(0f, .75f, p)) { draw() }
-            }),
+            backdrop = source,
             shape = { LIQUID_CAPSULE },
             effects = {
                 val p = motion.pressProgress
@@ -164,7 +202,7 @@ private const val LIQUID_PRESSED_SCALE = 1.5f
 
 /** Kyant's damped drag: the value, its velocity, how far pressed, and the thumb's swell, each on its own spring. */
 internal class LiquidDrag(private val scope: CoroutineScope, initialValue: Float, private val pressedScale: Float,
-    private val reduced: Boolean, private val onDragStopped: LiquidDrag.() -> Unit, private val onDrag: LiquidDrag.(Offset) -> Unit) {
+    private val reduced: Boolean, private val onDragStopped: LiquidDrag.() -> Unit, private val onDrag: LiquidDrag.(Offset) -> Boolean) {
     private val valueAnimation = Animatable(initialValue, .001f)
     private val velocityAnimation = Animatable(0f, 5f)
     private val pressAnimation = Animatable(0f, .001f)
@@ -194,7 +232,8 @@ internal class LiquidDrag(private val scope: CoroutineScope, initialValue: Float
                     val other = event.changes.fastFirstOrNull { it.pressed }
                     if (other == null) break else { pointer = other.id; continue }
                 }
-                if (change.previousPosition != change.position) onDrag(change.positionChange())
+                // A drag that moves the thumb takes the touch, so a row around the switch does not also take it as a tap.
+                if (change.previousPosition != change.position && onDrag(change.positionChange())) change.consume()
             }
             // Ended or cancelled, the thumb lands on a side, as in Kyant's inspector.
             onDragStopped()

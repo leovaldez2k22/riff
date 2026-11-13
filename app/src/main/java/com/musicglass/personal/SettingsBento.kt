@@ -160,7 +160,7 @@ internal fun LazyListScope.bentoRows(vararg rows: @Composable () -> Unit) =
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingIcon(icon, checked)
             Spacer(Modifier.weight(1f))
-            GlassSwitch(checked)
+            GlassSwitch(checked, onCheckedChange = onChange)
         }
         Spacer(Modifier.weight(1f).heightIn(min = RiffSettings.tileGap))
         BentoTitle(title)

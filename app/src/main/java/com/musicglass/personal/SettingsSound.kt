@@ -211,7 +211,7 @@ import kotlin.math.sin
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingIcon(Icons.AutoMirrored.Rounded.VolumeUp, audio.enabled)
             Spacer(Modifier.weight(1f))
-            GlassSwitch(audio.enabled)
+            GlassSwitch(audio.enabled, onCheckedChange = audio::updateEnabled)
         }
         Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = RiffSpace.item), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(RiffSettings.dial)) {
