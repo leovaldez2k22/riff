@@ -126,6 +126,17 @@ internal object RiffLiquidSwitch {
     val shadow = 4.dp
 }
 
+/** Kyant's liquid slider, at the demo's sizes (RiffLiquidSlider.kt); held, the thumb grows [PRESSED_SCALE] times. */
+internal object RiffLiquidSlider {
+    val track = 6.dp
+    val thumb = DpSize(40.dp, 24.dp)
+    val blur = 8.dp
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val shadow = 4.dp
+    const val PRESSED_SCALE = 1.5f
+}
+
 /** Feature 2: popups' corner when the caller doesn't give one (the song menus'). */
 internal object RiffGlassPopup {
     val corner = RiffMenu.corner

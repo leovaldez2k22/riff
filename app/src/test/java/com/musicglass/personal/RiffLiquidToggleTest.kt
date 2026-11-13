@@ -36,11 +36,11 @@ class RiffLiquidToggleTest {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun aScreenReaderHearsASwitchAndCanFlipIt() {
-        // Solid controls: the same switch without the GPU capture, which Robolectric cannot draw.
-        val settings = AccessibilitySettings(context).apply { updateSolidControls(true); updateReduceMotion(true) }
+        // Solid quality: the same switch without the GPU capture, which Robolectric cannot draw.
+        val settings = AccessibilitySettings(context)
         var flips = 0
         compose.setContent {
-            CompositionLocalProvider(LocalAccessibilitySettings provides settings) {
+            CompositionLocalProvider(LocalAccessibilitySettings provides settings, LocalGlassStyle provides SOLID, LocalMotionPolicy provides STILL) {
                 var on by remember { mutableStateOf(false) }
                 RiffLiquidToggle(on, { on = it; flips++ }, emptyBackdrop(), "Fixture switch")
             }
@@ -54,16 +54,15 @@ class RiffLiquidToggleTest {
         compose.waitForIdle()
         assertEquals(1, flips)
         assertEquals(ToggleableState.On, node.fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
-        settings.updateSolidControls(false); settings.updateReduceMotion(false)
     }
 
     /** 7.2.2: in a settings row the row is the one switch; a tap flips once, a drag across the thumb flips once. */
     @Test fun aSettingsRowWithKyantsSwitchFlipsOncePerTapAndPerDrag() {
-        val settings = AccessibilitySettings(context).apply { updateSolidControls(true); updateReduceMotion(true) }
+        val settings = AccessibilitySettings(context)
         var flips = 0
         var on by mutableStateOf(false)
         compose.setContent {
-            CompositionLocalProvider(LocalAccessibilitySettings provides settings) {
+            CompositionLocalProvider(LocalAccessibilitySettings provides settings, LocalGlassStyle provides SOLID, LocalMotionPolicy provides STILL) {
                 SettingsToggleRow("Fixture row", on, { on = it; flips++ }, Icons.Rounded.Check, "fixture_row")
             }
         }
@@ -78,7 +77,6 @@ class RiffLiquidToggleTest {
         }
         compose.waitForIdle()
         assertEquals("the drag flips it once and the row does not also take it as a tap", 2, flips); assertTrue(!on)
-        settings.updateSolidControls(false); settings.updateReduceMotion(false)
     }
 
     @Test fun theGlassFollowsTheUsersIntensityAndFrost() {
@@ -89,5 +87,10 @@ class RiffLiquidToggleTest {
         assertEquals("no bend at 0 %, and frost off means only the base blur", KyantGlassLook(2f, 0f, 0f), plain)
         val bad = kyantGlassLook(Float.NaN, true, Float.POSITIVE_INFINITY)
         assertTrue(bad.heightDp == 0f && bad.blurDp == 2f)
+    }
+
+    private companion object {
+        val SOLID = GlassStyle(quality = GlassQuality.Solid)
+        val STILL = MotionPolicy(reduced = true, scale = 1f)
     }
 }
