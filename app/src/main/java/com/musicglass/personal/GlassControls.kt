@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.times
     val motion = LocalMotionPolicy.current
     val solid = LocalGlassStyle.current.quality == GlassQuality.Solid
     val lift by animateFloatAsState(if (held && !solid) 1f else 0f, GlassMotion.settle(motion), label = "glass thumb")
+    // 7.2.3: Kyant's glass while held, over the track's Kyant layer (the player's seek bar); Riff's otherwise.
+    val layer = track.kyant
+    if (!solid && layer != null) return KyantHeldThumb(lift, track, layer, size, rest)
     // The slider lays out a thumb of a fixed size; the held thumb overflows it from the centre, so the track never moves.
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         if (rest || lift > .01f) Box(Modifier.wrapContentSize(unbounded = true).requiredSize((1f + RiffGlassControl.held * lift) * size)
