@@ -248,8 +248,9 @@ def edition_boundaries(root=ROOT):
     for path in files:
         code = strip_comments(path.read_text(encoding="utf-8"))
         edition = path.relative_to(source).parts[0]
-        if edition != "plus" and re.search(r"^\s*import\s+ai\.onnxruntime\b", code, re.M):
-            issues.append(f"edition  {path.relative_to(root)} imports ONNX outside src/plus")
+        # testPlus builds only with Riff+ (Automix plan 0.3 runs the model there), so ONNX stays out of Riff either way.
+        if edition not in ("plus", "testPlus") and re.search(r"^\s*import\s+ai\.onnxruntime\b", code, re.M):
+            issues.append(f"edition  {path.relative_to(root)} imports ONNX outside src/plus and src/testPlus")
         if edition == "riff":
             for name in sorted(plus_only):
                 if re.search(r"\b" + re.escape(name) + r"\b", code):
