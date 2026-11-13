@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log10
 import kotlin.math.sin
@@ -72,6 +73,40 @@ class BlendRenderTest {
         val db = 20 * log10(BlendMetrics.rms(trimmed.mix, from * 2, to * 2) / BlendMetrics.rms(plain.mix, from * 2, to * 2))
         assertEquals("−3 dB through the boosters", -3.0, db, .1)
         assertEquals("the volumes are the plain law's", plain.volumes, trimmed.volumes)
+    }
+
+    // Automix plan 1.10's acceptance: two click tracks 3 % apart, aligned by the planner and rendered.
+    private fun clicks(bpm: Double, startMs: Long, ms: Long): Pair<BlendRenderer.Pcm, BeatGrid> {
+        val beat = 60_000.0 / bpm
+        val samples = ShortArray((ms * rate / 1_000).toInt() * 2)
+        val times = generateSequence(0.0) { it + beat }.takeWhile { it < ms - 10 }.toList()
+        for (t in times) { val from = (t * rate / 1_000).toInt(); for (i in 0 until rate / 200) { val v = (16_000 * sin(2 * PI * 2_000 * i / rate)).toInt().toShort(); samples[(from + i) * 2] = v; samples[(from + i) * 2 + 1] = v } }
+        val beats = LongArray(times.size) { startMs + times[it].toLong() }
+        return BlendRenderer.Pcm(startMs, samples) to BeatGrid(bpm, beats, LongArray((beats.size + 3) / 4) { beats[it * 4] }, .9f, .9f)
+    }
+    /** Where each click starts in [share] (one player's output in the blend), in ms of the blend. */
+    private fun onsets(share: FloatArray): List<Double> {
+        val quiet = rate / 100 // 10 ms of silence before a click
+        var silent = quiet; val out = ArrayList<Double>()
+        for (f in 0 until share.size / 2) { if (share[f * 2] != 0f) { if (silent >= quiet) out += f * 1_000.0 / rate; silent = 0 } else silent++ }
+        return out
+    }
+    private fun worstDrift(plan: SmartPlan, out: Pair<BlendRenderer.Pcm, BeatGrid>, inc: Pair<BlendRenderer.Pcm, BeatGrid>): Double {
+        val result = renderer.render(out.first, inc.first, plan)
+        val a = onsets(result.outgoing); val b = onsets(result.incoming)
+        // Only clicks both players sound, past the incoming player's first step at level 0.
+        return a.filter { it >= 50 && it <= result.msOf(result.frames) - 50 }.maxOf { t -> b.minOf { abs(it - t) } }
+    }
+
+    @Test fun clicksThreePercentApartStayWithinAQuarterBeat() {
+        val out = clicks(120.0, 150_000, 50_000); val inc = clicks(123.6, 0, 30_000)
+        val plan = alignToBeats(SmartPlan(188_000, 200_000, 0), out.second, inc.second)!!
+        val drift = worstDrift(plan, out, inc)
+        assertTrue("the planned ${plan.blendMs} ms blend: clicks at most $drift ms apart", drift <= 125.0)
+        // Before 1.10: the stage 1 length, the downbeats meeting at the start.
+        val before = SmartPlan(188_000, 200_000, inc.second.downbeatsMs.first(), onBeat = true)
+        val old = worstDrift(before, out, inc)
+        assertTrue("the 12 s blend drifted past a quarter beat: $old ms", old > 125.0)
     }
 
     @Test fun anEchoOutsIncomingSongComesInDownAndIsLetGoOverABar() {
