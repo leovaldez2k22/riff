@@ -18,6 +18,7 @@ Every feature of [docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md](docs
 
 - Read the feature's section and its row in the implementation log.
 - For Automix, the design reference is [docs/automix-engine-report-2026-10-28.md](docs/automix-engine-report-2026-10-28.md).
+- The Automix overhaul plan is [docs/automix-audit-and-improvement-plan-2026-11-13.md](docs/automix-audit-and-improvement-plan-2026-11-13.md) (owner, 13 November): queued in the roadmap's task log; do not start it until the owner says so.
 - Line references in the plans are to commit 9ea71f4; check them against the current code.
 - If the code or a measurement disagrees with the plan, update the plan in the same change and say why.
 - Ask the owner before decisions the plan leaves open, and before anything that publishes, pushes or writes to their YouTube Music account.
