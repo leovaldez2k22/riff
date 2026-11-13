@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
-    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>)
+    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest")
 
 @Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
     recompositionProbe("stage")
@@ -28,15 +28,15 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
             is PageState.Unsupported->item{RiffText(feed.reason,color=RiffColors.muted,maxLines=3)}
             PageState.Empty,PageState.NotFound->item{RiffText("No Home recommendations are available.",color=RiffColors.muted)}
         }
-        if(speed.isNotEmpty())item{SpeedDial(speed,state.pins,dispatch)}
+        if(speed.isNotEmpty())item{SpeedDial(speed,state.pins,dispatch,state.owner)}
         homeDiscoveryShelves(shelves).forEach {shelf->
             item(key="header:${shelf.title}") {Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 RiffText(shelf.title,style=RiffText.sectionHeading,modifier=Modifier.weight(1f))
-                shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params))}}
+                shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))}}
             }}
             item(key="shelf:${shelf.title}") {
                 RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    items(shelf.cards,key={it.key()}){card->ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch)}
+                    items(shelf.cards,key={it.key()}){card->ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner)}
                 }
             }
         }

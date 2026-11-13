@@ -53,11 +53,11 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
 }
 
 /** Provider collections offer only their working browse operation; tracks use the song menu. */
-@Composable internal fun RiffProviderCardContextMenu(card:ProviderHomeCard,extraActions:List<MenuAction> = emptyList(),content:@Composable ()->Unit) {
+@Composable internal fun RiffProviderCardContextMenu(card:ProviderHomeCard,extraActions:List<MenuAction> = emptyList(),owner:String=com.musicglass.data.Scopes.GUEST,content:@Composable ()->Unit) {
     val host=LocalDesktopHost.current
     if(host==null){content();return}
-    if(card.videoId!=null)RiffSongContextMenu(card.song(),extraActions,content=content)
+    if(card.videoId!=null)RiffSongContextMenu(card.song(owner),extraActions,content=content)
     else RiffContextMenu(listOfNotNull(card.browseId?.let {id->
-        MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id))}
+        MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=owner.takeIf{it.startsWith("account_")}))}
     })+extraActions,content)
 }

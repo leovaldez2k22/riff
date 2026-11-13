@@ -1512,6 +1512,66 @@
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
       "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
       "note": "R2.4 explicit JSON client configuration, isolated account-menu verification and bounded client cleanup; concrete fake HTTP tests."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ProviderLibrary.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderLibraryController.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/ProviderLibraryCache.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopProvider.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/ProviderFixtureTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/ProviderLibraryTest.kt",
+      "portedFrom": "1c9805134bb180647e5f8e148272386fbed53a0f",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/LikedSongsCountTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/ProviderLibraryTest.kt",
+      "portedFrom": "44bd38a54524362f53b31ca1b9d8b196b9fdb0a6",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/LikedSongsCountTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/ProviderLibraryHttpTest.kt",
+      "portedFrom": "44bd38a54524362f53b31ca1b9d8b196b9fdb0a6",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/java/com/musicglass/personal/ProviderContractSupport.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/LibraryCollectionFixture.kt",
+      "portedFrom": "6328a8d6ad4a17156983e4819aa06dce2b05fff0",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/resources/quality/provider/library-playlists.json",
+      "desktop": "desktop/src/test/resources/account-library/library-playlists.json",
+      "portedFrom": "ec3950a119fc057c521fda4becb048fa5f852006",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
+    },
+    {
+      "android": "app/src/test/resources/quality/provider/search-mixed.json",
+      "desktop": "desktop/src/test/resources/account-library/search-mixed.json",
+      "portedFrom": "ec3950a119fc057c521fda4becb048fa5f852006",
+      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
     }
   ]
 }

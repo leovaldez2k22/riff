@@ -137,3 +137,7 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.4 personalised feeds
 
 **Owner screen check:** Home matches the phone. Compare signed-in Home and Podcasts, switch owners and sign out, inspect cached-page wording and reconnect/anonymous recovery at narrow/wide sizes, DPI and keyboard. No real account or browser window was used. Existing listening/native endpoint holds remain. [Implementation and receipts](signed-in-feeds-status.md).
+
+## R2.5 read-only account library
+
+**Owner screen check:** the library matches the phone. Compare playlists, Liked songs, albums and artists; Account/local filters, cached-first/reconnect/partial-progress states, sign-out/switch/restart, private collection opening, narrow/wide, DPI and keyboard. Account-only playback remains Step 19 and requires the listening hold lifted for its real check; no audio endpoint task was run. No real account read/write or window was used. [Status](account-library-status.md).

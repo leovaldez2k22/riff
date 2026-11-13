@@ -17,10 +17,11 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     CatalogBrowserStage(CatalogScreenState(snapshot.catalogTitle,snapshot.catalogSubtitle,snapshot.catalogArtwork,snapshot.catalogSections,snapshot.catalogPage,snapshot.catalogRequest),host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    val owner=state.request.accountScope?:Scopes.GUEST
     val songCards=if(state.sections.isEmpty())(state.page as? PageState.Ready)?.items.orEmpty()else emptyList()
     val keys=songCards.mapIndexed{index,card->card.key()+":"+index}
-    val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song() else null}}
-    val songs=songCards.map{it.song()}
+    val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song(owner) else null}}
+    val songs=songCards.map{it.song(owner)}
     RiffTrackSelectionScope(keys.filterIndexed{index,_->songCards[index].videoId!=null}+shelfSongs.map{it.first},keys.zip(songs).toMap()+shelfSongs.toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item {
@@ -29,7 +30,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                     RiffText(state.title,style=RiffText.largeTitle)
                     if(state.subtitle.isNotBlank())RiffText(state.subtitle,color=RiffColors.muted,maxLines=3)
-                    val playable=(state.page as? PageState.Ready)?.items.orEmpty().filter{it.videoId!=null}.map{it.song()}.take(5000)
+                    val playable=(state.page as? PageState.Ready)?.items.orEmpty().filter{it.videoId!=null}.map{it.song(owner)}.take(5000)
                     if(playable.isNotEmpty())DataAction("Play loaded tracks (${playable.size})"){dispatch(DesktopCommand.PlayCollection(playable))}
                 }
             }
@@ -41,18 +42,18 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             is PageState.Unsupported->item{RiffText(page.reason,color=RiffColors.muted,maxLines=3);DataAction("Search public music"){dispatch(DesktopCommand.BrowseProvider(query="music"))}}
             is PageState.Failed->item{RiffText(page.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(state.request)}}
             is PageState.Ready->{
-                if(page.cached)item{RiffText("Offline · showing a cached provider page",color=RiffColors.muted)}
+                if(page.cached)item{RiffText("Showing cached collection",color=RiffColors.muted)}
                 if(state.sections.isNotEmpty())state.sections.forEachIndexed{section,shelf->
-                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params))}}}}
+                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.request.accountScope))}}}}
                     itemsIndexed(shelf.cards){index,card->
-                        if(card.videoId!=null)TrackListRow(card.song(),selectionKey="shelf:$section:$index:${card.key()}"){dispatch(DesktopCommand.PlayTrack(card.song()))}
-                        else ProviderTile(card,false,dispatch,compact=true)
+                        if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey="shelf:$section:$index:${card.key()}"){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
+                        else ProviderTile(card,false,dispatch,compact=true,owner=owner)
                     }
-                }else itemsIndexed(page.items){index,card->if(card.videoId!=null)TrackListRow(card.song(),selectionKey=keys[index]){dispatch(DesktopCommand.PlayTrack(card.song()))}else ProviderTile(card,false,dispatch,compact=true)}
+                }else itemsIndexed(page.items){index,card->if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey=keys[index]){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}else ProviderTile(card,false,dispatch,compact=true,owner=owner)}
                 page.cursor?.let{cursor->item{DataAction("Load more"){dispatch(state.request.copy(cursor=cursor))}}}
             }
         }
     }
 }
 }
-internal fun ProviderHomeCard.song()=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=Scopes.GUEST,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live)
+internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live)

@@ -12,6 +12,7 @@ internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,v
 internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
     val store=SqliteLibraryRepository(File(directory,"library"))
     val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming"))
+    val accountCache=ProviderLibraryCache(store)
     val playlists=PlaylistRepository(store)
     val history=HistoryRepository(store)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)

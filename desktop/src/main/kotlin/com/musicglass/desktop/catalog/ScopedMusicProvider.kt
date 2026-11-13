@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 internal class MusicSessionRefused:java.io.IOException("YouTube Music session expired")
 internal interface MusicFeedClient:AutoCloseable {
     suspend fun readFeed(command:DesktopCommand.BrowseProvider):DesktopCatalogPage
+    suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=readFeed(command)
     suspend fun readPodcasts():List<ProviderHomeSection>
 }
 /** One active HTTP client; replacing a verified session closes the outgoing client's requests. */

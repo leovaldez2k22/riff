@@ -53,6 +53,8 @@ internal sealed interface DesktopCommand {
     data class AddTrackToQueue(val track:SongItem):Queue
     data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : Shell
+    data object LoadAccountLibrary:Provider
+    data object RefreshAccountLibrary:Provider
     data object ClearSearchHistory:Provider
     data class SetSearchQuery(val query: String) : Provider
     data class SetSearchMode(val mode:SearchMode):Provider
@@ -85,7 +87,7 @@ internal sealed interface DesktopCommand {
     data object ImportAndroidBackup:Library
     data class ExportDesktopBackup(val file:File):Library
     data class RegisterLibraryRoot(val directory:File): Library
-    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null): Provider
+    data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null,val accountScope:String?=null): Provider
     data class LocalCollectionPage(val offset:Long): Library
     data class PlaylistPage(val id:String,val offset:Long): Library
     data class MovePlaylistOccurrence(val id:String,val entry:String,val up:Boolean): Library
@@ -240,6 +242,7 @@ internal data class HostSnapshot(
     val homeMoods:List<HomeMood> = emptyList(),
     val homeMood:HomeMood?=null,
     val speedDialPins:List<ProviderHomeCard> = emptyList(),
+    val accountLibrary:AccountLibraryView=AccountLibraryView(),
     val homeFeedScope:String="guest",
     val podcastFeedScope:String="guest",
     val moodFiltersEnabled:Boolean=true,

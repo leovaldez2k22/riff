@@ -6,7 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
-@Composable internal fun PublicFeedStage(title:String,state:PageState<ProviderHomeSection>,dispatch:HostCommandSink,retry:DesktopCommand,modifier:Modifier=Modifier,header:@Composable ()->Unit={}) {
+@Composable internal fun PublicFeedStage(title:String,state:PageState<ProviderHomeSection>,dispatch:HostCommandSink,retry:DesktopCommand,modifier:Modifier=Modifier,owner:String="guest",header:@Composable ()->Unit={}) {
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item{RiffText(title,style=RiffText.largeTitle);header()}
         when(state) {
@@ -18,8 +18,8 @@ import com.musicglass.data.PageState
             is PageState.Ready->{
                 if(state.cached)item{RiffText("Showing cached feed",color=RiffColors.muted)}
                 state.items.forEach{shelf->
-                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params))}}}}
-                    item{RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch)}}}
+                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=owner.takeIf{it.startsWith("account_")}))}}}}
+                    item{RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch,owner=owner)}}}
                 }
             }
         }

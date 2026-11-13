@@ -180,6 +180,11 @@ internal class DesktopProvider(
     }
 
     override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=catalog(command.id,command.cursor,command.params)
+    override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withTimeout(45000){
+        check(musicSession!=null){"Connect a Music account to read its library"}
+        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor,params=command.params,setLogin=true)}
+        parseDesktopCatalogPage(musicPayload(response))
+    }
     override suspend fun readPodcasts()=podcastSections()
     private suspend fun musicRequest(block:suspend ()->io.ktor.client.statement.HttpResponse):io.ktor.client.statement.HttpResponse=try{block()}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private suspend fun musicPayload(response:io.ktor.client.statement.HttpResponse):JsonElement {

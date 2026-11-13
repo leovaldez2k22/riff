@@ -34,13 +34,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class LibraryScreenState(val catalog:DesktopCatalog,val downloads:List<DesktopDownloadItem>,val pendingRemoval:Pair<String,String>?,val pages:LibraryPageSource?,val collections:CollectionPageSource?=null)
+internal data class LibraryScreenState(val catalog:DesktopCatalog,val downloads:List<DesktopDownloadItem>,val pendingRemoval:Pair<String,String>?,val pages:LibraryPageSource?,val collections:CollectionPageSource?=null,val account:AccountLibraryView=AccountLibraryView(),val accountAvailable:Boolean=account.owner!=null)
 @Composable
 internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPlayTrack: (SongItem) -> Unit, onOpenAlbum: (String) -> Unit = {}, onOpenArtist: (String) -> Unit = {}, onOpenPlaylist: (String) -> Unit = {}, modifier: Modifier = Modifier) {
+    LaunchedEffect(state.accountAvailable){if(state.accountAvailable)dispatch(DesktopCommand.LoadAccountLibrary)}
     val catalog=state.catalog
     val downloadRows=state.downloads.filter{(it.job.scope to it.job.trackId)!=state.pendingRemoval}
     var selectedCategory by rememberSaveable { mutableStateOf("Playlists") }
-    val categories = listOf("Playlists", "Songs", "Albums", "Artists", "Downloads")
+    val categories = listOf("Playlists", "Songs", "Albums", "Artists", "Downloads")+if(state.accountAvailable)listOf("Account")else emptyList()
+    if(selectedCategory=="Account"){Column(modifier.fillMaxSize()){DataAction("Local collections"){selectedCategory="Playlists"};AccountLibraryStage(state.account,dispatch,Modifier.weight(1f),state.accountAvailable)};return}
 
     val pages=state.pages
     if(selectedCategory=="Songs"&&pages!=null) {

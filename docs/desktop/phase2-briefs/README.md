@@ -57,7 +57,7 @@ If D7 is still open when Stage B ends, go on with Stage D. If R1.13 still hasn't
 | `$T` | `desktop/src/test/kotlin/com/musicglass/desktop` |
 | `$DD` | `desktop-data/src/main/kotlin/com/musicglass/data` |
 | `$DT` | `desktop-data/src/test/kotlin/com/musicglass/data` |
-| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `11.sqm`; a schema change adds the next `.sqm`) |
+| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `12.sqm` (schema 13 after R2.5); a schema change adds the next `.sqm`) |
 | `$A` | `app/src/main/java/com/musicglass/personal` (Android, shared code) |
 | `$AP` | `app/src/plus/java/com/musicglass/personal` (Android, Riff+ only) |
 | `$AT` | `app/src/test/java/com/musicglass/personal` (Android unit tests) |

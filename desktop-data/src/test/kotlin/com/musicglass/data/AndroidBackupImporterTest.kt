@@ -126,7 +126,7 @@ class AndroidBackupImporterTest {
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite").path}").use{db->db.createStatement().use{it.execute("DROP VIEW encore_plays");it.execute("ALTER TABLE history_occurrence DROP COLUMN estimated");it.execute("ALTER TABLE history_occurrence DROP COLUMN import_duration_ms");it.execute("""CREATE VIEW encore_plays AS SELECT h.scope,h.started_ms AS played_at,h.track_id AS media_id,t.title,h.listened_ms,t.duration_ms,
  CASE WHEN h.completed=1 THEN 1 ELSE 0 END AS ended,CASE WHEN t.source_kind='local' THEN 'device' ELSE NULL END AS source,1 AS music
  FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE t.is_episode=0;""");it.execute("DROP TABLE never_play");it.execute("PRAGMA user_version=8")}}
-            SqliteLibraryRepository(root).use{store->assertEquals(12L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Preserved",store.get("local","old")!!.title);assertEquals("ok",store.integrity())}
+            SqliteLibraryRepository(root).use{store->assertEquals(13L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Preserved",store.get("local","old")!!.title);assertEquals("ok",store.integrity())}
         }finally{root.deleteRecursively()}
     }
     @Test fun boundedRecordCountInvalidUtf8AndBomCrlfAreHandled()=test{root,_,importer->

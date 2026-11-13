@@ -1726,8 +1726,9 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Depends on Task 9.1. The owner signs in; Claude doesn't type credentials.
   - **Verification Step:** Offscreen gallery. **Owner check:** the owner signs in.
 
-- **[ ] Task 9.4: Read-only library**
+- **[x] Task 9.4: Read-only library**
   - [x] **R2.4 / signed-in Home and Podcasts — Done 13 November 2026:** isolated session clients, scoped memory/raw caches, token/state/lease fences, lazy owner reload and expiry→anonymous reconnect recovery. [Source/validation/owner holds](docs/desktop/signed-in-feeds-status.md). Task 9.4 library readers remain Step 18.
+  - **Done 13 November 2026 / R2.5:** Four paged account kinds, saved-first scoped/revision cache, schema 13/migration 12 atomic replacement, guest hiding and retained-owner reconnect, scoped collection/song actions. Android Favorites is VLLM (Liked music), not the general library Songs endpoint, per Q18-080. [Source, tests and owner holds](docs/desktop/account-library-status.md). Account-only worker support remains 9.6/Step 19; account writes remain 9.5/Step 20.
   - **Goal:** See the account's music.
   - **Files to Create / Modify / Delete:** Create `$D/catalog/ProviderLibrary.kt` from `$A/ProviderLibraryRepository.kt`. Modify `$D/DesktopProvider.kt`, `$D/DesktopLibraryController.kt`, `$D/ui/screens/LibraryStage.kt`, `$D/ui/screens/HomeStage.kt`.
   - **Key Classes, Interfaces & Signatures:** `suspend fun playlists()`, `albums()`, `artists()`, `likedSongs()`, all paged.
