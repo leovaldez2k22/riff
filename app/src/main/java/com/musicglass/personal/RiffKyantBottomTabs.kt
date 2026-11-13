@@ -1,0 +1,256 @@
+/*
+ * Adapted from Kyant0/AndroidLiquidGlass 2.0.1, catalog files components/LiquidBottomTabs.kt, components/LiquidBottomTab.kt
+ * and utils/InteractiveHighlight.kt (https://github.com/Kyant0/AndroidLiquidGlass), licensed under the Apache License,
+ * Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+ *
+ * Modified for Riff (13 November 2026): Riff's bar (its tabs, detached Search button, selection model, haptics,
+ * semantics, right to left) with Kyant's pill, bar growth, panel nudge, tinted magnified copy and interactive highlight;
+ * Riff's pink for the demo's blue, dark theme only; the highlight's runtime shader is a radial gradient, and no
+ * highlight is drawn on a software canvas. Solid controls and reduced motion keep Riff's own pill (ShellChrome.kt).
+ */
+package com.musicglass.personal
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/**
+ * Kyant's bottom tabs over Riff's bar (owner, 13 Nov: the pill must behave as Kyant's does). The bar of Kyant glass grows
+ * [RiffLiquidTabs.barGrow] while the pill is pressed and is nudged the way it is dragged; a hidden copy of the tabs, all
+ * in Riff's pink and each magnified [RiffLiquidTabs.MAGNIFY] times about its own centre as the pill presses, is recorded
+ * for the pill alone, so the chosen tab's pink is the pill's; the pill reads the page and that copy together.
+ * [KyantTabMotion] moves it.
+ */
+@Composable internal fun KyantLiquidTabBar(model: ShellModel, height: Dp, page: RiffBackdrop, pageLayer: LayerBackdrop) {
+    val names = listOf("Home", "Podcasts", "Radio", "Library", "Search")
+    val rightToLeft = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+    val largeText = density.fontScale >= 1.6f
+    val style = LocalGlassStyle.current
+    val bends = style.quality != GlassQuality.Frost
+    val motion = remember { KyantTabMotion() }
+    var tick by remember { mutableLongStateOf(0L) }
+    val scope = rememberCoroutineScope()
+    val frames = remember { arrayOfNulls<Job>(1) }
+    fun animate() {
+        if (frames[0]?.isActive == true) return
+        frames[0] = scope.launch {
+            var last = withFrameNanos { it }
+            while (motion.moving) {
+                withFrameNanos { now -> motion.step((now - last) / 1e9f); last = now }
+                tick++
+            }
+        }
+    }
+    val active = names.indexOf(model.tab).coerceAtLeast(0)
+    val tabsLayer = rememberLayerBackdrop()
+    DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft) {
+        awaitEachGesture {
+            val width = size.width.toFloat()
+            fun logical(x: Float) = if (rightToLeft) width - x else x
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // Kyant: only the pill is dragged, and it presses the moment it is touched.
+            val onPill = motion.down(logical(down.position.x)); animate()
+            var x = down.position.x; var moved = false; var hover = motion.hovered()
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                x = change.position.x
+                if (!change.pressed) break
+                if (abs(x - down.position.x) > viewConfiguration.touchSlop) moved = true
+                if (onPill) {
+                    motion.move(logical(x)); animate()
+                    // A tick each time the pill comes over another tab.
+                    val now = motion.hovered(); if (now != hover) { uiHaptic(HapticCue.Selection); hover = now }
+                }
+            } while (true)
+            val index = when {
+                onPill -> motion.up()
+                !moved -> TabHitTest.indexAt(x, width, height.toPx(), RiffLiquidTabs.barGap.toPx(), rightToLeft)
+                else -> null
+            }
+            animate()
+            if (index != null) {
+                val reset = model.selectFromTap(names[index], android.os.SystemClock.uptimeMillis())
+                uiHaptic(if (reset) HapticCue.Confirm else HapticCue.Selection)
+            }
+        }
+    }) {
+        val mainWidth = maxWidth - height - RiffLiquidTabs.barGap
+        val slot = mainWidth / 4
+        val barWidth = with(density) { maxWidth.toPx() }
+        val barHeight = with(density) { height.toPx() }
+        val grow = with(density) { RiffLiquidTabs.barGrow.toPx() }
+        with(density) {
+            motion.layout(slot.toPx(), barWidth, barHeight, (mainWidth + RiffLiquidTabs.barGap + height / 2).toPx(), barHeight,
+                RiffLiquidTabs.pillInset.toPx(), RiffLiquidTabs.panelShift.toPx(), active, false)
+        }
+        SideEffect { if (motion.moving) animate() }
+        fun frame(): KyantTabFrame {
+            tick
+            val f = motion.frame()
+            return if (rightToLeft) f.copy(centerX = barWidth - f.centerX, panelShift = -f.panelShift) else f
+        }
+        val capsule = RoundedCornerShape(height / 2)
+        // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
+        Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift }, horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
+            Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(mainWidth).height(height).testTag("navigation")
+                .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
+                    val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press); scaleX = s; scaleY = s
+                }).kyantGlow { frame() }) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    names.take(4).forEach { name ->
+                        NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
+                            uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
+                        }
+                    }
+                }
+            }
+            Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)) {
+                NavItem("Search", active == 4, false, Modifier.fillMaxSize(), tinted = false) {
+                    uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
+                }
+            }
+        }
+        // Kyant's hidden copy: never seen on its own, recorded for the pill to read.
+        Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
+            horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
+            Box(Modifier.width(mainWidth).height(height).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
+                }
+            }
+            Box(Modifier.size(height).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }) {
+                MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
+            }
+        }
+        KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
+    }
+}
+
+/** One tab of the hidden copy: Riff's pink, magnified about its own centre as the pill presses (Kyant's tab scale). */
+@Composable private fun MagnifiedFace(name: String, showLabel: Boolean, modifier: Modifier, press: () -> Float) {
+    Box(modifier.fillMaxHeight().graphicsLayer { val s = lerp(1f, RiffLiquidTabs.MAGNIFY, press()); scaleX = s; scaleY = s },
+        contentAlignment = Alignment.Center) { NavFace(name, Pink, showLabel) }
+}
+
+/** The hidden copy's glass: the bar's own look, with Kyant's 24 dp lens and highlight growing in with the press. */
+@Composable private fun Modifier.tabsCopyGlass(page: LayerBackdrop, shape: Shape, style: GlassStyle, bends: Boolean, press: () -> Float): Modifier {
+    val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
+    val canvas = remember { CanvasProbe() }
+    return probeCanvas(canvas).drawBackdrop(page, shape = { shape }, highlight = { canvas.highlight(Highlight.Default.copy(alpha = press())) },
+        effects = {
+            vibrancy(); blur(look.blurDp.dp.toPx())
+            if (bends) {
+                val p = press()
+                val lens = kyantProofLens(RiffLiquidTabs.copyLens.toPx() * p, RiffLiquidTabs.copyLens.toPx() * p, size.width, size.height)
+                lens(lens.first, lens.second)
+            }
+        })
+}
+
+/**
+ * Kyant's interactive highlight on the bar while the pill is held: a faint lift of the whole bar and a soft light where
+ * the pill is. A radial gradient stands in for the demo's runtime shader, so a software canvas draws it too.
+ */
+private fun Modifier.kyantGlow(frame: () -> KyantTabFrame): Modifier = drawWithContent {
+    val f = frame(); val p = f.glow
+    if (p > 0f) {
+        drawRect(White.copy(alpha = .08f * p), blendMode = BlendMode.Plus)
+        val at = Offset((f.centerX - f.panelShift).coerceIn(0f, size.width), size.height / 2f)
+        val light = White.copy(alpha = .15f * p)
+        drawRect(Brush.radialGradient(0f to light, .5f to light, 1f to Color.Transparent, center = at, radius = size.minDimension * 1.5f),
+            blendMode = BlendMode.Plus)
+    }
+    drawContent()
+}
+
+/** Kyant's pill: a faint white pill at rest that presses out into clear glass over the page and the pink copy. */
+@Composable private fun KyantBottomPill(frame: () -> KyantTabFrame, page: LayerBackdrop, tabs: LayerBackdrop, barHeight: Float, bends: Boolean) {
+    val source = rememberCombinedBackdrop(page, tabs)
+    val canvas = remember { CanvasProbe() }
+    Box(Modifier.clearAndSetSemantics {}.layout { measurable, constraints ->
+        val f = frame()
+        val placeable = measurable.measure(Constraints.fixed(f.width.toInt().coerceAtLeast(1), f.height.toInt().coerceAtLeast(1)))
+        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+    }.graphicsLayer {
+        val f = frame()
+        translationX = f.centerX - f.width.toInt() / 2f; translationY = barHeight / 2f - f.height.toInt() / 2f
+    }.probeCanvas(canvas).drawBackdrop(
+        backdrop = source,
+        shape = { PILL_CAPSULE },
+        effects = {
+            val p = frame().press
+            if (bends) lens(RiffLiquidTabs.lensHeight.toPx() * p, RiffLiquidTabs.lensAmount.toPx() * p, chromaticAberration = true)
+        },
+        highlight = { canvas.highlight(Highlight.Default.copy(alpha = frame().press)) },
+        shadow = { Shadow(alpha = frame().press) },
+        innerShadow = { val p = frame().press; InnerShadow(radius = RiffLiquidTabs.innerShadow * p, alpha = p) },
+        layerBlock = { val f = frame(); scaleX = f.scaleX; scaleY = f.scaleY },
+        onDrawSurface = {
+            val p = frame().press
+            drawRect(White.copy(alpha = .1f * (1f - p)))
+            drawRect(Color.Black.copy(alpha = .03f * p))
+        }
+    ))
+}
+
+private val PILL_CAPSULE = RoundedCornerShape(50)

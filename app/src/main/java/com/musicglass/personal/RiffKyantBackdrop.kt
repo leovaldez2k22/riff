@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -35,13 +36,14 @@ internal fun Modifier.kyantBackdropSource(backdrop: RiffBackdrop): Modifier {
  * user's Glass intensity and Frosted glass settings, the colour fringe always on, Kyant's own highlight and shadow.
  * Android 12 (Frost quality) keeps blur only; heat and battery saver change nothing (owner, 13 Nov).
  */
-@Composable internal fun Modifier.kyantGlass(cornerRadius: Dp?, page: RiffBackdrop, source: LayerBackdrop, style: GlassStyle): Modifier {
+@Composable internal fun Modifier.kyantGlass(cornerRadius: Dp?, page: RiffBackdrop, source: LayerBackdrop, style: GlassStyle,
+    layerBlock: (GraphicsLayerScope.() -> Unit)? = null): Modifier {
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
     val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
     val bends = style.quality != GlassQuality.Frost
     val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(50)
     val canvas = remember { CanvasProbe() }
-    return probeCanvas(canvas).drawBackdrop(source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, effects = {
+    return probeCanvas(canvas).drawBackdrop(source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, layerBlock = layerBlock, effects = {
         vibrancy(); blur(look.blurDp.dp.toPx())
         if (bends) {
             val lens = kyantProofLens(look.heightDp.dp.toPx(), look.amountDp.dp.toPx(), size.width, size.height)

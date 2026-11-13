@@ -132,6 +132,14 @@ internal object RiffLiquidTabs {
     val lensAmount = 14.dp
     val innerShadow = 8.dp
     const val MAGNIFY = 1.2f
+    /** Kyant's bottom tabs: the pill 4 dp inside the bar, the bar growing 16 dp and nudged up to 4 dp while held. */
+    val pillInset = 4.dp
+    val barGrow = 16.dp
+    val panelShift = 4.dp
+    /** The hidden tinted copy's own lens, 24 dp as the demo's bar, grown in with the press. */
+    val copyLens = 24.dp
+    /** Between the bar and the Search button. */
+    val barGap = 8.dp
 }
 
 /** Kyant's liquid slider, at the demo's sizes (RiffLiquidSlider.kt); held, the thumb grows [PRESSED_SCALE] times. */

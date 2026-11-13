@@ -201,10 +201,12 @@ internal class GlassPiece {
  * to sit outside the source it reads; Solid controls and a backdrop without a Kyant layer keep Riff's drawing.
  */
 @Composable internal fun Modifier.riffGlass(role: GlassRole, cornerRadius: Dp? = null, zoom: () -> Float = { 1f },
-    backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false): Modifier {
+    backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false,
+    /** Kyant glass only: Kyant's layerBlock, for glass that scales without misplacing what it reads (the tab bar's growth). */
+    kyantLayer: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null): Modifier {
     val style = LocalGlassStyle.current
     val kyantSource = backdrop?.kyant
-    if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style)
+    if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style, kyantLayer)
     val spec = remember(role, style) { glassSpec(role, style) }
     val density = LocalDensity.current.density
     val layer = rememberGraphicsLayer()

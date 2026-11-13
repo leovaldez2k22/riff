@@ -129,6 +129,11 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
     val largeText = LocalDensity.current.fontScale >= 1.6f
     val motion = LocalMotionPolicy.current
     val still = motion.reduced || accessibility.solidControls
+    // Owner, 13 Nov: Kyant's own pill and bar wherever the shell's scene carries a Kyant layer; Riff's pill otherwise.
+    val scene = LocalRiffBackdrop.current; val sceneLayer = scene?.kyant
+    if (!still && scene != null && sceneLayer != null && LocalGlassStyle.current.quality != GlassQuality.Solid) {
+        KyantLiquidTabBar(model, height, scene, sceneLayer); return
+    }
     // Feature 1: the pill and its lens, moved by TabLensMotion (NavigationLens.kt) a frame at a time while anything moves;
     // the draws read [tick], so a moving pill redraws without recomposing the bar.
     val lens = remember { TabLensMotion() }
@@ -292,14 +297,12 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
 
 @Composable
 internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
-    modifier: Modifier, onClick: () -> Unit) {
-    val icon = when (name) {
-        "Home" -> Icons.Rounded.Home
-        "Podcasts" -> Icons.Rounded.Podcasts
-        "Radio" -> Icons.Rounded.Radio
-        "Library" -> Icons.Rounded.LibraryMusic
-        else -> Icons.Rounded.Search
-    }
+    modifier: Modifier, onClick: () -> Unit) = NavItem(name, selected, showLabel, modifier, tinted = true, onClick)
+
+/** [tinted] off: every tab in the plain colours, for Kyant's bar, where the pill's pink copy shows which is chosen. */
+@Composable
+internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
+    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) {
     Column(modifier.fillMaxSize().onKeyEvent {event ->
         // The key-down is used too (5.6.5), so Space on a focused tab does not also reach the shell's play/pause.
         if(event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {if(event.type==KeyEventType.KeyUp) onClick();true} else false
@@ -311,9 +314,22 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
             onClick { onClick(); true }
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, contentDescription = null, tint = if (selected) Pink else White,
-            modifier = Modifier.size(23.dp))
-        if (showLabel) Text(keyLabel(name), color = if (selected) Pink else if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
+        NavFace(name, if (selected && tinted) Pink else null, showLabel)
+    }
+}
+
+/** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
+@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) {
+    val icon = when (name) {
+        "Home" -> Icons.Rounded.Home
+        "Podcasts" -> Icons.Rounded.Podcasts
+        "Radio" -> Icons.Rounded.Radio
+        "Library" -> Icons.Rounded.LibraryMusic
+        else -> Icons.Rounded.Search
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
+        if (showLabel) Text(keyLabel(name), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 
