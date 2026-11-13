@@ -16,7 +16,7 @@ internal class HomeFeedController(private val host:HostContext) {
         job?.cancel();val ticket=++generation;val token=accounts.token.value;val mood=snapshot.homeMood;val accountState=accounts.state.value
         val lease=musicSessions.lease(token);val owner=lease?.token?.scope?:Scopes.GUEST
         val previous=if(cursor!=null&&snapshot.homeFeedScope==owner)(snapshot.homeFeed as? PageState.Ready)?.items.orEmpty()else emptyList()
-        val command=DesktopCommand.BrowseProvider(mood?.browseId?:"FEmusic_home",cursor,mood?.params)
+        val command=DesktopCommand.BrowseProvider(mood?.browseId?:"FEmusic_home",cursor,mood?.params,accountScope=lease?.token?.scope)
         val key=homeFeedKey(owner,command)
         if(cursor==null)mutableState.value=snapshot.copy(homeFeed=PageState.Loading,homeFeedScope=owner,homeMoods=if(snapshot.homeFeedScope==owner)snapshot.homeMoods else emptyList())
         job=scope.launch(Dispatchers.IO) {
@@ -31,6 +31,7 @@ internal class HomeFeedController(private val host:HostContext) {
             }}.getOrNull()
             try {
                 if(preferCache){saved()?.let{publish(it,true);return@launch}}
+                if(!current())return@launch
                 val page=catalogGateway?.invoke(command)?:musicCatalog.client(lease).readFeed(command)
                 if(!current())return@launch
                 memory.put(key,page);page.raw?.let{runCatching{cache?.put(key.scope,key.request,key.cursor,it,page.next)}}

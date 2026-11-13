@@ -41,7 +41,7 @@ class PlaylistImportsTest {
         val root=kotlin.io.path.createTempDirectory("riff-import-migrate-").toFile()
         try {val id=UUID.randomUUID().toString();SqliteLibraryRepository(root).use{PlaylistImportRepository(it).save("guest",id,"Kept",songs())}
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite")}").use{c->c.createStatement().use{s->for(t in listOf("playlist_copied","playlist_copy","playlist_import"))s.execute("DROP TABLE $t");s.execute("PRAGMA user_version=10")}}
-            SqliteLibraryRepository(root).use{db->assertEquals(12L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(3,PlaylistImportRepository(db).entries("guest",id).size);assertEquals("ok",db.integrity())}
+            SqliteLibraryRepository(root).use{db->assertEquals(13L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(3,PlaylistImportRepository(db).entries("guest",id).size);assertEquals("ok",db.integrity())}
         }finally{root.deleteRecursively()}
     }
     @Test fun scopedBatchSortAndUndoPreserveOtherOwnersAndCopyReceipts()=test{_,db->

@@ -12,3 +12,6 @@ app/src/plus/assets/autoeq/profiles.tsv text eol=lf
 
 # Preserve the pinned SDK license verbatim, including upstream trailing spaces.
 licenses/WEBVIEW2-BSD-3-CLAUSE.txt -text -whitespace
+
+# Copied Android provider fixtures keep their source bytes across Windows checkouts.
+desktop/src/test/resources/account-library/*.json text eol=lf

@@ -15,6 +15,8 @@ internal class ProviderCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Provider) {
         with(host) {
             when (command) {
+                DesktopCommand.LoadAccountLibrary -> providerLibrary.load()
+                DesktopCommand.RefreshAccountLibrary -> providerLibrary.load(true)
                 is DesktopCommand.SetSearchMode -> setSearchMode(command.mode)
                 is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
                 is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
@@ -163,6 +165,9 @@ internal class ProviderCommands(private val host: HostContext) {
     private fun HostContext.browse(command: DesktopCommand.BrowseProvider) {
         catalogJob?.cancel()
         val token = accounts.token.value
+        val lease=command.accountScope?.let{owner->musicSessions.lease(token)?.takeIf{it.token.scope==owner}}
+        if(command.accountScope!=null&&lease==null){mutableState.value=snapshot.copy(catalogPage=PageState.Failed("Connect the original account to open this collection.",true),notificationMessage="Review Account to reconnect.");return}
+        val cacheOwner=lease?.token?.scope?:Scopes.GUEST
         val existing = if (command.cursor != null) (snapshot.catalogPage as? PageState.Ready)?.items.orEmpty() else emptyList()
         val rootRequest = command.copy(cursor = null)
         if (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest) {
@@ -175,13 +180,13 @@ internal class ProviderCommands(private val host: HostContext) {
             val cache = library?.store?.let(::CatalogCacheRepository)
             val key = "${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}"
             try {
-                val page = catalogGateway?.invoke(command) ?: publicCatalogProvider.value.let { provider ->
+                val page = catalogGateway?.invoke(command) ?: if(lease!=null)musicCatalog.client(lease).readLibrary(command)else publicCatalogProvider.value.let { provider ->
                     command.query?.let { provider.searchPage(it, command.cursor) }
                         ?: command.radioVideoId?.let { provider.recommendations(it, command.cursor) }
                         ?: provider.catalog(command.id, command.cursor, command.params)
                 }
                 if (!accounts.isCurrent(token)) return@launch
-                page.raw?.let { runCatching{cache?.put(token.scope, key, command.cursor, it, page.next)} }
+                page.raw?.let { runCatching{cache?.put(cacheOwner, key, command.cursor, it, page.next)} }
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
                         mutableState.value=snapshot.copy(catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,catalogSubtitle=page.subtitle,catalogSections=mergeHomeSections(snapshot.catalogSections,page.sections))
@@ -193,14 +198,15 @@ internal class ProviderCommands(private val host: HostContext) {
                 throw cancel
             } catch (error: Exception) {
                 if (!accounts.isCurrent(token)) return@launch
-                val saved = cache?.get(token.scope, key, command.cursor)
+                if(error is MusicSessionRefused&&lease!=null){musicSessions.expire(token);val expired=accounts.token.value;enqueue{if(expired.scope==token.scope&&accounts.isCurrent(expired)&&accounts.state.value is AccountState.Expired&&snapshot.catalogRequest==command&&navigation.current.scrollKey==entryKey)mutableState.value=snapshot.copy(catalogPage=PageState.Failed("Reconnect your account to open this collection.",true))};return@launch}
+                val saved = cache?.get(cacheOwner, key, command.cursor)
                 val page = saved?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
                         showCatalogNavigation(token, snapshot.catalogTitle,
                             if (page != null) PageState.Ready(existing + page.cards, page.next, true)
                             else if (error is ProviderUnavailableException) PageState.Unsupported(error.message.orEmpty())
-                            else PageState.Failed(error.message?.take(160) ?: "Catalog unavailable", true))
+                            else PageState.Failed(if(lease!=null)"Account collection could not be loaded."else error.message?.take(160) ?: "Catalog unavailable", true))
                     }
                 }
             }

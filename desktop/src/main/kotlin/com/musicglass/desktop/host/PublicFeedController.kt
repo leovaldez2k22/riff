@@ -24,7 +24,8 @@ internal class PublicFeedController(private val host:HostContext) {
             fun saved():List<ProviderHomeSection>?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,null)?.payload?.let{decodePublicFeed(Json.parseToJsonElement(it))}}.getOrNull()
             try {
                 if(preferCache){saved()?.let{publish(if(it.isEmpty())PageState.Empty else PageState.Ready(it,cached=true));return@launch}}
-                val sections=catalogGateway?.invoke(DesktopCommand.BrowseProvider(id=key.request))?.sections
+                if(!current())return@launch
+                val sections=catalogGateway?.invoke(DesktopCommand.BrowseProvider(id=key.request,accountScope=lease?.token?.scope))?.sections
                     ?:if(kind)musicCatalog.client(lease).readPodcasts()else publicCatalogProvider.value.liveStations(command.category)
                 if(!current())return@launch
                 memory.put(key,sections);runCatching{cache?.put(key.scope,key.request,null,encodePublicFeed(sections).toString(),null)}

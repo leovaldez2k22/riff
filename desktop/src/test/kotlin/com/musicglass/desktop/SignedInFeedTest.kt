@@ -24,7 +24,7 @@ class SignedInFeedTest {
         val directory=temporary.newFolder();lateinit var runtime:DesktopAccountRuntime
         val host=DesktopHost(directory=directory,audioBridge=testAudioBridge(directory),executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executor{it.run()},enableDataLayer=true,lyricsLookup=LocalOnlyTestLyricsLookup,
             accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),FakeMusicVault(),acceptingMusicProbe);runtime},
-            catalogGateway={request->gateway(runtime.sessions.lease()?.token?.scope?:Scopes.GUEST,request)},searchProvider={emptyList()})
+            catalogGateway={request->gateway(request.accountScope?:Scopes.GUEST,request)},searchProvider={emptyList()})
         suspend fun signIn(id:String){runtime.sessions.accept(fakeMusicSession(id))}
         fun homeTitle()=(host.snapshot.homeFeed as? PageState.Ready)?.items?.firstOrNull()?.title
         fun podcastTitle()=(host.snapshot.podcastFeed as? PageState.Ready)?.items?.firstOrNull()?.title

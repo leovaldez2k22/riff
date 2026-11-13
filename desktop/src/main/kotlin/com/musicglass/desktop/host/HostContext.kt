@@ -210,6 +210,7 @@ internal class HostContext(
     internal val radioContinuation=RadioContinuation(this)
     internal val publicFeeds=PublicFeedController(this)
     internal val homeFeed=HomeFeedController(this)
+    internal val providerLibrary=ProviderLibraryController(this)
     private val providerCommands = ProviderCommands(this)
     private val lyricsCommands = LyricsCommands(this)
     private val shellCommands = ShellCommands(this)
@@ -282,7 +283,7 @@ internal class HostContext(
             if(snapshot.running){val changed=snapshot.accountState!=account||snapshot.accountToken!=token
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
@@ -857,6 +858,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            providerLibrary.close()
             musicCatalog.close()
             accountRuntime.close()
             scrobbling?.close()
