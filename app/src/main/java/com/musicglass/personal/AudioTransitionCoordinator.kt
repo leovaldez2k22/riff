@@ -65,6 +65,32 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     /** Automix plan 1.5: reads that failed, by key, so they are tried again later. */
     private val failures = java.util.concurrent.ConcurrentHashMap<String, AnalysisFailure>()
     private fun failed(key: String) { failures[key] = AnalysisFailure((failures[key]?.tries ?: 0) + 1, runtime.clocks.monotonicMillis()) }
+    /** Automix plan 2.1: how many bytes of each stream's start its partial head was last read from. */
+    private val partialBytes = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Long>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 48
+    })
+    /** A song's head: the whole one, or (2.1) one read from what is cached of its start. */
+    private fun headKey(mediaId: String) = "$mediaId:head".let { if (envelopes[it] == null && envelopes["$it$PARTIAL_KEY_SUFFIX"] != null) "$it$PARTIAL_KEY_SUFFIX" else it }
+    private fun headOf(mediaId: String) = envelopes[headKey(mediaId)]
+    /**
+     * Automix plan 2.1: a stream that has not played to its end has its head read from the run of its start the player
+     * has cached (30 s ahead in Smart and Automix on free data), again each time that run has grown by a quarter.
+     * Kept in memory only, and dropped once the whole head is read.
+     */
+    private fun readPartialHead(item: MediaItem, model: Boolean, beats: Boolean) {
+        val key = "${item.mediaId}:head$PARTIAL_KEY_SUFFIX"
+        val bytes = TrackAnalysis.cachedPrefixBytes(context, item)
+        if (!partialHeadDue(bytes, partialBytes[item.mediaId], envelopes[key]?.let { it.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS })) return
+        partialBytes[item.mediaId] = bytes
+        val began = runtime.clocks.monotonicMillis()
+        val envelope = try {
+            TrackAnalysis.cachedPrefix(context, item, bytes)?.let {
+                TrackAnalysis.envelope(context, it, item.mediaMetadata.durationMs?.takeIf { d -> d > 0 }, head = true, beatModel = model, beats = beats, partial = true)
+            }?.let(::partialHead)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        if (envelope != null) { envelopes[key] = envelope; origins[key] = "prefix" }
+        events.append("automix_analysis part=head found=${if (envelope == null) 0 else 1} source=prefix ms=${runtime.clocks.monotonicMillis() - began}")
+    }
     /** Whether [envelopes] were read for Automix, with the beat model. */
     @Volatile private var envelopesWithModel: Boolean? = null
     /** Each song's analysis, kept on the phone so it is decoded once (engine report, stage A). */
@@ -88,7 +114,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val model = mode == BlendMode.Automix && Edition.plus
         // Automix plan 1.8: only Automix reads beats; Smart and the silence skip build no onsets.
         val beats = mode == BlendMode.Automix
-        if (model != envelopesWithModel) { envelopes.clear(); failures.clear(); envelopesWithModel = model }
+        if (model != envelopesWithModel) { envelopes.clear(); failures.clear(); partialBytes.clear(); envelopesWithModel = model }
         val wanted = smart || part == "tail" && boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
         if (!wanted) return
         // Automix plan 1.5: a read that failed is tried again a minute later, twice.
@@ -105,7 +131,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // whose tail was read before the longer window (report 1.7) is read again.
             analysisStore.read(key, model)?.takeIf { known == null || kotlin.math.abs(it.durationMs - known) <= CACHED_LENGTH_SLACK_MS }
                 ?.takeIf { part == "head" || !onPhone || !shortLocalTail(it) }?.let {
-                envelopes[key] = it; origins[key] = "store"
+                envelopes[key] = it; origins[key] = "store"; envelopes.remove("$key$PARTIAL_KEY_SUFFIX")
                 events.append("automix_analysis part=$part found=1 source=store"); return@launch
             }
             val local = TrackAnalysis.localSource(context, item)
@@ -122,6 +148,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             if (local == null && cached == null) {
                 // Not on the phone and not cached yet: a tail is asked for again. A song is often asked for before its
                 // stream is resolved, when it has no cache key yet, so the silence watch decides what is worth asking.
+                // A stream's head meanwhile from what the preload has cached of its start (2.1).
+                if (part == "head" && smart && local == null) readPartialHead(item, model, beats)
                 envelopes.remove(key)
                 return@launch
             }
@@ -139,7 +167,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             }
             envelopes[key] = envelope
             if (envelope == null) failed(key) else failures.remove(key)
-            if (envelope != null) origins[key] = if (cached != null) "cache" else "file"
+            if (envelope != null) { origins[key] = if (cached != null) "cache" else "file"; envelopes.remove("$key$PARTIAL_KEY_SUFFIX") }
             envelope?.let { analysisStore.write(key, it, model) }
             val beats = envelope?.beats
             events.append("automix_analysis part=$part found=${if (envelope == null) 0 else 1} source=${if (cached != null) "cache" else "file"} ms=${runtime.clocks.monotonicMillis() - began}$refused" +
@@ -155,7 +183,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val a = outgoing.mediaMetadata; val b = incoming.mediaMetadata
         if (albumInOrder(a.albumTitle?.toString(), a.trackNumber, b.albumTitle?.toString(), b.trackNumber)) return null
         if (classical[outgoing.mediaId] == true || classical[incoming.mediaId] == true) return null
-        val tail = envelopes["${outgoing.mediaId}:tail"]; val head = envelopes["${incoming.mediaId}:head"]
+        val tail = envelopes["${outgoing.mediaId}:tail"]; val head = headOf(incoming.mediaId)
         val onBeat = effectiveBlendMode(crossfadePrefs) == BlendMode.Automix
         val vocalsOut = vocalsOf(outgoing); val vocalsIn = vocalsOf(incoming)
         val gainOut = gainDb(normalizationFor(outgoing)); val gainIn = gainDb(normalizationFor(incoming))
@@ -175,7 +203,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
      */
     private fun plainJoin(outgoing: MediaItem, incoming: MediaItem): Boolean {
         if (!sameAlbum(outgoing.mediaMetadata.albumTitle?.toString(), incoming.mediaMetadata.albumTitle?.toString())) return false
-        val tail = envelopes["${outgoing.mediaId}:tail"] ?: return false; val head = envelopes["${incoming.mediaId}:head"] ?: return false
+        val tail = envelopes["${outgoing.mediaId}:tail"] ?: return false; val head = headOf(incoming.mediaId) ?: return false
         return gaplessJoin(tail, head).also { if (it && joinedPlainly != outgoing.mediaId) { joinedPlainly = outgoing.mediaId; events.append("crossfade_skipped reason=gapless") } }
     }
     /** The last song written as joined without a blend, so the monitor's asks write one line. */
@@ -202,7 +230,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     /** The plan last written to the event log, so each blend's says once what it chose. */
     private var notedPlan: String? = null
     private fun notePlan(outgoing: MediaItem, incoming: MediaItem, plan: SmartPlan) {
-        val tailKey = "${outgoing.mediaId}:tail"; val headKey = "${incoming.mediaId}:head"
+        val tailKey = "${outgoing.mediaId}:tail"; val headKey = headKey(incoming.mediaId)
         val tail = envelopes[tailKey]; val head = envelopes[headKey]
         val line = automixInputs(tail?.let { origins[tailKey] }, head?.let { origins[headKey] }, tail?.beats, head?.beats,
             envelopesWithModel == true) + " why=${plan.why} blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
@@ -271,6 +299,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                     analyse(item, "tail", main.duration)
                     // Its start too, once it has played to the end, kept for the next time it comes up next.
                     if (main.duration > 0 && main.duration - main.currentPosition < ANALYSIS_TAIL_MS) analyse(item, "head", main.duration)
+                    // The next song's start, as its preload grows (2.1).
+                    main.nextMediaItemIndex.takeIf { it >= 0 }?.let { analyse(main.getMediaItemAt(it), "head") }
                 }
                 noteMissingTail(main, item)
                 val quiet = silenceWatch.meter.quietMs

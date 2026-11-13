@@ -2,8 +2,10 @@ package com.musicglass.personal
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -115,6 +117,50 @@ class AnalysisStoreTest {
         assertEquals(true, classicalGenres(listOf("modern classical", "piano")))
         assertEquals(true, classicalGenres(listOf("opera")))
         assertEquals(false, classicalGenres(listOf("pop", "dance")))
+    }
+
+    // Automix plan 2.5.
+    @Test fun aKeyIsKeptWhereTheEditionReadsKeys() {
+        val keyed = envelope().let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, it.beats, it.kDb, KeyGuess(9, true, .71f)) }
+        val plus = AnalysisStore(folder.root, keys = true)
+        plus.write("yt:k:tail", keyed)
+        assertEquals(KeyGuess(9, true, .71f), plus.read("yt:k:tail")!!.key)
+        assertEquals("Riff reads a file with a key block", 181_000L, AnalysisStore(folder.root).read("yt:k:tail")!!.startMs)
+        plus.write("yt:none:tail", envelope())
+        assertNotNull("read, and no key sure", plus.read("yt:none:tail"))
+        assertNull(plus.read("yt:none:tail")!!.key)
+        AnalysisStore(folder.root).write("yt:old:tail", keyed)
+        assertNull("no key block (Riff's, or before 2.5): read again in Riff+", plus.read("yt:old:tail"))
+    }
+
+    // Automix plan 2.1.
+    @Test fun aPartialHeadIsNotKept() {
+        val store = AnalysisStore(folder.root)
+        store.write("yt:abc:head:partial", envelope())
+        assertNull(store.read("yt:abc:head:partial"))
+        assertEquals("nothing on disk", 0, folder.root.walk().count { it.isFile })
+    }
+
+    @Test fun aPrefixIsTheUnbrokenRunFromTheStart() {
+        assertEquals(0L, cachedPrefixBytes(emptyList()))
+        assertEquals(0L, cachedPrefixBytes(listOf(1_000L to 500L)))
+        assertEquals("touching and overlapping spans, in any order", 3_000L, cachedPrefixBytes(listOf(1_000L to 2_000L, 0L to 1_000L, 500L to 100L, 4_000L to 9_000L)))
+    }
+
+    @Test fun aPartialHeadIsReadAgainAsThePreloadGrows() {
+        assertFalse("not even the header", partialHeadDue(CACHED_HEAD_BYTES - 1, null, null))
+        assertTrue(partialHeadDue(CACHED_HEAD_BYTES, null, null))
+        assertFalse("grown by less than a quarter", partialHeadDue(1_200_000, 1_000_000, 12_000))
+        assertTrue(partialHeadDue(1_250_000, 1_000_000, 12_000))
+        assertFalse("the head is whole", partialHeadDue(2_000_000, 1_000_000, 29_500))
+    }
+
+    @Test fun aPartialHeadIsUsedFromEightSecondsAndItsBeatsFromTwelve() {
+        fun head(blocks: Int) = TrackEnvelope(0, FloatArray(blocks) { -12f }, FloatArray(blocks) { -20f }, 200_000,
+            BeatGrid(120.0, longArrayOf(500, 1_000, 1_500), longArrayOf(500), .9f, .7f))
+        assertNull(partialHead(head(79)))
+        assertNull("eight seconds: no beats", partialHead(head(80))!!.beats)
+        assertNotNull(partialHead(head(120))!!.beats)
     }
 
     @Test fun aStreamsHeadIsReadFromAsMuchOfItsStartAsThirtySecondsTake() {

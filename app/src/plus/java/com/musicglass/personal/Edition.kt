@@ -9,6 +9,7 @@ internal object Edition : EditionFeatures {
     override val statsUi: EditionStatsUi = PlusStatsUi
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()
     override val blendModes = BlendMode.entries.toList()
+    override fun keyReader(sampleRate: Int, channels: Int): KeyReader = ChromaKeyReader(sampleRate, channels)
     override fun audioEffects(context: Context): EditionAudio = PlusAudioEffects(context)
     @androidx.compose.runtime.Composable
     override fun EqualizerEntry(model: ShellModel, modifier: androidx.compose.ui.Modifier) = PlusEqualizerEntry(model, modifier)

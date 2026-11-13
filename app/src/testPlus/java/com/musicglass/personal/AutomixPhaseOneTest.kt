@@ -188,4 +188,21 @@ class AutomixPhaseOneTest {
         assertFalse(shortLocalTail(envelope(136_000, 200_000, -10f to 640)))
         assertFalse("a short song is read whole", shortLocalTail(envelope(0, 50_000, -10f to 500)))
     }
+
+    // Automix plan 2.5.
+    @Test fun clashingKeysShortenTheBlend() {
+        fun TrackEnvelope.keyed(key: KeyGuess?) = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, beats, kDb, key)
+        // A 10 s outro under a -10 dB body, into a song with a 12 s intro: a long blend when nothing else says otherwise.
+        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10)
+        val head = envelope(0, 180_000, -30f to 120, -10f to 180)
+        val c = KeyGuess(0, false, .8f); val g = KeyGuess(7, false, .8f); val fSharp = KeyGuess(6, false, .8f)
+        val long = planSmartTransition(tail.keyed(c), head.keyed(g), onBeat = false)!!
+        assertTrue("a fifth apart mixes well: ${long.blendMs}", long.blendMs >= 9_000)
+        val clash = planSmartTransition(tail.keyed(c), head.keyed(fSharp), onBeat = false)!!
+        assertTrue("a tritone: half the longest at most, ${clash.blendMs}", clash.blendMs <= SMART_MAX_BLEND_MS / 2)
+        assertEquals("one key unknown: no clash", long.blendMs, planSmartTransition(tail.keyed(c), head, onBeat = false)!!.blendMs)
+        assertTrue(keysClash(c, KeyGuess(9, true, .8f)).not()) // its relative
+        assertTrue(keysClash(c, KeyGuess(2, false, .8f)).not()) // two fifths
+        assertTrue(keysClash(c, KeyGuess(9, false, .8f))) // three
+    }
 }

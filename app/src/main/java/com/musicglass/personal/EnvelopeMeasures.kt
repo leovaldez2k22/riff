@@ -6,7 +6,7 @@ import kotlin.math.pow
 
 /*
  * Measures read from a song's audio or its [TrackEnvelope] beside the Smart planner (SmartTransition.kt): BS.1770's
- * K-weighting (Automix plan 1.2), the bass-phase cross-check on downbeats (2.2) and how a song ends (2.4).
+ * K-weighting (Automix plan 1.2), the bass-phase cross-check on downbeats (2.2), how a song ends (2.4) and its key (2.5).
  */
 
 /** One second-order section, direct form I, in doubles. */
@@ -98,3 +98,26 @@ internal const val FADE_MIN_MS = 4_000L
 internal const val FADE_MAX_MS = 10_000L
 internal const val COLD_DROP_DB = 20f
 internal const val COLD_MS = 300L
+
+/**
+ * Automix plan 2.5: a window's key, [tonic] 0 (C) to 11 (B), major or [minor], found sure enough to use ([sureness] is
+ * the key profile's correlation). Riff+ reads it ([KeyReader]); Riff has none.
+ */
+internal data class KeyGuess(val tonic: Int, val minor: Boolean, val sureness: Float) {
+    /** The Camelot wheel's number, 1 to 12: neighbours a fifth apart, a key and its relative share one. */
+    val camelot: Int get() = ((if (minor) tonic + 3 else tonic) * 7 % 12 + 7) % 12 + 1
+    /** Steps apart on the Camelot wheel; changing between major and minor is one step more. */
+    fun distance(other: KeyGuess): Int = kotlin.math.abs(camelot - other.camelot).let { minOf(it, 12 - it) } + if (minor != other.minor) 1 else 0
+}
+
+/** Automix plan 2.5: reads a window's key as it is decoded. Made by [EditionFeatures.keyReader]. */
+internal interface KeyReader {
+    fun add(samples: ShortArray, count: Int)
+    fun key(): KeyGuess?
+}
+
+/** 2.5: two keys further apart than this on the circle of fifths clash. */
+internal const val KEY_CLASH_DISTANCE = 2
+/** 2.5: both songs' keys are known and clash; their blend is held to half the longest. */
+internal fun keysClash(outgoing: KeyGuess?, incoming: KeyGuess?): Boolean =
+    outgoing != null && incoming != null && outgoing.distance(incoming) > KEY_CLASH_DISTANCE

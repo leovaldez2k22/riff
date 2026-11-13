@@ -40,6 +40,42 @@ internal fun cachedHeadBytes(length: Long, durationMs: Long): Long =
     maxOf(CACHED_HEAD_BYTES, (length.toDouble() * minOf(1.0, (ANALYSIS_HEAD_MS * 1.25 + 2_000) / durationMs)).toLong()).coerceIn(1, length)
 /** Kept back from the start of a cached run, for a variable bitrate and the extractor landing on the cluster before. */
 internal const val CACHED_RUN_MARGIN_MS = 3_000L
+/**
+ * Automix plan 2.1: a stream that has never played to its end has its head read from the unbroken run of cached bytes
+ * from its start (the preload's), at most this much, once the run holds at least [CACHED_HEAD_BYTES].
+ */
+internal const val CACHED_PREFIX_MAX_BYTES = 2L * 1024 * 1024
+/** 2.1: a head read from a prefix is used when it covers this much; its beats only from [PARTIAL_HEAD_BEATS_MS]. */
+internal const val PARTIAL_HEAD_MIN_MS = 8_000L
+internal const val PARTIAL_HEAD_BEATS_MS = 12_000L
+
+/** 2.1: how many bytes from 0 the cached spans ([position] to [position] + [length], in order) hold without a gap. */
+internal fun cachedPrefixBytes(spans: List<Pair<Long, Long>>): Long {
+    var end = 0L
+    for ((position, length) in spans.sortedBy { it.first }) { if (position > end) break; end = maxOf(end, position + length) }
+    return end
+}
+
+/**
+ * 2.1: a head decoded from a prefix, as the planner may use it: none under [PARTIAL_HEAD_MIN_MS] of sound, and without
+ * its beats under [PARTIAL_HEAD_BEATS_MS] (the trackers need the context); the entry and the intro skip always.
+ */
+internal fun partialHead(envelope: TrackEnvelope): TrackEnvelope? {
+    val ms = envelope.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
+    return when {
+        ms < PARTIAL_HEAD_MIN_MS -> null
+        ms < PARTIAL_HEAD_BEATS_MS -> TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, null, envelope.kDb, envelope.key)
+        else -> envelope
+    }
+}
+
+/**
+ * 2.1: whether a prefix of [bytes] is worth decoding, after one of [lastBytes] (null: none yet) gave [coveredMs] of
+ * head: once the preload has grown by a quarter, until the head is whole.
+ */
+internal fun partialHeadDue(bytes: Long, lastBytes: Long?, coveredMs: Long?): Boolean = bytes >= CACHED_HEAD_BYTES &&
+    (lastBytes == null || bytes >= lastBytes + lastBytes / 4 && (coveredMs ?: 0) < ANALYSIS_HEAD_MS - 1_000)
+
 /** The shortest cached tail worth reading: less, and the end is left to Path B. */
 internal const val CACHED_TAIL_MIN_MS = 10_000L
 
@@ -99,6 +135,22 @@ internal object TrackAnalysis {
         return CachedTail(CachedBytes.copy(cache, key, state.length, headBytes, state.length - tailFrom), ANALYSIS_HEAD_MS)
     }
 
+    /** Automix plan 2.1: how much of a streamed [item]'s start the cache holds without a gap, up to [CACHED_PREFIX_MAX_BYTES]. */
+    fun cachedPrefixBytes(context: Context, item: MediaItem): Long {
+        val key = item.localConfiguration?.customCacheKey ?: return 0
+        return minOf(CACHED_PREFIX_MAX_BYTES, cachedPrefixBytes(MusicDiskCache.get(context).getCachedSpans(key).map { it.position to it.length }))
+    }
+
+    /**
+     * Automix plan 2.1: the first [bytes] of a streamed [item] (see [cachedPrefixBytes]), copied as a file that ends
+     * there, for its head before it has played to its end. Decoded with `partial`, it gives as much as is there.
+     */
+    fun cachedPrefix(context: Context, item: MediaItem, bytes: Long): CachedTail? {
+        val key = item.localConfiguration?.customCacheKey ?: return null
+        if (bytes < CACHED_HEAD_BYTES) return null
+        return CachedTail(CachedBytes.prefix(MusicDiskCache.get(context), key, bytes), ANALYSIS_HEAD_MS)
+    }
+
     /** What the cache holds of a stream: whether it knows the length, and has the start and the tail. For the event log. */
     fun cachedState(context: Context, item: MediaItem, durationMs: Long): CachedState? =
         item.localConfiguration?.customCacheKey?.let { cachedState(MusicDiskCache.get(context), it, durationMs) }
@@ -127,11 +179,13 @@ internal object TrackAnalysis {
     /**
      * A cached stream's tail. Read with Media3's extractor, which goes to the tail by the container's index; the
      * platform's reads a WebM file's clusters from the start, into the part that was never cached. [knownDurationMs]
-     * stands in for a container that does not say its length.
+     * stands in for a container that does not say its length. [partial]: the bytes end early (2.1's prefix), and what
+     * decoded before they did is kept.
      */
-    fun envelope(context: Context, cached: CachedTail, knownDurationMs: Long?, head: Boolean = false, beatModel: Boolean, beats: Boolean = true): TrackEnvelope? = cached.source.use { bytes ->
+    fun envelope(context: Context, cached: CachedTail, knownDurationMs: Long?, head: Boolean = false, beatModel: Boolean, beats: Boolean = true,
+                 partial: Boolean = false): TrackEnvelope? = cached.source.use { bytes ->
         envelope({ Media3Demuxer(MediaExtractorCompat(context).also { it.setDataSource(bytes) }) }, if (head) 0 else -cached.tailMs, cached.tailMs, knownDurationMs,
-            if (beatModel) Edition.beatAnalysis(context) else null, beats)
+            if (beatModel) Edition.beatAnalysis(context) else null, beats, partial)
     }
 
     /**
@@ -140,20 +194,22 @@ internal object TrackAnalysis {
      */
     fun window(context: Context, source: Uri, atShare: Double, lengthMs: Long, sink: (rate: Int, channels: Int, startMs: Long) -> PcmSink): Long? =
         decode({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) },
-            { duration -> (duration * atShare.coerceIn(0.0, 1.0)).toLong().coerceAtMost((duration - lengthMs).coerceAtLeast(0)) }, lengthMs, null, sink)
+            { duration -> (duration * atShare.coerceIn(0.0, 1.0)).toLong().coerceAtMost((duration - lengthMs).coerceAtLeast(0)) }, lengthMs, null, makeSink = sink)
 
-    private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?, beats: Boolean): TrackEnvelope? {
+    private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?, beats: Boolean,
+                         partial: Boolean = false): TrackEnvelope? {
         var builder: EnvelopeBuilder? = null
-        val duration = decode(open, { duration -> if (fromMs < 0) duration + fromMs else fromMs }, lengthMs, knownDurationMs) { rate, channels, at ->
-            EnvelopeBuilder(rate, channels, at, model, beats || model != null).also { builder = it }.let { b -> PcmSink(b::add) }
+        val duration = decode(open, { duration -> if (fromMs < 0) duration + fromMs else fromMs }, lengthMs, knownDurationMs, partial) { rate, channels, at ->
+            EnvelopeBuilder(rate, channels, at, model, beats || model != null, Edition.keyReader(rate, channels)).also { builder = it }.let { b -> PcmSink(b::add) }
         } ?: return null
         return builder?.build(duration)
     }
 
-    private fun decode(open: () -> Demuxer, from: (durationMs: Long) -> Long, lengthMs: Long, knownDurationMs: Long?,
+    private fun decode(open: () -> Demuxer, from: (durationMs: Long) -> Long, lengthMs: Long, knownDurationMs: Long?, partial: Boolean = false,
                        makeSink: (rate: Int, channels: Int, startMs: Long) -> PcmSink): Long? {
         var extractor: Demuxer? = null
         var codec: MediaCodec? = null
+        var decoded: Long? = null
         try {
             val extractor = open().also { extractor = it }
             val track = (0 until extractor.trackCount).firstOrNull { extractor.format(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
@@ -180,7 +236,7 @@ internal object TrackAnalysis {
                 if (info.size > 0 && atMs >= startMs) {
                     val output = decoder.outputFormat
                     if (output.containsKey(MediaFormat.KEY_PCM_ENCODING) && output.getInteger(MediaFormat.KEY_PCM_ENCODING) != AudioFormat.ENCODING_PCM_16BIT) return null
-                    val b = sink ?: makeSink(output.getInteger(MediaFormat.KEY_SAMPLE_RATE), output.getInteger(MediaFormat.KEY_CHANNEL_COUNT), atMs).also { sink = it }
+                    val b = sink ?: makeSink(output.getInteger(MediaFormat.KEY_SAMPLE_RATE), output.getInteger(MediaFormat.KEY_CHANNEL_COUNT), atMs).also { sink = it; decoded = durationMs }
                     val shorts = decoder.getOutputBuffer(out)!!.apply { position(info.offset); limit(info.offset + info.size) }.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
                     if (samples.size < shorts.remaining()) samples = ShortArray(shorts.remaining())
                     val count = shorts.remaining(); shorts.get(samples, 0, count); b.add(samples, count)
@@ -191,7 +247,8 @@ internal object TrackAnalysis {
             return if (sink != null) durationMs else null
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
-            return null // A file the platform cannot decode is a song without a smart blend.
+            // A file the platform cannot decode is a song without a smart blend; a prefix (2.1) keeps what it had.
+            return if (partial) decoded else null
         } finally {
             runCatching { codec?.stop() }; runCatching { codec?.release() }; runCatching { extractor?.release() }
         }
@@ -252,8 +309,11 @@ internal class CachedTail(val source: MediaDataSource, val tailMs: Long)
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 private class CachedBytes(private val length: Long, private val head: ByteArray, private val tailFrom: Long, private val tail: ByteArray) : MediaDataSource() {
     companion object {
+        /** Automix plan 2.1: the first [bytes] of a stream, as a file that ends there. */
+        fun prefix(cache: Cache, key: String, bytes: Long): CachedBytes = copy(cache, key, bytes, bytes, 0)
         fun copy(cache: Cache, key: String, length: Long, headBytes: Long, tailBytes: Long): CachedBytes {
             fun read(from: Long, size: Long): ByteArray {
+                if (size <= 0) return ByteArray(0)
                 val source = CacheDataSource(cache, null)
                 val out = ByteArray(size.toInt())
                 source.open(DataSpec.Builder().setUri(Uri.EMPTY).setKey(key).setPosition(from).setLength(size).build())

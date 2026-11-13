@@ -156,3 +156,10 @@ internal fun estimateKey(chroma: DoubleArray): KeyEstimate? {
     val rival = scores.drop(1).firstOrNull { it.first.camelot != best.camelot }?.second ?: return null
     return KeyEstimate(best, score, score - rival)
 }
+
+/** Automix plan 2.5: an analysed window's key for the planner, from its chroma; only a key sure enough to use. */
+internal class ChromaKeyReader(sampleRate: Int, channels: Int) : KeyReader {
+    private val chroma = ChromaBuilder(sampleRate, channels)
+    override fun add(samples: ShortArray, count: Int) = chroma.add(samples, count)
+    override fun key(): KeyGuess? = estimateKey(chroma.chroma())?.takeIf { it.usable }?.let { KeyGuess(it.key.tonic, it.key.minor, it.correlation.toFloat()) }
+}
