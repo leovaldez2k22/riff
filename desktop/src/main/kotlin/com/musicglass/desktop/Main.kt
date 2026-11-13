@@ -262,8 +262,12 @@ fun main(rawArgs: Array<String>) {
                                     @Suppress("UNCHECKED_CAST")
                                     val files = transferable.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<java.io.File>
                                     files?.forEach { file ->
-                                        host.dispatch(desktopDroppedFile(file))
+                                        host.dispatch(desktopDroppedFile(file,host.snapshot.blend.phase!=BlendPhase.Idle))
                                     }
+                                }
+                                if (!transferable.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) {
+                                    val image=blendTransferImage(transferable)
+                                    host.dispatch(DesktopCommand.Blend(if(image==null)BlendAction.ImageProblem else BlendAction.Read(image)))
                                 }
                                 evt.dropComplete(true)
                             } catch (_: Exception) {

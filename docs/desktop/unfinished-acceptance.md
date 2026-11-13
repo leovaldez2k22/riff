@@ -160,3 +160,8 @@ Inspect “Made from your listening” below speed dial on Home at narrow/wide s
 ## R2.26 · Tagged M4A export — owner screen / external-player check
 
 **Open an export in another player.** Inspect title, artist, album, cover and optional plain lyrics for an AAC copy and an explicitly approved Opus/Vorbis conversion. Playback/listening still waits for the owner to lift that hold. **Owner screen check:** downloaded-song menu, explicit quality-loss warning, default-off lyrics option, Windows Save picker/cancel, existing-file Replace confirmation, progress/Cancel/error/success and large text/DPI. No agent opened a dialog/player or audio endpoint. Existing nativeAudioTest/nativeBackgroundTest and endpoint/listening acceptance remain held. [Implementation and automated evidence](m4a-export-status.md).
+
+
+## R2.28 · Blend by QR — owner phone and screen check
+
+**A code made on the phone gives the same list on the PC.** Compare both directions with the same ranked inputs, including the shared-song count; Never play remains enforced for local playback. **Owner screen check:** Library entry, privacy preview, full black-on-white code/quiet zone, Windows clipboard bitmap and image-file drops, Ctrl+V, error/own-code/newer-version states, looking-up counter, close/reopen/late names, local save and playback after editing the playlist; narrow/wide/large text/DPI. A copied local bitmap or one dropped PNG/JPEG/BMP/GIF is supported; text/URLs, lazy non-raster clipboard producers and oversized images are refused. No webcam or agent real-phone read. Existing listening/nativeAudioTest/nativeBackgroundTest/endpoint acceptance holds remain. [Automated source and interoperability fixtures](blend-qr-status.md).

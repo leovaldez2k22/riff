@@ -32,6 +32,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Encore statistics and stories | `$DD/encore/EncoreRepository.kt`, `$D/DesktopEncore.kt`, `DesktopEncoreStories.kt` | Visual check |
 | Mixes from Encore | Eight local mix kinds from read-only Encore history, 8–50 eligible songs, Never play and owner-fenced daily/day-part cache; Home shelf plays the actual ranked list | [Automated evidence and owner screen hold](encore-mixes-status.md) |
 | Tagged M4A export | Downloaded public songs: AAC packet copy; warned Opus/Vorbis → AAC-LC 256 kbps, optional cached lyrics, bounded cover, cancellable staged Save/explicit replace | [Tests and held external-player/Save check](m4a-export-status.md) |
+| Blend by QR | Local ordered-ID code, bounded pasted/dropped image decode, symmetric raw merge, six-wide names and owner-scoped local playlist | [Phone interoperability and real clipboard/drop/DPI check held](blend-qr-status.md) |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
 | Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch |
@@ -58,13 +59,13 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm`. Live on 11 November (R1.7): search, radio, continuation, resolve, whole-stream capture and a full decode pass | Live seek measured by `:desktop:remoteSeekTimingAcceptance` (R1.11), with no audio output. The first capture was cut by the server at 1.72 of 3.43 MB on a non-SABR profile; the retry chose SABR and completed. Download-to-playback needs the listening hold lifted |
 | Seeking in a stream | Indexed seek on range-request streams since 11 November (R1.11): cold seek to 3:00 takes 0.7 to 1.2 s, down from 4.4 to 4.9 s, and matches the linear decode sample for sample | SABR streams fall back to decoding from the start and say so in `primarySeekPath`; they need SABR's own start-position request |
 | Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
-| Parity | 290-file register, including 0.30.0's files since R1.5 | 88 unfinished source/feature rows |
+| Parity | 290-file register, including 0.30.0's files since R1.5 | 86 unfinished source/feature rows |
 
 ## Not on desktop yet
 
 - **Account:** real-account acceptance and later Not interested/history-sync/token-backend/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, accent colours, DJ order, Sing, Blend by QR.
+- **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, accent colours, DJ order, Sing.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

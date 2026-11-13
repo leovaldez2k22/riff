@@ -243,3 +243,10 @@ D8 permits desktop likes, playlist additions and confirmed copying; automated te
 ### Desktop tagged M4A export (R2.26)
 
 Only the user’s explicit Export as M4A action reads a completed integrity-checked public download. It writes the user-chosen local destination with title, artist, album, cached cover (JPEG/PNG, ≤1200 px), tool name and, only when selected, cached plain lyrics. No new host, account write, metadata lookup, lyric fetch or artwork fetch is triggered. Opus/Vorbis conversion requires a quality-loss warning; AAC packets are copied. Private staging is removed on cancellation/failure, and the downloaded source remains unchanged. Existing destination replacement requires confirmation. The result is a portable file under the user’s control, outside Riff’s history/backup stores.
+
+
+### Desktop Blend by QR (R2.28)
+
+On opening Blend, Riff reads scoped Encore history on this PC to preview up to 100 eligible YouTube song IDs in listening-time order from the shipped 365-day cutoff. Its displayed QR carries only ordered IDs and a checksum, not account identity, names, times, play counts or local paths; anyone who sees the code can read those IDs. Pasted/dropped images are decoded locally, with 16 MiB encoded-file and 16-megapixel raster bounds. No webcam, URL/text opening, image upload or exchange server is used.
+
+After an explicit friend-image read, missing song labels use the existing anonymous music.youtube.com recommendation reader: videoId, RDAMVM playlist ID, wAEB params, optional continuation/related catalogue and the shipped artist-search fallback. At most six requests run together; the UI waits at most 30 seconds before saving and pending labels can finish later. The QR text/image and listening ranks/counts are not sent. The resulting Blend is saved only as an owner-scoped device playlist; no account write. Cached images/clipboard text are not retained as exchange data, and old-owner jobs cannot publish or write after an account change.

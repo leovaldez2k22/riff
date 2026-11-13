@@ -71,6 +71,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
             RiffText("Your Library", style=RiffText.largeTitle, color=RiffColors.white)
             Spacer(Modifier.height(RiffSpace.tight))
             RiffText("Your collections, playlists, and offline music", style=RiffText.body, color=RiffColors.muted)
+            DataAction("Blend with a friend"){dispatch(DesktopCommand.Blend(BlendAction.Open))}
             if(copyAccount?.accountState is AccountState.SignedIn)DataAction("Copy a device playlist to YouTube Music"){copyAccount.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Sources(it)))}}
         }
 
