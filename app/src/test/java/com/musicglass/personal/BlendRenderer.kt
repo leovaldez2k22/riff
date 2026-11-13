@@ -15,7 +15,8 @@ import kotlin.math.sqrt
  * incoming one from the plan's entry on the main player. Each player's chain runs before its volume, in the order the
  * app builds it: the edition's stages (Riff+: equalizer with the bass-swap shelves, then the echo on the tail), then
  * the booster with the song's normalization. Riff (no shelves) and any echo-out use the plain law of
- * `CrossfadeOwner`; Riff+'s smart blend uses `deckLevel`, the bass share and the trim, each volume capped at 1.
+ * `CrossfadeOwner`; Riff+'s smart blend uses `deckLevel` and the bass share; the trim goes through each deck's booster
+ * in both laws (Automix plan 1.2).
  */
 internal class BlendRenderer(val rate: Int, val channels: Int) {
     /** A stretch of a song as interleaved 16-bit PCM, its first frame [startMs] into the song. */
@@ -76,6 +77,8 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
         val volumes = ArrayList<Pair<Float, Float>>()
         // The first step plays at the handover's levels: the tail at the level, the incoming silent.
         var outVolume = grant.base; var inVolume = 0f
+        fun trims(songAt: Long) { plan?.trimsAt(songAt)?.let { (o, i) -> outBoost.blendTrim = dbToGain(o); inBoost.blendTrim = dbToGain(i) } }
+        trims(outFrom)
         var frame = 0; var clock = 0L
         while (frame < frames) {
             val n = minOf(step, frames - frame)
@@ -98,10 +101,10 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
                 val share = bassShare(songAt, swap)
                 val out = deckLevel(levels.outgoing, grant.base * (1 - share))
                 val inc = deckLevel(levels.incoming, grant.base * share)
-                val trim = dbToGain(plan?.trimAt(songAt) ?: 0f)
-                outVolume = (out.volume * trim).coerceAtMost(1f); inVolume = (inc.volume * trim).coerceAtMost(1f)
+                outVolume = out.volume; inVolume = inc.volume
                 outDeck.shelves(out.shelves); inDeck.shelves(inc.shelves)
             } else { outVolume = levels.outgoing; inVolume = levels.incoming }
+            trims(songAt)
         }
         return Result(mix, outShare, inShare, rate, channels, outFrom, volumes)
     }

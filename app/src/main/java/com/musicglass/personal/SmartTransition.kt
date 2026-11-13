@@ -120,6 +120,20 @@ internal data class SmartPlan(val startMs: Long, val endMs: Long, val incomingSt
     val blendMs: Long get() = endMs - startMs
     /** The trim at [atMs] of the outgoing song: 0 outside the lane. */
     fun trimAt(atMs: Long): Float = trimDb?.getOrNull(((atMs - startMs) / ENVELOPE_BLOCK_MS).toInt().takeIf { atMs >= startMs } ?: -1) ?: 0f
+    /**
+     * Automix plan 1.2: each song's trim in dB at [atMs] of the outgoing song, (outgoing, incoming). An echo-out leaves
+     * the outgoing song alone and brings the incoming one in [ECHO_ENTRY_TRIM_DB] down, let go over a bar (AM-25).
+     */
+    fun trimsAt(atMs: Long): Pair<Float, Float> = echo?.let { 0f to echoEntryTrim(atMs, it) } ?: trimAt(atMs).let { it to it }
+}
+
+/** Automix plan 1.2 (AM-25): how far down an echo-out's incoming song comes in, while the first echoes ring. */
+internal const val ECHO_ENTRY_TRIM_DB = -1.5f
+
+/** The incoming song's trim at [atMs] of the outgoing song in [echo]: down until the cut, back to 0 a bar later. */
+internal fun echoEntryTrim(atMs: Long, echo: EchoOut): Float {
+    val bar = (echo.cutMs - echo.sendFromMs).coerceAtLeast(1)
+    return ECHO_ENTRY_TRIM_DB * (1 - ((atMs - echo.cutMs).toFloat() / bar).coerceIn(0f, 1f)) + 0f
 }
 
 /** The bass passes from one song to the other over [lengthMs] centred on [atMs] of the outgoing song; 0 is a hard swap. */
@@ -143,11 +157,30 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     /** Report 1.4: where each song is sung, from its synced lyrics, when it has them. */
     outgoingVocals: List<LongRange>? = null, incomingVocals: List<LongRange>? = null,
     /** Report 1.6: each song's normalization gain, so the predicted levels are the ones heard. */
-    outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f): SmartPlan? {
+    outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f,
+    /** Automix plan 1.2: Riff+'s shelved law plays the blend, so the trim is predicted with its gains. */
+    shelved: Boolean = false): SmartPlan? {
     val stage = planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals) ?: return null
     if (stage.echo != null) return stage
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
-    return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb))
+    return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb,
+        if (shelved) shelvedGains(stage) else ::plainGains))
+}
+
+/** Automix plan 1.2: the gains a blend plays at [progress], at [atMs] of the outgoing song: (outgoing, incoming). */
+internal typealias GainLaw = (progress: Float, atMs: Long) -> Pair<Float, Float>
+
+/** Riff's law, and Riff+'s plain and echo blends: equal power. */
+@Suppress("UNUSED_PARAMETER")
+internal fun plainGains(progress: Float, atMs: Long): Pair<Float, Float> = crossfadeGains(progress)
+
+/** Riff+'s smart law: each player at the louder of its body and its bass ([deckLevel]), with [plan]'s swap. */
+internal fun shelvedGains(plan: SmartPlan): GainLaw {
+    val swap = plan.swap ?: BassSwap(plan.endMs - plan.blendMs / 2, BASS_SWAP_MS)
+    return { progress, atMs ->
+        val (a, b) = crossfadeGains(progress); val share = bassShare(atMs, swap)
+        deckLevel(a, 1 - share).volume to deckLevel(b, share).volume
+    }
 }
 
 /**
@@ -429,7 +462,8 @@ private fun echoOut(plan: SmartPlan, outgoing: TrackEnvelope, incoming: BeatGrid
 
 /** Report 6.3: how far the predicted trim may turn the blend down or up, and how smooth it is. */
 internal const val TRIM_DOWN_DB = -3f
-internal const val TRIM_UP_DB = 1.5f
+/** Automix plan 1.2: +1 dB until heard, as the booster's limiter may pump on a larger lift. */
+internal const val TRIM_UP_DB = 1f
 private const val TRIM_SMOOTH_BLOCKS = 10
 
 /**
@@ -438,7 +472,9 @@ private const val TRIM_SMOOTH_BLOCKS = 10
  * the trim, between [TRIM_DOWN_DB] and [TRIM_UP_DB], smoothed over a second either way (the plan is known ahead, so
  * the smoothing doesn't lag). It answers the blend's continuity, not the songs' own dynamics. Null without both songs.
  */
-internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: TrackEnvelope?, outgoingGainDb: Float, incomingGainDb: Float): FloatArray? {
+internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: TrackEnvelope?, outgoingGainDb: Float, incomingGainDb: Float,
+    /** Automix plan 1.2: the gains the blend is played with; before, equal power whatever played. */
+    gains: GainLaw = ::plainGains): FloatArray? {
     incoming ?: return null
     val blocks = (plan.blendMs / ENVELOPE_BLOCK_MS).toInt()
     if (blocks < 2) return null
@@ -456,7 +492,7 @@ internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: Tr
     val b = FloatArray(blocks) { level(incoming, plan.incomingStartMs + it * ENVELOPE_BLOCK_MS, incomingGainDb) ?: return null }
     val raw = FloatArray(blocks) { i ->
         val x = i.toFloat() / (blocks - 1)
-        val (ga, gb) = crossfadeGains(x)
+        val (ga, gb) = gains(x, plan.startMs + i * ENVELOPE_BLOCK_MS)
         val mix = 10 * log10(ga * ga * 10.0.pow(a[i] / 10.0) + gb * gb * 10.0.pow(b[i] / 10.0) + 1e-12).toFloat()
         val target = a[0] + (b[blocks - 1] - a[0]) * x
         (target - mix).coerceIn(TRIM_DOWN_DB, TRIM_UP_DB)
