@@ -951,7 +951,7 @@ internal class HostContext(
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
-            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
+            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -997,6 +997,7 @@ internal class HostContext(
             unshuffledOrder=json["unshuffled"]?.jsonArray?.map{it.jsonPrimitive.content}?:entries.map{it.queueId},
             musicPlaybackRate=1f,episodePlaybackRate=json["episodeRate"]?.jsonPrimitive?.float?.let(::checkedPlaybackRate)?:1f,
             equalizerConfig=json["equalizer"]?.jsonObject?.let(::equalizerFromJson)?:migrateLegacyEqualizer(json.getValue("eq").jsonPrimitive.content),
+            headphoneProfile=headphoneProfileFromJson(json["headphoneProfile"]),
             eqPreset=json.getValue("eq").jsonPrimitive.content,volumeBoost=json.getValue("boost").jsonPrimitive.boolean,boostPercent=json["boostPercent"]?.jsonPrimitive?.int?.let(::desktopBoostPercent)?:if(json.getValue("boost").jsonPrimitive.boolean)150 else 200,normalizationEnabled=json["normalize"]?.jsonPrimitive?.boolean?:false,
             unmeteredQuality=StreamQuality.entries.firstOrNull{it.key==json["unmeteredQuality"]?.jsonPrimitive?.content}?:StreamQuality.Medium,
             meteredQuality=StreamQuality.entries.firstOrNull{it.key==json["meteredQuality"]?.jsonPrimitive?.content}?:StreamQuality.Medium,

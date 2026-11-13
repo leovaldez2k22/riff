@@ -121,3 +121,7 @@ Account copy is hidden, implemented/tested with fakes only, and waits for Steps 
 - **Owner screen check:** narrow/wide/DPI, keyboard, masked token entry and disconnect popup on the real window. Twelve headless gallery renders are supplementary, not physical acceptance.
 - **Integration follow-up in Step 16:** connect its future account-local-data deletion action to DesktopScrobbling.clearOwner. Storage/runtime owner cleanup is implemented and fake-tested; no account deletion UI exists yet.
 - NativeAudioTest, nativeBackgroundTest, endpoint acceptance and audible checks remain held; none was run for this step.
+
+## R2.19 / Step 14 — AutoEq owner acceptance
+
+**Hear a profile:** search for the listener's headphones on Manual, inspect measurer/rig and fit error, apply and compare Revert. Try a real ParametricEQ/GraphicEQ file, cancelled/invalid pick, actual keyboard, narrow/wide and DPI. Dynamic must have no headphone hint. Headless DSP/gallery tests are not listening or physical screen acceptance. nativeAudioTest, nativeBackgroundTest and canonicalEqualizerAcceptance remain held; the latter opens the audio endpoint even while muted.

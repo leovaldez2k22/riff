@@ -32,9 +32,9 @@ Corporation, under the MIT License. See [licenses/ONNXRUNTIME-MIT.txt](licenses/
 contains third-party components listed in ONNX Runtime's
 [ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/v1.31.1/ThirdPartyNotices.txt).
 
-Riff+ bundles headphone profiles from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (results at commit 7ae0f56,
+Riff+ and Riff Desktop bundle headphone profiles from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (results at commit 7ae0f56,
 20 July 2025), copyright 2018-2022 Jaakko Pasanen, under the MIT License; see [licenses/AUTOEQ-MIT.txt](licenses/AUTOEQ-MIT.txt),
-which is also carried inside the list (`assets/autoeq/profiles.tsv`). Riff fitted each profile to its seven bands
+which is also carried inside the list (`assets/autoeq/profiles.tsv` on Android, `autoeq/profiles.tsv` on desktop). Riff fitted each profile to its seven bands
 ([scripts/autoeq](scripts/autoeq/README.md)). The measurements behind them are those AutoEq credits, named in the app on every
 profile: oratory1990, crinacle, Innerfidelity, Rtings, Headphone.com Legacy, HypetheSonics, Super Review, Kuulokenurkka,
 Auriculares Argentina, Bakkwatan, DHRME, Fahryst, Filk, Harpo, Hi End Portable, Jaytiss, Kazi, Regan Cipher, RikudouGoku,

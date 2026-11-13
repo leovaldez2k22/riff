@@ -63,6 +63,8 @@ internal sealed interface DesktopCommand {
     data class SetInspectorWidth(val widthDp: Float) : Shell
     data class SetAlwaysOnTop(val enabled: Boolean) : Shell
     data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null): Playback
+    data class ApplyHeadphoneProfile(val fit:AutoEqFit): Playback
+    data object RevertHeadphoneProfile: Playback
     data class SetEqualizer(val configuration:EqualizerConfig): Playback
     data class SetEqPreset(val preset: String) : Playback
     data class SetBoostPercent(val percent:Int):Playback
@@ -255,6 +257,7 @@ internal data class HostSnapshot(
     val episodePlaybackRate:Float=1f,
     val eqPreset: String = "Flat",
     val equalizerConfig:EqualizerConfig=EqualizerConfig(),
+    val headphoneProfile:HeadphoneProfileState?=null,
     val volumeBoost: Boolean = false,
     val boostPercent:Int=200,
     val normalizationEnabled:Boolean=false,

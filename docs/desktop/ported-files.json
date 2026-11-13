@@ -1320,6 +1320,42 @@
       "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
       "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
       "note": "R2.17: pending rows/preferences adapted from Android prefs to schema 12 SQLite, retaining caps, retry, service disconnect and owner cleanup."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/AutoEq.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AutoEq.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.19: bundled reader/search, local fitter, Manual-only preview/apply and persisted original-curve revert; see autoeq-status.md."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/AutoEq.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/HeadphoneProfile.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.19: bundled reader/search, local fitter, Manual-only preview/apply and persisted original-curve revert; see autoeq-status.md."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/AutoEqLibrary.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AutoEqLibrary.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.19: bundled reader/search, local fitter, Manual-only preview/apply and persisted original-curve revert; see autoeq-status.md."
+    },
+    {
+      "android": "app/src/plus/java/com/musicglass/personal/HeadphoneProfileCard.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/HeadphoneProfileCard.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.19: bundled reader/search, local fitter, Manual-only preview/apply and persisted original-curve revert; see autoeq-status.md."
+    },
+    {
+      "android": "app/src/testPlus/java/com/musicglass/personal/AutoEqLibraryTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AutoEqLibraryTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.19: bundled reader/search, local fitter, Manual-only preview/apply and persisted original-curve revert; see autoeq-status.md."
+    },
+    {
+      "android": "app/src/testPlus/java/com/musicglass/personal/PhaseFiveTest.kt",
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AutoEqImportTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.19: AutoEq parametric/graphic parsing, exact and rough fits, and first-original Revert cases; unrelated visualizer/pitch cases excluded."
     }
   ]
 }

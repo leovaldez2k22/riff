@@ -23,8 +23,11 @@ import kotlin.math.roundToInt
 
 /** Canonical seven-fader / tone-pad controls using existing Riff surfaces, typography and glass segments. */
 @Composable internal fun CanonicalEqualizerPanel(){
-    val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState();val config=state.equalizerConfig
-    fun update(value:EqualizerConfig){if(value!=config)host.dispatch(DesktopCommand.SetEqualizer(value))}
+    val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState()
+    CanonicalEqualizerControls(state.equalizerConfig,state.headphoneProfile,{host.dispatch(DesktopCommand.SetEqualizer(it))},{host.dispatch(DesktopCommand.ApplyHeadphoneProfile(it))},{host.dispatch(DesktopCommand.RevertHeadphoneProfile)})
+}
+@Composable internal fun CanonicalEqualizerControls(config:EqualizerConfig,profile:HeadphoneProfileState?,change:(EqualizerConfig)->Unit,applyProfile:(AutoEqFit)->Unit,revertProfile:()->Unit,profileQuery:String="") {
+    fun update(value:EqualizerConfig){if(value!=config)change(value)}
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
             RiffText("Equalizer", style=RiffText.rowTitle, color=RiffColors.white)
@@ -41,6 +44,7 @@ import kotlin.math.roundToInt
                 DataAction("Focused",selected=config.focused){update(config.copy(focused=true))}
             }
         }else{
+            HeadphoneProfileCard(config,profile,applyProfile,revertProfile,profileQuery)
             Row(Modifier.riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                 EQ_PRESETS.forEach{(name,gains)->DataAction(name,selected=config.preset==name){update(config.copy(manual=gains,preset=name))}}
             }

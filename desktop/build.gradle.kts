@@ -554,3 +554,21 @@ tasks.register<Test>("preparedNextTimingTest") {
     systemProperty("java.awt.headless","true")
     testLogging.showStandardStreams=true
 }
+
+// The release always uses the single Android asset. Verification-only input permits a negative integrity check.
+fun verifyAutoEqAsset(file:File) {
+    check(file.length()==454000L){"AutoEq asset size changed"}
+    check(MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)}=="82dedbc015f9178e5e259aa07f83d73bb986f9b1138512baee71af9684e2b027"){"AutoEq asset differs from the approved Android snapshot"}
+}
+val copyDesktopAutoEq=tasks.register<Copy>("copyDesktopAutoEq") {
+    val asset=rootProject.file("app/src/plus/assets/autoeq/profiles.tsv")
+    from(asset);into(layout.buildDirectory.dir("generated/riffResources/autoeq"))
+    doFirst{verifyAutoEqAsset(asset)}
+}
+tasks.register("verifyDesktopAutoEqAsset") {
+    doLast{verifyAutoEqAsset(providers.gradleProperty("riffAutoEqVerificationFile").orNull?.let{rootProject.file(it)}?:rootProject.file("app/src/plus/assets/autoeq/profiles.tsv"))}
+}
+tasks.processResources {
+    dependsOn(copyDesktopAutoEq)
+    from(rootProject.file("licenses/AUTOEQ-MIT.txt")){into("META-INF/licenses")}
+}
