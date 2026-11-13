@@ -116,9 +116,10 @@ import kotlin.math.abs
  * [set] null: it cannot be dragged, only pressed. [backdrop] null: the thumb bends its own track only.
  */
 @Composable private fun LiquidSwitch(checked: Boolean, set: ((Boolean) -> Unit)?, ownsTap: Boolean, backdrop: Backdrop?, modifier: Modifier) {
-    val settings = LocalAccessibilitySettings.current
-    val reduced = settings.reduceMotion
-    val solid = settings.solidControls || LocalGlassStyle.current.quality == GlassQuality.Solid
+    // As Riff's own glass reads them: Solid controls arrive as the Solid quality, reduced motion
+    // as the motion policy; both have defaults, so a screen shown without the app's settings still draws.
+    val reduced = LocalMotionPolicy.current.reduced
+    val solid = LocalGlassStyle.current.quality == GlassQuality.Solid
     val current by rememberUpdatedState(checked)
     val setter by rememberUpdatedState(set)
     val slop = LocalViewConfiguration.current.touchSlop
