@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,15 +59,16 @@ import com.kyant.backdrop.shadow.Shadow
     // The slider lays out a thumb of a fixed size; the held thumb grows from its centre, so the track never moves.
     Box(Modifier.size(RiffLiquidSlider.thumb), contentAlignment = Alignment.Center) {
         if (solid) return@Box Box(Modifier.size(RiffLiquidSlider.thumb).background(White, LIQUID_SLIDER_CAPSULE))
+        val canvas = remember { CanvasProbe() }
         val track = rememberBackdrop(source) { draw -> scale(lerp(2f / 3f, 1f, press), lerp(0f, 1f, press)) { draw() } }
-        Box(Modifier.drawBackdrop(
+        Box(Modifier.probeCanvas(canvas).drawBackdrop(
             backdrop = track,
             shape = { LIQUID_SLIDER_CAPSULE },
             effects = {
                 blur(RiffLiquidSlider.blur.toPx() * (1f - press))
                 lens(RiffLiquidSlider.lensHeight.toPx() * press, RiffLiquidSlider.lensAmount.toPx() * press, chromaticAberration = true)
             },
-            highlight = { Highlight.Ambient.copy(width = Highlight.Ambient.width / 1.5f, blurRadius = Highlight.Ambient.blurRadius / 1.5f, alpha = press) },
+            highlight = { canvas.highlight(Highlight.Ambient.copy(width = Highlight.Ambient.width / 1.5f, blurRadius = Highlight.Ambient.blurRadius / 1.5f, alpha = press)) },
             shadow = { Shadow(radius = RiffLiquidSlider.shadow, color = Color.Black.copy(alpha = .05f)) },
             innerShadow = { InnerShadow(radius = RiffLiquidSlider.shadow * press, alpha = press) },
             // The swell goes through Kyant's layer, so the sampled track stays lined up under the grown thumb.

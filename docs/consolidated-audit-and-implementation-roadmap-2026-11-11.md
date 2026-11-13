@@ -2040,6 +2040,10 @@ Migrate back/secondary controls in `ScreenParts.kt` after source proof. Preserve
 
 **Back button done, 13 November (laptop only, phone unplugged):** `BackHeading`'s glass circle is Kyant glass over the page background (`kyant = true`); tag, label, callback and size unchanged. `RiffKyantBackdropTest`: one Kyant reader and no Riff capture for it; Solid controls fall back to Riff's opaque circle; an unmoved call site still uses Riff's capture. GPU look not yet seen on the phone.
 
+**Page cards and local-source buttons, 13 November (laptop only):** moved to Kyant after checking each sits outside its source: every page card reading `LocalPageBackdrop` (Settings quick/search/section cards, bento tiles, Encore cards, Plus equalizer cards, the segmented control's card), the sign-in panels (read the sign-in background, not the WebView), the six lyrics buttons (read the lyrics background only), and both segmented selection pills (read their own label row). Still on Riff: the Glass gallery's comparison pieces, the queue pills (they read `PlayerBackdrop`, 7.2.3), the navigation bar, Search button and tab lens (scene, 7.3), the rail, Sound's stripes bar, and the menus/popups (Phase 8).
+
+Software drawing (6.2.2): the accessibility sweep draws each screen into a software bitmap, and Kyant's highlight is a runtime shader, which a software canvas throws on. A `CanvasProbe` ahead of each Kyant piece (cards, buttons, switch and slider thumbs) notes the canvas kind and the highlight is left out of software drawing (Kyant skips a null highlight, not one at alpha 0). The app's own bitmaps (Encore stories, widget, lyrics share) draw their own content, not views with glass.
+
 #### 7.2.2 Settings sliders/switches
 
 Use Kyant visual thumbs/track capture with `CapsuleSlider.kt` and `GlassControls.kt`. Keep Material range/steps/disabled/finish behavior. Parent settings rows remain the sole semantic switch; visual helpers add no second action.

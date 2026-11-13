@@ -3,6 +3,9 @@ package com.musicglass.personal
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -12,6 +15,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
 
 /*
  * Phase 7.1: Kyant's capture beside Riff's. Each RiffBackdrop also carries a Kyant layer, recorded from the same node
@@ -36,7 +40,8 @@ internal fun Modifier.kyantBackdropSource(backdrop: RiffBackdrop): Modifier {
     val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
     val bends = style.quality != GlassQuality.Frost
     val shape = cornerRadius?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(50)
-    return drawBackdrop(source, shape = { shape }, effects = {
+    val canvas = remember { CanvasProbe() }
+    return probeCanvas(canvas).drawBackdrop(source, shape = { shape }, highlight = { canvas.highlight(Highlight.Default) }, effects = {
         vibrancy(); blur(look.blurDp.dp.toPx())
         if (bends) {
             val lens = kyantProofLens(look.heightDp.dp.toPx(), look.amountDp.dp.toPx(), size.width, size.height)
@@ -44,3 +49,18 @@ internal fun Modifier.kyantBackdropSource(backdrop: RiffBackdrop): Modifier {
         }
     })
 }
+
+/**
+ * Whether the canvas being drawn into is a software one: a view drawn into a bitmap (the accessibility sweep's pictures,
+ * or any software capture). Kyant's highlight is a runtime shader, which a software canvas throws on, so it is left
+ * out of that drawing (6.2.2: a readable fallback for software drawing); the screen itself is hardware drawn.
+ */
+internal class CanvasProbe {
+    var software = false
+    /** Kyant skips a highlight that is null, not one at alpha 0. */
+    fun highlight(light: Highlight): Highlight? = if (software) null else light
+}
+
+/** Notes, before the glass draws, what kind of canvas it draws into; Kyant reads the highlight while drawing. */
+internal fun Modifier.probeCanvas(probe: CanvasProbe): Modifier =
+    drawWithContent { probe.software = !drawContext.canvas.nativeCanvas.isHardwareAccelerated; drawContent() }

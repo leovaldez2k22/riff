@@ -263,7 +263,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swipeSte
 }
 
 @Composable internal fun EncoreCard(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current).padding(RiffSpace.block),
+    Column(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current, kyant = true).padding(RiffSpace.block),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) { content() }
 }
 
@@ -411,7 +411,7 @@ private fun openItem(item: EncoreItem, model: ShellModel, provider: YouTubeMusic
         }
     }
     if (sunday && (week ?: 0L) <= 0L) return
-    Row(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.card, backdrop = LocalPageBackdrop.current).clip(RoundedCornerShape(RiffRadius.card))
+    Row(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.card, backdrop = LocalPageBackdrop.current, kyant = true).clip(RoundedCornerShape(RiffRadius.card))
         .clickable { uiHaptic(); model.push(Route.Encore) }.padding(RiffSpace.block).testTag(if (sunday) "home_encore" else "library_encore"),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
