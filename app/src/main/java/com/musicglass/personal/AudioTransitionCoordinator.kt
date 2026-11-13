@@ -13,6 +13,13 @@ import androidx.media3.exoplayer.source.MediaSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
+/**
+ * Automix plan 0.1: the start of each `automix_plan` line, so a blend that fell back says why. [tail] and [head]: where
+ * each analysis came from (store, file, cache), null when there was none; beats: whose, when both songs have a grid.
+ */
+internal fun automixInputs(tail: String?, head: String?, tailBeats: BeatGrid?, headBeats: BeatGrid?, model: Boolean): String =
+    "tail=${tail ?: "none"} head=${head ?: "none"} beats=${if (tailBeats == null || headBeats == null) "none" else if (model) "model" else "light"}"
+
 /** How often, in silence-watch turns (250 ms while playing), a stream's cached tail is looked for. */
 private const val CACHED_TAIL_EVERY = 8
 /** How far a cached file's length may be from the player's before its tail is not trusted. */
@@ -39,6 +46,10 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     /** Automix stage 1: analysed ends ("id:tail") and starts ("id:head") of songs on the phone; null when unreadable. */
     private val envelopes = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, TrackEnvelope?>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TrackEnvelope?>?) = size > 24
+    })
+    /** Automix plan 0.1: where each analysis in [envelopes] came from (store, file or cache), for the plan line. */
+    private val origins = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, String>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 48
     })
     private val crossfadePrefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     /** Whether [envelopes] were read for Automix, with the beat model. */
@@ -75,7 +86,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // whose tail was read before the longer window (report 1.7) is read again.
             analysisStore.read(key, model)?.takeIf { known == null || kotlin.math.abs(it.durationMs - known) <= CACHED_LENGTH_SLACK_MS }
                 ?.takeIf { part == "head" || !onPhone || !shortLocalTail(it) }?.let {
-                envelopes[key] = it
+                envelopes[key] = it; origins[key] = "store"
                 events.append("automix_analysis part=$part found=1 source=store"); return@launch
             }
             val local = TrackAnalysis.localSource(context, item)
@@ -107,6 +118,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model)
             }
             envelopes[key] = envelope
+            if (envelope != null) origins[key] = if (cached != null) "cache" else "file"
             envelope?.let { analysisStore.write(key, it, model) }
             val beats = envelope?.beats
             events.append("automix_analysis part=$part found=${if (envelope == null) 0 else 1} source=${if (cached != null) "cache" else "file"} ms=${runtime.clocks.monotonicMillis() - began}$refused" +
@@ -126,8 +138,14 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             onBeat = effectiveBlendMode(crossfadePrefs) == BlendMode.Automix, outgoingVocals = vocalsOf(outgoing), incomingVocals = vocalsOf(incoming),
             outgoingGainDb = gainDb(normalizationFor(outgoing)), incomingGainDb = gainDb(normalizationFor(incoming)))
         lastBlend = plan?.let { AutomixNote(effectiveBlendMode(crossfadePrefs), it.blendMs, it.onBeat) }
-        plan?.let { notePlan(outgoing, it) }
+        plan?.let { notePlan(outgoing, incoming, it) }
         return SmartBlend(plan)
+    }
+    /** Automix plan 0.1: where [item] plays from now: a file on the phone, its start in the music cache, or the network. */
+    private suspend fun playSource(item: MediaItem): String = kotlinx.coroutines.withContext(runtime.dispatchers.io) {
+        if (TrackAnalysis.localSource(context, item) != null) "file"
+        else if (item.localConfiguration?.customCacheKey?.let { MusicDiskCache.get(context).isCached(it, 0, CACHED_HEAD_BYTES) } == true) "cache"
+        else "network"
     }
     private fun gainDb(gain: Float) = if (gain > 0f) (20 * kotlin.math.log10(gain)) else 0f
     /** Research report 31 Oct, 1.4: where each song is sung, from its synced lyrics; null when it has none. */
@@ -140,14 +158,17 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     private fun spansOf(document: LyricsDocument): List<LongRange>? = document.takeIf { it.timed }?.let { vocalSpans(it.lines) }?.takeIf { it.isNotEmpty() }
     /** The plan last written to the event log, so each blend's says once what it chose. */
     private var notedPlan: String? = null
-    private fun notePlan(outgoing: MediaItem, plan: SmartPlan) {
-        val line = "automix_plan blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
+    private fun notePlan(outgoing: MediaItem, incoming: MediaItem, plan: SmartPlan) {
+        val tailKey = "${outgoing.mediaId}:tail"; val headKey = "${incoming.mediaId}:head"
+        val tail = envelopes[tailKey]; val head = envelopes[headKey]
+        val line = automixInputs(tail?.let { origins[tailKey] }, head?.let { origins[headKey] }, tail?.beats, head?.beats,
+            envelopesWithModel == true) + " blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
             " swap=${plan.swap?.let { if (it.lengthMs == 0L) "hard" else "beat" } ?: "mid"} echo=${if (plan.echo != null) 1 else 0}" +
             (plan.vocalBeats?.let { " vocal_beats=${"%.1f".format(java.util.Locale.ROOT, it)}" } ?: "") +
             (plan.trimDb?.let { trim -> " trim_db=${"%.1f".format(java.util.Locale.ROOT, trim.minOrNull() ?: 0f)}..${"%.1f".format(java.util.Locale.ROOT, trim.maxOrNull() ?: 0f)}" } ?: "")
         val key = "${outgoing.mediaId} $line"
         if (key == notedPlan) return
-        notedPlan = key; events.append(line)
+        notedPlan = key; events.append("automix_plan $line")
     }
     /** The last blend planned, for the stats panel. */
     @Volatile var lastBlend: AutomixNote? = null; private set
@@ -296,7 +317,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         }, sleepActive = sleepActive, tailItem = tailItem, tailReleased = tailReleased,
             onBlend = { SongCrossfadeState.active = it }, clock = runtime.clocks::monotonicMillis, wait = runtime.wait,
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelves = editionAudio.shelves,
-            echo = editionAudio.echo) { events.append(it) }
+            echo = editionAudio.echo, source = ::playSource) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */
     fun attach(main: ExoPlayer) { audioEffects.attach(main.audioSessionId); crossfader?.start(main); watchSilence(main) }

@@ -169,4 +169,37 @@ class CrossfadeAndSeekTest {
         assertFalse(shouldPrepareCrossfade(6000,164_000,200_000,false,true,false,false,false))
         assertFalse(shouldPrepareCrossfade(6000,164_000,200_000,true,false,false,false,false))
     }
+
+    // Automix plan 0.1: a fake player that is heard 140 ms after its seek, polled every 16 ms as the blend loop does.
+    @Test fun timingLineReportsTheSeekDelay() {
+        val seekAt = 10_000L; val target = 2_000L; val heardAt = seekAt + 140
+        val sound = SeekToSound(seekAt, target)
+        var measured: Long? = null
+        var now = seekAt
+        while (now < seekAt + 400 && measured == null) {
+            now += 16
+            val playing = now >= heardAt
+            // The player's position runs from its target once it is heard, as an AudioTrack-timed clock does.
+            val position = if (playing) target + (now - heardAt) else target
+            measured = sound.observe(now, playing, position)
+        }
+        assertEquals("the delay the fake imposes, not rounded to the poll", 140L, measured)
+        assertNull("once per blend", sound.observe(now + 16, true, target + 500))
+        assertEquals("crossfade_timing handover_delta_ms=-12 seek_to_sound_ms=140 source=cache", crossfadeTimingLine(-12, measured, "cache"))
+        assertEquals("crossfade_timing handover_delta_ms=5 seek_to_sound_ms=none source=network", crossfadeTimingLine(5, null, "network"))
+    }
+
+    @Test fun aPausedOrUnmovedPlayerIsNotYetHeard() {
+        val sound = SeekToSound(0, 0)
+        assertNull(sound.observe(50, false, 30))
+        assertNull(sound.observe(60, true, 0))
+        assertEquals(40L, sound.observe(80, true, 40))
+    }
+
+    @Test fun thePlanLineSaysWhereEachAnalysisCameFrom() {
+        val grid = BeatGrid(120.0, longArrayOf(0, 500), longArrayOf(0), .9f, .8f)
+        assertEquals("tail=store head=none beats=none", automixInputs("store", null, grid, null, true))
+        assertEquals("tail=file head=cache beats=model", automixInputs("file", "cache", grid, grid, true))
+        assertEquals("tail=cache head=store beats=light", automixInputs("cache", "store", grid, grid, false))
+    }
 }
