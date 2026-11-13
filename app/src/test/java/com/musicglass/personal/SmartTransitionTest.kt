@@ -138,6 +138,17 @@ class SmartTransitionTest {
         assertEquals("the phrase found from the bass", PlanWhy.ALIGNED_PHRASE, why(phrased, head))
     }
 
+    // Automix plan 1.2, owner 13 Nov: the trim aims at each song's own level crossed over, not a line between the songs.
+    @Test fun theTrimLeavesAFadingOutroAloneAndTakesOffTheSum() {
+        // The outgoing song fades 2 dB a second through the blend; the next song is steady.
+        val fade = (0 until 8).map { -12f - 2 * it to 10 }.toTypedArray()
+        val tail = envelope(180_000, 200_000, -10f to 50, *fade, -30f to 70)
+        val plan = SmartPlan(185_000, 193_000, 0)
+        val trim = loudnessTrim(plan, tail, envelope(0, 200_000, -16f to 300), 0f, 0f)!!
+        assertTrue("never lifts the fade: ${trim.maxOrNull()}", trim.all { it <= .05f })
+        assertTrue("two songs summed are turned down mid-blend: ${trim.minOrNull()}", trim.minOrNull()!! < -1f)
+    }
+
     // Automix plan 1.10.
     @Test fun aWiderTempoGapShortensTheBlend() {
         val plan = SmartPlan(188_000, 200_000, 0)

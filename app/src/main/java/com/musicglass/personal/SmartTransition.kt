@@ -554,10 +554,12 @@ internal const val TRIM_UP_DB = 1f
 private const val TRIM_SMOOTH_BLOCKS = 10
 
 /**
- * Report 1.6 and 6.3: the blend's level, predicted from both songs' envelopes and their equal-power gains, against a
- * line from the outgoing song's level where the blend starts to the incoming one's where it ends. The difference is
- * the trim, between [TRIM_DOWN_DB] and [TRIM_UP_DB], smoothed over a second either way (the plan is known ahead, so
- * the smoothing doesn't lag). It answers the blend's continuity, not the songs' own dynamics. Null without both songs.
+ * Report 1.6 and 6.3: the blend's level, predicted from both songs' envelopes and the gains it plays, against each
+ * song's own level at that moment crossed over in dB by the blend's progress. The difference is the trim, between
+ * [TRIM_DOWN_DB] and [TRIM_UP_DB], smoothed over a second either way (the plan is known ahead, so the smoothing doesn't
+ * lag). It takes away what summing two songs adds and leaves the songs' own dynamics alone: owner, 13 November 2026,
+ * after the set's evaluation (Automix plan 1.2's log) found that the earlier target, a straight line from the outgoing
+ * song's level at the start to the incoming one's at the end, lifted outros that fade by design. Null without both songs.
  */
 internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: TrackEnvelope?, outgoingGainDb: Float, incomingGainDb: Float,
     /** Automix plan 1.2: the gains the blend is played with; before, equal power whatever played. */
@@ -584,7 +586,7 @@ internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: Tr
         val x = i.toFloat() / (blocks - 1)
         val (ga, gb) = gains(x, plan.startMs + i * ENVELOPE_BLOCK_MS)
         val mix = 10 * log10(ga * ga * 10.0.pow(a[i] / 10.0) + gb * gb * 10.0.pow(b[i] / 10.0) + 1e-12).toFloat()
-        val target = a[0] + (b[blocks - 1] - a[0]) * x
+        val target = a[i] * (1 - x) + b[i] * x
         (target - mix).coerceIn(TRIM_DOWN_DB, TRIM_UP_DB)
     }
     return FloatArray(blocks) { i ->
