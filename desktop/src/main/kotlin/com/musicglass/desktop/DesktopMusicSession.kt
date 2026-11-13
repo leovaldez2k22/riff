@@ -1,0 +1,137 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.*
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+
+/** Private credential value; never put this class in HostSnapshot, diagnostics, receipts or a command line. */
+internal class MusicSession(val cookie:String,val visitor:String?,val syncId:String,val accountIndex:String,val revision:Long=0) {
+    init {
+        require(cookie.toByteArray().size in 1..32768&&!cookie.any{it=='\r'||it=='\n'||it=='\u0000'})
+        require(cookie.split(';').any{it.trim().substringBefore('=') in setOf("SAPISID","__Secure-3PAPISID","__Secure-1PAPISID")&&it.substringAfter('=',"").isNotBlank()})
+        require(visitor==null||visitor.length<=8192&&!visitor.any{it<' '})
+        require(syncId.length in 1..512&&syncId!="null"&&!syncId.contains("||")&&!syncId.any{it<' '})
+        require(accountIndex.matches(Regex("[0-9]{1,2}"))&&accountIndex.toInt() in 0..31&&revision>=0)
+    }
+    override fun toString()="MusicSession([redacted])"
+    internal fun bytes():ByteArray=buildJsonObject{put("version",1);put("cookie",cookie);visitor?.let{put("visitor",it)};put("sync",syncId);put("index",accountIndex);put("revision",revision)}.toString().toByteArray().also{require(it.size<=60000)}
+}
+internal fun musicSessionFromBytes(bytes:ByteArray):MusicSession {
+    require(bytes.size<=60000);val o=Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+    require(o.getValue("version").jsonPrimitive.int==1)
+    return MusicSession(o.getValue("cookie").jsonPrimitive.content,o["visitor"]?.jsonPrimitive?.contentOrNull,o.getValue("sync").jsonPrimitive.content,o.getValue("index").jsonPrimitive.content,o.getValue("revision").jsonPrimitive.long)
+}
+internal fun musicScopeFor(stableId:String):String {
+    require(stableId.length in 1..512&&stableId!="null"&&!stableId.any{it<' '}&&!stableId.contains("||"))
+    // Keep Music data-sync identities distinct from the retired OAuth channel-ID namespace.
+    return "account_"+SqliteLibraryRepository.digest("riff-music-account-scope:v2:$stableId")
+}
+internal interface MusicSessionVault {
+    fun store(scope:String,kind:String,bytes:ByteArray)
+    fun load(scope:String,kind:String):ByteArray?
+    fun delete(scope:String,kind:String)
+}
+internal class DpapiMusicSessionVault(directory:File):MusicSessionVault {
+    private val vault by lazy{DpapiCredentialVault(directory)}
+    override fun store(scope:String,kind:String,bytes:ByteArray)=vault.store(scope,kind,bytes)
+    override fun load(scope:String,kind:String)=vault.load(scope,kind)
+    override fun delete(scope:String,kind:String)=vault.delete(scope,kind)
+}
+internal sealed interface MusicProbeResult {
+    data class Accepted(val profile:AccountProfile):MusicProbeResult
+    data object Refused:MusicProbeResult
+    data object Unverified:MusicProbeResult
+}
+internal fun interface MusicSessionProbe {suspend fun verify(session:MusicSession):MusicProbeResult}
+internal class MusicSessionLease(val token:AccountToken,val session:MusicSession) {override fun toString()="MusicSessionLease([redacted])"}
+/** Owns sealed cookies and active pointer, not the future WebView surface. All production acquisition is explicit. */
+internal class DesktopMusicSessions(directory:File,private val accounts:AccountSessionCoordinator,
+    private val vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),
+    private val probe:MusicSessionProbe=DesktopMusicSessionProbe(),private val clearBrowser:suspend()->Unit={}) :AutoCloseable {
+    private val gate=Mutex();private val operation=AtomicLong()
+    @Volatile private var credential:MusicSession?=null
+    @Volatile private var activeScope:String?=null
+    private var profile:AccountProfile?=null
+    fun lease(expected:AccountToken=accounts.token.value):MusicSessionLease? {
+        val secret=credential?:return null
+        return if(accounts.isCurrent(expected)&&expected.scope==activeScope&&accounts.state.value is AccountState.SignedIn)MusicSessionLease(expected,secret)else null
+    }
+    fun accepts(lease:MusicSessionLease)=accounts.isCurrent(lease.token)&&credential===lease.session&&lease.token.scope==activeScope&&accounts.state.value is AccountState.SignedIn
+    fun cancelAttempt(){operation.incrementAndGet()}
+    suspend fun accept(candidate:MusicSession,expected:AccountToken=accounts.token.value):Boolean {
+        val ticket=operation.incrementAndGet()
+        val result=try{probe.verify(candidate)}catch(c:CancellationException){throw c}catch(_:Exception){MusicProbeResult.Unverified}
+        if(result !is MusicProbeResult.Accepted)return false
+        return gate.withLock {
+            if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
+            val owner=musicScopeFor(candidate.syncId);val old=activeScope
+            accounts.commitMusic(expected,owner,result.profile) {
+                val bytes=candidate.bytes()
+                try{vault.store(owner,"cookies",bytes)}finally{bytes.fill(0)}
+                val pointer=buildJsonObject{put("scope",owner);put("profile",result.profile.toSessionJson())}.toString().toByteArray()
+                try{vault.store(Scopes.GUEST,"music_active",pointer)}catch(e:Exception){if(owner!=old)vault.delete(owner,"cookies");throw e}finally{pointer.fill(0)}
+                credential=candidate;activeScope=owner;profile=result.profile
+            }.also{ok->if(ok&&old!=null&&old!=owner)runCatching{vault.delete(old,"cookies")}}
+        }
+    }
+    suspend fun restore() {
+        val ticket=operation.incrementAndGet();val expected=accounts.token.value
+        accounts.restoring(expected)
+        var owner:String?=null;var display:AccountProfile?=null
+        try {
+            val pointer=vault.load(Scopes.GUEST,"music_active")
+            if(pointer==null){accounts.finishWithoutSession(expected);return}
+            try{require(pointer.size<=8192);val index=Json.parseToJsonElement(pointer.toString(Charsets.UTF_8)).jsonObject
+                owner=index.getValue("scope").jsonPrimitive.content.also{Scopes.validate(it);require(it.startsWith("account_"))}
+                if(index["signedOut"]?.jsonPrimitive?.booleanOrNull==true){
+                    gate.withLock{if(ticket==operation.get()&&accounts.isCurrent(expected)){
+                        credential=null;activeScope=owner;accounts.finishWithoutSession(expected)
+                        runCatching{clearBrowser();vault.delete(owner,"cookies");vault.delete(Scopes.GUEST,"music_active");activeScope=null}
+                    }}
+                    return
+                }
+                display=profileFromSessionJson(index.getValue("profile").jsonObject)
+            }finally{pointer.fill(0)}
+            val bytes=checkNotNull(vault.load(owner,"cookies"))
+            val stored=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
+            check(musicScopeFor(stored.syncId)==owner)
+            val result=probe.verify(stored)
+            gate.withLock {
+                if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock
+                if(result is MusicProbeResult.Accepted){accounts.commitMusic(expected,owner,result.profile){credential=stored;activeScope=owner;profile=result.profile}}
+                else {credential=null;activeScope=owner;profile=display;accounts.expireMusic(expected,owner,display,if(result==MusicProbeResult.Refused)SessionProblem.Refused else SessionProblem.Unverified)}
+            }
+        }catch(c:CancellationException){throw c}catch(_:Exception){gate.withLock{if(ticket==operation.get()&&accounts.isCurrent(expected)){credential=null;activeScope=owner;profile=display;accounts.expireMusic(expected,owner,display,SessionProblem.Corrupt)}}}
+    }
+    suspend fun expire(expected:AccountToken,reason:SessionProblem=SessionProblem.Refused)=gate.withLock {
+        if(accounts.isCurrent(expected)){credential=null;operation.incrementAndGet();accounts.expireMusic(expected,activeScope,profile,reason)}
+    }
+    /** Cookie sessions have no OAuth refresh grant. Recheck the retained sealed session once, without opening a browser. */
+    suspend fun refresh(expected:AccountToken):Boolean {
+        if(!accounts.isCurrent(expected))return false
+        val owner=activeScope?:return false;val bytes=vault.load(owner,"cookies")?:return false
+        val old=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
+        return accept(old,expected)
+    }
+    suspend fun signOut() {
+        operation.incrementAndGet()
+        gate.withLock {
+            val owner=activeScope?:accounts.token.value.scope.takeIf{it.startsWith("account_")}
+            credential=null
+            if(owner!=null){
+                val intent=buildJsonObject{put("scope",owner);put("signedOut",true)}.toString().toByteArray()
+                try{vault.store(Scopes.GUEST,"music_active",intent)}finally{intent.fill(0)}
+            }
+            accounts.signOut()
+            // An interrupted/failed cleanup leaves the sealed logout intent, never a reusable active pointer.
+            clearBrowser()
+            owner?.let{vault.delete(it,"cookies")}
+            vault.delete(Scopes.GUEST,"music_active");activeScope=null;profile=null
+        }
+    }
+    override fun close(){operation.incrementAndGet();credential=null}
+}

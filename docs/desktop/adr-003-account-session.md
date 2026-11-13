@@ -79,3 +79,13 @@ The initial 11 November recommendation was (d), no sign-in, subject to an explic
 The selected next investigation is a concrete WebView2 integration/deployment proposal: identify the SDK/loader or wrapper, runtime distribution and exact new hosts, pin and verify any proposed artifacts, and obtain the required owner approvals before adding them. Google acceptance remains unproven; if Google refuses embedded login, report the refusal for an owner decision rather than bypassing it or silently switching routes. A real compatibility check still needs explicit screen/account permission and the owner's personal credential entry. No such check runs as part of this ADR.
 
 D7 is resolved for route selection, not provider permission or successful authentication. The session store, UI, worker contract and actual account/library/media acceptance remain later work. D8 account writes stay separately gated. The phone-export alternative remains unselected and authorizes no `app/` changes.
+
+## Follow-on owner decisions — 13 November 2026
+
+Step 15: retain the limited old OAuth implementation **disabled**; it is not offered as a second Music sign-in route, does not restore/renew on startup and its credentials are not adopted as Music cookies. Music data-sync identity has a distinct scope namespace from the retired OAuth channel identity; no names/avatars/chooser indexes migrate data between them. Step 15 adds the independent sealed Music-session store and verification seam; the actual WebView surface remains Step 16.
+
+D8: the owner permits desktop likes, playlist additions and explicitly confirmed playlist copying, implemented and tested with fake providers only. This resolves the product-feature decision; it does not authorize a real-account write. Each such owner check still needs specific approval at that time. Earlier comparisons saying D8 was closed describe the 11–12 November decision state.
+
+A concrete [WebView2 SDK integration proposal](webview2-integration-proposal.md) is prepared. The owner approved its pinned SDK/library integration on 13 November; no artifact or live browser/session was added by the session-store work. Screen, account entry and actual provider compatibility remain held.
+
+The owner also approved using the signed x64 WebView2Loader.dll from that exact verified SDK after the static-library ABI incompatibility was demonstrated. No separate MSVC/.NET runtime or runtime installer is added. See the proposal's dated packaging correction and hashes.

@@ -125,3 +125,7 @@ Account copy is hidden, implemented/tested with fakes only, and waits for Steps 
 ## R2.19 / Step 14 — AutoEq owner acceptance
 
 **Hear a profile:** search for the listener's headphones on Manual, inspect measurer/rig and fit error, apply and compare Revert. Try a real ParametricEQ/GraphicEQ file, cancelled/invalid pick, actual keyboard, narrow/wide and DPI. Dynamic must have no headphone hint. Headless DSP/gallery tests are not listening or physical screen acceptance. nativeAudioTest, nativeBackgroundTest and canonicalEqualizerAcceptance remain held; the latter opens the audio endpoint even while muted.
+
+## R2.2 / Step 15 — Music session-store acceptance
+
+After Step 16 and the separately approved browser integration, the owner signs in, restarts, sees the same account, then signs out and verifies a subsequent restart stays signed out. Check refusal/offline/corruption reconnect wording with the original account's local data retained. No real sign-in/window was used for store verification. Browser user-data cleanup is a Step 16 requirement, worker delivery is Step 19; neither is proved by fake store tests. D8 now permits account-write features with fake-provider tests, while each real-account write remains individually held.

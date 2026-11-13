@@ -142,6 +142,7 @@ internal class HostContext(
     val accounts=AccountSessionCoordinator()
     internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val authentication=DesktopAuthenticationCoordinator(directory,accounts)
+    internal val musicSessions=DesktopMusicSessions(directory,accounts)
     val isAuthenticationConfigured get()=authentication.configured
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
@@ -268,7 +269,7 @@ internal class HostContext(
             library?.start()
             playlistImports.restore()
             library?.let{data->scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))}
-            if(authentication.configured)authenticationJob=scope.launch{try{authentication.restoreSession()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage="Session restoration failed; sign in again")}}}
+            authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
         replayPeaks?.let(::observeReplayPeaks)
@@ -841,6 +842,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            musicSessions.close()
             scrobbling?.close()
             (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
