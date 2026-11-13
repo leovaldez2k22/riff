@@ -41,7 +41,8 @@ internal class HostContext(
     internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null,
     internal val accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null,
     internal val m4aBackend:M4aBackend?=null,
-    internal val blendLookup:(suspend(String)->ProviderHomeCard?)?=null,internal val blendWaitMs:Long=30000
+    internal val blendLookup:(suspend(String)->ProviderHomeCard?)?=null,internal val blendWaitMs:Long=30000,
+    internal val djDecoder:PcmDecoderFactory?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -251,6 +252,7 @@ internal class HostContext(
     internal val radioContinuation=RadioContinuation(this)
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
+    internal val dj=DjController(this,djDecoder)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
     internal val homeFeed=HomeFeedController(this)
@@ -348,6 +350,7 @@ internal class HostContext(
             accounts.token.collect {token->enqueue {
                 if(token!=previous){
                     blend.accountChanged()
+                    dj.accountChanged()
                     playlistImports.restore()
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
@@ -926,6 +929,7 @@ internal class HostContext(
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
             blend.close()
+            dj.close()
             m4aExport.close()
             accountWrites.close()
             providerLibrary.close()

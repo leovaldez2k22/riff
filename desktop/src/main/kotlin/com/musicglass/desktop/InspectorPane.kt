@@ -154,6 +154,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
         dropHost?.let{host->
             val shuffled by remember(host){host.state.map{it.isShuffle}.distinctUntilChanged()}.collectAsState(host.state.value.isShuffle)
+            if(queueEntries.size-queueEntries.indexOfFirst{it.queueId==currentEntryId}-1>=2)DataAction("DJ order"){host.dispatch(DesktopCommand.Dj(DjAction.Open))}
             if(shuffled)DataAction("Reshuffle"){host.dispatch(DesktopCommand.ReshuffleQueue)}
         }
         // Undo Banner if an item was recently removed

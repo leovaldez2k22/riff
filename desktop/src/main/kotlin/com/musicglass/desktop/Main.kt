@@ -351,7 +351,7 @@ fun main(rawArgs: Array<String>) {
                                     horizontalArrangement = Arrangement.spacedBy(RiffDesktop.rowInset)
                                 ) {
                                     RiffText(msg, modifier=Modifier.weight(1f).semantics{liveRegion=LiveRegionMode.Polite}, style=RiffText.subtitle, color=RiffColors.white, maxLines=3)
-                                    UndoNotices(hostSnapshot.playlistUndoAvailable,hostSnapshot.pendingDownloadRemoval!=null,host::dispatch)
+                                    UndoNotices(hostSnapshot.playlistUndoAvailable,hostSnapshot.pendingDownloadRemoval!=null,host::dispatch,hostSnapshot.djUndoAvailable)
                                     RiffTooltip("Dismiss notification","Esc") { Box(
                                         modifier = Modifier
                                             .clip(CircleShape)

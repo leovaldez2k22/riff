@@ -17,6 +17,7 @@ internal class QueueOrder(private val random:Random=Random.Default) {
     private var handled=false
     private var original:List<String>?=null
     private val added=mutableSetOf<String>()
+    val pinned:Set<String> get()=added.toSet()
     val originalOrder:List<String>? get()=original
     fun loaded(shuffled:Boolean,unshuffled:List<String>?=null){handled=shuffled;original=unshuffled.takeIf{shuffled};added.clear()}
     fun forget(){original=null;added.clear()}

@@ -153,5 +153,20 @@ class CodecAcceptanceTest {
         }
         File(root,"artifacts/desktop/phase3/indexed-seek-evidence.json").writeText(JsonArray(evidence).toString())
     }
+    @Test fun djWindowUsesRealLocalAacAndOpusWithoutOpeningAnEndpoint()=kotlinx.coroutines.runBlocking {
+        val root=File(checkNotNull(System.getProperty("riff.repo.root")))
+        val dir=kotlin.io.path.createTempDirectory("riff-dj-codec-").toFile()
+        try{for(name in listOf("aac-long.m4a","opus-long.webm")){
+            val file=File(root,"artifacts/desktop/phase3/corpus/$name")
+            val song=FixtureTracks.all.first().copy(id="local:$name",sourcePath=file.path)
+            com.musicglass.desktop.automix.DesktopDjAnalysis(File(dir,name),{com.musicglass.desktop.automix.DjAudio(file)},{true},{false}).use{analysis->
+                analysis.analyse(listOf(song)){}
+                val record=assertNotNull(analysis.record(song),"$name did not retain a decoded window")
+                assertTrue(record.atMs>0);assertTrue(record.tookMs>=0)
+                assertEquals(0,analysis.analysable(listOf(song)))
+            }
+            assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+        }}finally{dir.deleteRecursively()}
+    }
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 }

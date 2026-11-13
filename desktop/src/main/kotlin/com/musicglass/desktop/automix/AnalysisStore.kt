@@ -6,6 +6,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.security.MessageDigest
 
 /**
@@ -112,3 +113,79 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
         TrackEnvelope(start, loudness, low, duration, beats)
     }
 } catch (_: IOException) { null }
+
+/** How much of a song is read for its key and tempo, and from where: 30 s from 40 % of the way in. */
+internal const val DJ_WINDOW_MS = 30_000L
+internal const val DJ_WINDOW_AT = .4
+/** The most songs kept; past it the ones analysed longest ago go. About 150 KB. */
+internal const val DJ_KEEP = 3_000
+/** Raise when the analysis changes: older lines are read as not analysed. */
+internal const val DJ_ANALYSIS_VERSION = 1
+
+/** One song's analysis: its tempo and key when found (with how sure), when it was made and how long it took. */
+internal data class DjRecord(val bpm: Double?, val bpmConfidence: Float, val key: MusicalKey?, val keyCorrelation: Double,
+                             val keyLead: Double, val atMs: Long, val tookMs: Long) {
+    val facts: DjFacts get() = DjFacts(bpm, key)
+}
+
+/**
+ * The analyses, in one small text file in Riff's own files (never backed up, exported or sent). Each line is a song's
+ * media id and its figures; a line from another version, or one that cannot be read, counts as not analysed.
+ */
+internal class DjAnalysisStore(private val file: File, private val keep: Int = DJ_KEEP) {
+    private var records: MutableMap<String, DjRecord>? = null
+
+    @Synchronized private fun loaded(): MutableMap<String, DjRecord> = records ?: LinkedHashMap<String, DjRecord>().also { map ->
+        try { file.forEachLine { line -> parse(line)?.let { (id, record) -> map[id] = record } } } catch (_: IOException) { }
+        if (map.size > keep) map.entries.sortedBy { it.value.atMs }.take(map.size-keep).forEach { map.remove(it.key) }
+        records = map
+    }
+
+    @Synchronized fun read(mediaId: String): DjRecord? = loaded()[mediaId]
+
+    @Synchronized fun write(mediaId: String, record: DjRecord) {
+        val map = loaded()
+        map.remove(mediaId); map[mediaId] = record
+        if (map.size > keep) map.entries.sortedBy { it.value.atMs }.take(map.size - keep).forEach { map.remove(it.key) }
+        try {
+            file.parentFile?.mkdirs()
+            val part = File(file.parentFile, file.name + ".part")
+            part.writeText(map.entries.joinToString("") { (id, r) -> line(id, r) + "\n" })
+            java.nio.file.Files.move(part.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: IOException) { } // Not kept: analysed again next time.
+    }
+
+    @Synchronized fun clear() { records = LinkedHashMap(); file.delete() }
+
+    private fun line(id: String, r: DjRecord) = listOf(DJ_ANALYSIS_VERSION.toString(), id.replace('\t', ' '), r.bpm?.let { "%.2f".format(Locale.ROOT, it) }.orEmpty(),
+        "%.3f".format(Locale.ROOT, r.bpmConfidence), r.key?.tonic?.toString().orEmpty(), r.key?.let { if (it.minor) "m" else "M" }.orEmpty(),
+        "%.4f".format(Locale.ROOT, r.keyCorrelation), "%.4f".format(Locale.ROOT, r.keyLead), r.atMs.toString(), r.tookMs.toString()).joinToString("\t")
+
+    private fun parse(line: String): Pair<String, DjRecord>? {
+        val f = line.split('\t')
+        if (f.size != 10 || f[0] != DJ_ANALYSIS_VERSION.toString() || f[1].isEmpty()) return null
+        val tonic = f[4].toIntOrNull()
+        val key = if (tonic != null && tonic in 0..11 && f[5] in setOf("m", "M")) MusicalKey(tonic, f[5] == "m") else null
+        if (f[2].isNotEmpty() && f[2].toDoubleOrNull()?.let { it.isFinite() && it > 0 } != true) return null
+        return f[1] to DjRecord(f[2].toDoubleOrNull(), f[3].toFloatOrNull() ?: return null, key, f[6].toDoubleOrNull() ?: return null,
+            f[7].toDoubleOrNull() ?: return null, f[8].toLongOrNull() ?: return null, f[9].toLongOrNull() ?: return null)
+    }
+}
+
+
+/** DJ reuses confident beats without changing Smart/silence envelope readers or their LRU. */
+internal fun cachedDjTempos(directory:File):Map<String,Double> {
+    val found=mutableMapOf<String,Pair<Int,Double>>()
+    for(file in directory.listFiles{f->f.name.endsWith(".env")}?.sortedByDescending{it.lastModified()}?.take(ANALYSIS_KEEP).orEmpty()){
+        if(file.length()>131072)continue
+        val bytes=try{file.readBytes()}catch(_:IOException){continue}
+        val key=try{DataInputStream(ByteArrayInputStream(bytes)).use{it.readInt();it.readInt();it.readUTF()}}catch(_:IOException){continue}
+        val rank=when{key.endsWith(":windows-f32-s16-v1:tail")->0;key.endsWith(":windows-f32-s16-v1:head")->1;else->continue}
+        val record=decodeEnvelope(bytes,key,ANALYSIS_VERSION_MODEL)?:decodeEnvelope(bytes,key,ANALYSIS_VERSION)?:continue
+        val bpm=record.beats?.takeIf{it.confidence>=BEAT_CONFIDENCE}?.bpm?:continue
+        val sha=key.substringBefore(':')
+        if(found[sha]?.first?.let{it<=rank}!=true)found[sha]=rank to bpm
+    }
+    return found.mapValues{it.value.second}
+}
+internal fun cachedDjTempo(directory:File,sha:String):Double?=cachedDjTempos(directory)[sha]

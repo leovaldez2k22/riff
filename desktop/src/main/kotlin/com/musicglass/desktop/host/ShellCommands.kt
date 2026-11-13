@@ -59,7 +59,7 @@ internal class ShellCommands(private val host: HostContext) {
                     // A download removal waiting on its undo notice is carried out when the notice goes.
                     snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
                     downloadRemovalGeneration++
-                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false)
+                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false,djUndoAvailable=false)
                 }
             }
         }

@@ -146,3 +146,8 @@ No new artifact, host, library or FFmpeg rebuild. Existing pinned LGPL FFmpeg 8.
 ### R2.28 · ZXing QR core
 
 Added the same Android JVM coordinate com.google.zxing:core:3.5.3, already present in the approved Gradle cache; SHA-256 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82. Its strict pin already exists in gradle/verification-metadata.xml and was verified locally before the offline build. Apache License 2.0: licenses/ZXING-APACHE-2.0.txt, copied from the repository’s existing full Apache 2.0 text, packaged under META-INF/licenses, with attribution in NOTICE.md. No ZXing JavaSE, camera, platform decoder or other library is added. The core performs only local QR drawing/reading; label lookups reuse the existing Android-approved anonymous YouTube Music endpoints/fields after the image-read action. No new network host or account write.
+
+
+### R2.25 · DJ key/tempo ordering
+
+No artifact, model, library, network host or native rebuild added. Watched Android Plus arithmetic reuses desktop's existing FFT/light onset tracker and pinned local FFmpeg decoder. Separate version-1 bounded DJ TSV results do not replace the existing light/learned Automix envelope formats. Decode-only validation opens no endpoint; all window/account/listening holds remain. [Status](dj-order-status.md).
