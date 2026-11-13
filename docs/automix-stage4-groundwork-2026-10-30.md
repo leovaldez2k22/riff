@@ -97,3 +97,58 @@ the beats and reports for both ONNX models.
 ## Answered (30 Oct)
 
 The owner chose the model inside the APK, and ONNX Runtime as published (A) in the debug build for now, with the reduced build (B) later on request. Built the same day; the phone's times and the stalls seen are in the plan's row "Automix, stage 4".
+
+## The phone's own path, with its confidences (Automix plan 0.3, 13 November 2026)
+
+`testPlus/AutomixModelEvaluation.kt` runs the model as Riff+ does on the phone: its Kotlin resampler, log-mel, chunks
+and `gridFromLogits`, with the shipped int8 model, on the PC build of ONNX Runtime 1.31.1 (Riff+ unit tests only, owner's
+yes of 13 November). Over the 50-song set's 100 windows it scores as the earlier PyTorch-and-ONNX runs did (steady
+songs: Acc1 90 %, Acc2 96 %, beat F 0.93, downbeat F 0.88; hard: 60 %, 77 %, 0.88, 0.80; median 3.8 s a window on
+this PC), so the phone's path loses nothing to the PC's. New is what it is sure of. Earlier rows set every confidence
+to 1; these are the values the planner reads.
+
+Right, for a beat: tempo Acc1 and beat F >= 0.85. For a downbeat: downbeat F >= 0.70.
+
+| Threshold | Beat: windows | Beat: right | Downbeat: windows | Downbeat: right |
+|---|---|---|---|---|
+| 0.00 | 100 | 75% | 100 | 81% |
+| 0.05 | 100 | 75% | 99 | 82% |
+| 0.10 | 100 | 75% | 99 | 82% |
+| 0.15 | 98 | 77% | 99 | 82% |
+| 0.20 | 98 | 77% | 99 | 82% |
+| 0.25 | 98 | 77% | 95 | 82% |
+| 0.30 | 97 | 77% | 93 | 82% |
+| 0.35 | 96 | 78% | 92 | 83% |
+| 0.40 | 94 | 80% | 92 | 83% |
+| 0.45 | 93 | 81% | 91 | 82% |
+| 0.50 | 88 | 84% | 85 | 86% |
+| 0.55 | 86 | 86% | 79 | 90% |
+| 0.60 | 86 | 86% | 78 | 91% |
+| 0.65 | 85 | 86% | 76 | 91% |
+| 0.70 | 82 | 87% | 74 | 91% |
+| 0.75 | 79 | 87% | 70 | 94% |
+| 0.80 | 76 | 88% | 69 | 96% |
+| 0.85 | 69 | 93% | 64 | 95% |
+| 0.90 | 63 | 92% | 58 | 95% |
+| 0.95 | 52 | 96% | 43 | 95% |
+| 0.97 | 43 | 95% | 38 | 97% |
+| 0.99 | 28 | 96% | 34 | 97% |
+
+| Gate | Reads | Today | Windows passing | Right among them | Lowest threshold for 90 % right |
+|---|---|---|---|---|---|
+| BEAT_CONFIDENCE (the blend moves onto the beat) | confidence | 0.35 | 96 | 78% | 0.84 |
+| DOWNBEAT_CONFIDENCE (the incoming song enters on its downbeat) | downbeat_confidence | 0.30 | 93 | 82% | 0.56 |
+| PHRASE_DOWNBEAT_CONFIDENCE (phrase lines; echo-out) | downbeat_confidence | 0.50 | 85 | 86% | 0.56 |
+| SWAP_DOWNBEAT_CONFIDENCE (the bass swap on a downbeat) | downbeat_confidence | 0.50 | 85 | 86% | 0.56 |
+| HARD_SWAP_CONFIDENCE (a hard swap) | downbeat_confidence | 0.70 | 74 | 91% | 0.56 |
+
+What it says, for fix 2.2 (not acted on here):
+
+- The beat gate at 0.35 lets nearly every window through (96 of 100), and 78 % of those are right. 90 % needs about
+  0.84, which keeps 70 windows. "Right" here asks for Acc1; the planner folds octaves (`foldedTempoGap`), so some of the
+  "wrong" ones are half or double tempo that a blend survives. 2.2 should score against the planner's own use.
+- The downbeat gates at 0.30 and 0.50 pass 82–86 % right ones; from about 0.56 on, 90 % or more are right. The hard
+  swap's 0.70 is already over 90 %.
+- Reproduce: `RIFF_AUTOMIX_PCM=artifacts/automix/pcm ./gradlew :app:testPlusDebugUnitTest --tests '*AutomixModelEvaluation*' --rerun`,
+  then `python scripts/automix/score_beats.py artifacts/automix/set50.json artifacts/automix/pcm artifacts/automix/beat-this-marks.json artifacts/automix/model-confidence-report.md artifacts/automix/pcm/riff-model-beats.json --confidence`.
+  The report and the beats stay in `artifacts/automix/` (not in git).

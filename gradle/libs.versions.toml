@@ -27,6 +27,8 @@ compose-icons = { module = "androidx.compose.material:material-icons-extended" }
 kyant-backdrop = { module = "io.github.kyant0:backdrop", version = "2.0.1" }
 # Automix stage 4: Beat This! small0 run on the phone (MIT). Debug builds only for now (owner, 30 Oct).
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version = "1.31.1" }
+# Automix plan 0.3 (owner, 13 Nov, Q12): the same runtime for the PC, in the Riff+ unit tests only, so the model runs there.
+onnxruntime-jvm = { module = "com.microsoft.onnxruntime:onnxruntime", version = "1.31.1" }
 # Feature 24 (Riff+): the QR code a blend is exchanged with, and the camera that reads it. Apache 2.0.
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }

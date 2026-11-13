@@ -260,6 +260,8 @@ dependencies {
     implementation(libs.profileinstaller)
     baselineProfile(project(":benchmark"))
     testImplementation("junit:junit:4.13.2")
+    // Automix plan 0.3 (owner, 13 Nov): the PC build of ONNX Runtime for AutomixModelEvaluation; never in an APK.
+    "testPlusImplementation"(libs.onnxruntime.jvm)
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation(platform(libs.compose.bom))
     testImplementation("androidx.compose.ui:ui-test-junit4")

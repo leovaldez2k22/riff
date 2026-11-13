@@ -1285,6 +1285,17 @@ Taken in conversation with the owner on 13 November; they supersede the recommen
 | 1.6 | Never pause | Fix 1.6 is dropped: the model runs in Automix whatever the battery saver or heat |
 | Version | 0.35.0, with Kyant | The overhaul ships in 0.35.0; it starts when the owner says so |
 
+
+### Implementation log
+
+Started on the owner's word, 13 November 2026, on `kyant-phase6`, local commits only.
+
+| Fix | Status | Commit | Checks | Notes |
+|---|---|---|---|---|
+| 0.1 Blend telemetry | Done (laptop) | 984b7f6 | `CrossfadeAndSeekTest` 18/18 (Riff) | `SeekToSound` reads the delay from the incoming player's own audio clock (position past the entry, less how far past), so the 16 ms poll does not round it. `crossfade_timing` is written once per blend, also when the blend ends before the song is heard (`seek_to_sound_ms=none`). `source` is looked up off the player's thread while the blend runs. The plan line's `tail= head= beats=` fields come from where each analysis was read. **Later, on the phone:** 30 blends per source kind. |
+| 0.2 Blend renderer | Done (laptop) | 6ce94a8 | `BlendRenderTest` 3/3, `BlendRenderPlusTest` 3/3 | Test code only (0 bytes). Plain blends: within 1 LU on two equal noises, and within 0.1 dB of the analytic equal-power sum. One-beat swap: the low end holds the design's own −3 dB floor mid-swap. Echo-out: the dry song ends on the cut's sample (5 ms fade), and the incoming song comes in within one 16 ms step of it. **Disagrees with the plan's acceptance ("the three tests pass on today's code"):** a *hard* swap leaves a hole in the low end of 6–7 dB for about 50 ms, because the two shelves glide over 30 ms in opposite directions and cross near −13 dB each. The arithmetic check could not see it (it treats the shelves as instant). Held as a bounded test (`theHardSwapLeavesAShortHoleInTheLowEnd`) for fix 3.1 to close; until then a hard swap is fit only for downbeats the kick masks. The low band is measured per player and added as powers: two fixture bass lines a few hertz apart otherwise beat inside a window and read about 0.2 dB low. |
+| 0.3 Score the model path | Done (laptop) | (this commit) | the evaluation over the 50-song set, 100 windows | ONNX Runtime's PC artifact in `testPlus` only (owner's Q12), so the shipped int8 model runs through the app's own Kotlin path; no stored logits needed. Same scores as the PyTorch runs (steady Acc1 90 %, beat F 0.93, downbeat F 0.88). Precision against confidence: the beat gate (0.35) passes 96 windows at 78 % right, 90 % needs about 0.84; the downbeat gates reach 90 % from about 0.56. Table in [the stage 4 groundwork](automix-stage4-groundwork-2026-10-30.md). The plan expected the model's logits stored from Python; the project's Beat This! environment points at a Python on another laptop, and the in-test runtime made it unnecessary. |
+
 ---
 
 ## 10. Sources
