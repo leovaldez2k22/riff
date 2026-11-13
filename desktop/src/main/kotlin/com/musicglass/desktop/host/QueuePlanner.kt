@@ -134,3 +134,15 @@ internal fun neverPlayQueue(entries:List<QueueEntry>,current:String?,blocked:Lis
     return NeverPlayQueuePlan(allowed,entries[at].queueId,if(run>0)"Everything left is blocked by Never play"else null)
 }
 internal fun effectiveNeverPlayRepeat(state:HostSnapshot):RepeatMode = if(state.neverPlayEntries.isEmpty())state.repeatMode else if(state.repeatMode==RepeatMode.One&&!neverPlayBlocks(state.currentTrack,state.neverPlayEntries))RepeatMode.One else RepeatMode.Off
+
+/** Apply a preview once; even a changed current occurrence with an unchanged list makes it stale. */
+internal fun djApplyQueue(now:List<QueueEntry>,revision:Long,current:String?,expectedRevision:Long,expectedCurrent:String?,
+    before:List<String>,order:List<String>,pinned:Set<String>):List<QueueEntry>? {
+    val at=now.indexOfFirst{it.queueId==current}
+    if(revision!=expectedRevision||current!=expectedCurrent||now.map{it.queueId}!=before||at<0)return null
+    val upcoming=now.drop(at+1)
+    if(order.size!=upcoming.size||order.toSet()!=upcoming.map{it.queueId}.toSet())return null
+    if(upcoming.indices.any{upcoming[it].queueId in pinned&&order[it]!=upcoming[it].queueId})return null
+    val byId=upcoming.associateBy{it.queueId}
+    return now.take(at+1)+order.map(byId::getValue)
+}

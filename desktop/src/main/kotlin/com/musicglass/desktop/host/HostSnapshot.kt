@@ -27,6 +27,7 @@ internal sealed interface DesktopCommand {
     data class SeekTo(val positionMs: Long) : Playback
     data object NextTrack : Playback
     data object PreviousTrack : Playback
+    data class Dj(val action:DjAction):Queue
     data object ReshuffleQueue : Queue
     data object ToggleShuffle : Queue
     data object ToggleRepeat : Playback
@@ -213,6 +214,9 @@ internal data class HostSnapshot(
     val diagnostics:JsonObject=JsonObject(emptyMap()),
     val diagnosticsStatus:String?=null,
     val blend:BlendView=BlendView(),
+    val dj:DjView=DjView(),
+    val djUndoAvailable:Boolean=false,
+    val djMode:com.musicglass.desktop.automix.DjMode=com.musicglass.desktop.automix.DjMode.Steady,
     val m4aExport:M4aView=M4aView(),
     val downloads:List<DesktopDownloadItem> = emptyList(),
     val playlistUndoAvailable:Boolean=false,

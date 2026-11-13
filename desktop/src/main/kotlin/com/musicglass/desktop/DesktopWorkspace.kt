@@ -123,6 +123,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
+                DjOrderStage(hostSnapshot.dj,hostSnapshot.djMode,host::dispatch)
                 BlendStage(hostSnapshot.blend,host::dispatch)
                 M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
                 AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)

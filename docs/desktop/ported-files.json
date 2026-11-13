@@ -1728,6 +1728,60 @@
       "android": "app/src/testPlus/java/com/musicglass/personal/BlendCodeTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.28: every shipped packing/Base45/QR/refusal/deduplication/fusion case copied."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/SongKey.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/SongKey.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DjOrder.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/DjOrder.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/DjAnalysis.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/DjAnalysis.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/DjAnalysis.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/DjController.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/DjOrderDialog.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/DjOrderStage.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/DjOrderDialog.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueuePlanner.kt",
+      "android": "app/src/main/java/com/musicglass/personal/QueueOrder.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: shipped tempo-based movable rule (unknown key may move), local-only explicit window, separate DJ cache, desktop playback yielding, pinned revision-safe preview/Apply and survivor Undo; real screen/recording/listening checks held."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/SongKeyTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/SongKeyTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: every shipped case copied; synthetic key reference is not licensed-recording accuracy or listening acceptance."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/DjOrderTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/DjOrderTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.25: every shipped case copied; synthetic key reference is not licensed-recording accuracy or listening acceptance."
     }
   ]
 }

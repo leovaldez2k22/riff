@@ -13,6 +13,7 @@ internal class QueueCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Queue) {
         with(host) {
             when (command) {
+                is DesktopCommand.Dj -> dj.handle(command.action)
                 is DesktopCommand.QueueSelection -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
