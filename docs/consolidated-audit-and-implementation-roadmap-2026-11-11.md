@@ -1963,6 +1963,8 @@ Use Maven renderer plus small adapted demo techniques. Source vendoring is conti
 
 **Status, 13 November (branch `kyant-phase6`, local only):** 6.1 done on the laptop. Compose BOM 2026.06.01 → 2026.09.00 (Compose 1.11.4 → 1.12.1, Material 3 stays 1.4.0, Material Icons 1.7.8): the stable BOM covering Backdrop 2.0.1's Compose 1.12.0. One coherent graph: Backdrop's JetBrains Compose 1.12.0 Android artifacts resolve to AndroidX Compose; 71 new verification entries, all Compose 1.12, JetBrains Compose 1.12.0 wrappers, Kyant Backdrop 2.0.1 and Shapes 1.2.1, `org.jetbrains:annotations` 26.1.0, and three AndroidX helpers; Kyant's AAR and module SHA-256 values match Maven Central's published ones; Apache-2.0 (license inventory updated). Riff's APK +32 KB (9.83 → 9.86 MiB). 6.3 step 1 built: one Kyant button (vibrancy, 2 dp blur, 12/24 dp lens, highlight and shadow off) over a moving pattern in the Glass Gallery, Solid controls opaque, reduced motion still. PR lane PASS_LOCAL, screenshot baselines unchanged. On the owner's phone (API 36, 13 Nov 05:15, `artifacts/quality/kyant-6.3`): the lens magnifies and bends the stripes at the rim, colour is more saturated, the label stays sharp; the capture follows the moving pattern (both the background and the lensed area shift between frames); one tap counts once. Solid controls draw it opaque (now with Riff's solid edge), reduced motion holds the pattern still (two frames identical). Not done: API 31-32 on real hardware (no such phone here; the library leaves the lens out there by design), keyboard focus, large text, attach/detach, and the owner's look at it (phase exit).
 
+**Owner's tuning, 13 November (after seeing the first button):** chromatic aberration on, and it stays on; Kyant's highlight and shadow on; a stronger bend and more frost, both set by the user: the Kyant glass reads the existing Glass intensity (bend: 16 dp lens edge and 32 dp bend per 100 %, so 24/48 dp at the 150 % default) and Frosted glass / Frost intensity (blur 2 dp plus 24 dp per 100 % of frost, 4.4 dp at the 10 % default) settings; the gallery shows both sliders beside the button. "Make the switches like Kyant's": Kyant's demo liquid toggle adapted as `RiffLiquidToggle.kt` (Apache-2.0 attribution in the file; Riff pink, haptics, reduced motion, Solid controls, switch semantics, 48 dp touch area, no direct Shapes import), two of them in the gallery, one flipping the real Frosted glass setting. Production switches move in Phase 7 after the owner's look.
+
 ### 6.2 Keep Riff-owned rendering/capture policy
 
 Retain `RiffBackdrop`, `riffGlass`, roles/specs, quality/motion, theme, preferences and lifecycle ownership. Suggested responsibilities are `RiffKyantBackdrop.kt`, `RiffKyantGlass.kt`, `RiffLiquidButton.kt` and, if needed, `RiffGlassInteraction.kt`; avoid unnecessary abstractions before proof.
@@ -1987,7 +1989,7 @@ Follow pinned published implementation over discrepant documentation/examples. [
 |---|---|
 | Hardware API 31–32 | Genuine blur/color/tint; no lens |
 | API 33+ normal | Approved lens/bounded decoration |
-| Battery saver/warm | No dispersion; less optional decoration |
+| Battery saver/warm | Less optional decoration. **Dispersion stays on** (owner, 13 Nov: chromatic aberration on and it remains on) |
 | Severe thermal | Existing Frost policy; no refraction |
 | Solid/high contrast | Opaque readable control; bypass capture |
 | Software/preview/detached source | Readable theme fallback |
