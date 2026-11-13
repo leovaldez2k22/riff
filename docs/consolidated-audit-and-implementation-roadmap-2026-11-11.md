@@ -2081,11 +2081,17 @@ Adapt only needed utilities. Avoid stale callbacks/ranges, zero-range normalizat
 
 ### 8.1 Prove a window adapter
 
+**Implemented, 13 November (laptop only; no phone evidence yet, the phone was unplugged):** `ScreenBackdrop` (`RiffKyantPopup.kt`) is a public Kyant `Backdrop` over Riff's `FrostedBackdrop`: the same source owner, recorded only while a pop-out reads it, and the same refresh (the app window's pre-draw listener bumps a frame the backdrop reads while drawing, so a popup draws again only when the app does, with no idle loop). It places the app's layer by screen positions (`positionOnScreen` of the source and of the glass), not window ones; pop-outs pass no `layerBlock`, so none is applied. Kyant's effects draw the glass: vibrancy, the pop-outs' frosted blur (22 dp at 100% Frost intensity, as before), the Glass intensity bend with colour fringe (none on Android 12), Kyant's highlight (left out of software drawing), then Riff's grey tint, sheen and hairline rim for readability. No shadow, since panels are clipped to their shape.
+
+
 Retain `FrostedBackdrop` source ownership/source-window refresh. A `positionInWindow()` difference does not prove alignment between windows. If required, add a public `Backdrop` screen-coordinate bridge while reusing official effects. Avoid receiver deformation until compensation is proven.
 
 Preserve source/destination origins, insets, movement, source-only freshness, listener cleanup and no idle redraw loop. Use exported panels for nested controls.
 
 ### 8.2 Migrate separate-window surfaces in order
+
+**Implemented, 13 November (laptop only):** `frostedPopupBackground` draws the Kyant pop-out glass, so every menu (`SongActionMenu`, `PlayerActionMenu`), every `FrostedAlertDialog`, `GlassSheet` and the selection bar's nonfocusable `Popup` are Kyant glass; their focus, anchors, scrolling, dismissal, scrim, modal semantics and drag are Material's as before. Solid controls, and a pop-out with no app source, keep the opaque drawing. The in-window notices (`GlassNotice`) are Kyant glass over the shell scene (drawn after `GlassScene` closes). Still Riff's: the cards nested inside the What's New sheet (nested glass in a sheet window) and the Glass gallery's comparison pieces. Not yet proven: stationary and moving windows on the phone, and RenderThread stability under repeated selection, scroll and menu use (9.2).
+
 
 1. Menus/dialogs: supported inner lens plus outer reveal clip; preserve focus, anchors, scrolling and dismissal. An in-scene demo is not an Android Dialog proof.
 2. Sheets: preserve scrim, modal semantics, touch blocking, insets and dragging; exclude children from sampled panels.
