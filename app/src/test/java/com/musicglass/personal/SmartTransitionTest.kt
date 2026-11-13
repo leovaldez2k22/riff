@@ -149,6 +149,20 @@ class SmartTransitionTest {
         assertTrue("two songs summed are turned down mid-blend: ${trim.minOrNull()}", trim.minOrNull()!! < -1f)
     }
 
+    // Automix plan 2.3.
+    @Test fun automixBlendsAFadeOverItsFadeAndFarTemposShortly() {
+        val fadeLevels = TrackEnvelope(150_000, FloatArray(500) { b -> val t = 150.0 + b / 10.0
+            when { t < 190 -> -10f; t < 198 -> (-10 - 2 * (t - 190)).toFloat(); else -> -80f } }, FloatArray(500) { -20f }, 200_000)
+        val head = withBeats(envelope(0, 180_000, -10f to 300), beats(120.0, 0, 15))
+        val fade = planSmartTransition(withBeats(fadeLevels, beats(120.0, 150_000, 24)), head, onBeat = true)!!
+        assertEquals(PlanWhy.FADE, fade.why); assertFalse("no beat work", fade.onBeat)
+        // A tempo gap of 12 % and no phrase line to cut on: a short blend, no alignment.
+        val tail = withBeats(envelope(150_000, 200_000, -10f to 340, -20f to 100, -80f to 10), beats(120.0, 150_000, 23, downbeat = .6f))
+        val far = planSmartTransition(tail, withBeats(envelope(0, 180_000, -30f to 120, -10f to 180), beats(134.4, 0, 15)), onBeat = true)!!
+        assertTrue("${far.why}", far.why == PlanWhy.SHORT || far.why == PlanWhy.ECHO)
+        if (far.why == PlanWhy.SHORT) { assertTrue(far.blendMs <= SHORT_BLEND_MAX_MS); assertFalse(far.onBeat) }
+    }
+
     // Automix plan 2.6.
     @Test fun whereAWindowIsSungComesFromItsVocalLane() {
         // Body -10 dB; vocals at -15 dB (within 12 dB) from block 20 to 49 with a 0.4 s gap, and at -30 dB elsewhere.

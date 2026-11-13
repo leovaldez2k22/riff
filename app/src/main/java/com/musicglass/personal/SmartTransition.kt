@@ -297,6 +297,10 @@ internal object PlanWhy {
     const val ECHO = "echo"
     const val ALIGNED = "aligned"
     const val ALIGNED_PHRASE = "aligned_phrase"
+    /** Automix plan 2.3: a fade-out, blended over its fade without beat work. */
+    const val FADE = "fade"
+    /** 2.3: tempos too far apart to align and no echo-out: a short loudness blend. */
+    const val SHORT = "short"
     /** Automix plan 1.11: the songs run into each other; 3 s to the end. */
     const val GAPLESS = "gapless"
 }
@@ -313,7 +317,8 @@ private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallb
     val entry = if (built != null && built - firstSound in 1..SMART_MAX_INTRO_SKIP_MS) maxOf(firstSound, built - 1_000) else firstSound
     // Automix plan 2.5: two keys that clash are heard together for half as long at most.
     val most = if (keysClash(outgoing.key, incoming?.key)) SMART_MAX_BLEND_MS / 2 else SMART_MAX_BLEND_MS
-    val blend = blendLengthMs(outgoing.ending(), end, end - start,
+    val ending = outgoing.ending()
+    val blend = blendLengthMs(ending, end, end - start,
         incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.let { it.introLengthMs(entry) ?: 0L }, most)
     val plan = SmartPlan((end - blend).coerceAtLeast(0), end, entry.coerceAtLeast(0))
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
@@ -322,7 +327,17 @@ private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallb
     if (!onBeat) return avoidVocals(plan, null, null, sungOut, sungIn).copy(why = PlanWhy.SMART)
     val grid = outgoing.beats
     val phase = grid?.let { phrasePhase(outgoing, it) }
-    echoOut(plan, outgoing, head?.beats, phase, sungOut)?.let { return it.copy(phrase = phase != null, why = PlanWhy.ECHO) }
+    // Automix plan 2.3: the kind of transition, from its table.
+    val echo = echoOut(plan, outgoing, head?.beats, phase, sungOut)
+    val incomingGrid = head?.beats
+    when (chooseTransition(true, echo != null, ending, if (grid != null && incomingGrid != null) foldedTempoGap(grid.bpm, incomingGrid.bpm) else null,
+        grid != null && incomingGrid != null && beatsSure(grid, incomingGrid))) {
+        Transition.ECHO -> return echo!!.copy(phrase = phase != null, why = PlanWhy.ECHO)
+        Transition.FADE -> return avoidVocals(plan, null, null, sungOut, sungIn).copy(why = PlanWhy.FADE)
+        Transition.SHORT -> return avoidVocals(plan.copy(startMs = maxOf(plan.startMs, plan.endMs - SHORT_BLEND_MAX_MS)), null, null, sungOut, sungIn)
+            .copy(why = PlanWhy.SHORT)
+        else -> Unit
+    }
     val aligned = alignToBeats(plan, grid, head?.beats, phase, most)?.copy(phrase = phase != null) ?: plan
     val sung = avoidVocals(aligned, grid?.takeIf { aligned.onBeat }, phase, sungOut, sungIn)
     return sung.copy(swap = grid?.let { swapOnDownbeat(sung, it, head?.beats) }, why = when {
