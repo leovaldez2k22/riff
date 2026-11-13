@@ -91,6 +91,53 @@ internal object KWeighting {
     }
 }
 
+/** Automix plan 2.2: how a beat's low band is read for [bassPhaseScores]. */
+internal enum class BassPhaseMeasure {
+    /** The low band's level at the beat (its block or the next, the kick's body). */
+    Level,
+    /** How far the low band rises into the beat from the block before. */
+    Rise,
+}
+
+/**
+ * Automix plan 2.2: for each phase k of the bar (0 is the grid's own downbeats, 1 the beat after them, and so on), the
+ * mean low-band score of the beats at that phase, from [envelope]'s 100 ms low lane. Null for fewer than 16 beats or a
+ * grid whose bars are not four beats.
+ */
+internal fun bassPhaseScores(grid: BeatGrid, envelope: TrackEnvelope, measure: BassPhaseMeasure): FloatArray? {
+    val beats = grid.beatsMs; val downs = grid.downbeatsMs
+    if (beats.size < 16 || downs.size < 2) return null
+    val first = beats.indices.minBy { abs(beats[it] - downs[0]) }
+    val perBar = downs.toList().zipWithNext { a, b -> beats.count { it in a until b } }.sorted().let { it[it.size / 2] }
+    if (perBar != 4) return null
+    val low = envelope.lowDb
+    val sums = DoubleArray(4); val counts = IntArray(4)
+    for (i in beats.indices) {
+        val block = ((beats[i] - envelope.startMs) / ENVELOPE_BLOCK_MS).toInt()
+        if (block < 1 || block + 1 >= low.size) continue
+        val at = maxOf(low[block], low[block + 1], BASS_FLOOR_DB)
+        val value = if (measure == BassPhaseMeasure.Level) at else at - maxOf(low[block - 1], BASS_FLOOR_DB)
+        val k = (i - first).mod(4)
+        sums[k] += value; counts[k]++
+    }
+    if (counts.any { it == 0 }) return null
+    return FloatArray(4) { (sums[it] / counts[it]).toFloat() }
+}
+private const val BASS_FLOOR_DB = -70f
+
+/**
+ * Automix plan 2.2: a grid whose downbeats the bass contradicts, another phase of the bar louder in the low band by
+ * [BASS_PHASE_MARGIN_DB], is half as sure of them. On the owner's set (13 November) this took windows passing the
+ * downbeat gate from 91 % to 94 % right, flagging 4 wrong windows and 3 right ones (reading the bass's rise into each
+ * beat did worse).
+ */
+internal fun bassChecked(grid: BeatGrid, envelope: TrackEnvelope): BeatGrid {
+    val scores = bassPhaseScores(grid, envelope, BassPhaseMeasure.Level) ?: return grid
+    if ((1..3).none { scores[it] > scores[0] + BASS_PHASE_MARGIN_DB }) return grid
+    return BeatGrid(grid.bpm, grid.beatsMs, grid.downbeatsMs, grid.confidence, grid.downbeatConfidence / 2)
+}
+internal const val BASS_PHASE_MARGIN_DB = 2f
+
 /** Builds a [TrackEnvelope] from 16-bit PCM, fed in pieces as it is decoded. */
 internal class EnvelopeBuilder(private val sampleRate: Int, private val channels: Int, private val startMs: Long,
     /** Automix stage 4: when there is one, the beats are the model's, from the window kept here as one channel. */
@@ -132,7 +179,10 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
         }
     }
     private fun db(power: Double) = if (power <= 1e-12) -120f else (10 * log10(power)).toFloat()
-    fun build(durationMs: Long) = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, beats(), kLoudness.toFloatArray())
+    fun build(durationMs: Long): TrackEnvelope {
+        val envelope = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, null, kLoudness.toFloatArray())
+        return TrackEnvelope(startMs, envelope.loudnessDb, envelope.lowDb, durationMs, beats()?.let { bassChecked(it, envelope) }, envelope.kDb)
+    }
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
     private fun beats(): BeatGrid? = model?.let { m ->
@@ -309,8 +359,10 @@ private fun beatsSure(outgoing: BeatGrid, incoming: BeatGrid) =
     minOf(outgoing.confidence, incoming.confidence) >= BEAT_CONFIDENCE && minOf(outgoing.downbeatConfidence, incoming.downbeatConfidence) >= DOWNBEAT_CONFIDENCE
 
 /** Stage 2 asks this much of both songs' beats and downbeats (engine report, section 5.4, DJ-assisted). */
-internal const val BEAT_CONFIDENCE = .35f
-internal const val DOWNBEAT_CONFIDENCE = .3f
+// Automix plan 2.2: each gate where the owner's set (13 November, the model's Kotlin path after 1.1) has 90 % of the
+// windows passing it right: beats right at 0.84 (0.35 passed 80 % right), downbeats at 0.58 (0.30 passed 82 %).
+internal const val BEAT_CONFIDENCE = .84f
+internal const val DOWNBEAT_CONFIDENCE = .58f
 /** How far a downbeat may move the blend's start from where stage 1 put it. */
 private const val BEAT_REACH_MS = 2_500L
 
@@ -352,7 +404,7 @@ internal const val MEET_AT_SWAP_GAP = .015
 internal const val PHRASE_BARS = 4
 internal const val PHRASE_CONFIDENCE = 1.5f
 /** Below this the downbeats themselves may be wrong, and a phrase counted from them with them (report 2.3). */
-internal const val PHRASE_DOWNBEAT_CONFIDENCE = .5f
+internal const val PHRASE_DOWNBEAT_CONFIDENCE = .58f
 
 /**
  * Report 1.2 and 2.3: which of the outgoing song's downbeats (index mod [PHRASE_BARS]) start its four-bar phrases.
@@ -399,7 +451,8 @@ internal fun TrackEnvelope.meanDb(levels: FloatArray, fromMs: Long, toMs: Long):
 }
 
 /** Report 1.3: the outgoing song's downbeats are this sure before the swap goes on one; both this sure, and it is hard. */
-internal const val SWAP_DOWNBEAT_CONFIDENCE = .5f
+/** Automix plan 2.2: 0.58 as the other downbeat gates; a hard swap keeps 0.70 (91 % right), since fix 0.2 found its low-end hole. */
+internal const val SWAP_DOWNBEAT_CONFIDENCE = .58f
 internal const val HARD_SWAP_CONFIDENCE = .7f
 
 /**

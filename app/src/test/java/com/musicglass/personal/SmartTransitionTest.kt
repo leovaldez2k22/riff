@@ -86,7 +86,7 @@ class SmartTransitionTest {
     }
 
     // Automix stage 2: a 120 BPM grid (500 ms beats) with downbeats every 2 s.
-    private fun grid(firstMs: Long, count: Int, confidence: Float = .8f, downbeat: Float = .6f) = BeatGrid(120.0,
+    private fun grid(firstMs: Long, count: Int, confidence: Float = .9f, downbeat: Float = .7f) = BeatGrid(120.0,
         LongArray(count) { firstMs + it * 500L }, LongArray(count / 4) { firstMs + it * 2_000L }, confidence, downbeat)
 
     @Test fun aSureBlendStartsOnADownbeatAndEntersOnOne() {
@@ -147,6 +147,18 @@ class SmartTransitionTest {
         val trim = loudnessTrim(plan, tail, envelope(0, 200_000, -16f to 300), 0f, 0f)!!
         assertTrue("never lifts the fade: ${trim.maxOrNull()}", trim.all { it <= .05f })
         assertTrue("two songs summed are turned down mid-blend: ${trim.minOrNull()}", trim.minOrNull()!! < -1f)
+    }
+
+    // Automix plan 2.2.
+    @Test fun aDownbeatPhaseTheBassContradictsIsLessSure() {
+        // 120 BPM from 150 s, 20 bars: a beat every 500 ms, so every fifth 100 ms block.
+        val grid = beats(120.0, 150_000, 20, downbeat = .9f)
+        fun bassOn(phase: Int) = TrackEnvelope(150_000, FloatArray(450) { -10f }, FloatArray(450) { block ->
+            if (block % 5 == 0 && (block / 5) % 4 == phase) -8f else -20f }, 200_000)
+        assertEquals("the bass on the grid's downbeats agrees", .9f, bassChecked(grid, bassOn(0)).downbeatConfidence, 0f)
+        assertEquals("the bass a beat later halves it", .45f, bassChecked(grid, bassOn(1)).downbeatConfidence, 1e-6f)
+        assertEquals("the beats themselves stay as sure", .9f, bassChecked(grid, bassOn(1)).confidence, 0f)
+        assertEquals("too few beats to tell", .9f, bassChecked(beats(120.0, 150_000, 3), bassOn(1)).downbeatConfidence, 0f)
     }
 
     // Automix plan 1.10.

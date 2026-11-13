@@ -19,7 +19,7 @@ import sys
 TOLERANCE_S = 0.070
 HEAD_S, TAIL_S = 30.0, 45.0
 # SmartTransition's gate for moving a blend onto the beat.
-BEAT_SURE, DOWNBEAT_SURE = 0.35, 0.30
+BEAT_SURE, DOWNBEAT_SURE = 0.84, 0.58  # Automix plan 2.2
 
 
 def f_measure(reference, estimate):
@@ -45,10 +45,10 @@ def tempo_match(reference_bpm, bpm, factors=(1.0,)):
 
 
 # The planner's gates (SmartTransition.kt) and which confidence each reads.
-GATES = (("BEAT_CONFIDENCE (the blend moves onto the beat)", "confidence", 0.35),
-         ("DOWNBEAT_CONFIDENCE (the incoming song enters on its downbeat)", "downbeat_confidence", 0.30),
-         ("PHRASE_DOWNBEAT_CONFIDENCE (phrase lines; echo-out)", "downbeat_confidence", 0.50),
-         ("SWAP_DOWNBEAT_CONFIDENCE (the bass swap on a downbeat)", "downbeat_confidence", 0.50),
+GATES = (("BEAT_CONFIDENCE (the blend moves onto the beat)", "confidence", 0.84),
+         ("DOWNBEAT_CONFIDENCE (the incoming song enters on its downbeat)", "downbeat_confidence", 0.58),
+         ("PHRASE_DOWNBEAT_CONFIDENCE (phrase lines; echo-out)", "downbeat_confidence", 0.58),
+         ("SWAP_DOWNBEAT_CONFIDENCE (the bass swap on a downbeat)", "downbeat_confidence", 0.58),
          ("HARD_SWAP_CONFIDENCE (a hard swap)", "downbeat_confidence", 0.70))
 BEAT_RIGHT = lambda r: r["acc1"] and r["beat_f"] >= 0.85
 DOWN_RIGHT = lambda r: r["down_f"] >= 0.70
