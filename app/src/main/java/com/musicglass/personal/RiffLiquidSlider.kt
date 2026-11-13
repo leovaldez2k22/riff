@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.times
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -80,3 +84,24 @@ import com.kyant.backdrop.shadow.Shadow
 
 private val LIQUID_SLIDER_CAPSULE = RoundedCornerShape(50)
 private val LIQUID_SLIDER_TRACK = Color(0xFF787880).copy(alpha = .36f)
+
+/**
+ * 7.2.3: a slider thumb that is Kyant glass while held and grows by [RiffGlassControl.held] (the player's seek bar);
+ * with [rest] it is a white pill when let go, without it nothing shows at rest.
+ */
+@Composable internal fun KyantHeldThumb(lift: Float, track: RiffBackdrop, layer: LayerBackdrop, size: androidx.compose.ui.unit.DpSize, rest: Boolean) {
+    DisposableEffect(track) { track.kyantReaders++; onDispose { track.kyantReaders-- } }
+    val canvas = remember { CanvasProbe() }
+    // The slider lays out a thumb of a fixed size; the held thumb overflows it from the centre, so the track never moves.
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (rest || lift > .01f) Box(Modifier.wrapContentSize(unbounded = true).requiredSize((1f + RiffGlassControl.held * lift) * size)
+            .probeCanvas(canvas).drawBackdrop(
+                backdrop = layer,
+                shape = { LIQUID_SLIDER_CAPSULE },
+                effects = { lens(RiffLiquidSlider.lensHeight.toPx() * lift, RiffLiquidSlider.lensAmount.toPx() * lift, chromaticAberration = true) },
+                highlight = { canvas.highlight(Highlight.Default.copy(alpha = lift)) },
+                shadow = { Shadow(radius = RiffLiquidSlider.shadow, color = Color.Black.copy(alpha = .05f * lift)) },
+                onDrawSurface = { if (rest) drawRect(White.copy(alpha = 1f - lift)) }
+            ))
+    }
+}
