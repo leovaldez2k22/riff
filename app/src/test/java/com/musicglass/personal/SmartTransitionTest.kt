@@ -149,6 +149,37 @@ class SmartTransitionTest {
         assertTrue("two songs summed are turned down mid-blend: ${trim.minOrNull()}", trim.minOrNull()!! < -1f)
     }
 
+    // Automix plan 2.4.
+    @Test fun aFadeOutIsBlendedOverItsFade() {
+        // Body at -10 dB to 190 s, then 2 dB a second down for 8 s, then silence.
+        val fade = TrackEnvelope(155_000, FloatArray(450) { b -> val t = 155.0 + b / 10.0
+            when { t < 190 -> -10f; t < 198 -> (-10 - 2 * (t - 190)).toFloat(); else -> -80f } }, FloatArray(450) { -20f }, 200_000)
+        val ending = fade.ending()
+        assertTrue("$ending", ending is Ending.FadeOut)
+        val plan = planSmartTransition(fade, envelope(0, 180_000, -10f to 300), onBeat = false)!!
+        assertEquals("the blend is the fade: from where it began", 190_000.0, plan.startMs.toDouble(), 1_000.0)
+    }
+
+    @Test fun aColdEndingGetsAShortBlend() {
+        val cold = envelope(155_000, 200_000, -10f to 400, -80f to 50)
+        assertEquals(Ending.Cold, cold.ending())
+        val plan = planSmartTransition(cold, envelope(0, 180_000, -40f to 100, -10f to 200), onBeat = false)!!
+        assertEquals(3_000L, plan.blendMs)
+        assertEquals("ending on the last sound", cold.audibleEndMs(), plan.endMs)
+        assertEquals("a ring-out", Ending.RingOut, envelope(155_000, 200_000, -10f to 400, -20f to 10, -30f to 10, -80f to 30).ending())
+    }
+
+    @Test fun aLongOutroOverAShortIntroIsShortened() {
+        // A 10 s outro at -20 dB under a -10 dB body, plain ending.
+        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10)
+        assertTrue("${tail.ending()}", tail.ending() == Ending.Plain || tail.ending() == Ending.RingOut)
+        val longIntro = planSmartTransition(tail, envelope(0, 180_000, -30f to 120, -10f to 180), onBeat = false)!!
+        val noIntro = planSmartTransition(tail, envelope(0, 180_000, -10f to 300), onBeat = false)!!
+        assertTrue("an intro of its own keeps the outro's length: ${longIntro.blendMs}", longIntro.blendMs >= 9_000)
+        assertEquals("a song that starts at full gets the shortest", 3_000L, noIntro.blendMs)
+        assertEquals("unknown start: the outro as before", longIntro.blendMs, blendLengthMs(Ending.Plain, 199_000, longIntro.blendMs, null))
+    }
+
     // Automix plan 2.2.
     @Test fun aDownbeatPhaseTheBassContradictsIsLessSure() {
         // 120 BPM from 150 s, 20 bars: a beat every 500 ms, so every fifth 100 ms block.

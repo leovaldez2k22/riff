@@ -42,7 +42,7 @@ class AutomixBlendEvaluation {
     /** One measure, trimmed and untrimmed. */
     private class Measure(val trimmed: Double, val plain: Double)
     private class Row(val pair: String, val law: String, val prediction: String, val blendMs: Long, val trimRange: String,
-        val line: Measure, val ends: Measure, val own: Measure, val sumPeak: Float, val deckPeak: Float)
+        val line: Measure, val ends: Measure, val own: Measure, val sumPeak: Float, val deckPeak: Float, val ending: String = "")
 
     @Test fun blendTheOwnersSet() {
         val folder = System.getenv("RIFF_AUTOMIX_PCM")?.let(::File)?.takeIf { it.isDirectory } ?: return
@@ -73,7 +73,8 @@ class AutomixBlendEvaluation {
                     String.format(Locale.ROOT, "%.1f..%.1f", plan.trimDb.minOrNull() ?: 0f, plan.trimDb.maxOrNull() ?: 0f),
                     measure { songsLine(it, windowMs, before, after) }, measure { ownEnds(it, windowMs) },
                     measure { songsOwn(it, windowMs, outOwn, inOwn) },
-                    BlendMetrics.peak(trimmed.mix), maxOf(BlendMetrics.peak(trimmed.outgoing), BlendMetrics.peak(trimmed.incoming)))
+                    BlendMetrics.peak(trimmed.mix), maxOf(BlendMetrics.peak(trimmed.outgoing), BlendMetrics.peak(trimmed.incoming)),
+                    envelopes.first.ending()?.let { if (it is Ending.FadeOut) "fade from ${it.startMs / 1_000} s" else it.toString() } ?: "none")
             }
         }
         File(folder, "blend-trim-report.md").writeText(report(rows, skipped))
@@ -148,9 +149,9 @@ class AutomixBlendEvaluation {
             out.append("| $law | $prediction | ${r.size} | ${cell { it.line }} | ${cell { it.ends }} | ${cell { it.own }} | " +
                 "${r.count { it.own.trimmed > it.own.plain + .1 }} | ${r.count { it.sumPeak > 1f }} | ${r.count { it.deckPeak > 1f }} |\n")
         }
-        out.append("\n| Pair | Law | Trim from | Blend ms | Trim dB | Songs' line | Own ends | Songs' own | Sum peak |\n|---|---|---|---|---|---|---|---|---|\n")
-        rows.forEach { out.append(String.format(Locale.ROOT, "| %s | %s | %s | %d | %s | %.2f / %.2f | %.2f / %.2f | %.2f / %.2f | %.3f |\n",
-            it.pair, it.law, it.prediction, it.blendMs, it.trimRange, it.line.trimmed, it.line.plain, it.ends.trimmed, it.ends.plain,
+        out.append("\n| Pair | Law | Trim from | Ending | Blend ms | Trim dB | Songs' line | Own ends | Songs' own | Sum peak |\n|---|---|---|---|---|---|---|---|---|---|\n")
+        rows.forEach { out.append(String.format(Locale.ROOT, "| %s | %s | %s | %s | %d | %s | %.2f / %.2f | %.2f / %.2f | %.2f / %.2f | %.3f |\n",
+            it.pair, it.law, it.prediction, it.ending, it.blendMs, it.trimRange, it.line.trimmed, it.line.plain, it.ends.trimmed, it.ends.plain,
             it.own.trimmed, it.own.plain, it.sumPeak)) }
         if (skipped.isNotEmpty()) out.append("\nNot planned: ${skipped.joinToString("; ")}\n")
         return out.toString()
