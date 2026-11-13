@@ -180,7 +180,7 @@ Then 0.30.0's features, each already specified with files in `PLAN.md` Phase 12.
 | R2.20 | Pitch (Key) | 12.14 | `native/riff-audio/riff_audio.cpp`, `$D/AudioContract.kt` |
 | R2.21 | Pause on mute, resume on reconnect | 12.11 | `native/riff-audio/riff_audio.cpp`, `$D/host/PlaybackController.kt` |
 | R2.22 | Visualizer | 12.12 | `$D/DesktopDualDeckMixer.kt`, `$D/ui/screens/NowPlayingStage.kt` |
-| R2.23 | Mixes from Encore | 12.16 | `$DD/encore/EncoreRepository.kt`, `$D/ui/screens/HomeStage.kt` |
+| R2.23 | **Implemented, 13 November 2026.** Eight Encore mix kinds, read-only owner-scoped history, Never play, bounded daily/day-part cache and Home shelf below speed dial | PLAN 12.16; [Mix status and file-by-file changes](encore-mixes-status.md) | 56 focused tests pass; final 16-test guard/owner/UI recheck and three final UI checks pass; eight offscreen PNGs, zero windows. Final desktop lane PASS_LOCAL, 186 suites / 968 tests, zero failures/skips, no flake rerun. Two source rows adapted; owner screen/DPI/keyboard check held |
 | R2.24 | **Implemented, 12 November 2026.** On-demand recording/work/artist background, preferred/English Wikipedia, attribution and bounded public cache; shared genre rate/cooldown | 12.18; [background status](song-background-status.md) | `$D/InspectorPane.kt`, `$D/catalog/SongBackground.kt`, SongBackgroundPanel, menu/host shell command and desktop-data cache. Both source rows close. Final desktop lane PASS_LOCAL: 136 suites / 730 tests, zero failures/skips; focused/regression/lifecycle and 14-image offscreen receipts in status. Owner screen/browser check held |
 | R2.25 | DJ order | 12.20 | `$D/automix/`, `$D/host/QueuePlanner.kt` |
 | R2.26 | M4A export | 12.15 | `$D/DesktopDownloads.kt` |

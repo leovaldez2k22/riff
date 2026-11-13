@@ -103,6 +103,7 @@ internal sealed interface DesktopCommand {
     data class ReorderPlaylist(val id:String,val entries:List<String>): Library
     data class SetHistoryPrivacy(val preferences:PrivacyPreferences): Library
     data class LoadPublicFeed(val podcasts:Boolean,val category:String="Featured"):Provider
+    data object LoadEncoreMixes:Provider
     data class LoadHome(val cursor:String?=null):Provider
     data class SelectHomeMood(val mood:HomeMood?):Provider
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
@@ -241,6 +242,7 @@ internal data class HostSnapshot(
     val podcastFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val radioFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val radioCategory:String="Featured",
+    val encoreMixes:List<EncoreMix> = emptyList(),
     val homeFeed:PageState<ProviderHomeSection> = PageState.Empty,
     val homeMoods:List<HomeMood> = emptyList(),
     val homeMood:HomeMood?=null,

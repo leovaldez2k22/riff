@@ -7,10 +7,11 @@ import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
-    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest")
+    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true)
 
 @Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
     recompositionProbe("stage")
+    LaunchedEffect(state.mixOwner,state.initialized){if(state.initialized)dispatch(DesktopCommand.LoadEncoreMixes)}
     LaunchedEffect(Unit){if(state.feed==PageState.Empty)dispatch(DesktopCommand.LoadHome())}
     val shelves=(state.feed as? PageState.Ready)?.items.orEmpty()
     val speed=withSpeedDialPins(state.pins,homeSpeedDialCandidates(emptyList(),shelves))
@@ -29,6 +30,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
             PageState.Empty,PageState.NotFound->item{RiffText("No Home recommendations are available.",color=RiffColors.muted)}
         }
         if(speed.isNotEmpty())item{SpeedDial(speed,state.pins,dispatch,state.owner)}
+        if(state.mixes.isNotEmpty())item{EncoreMixShelf(state.mixes,dispatch)}
         homeDiscoveryShelves(shelves).forEach {shelf->
             item(key="header:${shelf.title}") {Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                 RiffText(shelf.title,style=RiffText.sectionHeading,modifier=Modifier.weight(1f))
