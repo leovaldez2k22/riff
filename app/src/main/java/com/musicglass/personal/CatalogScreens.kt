@@ -357,7 +357,7 @@ internal suspend fun enqueueRealTrack(provider:YouTubeMusicProvider,playback:Pla
     card:ProviderHomeCard,onNotice:(String)->Unit) {
     val track=card.track()?:return
     if(playback is MusicPlaybackGateway) {
-        val outcome=if(playback.state.queue.isEmpty()) EnqueueOutcome.Added else enqueueOutcome(playback.state.queue,track)
+        val outcome=if(playback.state.queue.isEmpty()) EnqueueOutcome.Added else enqueueOutcome(playback.state.queue,playback.state.index,track)
         playback.enqueueSong(track);uiHaptic(HapticCue.Queue);onNotice(enqueueNotice(outcome));return
     }
     val revision=provider.authRevision

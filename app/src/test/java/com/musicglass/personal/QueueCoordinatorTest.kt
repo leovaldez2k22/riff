@@ -193,8 +193,13 @@ class QueueCoordinatorTest {
         add("yt:fxsong00004"); add("yt:fxsong00005")
         assertEquals(listOf("yt:fxsong00001", "yt:fxsong00004", "yt:fxsong00005", "yt:fxsong00002", "yt:fxsong00003"), ids())
         add("yt:fxsong00003")
-        assertEquals("already queued: left where it is", 5, player.mediaItemCount)
-        assertEquals("yt:fxsong00003", ids().last())
+        assertEquals("already queued: never added twice", 5, player.mediaItemCount)
+        // Owner, 13 Nov: it moves to play right after the current song, ahead of the earlier additions.
+        assertEquals(listOf("yt:fxsong00001", "yt:fxsong00003", "yt:fxsong00004", "yt:fxsong00005", "yt:fxsong00002"), ids())
+        add("yt:fxsong00001")
+        assertEquals("the song playing stays where it is", listOf("yt:fxsong00001", "yt:fxsong00003", "yt:fxsong00004", "yt:fxsong00005", "yt:fxsong00002"), ids())
+        add("yt:fxsong00006")
+        assertEquals("a new song goes after the moved one and the earlier additions", "yt:fxsong00006", ids()[4])
         assertEquals(1, resets)
     }
 
