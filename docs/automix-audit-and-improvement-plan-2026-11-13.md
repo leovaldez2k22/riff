@@ -1260,6 +1260,31 @@ Each has a recommendation and its trade-off. None is decided here.
     is the stats panel enough? *Recommend:* decide after the reason codes (fix 1.9) show what there is to say.
 15. **Play counts.** Should a song blended out early count as played to its end in Encore? Not audited (AM-32).
 
+
+### Owner's answers, 13 November 2026
+
+Taken in conversation with the owner on 13 November; they supersede the recommendations above where they differ.
+
+| # | Answer | Effect on the plan |
+|---|---|---|
+| 1 | Listen first | Ten echo-outs rendered for a blind listen (7.3) before 2.3 narrows them to loud, percussive endings |
+| 2 | Yes, 30 s | 2.1's preload: 30 s of the next stream in Smart and Automix on unmetered networks with Data Saver off |
+| 3 | Yes, on unmetered networks | 2.6 may fetch the next song's synced lyrics in Smart and Automix on unmetered networks |
+| 4 | On charging **and** on battery, behind a user switch that can turn it off | 2.7's job runs while idle and battery not low, charging or not; a setting (on by default) turns it off; 2.8 stays in scope. Storage stays under the store's cap: about 12–18 MB, plus about 35 MB (estimate) for 2.8's whole-song records, which get a cap of their own |
+| 5 | Keep, run only when needed | 1.8 as written |
+| 6 | No | Riff's Smart stays beat-free; no size added to Riff |
+| 7 | Keep as is | Intro skip unchanged, no switch |
+| 8 | 3 s blend unless the album titles match | 1.11: a matching album plays gapless; otherwise loud into loud gets a 3 s blend |
+| 9 | Yes, restate | The gate is G1/G2/G3 as in 8.3; the feature plan's wording is updated when Phase 4 starts |
+| 10 | Design note first | No mixer code before the owner reads a short note comparing a role swap with a fixed main player |
+| 11 | Yes, allowed in Riff+ | A native stretch library (Signalsmith Stretch or Rubber Band) may be built for Riff+ if Sonic is not good enough; Riff stays without native code |
+| 12 | Yes, if the lane's time allows | 0.3 may add ONNX Runtime's JVM artifact to `testPlus`; stored logits if the PR lane gets too slow |
+| 13 | Yes, both | The measuring debug app (own id, never over Riff+) may be installed; the loopback check may use the owner's phone, set up by the owner |
+| 14 | Yes, show it | An "Automix · …" line under the artwork, worded from 1.9's reason codes |
+| 15 | Yes, count as played | A song blended out near its end counts as a full play in Encore |
+| 1.6 | Never pause | Fix 1.6 is dropped: the model runs in Automix whatever the battery saver or heat |
+| Version | 0.35.0, with Kyant | The overhaul ships in 0.35.0; it starts when the owner says so |
+
 ---
 
 ## 10. Sources
