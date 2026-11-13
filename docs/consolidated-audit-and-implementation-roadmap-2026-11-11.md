@@ -2062,6 +2062,8 @@ Prove artwork arrival/transition in `PlayerBackdrop.kt` first. Migrate `ThinSlid
 
 ### 7.3 Migrate complex shell controls
 
+**Started, 13 November (laptop only):** the shell scene (`GlassScene`) now also feeds a Kyant layer (`glassBackdrop.kyant`), and the mini-player, navigation bar, Search button and rail are Kyant glass over it (they are drawn after the scene closes, so outside their source). The tab lens still draws the scene's Riff layer and now counts itself as its reader, since the bar no longer keeps that layer recorded. The pressed lens itself (item 4) is still Riff's until Kyant's pop-out tabs replace it. Queue pills (7.2.3) read a Kyant layer on `PlayerBackdrop`'s canvas, recorded as an outer modifier, not from inside its draw.
+
 1. Mini-player after morph proof: preserve drag/open/close geometry and artwork/text handoff.
 2. Segmented controls: lens-free label source, existing long press and selection model.
 3. Navigation: retain `TabLensMotion`/`ShellModel`, hold/drag/release timing, detached Search, external navigation during gesture and RTL. Hidden copies stay nonsemantic/noninteractive.

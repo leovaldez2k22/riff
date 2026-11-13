@@ -34,7 +34,7 @@ internal data class ShellInsets(val start: Dp, val end: Dp)
 internal fun GlassRail(model: ShellModel, modifier: Modifier = Modifier) {
     val names = listOf("Home", "Podcasts", "Radio", "Library", "Search")
     Surface(shape = RoundedCornerShape(RiffShell.rail / 2), color = Color.Transparent,
-        modifier = modifier.width(RiffShell.rail).testTag("navigation_rail").riffGlass(GlassRole.Bar)) {
+        modifier = modifier.width(RiffShell.rail).testTag("navigation_rail").riffGlass(GlassRole.Bar, kyant = true)) {
         Column(Modifier.padding(vertical = RiffSpace.item), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
             names.forEach { name ->
