@@ -118,6 +118,16 @@ internal fun crossfadeGains(progress: Float): Pair<Float, Float> {
     return cos(t).coerceIn(0f, 1f) to sin(t).coerceIn(0f, 1f)
 }
 
+/** Automix plan 1.5: how far ahead a plan that comes during the wait must still start, to be used. */
+internal const val LATE_PLAN_LEAD_MS = 13_000L
+
+/**
+ * Automix plan 1.5: whether a plan that arrived while the blend waited may replace the slider's length and end: it
+ * fits the song and starts at least [LATE_PLAN_LEAD_MS] from [positionMs], so the tail is aligned before it.
+ */
+internal fun adoptLatePlan(plan: SmartPlan, positionMs: Long, durationMs: Long): Boolean =
+    durationMs > 0 && plan.endMs <= durationMs && plan.startMs - positionMs >= LATE_PLAN_LEAD_MS
+
 /** How long the incoming song takes to come in at an echo-out's cut: short enough to land on its downbeat, without a click. */
 internal const val ECHO_ENTRY_MS = 30L
 
@@ -348,7 +358,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                     continue
                 }
                 val nextIndex=main.nextMediaItemIndex
-                val skipNext=nextIndex<0 || crossfadeSkipsItem(main.getMediaItemAt(nextIndex))
+                val nextItem=if(nextIndex>=0) main.getMediaItemAt(nextIndex) else null
+                val skipNext=nextItem==null || crossfadeSkipsItem(nextItem)
                 // Automix stage 1: the analysed end and outro move the blend; without them it is the plain one, with the bass swap.
                 val blend=if(nextIndex>=0 && !skipNext && effectiveBlendMode(prefs)!=BlendMode.Crossfade) smart(item,main.getMediaItemAt(nextIndex)) else null
                 val plan=blend?.plan?.takeIf {main.duration>0 && it.endMs<=main.duration}
@@ -357,7 +368,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 if (shouldPrepareCrossfade(fadeMs, main.currentPosition, endMs, main.isPlaying, main.hasNextMediaItem(),
                         main.repeatMode == Player.REPEAT_MODE_ONE, crossfadeSkipsItem(item) || skipNext, sleepActive())) {
                     handledKey = key
-                    fade = launch { blend(main, item, key, fadeMs, endMs, blend != null, plan) }
+                    // Automix plan 1.5: a smart blend that began without its plan asks again while it waits.
+                    val late:(()->SmartPlan?)?=if(blend!=null && plan==null && nextItem!=null) ({ smart(item,nextItem)?.plan }) else null
+                    fade = launch { blend(main, item, key, fadeMs, endMs, blend != null, plan, late) }
                 }
             }
         }
@@ -367,9 +380,12 @@ internal class Crossfader(private val context: Context, private val scope: Corou
      * [endMs] is where the outgoing song's sound ends; [smart] adds the bass swap; [plan], when there is one, says where
      * the next song enters, where the swap goes, the loudness trim and any echo-out.
      */
-    private suspend fun blend(main: ExoPlayer, item: MediaItem, key: String, fadeMs: Long, endMs: Long = main.duration,
-        smart: Boolean = false, plan: SmartPlan? = null) {
-        val entryMs = plan?.incomingStartMs ?: 0L
+    private suspend fun blend(main: ExoPlayer, item: MediaItem, key: String, firstFadeMs: Long, firstEndMs: Long = main.duration,
+        smart: Boolean = false, firstPlan: SmartPlan? = null,
+        /** Automix plan 1.5: asked each second of the wait while there is no plan; one that comes in time is used. */
+        latePlan: (() -> SmartPlan?)? = null) {
+        var plan = firstPlan; var fadeMs = firstFadeMs; var endMs = firstEndMs
+        var entryMs = plan?.incomingStartMs ?: 0L
         // A copy that cannot be built is a skipped blend, not a failure of the service that plays.
         val (tail, releaseTail) = try { createTail() } catch (e: CancellationException) { throw e }
             catch (e: Exception) { log("crossfade_skipped reason=tail_unavailable type=${e::class.simpleName}"); return }
@@ -399,7 +415,16 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             // it at the blend would miss the start of the send.
             plan?.echo?.let { echo?.invoke(it) }
             var bufferedSince:Long?=null
+            var askedAt=clock()
             while(endMs-main.currentPosition>fadeMs+12_000 || !main.isPlaying) {
+                if(plan==null && latePlan!=null && clock()-askedAt>=1_000) {
+                    askedAt=clock()
+                    latePlan()?.takeIf { adoptLatePlan(it,main.currentPosition,main.duration) }?.let { p ->
+                        plan=p;fadeMs=p.blendMs;endMs=p.endMs;entryMs=p.incomingStartMs
+                        p.echo?.let { echo?.invoke(it) }
+                        log("crossfade_late_plan ahead_ms=${p.startMs-main.currentPosition} ms=${p.blendMs}")
+                    }
+                }
                 if(abandoned() || main.playerError!=null || main.playbackState==Player.STATE_ENDED) {log("crossfade_skipped reason=left_before_warmup");return}
                 // A short network stall is not a user pause. Keep the prepared, muted copy;
                 // abandoning it here marks this song handled and loses its eventual crossfade.
