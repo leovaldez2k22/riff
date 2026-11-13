@@ -150,12 +150,16 @@ import kotlin.math.abs
             return if (rightToLeft) f.copy(centerX = barWidth - f.centerX, panelShift = -f.panelShift) else f
         }
         val capsule = RoundedCornerShape(height / 2)
+        val copyHeight = height - RiffLiquidTabs.pillInset * 2
+        val inset = with(density) { RiffLiquidTabs.pillInset.toPx() }
+        // Where the Search button starts, for its share of the glow (glow positions are in each piece's own pixels).
+        val searchLeft = with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
         // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift }, horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
             Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(mainWidth).height(height).testTag("navigation")
                 .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
                     val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press); scaleX = s; scaleY = s
-                }).kyantGlow { frame() }) {
+                }).kyantGlow(0f) { frame() }) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name ->
                         NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
@@ -164,22 +168,28 @@ import kotlin.math.abs
                     }
                 }
             }
-            Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)) {
+            Surface(shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)
+                .kyantGlow(searchLeft) { frame() }) {
                 NavItem("Search", active == 4, false, Modifier.fillMaxSize(), tinted = false) {
                     uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
                 }
             }
         }
-        // Kyant's hidden copy: never seen on its own, recorded for the pill to read.
+        // Kyant's hidden copy: never seen on its own, recorded for the pill to read. As in the demo its glass is the
+        // resting pill's height (56 of 64 dp there), so the popped pill, taller than the bar, bends that glass's lit top
+        // and bottom edges into bands inside it; and it carries the bar's glow, so the light goes on inside the pill.
         Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
-            horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
-            Box(Modifier.width(mainWidth).height(height).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }) {
+            horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(0f) { frame() }) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
                 }
             }
-            Box(Modifier.size(height).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }) {
-                MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
+            Box(Modifier.width(height).height(copyHeight), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(copyHeight).tabsCopyGlass(pageLayer, CircleShape, style, bends) { frame().press }
+                    .kyantGlow(searchLeft + inset) { frame() }) {
+                    MagnifiedFace("Search", false, Modifier.fillMaxSize()) { frame().press }
+                }
             }
         }
         KyantBottomPill({ frame() }, pageLayer, tabsLayer, barHeight, bends)
@@ -211,11 +221,13 @@ import kotlin.math.abs
  * Kyant's interactive highlight on the bar while the pill is held: a faint lift of the whole bar and a soft light where
  * the pill is. A radial gradient stands in for the demo's runtime shader, so a software canvas draws it too.
  */
-private fun Modifier.kyantGlow(frame: () -> KyantTabFrame): Modifier = drawWithContent {
+private fun Modifier.kyantGlow(left: Float, frame: () -> KyantTabFrame): Modifier = drawWithContent {
     val f = frame(); val p = f.glow
     if (p > 0f) {
         drawRect(White.copy(alpha = .08f * p), blendMode = BlendMode.Plus)
-        val at = Offset((f.centerX - f.panelShift).coerceIn(0f, size.width), size.height / 2f)
+        // [left] is where this piece starts in the bar, so the light sits under the pill on the bar, the Search button
+        // and the hidden copy alike.
+        val at = Offset((f.centerX - f.panelShift - left).coerceIn(0f, size.width), size.height / 2f)
         val light = White.copy(alpha = .15f * p)
         drawRect(Brush.radialGradient(0f to light, .5f to light, 1f to Color.Transparent, center = at, radius = size.minDimension * 1.5f),
             blendMode = BlendMode.Plus)
