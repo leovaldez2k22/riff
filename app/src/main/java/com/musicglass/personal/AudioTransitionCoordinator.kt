@@ -169,6 +169,17 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         return SmartBlend(plan)
     }
     private val planMemo = PlanMemo()
+    /**
+     * Automix plan 1.11: two songs of one album that run into each other, by their analyses: no blend at all. Without
+     * both analyses (as in Crossfade, which reads none), today's blend.
+     */
+    private fun plainJoin(outgoing: MediaItem, incoming: MediaItem): Boolean {
+        if (!sameAlbum(outgoing.mediaMetadata.albumTitle?.toString(), incoming.mediaMetadata.albumTitle?.toString())) return false
+        val tail = envelopes["${outgoing.mediaId}:tail"] ?: return false; val head = envelopes["${incoming.mediaId}:head"] ?: return false
+        return gaplessJoin(tail, head).also { if (it && joinedPlainly != outgoing.mediaId) { joinedPlainly = outgoing.mediaId; events.append("crossfade_skipped reason=gapless") } }
+    }
+    /** The last song written as joined without a blend, so the monitor's asks write one line. */
+    @Volatile private var joinedPlainly: String? = null
     /** Compares by identity, for [PlanMemo]'s inputs. */
     private class Same(val value: Any) { override fun equals(other: Any?) = other is Same && other.value === value; override fun hashCode() = System.identityHashCode(value) }
     /** 1.4: the stats panel shows the blend that played, set when one starts. */
@@ -350,7 +361,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             onBlend = { SongCrossfadeState.active = it }, clock = runtime.clocks::monotonicMillis, wait = runtime.wait,
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelves = editionAudio.shelves,
             echo = editionAudio.echo, source = ::playSource, started = ::blendStarted,
-            blendTrim = { out, inc -> tailNormalization?.second?.blendTrim = out; volumeBoost.boost.blendTrim = inc }) { events.append(it) }
+            blendTrim = { out, inc -> tailNormalization?.second?.blendTrim = out; volumeBoost.boost.blendTrim = inc },
+            skipBlend = ::plainJoin) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */
     fun attach(main: ExoPlayer) { audioEffects.attach(main.audioSessionId); crossfader?.start(main); watchSilence(main) }

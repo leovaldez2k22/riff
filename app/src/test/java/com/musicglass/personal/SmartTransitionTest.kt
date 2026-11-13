@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -135,6 +136,42 @@ class SmartTransitionTest {
         val low = FloatArray(450) { block -> val bar = block / 20; if (block >= 400) -80f else if (bar < 2 || ((bar - 2) / 4) % 2 == 1) -30f else -10f }
         val phrased = TrackEnvelope(150_000, tailLevels.loudnessDb, low, 200_000, beats(120.0, 150_000, 23))
         assertEquals("the phrase found from the bass", PlanWhy.ALIGNED_PHRASE, why(phrased, head))
+    }
+
+    // Automix plan 1.10.
+    @Test fun aWiderTempoGapShortensTheBlend() {
+        val plan = SmartPlan(188_000, 200_000, 0)
+        val out = beats(120.0, 150_000, 25)
+        assertEquals("the same tempo keeps stage 1's length", 188_000L, alignToBeats(plan, out, beats(120.0, 0, 15))!!.startMs)
+        // 3 % apart: a quarter beat of drift (125 ms) takes 4.2 s, so the blend starts on the downbeat 4 s from the end.
+        assertEquals(196_000L, alignToBeats(plan, out, beats(123.6, 0, 15))!!.startMs)
+        assertEquals("never under 3 s", 3_000L, alignToBeats(SmartPlan(188_000, 199_000, 0), out, beats(129.6, 0, 15))?.blendMs ?: 3_000L)
+    }
+
+    @Test fun theDownbeatsMeetAtTheSwap() {
+        val plan = SmartPlan(188_000, 200_000, 0)
+        val incoming = beats(123.6, 0, 15)
+        val aligned = alignToBeats(plan, beats(120.0, 150_000, 25), incoming)!!
+        val swap = swapOnDownbeat(aligned, beats(120.0, 150_000, 25), incoming)!!.atMs
+        val inAtSwap = aligned.incomingStartMs + (swap - aligned.startMs)
+        assertTrue("an incoming downbeat at the swap: $inAtSwap", incoming.downbeatsMs.any { abs(it - inAtSwap) <= 1 })
+        // Within 1.5 %, they meet at the start as before.
+        val close = alignToBeats(plan, beats(120.0, 150_000, 25), beats(121.0, 0, 15))!!
+        assertTrue(close.incomingStartMs in beats(121.0, 0, 15).downbeatsMs)
+    }
+
+    // Automix plan 1.11.
+    @Test fun twoSongsThatRunIntoEachOtherAreNotBlended() {
+        val loudToTheEnd = envelope(155_000, 200_000, -10f to 450)
+        val loudFromTheStart = envelope(0, 180_000, -10f to 300)
+        assertTrue(gaplessJoin(loudToTheEnd, loudFromTheStart))
+        val plan = planSmartTransition(loudToTheEnd, loudFromTheStart)!!
+        assertEquals("a 3 s blend to the end when not one album", PlanWhy.GAPLESS, plan.why)
+        assertEquals(197_000L to 200_000L, plan.startMs to plan.endMs)
+        assertFalse("a fade at the end", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -30f to 50), loudFromTheStart))
+        assertFalse("a quiet intro", gaplessJoin(loudToTheEnd, envelope(0, 180_000, -40f to 20, -10f to 280)))
+        assertFalse("silence after the end", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -80f to 50), loudFromTheStart))
+        assertTrue(sameAlbum("Discovery", " discovery")); assertFalse(sameAlbum("", "")); assertFalse(sameAlbum("A", "B"))
     }
 
     // Automix plan 1.4: the monitor asks five times a second; the planner runs once per change of its inputs.
