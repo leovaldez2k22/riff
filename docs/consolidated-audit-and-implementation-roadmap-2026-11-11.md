@@ -2125,7 +2125,7 @@ Compare no-glass, optimized current glass, Compose-aligned current glass and Kya
 | Graphics | Static/moving patterns, bright/dark/saturated artwork, arrival/transition, supported/asymmetric shapes |
 | Layout | Compact, wide rail/player pane, RTL; default/1.3×/1.6×/2× text where supported |
 | Lifecycle/windows | App/Popup/Dialog/sheet, origins/insets/movement, attach/detach, navigation away/back, foreground/background |
-| Policy | Full/Reduced/Frost/Solid, thermal/battery changes, reduced motion, animator scale zero |
+| Policy | Full/Frost/Solid (Reduced and the thermal/battery policy removed, owner 13 Nov: heat and battery saver change nothing), reduced motion, animator scale zero |
 | Accessibility | One action owner, checked/selected/range semantics, TalkBack/keyboard/focus, ≥48 dp, labels/tags |
 | Contrast | Composited background: normal text 4.5:1; large text/essential controls 3:1; dark app under system light/dark |
 | GPU/native | Rim refraction, blur, sharp content, fresh aligned samples, no page texture dragged by press, nested child exclusion, no recursion |
@@ -2148,6 +2148,20 @@ Temporary comparison switches need removal criteria. Remove custom-renderer/raw-
 Record implementation identity, artifact/source provenance, resolved graph, adapted-source attribution, screenshots, measurements, failures and limitations. Update affected active-plan logs and document superseded decisions without rewriting shipped history. Keep publication, pushes and real-account writes behind separate gates.
 
 Maintain a task log keyed by the [executable plan](#executable-plan)'s task IDs, with phase/subphase, source IDs, status (**Not started / In progress / Blocked / Verified**), revision, focused checks, PR-lane evidence, device evidence and unresolved decisions. This consolidation completes no implementation task.
+
+**Batch F task log, 13 November 2026 (branch `kyant-phase6`, local commits only, nothing pushed):**
+
+| Phase | Status | Focused checks | Device evidence | Open |
+|---|---|---|---|---|
+| 6 (diagnostic proof) | Verified | unit tests, both editions compile | Glass gallery button, owner approved the tuned look 13 Nov | — |
+| 7.1–7.2 (capture graph, buttons, switches, sliders, seek thumb) | In progress | unit/Compose tests per step, static checks | switches and sliders seen on the phone 13 Nov | seek thumb, cards on the phone |
+| 7.3 (shell: mini-player, bar, rail, Search, pop-out tab selection, chips) | In progress | unit/Compose tests per step | none yet (phone unplugged) | owner's look at the pop-out selection (item 4); 16 dp bar growth not copied |
+| 8 (window adapter; menus, dialogs, sheets, selection bar, notices) | In progress | `RiffKyantPopupTest`, both editions compile | none yet | moving windows, RenderThread stability under repeated menus (9.2) |
+| 9.1–9.3 (measurements, matrix, budgets) | Blocked | one PR lane after 7–9 | — | needs the phone: comparable traces vs E2's baseline, API 31/33/36, baseline profile regeneration |
+| 9.4 (retire Riff's renderer) | Blocked | — | — | waits for acceptance of every migrated surface. Riff's renderer is still required for Solid controls, the Glass gallery's comparison pieces and the cards nested in the What's New sheet |
+| Owner fixes 13 Nov | Done | `RiffGlassTest`, `EnqueueNoticeTest`, `QueueCoordinatorTest` | — | heat/battery-saver glass policy and both notices removed; Add to queue moves a queued song to play next |
+
+Adapted-source attribution: `RiffLiquidToggle.kt`, `RiffLiquidSlider.kt` and `RiffKyantTabs.kt` carry Apache-2.0 headers naming Kyant0/AndroidLiquidGlass 2.0.1 and the catalog file each adapts; the library itself is `io.github.kyant0:backdrop:2.0.1` under dependency verification.
 
 ## Quick patches within their owning phases
 
