@@ -15,6 +15,8 @@ internal fun chooseDesktopSaveFile(owner:Window?,title:String,filename:String):F
     return try{dialog.file=filename;dialog.isAlwaysOnTop=true;dialog.isVisible=true;dialog.files.firstOrNull()}finally{dialog.dispose()}
 }
 
+internal fun chooseDesktopM4aFile(owner:Window?,filename:String):File?=chooseDesktopSaveFile(owner,"Export as M4A",filename)
+
 /** Open picker is invoked only by the owner; tests inject a chooser and never create a dialog. */
 internal fun chooseDesktopOpenFile(owner:Window?,title:String,pattern:String="*.jsonl"):File? {
     check(EventQueue.isDispatchThread())

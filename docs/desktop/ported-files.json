@@ -1650,6 +1650,54 @@
       "android": "app/src/testPlus/java/com/musicglass/personal/EncoreMixesTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.23: eight shipped mix kinds, deterministic ranking and all seven Android cases; read-only desktop Encore tables, owner-scoped real track resolution and instance-owned cache. Cache additionally fences zone, clear epochs and Never play changes."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/Mp4Tags.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/Mp4Tags.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/Mp4TagsTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/Mp4TagsTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/M4aExport.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/M4aExportController.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/M4aExportOverlay.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopDownloads.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/NativeAudio.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
+    },
+    {
+      "desktop": "native/riff-audio/riff_audio.cpp",
+      "android": "app/src/plus/java/com/musicglass/personal/M4aExport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.26: tagged M4A flow/source/tag tests read in full; Windows Save/FFmpeg JNI adapt MediaExtractor/Codec/Muxer. AAC stream copy, warned AAC-LC 256k conversion, optional cached plain lyrics, bounded cover and staged cancellation cleanup. Existing non-export native code is not claimed ported by this pair."
     }
   ]
 }

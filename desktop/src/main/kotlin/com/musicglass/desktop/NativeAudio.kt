@@ -37,6 +37,8 @@ internal object NativeAudio {
     external fun audioThreadLeave(handle:Long)
     external fun audioThreadRegistrationCount():Int
     external fun version(): String
+    external fun exportAac(source:String,target:String,progress:M4aProgress)
+    external fun exportConvertAac(source:String,target:String,progress:M4aProgress)
     external fun decoderOpen(path: String, sampleRate: Int, channels: Int): Long
     external fun decoderOpenReader(reader: CachedByteSource, sampleRate: Int, channels: Int): Long
     external fun decoderCodecName(handle: Long): String

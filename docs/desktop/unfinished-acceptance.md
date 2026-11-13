@@ -155,3 +155,8 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.23 · Encore mixes — owner screen check
 
 Inspect “Made from your listening” below speed dial on Home at narrow/wide sizes, large text and multiple DPI settings. Check horizontal scrolling, keyboard activation, four-cover artwork, sparse-history hiding and the normal queue order when playing a card. Verify returning to Home across a day/part-of-day/time-zone change, account switching, history clearing and Never play changes. Automated store/cache/offscreen checks are recorded in [mix status](encore-mixes-status.md); they do not replace real-window acceptance. No listening was performed. Existing nativeAudioTest/nativeBackgroundTest and endpoint/listening holds remain. No new owner decision is needed for this feature.
+
+
+## R2.26 · Tagged M4A export — owner screen / external-player check
+
+**Open an export in another player.** Inspect title, artist, album, cover and optional plain lyrics for an AAC copy and an explicitly approved Opus/Vorbis conversion. Playback/listening still waits for the owner to lift that hold. **Owner screen check:** downloaded-song menu, explicit quality-loss warning, default-off lyrics option, Windows Save picker/cancel, existing-file Replace confirmation, progress/Cancel/error/success and large text/DPI. No agent opened a dialog/player or audio endpoint. Existing nativeAudioTest/nativeBackgroundTest and endpoint/listening acceptance remain held. [Implementation and automated evidence](m4a-export-status.md).

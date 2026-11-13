@@ -136,3 +136,8 @@ R2.6 adds no artifact/library/host. The existing pinned InnerTubeX/Ktor/QuackJS 
 ## Account writes — R2.7
 
 Reuses pinned InnerTubeX/Ktor/CIO, SQLite/SQLDelight and Compose. No host or artifact added. Android-approved Music WEB_REMIX like/unlike, playlist edit/private-create and next/browse read-back fields/triggers are documented in privacy.md. Schema 14/migration 13 adds cross-owner copy bookkeeping only; existing same-owner journals stay compatible. All account mutations are tested with fakes; real writes remain individually held. [Status](account-writes-status.md).
+
+
+### R2.26 · Tagged M4A export
+
+No new artifact, host, library or FFmpeg rebuild. Existing pinned LGPL FFmpeg 8.1 supplies mp4/ipod muxers and the native aac encoder; local -h capability receipts are in artifacts/desktop/r2-26-ffmpeg-capabilities.json. AAC is stream-copied; Opus/Vorbis use libavcodec AAC-LC at 256000 bit/s after consent, with the existing libswresample. The Kotlin tag writer is a watched in-repository Android port. Existing redistribution/source/license obligations (PLAN 11.3) remain unchanged. Only cached metadata/lyrics/cover are read for a user-chosen file; no feature network request or account write is added.

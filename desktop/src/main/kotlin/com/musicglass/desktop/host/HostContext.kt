@@ -39,7 +39,8 @@ internal class HostContext(
     internal val replayPeaks:ReplayPeaks?=null,
     internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null,
     internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null,
-    internal val accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null
+    internal val accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null,
+    internal val m4aBackend:M4aBackend?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -249,6 +250,7 @@ internal class HostContext(
     internal val radioContinuation=RadioContinuation(this)
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
+    internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
     internal val homeFeed=HomeFeedController(this)
     internal val providerLibrary=ProviderLibraryController(this)
     private val providerCommands = ProviderCommands(this)
@@ -920,6 +922,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            m4aExport.close()
             accountWrites.close()
             providerLibrary.close()
             musicCatalog.close()

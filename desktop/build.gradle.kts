@@ -297,7 +297,7 @@ tasks.register<JavaExec>("phaseTwoCatalogProbe") {
     args(rootProject.file("artifacts/desktop/phase2/catalog-probe").absolutePath)
 }
 
-tasks.test { exclude("**/CodecAcceptanceTest*") }
+tasks.test { exclude("**/CodecAcceptanceTest*","**/M4aCodecTest*") }
 val prepareCodecCorpus=tasks.register<Exec>("prepareCodecCorpus") {
     workingDir(rootProject.projectDir)
     commandLine("python","scripts/desktop/prepare-phase3-corpus.py")
@@ -305,7 +305,7 @@ val prepareCodecCorpus=tasks.register<Exec>("prepareCodecCorpus") {
 tasks.register<Test>("nativeCodecTest") {
     testClassesDirs=sourceSets.test.get().output.classesDirs
     classpath=sourceSets.test.get().runtimeClasspath
-    filter{includeTestsMatching("com.musicglass.desktop.CodecAcceptanceTest")}
+    filter{includeTestsMatching("com.musicglass.desktop.CodecAcceptanceTest");includeTestsMatching("com.musicglass.desktop.M4aCodecTest")}
     systemProperty("riff.repo.root",rootProject.projectDir.absolutePath)
     systemProperty("riff.native.dir",layout.buildDirectory.dir("native").get().asFile.absolutePath)
     dependsOn(buildDesktopNative,prepareCodecCorpus)
