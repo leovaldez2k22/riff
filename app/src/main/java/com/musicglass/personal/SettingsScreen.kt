@@ -232,7 +232,7 @@ internal fun songQualityLabel(choice:SongQuality) = string(when(choice) {
             Text(title,color=White,style=RiffText.settingsRow)
             if(subtitle!=null) Text(subtitle,color=White.copy(alpha=.55f),style=RiffText.settingsHelp,modifier=Modifier.padding(top=3.dp))
         }
-        GlassSwitch(checked)
+        GlassSwitch(checked, onCheckedChange = onChange)
     }
 }
 @Composable internal fun SettingsLinkRow(title:String,value:String?=null,icon:ImageVector,tag:String,onClick:()->Unit) {

@@ -1,6 +1,8 @@
 package com.musicglass.personal
 
 import android.content.Context
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,6 +14,9 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.core.app.ApplicationProvider
 import com.kyant.backdrop.backdrops.emptyBackdrop
@@ -49,6 +54,30 @@ class RiffLiquidToggleTest {
         compose.waitForIdle()
         assertEquals(1, flips)
         assertEquals(ToggleableState.On, node.fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
+        settings.updateSolidControls(false); settings.updateReduceMotion(false)
+    }
+
+    /** 7.2.2: in a settings row the row is the one switch; a tap flips once, a drag across the thumb flips once. */
+    @Test fun aSettingsRowWithKyantsSwitchFlipsOncePerTapAndPerDrag() {
+        val settings = AccessibilitySettings(context).apply { updateSolidControls(true); updateReduceMotion(true) }
+        var flips = 0
+        var on by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilitySettings provides settings) {
+                SettingsToggleRow("Fixture row", on, { on = it; flips++ }, Icons.Rounded.Check, "fixture_row")
+            }
+        }
+        val switches = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).fetchSemanticsNodes()
+        assertEquals("the switch adds no second switch for a screen reader", 1, switches.size)
+        compose.onNodeWithTag("fixture_row").performClick()
+        compose.waitForIdle()
+        assertEquals(1, flips); assertTrue(on)
+        // Drag the thumb from the right end of the row back to the left, well past the touch slop.
+        compose.onNodeWithTag("fixture_row").performTouchInput {
+            down(centerRight.copy(x = right - 40f)); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(-12f, 0f)) }; up()
+        }
+        compose.waitForIdle()
+        assertEquals("the drag flips it once and the row does not also take it as a tap", 2, flips); assertTrue(!on)
         settings.updateSolidControls(false); settings.updateReduceMotion(false)
     }
 

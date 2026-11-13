@@ -2040,6 +2040,8 @@ Migrate back/secondary controls in `ScreenParts.kt` after source proof. Preserve
 
 Use Kyant visual thumbs/track capture with `CapsuleSlider.kt` and `GlassControls.kt`. Keep Material range/steps/disabled/finish behavior. Parent settings rows remain the sole semantic switch; visual helpers add no second action.
 
+**Switches done, 13 November (owner approved the tuned glass):** `GlassSwitch` is now Kyant's liquid switch (`RiffLiquidToggle.kt`) everywhere it was used (settings rows and tiles, Sound, Encore, Plus Appearance and Sing): 64×28 dp track, 40×24 dp thumb that swells into glass with colour fringes while it moves, sampling its own track only (7.1). The row stays the only semantic switch; where the row's setter is a plain setting (settings rows and tiles, Boost) the thumb can also be dragged across, and the drag takes the touch past the touch slop so the row does not flip it a second time. Riff's old switch and its tokens are removed. Phone (debug app, API 36): `artifacts/quality/kyant-6.3/p7-look.png`, `p7-drag.png` (glass thumb mid-drag on Frosted glass), drag off then tap on restored the setting. Sliders follow.
+
 #### 7.2.3 Player and Search
 
 Prove artwork arrival/transition in `PlayerBackdrop.kt` first. Migrate `ThinSlider.kt` / `InlineQueue.kt` preserving seeks, replay haptics and transport. Then migrate detached Search/simple shell surfaces without moving them or changing behavior.

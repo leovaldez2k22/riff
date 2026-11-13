@@ -88,11 +88,6 @@ internal object RiffGlassControl {
     /** A slider's thumb at rest; held it grows by [held]. */
     val thumb = DpSize(30.dp, 20.dp)
     const val held = .3f
-    val switchTrack = DpSize(51.dp, 31.dp)
-    val switchThumb = 27.dp
-    val switchInset = 2.dp
-    /** How much wider the switch's thumb is halfway across. */
-    const val stretch = .25f
     val galleryHeight = 520.dp
     val galleryBar = 64.dp
     val galleryLens = 96.dp
