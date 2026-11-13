@@ -173,5 +173,53 @@ class CodecAcceptanceTest {
         assertFailsWith<java.io.IOException>{NativeAudio.routeWatchPoll(Long.MAX_VALUE)}
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
     }
+    /** Analytical signals and TestPcmOutput only: no WASAPI endpoint, window or speaker. */
+    private fun pitchTone():PcmDecoder=object:PcmDecoder {
+        override val durationMs=6000L
+        private var at=0L
+        override fun read(target:FloatArray,frames:Int):Int{val n=minOf(frames.toLong(),durationMs*48-at).coerceAtLeast(0).toInt();repeat(n){i->val v=(.125*kotlin.math.sin(2*kotlin.math.PI*440*(at+i)/48000)).toFloat();target[i*2]=v;target[i*2+1]=v};at+=n;return n}
+        override fun seek(frame:Long):Long{at=frame;return frame}
+        override fun close(){}
+    }
+    private fun collectPitch(decoder:PcmDecoder):FloatArray {
+        val chunks=mutableListOf<FloatArray>();val block=FloatArray(8192);var size=0
+        while(true){val n=decoder.read(block,4096);if(n==0)break;assertTrue(size<2_000_000);chunks+=block.copyOf(n*2);size+=n*2}
+        return FloatArray(size).also{all->var at=0;for(chunk in chunks){chunk.copyInto(all,at);at+=chunk.size}}
+    }
+    @Test fun pitchTonesKeepTempoAndLandWithinThreeCentsAtBothExtremes(){
+        val reports=mutableListOf<JsonObject>()
+        for(rate in listOf(1f,1.5f))for(steps in listOf(-6,0,6)){
+            val pcm=playbackDecoder(pitchTone(),rate,steps,true){d,r,p->TempoDecoder(d,r,p)}.use(::collectPitch)
+            val frames=pcm.size/2;val expected=kotlin.math.round(288000.0/rate).toInt();assertTrue(kotlin.math.abs(frames-expected)<=4096,"SoundTouch flush/latency: $rate/$steps has $frames vs $expected frames")
+            val n=65536;val start=frames/3;val re=DoubleArray(n){i->pcm[(start+i)*2]*(.5-.5*kotlin.math.cos(2*kotlin.math.PI*i/n))};val im=DoubleArray(n);com.musicglass.desktop.automix.fft(re,im)
+            fun magnitude(i:Int)=kotlin.math.ln((re[i]*re[i]+im[i]*im[i]).coerceAtLeast(1e-30))
+            val bin=(1 until n/2).maxBy{magnitude(it)};val left=magnitude(bin-1);val middle=magnitude(bin);val right=magnitude(bin+1);val offset=.5*(left-right)/(left-2*middle+right)
+            val hz=(bin+offset)*48000/n;val wanted=440*pitchRatio(steps);val cents=1200*kotlin.math.ln(hz/wanted)/kotlin.math.ln(2.0)
+            assertTrue(kotlin.math.abs(cents)<3,"$rate/$steps: $hz Hz vs $wanted ($cents cents)");assertTrue(pcm.all{it.isFinite()&&abs(it)<.3f})
+            reports+=buildJsonObject{put("rate",rate);put("semitones",steps);put("frames",frames);put("expectedFrames",expected);put("hz",hz);put("cents",cents)}
+        }
+        File(checkNotNull(System.getProperty("riff.repo.root")),"artifacts/desktop/r2-20-tones.json").writeText(JsonArray(reports).toString())
+        assertEquals(0,NativeAudio.tempoHandleCount());assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+        assertFailsWith<java.io.IOException>{NativeAudio.tempoOpen(1f,7)}
+    }
+    @Test fun neutralRealDecodeIsBitExactAndPitchSeekClearsOldSamples(){
+        val file=File(checkNotNull(System.getProperty("riff.repo.root")),"artifacts/desktop/phase3/corpus/flac24.flac")
+        val expected=FfmpegPcmDecoder(file.path).use(::collectPitch);var processed=false
+        val actual=playbackDecoder(FfmpegPcmDecoder(file.path),1f,0,true){d,r,p->processed=true;TempoDecoder(d,r,p)}.use(::collectPitch)
+        assertFalse(processed);assertContentEquals(expected,actual);assertEquals(0,NativeAudio.tempoHandleCount())
+        TempoDecoder(pitchTone(),1.25f,6).use{d->val scratch=FloatArray(8192);d.read(scratch,4096);assertEquals(48000L,d.seek(48000));val sought=FloatArray(2048);assertEquals(1024,d.read(sought,1024));TempoDecoder(pitchTone(),1.25f,6).use{fresh->fresh.seek(48000);val other=FloatArray(2048);assertEquals(1024,fresh.read(other,1024));assertContentEquals(other,sought)}}
+        assertEquals(0,NativeAudio.tempoHandleCount());assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+    }
+    @Test fun nativePitchPairSurvivesAnActualMemoryOutputBlend(){
+        val events=java.util.concurrent.CopyOnWriteArrayList<AudioEvent>();val pairs=java.util.concurrent.CopyOnWriteArrayList<Pair<Float,Int>>()
+        DesktopAudioRuntime({events+=it},{TestPcmOutput()},PcmDecoderFactory{pitchTone()},pitchProcessor={d,r,p->pairs+=r to p;TempoDecoder(d,r,p)}).use{runtime->
+            fun run(c:AudioCommand){val r=runtime.execute(c);assertTrue(r.success,r.error)}
+            run(AudioCommand.PrepareSources(1,listOf(PreparedSource("a","tone-a",playbackRate=1.25f,pitchSemitones=6),PreparedSource("b","tone-b",playbackRate=.75f,pitchSemitones= -6))))
+            run(AudioCommand.LoadQueue(2,listOf("a","b"),crossfadeEnabled=true));run(AudioCommand.SetCrossfade(3,true,1000));run(AudioCommand.SetPlaying(4,true))
+            val end=System.nanoTime()+20_000_000_000L;while(events.filterIsInstance<AudioEvent.ClockAnchor>().none{it.currentEntryId=="b"&&it.contentPositionMs>1000}){check(System.nanoTime()<end){"Memory pitch blend did not reach b: $events"};Thread.sleep(5)}
+            assertTrue(pairs.contains(1.25f to 6));assertTrue(pairs.contains(.75f to -6));assertTrue(events.filterIsInstance<AudioEvent.TrackTransition>().any{it.completedTrackId=="a"&&it.nextTrackId=="b"});assertTrue(events.filterIsInstance<AudioEvent.Fault>().isEmpty())
+        }
+        assertEquals(0,NativeAudio.tempoHandleCount());assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+    }
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 }

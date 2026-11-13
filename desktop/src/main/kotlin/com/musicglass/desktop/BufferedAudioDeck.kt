@@ -38,6 +38,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     fun normalize(samples:FloatArray,frames:Int,enabled:Boolean)=normalization.process(samples,frames,normalizationGain(enabled,loudnessDb))
     @Volatile var codecName="unknown";private set
     @Volatile var playbackRate=1f;private set
+    @Volatile var pitchSemitones=0;private set
     @Volatile private var contentUnits=0L
     var contentFrame:Long
         get()=contentUnits/100
@@ -46,7 +47,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
         try {
             factory.open(source).use { decoder ->
                 analysisDecoder=decoder
-                codecName=decoder.codecName;sourceKind=decoder.sourceKind;playbackRate=decoder.playbackRate;loudnessDb=validLoudnessDb(decoder.loudnessDb)
+                codecName=decoder.codecName;sourceKind=decoder.sourceKind;playbackRate=decoder.playbackRate;pitchSemitones=decoder.pitchSemitones;loudnessDb=validLoudnessDb(decoder.loudnessDb)
                 val block = FloatArray(1024 * 2)
                 while (!closed) {
                     seek.getAndSet(null)?.let { request ->

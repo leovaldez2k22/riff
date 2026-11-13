@@ -156,3 +156,8 @@ No artifact, model, library, network host or native rebuild added. Watched Andro
 ### R2.21 · Windows output observation
 
 No new artifact, host, library, model or download. The existing pinned Zig/MinGW Windows SDK and ole32/uuid link set supply IMMNotificationClient, IAudioEndpointVolumeCallback and IAudioVolumeDuckNotification / IAudioSessionManager2. Protocol 2.18 carries bounded local state only. RegisterDuckNotification uses a null session ID for observer-only notifications, without changing Windows ducking ([Microsoft API reference](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification)). The rebuilt native source/DLL hashes and decode-only/ABI receipts are in [output resume status](output-resume-status.md). All actual endpoint/mixer/listening/screen checks remain owner-held.
+
+
+### R2.20 · Independent song pitch
+
+Uses the existing vendored/pinned SoundTouch 2.4.1 LGPL processor and Windows FFmpeg build; no library, host, model, artifact or download added. Calls SoundTouch setTempo and setPitch independently; neutral bypass allocates no processor. Native codec validation uses file decoding and mathematical signals/memory output only. [Source, receipts and held listening](pitch-status.md).

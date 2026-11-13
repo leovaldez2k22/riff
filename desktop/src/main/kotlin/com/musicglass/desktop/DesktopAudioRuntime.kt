@@ -14,7 +14,8 @@ internal class DesktopAudioRuntime(
     private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
     private val deviceOutputFactory:((String?)->PcmOutput)?=null,
     private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
-    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")})
+    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")}),
+    pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)}
 ) : AutoCloseable {
     private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
@@ -36,7 +37,7 @@ internal class DesktopAudioRuntime(
     @Volatile private var outputDeviceId:String?=null
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory)
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
@@ -67,9 +68,9 @@ internal class DesktopAudioRuntime(
             is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
             is AudioCommand.SetVolume -> mixer.volume = command.volume
             is AudioCommand.SetCanonicalDSP -> mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize)
-            is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints)}
+            is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints,command.pitchSemitones)}
             is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
-            is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate)
+            is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate,command.pitchSemitones)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> {
                 val policy=streamingPolicy.value;val selected=streamingPolicy.lastSelection

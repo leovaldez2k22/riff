@@ -25,7 +25,8 @@ internal class DesktopDualDeckMixer(
     private val analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch ([TempoDecoder]). */
     private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
-    private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)}
+    private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)},
+    private val pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)}
 ) : AutoCloseable {
     private val dsp = FloatDesktopDsp()
     private var canonicalDsp=false
@@ -37,13 +38,16 @@ internal class DesktopDualDeckMixer(
     private val commands = ArrayBlockingQueue<() -> Unit>(64)
     private val ownedDeckGuard=Any()
     private val ownedDecks=linkedSetOf<BufferedAudioDeck>()
-    private val sourceRates=java.util.concurrent.ConcurrentHashMap<String,Float>()
+    private data class Parameters(val rate:Float=1f,val pitch:Int=0)
+    private val sourceParameters=java.util.concurrent.ConcurrentHashMap<String,Parameters>()
+    private val deckPitches=java.util.Collections.synchronizedMap(java.util.WeakHashMap<BufferedAudioDeck,Int>())
     /** The rate each deck was opened at. A deck's own `playbackRate` reads 1 until its decoder has opened. */
     private val deckRates=java.util.Collections.synchronizedMap(java.util.WeakHashMap<BufferedAudioDeck,Float>())
     private fun rateOf(deck:BufferedAudioDeck)=deckRates[deck]?:deck.playbackRate
     private fun deck(entry:String,input:AnalysisFileLease?=null,originalKind:String?=null,loudness:Double?=null):BufferedAudioDeck=synchronized(ownedDeckGuard){
         check(running){"Audio engine closed before decoder creation"}
-        val rate=sourceRates[entry]?:1f
+        val parameters=sourceParameters[entry]?:Parameters()
+        val rate=parameters.rate;val pitch=parameters.pitch
         val retained=input?.retain()
         val deck=try{BufferedAudioDeck(retained?.file?.path?:sources[entry]?:entry,PcmDecoderFactory{path->
             val opened=decoderFactory.open(path)
@@ -52,10 +56,10 @@ internal class DesktopDualDeckMixer(
                 override val loudnessDb=loudness
                 override fun retainAnalysisInput()=retained.retain()
             }
-            if(rate==1f)decoded else tempo(decoded,rate)
+            playbackDecoder(decoded,rate,pitch,(transitionHints[entry]?:TransitionHints()).isMusic,pitchProcessor)
         }){deck->try{retained?.close()}finally{synchronized(ownedDeckGuard){ownedDecks.remove(deck)}}}}catch(error:Throwable){retained?.close();throw error}
         ownedDecks.add(deck);if(deck.isTerminated)ownedDecks.remove(deck)
-        deckRates[deck]=rate
+        deckRates[deck]=rate;deckPitches[deck]=pitch
         deck
     }
     private val defaultTransitionHints=TransitionHints()
@@ -433,14 +437,14 @@ internal class DesktopDualDeckMixer(
      * unchanged, and spans (so clock anchors) carry the new rate from the swap frame. During a started blend the
      * rate waits for the entry's next open. Near the end of the track (the last second) the old speed finishes it.
      */
-    fun setEntryRate(id:String,rate:Float){
-        require(id.isNotBlank());val checked=checkedPlaybackRate(rate)
+    fun setEntryRate(id:String,rate:Float,pitchSemitones:Int=0){
+        require(id.isNotBlank());val checked=checkedPlaybackRate(rate);val pitch=checkedPitchSteps(pitchSemitones)
         val generation=rateGeneration.incrementAndGet();rateGenerations[id]=generation
         val current=control{
-            sourceRates[id]=checked
+            sourceParameters[id]=Parameters(checked,pitch)
             val next=deckB
-            if(deckBEntry==id&&!blendStarted&&next!=null&&rateOf(next)!=checked){deckBEntry=null;if(replaceNext())analysePair()}
-            deckA?.takeIf{deckAEntry==id&&!blendStarted&&rateOf(it)!=checked}
+            if(deckBEntry==id&&!blendStarted&&next!=null&&(rateOf(next)!=checked||deckPitches[next]!=pitch)){deckBEntry=null;if(replaceNext())analysePair()}
+            deckA?.takeIf{deckAEntry==id&&!blendStarted&&(rateOf(it)!=checked||deckPitches[it]!=pitch)}
         }
         if(current!=null)rateSwaps.execute{try{swapRate(id,current,checked,generation)}catch(_:Exception){}}
     }
@@ -519,7 +523,7 @@ internal class DesktopDualDeckMixer(
     /** PLAN.md Task 2.10: several sources at once; turns lazy sources on. A source the engine was waiting for opens now. */
     fun prepareSources(prepared:List<PreparedSource>){
         lazySources=true
-        prepared.forEach{prepareSource(it.entryId,it.streamUrl,it.playbackRate,it.transitionHints)}
+        prepared.forEach{prepareSource(it.entryId,it.streamUrl,it.playbackRate,it.transitionHints,it.pitchSemitones)}
     }
     private val operationGeneration=AtomicLong()
     private val playbackIntent=AtomicLong()
@@ -527,11 +531,12 @@ internal class DesktopDualDeckMixer(
     private var decodedPeak=0f
     @Volatile private var privateSourcesSeen=false
     fun retireAccountSources(){ if(privateSourcesSeen) {cancelPendingOperation();loadQueue(emptyList())} }
-    fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceRates.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
+    fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceParameters.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
     fun diagnostics()=control{kotlinx.serialization.json.buildJsonObject{
         put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
         put("primaryVocalSpans",kotlinx.serialization.json.JsonPrimitive(deckAEntry?.let{transitionHints[it]?.vocals?.size}?:0));put("primaryIsMusic",kotlinx.serialization.json.JsonPrimitive((deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints).isMusic))
         put("normalizationEnabled",kotlinx.serialization.json.JsonPrimitive(normalizationEnabled));put("primaryLoudnessDb",deckA?.loudnessDb?.let{kotlinx.serialization.json.JsonPrimitive(it)}?:kotlinx.serialization.json.JsonNull);put("primaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckA?.loudnessDb)));put("secondaryNormalizationGain",kotlinx.serialization.json.JsonPrimitive(normalizationGain(normalizationEnabled,deckB?.loudnessDb)))
+        put("pitchSemitones",kotlinx.serialization.json.JsonPrimitive(deckA?.pitchSemitones?:0));put("secondaryPitchSemitones",kotlinx.serialization.json.JsonPrimitive(deckB?.pitchSemitones?:0))
         put("tempoHandles",kotlinx.serialization.json.JsonPrimitive((if(NativeAudioState.loaded)NativeAudio.tempoHandleCount()else 0)));put("playbackRate",kotlinx.serialization.json.JsonPrimitive(deckA?.playbackRate?:1f))
         put("skipEndSilence",kotlinx.serialization.json.JsonPrimitive(skipEndSilence));put("silenceAnalysis",kotlinx.serialization.json.JsonPrimitive(silenceAnalysis?.state?:"IDLE"));put("silenceAudibleEndMs",if(silenceTailEndMs>=0)kotlinx.serialization.json.JsonPrimitive(silenceTailEndMs)else kotlinx.serialization.json.JsonNull);put("silenceQuietMs",kotlinx.serialization.json.JsonPrimitive(silenceMeter.quietMs));put("silenceSkipCount",kotlinx.serialization.json.JsonPrimitive(silenceSkipCount));put("lastSilenceSkip",kotlinx.serialization.json.JsonPrimitive(lastSilenceSkip))
         put("blendEnabled",kotlinx.serialization.json.JsonPrimitive(isCrossfadeEnabled));put("blendLengthMs",kotlinx.serialization.json.JsonPrimitive(crossfadeDurationMs));put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.incomingStartMs?:-1))
@@ -562,8 +567,8 @@ internal class DesktopDualDeckMixer(
         val deck=deck(entry)
         try {deck.durationMs;return deck} catch(t:Throwable){deck.close();throw t}
     }
-    fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){
-        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);val priorHints=transitionHints.put(trackId,checkedTransitionHints(hints))
+    fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints(),pitchSemitones:Int=0){
+        require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceParameters[trackId]=Parameters(checkedPlaybackRate(rate),checkedPitchSteps(pitchSemitones));val priorHints=transitionHints.put(trackId,checkedTransitionHints(hints))
         if(streamUrl.startsWith("riff-music:"))privateSourcesSeen=true
         val previous=sources.put(trackId,streamUrl)
         requestedSources.remove(trackId)
@@ -586,7 +591,7 @@ internal class DesktopDualDeckMixer(
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
-                sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
+                sources.keys.retainAll(trackIds.toSet());sourceParameters.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
                 privateSourcesSeen=sources.values.any{it.startsWith("riff-music:")}
                 applyPendingSettings();window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0;primaryPresentedAtFrame=0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs

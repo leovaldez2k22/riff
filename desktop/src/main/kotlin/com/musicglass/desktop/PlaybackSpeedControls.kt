@@ -23,6 +23,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     if(state.currentTrack.durationMs>14400000L){
         RiffText("Playback speed · 1×", style=RiffText.rowTitle, color=RiffColors.white)
         RiffText("This recording exceeds the four-hour pitch-preserving limit. It plays at 1×.", style=RiffText.subtitle, color=RiffColors.muted)
+        PitchControls(state.currentTrack,effectivePitchSteps(state)){}
         return
     }
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
@@ -32,15 +33,17 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
             listOf(.75f,1f,1.25f,1.5f,2f).forEach{speed->DataAction(speedLabel(speed)){draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))}}
         }
         RiffText(if(state.currentTrack.isEpisode)"Episodes share their remembered speed."else"Music returns to 1× when Riff restarts.", style=RiffText.subtitle, color=RiffColors.muted)
-        RiffText("Pitch stays unchanged. Recordings longer than four hours use 1×.", style=RiffText.subtitle, color=RiffColors.muted)
+        RiffText("Speed changes preserve pitch. Recordings longer than four hours use 1×.", style=RiffText.subtitle, color=RiffColors.muted)
+        PitchControls(state.currentTrack,effectivePitchSteps(state)){host.dispatch(DesktopCommand.SetPitch(it,state.currentEntryId))}
     }
 }
 @Composable internal fun PlaybackSpeedChip(){
     val host=LocalDesktopHost.current?:return;val state by host.state.collectAsState();val rate=effectivePlaybackSpeed(state)
-    if(rate==1f&&!state.currentTrack.isEpisode)return
+    val pitch=effectivePitchSteps(state)
+    if(rate==1f&&pitch==0&&!state.currentTrack.isEpisode)return
     var open by remember{mutableStateOf(false)}
     Box{
-        Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(speedLabel(rate), style=RiffText.subtitle, color=RiffColors.pink)}
+        Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(if(pitch==0)speedLabel(rate)else "${speedLabel(rate)} · ${pitchLabel(pitch)} st", style=RiffText.subtitle, color=RiffColors.pink)}
         if(open)Popup(popupPositionProvider=remember{object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset=IntOffset(
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),
@@ -51,4 +54,22 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
             }
         }
     }
+}
+
+@Composable internal fun PitchControls(song:SongItem,steps:Int,choose:(Int)->Unit){
+    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+        RiffText("Pitch (Key) · ${pitchLabel(steps)} semitones",style=RiffText.rowTitle,color=RiffColors.white)
+        val unavailable=pitchUnavailable(song)
+        if(unavailable!=null){RiffText(unavailable,style=RiffText.subtitle,color=RiffColors.muted);return@Column}
+        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+            PitchAction("Lower pitch",enabled=steps>PITCH_MIN_STEPS){choose((steps-1).coerceAtLeast(PITCH_MIN_STEPS))}
+            PitchAction("Raise pitch",enabled=steps<PITCH_MAX_STEPS){choose((steps+1).coerceAtMost(PITCH_MAX_STEPS))}
+            PitchAction("Reset pitch",enabled=steps!=0){choose(0)}
+        }
+        RiffText("−6 to +6 whole semitones, without changing speed. Songs only; resets when Riff restarts.",style=RiffText.subtitle,color=RiffColors.muted)
+    }
+}
+
+@Composable private fun PitchAction(text:String,enabled:Boolean,action:()->Unit){
+    Row(Modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)).riffClickable(enabled=enabled,label=text,onClick=action).padding(horizontal=RiffDesktop.rowInset,vertical=RiffDesktop.smallRadius)){RiffText(text,style=RiffText.subtitle,color=if(enabled)RiffColors.pink else RiffColors.muted)}
 }

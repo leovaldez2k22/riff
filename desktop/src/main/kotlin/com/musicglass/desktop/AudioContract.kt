@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 18
-    const val BUILD_ID = "riff-audio/2.18"
+    const val MINOR_VERSION = 19
+    const val BUILD_ID = "riff-audio/2.19"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -24,7 +24,8 @@ internal data class PreparedSource(
     val streamUrl: String,
     val expiryEpochMs: Long = 0,
     val playbackRate: Float = 1f,
-    val transitionHints: com.musicglass.desktop.automix.TransitionHints = com.musicglass.desktop.automix.TransitionHints()
+    val transitionHints: com.musicglass.desktop.automix.TransitionHints = com.musicglass.desktop.automix.TransitionHints(),
+    val pitchSemitones:Int=0
 )
 
 /** Envelope for commands sent from Desktop Host to the Audio Engine. */
@@ -70,7 +71,8 @@ internal sealed interface AudioCommand {
         val streamUrl: String,
         val expiryEpochMs: Long,
         val playbackRate:Float=1f,
-        val transitionHints:com.musicglass.desktop.automix.TransitionHints=com.musicglass.desktop.automix.TransitionHints()
+        val transitionHints:com.musicglass.desktop.automix.TransitionHints=com.musicglass.desktop.automix.TransitionHints(),
+        val pitchSemitones:Int=0
     ) : AudioCommand
 
     /** Private-pipe-only credential frame. Never part of durable playback state. */
@@ -105,7 +107,7 @@ internal sealed interface AudioCommand {
 
     // Protocol 2.10 (PLAN.md Task 2.12): a new speed for one entry, applied without a reload.
     /** [rate] in 0.05 steps from 0.5 to 2. The current entry switches with a 20 ms crossfade; the next one reopens. */
-    data class SetEntryRate(override val requestId: Long, val entryId: String, val rate: Float) : AudioCommand
+    data class SetEntryRate(override val requestId: Long, val entryId: String, val rate: Float, val pitchSemitones:Int=0) : AudioCommand
 }
 
 /** Bounds shared by the encoder and the decoder, so an out-of-range 2.8 command can be neither sent nor accepted. */
@@ -126,10 +128,10 @@ internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
         }
         is AudioCommand.SetBlend -> require(command.durationMs in 1000..12000) { "Invalid blend duration" }
         is AudioCommand.SetCrossfade -> require(command.durationMs in 1000..12000) { "Invalid crossfade duration" }
-        is AudioCommand.SetEntryRate -> { entryId(command.entryId); checkedPlaybackRate(command.rate) }
+        is AudioCommand.SetEntryRate -> { entryId(command.entryId); checkedPlaybackRate(command.rate);checkedPitchSteps(command.pitchSemitones) }
         is AudioCommand.PrepareSources -> {
             require(command.sources.size in 1..AudioProtocol.MAX_PREPARED_SOURCES) { "Invalid source batch size" }
-            command.sources.forEach { entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" } }
+            command.sources.forEach { entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" };checkedPitchSteps(it.pitchSemitones) }
             require(command.sources.map { it.entryId }.toSet().size == command.sources.size) { "Duplicate source entry id" }
         }
         else -> {}
