@@ -94,7 +94,7 @@ internal fun crossfadeSkipsItem(item:MediaItem):Boolean {
 }
 
 /** Settings → Audio → Crossfade. Off by default. */
-internal class CrossfadeSettings(context: Context) {
+internal class CrossfadeSettings(private val context: Context) {
     companion object {
         @Volatile private var instance:CrossfadeSettings?=null
         fun get(context:Context)=instance?:synchronized(this) {instance?:CrossfadeSettings(context.applicationContext).also {instance=it}}
@@ -102,13 +102,19 @@ internal class CrossfadeSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     var enabled by mutableStateOf(prefs.getBoolean("enabled", false)); private set
     var seconds by mutableIntStateOf(crossfadeSeconds(prefs.getInt("seconds", 6))); private set
-    fun updateEnabled(value: Boolean) { enabled = value; prefs.edit { putBoolean("enabled", value) } }
+    fun updateEnabled(value: Boolean) { enabled = value; prefs.edit { putBoolean("enabled", value) }; AnalysisAhead.schedule(context) }
     fun updateSeconds(value: Int) { seconds = crossfadeSeconds(value); prefs.edit { putInt("seconds", seconds) } }
     private var storedMode by mutableStateOf(blendMode(prefs))
     val mode: BlendMode get() = effectiveBlendMode(storedMode)
-    fun updateMode(value: BlendMode) { storedMode = value; prefs.edit { putString(BLEND_MODE_KEY, value.wire) } }
+    fun updateMode(value: BlendMode) { storedMode = value; prefs.edit { putString(BLEND_MODE_KEY, value.wire) }; AnalysisAhead.schedule(context) }
+    /** Automix plan 2.7: downloads analysed while the phone is idle; on by default (owner, section 9 Q4). */
+    var analyseAhead by mutableStateOf(prefs.getBoolean(ANALYSIS_AHEAD_KEY, true)); private set
+    fun updateAnalyseAhead(value: Boolean) { analyseAhead = value; prefs.edit { putBoolean(ANALYSIS_AHEAD_KEY, value) }; AnalysisAhead.schedule(context) }
     /** Reads the stored values again, after an import wrote them. */
-    fun reload() { enabled = prefs.getBoolean("enabled", false); seconds = crossfadeSeconds(prefs.getInt("seconds", 6)); storedMode = blendMode(prefs) }
+    fun reload() {
+        enabled = prefs.getBoolean("enabled", false); seconds = crossfadeSeconds(prefs.getInt("seconds", 6)); storedMode = blendMode(prefs)
+        analyseAhead = prefs.getBoolean(ANALYSIS_AHEAD_KEY, true); AnalysisAhead.schedule(context)
+    }
 }
 
 /** Equal-power curves keep the blend about as loud as either song: (outgoing, incoming). */

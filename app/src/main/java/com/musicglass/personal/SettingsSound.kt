@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.ShuffleOn
@@ -81,6 +82,13 @@ import kotlin.math.sin
     SettingsPage(model, bottom, string(R.string.settings_sound)) {
         bentoRows(
             { BlendTile(crossfade, length, { length = it }) },
+            {
+                // Automix plan 2.7: for the smart blends, which read each song's end and start.
+                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
+                        Icons.Rounded.Downloading, "settings_analyse_ahead", subtitle = string(R.string.analyse_ahead_detail))
+                }
+            },
             {
                 BentoBeside(
                     tall = { m -> BoostTile(audio, boostLevel, m) },
