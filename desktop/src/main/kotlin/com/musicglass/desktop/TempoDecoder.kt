@@ -1,9 +1,9 @@
 package com.musicglass.desktop
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-/** Content-time-preserving wrapper. SoundTouch Float32 does tempo only; pitch/rate transposition remains 1x. */
-internal class TempoDecoder(private val source:PcmDecoder,override val playbackRate:Float):PcmDecoder{
-    private var handle=try{if(source.durationMs>14400000L)throw TempoDurationLimitException();NativeAudio.tempoOpen(checkedPlaybackRate(playbackRate))}catch(error:Throwable){source.close();throw error}
+/** Content-time-preserving wrapper. SoundTouch Float32 applies tempo and pitch independently; content time depends only on tempo. */
+internal class TempoDecoder(private val source:PcmDecoder,override val playbackRate:Float,override val pitchSemitones:Int=0):PcmDecoder{
+    private var handle=try{if(source.durationMs>14400000L)throw TempoDurationLimitException();NativeAudio.tempoOpen(checkedPlaybackRate(playbackRate),checkedPitchSteps(pitchSemitones))}catch(error:Throwable){source.close();throw error}
     private val input=FloatArray(8192)
     private val inputBytes=ByteBuffer.allocateDirect(32768).order(ByteOrder.nativeOrder())
     private val outputBytes=ByteBuffer.allocateDirect(32768).order(ByteOrder.nativeOrder())

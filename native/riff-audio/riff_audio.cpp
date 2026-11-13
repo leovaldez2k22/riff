@@ -440,13 +440,13 @@ extern "C" JNIEXPORT jint JNICALL Java_com_musicglass_desktop_NativeAudio_audioT
 }
 
 
-// SoundTouch is instantiated only for non-1x tempo. Default playback remains bit-exact decode PCM.
+// SoundTouch is instantiated only for non-neutral tempo/pitch. Neutral bypass remains bit-exact decode PCM.
 struct Tempo { soundtouch::SoundTouch engine;std::mutex mutex; };
 static std::unordered_map<int64_t,std::shared_ptr<Tempo>> tempos;
 static std::shared_ptr<Tempo> tempo(JNIEnv* e,jlong id){std::lock_guard<std::mutex> lock(handlesMutex);auto it=tempos.find(id);if(it==tempos.end()){fail(e,"Tempo handle is closed");return {};}return it->second;}
-extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_tempoOpen(JNIEnv* e,jobject,jfloat speed){
-    if(!std::isfinite(speed)||speed<.5f||speed>2.f){fail(e,"Invalid tempo rate");return 0;}
-    try{auto t=std::make_shared<Tempo>();t->engine.setSampleRate(48000);t->engine.setChannels(2);t->engine.setSetting(SETTING_USE_QUICKSEEK,0);t->engine.setTempo(speed);
+extern "C" JNIEXPORT jlong JNICALL Java_com_musicglass_desktop_NativeAudio_tempoOpen(JNIEnv* e,jobject,jfloat speed,jint pitchSteps){
+    if(!std::isfinite(speed)||speed<.5f||speed>2.f||pitchSteps< -6||pitchSteps>6){fail(e,"Invalid tempo/pitch pair");return 0;}
+    try{auto t=std::make_shared<Tempo>();t->engine.setSampleRate(48000);t->engine.setChannels(2);t->engine.setSetting(SETTING_USE_QUICKSEEK,0);t->engine.setTempo(speed);t->engine.setPitch(std::pow(2.0,pitchSteps/12.0));
         auto id=nextHandle++;std::lock_guard<std::mutex> lock(handlesMutex);tempos[id]=t;return id;
     }catch(const std::exception&){fail(e,"Pitch-preserving engine initialization failed");return 0;}
 }

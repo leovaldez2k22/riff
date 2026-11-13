@@ -704,7 +704,7 @@ internal class HostContext(
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
-            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,rateFor(entry.song),facts)
+            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song))
         }
     }
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
@@ -1112,7 +1112,7 @@ internal class HostContext(
             volume=json.getValue("volume").jsonPrimitive.float,repeatMode=RepeatMode.valueOf(json.getValue("repeat").jsonPrimitive.content),
             isShuffle=json.getValue("shuffle").jsonPrimitive.boolean,shuffleSeed=json.getValue("seed").jsonPrimitive.long,
             unshuffledOrder=json["unshuffled"]?.jsonArray?.map{it.jsonPrimitive.content}?:entries.map{it.queueId},
-            musicPlaybackRate=1f,episodePlaybackRate=json["episodeRate"]?.jsonPrimitive?.float?.let(::checkedPlaybackRate)?:1f,
+            musicPlaybackRate=1f,musicPitchSemitones=0,episodePlaybackRate=json["episodeRate"]?.jsonPrimitive?.float?.let(::checkedPlaybackRate)?:1f,
             equalizerConfig=json["equalizer"]?.jsonObject?.let(::equalizerFromJson)?:migrateLegacyEqualizer(json.getValue("eq").jsonPrimitive.content),
             headphoneProfile=headphoneProfileFromJson(json["headphoneProfile"]),
             eqPreset=json.getValue("eq").jsonPrimitive.content,volumeBoost=json.getValue("boost").jsonPrimitive.boolean,boostPercent=json["boostPercent"]?.jsonPrimitive?.int?.let(::desktopBoostPercent)?:if(json.getValue("boost").jsonPrimitive.boolean)150 else 200,normalizationEnabled=json["normalize"]?.jsonPrimitive?.boolean?:false,

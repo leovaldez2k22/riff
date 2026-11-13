@@ -275,7 +275,7 @@
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/AndroidBackupImporter.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.8 deferred-record validation and Android admission limits only; no never-play or phone-playlist storage implemented. R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.8 deferred-record validation and Android admission limits only; no never-play or phone-playlist storage implemented. R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
@@ -394,8 +394,8 @@
     {
       "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt",
-      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance."
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/Crossfade.kt",
@@ -713,163 +713,163 @@
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/NeverPlayRepository.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/SqliteLibraryRepository.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/DesktopBackupExporter.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop-data/src/main/sqldelight/com/musicglass/data/Library.sq",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop-data/src/main/sqldelight/com/musicglass/data/9.sqm",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/NeverPlayCommands.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueuePlanner.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderCommands.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/LibraryCommands.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/RadioContinuation.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioQueuePolicy.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/SongActions.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffContextMenu.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffSelection.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/NowPlayingStage.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopWorkspace.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopBackupImport.kt",
       "android": "app/src/main/java/com/musicglass/personal/NeverPlay.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueuePlanner.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderCommands.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/RadioContinuation.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioQueuePolicy.kt",
       "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
-      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android\u2019s later YouTube feedback write remains Step 20/D8 under the owner\u2019s account-write hold; physical Native acceptance remains held."
+      "note": "R2.13 / PLAN 12.7, 12 November 2026: local per-owner Never play, stable IDs, bounded projection/one-time override, menus/Undo/selection and backup adapters. Android’s later YouTube feedback write remains Step 20/D8 under the owner’s account-write hold; physical Native acceptance remains held."
     },
     {
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/NeverPlayTest.kt",
@@ -1818,6 +1818,48 @@
       "android": "app/src/test/java/com/musicglass/personal/RouteResumeTest.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
       "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/PlaybackPitch.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaybackSpeed.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/PlaybackSpeedControls.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/PitchControl.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
+      "android": "app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/TempoDecoder.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaybackSpeed.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "native/riff-audio/riff_audio.cpp",
+      "android": "app/src/main/java/com/musicglass/personal/PlaybackSpeed.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/PitchContractTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/PhaseFiveTest.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
     }
   ]
 }

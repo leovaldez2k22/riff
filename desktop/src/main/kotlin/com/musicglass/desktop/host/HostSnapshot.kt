@@ -65,6 +65,7 @@ internal sealed interface DesktopCommand {
     data class SetSidebarWidth(val widthDp: Float) : Shell
     data class SetInspectorWidth(val widthDp: Float) : Shell
     data class SetAlwaysOnTop(val enabled: Boolean) : Shell
+    data class SetPitch(val semitones:Int,val expectedEntry:String?=null): Playback
     data class SetPlaybackSpeed(val rate:Float,val expectedEntry:String?=null): Playback
     data class ApplyHeadphoneProfile(val fit:AutoEqFit): Playback
     data object RevertHeadphoneProfile: Playback
@@ -285,6 +286,7 @@ internal data class HostSnapshot(
     val inspectorWidthDp: Float = 360f,
     val isAlwaysOnTop: Boolean = false,
     val musicPlaybackRate:Float=1f,
+    val musicPitchSemitones:Int=0,
     val episodePlaybackRate:Float=1f,
     val eqPreset: String = "Flat",
     val equalizerConfig:EqualizerConfig=EqualizerConfig(),

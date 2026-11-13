@@ -147,12 +147,12 @@ internal object AudioIpcTransport {
                 dataOut.writeUTF(cmd.streamUrl)
                 dataOut.writeLong(cmd.expiryEpochMs)
                 dataOut.writeFloat(checkedPlaybackRate(cmd.playbackRate))
-                writeTransitionHints(dataOut,cmd.transitionHints)
+                writeTransitionHints(dataOut,cmd.transitionHints);dataOut.writeInt(checkedPitchSteps(cmd.pitchSemitones))
             }
-            is AudioCommand.SetEntryRate -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_ENTRY_RATE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.entryId);dataOut.writeFloat(cmd.rate)}
+            is AudioCommand.SetEntryRate -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_ENTRY_RATE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.entryId);dataOut.writeFloat(cmd.rate);dataOut.writeInt(checkedPitchSteps(cmd.pitchSemitones))}
             is AudioCommand.PrepareSources -> {
                 checkedQueueCommand(cmd);baos.write(TAG_CMD_PREPARE_SOURCES.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeInt(cmd.sources.size)
-                for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints)}
+                for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints);dataOut.writeInt(checkedPitchSteps(source.pitchSemitones))}
             }
             is AudioCommand.CancelPendingOperation -> {baos.write(TAG_CMD_CANCEL.toInt());dataOut.writeLong(cmd.requestId)}
             is AudioCommand.QueryDiagnostics -> {baos.write(TAG_CMD_DIAGNOSTICS.toInt());dataOut.writeLong(cmd.requestId)}
@@ -213,7 +213,7 @@ internal object AudioIpcTransport {
                 checkedQueueCommand(AudioCommand.SetBlend(request,com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==mode}?:throw IOException("Unknown blend mode"),dataIn.readInt(),dataIn.readBoolean()))
             }
             TAG_CMD_SET_CROSSFADE -> checkedQueueCommand(AudioCommand.SetCrossfade(dataIn.readLong(),dataIn.readBoolean(),dataIn.readInt()))
-            TAG_CMD_SET_ENTRY_RATE -> checkedQueueCommand(AudioCommand.SetEntryRate(dataIn.readLong(),dataIn.readUTF(),dataIn.readFloat()))
+            TAG_CMD_SET_ENTRY_RATE -> checkedQueueCommand(AudioCommand.SetEntryRate(dataIn.readLong(),dataIn.readUTF(),dataIn.readFloat(),checkedPitchSteps(dataIn.readInt())))
             TAG_CMD_HANDSHAKE -> AudioCommand.Handshake(
                 requestId = dataIn.readLong(),
                 clientBuild = dataIn.readUTF(),
@@ -254,12 +254,13 @@ internal object AudioIpcTransport {
                 streamUrl = dataIn.readUTF(),
                 expiryEpochMs = dataIn.readLong(),
                 playbackRate = checkedPlaybackRate(dataIn.readFloat()),
-                transitionHints = readTransitionHints(dataIn)
+                transitionHints = readTransitionHints(dataIn),
+                pitchSemitones = checkedPitchSteps(dataIn.readInt())
             )
             TAG_CMD_PREPARE_SOURCES -> {
                 val request=dataIn.readLong();val count=dataIn.readInt()
                 require(count in 1..AudioProtocol.MAX_PREPARED_SOURCES){"Invalid source batch size"}
-                checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn))}))
+                checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn),checkedPitchSteps(dataIn.readInt()))}))
             }
             TAG_CMD_CANCEL -> AudioCommand.CancelPendingOperation(dataIn.readLong())
             TAG_CMD_DIAGNOSTICS -> AudioCommand.QueryDiagnostics(dataIn.readLong())

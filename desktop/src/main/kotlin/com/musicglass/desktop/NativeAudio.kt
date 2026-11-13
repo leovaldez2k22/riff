@@ -25,7 +25,7 @@ internal object NativeAudio {
         }
         NativeAudioState.loaded=true
     }
-    external fun tempoOpen(speed:Float):Long
+    external fun tempoOpen(speed:Float,pitchSemitones:Int=0):Long
     external fun tempoPut(handle:Long,buffer:ByteBuffer,frames:Int)
     external fun tempoRead(handle:Long,buffer:ByteBuffer,frames:Int):Int
     external fun tempoFlush(handle:Long)
@@ -88,6 +88,7 @@ internal interface PcmDecoder : AutoCloseable {
     fun cachedTailSnapshot():CachedTailByteSource?=null
     val sourceChannelCount:Int get()=2
     val playbackRate:Float get()=1f
+    val pitchSemitones:Int get()=0
     val artworkBytes:ByteArray? get()=null
     fun read(target: FloatArray, frames: Int): Int
     fun seek(frame: Long): Long

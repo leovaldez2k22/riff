@@ -104,6 +104,24 @@ internal class PlaybackController(private val host: HostContext) {
                     persistPlaybackSnapshot()
                     liveOrReload { listOf(AudioCommand.SetCrossfade(audioBridge.nextId(), command.enabled,snapshot.blendLengthMs)) }
                 }
+                is DesktopCommand.SetPitch -> {
+                    val shown=snapshot.asPresented()
+                    if(command.expectedEntry!=null&&command.expectedEntry!=shown.currentEntryId)return
+                    val steps=checkedPitchSteps(command.semitones)
+                    if(pitchUnavailable(shown.currentTrack)!=null)return
+                    if(snapshot.presentation?.secondary==true||shown.currentEntryId!=snapshot.currentEntryId){
+                        val entry=snapshot.queueEntries.single{it.queueId==shown.currentEntryId}
+                        select(entry,positionMs=mutableClock.value.asPresented().positionMs,play=snapshot.playWhenReady)
+                    }
+                    mutableState.value=snapshot.copy(musicPitchSemitones=steps)
+                    // Session only: never put this in settings, playback snapshots or portable backups.
+                    liveOrReload {
+                        val known=sentSources.keys+listOfNotNull(snapshot.currentEntryId)
+                        snapshot.queueEntries.filter{it.queueId in known&&!it.song.isEpisode}.map{entry->
+                            AudioCommand.SetEntryRate(audioBridge.nextId(),entry.queueId,rateFor(entry.song),effectivePitchSteps(snapshot,entry.song))
+                        }
+                    }
+                }
                 is DesktopCommand.SetPlaybackSpeed -> {
                     val shown=snapshot.asPresented()
                     if (command.expectedEntry != null && command.expectedEntry != shown.currentEntryId) return
@@ -121,7 +139,7 @@ internal class PlaybackController(private val host: HostContext) {
                         val episode = snapshot.currentTrack.isEpisode
                         val known = sentSources.keys + listOfNotNull(snapshot.currentEntryId)
                         snapshot.queueEntries.filter { it.queueId in known && it.song.isEpisode == episode }.map { entry ->
-                            AudioCommand.SetEntryRate(audioBridge.nextId(), entry.queueId, rateFor(entry.song))
+                            AudioCommand.SetEntryRate(audioBridge.nextId(), entry.queueId, rateFor(entry.song),effectivePitchSteps(snapshot,entry.song))
                         }
                     }
                 }
