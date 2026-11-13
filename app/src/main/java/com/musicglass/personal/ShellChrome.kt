@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -197,8 +196,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
             return if (rightToLeft) f.copy(centerX = barWidth - f.centerX, ghostX = barWidth - f.ghostX) else f
         }
         // Feature 1: the tabs as drawn, for the lens over them.
-        val tabs = rememberGraphicsLayer()
-        val tabsBackdrop = remember(tabs) { RiffBackdrop(tabs) }
+        val tabsBackdrop = rememberRiffBackdrop()
         Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
                 modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
@@ -245,6 +243,9 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
  * not empty space (bug 8); its bright rim; and the fainter rim trailing it. Glass segmented controls use it too.
  */
 @Composable internal fun TabLens(frame: () -> TabLensFrame, tabs: RiffBackdrop, page: RiffBackdrop?, barWidth: Float, barHeight: Float, density: Float) {
+    // 7.3: Kyant's pop-out selection wherever both sources carry a Kyant layer; Riff's lens otherwise.
+    val tabsLayer = tabs.kyant; val pageLayer = page?.kyant
+    if (tabsLayer != null && page != null && pageLayer != null && LocalGlassStyle.current.quality != GlassQuality.Solid) return KyantTabLens(frame, tabs, tabsLayer, page, pageLayer, barHeight)
     val composite = rememberRiffBackdrop()
     val bar = remember { arrayOf(Offset.Zero) }
     // Read above and below the bar: what the lens stands out of it, and the page its rim bends in from outside.

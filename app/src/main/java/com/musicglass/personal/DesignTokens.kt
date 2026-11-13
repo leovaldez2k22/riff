@@ -126,6 +126,14 @@ internal object RiffLiquidSwitch {
     val shadow = 4.dp
 }
 
+/** Kyant's pop-out tab selection (RiffKyantTabs.kt), at the demo's sizes. */
+internal object RiffLiquidTabs {
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val innerShadow = 8.dp
+    const val MAGNIFY = 1.2f
+}
+
 /** Kyant's liquid slider, at the demo's sizes (RiffLiquidSlider.kt); held, the thumb grows [PRESSED_SCALE] times. */
 internal object RiffLiquidSlider {
     val track = 6.dp
