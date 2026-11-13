@@ -2030,11 +2030,15 @@ A control must never appear in a source it samples, directly or indirectly.
 
 Keep compatibility seams, central coordinates, reader ownership and cleanup. Explicitly migrate raw recording in `GlassScene`, `PlayerBackdrop` and `TabLens`; type aliases are insufficient. One capture path per source. Preserve artwork preprocessing and standalone freshness behavior.
 
+**Started, 13 November (`RiffKyantBackdrop.kt`):** every `RiffBackdrop` from `rememberRiffBackdrop()` also carries a Kyant `LayerBackdrop`, recorded by `riffBackdropSource` from the same node only while Kyant glass reads it (`kyantReaders`); Riff's own recording still runs only while Riff glass reads it (`readers`). So the graph is the one Riff already has: page glass reads `LocalPageBackdrop` (the ambient background only), the shell's chrome reads the scene without the chrome. `riffGlass(..., kyant = true)` draws a call site with Kyant, with the look approved on 13 November (`kyantGlassLook`: bend and frost from the user's settings, fringe always on, Kyant's highlight and shadow; Frost quality keeps blur only; Solid keeps Riff's opaque drawing). Call sites move one by one after checking they sit outside their source. Still on Riff's recording: the shell scene (`GlassScene`), `PlayerBackdrop`, the tab lens composite and the frosted popups' backdrop.
+
 ### 7.2 Migrate small controls first
 
 #### 7.2.1 Buttons
 
 Migrate back/secondary controls in `ScreenParts.kt` after source proof. Preserve tags, labels, callbacks, focus and flexible text height. Sign-in controls require synthetic fixtures; visual work does not authorize account writes.
+
+**Back button done, 13 November (laptop only, phone unplugged):** `BackHeading`'s glass circle is Kyant glass over the page background (`kyant = true`); tag, label, callback and size unchanged. `RiffKyantBackdropTest`: one Kyant reader and no Riff capture for it; Solid controls fall back to Riff's opaque circle; an unmoved call site still uses Riff's capture. GPU look not yet seen on the phone.
 
 #### 7.2.2 Settings sliders/switches
 

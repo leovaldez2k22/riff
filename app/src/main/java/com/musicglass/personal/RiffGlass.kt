@@ -56,6 +56,9 @@ internal class RiffBackdrop(val layer: GraphicsLayer) {
     /** Read again each time the glass is refreshed, so a page that moved is read from where it is now. */
     var coordinates: LayoutCoordinates? = null
     var readers by mutableIntStateOf(0)
+    /** 7.1: Kyant's layer for the same source, recorded only while [kyantReaders] is above zero. */
+    var kyant: com.kyant.backdrop.backdrops.LayerBackdrop? = null
+    var kyantReaders by mutableIntStateOf(0)
 }
 
 internal val LocalRiffBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null }
@@ -69,7 +72,8 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null 
 /** A backdrop of its own: a screen's background, or a slider's or a switch's track under its glass thumb. */
 @Composable internal fun rememberRiffBackdrop(): RiffBackdrop {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { RiffBackdrop(layer) }
+    val kyant = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    return remember(layer, kyant) { RiffBackdrop(layer).also { it.kyant = kyant } }
 }
 
 /** Records what this draws into [backdrop] for the glass above it, while there is glass to read it. */
@@ -79,7 +83,7 @@ internal fun Modifier.riffBackdropSource(backdrop: RiffBackdrop): Modifier =
             backdrop.layer.record { this@drawWithContent.drawContent() }
             drawLayer(backdrop.layer)
         } else drawContent()
-    }
+    }.kyantBackdropSource(backdrop)
 
 /** What a piece of glass is for; each has its own lens and blur (plan, 1.3 step 4). */
 internal enum class GlassRole { Bar, Button, Lens, Card, Menu, Slider }
@@ -196,11 +200,14 @@ internal class GlassPiece {
 
 /**
  * Makes this control glass. [cornerRadius] null is a capsule. [zoom] magnifies what the lens shows (the drag lens);
- * [backdrop] is the page the glass reads, the shell's by default.
+ * [backdrop] is the page the glass reads, the shell's by default. [kyant]: drawn by Kyant (7.2), for a call site checked
+ * to sit outside the source it reads; Solid controls and a backdrop without a Kyant layer keep Riff's drawing.
  */
 @Composable internal fun Modifier.riffGlass(role: GlassRole, cornerRadius: Dp? = null, zoom: () -> Float = { 1f },
-    backdrop: RiffBackdrop? = LocalRiffBackdrop.current): Modifier {
+    backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false): Modifier {
     val style = LocalGlassStyle.current
+    val kyantSource = backdrop?.kyant
+    if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style)
     val spec = remember(role, style) { glassSpec(role, style) }
     val density = LocalDensity.current.density
     val layer = rememberGraphicsLayer()
