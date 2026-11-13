@@ -1991,8 +1991,7 @@ Follow pinned published implementation over discrepant documentation/examples. [
 |---|---|
 | Hardware API 31–32 | Genuine blur/color/tint; no lens |
 | API 33+ normal | Approved lens/bounded decoration |
-| Battery saver/warm | Less optional decoration. **Dispersion stays on** (owner, 13 Nov: chromatic aberration on and it remains on) |
-| Severe thermal | Existing Frost policy; no refraction |
+| Battery saver/warm/severe thermal | **No change**: the glass is not turned down for heat or battery saver, and Look & feel shows no notice (owner, 13 Nov; `glassQuality` reads only Solid controls and the Android version). Dispersion stays on |
 | Solid/high contrast | Opaque readable control; bypass capture |
 | Software/preview/detached source | Readable theme fallback |
 | Native/embedded video | Approved opaque/artwork fallback unless capture proven |
@@ -2006,7 +2005,7 @@ Riff has one dark app theme; do not copy system-dark-mode demo colors. Preserve 
 3. Keep one click owner, stable ≥48 dp target, enabled/focus/keyboard/cancel states, current callbacks and Riff haptics.
 4. Integrate motion/glass policy. Reduced motion removes stretch/pointer following/highlight travel; cancellation settles without clicking.
 5. Prove rim displacement, blur, sharp foreground, moving-source freshness and movement alignment on API 31 and API 33+ separately.
-6. Check Solid/Frost/Reduced, missing source, system light with dark Riff, attach/detach and large text.
+6. Check Solid/Frost (Reduced removed 13 Nov), missing source, system light with dark Riff, attach/detach and large text.
 
 **Phase exit:** verified graph, both editions' checks/PR gate, real GPU evidence and owner diagnostic appearance/interaction review before production rollout. Robolectric semantics/screenshots alone do not prove GPU refraction. No production control is silently migrated.
 
@@ -2052,7 +2051,7 @@ Use Kyant visual thumbs/track capture with `CapsuleSlider.kt` and `GlassControls
 
 **Sliders done, 13 November:** `CapsuleSlider` (every settings slider) draws Kyant's slider (`RiffLiquidSlider.kt`, Apache-2.0 attribution): grey track filled with Riff's pink, recorded into its own `layerBackdrop`; a 40×24 dp white thumb that, while held or dragged, swells 1.5× into glass (lens 10/14 dp, colour fringe on, Kyant's highlight and shadow) bending that track. Material 3's `Slider` still owns range, steps, disabled, finish, haptics and screen-reader values. The swell goes through `drawBackdrop`'s `layerBlock`: an outer `graphicsLayer` scale left the sampled track drawn below the thumb on the phone (`p7-slider-drag.png`), fixed in `p7-slider-drag2.png`. The player's thin seek bar (`ThinSlider`, still `GlassThumb`) moves with 7.2.3.
 
-Seen on the phone the same morning: Look & feel shows Riff's notice "Your phone is warm or saving power, so the glass has no colour fringe for now" (thermal status 2). It belongs to Riff's own renderer; the Kyant glass keeps its fringe (6.2.2 amended). The notice and that policy go when Riff's renderer is retired (Phase 9).
+Seen on the phone the same morning: Look & feel shows Riff's notice "Your phone is warm or saving power, so the glass has no colour fringe for now" (thermal status 2). It belongs to Riff's own renderer; the Kyant glass keeps its fringe (6.2.2 amended). The notice and that policy go when Riff's renderer is retired (Phase 9). Superseded the same day: the owner removed the heat and battery-saver policy and both notices outright (6.2.2), so only Solid controls and Android 12 change the glass.
 
 PR lane for switches and sliders: the first run failed three settings-screen tests because the new switch read `LocalAccessibilitySettings`, which those screens' tests do not provide; the switch and thumb now read Solid controls from `LocalGlassStyle` (Solid quality) and reduced motion from `LocalMotionPolicy`, as Riff's own glass does. The second run failed only Plus `AccessibilitySweepLandscapeTest.searchFailure` (an `IllegalArgumentException` inside Compose); it passes alone, and it also failed on 12 November before any Kyant code (lane of ae110d3), so it is an existing flaky test, not this change. The third run passed (PASS_LOCAL).
 

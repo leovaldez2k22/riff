@@ -89,7 +89,7 @@ internal fun Modifier.riffBackdropSource(backdrop: RiffBackdrop): Modifier =
 internal enum class GlassRole { Bar, Button, Lens, Card, Menu, Slider }
 
 /** How much glass the phone can afford now (1.3 step 10). Solid is high contrast: no glass at all. */
-internal enum class GlassQuality { Full, Reduced, Frost, Solid }
+internal enum class GlassQuality { Full, Frost, Solid }
 
 /** The settings and the phone's state glass is drawn under. */
 internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean = false, val frostedIntensity: Float = 1f,
@@ -105,7 +105,7 @@ internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, 
 
 /**
  * The starting values of the plan's table, then the settings: the glass intensity scales the bend; frosted glass
- * blurs more and tints more; Reduced drops the colour fringe; Frost keeps only the blur and tint (no blur on the lens).
+ * blurs more and tints more; Frost keeps only the blur and tint (no blur on the lens).
  */
 internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     val base = when (role) {
@@ -129,7 +129,6 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     }
     return when (style.quality) {
         GlassQuality.Full -> spec
-        GlassQuality.Reduced -> spec.copy(dispersion = 0f)
         // The drag lens and the slider's thumb stay clear: frosting them would hide what is under the finger.
         GlassQuality.Frost, GlassQuality.Solid -> spec.copy(blur = if (role == GlassRole.Lens || role == GlassRole.Slider) 0f
             else maxOf(spec.blur, 12f), dispersion = 0f, depth = 0f, lens = false,
@@ -141,14 +140,12 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
 internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3f * (.57735f * blurPx + .5f)) + 2f
 
 /**
- * The quality for the phone's state: power saver or a warm phone drops the colour fringe; a phone about to throttle
- * (headroom 1.0, Android's severe) or Android 12 drops the lens. An idle emulator already reads 0.9.
+ * The quality for the settings and the platform: Solid controls draw opaque; Android 12 has no lens and draws the frost.
+ * Heat and battery saver no longer turn the glass down (owner, 13 Nov).
  */
-internal fun glassQuality(sdk: Int, solid: Boolean, powerSave: Boolean, thermalHeadroom: Float?): GlassQuality = when {
+internal fun glassQuality(sdk: Int, solid: Boolean): GlassQuality = when {
     solid -> GlassQuality.Solid
     sdk < 33 -> GlassQuality.Frost
-    thermalHeadroom != null && thermalHeadroom >= 1f -> GlassQuality.Frost
-    powerSave || (thermalHeadroom != null && thermalHeadroom >= .9f) -> GlassQuality.Reduced
     else -> GlassQuality.Full
 }
 

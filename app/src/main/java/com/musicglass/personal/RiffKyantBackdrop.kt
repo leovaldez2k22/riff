@@ -32,8 +32,8 @@ internal fun Modifier.kyantBackdropSource(backdrop: RiffBackdrop): Modifier {
 
 /**
  * A piece of Riff's glass drawn by Kyant, with the look the owner approved on 13 November: bend and frost from the
- * user's Glass intensity and Frosted glass settings, the colour fringe always on (even when the phone is warm or saving
- * power), Kyant's own highlight and shadow. Android 12 and a phone about to throttle (Frost quality) keep blur only.
+ * user's Glass intensity and Frosted glass settings, the colour fringe always on, Kyant's own highlight and shadow.
+ * Android 12 (Frost quality) keeps blur only; heat and battery saver change nothing (owner, 13 Nov).
  */
 @Composable internal fun Modifier.kyantGlass(cornerRadius: Dp?, page: RiffBackdrop, source: LayerBackdrop, style: GlassStyle): Modifier {
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }

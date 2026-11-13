@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.ShuffleOn
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SlowMotionVideo
-import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Text
@@ -229,16 +228,6 @@ import kotlin.math.sin
 }
 
 /** Look and feel: a piece of real glass at the top that follows the sliders, then the switches. */
-/** The phone has turned the glass down for heat or power saver: said here, so the glass switches do not look broken. */
-@Composable private fun GlassCutTile(text: String) {
-    BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "settings_glass_cut") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-            SettingIcon(Icons.Rounded.Thermostat, on = true, tint = Coral)
-            Column(Modifier.weight(1f)) { BentoHelp(text) }
-        }
-    }
-}
-
 @Composable internal fun LookSection(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
     val preferences = LocalAccessibilitySettings.current
     SettingsPage(model, bottom, string(R.string.settings_look_and_feel)) {
@@ -246,11 +235,7 @@ import kotlin.math.sin
         if (Edition.appearance) item(key = "appearance") { Edition.AppearanceEntry(model) }
         bentoRows(
             {
-                val note = glassCutNote(android.os.Build.VERSION.SDK_INT, preferences.solidControls, LocalGlassStyle.current.quality)
-                Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {
-                    GlassSampleTile()
-                    if (note != null) GlassCutTile(string(note))
-                }
+                GlassSampleTile()
             },
             {
                 BentoSlider(string(R.string.glass_intensity), "${(preferences.glassIntensity * 100).toInt()}%", Icons.Rounded.Opacity) {
