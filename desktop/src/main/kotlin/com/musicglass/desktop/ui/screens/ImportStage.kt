@@ -54,6 +54,9 @@ import java.io.File
                 }
             }
         }
-        // Account copy is deliberately absent until session + account-write steps and D8 exist.
+        if(state.saved&&state.id.isNotBlank())item{
+            val account=LocalDesktopHost.current?.state?.collectAsState()?.value
+            if(account?.accountState is AccountState.SignedIn&&state.owner in setOf("guest",account.accountToken?.scope))DataAction("Copy to YouTube Music"){account.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(state.owner,state.id,it)))}}
+        }
     }
 }

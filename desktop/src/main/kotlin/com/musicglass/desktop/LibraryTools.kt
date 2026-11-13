@@ -70,7 +70,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 }
 @Composable internal fun PlaylistEditTools(playlist:PlaylistItem,dispatch:HostCommandSink){
     var rename by remember{mutableStateOf(false)}
+    val copyState=LocalDesktopHost.current?.state?.collectAsState()?.value
     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+        if(copyState?.accountState is AccountState.SignedIn&&playlist.scope in setOf("local","guest",copyState.accountToken?.scope))DataAction("Copy to YouTube Music"){copyState.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}}
         DataAction("Rename"){rename=true}
         var sorting by remember{mutableStateOf(false)}
         DataAction("Sort"){sorting=true}
@@ -83,13 +85,15 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
     var selecting by remember{mutableStateOf(false)}
+    val eligiblePlaylists=state.libraryPlaylists.filter{!track.scope.startsWith("account_")||it.scope==track.scope}
     RiffIconButton(RiffIcons.Add,"Add to playlist"){selecting=!selecting}
     if(selecting)Popup(alignment=Alignment.Center,onDismissRequest={selecting=false},properties=PopupProperties(focusable=true)){
         RiffLazyColumn(Modifier.width(RiffDesktop.dialogWidth).heightIn(max=RiffDesktop.dialogMaximumHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-            item{RiffText("Add to local playlist", style=RiffText.sectionHeading, color=RiffColors.white)}
+            item{RiffText("Add to playlist", style=RiffText.sectionHeading, color=RiffColors.white)}
+            if(canLikeOnAccount(track,state))item{DataAction("Add to playlist (account)"){state.accountToken?.let{host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(track),it)))};selecting=false}}
             if(track.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&track.playbackSource.startsWith("youtube:"))item{DataAction("Save offline"){host.dispatch(DesktopCommand.DownloadTrack(track));selecting=false}}
-            if(state.libraryPlaylists.isEmpty())item{RiffText("Create a playlist in Your Library first.", style=RiffText.body, color=RiffColors.muted)}
-            items(state.libraryPlaylists.size){index->val p=state.libraryPlaylists[index];DataAction(p.name){host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false}}
+            if(eligiblePlaylists.isEmpty())item{RiffText("Create a playlist in Your Library first.", style=RiffText.body, color=RiffColors.muted)}
+            items(eligiblePlaylists.size){index->val p=eligiblePlaylists[index];DataAction(p.name){host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false}}
         }
     }
 }
@@ -107,7 +111,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         DataAction("Preserve totals after retention: ${if(prefs.keepTotals)"On"else"Off"}"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=!prefs.keepTotals)))}
         DataAction("Clear history and Encore"){host.dispatch(DesktopCommand.ClearHistory)}
         DataAction("Account"){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))}
-        RiffText("Account sign-in needs a configured Desktop OAuth client. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
+        RiffText("Connect YouTube Music from Account. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
     }
 }
 

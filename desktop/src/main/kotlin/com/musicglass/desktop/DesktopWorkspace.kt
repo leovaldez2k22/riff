@@ -123,6 +123,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
+                AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
+
                 // Floating glass overlay sheet for narrow widths when inspector cannot dock
                 if (resizedConstraints.isNarrowInspectorOverlay) {
                     Box(

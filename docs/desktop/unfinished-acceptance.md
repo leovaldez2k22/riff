@@ -146,3 +146,7 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.6 signed-in streams
 
 **Owner listening/account check:** play an account-only upload and Premium-only track; compare source/quality, restart/resume, expiry/reconnect, sign-out and account switching. No automated real sign-in, account request or sound. nativeBackgroundTest, nativeAudioTest and every audio-endpoint acceptance task remain held. Full Android attestation-backend/runtime equivalence is an explicit source audit, not proved by fake credentials. [Status](signed-in-streams-status.md).
+
+## R2.7 account writes
+
+**Owner real-account check:** one owner-approved like and unlike on the real account, with specific approval for each write at that time. Any real playlist add/create/copy likewise needs its own approval; no agent test wrote to an account. **Owner screen check:** correct account/target in menus, dock/Ctrl+L, optimistic rollback notices, single/selection account picker, device source picker, copy confirmation every time, cancel/restart/resume and unknown-create existing-target recovery; narrow/wide/DPI/keyboard. nativeAudioTest/nativeBackgroundTest/endpoint/listening holds remain. Separate NotInterested feedback/dislike/Undo and mixed source audits are named follow-up implementation, not a completed R2.7 feature. [Status](account-writes-status.md).

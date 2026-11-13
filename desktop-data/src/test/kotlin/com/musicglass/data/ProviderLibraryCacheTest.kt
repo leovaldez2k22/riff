@@ -23,7 +23,7 @@ class ProviderLibraryCacheTest {
     val root=kotlin.io.path.createTempDirectory("riff-library-13-").toFile()
     try{SqliteLibraryRepository(root).use{it.upsert(TrackRecord("local","kept","Kept"));PlaylistRepository(it).create("guest","Kept playlist")}
         java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite")}").use{c->c.createStatement().use{s->s.execute("DROP TABLE provider_library_entry");s.execute("DROP TABLE provider_library_snapshot");s.execute("PRAGMA user_version=12")}}
-        SqliteLibraryRepository(root).use{db->assertEquals(13L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Kept",db.get("local","kept")!!.title);assertEquals("Kept playlist",PlaylistRepository(db).list("guest").single().title);assertNull(ProviderLibraryCache(db).load("account_a"));assertEquals("ok",db.integrity())}
+        SqliteLibraryRepository(root).use{db->assertEquals(14L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("Kept",db.get("local","kept")!!.title);assertEquals("Kept playlist",PlaylistRepository(db).list("guest").single().title);assertNull(ProviderLibraryCache(db).load("account_a"));assertEquals("ok",db.integrity())}
     }finally{root.deleteRecursively()}
  }
 }

@@ -117,6 +117,7 @@ internal sealed interface DesktopCommand {
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
     data object ClearHistory: Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
+    data class AccountWrite(val action:AccountWriteAction):Library
     data class ToggleSavedTrack(val track:SongItem): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
@@ -203,6 +204,8 @@ internal data class HostSnapshot(
     val initialized: Boolean = false,
     val busy: Boolean = false,
     val isCurrentTrackSaved:Boolean=false,
+    val accountLikes:Map<String,Boolean> = emptyMap(),
+    val accountWrite:AccountWriteView=AccountWriteView(),
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),
     val diagnosticsStatus:String?=null,

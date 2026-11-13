@@ -8,7 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class PlaylistOccurrence(val entryId:String,val trackId:String,val ordinal:Long)
-data class PlaylistUndo(val playlist:PlaylistRecord,val occurrences:List<PlaylistOccurrence>,val remoteCopyId:String?=null,val copiedEntries:Set<String> = emptySet())
+data class PlaylistTargetCopyUndo(val owner:String,val remote:String,val entries:Set<String>)
+data class PlaylistUndo(val playlist:PlaylistRecord,val occurrences:List<PlaylistOccurrence>,val remoteCopyId:String?=null,val copiedEntries:Set<String> = emptySet(),val targetCopies:List<PlaylistTargetCopyUndo> = emptyList())
 
 class PlaylistRepository(private val store:SqliteLibraryRepository) {
     companion object { const val SAVED_PLAYLIST="riff-local-saved" }
@@ -77,11 +78,14 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         val occurrences=query("SELECT entry_id,track_id,ordinal FROM playlist_entry WHERE scope=? AND playlist_id=? ORDER BY ordinal,entry_id",scope,id){PlaylistOccurrence(it.getString(1),it.getString(2),it.getLong(3))}
         val remote=query("SELECT remote_id FROM playlist_copy WHERE scope=? AND playlist_id=?",scope,id){it.getString(1)}.singleOrNull()
         val copied=query("SELECT entry_id FROM playlist_copied WHERE scope=? AND playlist_id=?",scope,id){it.getString(1)}.toSet()
-        PlaylistUndo(playlist,occurrences,remote,copied)
+        val targets=query("SELECT owner_scope,remote_id FROM playlist_copy_target WHERE source_scope=? AND playlist_id=?",scope,id){it.getString(1) to it.getString(2)}.map{(owner,target)->PlaylistTargetCopyUndo(owner,target,query("SELECT entry_id FROM playlist_copy_target_entry WHERE owner_scope=? AND source_scope=? AND playlist_id=?",owner,scope,id){it.getString(1)}.toSet())}
+        PlaylistUndo(playlist,occurrences,remote,copied,targets)
     }
     fun restoreLocal(undo:PlaylistUndo)=store.transaction(durable=true) {
         val p=undo.playlist;val scope=Scopes.validate(p.scope);require(p.remoteId==null)
         val existing=list(scope).firstOrNull{it.id==p.id};require(existing?.remoteId==null)
+        val activeTargets=query("SELECT owner_scope,remote_id FROM playlist_copy_target WHERE source_scope=? AND playlist_id=?",scope,p.id){it.getString(1) to it.getString(2)}.map{(owner,target)->PlaylistTargetCopyUndo(owner,target,query("SELECT entry_id FROM playlist_copy_target_entry WHERE owner_scope=? AND source_scope=? AND playlist_id=?",owner,scope,p.id){it.getString(1)}.toSet())}
+        val targetCopies=(activeTargets+undo.targetCopies).groupBy{it.owner}.map{(_,copies)->copies.first().copy(entries=copies.flatMap{it.entries}.toSet())}
         val originalIds=undo.occurrences.map{it.entryId}.toSet()
         val extras=query("SELECT entry_id,track_id,ordinal FROM playlist_entry WHERE scope=? AND playlist_id=? ORDER BY ordinal,entry_id",scope,p.id){PlaylistOccurrence(it.getString(1),it.getString(2),it.getLong(3))}.filter{row->row.entryId !in originalIds}
         execute("INSERT INTO playlist VALUES(?,?,?,?,?,NULL) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,description=excluded.description,updated_ms=excluded.updated_ms",scope,p.id,p.title,p.description,System.currentTimeMillis())
@@ -90,6 +94,10 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         undo.remoteCopyId?.let { remote->execute("INSERT INTO playlist_copy VALUES(?,?,?) ON CONFLICT(scope,playlist_id) DO NOTHING",scope,p.id,remote) }
         val retained=(undo.occurrences+extras).mapTo(hashSetOf()){it.entryId}
         undo.copiedEntries.filter{it in retained}.forEach{entry->execute("INSERT INTO playlist_copied VALUES(?,?,?) ON CONFLICT DO NOTHING",scope,p.id,entry)}
+        targetCopies.forEach{copy->
+            execute("INSERT INTO playlist_copy_target VALUES(?,?,?,?) ON CONFLICT DO NOTHING",copy.owner,scope,p.id,copy.remote)
+            copy.entries.filter{it in retained}.forEach{entry->execute("INSERT INTO playlist_copy_target_entry VALUES(?,?,?,?) ON CONFLICT DO NOTHING",copy.owner,scope,p.id,entry)}
+        }
     }
     fun sortLocal(id:String,sort:TrackSort,descending:Boolean=false,scope:String=Scopes.LOCAL)=store.transaction(durable=true) {
         check(list(scope).any{it.id==id&&it.remoteId==null})

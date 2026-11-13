@@ -560,12 +560,6 @@
       "note": "R2.10 copied/adapted regression or owner-approved fresh/legacy-default case, 12 November 2026."
     },
     {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffSelection.kt",
-      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
-      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
-      "note": "R2.12 / PLAN 12.8, 12 November 2026: tap/occurrence order, batch skips and popup/check polish. Desktop keyboard, paged SQLite and local-playlist adaptations; account writes held for Step 20/D8, Never play for Step 7."
-    },
-    {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueuePlanner.kt",
       "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
@@ -1208,12 +1202,6 @@
       "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
     },
     {
-      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/PlaylistImports.kt",
-      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
-      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
-      "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
-    },
-    {
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/PlaylistImportTest.kt",
       "android": "app/src/test/java/com/musicglass/personal/PlaylistImportTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
@@ -1515,12 +1503,6 @@
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ProviderLibrary.kt",
-      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
-      "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
-    },
-    {
-      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ProviderLibraryController.kt",
       "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
       "note": "R2.5 read portions/VLLM paging/fixture cases; scoped durable cache is a desktop adaptation. Mutation/full-source remainder in account-library-status.md."
@@ -1596,6 +1578,48 @@
       "android": "app/src/main/java/com/musicglass/personal/ProviderStreamResolver.kt",
       "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
       "note": "R2.6 session owner/lifetime audit and portable worker handoff; Android WebView token-runtime parity remains explicitly open."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ProviderLibrary.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/AccountWriteController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderLibraryRepository.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/AccountMutations.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderContracts.kt",
+      "portedFrom": "799aaec8909b6dd557cc9e20106145726170377d",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopCatalogParser.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
+      "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffSelection.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ProviderLibrary.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/PlaylistImports.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlaylistImport.kt",
+      "portedFrom": "bc3523a83b0352815bfb761544435b951bd615ab",
+      "note": "R2.7 like/add/create outcomes, editable batch rules or occurrence-exact confirmed copy; durable pre-create reservation is a desktop crash-safety adaptation. Mixed source rows retain their remaining audits."
     }
   ]
 }

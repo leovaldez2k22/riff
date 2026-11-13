@@ -38,7 +38,8 @@ internal class HostContext(
     internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
     internal val replayPeaks:ReplayPeaks?=null,
     internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null,
-    internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null
+    internal val accountRuntimeFactory:((File,AccountSessionCoordinator,CoroutineScope)->DesktopAccountRuntime)?=null,
+    internal val accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -152,6 +153,7 @@ internal class HostContext(
     private var handlingMusicSequence=-1L
     @Volatile private var streamRecoveryPlayIntent=false
     private val accountStreamRetries=java.util.concurrent.ConcurrentHashMap<String,Boolean>()
+    internal val accountWrites=AccountWriteController(this)
     internal val musicSessions get()=accountRuntime.sessions
     private fun syncWorkerMusic(clear:Boolean=false)=synchronized(workerMusicLock){
         if(!audioBridge.connected)return@synchronized
@@ -327,7 +329,7 @@ internal class HostContext(
                 if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
@@ -514,6 +516,14 @@ internal class HostContext(
     /** Saved-state reads since start, for the tests. */
     internal val savedLookups=java.util.concurrent.atomic.AtomicLong()
     internal fun refreshSavedState() {
+        val song=snapshot.asPresented().currentTrack
+        if(canLikeOnAccount(song,snapshot)){
+            val id=checkNotNull(song.accountVideoId());savedLookups.incrementAndGet();savedStateFor=song.id;savedStateDirty=false
+            val liked=snapshot.accountLikes[id]
+            mutableState.value=snapshot.copy(isCurrentTrackSaved=liked==true)
+            if(liked==null)accountWrites.readLike(song)
+            return
+        }
         val data=library?:return
         val id=snapshot.asPresented().currentTrack.id
         savedLookups.incrementAndGet()
@@ -907,6 +917,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            accountWrites.close()
             providerLibrary.close()
             musicCatalog.close()
             accountRuntime.close()

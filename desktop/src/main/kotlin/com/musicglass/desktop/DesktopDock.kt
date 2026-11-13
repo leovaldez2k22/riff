@@ -78,12 +78,15 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                     PlaybackSpeedChip()
                 }
 
-                // Genuine SQLite local-save state. No in-memory imitation of an account Like.
+                // The label and state follow the actual account mutation or device-local save path.
                 val saveHost=LocalDesktopHost.current
-                val saved=saveHost?.state?.collectAsState()?.value?.isCurrentTrackSaved==true
+                val saveState=saveHost?.state?.collectAsState()?.value
+                val saved=saveState?.isCurrentTrackSaved==true
+                val accountLike=saveState?.let{canLikeOnAccount(currentTrack,it)}==true
+                val reconnectLike=currentTrack.scope.startsWith("account_")&&!accountLike
                 DockIconButton(
-                    description=if(saved)"Remove local save"else"Save locally",
-                    onClick={if(currentTrack.id.isNotBlank())saveHost?.dispatch(DesktopCommand.ToggleSavedTrack(currentTrack))}
+                    description=if(reconnectLike)"Reconnect to like on YouTube Music"else if(accountLike)if(saved)"Unlike on YouTube Music"else"Like on YouTube Music"else if(saved)"Remove local save"else"Save locally",
+                    onClick={if(currentTrack.id.isNotBlank()){val token=saveState?.accountToken;saveHost?.dispatch(if(reconnectLike)DesktopCommand.SetRoute(WorkspaceRoute.Account)else if(accountLike&&token!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(currentTrack,!saved,token))else DesktopCommand.ToggleSavedTrack(currentTrack))}}
                 ){color->
                     Canvas(Modifier.size(RiffDesktop.largeArtworkRadius)){
                         withTransform({scale(size.width/24f,size.height/24f,pivot=Offset.Zero)}){drawPath(if(saved)RiffHeartFilled else RiffHeartOutline,if(saved)RiffColors.pink else color)}

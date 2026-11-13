@@ -129,3 +129,8 @@ CREATE TABLE IF NOT EXISTS scrobble_preference (key TEXT NOT NULL PRIMARY KEY,va
 CREATE TABLE IF NOT EXISTS provider_library_snapshot (scope TEXT NOT NULL PRIMARY KEY,revision INTEGER NOT NULL,updated_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS provider_library_entry (scope TEXT NOT NULL,kind TEXT NOT NULL,id TEXT NOT NULL,position INTEGER NOT NULL,payload TEXT NOT NULL,
  PRIMARY KEY(scope,kind,id),UNIQUE(scope,kind,position),FOREIGN KEY(scope) REFERENCES provider_library_snapshot(scope) ON DELETE CASCADE);
+
+CREATE TABLE IF NOT EXISTS playlist_copy_target (owner_scope TEXT NOT NULL,source_scope TEXT NOT NULL,playlist_id TEXT NOT NULL,remote_id TEXT NOT NULL,
+ PRIMARY KEY(owner_scope,source_scope,playlist_id),FOREIGN KEY(source_scope,playlist_id) REFERENCES playlist(scope,id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS playlist_copy_target_entry (owner_scope TEXT NOT NULL,source_scope TEXT NOT NULL,playlist_id TEXT NOT NULL,entry_id TEXT NOT NULL,
+ PRIMARY KEY(owner_scope,source_scope,playlist_id,entry_id),FOREIGN KEY(source_scope,playlist_id,entry_id) REFERENCES playlist_entry(scope,playlist_id,entry_id) ON DELETE CASCADE);

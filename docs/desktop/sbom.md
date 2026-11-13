@@ -132,3 +132,7 @@ R2.5 reuses existing InnerTubeX/Ktor/SQLite/SQLDelight. Music browse IDs match A
 
 
 R2.6 adds no artifact/library/host. The existing pinned InnerTubeX/Ktor/QuackJS extractor and FFmpeg remain in the separate worker, using a private protocol 2.17 session frame; Android WebView attestation equivalence is not claimed. See signed-in-streams-status.md.
+
+## Account writes — R2.7
+
+Reuses pinned InnerTubeX/Ktor/CIO, SQLite/SQLDelight and Compose. No host or artifact added. Android-approved Music WEB_REMIX like/unlike, playlist edit/private-create and next/browse read-back fields/triggers are documented in privacy.md. Schema 14/migration 13 adds cross-owner copy bookkeeping only; existing same-owner journals stay compatible. All account mutations are tested with fakes; real writes remain individually held. [Status](account-writes-status.md).

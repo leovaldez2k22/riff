@@ -29,8 +29,8 @@ internal class DesktopProvider(
     private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
     private val musicSession:MusicSession?=null,
     engine:io.ktor.client.engine.HttpClientEngine?=null
-) : MusicFeedClient {
-    private val json = Json { ignoreUnknownKeys = true }
+) : MusicFeedClient,AccountMutationClient {
+    private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
     private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
     private val client = HttpClient(originalAudioTransport) {
         followRedirects=musicSession==null
@@ -243,6 +243,20 @@ internal class DesktopProvider(
         }
         bytes
     }
+
+    private suspend fun mutationReply(call:suspend()->io.ktor.client.statement.HttpResponse):MutationReply {
+        check(musicSession!=null){"Connect a Music account first"}
+        val response=try{musicRequest(call)}catch(e:com.metrolist.innertubex.InnerTubeHttpException){if(e.status.value==401)throw MusicSessionRefused();return MutationReply(e.status.value,"")}
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(1_000_001)};require(bytes.size<=1_000_000){"Account response exceeds limit"}
+        val body=bytes.toString(Charsets.UTF_8)
+        val error=runCatching{Json.parseToJsonElement(body).jsonObject["error"]?.jsonObject?.get("status")?.jsonPrimitive?.contentOrNull}.getOrNull()
+        if(response.status.value==401||error=="UNAUTHENTICATED")throw MusicSessionRefused()
+        return MutationReply(response.status.value,body)
+    }
+    override suspend fun rating(id:String):Boolean? {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));val reply=mutationReply{tube.next(YouTubeClient.WEB_REMIX,videoId=id)};check(reply.status in 200..299){"Song rating unavailable"};return parseAccountRating(json.parseToJsonElement(reply.body))}
+    override suspend fun rate(id:String,liked:Boolean):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{if(liked)tube.likeVideo(YouTubeClient.WEB_REMIX,id)else tube.unlikeVideo(YouTubeClient.WEB_REMIX,id)}}
+    override suspend fun append(playlist:String,id:String):MutationReply {checkedRemotePlaylist(playlist);require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.addToPlaylist(YouTubeClient.WEB_REMIX,playlist,id)}}
+    override suspend fun create(title:String):MutationReply {require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.createPlaylist(YouTubeClient.WEB_REMIX,title)}}
     override fun close(){try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }
 

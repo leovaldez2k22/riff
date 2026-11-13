@@ -9,6 +9,7 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
     private var requested=false
     @Volatile var reader:ProviderLibrary?=null;private set
     fun accountChanged()=with(host){job?.cancel();generation++;reader=null;mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView());if(requested)load(false)}
+    fun mutated(){if(requested)load(true)}
     fun load(force:Boolean=false):Unit=with(host){
         requested=true
         val token=accounts.token.value;val lease=musicSessions.lease(token)

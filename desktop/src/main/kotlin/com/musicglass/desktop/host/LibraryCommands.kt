@@ -29,12 +29,14 @@ internal class LibraryCommands(private val host: HostContext) {
     fun handle(command: DesktopCommand.Library) {
         with(host) {
             when (command) {
+                is DesktopCommand.AccountWrite -> accountWrites.handle(command.action)
                 is DesktopCommand.SetNeverPlay -> changeNeverPlay(command.entry,command.blocked,command.expected)
                 is DesktopCommand.NeverPlaySelection -> blockSelection(command.tracks,command.expected)
                 is DesktopCommand.AddSelectionToPlaylist -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="Selection cleared: account changed");return}
                     require(command.tracks.size in 1..5000)
-                    val songs=command.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.scope in setOf("local","guest",command.expected.scope)}
+                    val targetScope=playlistScope(command.id)
+                    val songs=command.tracks.filter{it.available&&!it.isLive&&!it.isEpisode&&it.scope in setOf("local","guest",command.expected.scope)&&(!it.scope.startsWith("account_")||it.scope==targetScope)}
                     val result=checkNotNull(library){"Library unavailable"}.playlists.addBatchLocal(playlistId(command.id),songs.map{it.record()},playlistScope(command.id))
                     savedStateDirty=true
                     mutableState.value=snapshot.copy(notificationMessage="${result.first} added to local playlist; ${result.second} already there or repeated; ${command.tracks.size-songs.size} unavailable or unsupported")
@@ -81,7 +83,10 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)
                 is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(playlistScope(command.id), playlistId(command.id))}
-                is DesktopCommand.AddToPlaylist -> library?.playlists?.add(playlistScope(command.id), playlistId(command.id), command.track.record())
+                is DesktopCommand.AddToPlaylist -> {
+                    val target=playlistScope(command.id);check(!command.track.scope.startsWith("account_")||command.track.scope==target){"Keep account-only songs in their owning account's playlists"}
+                    library?.playlists?.add(target,playlistId(command.id),command.track.record())
+                }
                 is DesktopCommand.RemovePlaylistEntry -> edit(command.id){it.remove(playlistScope(command.id), playlistId(command.id), command.entryId)}
                 is DesktopCommand.ReorderPlaylist -> edit(command.id){it.reorder(playlistScope(command.id), playlistId(command.id), command.entries)}
                 is DesktopCommand.SortPlaylist -> edit(command.id){it.sortLocal(playlistId(command.id),command.sort,command.descending,playlistScope(command.id))}
