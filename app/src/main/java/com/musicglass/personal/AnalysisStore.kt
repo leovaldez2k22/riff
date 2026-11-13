@@ -21,7 +21,9 @@ internal const val ANALYSIS_VERSION = 1
  * Automix stage 4: a build with the beat model keeps its analyses apart, so stage 2's beats are not read as the model's.
  * The model runs only for Automix (owner, 31 Oct): Smart and the silence skip write [ANALYSIS_VERSION] files even then.
  */
-internal const val ANALYSIS_VERSION_MODEL = 2
+internal const val ANALYSIS_VERSION_MODEL = 3
+/** The model's analyses before Automix plan 1.1 (beats on whole frames, tempo from the median gap): read as missing. */
+internal const val ANALYSIS_VERSION_MODEL_FRAMES = 2
 /** The most parts kept; past it the least recently used go. About 12 MB. */
 internal const val ANALYSIS_KEEP = 3_000
 
@@ -98,7 +100,7 @@ internal fun analyseDownload(context: Context, mediaId: String, audio: File) {
         if (part == "head" && !smart) continue
         val key = "$mediaId:$part"
         if (store.read(key, model)?.takeIf { part == "head" || !shortLocalTail(it) } != null) continue
-        TrackAnalysis.envelope(context, Uri.fromFile(audio), from, length, model)?.let { store.write(key, it, model) }
+        TrackAnalysis.envelope(context, Uri.fromFile(audio), from, length, model, beats = mode == BlendMode.Automix)?.let { store.write(key, it, model) }
     }
 }
 

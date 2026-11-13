@@ -193,4 +193,21 @@ class CrossfadeOwnerTest {
             assertTrue(lateMain + tail <= base * (1f + 1f / HANDOFF_STEPS) + 1e-6f)
         }
     }
+
+    // Automix plan 1.3: at another speed the fade ends with the outgoing song's sound.
+    @Test fun atOneAndAQuarterSpeedTheFadeEndsWithTheSong() {
+        val overlap = 6_000L
+        for (speed in listOf(.8f, 1f, 1.25f)) {
+            val clockMs = blendClockMs(overlap, speed)
+            val owner = CrossfadeOwner()
+            val grant = owner.take("a", "b", clockMs, 1f, 0)!!
+            var now = 0L; var levels: CrossfadeLevels? = null
+            while (levels?.progress != 1f) { now += 16; levels = owner.levels(grant, now, true, true) }
+            // The song moved speed x the clock: where it is when the fade ends, against the 6 s of song the fade covers.
+            val songMs = now * speed
+            assertEquals("at ${speed}x the fade ends within 200 ms of the song's last audible block", overlap.toFloat(), songMs, 200f)
+        }
+        assertEquals("a broken speed counts as 1", 6_000L, blendClockMs(6_000, Float.NaN))
+        assertEquals(6_000L, blendClockMs(6_000, 0f))
+    }
 }

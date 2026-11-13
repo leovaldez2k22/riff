@@ -108,4 +108,45 @@ class SmartTransitionTest {
 
     @Test fun noDownbeatNearTheStartKeepsStageOne() =
         assertNull(alignToBeats(SmartPlan(190_300, 198_000, 1_200), grid(100_000, 80), grid(150, 60)))
+
+    // Automix plan 1.9: each plan says why it is placed as it is.
+    private fun beats(bpm: Double, firstMs: Long, bars: Int, confidence: Float = .9f, downbeat: Float = .9f): BeatGrid {
+        val beat = 60_000.0 / bpm
+        return BeatGrid(bpm, LongArray(bars * 4) { (firstMs + it * beat).toLong() }, LongArray(bars) { (firstMs + it * beat * 4).toLong() }, confidence, downbeat)
+    }
+    private fun withBeats(e: TrackEnvelope, grid: BeatGrid?) = TrackEnvelope(e.startMs, e.loudnessDb, e.lowDb, e.durationMs, grid)
+
+    @Test fun eachPlanSaysWhy() {
+        val tailLevels = envelope(150_000, 200_000, -10f to 400, -80f to 50)
+        val headLevels = envelope(0, 180_000, -10f to 300)
+        val tail = withBeats(tailLevels, beats(120.0, 150_000, 20))
+        val head = withBeats(headLevels, beats(120.0, 0, 15))
+        fun why(t: TrackEnvelope, h: TrackEnvelope?, onBeat: Boolean = true) = planSmartTransition(t, h, onBeat = onBeat)!!.why
+        assertEquals(PlanWhy.SMART, why(tail, head, onBeat = false))
+        assertEquals(PlanWhy.NO_HEAD, why(tail, null))
+        assertEquals(PlanWhy.NO_BEATS_OUT, why(tailLevels, head))
+        assertEquals(PlanWhy.NO_BEATS_IN, why(tail, headLevels))
+        assertEquals(PlanWhy.UNSURE, why(tail, withBeats(headLevels, beats(120.0, 0, 15, confidence = .2f))))
+        assertEquals("the outgoing song's downbeats end long before its blend", PlanWhy.NO_DOWNBEAT_IN_REACH,
+            why(withBeats(tailLevels, beats(120.0, 150_000, 8)), head))
+        assertEquals(PlanWhy.ECHO, why(tail, withBeats(headLevels, beats(100.0, 0, 12))))
+        assertEquals("no phrase line found: aligned on a downbeat", PlanWhy.ALIGNED, why(tail, head))
+        // The bass comes and goes every fourth bar from the third, so the phrase is known.
+        val low = FloatArray(450) { block -> val bar = block / 20; if (block >= 400) -80f else if (bar < 2 || ((bar - 2) / 4) % 2 == 1) -30f else -10f }
+        val phrased = TrackEnvelope(150_000, tailLevels.loudnessDb, low, 200_000, beats(120.0, 150_000, 23))
+        assertEquals("the phrase found from the bass", PlanWhy.ALIGNED_PHRASE, why(phrased, head))
+    }
+
+    // Automix plan 1.4: the monitor asks five times a second; the planner runs once per change of its inputs.
+    @Test fun planningRunsOncePerChangeOfItsInputs() {
+        val memo = PlanMemo()
+        val tail = envelope(155_000, 200_000, -10f to 300, -18f to 80, -70f to 70)
+        repeat(50) { memo.plan(listOf("a", "b", tail, 0f)) { planSmartTransition(tail, null) } }
+        assertEquals(1, memo.runs)
+        memo.plan(listOf("a", "b", tail, -3f)) { planSmartTransition(tail, null) }
+        assertEquals("a new gain is a new plan", 2, memo.runs)
+        val again = envelope(155_000, 200_000, -10f to 300, -18f to 80, -70f to 70)
+        memo.plan(listOf("a", "b", again, -3f)) { planSmartTransition(again, null) }
+        assertEquals("a re-read analysis is a new plan, even with the same levels", 3, memo.runs)
+    }
 }

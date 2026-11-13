@@ -118,19 +118,20 @@ internal object TrackAnalysis {
     /**
      * The envelope of [lengthMs] from [fromMs] (negative: that far before the end), or null when it cannot be read.
      * [beatModel]: the beats are the model's (Automix only, owner 31 Oct); otherwise stage 2's light tracker's.
+     * [beats]: false where nothing reads them (Automix plan 1.8): no onsets and no tracker run at all.
      */
-    fun envelope(context: Context, source: Uri, fromMs: Long, lengthMs: Long, beatModel: Boolean): TrackEnvelope? =
+    fun envelope(context: Context, source: Uri, fromMs: Long, lengthMs: Long, beatModel: Boolean, beats: Boolean = true): TrackEnvelope? =
         envelope({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) }, fromMs, lengthMs, null,
-            if (beatModel) Edition.beatAnalysis(context) else null)
+            if (beatModel) Edition.beatAnalysis(context) else null, beats)
 
     /**
      * A cached stream's tail. Read with Media3's extractor, which goes to the tail by the container's index; the
      * platform's reads a WebM file's clusters from the start, into the part that was never cached. [knownDurationMs]
      * stands in for a container that does not say its length.
      */
-    fun envelope(context: Context, cached: CachedTail, knownDurationMs: Long?, head: Boolean = false, beatModel: Boolean): TrackEnvelope? = cached.source.use { bytes ->
+    fun envelope(context: Context, cached: CachedTail, knownDurationMs: Long?, head: Boolean = false, beatModel: Boolean, beats: Boolean = true): TrackEnvelope? = cached.source.use { bytes ->
         envelope({ Media3Demuxer(MediaExtractorCompat(context).also { it.setDataSource(bytes) }) }, if (head) 0 else -cached.tailMs, cached.tailMs, knownDurationMs,
-            if (beatModel) Edition.beatAnalysis(context) else null)
+            if (beatModel) Edition.beatAnalysis(context) else null, beats)
     }
 
     /**
@@ -141,10 +142,10 @@ internal object TrackAnalysis {
         decode({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) },
             { duration -> (duration * atShare.coerceIn(0.0, 1.0)).toLong().coerceAtMost((duration - lengthMs).coerceAtLeast(0)) }, lengthMs, null, sink)
 
-    private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?): TrackEnvelope? {
+    private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?, beats: Boolean): TrackEnvelope? {
         var builder: EnvelopeBuilder? = null
         val duration = decode(open, { duration -> if (fromMs < 0) duration + fromMs else fromMs }, lengthMs, knownDurationMs) { rate, channels, at ->
-            EnvelopeBuilder(rate, channels, at, model).also { builder = it }.let { b -> PcmSink(b::add) }
+            EnvelopeBuilder(rate, channels, at, model, beats || model != null).also { builder = it }.let { b -> PcmSink(b::add) }
         } ?: return null
         return builder?.build(duration)
     }
