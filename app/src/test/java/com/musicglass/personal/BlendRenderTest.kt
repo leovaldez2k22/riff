@@ -75,6 +75,26 @@ class BlendRenderTest {
         assertEquals("the volumes are the plain law's", plain.volumes, trimmed.volumes)
     }
 
+    // Automix plan 1.2: the envelope's K-weighted lane is the meter's own measure.
+    @Test fun theEnvelopesKWeightedLaneIsTheMeters() {
+        // At 48 kHz the filters designed from the analog prototypes are the standard's published coefficients.
+        val shelf = KWeighting.shelf(48_000); val reference = Biquad(1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, .73248077421585)
+        val high = KWeighting.highPass(48_000); val referenceHigh = Biquad(1.0, -2.0, 1.0, -1.99004745483398, .99007225036621)
+        val noise = java.util.Random(5)
+        repeat(4_800) { val x = noise.nextGaussian() * .1; assertEquals(reference.next(x), shelf.next(x), 1e-9); assertEquals(referenceHigh.next(x), high.next(x), 1e-9) }
+        // A tone and a noise, 3 s each: the lane's blocks, as power, match the meter over the same 3 s (less its -0.691).
+        for (pcm in listOf(BlendFixtures.sine(5_000.0, 0, 3_000, -12.0), BlendFixtures.noise(7, 0, 3_000, -20.0))) {
+            val envelope = EnvelopeBuilder(rate, 2, 0, beats = false).apply { add(pcm.samples) }.build(3_000)
+            val lane = 10 * log10(envelope.kDb!!.map { Math.pow(10.0, it / 10.0) }.average())
+            val meter = BlendMetrics.shortTermLoudness(pcm.samples.toFloats(), rate, 2, windowMs = 3_000).single() + .691
+            assertEquals(meter, lane, .05)
+        }
+        // The shelf: a 5 kHz tone reads about 4 dB louder than its unweighted level.
+        val tone = BlendFixtures.sine(5_000.0, 0, 1_000, -12.0)
+        val e = EnvelopeBuilder(rate, 2, 0, beats = false).apply { add(tone.samples) }.build(1_000)
+        assertTrue("${e.kDb!![5] - e.loudnessDb[5]} dB over (stereo sums 3 dB more)", e.kDb[5] - e.loudnessDb[5] in 6.5f..7.5f)
+    }
+
     // Automix plan 1.10's acceptance: two click tracks 3 % apart, aligned by the planner and rendered.
     private fun clicks(bpm: Double, startMs: Long, ms: Long): Pair<BlendRenderer.Pcm, BeatGrid> {
         val beat = 60_000.0 / bpm
