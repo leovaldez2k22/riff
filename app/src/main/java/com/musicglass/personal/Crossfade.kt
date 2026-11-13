@@ -293,7 +293,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
      * Automix plan 1.2: the blend's loudness trim, linear, for the outgoing (tail) and incoming (main) players'
      * boosters, in both editions; (1, 1) when no blend is playing.
      */
-    private val blendTrim:(Float,Float)->Unit={_,_->},private val log: (String) -> Unit) {
+    private val blendTrim:(Float,Float)->Unit={_,_->},
+    /** Automix plan 1.11: two songs of one album that run into each other play without a blend, in every mode. */
+    private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     private val dataSaver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
     private val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
@@ -359,7 +361,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 }
                 val nextIndex=main.nextMediaItemIndex
                 val nextItem=if(nextIndex>=0) main.getMediaItemAt(nextIndex) else null
-                val skipNext=nextItem==null || crossfadeSkipsItem(nextItem)
+                val skipNext=nextItem==null || crossfadeSkipsItem(nextItem) || skipBlend(item,nextItem)
                 // Automix stage 1: the analysed end and outro move the blend; without them it is the plain one, with the bass swap.
                 val blend=if(nextIndex>=0 && !skipNext && effectiveBlendMode(prefs)!=BlendMode.Crossfade) smart(item,main.getMediaItemAt(nextIndex)) else null
                 val plan=blend?.plan?.takeIf {main.duration>0 && it.endMs<=main.duration}

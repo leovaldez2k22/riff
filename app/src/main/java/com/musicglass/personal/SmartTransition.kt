@@ -160,12 +160,42 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f,
     /** Automix plan 1.2: Riff+'s shelved law plays the blend, so the trim is predicted with its gains. */
     shelved: Boolean = false): SmartPlan? {
-    val stage = planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals) ?: return null
+    // Automix plan 1.11 and owner, section 9 Q8: two songs that run into each other get a 3 s blend; on the same
+    // album the coordinator plays them without one.
+    val stage = (if (outgoing != null && incoming != null && gaplessJoin(outgoing, incoming)) gaplessPlan(outgoing) else null)
+        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals) ?: return null
     if (stage.echo != null) return stage
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
     return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb,
         if (shelved) shelvedGains(stage) else ::plainGains))
 }
+
+/**
+ * Automix plan 1.11: the outgoing song plays loud to its very end and the incoming one starts loud at once: the last
+ * and first [GAPLESS_EDGE_MS] are within [GAPLESS_BELOW_BODY_DB] of each song's body, with no gap of silence.
+ */
+internal fun gaplessJoin(tail: TrackEnvelope, head: TrackEnvelope): Boolean {
+    val tailBody = tail.bodyDb ?: return false; val headBody = head.bodyDb ?: return false
+    if (head.startMs != 0L || (head.audibleStartMs() ?: return false) > GAPLESS_SILENCE_MS) return false
+    val end = minOf(tail.endMs, tail.durationMs)
+    if (end < tail.durationMs - GAPLESS_SILENCE_MS || (tail.audibleEndMs() ?: return false) < tail.durationMs - GAPLESS_SILENCE_MS) return false
+    val last = tail.meanDb(tail.loudnessDb, end - GAPLESS_EDGE_MS, end) ?: return false
+    val first = head.meanDb(head.loudnessDb, 0, GAPLESS_EDGE_MS) ?: return false
+    return last >= tailBody + GAPLESS_BELOW_BODY_DB && first >= headBody + GAPLESS_BELOW_BODY_DB
+}
+internal const val GAPLESS_EDGE_MS = 300L
+internal const val GAPLESS_BELOW_BODY_DB = -6f
+internal const val GAPLESS_SILENCE_MS = 100L
+
+/** Owner, section 9 Q8: a song that runs into another not of its album blends over 3 s, to its end. */
+internal fun gaplessPlan(tail: TrackEnvelope): SmartPlan {
+    val end = tail.durationMs
+    return SmartPlan(end - SMART_MIN_BLEND_MS, end, 0, why = PlanWhy.GAPLESS)
+}
+
+/** Automix plan 1.11: the same album, by its title. */
+internal fun sameAlbum(outgoing: String?, incoming: String?): Boolean =
+    !outgoing.isNullOrBlank() && outgoing.trim().equals(incoming?.trim(), ignoreCase = true)
 
 /** Automix plan 1.2: the gains a blend plays at [progress], at [atMs] of the outgoing song: (outgoing, incoming). */
 internal typealias GainLaw = (progress: Float, atMs: Long) -> Pair<Float, Float>
@@ -197,6 +227,8 @@ internal object PlanWhy {
     const val ECHO = "echo"
     const val ALIGNED = "aligned"
     const val ALIGNED_PHRASE = "aligned_phrase"
+    /** Automix plan 1.11: the songs run into each other; 3 s to the end. */
+    const val GAPLESS = "gapless"
 }
 
 private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallbackMs: Long, incomingIsMusic: Boolean, onBeat: Boolean,
@@ -249,17 +281,30 @@ private const val BEAT_REACH_MS = 2_500L
 internal fun alignToBeats(plan: SmartPlan, outgoing: BeatGrid?, incoming: BeatGrid?, phase: Int? = null): SmartPlan? {
     outgoing ?: return null; incoming ?: return null
     if (!beatsSure(outgoing, incoming)) return null
+    // Automix plan 1.10: two tempos apart drift by the gap's share of each beat, so the blend is no longer than it
+    // takes them to drift a quarter beat (at least 3 s); the start moves later to fit.
+    val gap = foldedTempoGap(outgoing.bpm, incoming.bpm)
+    val longest = maxOf((outgoing.beatMs / 4 / maxOf(gap, MIN_TEMPO_GAP)).toLong(), SMART_MIN_BLEND_MS).coerceAtMost(SMART_MAX_BLEND_MS)
+    val wanted = maxOf(plan.startMs, plan.endMs - longest)
     val fits = outgoing.downbeatsMs.withIndex().filter { (_, ms) ->
-        abs(ms - plan.startMs) <= BEAT_REACH_MS && plan.endMs - ms in SMART_MIN_BLEND_MS..SMART_MAX_BLEND_MS }
+        abs(ms - wanted) <= BEAT_REACH_MS && plan.endMs - ms in SMART_MIN_BLEND_MS..longest }
     if (fits.isEmpty()) return null
     // Report 1.2: the phrase test was `index % 4 == 0`, counted from wherever the analysed window happened to begin,
     // so it hit the song's real phrase lines about one time in four.
-    val phrase = phase?.let { p -> fits.filter { (it.index - p).mod(PHRASE_BARS) == 0 }.minByOrNull { abs(it.value - plan.startMs) } }
-    val start = phrase?.value ?: fits.minBy { abs(it.value - plan.startMs) }.value
-    val entry = incoming.downbeatsMs.firstOrNull { it >= plan.incomingStartMs - 50 } ?: return null
+    val phrase = phase?.let { p -> fits.filter { (it.index - p).mod(PHRASE_BARS) == 0 }.minByOrNull { abs(it.value - wanted) } }
+    val start = phrase?.value ?: fits.minBy { abs(it.value - wanted) }.value
+    // 1.10: past 1.5 % the downbeats meet at the swap, the blend's middle, so they are half the drift apart at either end.
+    val meet = if (gap > MEET_AT_SWAP_GAP) swapOnDownbeat(SmartPlan(start, plan.endMs, 0), outgoing, incoming)?.atMs else null
+    val lead = (meet ?: start) - start
+    val entry = incoming.downbeatsMs.firstOrNull { it - lead >= plan.incomingStartMs - 50 }?.let { it - lead } ?: return null
     if (entry - plan.incomingStartMs > SMART_MAX_INTRO_SKIP_MS) return null
-    return SmartPlan(start, plan.endMs, entry, onBeat = true)
+    return SmartPlan(start, plan.endMs, entry.coerceAtLeast(0), onBeat = true)
 }
+
+/** Automix plan 1.10: the smallest tempo gap the blend's length is drawn from (a 0.5 % gap allows 50 beats). */
+private const val MIN_TEMPO_GAP = .005
+/** Automix plan 1.10: above this gap the two songs' downbeats meet at the swap instead of the start. */
+internal const val MEET_AT_SWAP_GAP = .015
 
 /** Report 2.3: bars to a phrase, and how sure the phase must be (its best score in standard deviations above the mean). */
 internal const val PHRASE_BARS = 4
