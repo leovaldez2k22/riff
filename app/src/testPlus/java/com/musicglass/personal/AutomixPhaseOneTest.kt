@@ -93,7 +93,8 @@ class AutomixPhaseOneTest {
     // 1.4: lyrics as a vocal prior.
     @Test fun aBlendThatWouldSingOverItselfStartsLater() {
         val tail = envelope(155_000, 200_000, -10f to 300, -18f to 80, -70f to 70)
-        val head = envelope(0, 180_000, -10f to 300)
+        // A 12 s intro of its own, too long to skip, so the blend keeps the outro's length (Automix plan 2.4).
+        val head = envelope(0, 180_000, -25f to 120, -10f to 180)
         val sungOut = listOf(186_000L..190_000L); val sungIn = listOf(0L..5_000L)
         val plain = planSmartTransition(tail, head, onBeat = false)!!
         assertTrue(vocalOverlapBeats(plain, sungOut, sungIn, 500.0) > VOCAL_CLASH_BEATS)

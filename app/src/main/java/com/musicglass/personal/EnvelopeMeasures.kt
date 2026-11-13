@@ -1,0 +1,100 @@
+package com.musicglass.personal
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.pow
+
+/*
+ * Measures read from a song's audio or its [TrackEnvelope] beside the Smart planner (SmartTransition.kt): BS.1770's
+ * K-weighting (Automix plan 1.2), the bass-phase cross-check on downbeats (2.2) and how a song ends (2.4).
+ */
+
+/** One second-order section, direct form I, in doubles. */
+internal class KSection(private val b0: Double, private val b1: Double, private val b2: Double, private val a1: Double, private val a2: Double) {
+    private var x1 = 0.0; private var x2 = 0.0; private var y1 = 0.0; private var y2 = 0.0
+    fun next(x: Double): Double {
+        val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y
+    }
+}
+
+/**
+ * ITU-R BS.1770's K-weighting at any sample rate: its high shelf (+4 dB above about 1.7 kHz) and its high-pass (about
+ * 38 Hz), from the analog prototypes the standard's 48 kHz coefficients come from.
+ */
+internal object KWeighting {
+    fun shelf(rate: Int): KSection {
+        val k = kotlin.math.tan(PI * 1681.974450955533 / rate); val q = .7071752369554196
+        val vh = 10.0.pow(3.999843853973347 / 20); val vb = vh.pow(.4996667741545416)
+        val a0 = 1 + k / q + k * k
+        return KSection((vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
+    }
+    fun highPass(rate: Int): KSection {
+        val k = kotlin.math.tan(PI * 38.13547087602444 / rate); val q = .5003270373238773
+        val a0 = 1 + k / q + k * k
+        return KSection(1.0, -2.0, 1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
+    }
+}
+
+/** Automix plan 2.2: how a beat's low band is read for [bassPhaseScores]. */
+internal enum class BassPhaseMeasure {
+    /** The low band's level at the beat (its block or the next, the kick's body). */
+    Level,
+    /** How far the low band rises into the beat from the block before. */
+    Rise,
+}
+
+/**
+ * Automix plan 2.2: for each phase k of the bar (0 is the grid's own downbeats, 1 the beat after them, and so on), the
+ * mean low-band score of the beats at that phase, from [envelope]'s 100 ms low lane. Null for fewer than 16 beats or a
+ * grid whose bars are not four beats.
+ */
+internal fun bassPhaseScores(grid: BeatGrid, envelope: TrackEnvelope, measure: BassPhaseMeasure): FloatArray? {
+    val beats = grid.beatsMs; val downs = grid.downbeatsMs
+    if (beats.size < 16 || downs.size < 2) return null
+    val first = beats.indices.minBy { abs(beats[it] - downs[0]) }
+    val perBar = downs.toList().zipWithNext { a, b -> beats.count { it in a until b } }.sorted().let { it[it.size / 2] }
+    if (perBar != 4) return null
+    val low = envelope.lowDb
+    val sums = DoubleArray(4); val counts = IntArray(4)
+    for (i in beats.indices) {
+        val block = ((beats[i] - envelope.startMs) / ENVELOPE_BLOCK_MS).toInt()
+        if (block < 1 || block + 1 >= low.size) continue
+        val at = maxOf(low[block], low[block + 1], BASS_FLOOR_DB)
+        val value = if (measure == BassPhaseMeasure.Level) at else at - maxOf(low[block - 1], BASS_FLOOR_DB)
+        val k = (i - first).mod(4)
+        sums[k] += value; counts[k]++
+    }
+    if (counts.any { it == 0 }) return null
+    return FloatArray(4) { (sums[it] / counts[it]).toFloat() }
+}
+private const val BASS_FLOOR_DB = -70f
+
+/**
+ * Automix plan 2.2: a grid whose downbeats the bass contradicts, another phase of the bar louder in the low band by
+ * [BASS_PHASE_MARGIN_DB], is half as sure of them. On the owner's set (13 November) this took windows passing the
+ * downbeat gate from 91 % to 94 % right, flagging 4 wrong windows and 3 right ones (reading the bass's rise into each
+ * beat did worse).
+ */
+internal fun bassChecked(grid: BeatGrid, envelope: TrackEnvelope): BeatGrid {
+    val scores = bassPhaseScores(grid, envelope, BassPhaseMeasure.Level) ?: return grid
+    if ((1..3).none { scores[it] > scores[0] + BASS_PHASE_MARGIN_DB }) return grid
+    return BeatGrid(grid.bpm, grid.beatsMs, grid.downbeatsMs, grid.confidence, grid.downbeatConfidence / 2)
+}
+internal const val BASS_PHASE_MARGIN_DB = 2f
+
+/** Automix plan 2.4: how a song ends. */
+internal sealed interface Ending {
+    /** It fades from [startMs] of the song to its end. */
+    data class FadeOut(val startMs: Long) : Ending
+    data object Cold : Ending
+    data object RingOut : Ending
+    data object Plain : Ending
+}
+/** Automix plan 2.4's thresholds for [TrackEnvelope.ending]. */
+internal const val FADE_DB_PER_S = -1.5
+internal const val FADE_MIN_MS = 4_000L
+internal const val FADE_MAX_MS = 10_000L
+internal const val COLD_DROP_DB = 20f
+internal const val COLD_MS = 300L

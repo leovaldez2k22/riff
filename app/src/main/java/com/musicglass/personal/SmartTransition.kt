@@ -50,6 +50,50 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
     fun audibleStartMs(): Long? = loudnessDb.indexOfFirst { it > AUDIBLE_DBFS }.takeIf { it >= 0 }?.let(::timeOf)
     /** Just after the last sound, with 300 ms left for a reverb. */
     fun audibleEndMs(): Long? = loudnessDb.indexOfLast { it > AUDIBLE_DBFS }.takeIf { it >= 0 }?.let { minOf(timeOf(it + 1) + 300, durationMs) }
+    /**
+     * Automix plan 2.4: how the song ends, from its last audible 10 s. A fade-out falls at least
+     * [FADE_DB_PER_S] dB a second over its last 4 s or more (the longest such stretch is the fade); a cold ending drops
+     * [COLD_DROP_DB] from near the body to silence within [COLD_MS]; a ring-out takes longer than that but is no fade;
+     * anything else is plain. Null without an audible end or a body.
+     */
+    fun ending(): Ending? {
+        val end = audibleEndMs() ?: return null; val body = bodyDb ?: return null
+        val last = loudnessDb.indexOfLast { it > AUDIBLE_DBFS }.takeIf { it >= 0 } ?: return null
+        // The longest stretch ending at the last sound whose least-squares slope is a fade.
+        var fadeBlocks = 0
+        for (blocks in (FADE_MAX_MS / ENVELOPE_BLOCK_MS).toInt() downTo (FADE_MIN_MS / ENVELOPE_BLOCK_MS).toInt()) {
+            val from = last + 1 - blocks
+            if (from < 0) continue
+            if (slopeDbPerS(from, last + 1) <= FADE_DB_PER_S) { fadeBlocks = blocks; break }
+        }
+        if (fadeBlocks > 0) {
+            // A fitted stretch may take in a little of the level before the fall: the fade starts where the song last
+            // stood within 1.5 dB of its body, inside the stretch and at least 4 s before the end.
+            val fitted = last + 1 - fadeBlocks
+            val stood = maxOf(loudnessDb.indexOfLast { it >= body - 1.5f } + 1, fitted)
+            // A sudden drop near the end steepens a fitted stretch too; only a fall that itself lasts 4 s is a fade.
+            if ((last + 1 - stood).toLong() * ENVELOPE_BLOCK_MS >= FADE_MIN_MS) return Ending.FadeOut(timeOf(stood))
+        }
+        // Where the song was last near its body: from there to silence is how it stops.
+        val loud = loudnessDb.indexOfLast { it >= body + OUTRO_BELOW_DB }.takeIf { it >= 0 } ?: return Ending.Plain
+        val stopMs = (last + 1 - loud).toLong() * ENVELOPE_BLOCK_MS
+        val after = loudnessDb.getOrNull(last + 1) ?: AUDIBLE_DBFS
+        return when {
+            stopMs <= COLD_MS && loudnessDb[loud] - after >= COLD_DROP_DB -> Ending.Cold
+            stopMs <= FADE_MIN_MS -> Ending.RingOut
+            else -> Ending.Plain
+        }
+    }
+    /** The least-squares slope of the loudness lane over blocks [from] until [to], in dB a second. */
+    private fun slopeDbPerS(from: Int, to: Int): Double {
+        val n = to - from; if (n < 2) return 0.0
+        val meanX = (n - 1) / 2.0; val meanY = (from until to).sumOf { maxOf(loudnessDb[it], AUDIBLE_DBFS).toDouble() } / n
+        var sxy = 0.0; var sxx = 0.0
+        for (k in 0 until n) { val dx = k - meanX; sxy += dx * (maxOf(loudnessDb[from + k], AUDIBLE_DBFS) - meanY); sxx += dx * dx }
+        return sxy / sxx * (1_000.0 / ENVELOPE_BLOCK_MS)
+    }
+    /** Automix plan 2.4: how long the song takes from [fromMs] (where it is entered) to reach its body; null without a build-up. */
+    fun introLengthMs(fromMs: Long): Long? = introEndMs()?.let { (it - fromMs).coerceAtLeast(0) }
     /** Where the level last falls under 60 % of the body and stays there. */
     fun outroStartMs(body: Float? = bodyDb): Long? {
         body ?: return null
@@ -62,81 +106,6 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
         return loudnessDb.indexOfFirst { it >= body + INTRO_REACHES_DB }.takeIf { it >= 0 }?.let(::timeOf)
     }
 }
-
-/** One second-order section, direct form I, in doubles. */
-internal class KSection(private val b0: Double, private val b1: Double, private val b2: Double, private val a1: Double, private val a2: Double) {
-    private var x1 = 0.0; private var x2 = 0.0; private var y1 = 0.0; private var y2 = 0.0
-    fun next(x: Double): Double {
-        val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
-        x2 = x1; x1 = x; y2 = y1; y1 = y
-        return y
-    }
-}
-
-/**
- * ITU-R BS.1770's K-weighting at any sample rate: its high shelf (+4 dB above about 1.7 kHz) and its high-pass (about
- * 38 Hz), from the analog prototypes the standard's 48 kHz coefficients come from.
- */
-internal object KWeighting {
-    fun shelf(rate: Int): KSection {
-        val k = kotlin.math.tan(PI * 1681.974450955533 / rate); val q = .7071752369554196
-        val vh = 10.0.pow(3.999843853973347 / 20); val vb = vh.pow(.4996667741545416)
-        val a0 = 1 + k / q + k * k
-        return KSection((vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
-    }
-    fun highPass(rate: Int): KSection {
-        val k = kotlin.math.tan(PI * 38.13547087602444 / rate); val q = .5003270373238773
-        val a0 = 1 + k / q + k * k
-        return KSection(1.0, -2.0, 1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
-    }
-}
-
-/** Automix plan 2.2: how a beat's low band is read for [bassPhaseScores]. */
-internal enum class BassPhaseMeasure {
-    /** The low band's level at the beat (its block or the next, the kick's body). */
-    Level,
-    /** How far the low band rises into the beat from the block before. */
-    Rise,
-}
-
-/**
- * Automix plan 2.2: for each phase k of the bar (0 is the grid's own downbeats, 1 the beat after them, and so on), the
- * mean low-band score of the beats at that phase, from [envelope]'s 100 ms low lane. Null for fewer than 16 beats or a
- * grid whose bars are not four beats.
- */
-internal fun bassPhaseScores(grid: BeatGrid, envelope: TrackEnvelope, measure: BassPhaseMeasure): FloatArray? {
-    val beats = grid.beatsMs; val downs = grid.downbeatsMs
-    if (beats.size < 16 || downs.size < 2) return null
-    val first = beats.indices.minBy { abs(beats[it] - downs[0]) }
-    val perBar = downs.toList().zipWithNext { a, b -> beats.count { it in a until b } }.sorted().let { it[it.size / 2] }
-    if (perBar != 4) return null
-    val low = envelope.lowDb
-    val sums = DoubleArray(4); val counts = IntArray(4)
-    for (i in beats.indices) {
-        val block = ((beats[i] - envelope.startMs) / ENVELOPE_BLOCK_MS).toInt()
-        if (block < 1 || block + 1 >= low.size) continue
-        val at = maxOf(low[block], low[block + 1], BASS_FLOOR_DB)
-        val value = if (measure == BassPhaseMeasure.Level) at else at - maxOf(low[block - 1], BASS_FLOOR_DB)
-        val k = (i - first).mod(4)
-        sums[k] += value; counts[k]++
-    }
-    if (counts.any { it == 0 }) return null
-    return FloatArray(4) { (sums[it] / counts[it]).toFloat() }
-}
-private const val BASS_FLOOR_DB = -70f
-
-/**
- * Automix plan 2.2: a grid whose downbeats the bass contradicts, another phase of the bar louder in the low band by
- * [BASS_PHASE_MARGIN_DB], is half as sure of them. On the owner's set (13 November) this took windows passing the
- * downbeat gate from 91 % to 94 % right, flagging 4 wrong windows and 3 right ones (reading the bass's rise into each
- * beat did worse).
- */
-internal fun bassChecked(grid: BeatGrid, envelope: TrackEnvelope): BeatGrid {
-    val scores = bassPhaseScores(grid, envelope, BassPhaseMeasure.Level) ?: return grid
-    if ((1..3).none { scores[it] > scores[0] + BASS_PHASE_MARGIN_DB }) return grid
-    return BeatGrid(grid.bpm, grid.beatsMs, grid.downbeatsMs, grid.confidence, grid.downbeatConfidence / 2)
-}
-internal const val BASS_PHASE_MARGIN_DB = 2f
 
 /** Builds a [TrackEnvelope] from 16-bit PCM, fed in pieces as it is decoded. */
 internal class EnvelopeBuilder(private val sampleRate: Int, private val channels: Int, private val startMs: Long,
@@ -329,11 +298,12 @@ private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallb
     val end = outgoing.audibleEndMs() ?: return null
     val outro = outgoing.outroStartMs()
     val start = outro ?: (end - fallbackMs)
-    val blend = (end - start).coerceIn(SMART_MIN_BLEND_MS, SMART_MAX_BLEND_MS)
     val firstSound = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }?.audibleStartMs() ?: 0L
     val built = incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.introEndMs()
     // A quiet intro is skipped to a moment before the song has built up; a long one is played as it is.
     val entry = if (built != null && built - firstSound in 1..SMART_MAX_INTRO_SKIP_MS) maxOf(firstSound, built - 1_000) else firstSound
+    val blend = blendLengthMs(outgoing.ending(), end, end - start,
+        incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.let { it.introLengthMs(entry) ?: 0L })
     val plan = SmartPlan((end - blend).coerceAtLeast(0), end, entry.coerceAtLeast(0))
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
     val sungOut = outgoingVocals?.takeIf { lyricsFitTheEnd(it, outgoing) }
@@ -353,6 +323,18 @@ private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallb
         else -> PlanWhy.NO_DOWNBEAT_IN_REACH
     })
 }
+
+/**
+ * Automix plan 2.4: the blend's length. A fade-out blends over its fade; a cold ending gets the shortest blend, ending
+ * on its last block; otherwise the outro, but no longer than the incoming song's intro (from where it is entered) when
+ * that is longer than 3 s, so the incoming body does not arrive under a long outro. Always 3 to 12 s. [introMs] is null
+ * when the incoming song's start is not known.
+ */
+internal fun blendLengthMs(ending: Ending?, endMs: Long, outroMs: Long, introMs: Long?): Long = when (ending) {
+    is Ending.FadeOut -> endMs - ending.startMs
+    Ending.Cold -> SMART_MIN_BLEND_MS
+    else -> if (introMs == null) outroMs else minOf(outroMs, maxOf(introMs, SMART_MIN_BLEND_MS))
+}.coerceIn(SMART_MIN_BLEND_MS, SMART_MAX_BLEND_MS)
 
 /** Both songs' beats and downbeats are sure enough for stage 2 to move the blend onto them. */
 private fun beatsSure(outgoing: BeatGrid, incoming: BeatGrid) =
