@@ -77,12 +77,12 @@ internal class DesktopProvider(
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
     }
     suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download))
-    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=withTimeout(90000){
+    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=try{withTimeout(90000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         (if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
             cipher.initialize();extractor.extract(videoId,hints=ContentHints(),audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source")
-    }
+    }}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withTimeout(15000){
         require(query.length in 1..100)
         val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
@@ -219,7 +219,7 @@ internal class DesktopProvider(
         val parameters=uri.rawQuery.orEmpty().split('&').mapNotNull{val pair=it.split('=',limit=2);if(pair.size==2)pair[0] to java.net.URLDecoder.decode(pair[1],Charsets.UTF_8)else null}.groupBy({it.first},{it.second})
         val modified=parameters["lmt"]?.singleOrNull()?.takeIf{it.matches(Regex("[0-9]{1,24}"))}?:return null
         val length=stream.contentLengthBytes?.takeIf{it>0}?:return null
-        return com.musicglass.data.SqliteLibraryRepository.digest("original-v1:anonymous:direct:${quality.name}:${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:${stream.bitrate}:$length:$modified")
+        return com.musicglass.data.SqliteLibraryRepository.digest("original-v1:${musicSession?.let{musicScopeFor(it.syncId)}?:"anonymous"}:direct:${quality.name}:${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:${stream.bitrate}:$length:$modified")
     }
     suspend fun captureResolvedStream(stream: ExtractedStream, destination: File): Long = withTimeout(150_000) {
         destination.parentFile.mkdirs()

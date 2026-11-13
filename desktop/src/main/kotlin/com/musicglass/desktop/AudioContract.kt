@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 16
-    const val BUILD_ID = "riff-audio/2.16"
+    const val MINOR_VERSION = 17
+    const val BUILD_ID = "riff-audio/2.17"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -72,6 +72,9 @@ internal sealed interface AudioCommand {
         val playbackRate:Float=1f,
         val transitionHints:com.musicglass.desktop.automix.TransitionHints=com.musicglass.desktop.automix.TransitionHints()
     ) : AudioCommand
+
+    /** Private-pipe-only credential frame. Never part of durable playback state. */
+    class MusicSessionUpdate(override val requestId:Long,val sequence:Long,val session:MusicSession?):AudioCommand { init{require(sequence>0)};override fun toString()="MusicSessionUpdate([redacted])" }
 
     data class CancelPendingOperation(override val requestId:Long):AudioCommand
     data class QueryDiagnostics(override val requestId:Long):AudioCommand
@@ -210,7 +213,9 @@ internal sealed interface AudioEvent {
         override val timelineEpoch: Long,
         val errorCode: String,
         val message: String,
-        val isRecoverable: Boolean
+        val isRecoverable: Boolean,
+        val accountScope:String?=null,
+        val sessionSequence:Long=0
     ) : AudioEvent
 
     /** Protocol 2.9 (PLAN.md Task 2.10): the engine needs [entryId]'s source and buffers until it arrives. Reliable. */

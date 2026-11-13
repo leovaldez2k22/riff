@@ -141,3 +141,8 @@ After Step 16 and the separately approved browser integration, the owner signs i
 ## R2.5 read-only account library
 
 **Owner screen check:** the library matches the phone. Compare playlists, Liked songs, albums and artists; Account/local filters, cached-first/reconnect/partial-progress states, sign-out/switch/restart, private collection opening, narrow/wide, DPI and keyboard. Account-only playback remains Step 19 and requires the listening hold lifted for its real check; no audio endpoint task was run. No real account read/write or window was used. [Status](account-library-status.md).
+
+
+## R2.6 signed-in streams
+
+**Owner listening/account check:** play an account-only upload and Premium-only track; compare source/quality, restart/resume, expiry/reconnect, sign-out and account switching. No automated real sign-in, account request or sound. nativeBackgroundTest, nativeAudioTest and every audio-endpoint acceptance task remain held. Full Android attestation-backend/runtime equivalence is an explicit source audit, not proved by fake credentials. [Status](signed-in-streams-status.md).

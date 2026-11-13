@@ -1728,7 +1728,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[x] Task 9.4: Read-only library**
   - [x] **R2.4 / signed-in Home and Podcasts — Done 13 November 2026:** isolated session clients, scoped memory/raw caches, token/state/lease fences, lazy owner reload and expiry→anonymous reconnect recovery. [Source/validation/owner holds](docs/desktop/signed-in-feeds-status.md). Task 9.4 library readers remain Step 18.
-  - **Done 13 November 2026 / R2.5:** Four paged account kinds, saved-first scoped/revision cache, schema 13/migration 12 atomic replacement, guest hiding and retained-owner reconnect, scoped collection/song actions. Android Favorites is VLLM (Liked music), not the general library Songs endpoint, per Q18-080. [Source, tests and owner holds](docs/desktop/account-library-status.md). Account-only worker support remains 9.6/Step 19; account writes remain 9.5/Step 20.
+  - **Done 13 November 2026 / R2.5:** Four paged account kinds, saved-first scoped/revision cache, schema 13/migration 12 atomic replacement, guest hiding and retained-owner reconnect, scoped collection/song actions. Android Favorites is VLLM (Liked music), not the general library Songs endpoint, per Q18-080. [Source, tests and owner holds](docs/desktop/account-library-status.md). Account-only worker handoff is implemented in 9.6/R2.6 with real content/listening checks held; account writes remain 9.5/Step 20.
   - **Goal:** See the account's music.
   - **Files to Create / Modify / Delete:** Create `$D/catalog/ProviderLibrary.kt` from `$A/ProviderLibraryRepository.kt`. Modify `$D/DesktopProvider.kt`, `$D/DesktopLibraryController.kt`, `$D/ui/screens/LibraryStage.kt`, `$D/ui/screens/HomeStage.kt`.
   - **Key Classes, Interfaces & Signatures:** `suspend fun playlists()`, `albums()`, `artists()`, `likedSongs()`, all paged.
@@ -1742,12 +1742,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Don't run against the owner's account without an explicit go for that specific write. Show optimistic state, and roll back on failure with a notice. Keep local Like for signed-out use. Search history stays off the account unless the user searched there.
   - **Verification Step:** Fake-provider tests. A single owner-approved like and unlike.
 
-- **[ ] Task 9.6: Stream access when signed in**
+- **[x] Task 9.6: Stream access when signed in — implementation done, owner playback check held**
   - **Goal:** Account-only content plays.
-  - **Files to Create / Modify / Delete:** Modify `$D/DesktopStreamResolver.kt`, `$D/AudioWorkerMain.kt`, `$D/DurableAudioSource.kt:29-33`.
-  - **Key Classes, Interfaces & Signatures:** `DurableAudioSource.Provider.scope` allows account scopes; `sourceFromJson` rejects anything but `anonymous` today.
+  - **Files to Create / Modify / Delete:** Modify `$D/AudioWorkerMain.kt`, `$D/DurableAudioSource.kt`, `$D/AudioContract.kt`, `$D/AudioIpcTransport.kt`, `$D/WorkerMusicSessions.kt` and host session replay. The generic `DesktopStreamResolver` already accepts explicit scoped cache keys.
+  - **Key Classes, Interfaces & Signatures:** `DurableAudioSource.Provider.scope` and `sourceFromJson` validate anonymous/account owners; durable private tickets retain the originating opaque scope.
   - **Implementation Details:** Pass the session to the worker over the private pipe, not by arguments. Expiry triggers a controlled refresh. If this can't work from a worker, say so before changing the process design.
-  - **Verification Step:** Restart recovery with an account source. **Owner check.**
+  - **Verification Step:** Restart recovery with an account source; private-pipe fake credentials, wipe/expiry tests, nativeCodecTest and desktop lane. **Owner account-only playback/listening check held.**
+  - **Done 13 November 2026 / R2.6:** [Signed-in streams status](docs/desktop/signed-in-streams-status.md) records protocol 2.17 private-pipe credentials, worker-only clients, ordered wipe/quiescence, scoped source/cache identities, restart replay and one refresh before Expired. Android uses a WebView attestation minter; the existing pinned desktop extractor replaces that platform runtime, without claiming full token-backend parity. Focused 79/79, decode-only codec 4/4 (20 corpus cases), and desktop lane PASS_LOCAL (178 suites / 922 tests, zero failures/skips). Real upload/Premium-only compatibility, full token-backend audit and listening/native endpoint acceptance remain explicitly open in the status ledger.
 
 - **[x] Task 9.7: Import Android backup — implemented, real-file check pending**
   - **Goal:** Bring data over from the phone.

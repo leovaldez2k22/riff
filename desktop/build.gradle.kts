@@ -202,6 +202,8 @@ fun Test.childClasspaths() {
         directory.resolve("production.txt").writeText(production.asPath)
     }
 }
+tasks.test { childClasspaths() }
+
 tasks.register<Test>("nativeAudioTest") {
     childClasspaths()
     testClassesDirs = sourceSets.test.get().output.classesDirs

@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 13 November 2026 for R2.5 account library; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
+Updated 13 November 2026 for R2.6 worker sessions; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -8,6 +8,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 | Area | Where | Acceptance still held |
 |---|---|---|
+| Signed-in worker sources (R2.6) | Protocol 2.17 private-pipe credential delivery, originating account scopes, owner-specific worker clients/cache identities, ordered wipe, restart replay and one refresh before Expired. Fake pipes/host tests and decode-only codec checks; [status](signed-in-streams-status.md) | Real upload/Premium-only compatibility, full attestation backend audit and listening/native endpoint checks remain owner-held. The pinned extractor defaults to UnavailableTokenProvider; QuackJS is its cipher engine, not Android’s WebView minter. |
 | Shell: sidebar, stage, inspector, dock, mini player | `$D/DesktopWorkspace.kt`, `$D/WorkspaceLayout.kt`, `$D/MiniPlayer.kt` | Snap, multi-monitor, DPI |
 | Playback: separate worker process, two decks, WASAPI, FFmpeg decode, crossfade | `$D/DesktopDualDeckMixer.kt`, `$D/AudioIpcTransport.kt`, `native/riff-audio/riff_audio.cpp` | Eight-hour soak, listening (2.16) |
 | Queue: occurrence IDs, live patching, reorder, undo, shuffle and restore | `$D/host/QueuePlanner.kt`, `$D/host/QueueCommands.kt`, `$D/InspectorPane.kt` | Queue-edit soak |
@@ -19,7 +20,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Playlist import: CSV/Spotify JSON/M3U, sequential matching/choices/retry, owner-scoped occurrence playlists, durable preview/idempotent save and phone backup round trip | `$D/ui/screens/ImportStage.kt`, `$D/catalog/PlaylistImport.kt`, `$DD/PlaylistImports.kt`; [status](playlist-import-status.md) | Real picker/drop, paths and DPI; account copy hidden until Steps 15/20/D8 |
 | Scrobbling: ListenBrainz and build-gated Last.fm, presented-clock thresholds, device DPAPI connections, private opt-ins and durable per-service retry outboxes | `$D/host/DesktopScrobbling.kt`, `ScrobbleCounter.kt`, `ScrobbleOutbox.kt`, `$DD/ScrobbleRepository.kt`; [status](scrobbling-status.md) | Owner real connection/play, screen/DPI and optional Last.fm build configuration; future explicit owner-data erasure caller; sign-out keeps history |
 | AutoEq: 8,827 bundled headphone fits, local ParametricEQ/GraphicEQ import, source/error preview and persisted Revert on Manual | `$D/AutoEqLibrary.kt`, `AutoEq.kt`, `HeadphoneProfileCard.kt`; [status](autoeq-status.md) | Hear a profile; real file picker, keyboard and DPI; endpoint acceptance held |
-| Account library: paged playlists, Liked songs (VLLM), albums/artists, saved-first scope/revision cache and owned collection actions | `$D/catalog/ProviderLibrary.kt`, `ProviderLibraryController.kt`, `$DD/ProviderLibraryCache.kt`; [status](account-library-status.md) | Phone comparison, real account/collection/DPI/keyboard checks; worker account-only playback remains Step 19 |
+| Account library: paged playlists, Liked songs (VLLM), albums/artists, saved-first scope/revision cache and owned collection actions | `$D/catalog/ProviderLibrary.kt`, `ProviderLibraryController.kt`, `$DD/ProviderLibraryCache.kt`; [status](account-library-status.md) | Phone comparison, real account/collection/DPI/keyboard checks; real account-only playback is held for the owner (R2.6) |
 | Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
 | Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
 | Radio, with continuation | `$D/catalog/RadioCatalog.kt`, `$D/host/RadioContinuation.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
@@ -58,7 +59,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 ## Not on desktop yet
 
-- **Account:** signed-in streams (19), likes/playlist writes (20), and later history-sync/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
+- **Account:** likes/playlist writes (20), and later history-sync/token-backend/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
 - **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).

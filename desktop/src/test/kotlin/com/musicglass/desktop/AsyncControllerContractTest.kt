@@ -86,7 +86,10 @@ class AsyncControllerContractTest {
         host.dispatch(DesktopCommand.SeekTo(1000));assertTrue(host.snapshot.busy);assertFalse(host.snapshot.isPlaying)
         host.dispatch(DesktopCommand.SetCrossfadeEnabled(true))
         assertTrue(host.snapshot.playWhenReady,"A temporary stopped seek state cannot replace the user's Play intent")
-        operations.drain();assertTrue(host.snapshot.isPlaying);assertTrue(host.snapshot.playWhenReady);assertEquals(1000L,host.snapshot.playbackPositionMs)
+        operations.drain();assertTrue(host.snapshot.isPlaying);assertTrue(host.snapshot.playWhenReady)
+        // Playback has resumed: the memory output can already have presented another block (observed 1106 ms).
+        // Reject the pre-seek position while allowing the same bounded forward motion as the adjacent race test.
+        assertTrue(host.snapshot.playbackPositionMs in 1000L..3000L,"resumed position ${host.snapshot.playbackPositionMs}")
     }
     @Test fun repeatReloadDuringSeekPreservesTheDesiredPlayingState()=withHost{host,operations->
         operations.drain();host.dispatch(DesktopCommand.SetPlaying(true));host.dispatch(DesktopCommand.SeekTo(1000))

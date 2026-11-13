@@ -33,19 +33,28 @@ internal object AudioWorkerMain {
         try {
             val streamingPolicy=DesktopStreamingPolicyState()
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
+            WorkerMusicSessions({ secret ->
+                val privateProvider=DesktopProvider(File(DesktopPaths.root,"provider/"+musicScopeFor(secret.syncId)),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection,musicSession=secret)
+                object:WorkerMusicSessions.AccountAudioClient {
+                    override fun open(id:String)=kotlinx.coroutines.runBlocking { privateProvider.openAudio(id) }
+                    override fun close()=privateProvider.close()
+                }
+            },{owner,sequence->reliable.offer(AudioIpcTransport.IpcMessage.Event(AudioEvent.Fault(sequence,0,"ACCOUNT_SESSION_EXPIRED","Music session expired",true,owner,sequence))) }).use { sessions ->
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> latestClock.set(event)
                 else -> check(reliable.offer(AudioIpcTransport.IpcMessage.Event(event))) { "Worker event queue full" }
             } }, decoderFactory = PcmDecoderFactory { source ->
-                if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
+                val account=accountAudioTicket(source)
+                if(account!=null) FfmpegPcmDecoder(sessions.open(account.first,account.second))
+                else if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
-            },streamingPolicy=streamingPolicy).use { runtime ->
+            },streamingPolicy=streamingPolicy,musicSessions=sessions).use { runtime ->
                 try {
                 val input = DataInputStream(BufferedInputStream(System.`in`))
                 var handshake = false
                 while (running.get()) {
                     val command = try { AudioIpcTransport.readCommand(input) } catch (_: EOFException) { break }
-                    if(command is AudioCommand.CancelPendingOperation&&handshake){activeOperation?.cancel(true)}
+                    if((command is AudioCommand.CancelPendingOperation||command is AudioCommand.MusicSessionUpdate)&&handshake){activeOperation?.cancel(true)}
                     if(handshake&&(command is AudioCommand.LoadQueue||command is AudioCommand.Seek||command is AudioCommand.SelectEntry)){
                         // PLAN.md Task 2.8: a select may open a decoder, so it runs here too, replacing any earlier one.
                         activeOperation?.cancel(true);longOperations.purge()
@@ -73,6 +82,7 @@ internal object AudioWorkerMain {
                     if (command is AudioCommand.Shutdown) break
                 }
                 } finally {configuration.shutdownNow();configuration.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS)}
+            }
             }
             }
         } catch (t: Throwable) { System.err.println("RIFF_WORKER_FAILED ${t.javaClass.simpleName}") }

@@ -145,7 +145,44 @@ internal class HostContext(
     internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val authentication by lazy{DesktopAuthenticationCoordinator(directory,accounts)}
     internal val accountRuntime=accountRuntimeFactory?.invoke(directory,accounts,scope)?:DesktopAccountRuntime(directory,accounts,scope)
+    private val workerMusicLock=Any()
+    private var workerMusicLease:MusicSessionLease?=null
+    private var workerMusicGeneration=-1L
+    @Volatile private var workerMusicSequence=0L
+    private var handlingMusicSequence=-1L
+    @Volatile private var streamRecoveryPlayIntent=false
+    private val accountStreamRetries=java.util.concurrent.ConcurrentHashMap<String,Boolean>()
     internal val musicSessions get()=accountRuntime.sessions
+    private fun syncWorkerMusic(clear:Boolean=false)=synchronized(workerMusicLock){
+        if(!audioBridge.connected)return@synchronized
+        val lease=if(clear)null else musicSessions.lease()
+        val generation=audioBridge.connectionGeneration
+        if(workerMusicGeneration==generation&&workerMusicLease?.session===lease?.session&&workerMusicLease?.token==lease?.token)return@synchronized
+        if(lease==null&&workerMusicLease==null){workerMusicGeneration=generation;return@synchronized}
+        val result=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease?.session),15)
+        if(!result.success){audioBridge.restartWorker();val handshake=audioBridge.sendCommand(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()));check(handshake.success){"Music worker cleanup failed"};workerMusicLease=null;workerMusicGeneration=audioBridge.connectionGeneration;if(lease!=null){val installed=audioBridge.sendCommand(AudioCommand.MusicSessionUpdate(audioBridge.nextId(),++workerMusicSequence,lease.session),15);check(installed.success){"Music session could not reach the worker"};workerMusicLease=lease};return@synchronized}
+        workerMusicLease=lease;workerMusicGeneration=generation
+    }
+    private fun accountStreamExpired(fault:AudioEvent.Fault){
+        val lease=musicSessions.lease()?:return
+        if(fault.accountScope!=lease.token.scope||fault.sessionSequence!=workerMusicSequence||handlingMusicSequence==fault.sessionSequence)return
+        val entry=snapshot.queueEntries.firstOrNull{it.queueId==snapshot.currentEntryId}?:return
+        handlingMusicSequence=fault.sessionSequence
+        val key=lease.token.scope+":"+entry.queueId
+        if(accountStreamRetries.size>256)accountStreamRetries.keys.removeIf{it!=key}
+        val retry=accountStreamRetries.putIfAbsent(key,true)==null
+        val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
+        streamRecoveryPlayIntent=wanted
+        mutableState.value=snapshot.copy(isPlaying=false,isBuffering=false,busy=false,notificationMessage="Checking the Music session")
+        scope.launch(Dispatchers.IO){
+            val refreshed=retry&&runCatching{musicSessions.refresh(lease.token)}.getOrDefault(false)
+            if(refreshed)enqueue{if(snapshot.running&&snapshot.currentEntryId==entry.queueId&&accounts.token.value.scope==lease.token.scope)syncAudioQueue(wanted&&streamRecoveryPlayIntent)}
+            else {if(!accounts.isCurrent(lease.token))return@launch
+                streamRecoveryPlayIntent=false
+                musicSessions.expire(lease.token);val expired=accounts.token.value
+                enqueue{if(snapshot.running&&accounts.isCurrent(expired)&&accounts.state.value is AccountState.Expired)mutableState.value=snapshot.copy(playWhenReady=false,isPlaying=false,notificationMessage="Music session expired. Reconnect to continue.")}}
+        }
+    }
     internal val musicCatalog=ScopedMusicProvider(musicSessions){secret->DesktopProvider(File(directory,"feed-provider/"+(secret?.let{musicScopeFor(it.syncId)}?:Scopes.GUEST)),policy={DesktopStreamingPolicy.from(snapshot)},musicSession=secret)}
     val isAuthenticationConfigured get()=accountRuntime.state.value.available
     internal var authenticationJob:kotlinx.coroutines.Job?=null
@@ -275,15 +312,22 @@ internal class HostContext(
             library?.start()
             playlistImports.restore()
             library?.let{data->scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))}
+            musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
+                if(snapshot.queueEntries.any{it.song.scope.startsWith("account_")&&it.song.playbackSource.startsWith("youtube:")}){
+                    engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
+                }
+            }}
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
         replayPeaks?.let(::observeReplayPeaks)
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
             if(snapshot.running){val changed=snapshot.accountState!=account||snapshot.accountToken!=token
+                if(account==AccountState.SignedOut||snapshot.accountState is AccountState.Expired&&account is AccountState.SignedIn)accountStreamRetries.clear()
+                if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
                 mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
-                if(changed&&snapshot.initialized&&feedReady){musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
+                if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
@@ -359,8 +403,9 @@ internal class HostContext(
         scope.launch {audioBridge.bufferingState.collect {event->if(event!=null)enqueue {
             if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending)
         }}}
-        scope.launch { audioBridge.faultEvent.collect { fault -> if(fault!=null) enqueue {
+        scope.launch { audioBridge.faultEvents.collect { fault -> if(fault!=null) enqueue {
             if(!snapshot.running)return@enqueue
+            if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"){accountStreamExpired(fault);return@enqueue}
             if(fault.errorCode=="NEXT_TRACK_UNAVAILABLE"){
                 if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
                 return@enqueue
@@ -536,6 +581,7 @@ internal class HostContext(
     }
     internal fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
     internal fun syncAudioQueue(play:Boolean) {
+        streamRecoveryPlayIntent=play
         val ticket=audioOperationGeneration.incrementAndGet()
         positionOwner.incrementAndGet()
         audioOperationPending=true
@@ -552,16 +598,17 @@ internal class HostContext(
                 val descriptors=intended.sourceDescriptors.toMutableMap()
                 val policy=neverPlayPlan(intended)
                 val entries=policy.entries.map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it).withNeverPlayFacts(entry.song))}}?:entry}
-                entries.distinctBy{it.song.playbackSource}.forEach{entry->
+                entries.distinctBy{audioSourceKey(it.song)}.forEach{entry->
                     if(ticket!=audioOperationGeneration.get())return@onLane
                     // PLAN.md Task 2.2: an unchanged file this process already hashed is not read again; this runs on audioExecutor.
-                    val key=entry.song.playbackSource
-                    descriptors[key]=syncedAudioSource(key,descriptors[key],key in hashedSources,describeSource);hashedSources+=key
+                    val key=audioSourceKey(entry.song)
+                    descriptors[key]=if(entry.song.playbackSource.startsWith("youtube:")&&entry.song.scope.startsWith("account_"))DurableAudioSource.Provider(entry.song.playbackSource,entry.song.scope) else syncedAudioSource(entry.song.playbackSource,descriptors[key],key in hashedSources,describeSource);hashedSources+=key
                 }
                 val index=entries.indexOfFirst{it.queueId==policy.current}.coerceAtLeast(0)
                 // PLAN.md Task 2.10: only the current entry and the next few; the engine asks for the rest (NeedSource).
                 val window=sourceWindow(entries,index,intended.repeatMode)
                 if(ticket!=audioOperationGeneration.get())return@onLane
+                syncWorkerMusic()
                 val prepared=if(window.isNotEmpty())preparedSources(window,entries,index,intended)else emptyList()
                 if(prepared.isNotEmpty())send(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
                 if(ticket!=audioOperationGeneration.get())return@onLane
@@ -627,7 +674,7 @@ internal class HostContext(
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
-            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:entry.song.playbackSource,0,rateFor(entry.song),facts)
+            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,rateFor(entry.song),facts)
         }
     }
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
@@ -640,6 +687,7 @@ internal class HostContext(
             val current=entries.indexOfFirst{it.queueId==state.currentEntryId}.coerceAtLeast(0)
             // Only the few entries sent are refreshed from the library, not the whole queue.
             val window=sourceWindow(entries,at,state.repeatMode).map{entry->library?.let{data->data.store.get(entry.song.scope,entry.song.id)?.let{entry.copy(song=data.song(it).withNeverPlayFacts(entry.song))}}?:entry}
+            syncWorkerMusic()
             val prepared=preparedSources(window,entries,current,state)
             val result=audioBridge.sendCommand(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
             if(result.success)sentSources=sentSources+prepared.associate{it.entryId to it.streamUrl}
@@ -708,6 +756,7 @@ internal class HostContext(
             if(patch==null&&select==null){selectIntent.compareAndSet(intent,null);return}
             fun send(command:AudioCommand)=audioBridge.sendCommand(command).also{check(it.success){it.error?:"Audio queue update failed"}}
             fun applied(result:AudioResult)=result.details?.let{Json.parseToJsonElement(it).jsonObject["applied"]?.jsonPrimitive?.boolean}==true
+            syncWorkerMusic()
             describeNewSources(state)
             val revision=engineRevision.incrementAndGet()
             if(patch!=null){
@@ -757,8 +806,8 @@ internal class HostContext(
     /** [audioExecutor]. Durable descriptors for songs new to the queue, which a reload used to make for every entry. */
     internal fun describeNewSources(state:HostSnapshot){
         val known=state.sourceDescriptors
-        val added=state.queueEntries.asSequence().map{it.song.playbackSource}.distinct().filter{it !in known}.toList()
-            .associateWith{key->syncedAudioSource(key,null,key in hashedSources,describeSource).also{hashedSources+=key}}
+        val added=state.queueEntries.asSequence().map{it.song}.distinctBy(::audioSourceKey).filter{audioSourceKey(it) !in known}.toList()
+            .associate{song->val key=audioSourceKey(song);key to (if(song.scope.startsWith("account_")&&song.playbackSource.startsWith("youtube:"))DurableAudioSource.Provider(song.playbackSource,song.scope)else syncedAudioSource(song.playbackSource,null,key in hashedSources,describeSource).also{hashedSources+=key})}
         if(added.isNotEmpty())enqueue{if(snapshot.running){mutableState.value=snapshot.copy(sourceDescriptors=snapshot.sourceDescriptors+added);persistPlaybackSnapshot()}}
     }
     internal fun hydrateArtwork(entries:List<QueueEntry>){
@@ -888,6 +937,7 @@ internal class HostContext(
      * after it is applied, and [failed] replaces the usual notice when the engine refuses.
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        streamRecoveryPlayIntent=value
         if(value&&neverPlayPlan().current!=snapshot.currentEntryId){enforceNeverPlay();if(neverPlayPlan().current==null)return}
         if(!deviceRetry){
             deviceRecoveryPending=false
@@ -900,6 +950,7 @@ internal class HostContext(
             return
         }
         check(!value||snapshot.currentEntryId!=null){"Import or find a track first"}
+        if(value&&engineView.engine!=EngineQueue.Loaded&&snapshot.currentTrack.scope.startsWith("account_")&&snapshot.currentTrack.playbackSource.startsWith("youtube:")){syncAudioQueue(true);return}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val owner=positionOwner.get()
         audio(AudioCommand.SetPlaying(audioBridge.nextId(),value),failed){
@@ -959,7 +1010,7 @@ internal class HostContext(
         val cached=queueBody
         val body=if(cached!=null&&cached.entries===value.queueEntries&&cached.sources===value.sourceDescriptors&&cached.library===value.libraryTracks&&cached.revision==value.queueRevision)cached
             else QueueBody(value.queueEntries,value.sourceDescriptors,value.libraryTracks,value.queueRevision,buildJsonObject {
-                put("sources",JsonArray(value.sourceDescriptors.filterKeys{key->value.queueEntries.any{it.song.playbackSource==key}}.values.map{it.toJson()}))
+                put("sources",JsonArray(value.sourceDescriptors.filterKeys{key->value.queueEntries.any{audioSourceKey(it.song)==key}}.values.map{it.toJson()}))
                 put("queue",JsonArray(value.queueEntries.map{entry->buildJsonObject{put("entry",entry.queueId);put("song",entry.song.toSessionJson())}}))
                 if(!enableDataLayer)put("library",JsonArray(value.libraryTracks.map{it.toSessionJson()}))
             }).also{queueBody=it}
@@ -1033,7 +1084,7 @@ internal class HostContext(
             encoreSeen=json["encoreSeen"]?.jsonArray?.takeLast(256)?.mapNotNull{item->item.jsonPrimitive.content.takeIf{it.matches(Regex("(Day|Week|Month|Year|All):[0-9]{4}-[0-9]{2}-[0-9]{2}"))}}?.toSet()?:emptySet(),
             lyricsTranslation=json["lyricsTranslation"]?.jsonPrimitive?.booleanOrNull?:false,
             lyricsRomanMode=json["lyricsRomanMode"]?.jsonPrimitive?.content?.let{LyricsRomanMode.valueOf(it)}?:LyricsRomanMode.Original,
-            sourceDescriptors=json["sources"]?.jsonArray?.map{sourceFromJson(it.jsonObject)}?.associateBy{it.key}?:emptyMap(),
+            sourceDescriptors=json["sources"]?.jsonArray?.map{sourceFromJson(it.jsonObject)}?.associateBy{it.storageKey()}?:emptyMap(),
             sleep=json["sleep"]?.jsonObject?.let{SleepPlan(SleepMode.valueOf(it.getValue("mode").jsonPrimitive.content),it.getValue("deadline").jsonPrimitive.long,it.getValue("left").jsonPrimitive.int,it.getValue("fade").jsonPrimitive.long).restored(System.currentTimeMillis())}?:SleepPlan(),
             libraryTracks=json["library"]?.jsonArray?.map{songFromSession(it.jsonObject)}?:emptyList(),isPlaying=false)
         queueOrder.loaded(snapshot.isShuffle,snapshot.unshuffledOrder)

@@ -52,21 +52,27 @@ internal class MusicSessionLease(val token:AccountToken,val session:MusicSession
 internal class DesktopMusicSessions(directory:File,private val accounts:AccountSessionCoordinator,
     private val vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),
     private val probe:MusicSessionProbe=DesktopMusicSessionProbe(),private val clearBrowser:suspend()->Unit={}) :AutoCloseable {
+    @Volatile internal var quiesce:suspend()->Unit={}
+    @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
     @Volatile private var credential:MusicSession?=null
     @Volatile private var activeScope:String?=null
     private var profile:AccountProfile?=null
     fun lease(expected:AccountToken=accounts.token.value):MusicSessionLease? {
+        if(retiring)return null
         val secret=credential?:return null
         return if(accounts.isCurrent(expected)&&expected.scope==activeScope&&accounts.state.value is AccountState.SignedIn)MusicSessionLease(expected,secret)else null
     }
-    fun accepts(lease:MusicSessionLease)=accounts.isCurrent(lease.token)&&credential===lease.session&&lease.token.scope==activeScope&&accounts.state.value is AccountState.SignedIn
+    fun accepts(lease:MusicSessionLease)=!retiring&&accounts.isCurrent(lease.token)&&credential===lease.session&&lease.token.scope==activeScope&&accounts.state.value is AccountState.SignedIn
     fun cancelAttempt(){operation.incrementAndGet()}
     suspend fun accept(candidate:MusicSession,expected:AccountToken=accounts.token.value):Boolean {
         val ticket=operation.incrementAndGet()
         val result=try{probe.verify(candidate)}catch(c:CancellationException){throw c}catch(_:Exception){MusicProbeResult.Unverified}
         if(result !is MusicProbeResult.Accepted)return false
         return gate.withLock {
+            if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
+            retiring=true;try{quiesce()}finally{retiring=false}
+            currentCoroutineContext().ensureActive()
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
             val owner=musicScopeFor(candidate.syncId);val old=activeScope
             accounts.commitMusic(expected,owner,result.profile) {
@@ -108,7 +114,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
         }catch(c:CancellationException){throw c}catch(_:Exception){gate.withLock{if(ticket==operation.get()&&accounts.isCurrent(expected)){credential=null;activeScope=owner;profile=display;accounts.expireMusic(expected,owner,display,SessionProblem.Corrupt)}}}
     }
     suspend fun expire(expected:AccountToken,reason:SessionProblem=SessionProblem.Refused)=gate.withLock {
-        if(accounts.isCurrent(expected)){credential=null;operation.incrementAndGet();accounts.expireMusic(expected,activeScope,profile,reason)}
+        if(accounts.isCurrent(expected)){retiring=true;try{quiesce()}finally{retiring=false};credential=null;operation.incrementAndGet();accounts.expireMusic(expected,activeScope,profile,reason)}
     }
     /** Cookie sessions have no OAuth refresh grant. Recheck the retained sealed session once, without opening a browser. */
     suspend fun refresh(expected:AccountToken):Boolean {
@@ -120,6 +126,9 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     suspend fun signOut() {
         operation.incrementAndGet()
         gate.withLock {
+            retiring=true
+            try {
+            quiesce()
             val owner=activeScope?:accounts.token.value.scope.takeIf{it.startsWith("account_")}
             if(owner!=null){
                 val intent=buildJsonObject{put("scope",owner);put("signedOut",true)}.toString().toByteArray()
@@ -131,6 +140,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             clearBrowser()
             owner?.let{vault.delete(it,"cookies")}
             vault.delete(Scopes.GUEST,"music_active");activeScope=null;profile=null
+            }finally{retiring=false}
         }
     }
     override fun close(){operation.incrementAndGet();credential=null}
