@@ -462,3 +462,33 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         out.flip()
     }
 }
+
+/**
+ * Automix plan 2.6: a window's vocals as the song less its kept instrumental ([track], at the song's own rate and
+ * channels), from [startMs] of the song, as the window is decoded: the mono mix's power per 100 ms block, in dB.
+ * Past the instrumental's end there are no blocks.
+ */
+internal class StemVocalReader(private val track: SingTrack, startMs: Long) : VocalReader {
+    private var frame = startMs * track.rate / 1_000
+    private val blockFrames = (track.rate * ENVELOPE_BLOCK_MS / 1_000).toInt().coerceAtLeast(1)
+    private var inBlock = 0; private var sum = 0.0
+    private val levels = ArrayList<Float>()
+
+    override fun add(samples: ShortArray, count: Int) {
+        val channels = track.channels
+        var i = 0
+        while (i + channels <= count) {
+            if (frame >= track.frames) return
+            var v = 0.0
+            for (c in 0 until channels) v += (samples[i + c] - track.samples.get((frame * channels + c).toInt())) / 32768.0
+            v /= channels; sum += v * v
+            i += channels; frame++
+            if (++inBlock == blockFrames) {
+                levels += if (sum / inBlock <= 1e-12) -120f else (10 * kotlin.math.log10(sum / inBlock)).toFloat()
+                inBlock = 0; sum = 0.0
+            }
+        }
+    }
+
+    override fun levelsDb(): FloatArray = levels.toFloatArray()
+}

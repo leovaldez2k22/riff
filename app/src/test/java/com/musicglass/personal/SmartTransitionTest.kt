@@ -149,6 +149,17 @@ class SmartTransitionTest {
         assertTrue("two songs summed are turned down mid-blend: ${trim.minOrNull()}", trim.minOrNull()!! < -1f)
     }
 
+    // Automix plan 2.6.
+    @Test fun whereAWindowIsSungComesFromItsVocalLane() {
+        // Body -10 dB; vocals at -15 dB (within 12 dB) from block 20 to 49 with a 0.4 s gap, and at -30 dB elsewhere.
+        val lane = FloatArray(300) { i -> if (i in 20..49 && i !in 30..33 || i in 100..101) -15f else -30f }
+        val window = TrackEnvelope(155_000, FloatArray(300) { -10f }, FloatArray(300) { -20f }, 200_000, vocalDb = lane)
+        assertEquals("the gap closed, the 200 ms run dropped", listOf(157_000L..160_000L), window.sungSpans())
+        assertNull("no lane", TrackEnvelope(155_000, FloatArray(300) { -10f }, FloatArray(300) { -20f }, 200_000).sungSpans())
+        assertEquals("nothing sung", emptyList<LongRange>(),
+            TrackEnvelope(155_000, FloatArray(300) { -10f }, FloatArray(300) { -20f }, 200_000, vocalDb = FloatArray(300) { -40f }).sungSpans())
+    }
+
     // Automix plan 2.4.
     @Test fun aFadeOutIsBlendedOverItsFade() {
         // Body at -10 dB to 190 s, then 2 dB a second down for 8 s, then silence.

@@ -85,7 +85,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val began = runtime.clocks.monotonicMillis()
         val envelope = try {
             TrackAnalysis.cachedPrefix(context, item, bytes)?.let {
-                TrackAnalysis.envelope(context, it, item.mediaMetadata.durationMs?.takeIf { d -> d > 0 }, head = true, beatModel = model, beats = beats, partial = true)
+                TrackAnalysis.envelope(context, it, item.mediaMetadata.durationMs?.takeIf { d -> d > 0 }, head = true, beatModel = model, beats = beats, partial = true,
+                    mediaId = item.mediaId)
             }?.let(::partialHead)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
         if (envelope != null) { envelopes[key] = envelope; origins[key] = "prefix" }
@@ -130,7 +131,9 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // Read on an earlier play: a stream's tail stays known after the cache has let it go. A song on the phone
             // whose tail was read before the longer window (report 1.7) is read again.
             analysisStore.read(key, model)?.takeIf { known == null || kotlin.math.abs(it.durationMs - known) <= CACHED_LENGTH_SLACK_MS }
-                ?.takeIf { part == "head" || !onPhone || !shortLocalTail(it) }?.let {
+                ?.takeIf { part == "head" || !onPhone || !shortLocalTail(it) }
+                // Automix plan 2.6: read again once Sing has kept the song's instrumental, for where it is sung.
+                ?.takeIf { it.vocalDb != null || !Edition.hasVocals(context, item.mediaId) }?.let {
                 envelopes[key] = it; origins[key] = "store"; envelopes.remove("$key$PARTIAL_KEY_SUFFIX")
                 events.append("automix_analysis part=$part found=1 source=store"); return@launch
             }
@@ -157,13 +160,13 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // Why a cached tail was not used: it could not be decoded, or its end is not where the player's is.
             var refused = ""
             val envelope = when {
-                cached != null -> TrackAnalysis.envelope(context, cached, known, head = part == "head", beatModel = model, beats = beats)
+                cached != null -> TrackAnalysis.envelope(context, cached, known, head = part == "head", beatModel = model, beats = beats, mediaId = item.mediaId)
                     .also { if (it == null) refused = " reason=decode" }
                     // A file whose end is not where the player's is would cut the song in the wrong place.
                     ?.takeIf { (known != null && kotlin.math.abs(it.durationMs - known) <= CACHED_LENGTH_SLACK_MS && (part == "head" || kotlin.math.abs(it.endMs - known) <= CACHED_LENGTH_SLACK_MS))
                         .also { fits -> if (!fits) refused = " reason=length delta=${(it.endMs - (known ?: 0)) / 100 * 100}" } }
-                part == "tail" -> TrackAnalysis.envelope(context, local!!, -ANALYSIS_LOCAL_TAIL_MS, ANALYSIS_LOCAL_TAIL_MS, model, beats)
-                else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model, beats)
+                part == "tail" -> TrackAnalysis.envelope(context, local!!, -ANALYSIS_LOCAL_TAIL_MS, ANALYSIS_LOCAL_TAIL_MS, model, beats, item.mediaId)
+                else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model, beats, item.mediaId)
             }
             envelopes[key] = envelope
             if (envelope == null) failed(key) else failures.remove(key)
@@ -223,9 +226,13 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     private val vocals = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, List<LongRange>>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<LongRange>>?) = size > 64
     })
-    /** A download's own lyrics (read with its analysis), or those the lyrics panel loaded in this session. Nothing is fetched. */
+    /**
+     * A download's own lyrics (read with its analysis), or those loaded in this session (2.6: the next song's too, on free
+     * data); else (2.6, Riff+) where its analysed windows are sung, from Sing's kept instrumental. Nothing is fetched here.
+     */
     private fun vocalsOf(item: MediaItem): List<LongRange>? = vocals[item.mediaId]
         ?: LyricsRepository.heard(item.mediaId)?.let { spansOf(it) }?.also { vocals[item.mediaId] = it }
+        ?: listOfNotNull(envelopes["${item.mediaId}:tail"]?.sungSpans(), headOf(item.mediaId)?.sungSpans()).takeIf { it.isNotEmpty() }?.flatten()
     private fun spansOf(document: LyricsDocument): List<LongRange>? = document.takeIf { it.timed }?.let { vocalSpans(it.lines) }?.takeIf { it.isNotEmpty() }
     /** The plan last written to the event log, so each blend's says once what it chose. */
     private var notedPlan: String? = null

@@ -6,7 +6,7 @@ import kotlin.math.pow
 
 /*
  * Measures read from a song's audio or its [TrackEnvelope] beside the Smart planner (SmartTransition.kt): BS.1770's
- * K-weighting (Automix plan 1.2), the bass-phase cross-check on downbeats (2.2), how a song ends (2.4) and its key (2.5).
+ * K-weighting (Automix plan 1.2), the bass-phase cross-check on downbeats (2.2), how a song ends (2.4), its key (2.5) and where it is sung (2.6).
  */
 
 /** One second-order section, direct form I, in doubles. */
@@ -121,3 +121,38 @@ internal const val KEY_CLASH_DISTANCE = 2
 /** 2.5: both songs' keys are known and clash; their blend is held to half the longest. */
 internal fun keysClash(outgoing: KeyGuess?, incoming: KeyGuess?): Boolean =
     outgoing != null && incoming != null && outgoing.distance(incoming) > KEY_CLASH_DISTANCE
+
+/**
+ * Automix plan 2.6: a window's vocals, block by block, as they are decoded: in Riff+ the song less the instrumental Sing
+ * kept for it. Made by [EditionFeatures.vocalReader]; a band heuristic was measured and not shipped (the plan's log).
+ */
+internal interface VocalReader {
+    fun add(samples: ShortArray, count: Int)
+    /** The vocals' level per [ENVELOPE_BLOCK_MS] block, in dB on [TrackEnvelope.loudnessDb]'s scale (the mono mix). */
+    fun levelsDb(): FloatArray
+}
+
+/** 2.6: a block is sung where its vocals are within this of the song's body. */
+internal const val VOCAL_BELOW_BODY_DB = 12f
+private const val SUNG_GAP_BLOCKS = 5
+private const val SUNG_MIN_BLOCKS = 3
+
+/**
+ * 2.6: where this stretch is sung, in the song's milliseconds, from its vocal lane: runs of sung blocks, gaps of up to
+ * half a second closed, runs under 300 ms dropped. Null without a lane or a body; empty where nothing is sung.
+ */
+internal fun TrackEnvelope.sungSpans(): List<LongRange>? {
+    val lane = vocalDb?.takeIf { it.size == loudnessDb.size } ?: return null
+    val body = bodyDb ?: return null
+    val spans = ArrayList<LongRange>()
+    var from = -1; var last = -1
+    fun close() { if (from >= 0 && last - from + 1 >= SUNG_MIN_BLOCKS) spans += (startMs + from * ENVELOPE_BLOCK_MS)..(startMs + (last + 1) * ENVELOPE_BLOCK_MS) }
+    for (i in lane.indices) {
+        if (lane[i] < body - VOCAL_BELOW_BODY_DB) continue
+        if (from >= 0 && i - last > SUNG_GAP_BLOCKS + 1) { close(); from = -1 }
+        if (from < 0) from = i
+        last = i
+    }
+    close()
+    return spans
+}

@@ -11,6 +11,10 @@ internal interface EditionFeatures {
     val blendModes: List<BlendMode>
     /** Automix plan 2.5: reads the key of an analysed window (Riff+); null where the edition reads none. */
     fun keyReader(sampleRate: Int, channels: Int): KeyReader? = null
+    /** Automix plan 2.6: reads [mediaId]'s vocals in a window from [startMs] (Riff+, from Sing's kept instrumental); null where there is none. */
+    fun vocalReader(context: Context, mediaId: String, sampleRate: Int, channels: Int, startMs: Long): VocalReader? = null
+    /** 2.6: whether [mediaId] has what [vocalReader] reads, so an analysis made before it is read again. */
+    fun hasVocals(context: Context, mediaId: String): Boolean = false
     fun audioEffects(context: Context): EditionAudio
     @androidx.compose.runtime.Composable
     fun EqualizerEntry(model: ShellModel, modifier: androidx.compose.ui.Modifier)

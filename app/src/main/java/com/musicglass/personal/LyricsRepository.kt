@@ -531,3 +531,19 @@ internal class LyricsGates(private val spacingMs: Long = 400, private val clock:
 internal const val LYRICS_FEW_REQUESTS_LEFT = 5
 /** How often a search checks whether a running source has been put out of reach by the swap window closing. */
 private const val LYRICS_WATCH_MS = 100L
+
+/**
+ * Automix plan 2.6 (owner, section 9 Q3): the next song in the queue, whose lyrics are loaded ahead while a smart blend
+ * (Smart or Automix) is on and the network is not metered, so its blend can keep clear of its singing. Null otherwise,
+ * in shuffle (the next song is not the next row), and for a song that is not streamed or has no length.
+ */
+internal fun nextLyricsTrack(state: PlaybackUiState, crossfade: android.content.SharedPreferences, metered: Boolean): LyricsTrack? =
+    nextLyricsTrack(state, crossfade.getBoolean("enabled", false) && effectiveBlendMode(crossfade) != BlendMode.Crossfade, metered)
+
+internal fun nextLyricsTrack(state: PlaybackUiState, smart: Boolean, metered: Boolean): LyricsTrack? {
+    if (!smart || metered || state.shuffle || state.live) return null
+    val next = state.queue.getOrNull(state.index + 1) ?: return null
+    val duration = next.durationMs?.takeIf { it > 0 } ?: return null
+    if (!next.mediaId.startsWith("yt:") || next.title.isBlank() || next.artist.isBlank()) return null
+    return LyricsTrack(next.mediaId, next.title, next.artist, "", duration)
+}

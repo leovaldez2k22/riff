@@ -133,6 +133,17 @@ class AnalysisStoreTest {
         assertNull("no key block (Riff's, or before 2.5): read again in Riff+", plus.read("yt:old:tail"))
     }
 
+    // Automix plan 2.6.
+    @Test fun theVocalLaneIsKeptToHalfADecibel() {
+        val lane = FloatArray(450) { -60f + it % 40 + .3f }
+        val sung = envelope().let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, it.beats, it.kDb, null, lane) }
+        val plus = AnalysisStore(folder.root, keys = true)
+        plus.write("yt:v:tail", sung)
+        assertArrayEquals(lane, plus.read("yt:v:tail")!!.vocalDb, .26f)
+        plus.write("yt:w:tail", envelope())
+        assertNull(plus.read("yt:w:tail")!!.vocalDb)
+    }
+
     // Automix plan 2.1.
     @Test fun aPartialHeadIsNotKept() {
         val store = AnalysisStore(folder.root)

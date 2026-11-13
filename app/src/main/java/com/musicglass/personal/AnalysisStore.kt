@@ -62,7 +62,7 @@ internal class AnalysisStore(private val dir: File, private val keep: Int = ANAL
         val light = { decodeEnvelope(bytes, key, ANALYSIS_VERSION, keys) }
         val learned = { decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL, keys) }
         val envelope = decodeEnvelope(bytes, key, version, keys) ?:
-            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, kDb = it.kDb, key = it.key) } else null) ?:
+            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, kDb = it.kDb, key = it.key, vocalDb = it.vocalDb) } else null) ?:
             (if (beatModel) null else light()) ?: run {
             // Keep valid analyses from either edition. A light reader must not discard the model's cached beats.
             if (decodeEnvelope(bytes, key, ANALYSIS_VERSION) == null && decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL) == null) f.delete()
@@ -115,7 +115,7 @@ internal fun analyseDownload(context: Context, mediaId: String, audio: File) {
         if (part == "head" && !smart) continue
         val key = "$mediaId:$part"
         if (store.read(key, model)?.takeIf { part == "head" || !shortLocalTail(it) } != null) continue
-        TrackAnalysis.envelope(context, Uri.fromFile(audio), from, length, model, beats = mode == BlendMode.Automix)?.let { store.write(key, it, model) }
+        TrackAnalysis.envelope(context, Uri.fromFile(audio), from, length, model, beats = mode == BlendMode.Automix, mediaId = mediaId)?.let { store.write(key, it, model) }
     }
 }
 
@@ -139,6 +139,10 @@ internal fun encodeEnvelope(e: TrackEnvelope, key: String, version: Int = ANALYS
         if (keys) e.key.let { g ->
             out.writeByte(if (g == null) 0 else 1)
             if (g != null) { out.writeByte(g.tonic); out.writeBoolean(g.minor); out.writeFloat(g.sureness) }
+            // 2.6: the vocal lane, in half decibels from -120 dB (0 to 255), after a 1; a 0 without one.
+            val v = e.vocalDb?.takeIf { it.size == e.loudnessDb.size }
+            out.writeByte(if (v == null) 0 else 1)
+            v?.forEach { out.writeByte(Math.round((it + 120f) * 2).coerceIn(0, 255)) }
         }
     }
 }.toByteArray()
@@ -163,6 +167,8 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
             0 -> null
             else -> if (keys) return null else null // No block: from Riff, or before 2.5.
         }
-        TrackEnvelope(start, loudness, low, duration, beats, k, musicalKey)
+        // 2.6: the vocal lane, after the key block; missing in a file from before it.
+        val vocal = if (input.read() == 1) FloatArray(n) { input.readUnsignedByte() / 2f - 120f } else null
+        TrackEnvelope(start, loudness, low, duration, beats, k, musicalKey, vocal)
     }
 } catch (_: IOException) { null }

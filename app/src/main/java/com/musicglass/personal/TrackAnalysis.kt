@@ -64,7 +64,7 @@ internal fun partialHead(envelope: TrackEnvelope): TrackEnvelope? {
     val ms = envelope.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     return when {
         ms < PARTIAL_HEAD_MIN_MS -> null
-        ms < PARTIAL_HEAD_BEATS_MS -> TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, null, envelope.kDb, envelope.key)
+        ms < PARTIAL_HEAD_BEATS_MS -> TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, null, envelope.kDb, envelope.key, envelope.vocalDb)
         else -> envelope
     }
 }
@@ -172,9 +172,13 @@ internal object TrackAnalysis {
      * [beatModel]: the beats are the model's (Automix only, owner 31 Oct); otherwise stage 2's light tracker's.
      * [beats]: false where nothing reads them (Automix plan 1.8): no onsets and no tracker run at all.
      */
-    fun envelope(context: Context, source: Uri, fromMs: Long, lengthMs: Long, beatModel: Boolean, beats: Boolean = true): TrackEnvelope? =
+    fun envelope(context: Context, source: Uri, fromMs: Long, lengthMs: Long, beatModel: Boolean, beats: Boolean = true, mediaId: String? = null): TrackEnvelope? =
         envelope({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) }, fromMs, lengthMs, null,
-            if (beatModel) Edition.beatAnalysis(context) else null, beats)
+            if (beatModel) Edition.beatAnalysis(context) else null, beats, vocals = vocalsFor(context, mediaId))
+
+    /** Automix plan 2.6: [mediaId]'s vocal reader for a window, when the edition has one. */
+    private fun vocalsFor(context: Context, mediaId: String?): ((Int, Int, Long) -> VocalReader?)? =
+        mediaId?.let { id -> { rate, channels, startMs -> Edition.vocalReader(context, id, rate, channels, startMs) } }
 
     /**
      * A cached stream's tail. Read with Media3's extractor, which goes to the tail by the container's index; the
@@ -183,9 +187,9 @@ internal object TrackAnalysis {
      * decoded before they did is kept.
      */
     fun envelope(context: Context, cached: CachedTail, knownDurationMs: Long?, head: Boolean = false, beatModel: Boolean, beats: Boolean = true,
-                 partial: Boolean = false): TrackEnvelope? = cached.source.use { bytes ->
+                 partial: Boolean = false, mediaId: String? = null): TrackEnvelope? = cached.source.use { bytes ->
         envelope({ Media3Demuxer(MediaExtractorCompat(context).also { it.setDataSource(bytes) }) }, if (head) 0 else -cached.tailMs, cached.tailMs, knownDurationMs,
-            if (beatModel) Edition.beatAnalysis(context) else null, beats, partial)
+            if (beatModel) Edition.beatAnalysis(context) else null, beats, partial, vocalsFor(context, mediaId))
     }
 
     /**
@@ -197,10 +201,10 @@ internal object TrackAnalysis {
             { duration -> (duration * atShare.coerceIn(0.0, 1.0)).toLong().coerceAtMost((duration - lengthMs).coerceAtLeast(0)) }, lengthMs, null, makeSink = sink)
 
     private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?, beats: Boolean,
-                         partial: Boolean = false): TrackEnvelope? {
+                         partial: Boolean = false, vocals: ((Int, Int, Long) -> VocalReader?)? = null): TrackEnvelope? {
         var builder: EnvelopeBuilder? = null
         val duration = decode(open, { duration -> if (fromMs < 0) duration + fromMs else fromMs }, lengthMs, knownDurationMs, partial) { rate, channels, at ->
-            EnvelopeBuilder(rate, channels, at, model, beats || model != null, Edition.keyReader(rate, channels)).also { builder = it }.let { b -> PcmSink(b::add) }
+            EnvelopeBuilder(rate, channels, at, model, beats || model != null, Edition.keyReader(rate, channels), vocals?.invoke(rate, channels, at)).also { builder = it }.let { b -> PcmSink(b::add) }
         } ?: return null
         return builder?.build(duration)
     }
