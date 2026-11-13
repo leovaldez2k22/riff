@@ -253,14 +253,20 @@ internal fun shouldPrepareCrossfade(fadeMs:Long,positionMs:Long,durationMs:Long,
 /** 4.6.1 (D12): with crossfade off, enough of the next song to open its stream and read its header before it is due. */
 internal const val NEXT_SONG_PRELOAD_US = 4_000_000L
 private const val CROSSFADE_PRELOAD_US = 12_000_000L
+/**
+ * Automix plan 2.1 (owner, section 9 Q2): in Smart and Automix on free data, 30 s, so the next song's head can be
+ * read from what the player has cached of it before it has ever played.
+ */
+internal const val SMART_PRELOAD_US = 30_000_000L
 
 /**
  * How much of the next song the player loads ahead, in microseconds; 0 is Media3's default (nothing ahead).
- * Crossfade needs 12 s as before. Without it a small 4 s start, so a song change does not wait for a connection,
+ * Crossfade needs 12 s as before; Smart and Automix 30 s on free data on a phone not short of RAM ([SMART_PRELOAD_US]). Without it a small 4 s start, so a song change does not wait for a connection,
  * but none on paid data (Data Saver or a metered network) and none on a low-RAM phone. D8 (13 Nov): playback holds
  * 65-67 MB of native heap; 4 s of a 160 kbit/s stream is about 80 kB, read through the same cache as the song itself.
  */
-internal fun nextSongPreloadUs(crossfade: Boolean, dataSaver: Boolean, metered: Boolean, lowRam: Boolean): Long = when {
+internal fun nextSongPreloadUs(crossfade: Boolean, dataSaver: Boolean, metered: Boolean, lowRam: Boolean, smart: Boolean = false): Long = when {
+    crossfade && smart && !dataSaver && !metered && !lowRam -> SMART_PRELOAD_US
     crossfade -> CROSSFADE_PRELOAD_US
     dataSaver || metered || lowRam -> 0L
     else -> NEXT_SONG_PRELOAD_US
@@ -344,7 +350,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             while (isActive) {
                 wait(if (main.isPlaying) 200 else 1_000)
                 val enabled=prefs.getBoolean("enabled",false)
-                val wantedUs=nextSongPreloadUs(enabled,dataSaver.getBoolean("enabled",false),MeteredNetwork.metered(context),lowRam)
+                val wantedUs=nextSongPreloadUs(enabled,dataSaver.getBoolean("enabled",false),MeteredNetwork.metered(context),lowRam,
+                    effectiveBlendMode(prefs)!=BlendMode.Crossfade)
                 if(preloadingUs!=wantedUs) {
                     main.setPreloadConfiguration(if(wantedUs>0) ExoPlayer.PreloadConfiguration(wantedUs) else ExoPlayer.PreloadConfiguration.DEFAULT)
                     preloadingUs=wantedUs
