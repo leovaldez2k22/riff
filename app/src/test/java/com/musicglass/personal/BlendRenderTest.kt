@@ -58,6 +58,31 @@ class BlendRenderTest {
         assertEquals(crossfadeGains(16f / 3_000).first, result.volumes[1].first, 1e-6f)
         assertTrue("the incoming is at full level by the end", result.volumes.last().second > .99f)
     }
+
+    // Automix plan 1.2: Riff has no shelves, and its blends now carry the trim through the boosters.
+    @Test fun theTrimIsAppliedWithoutShelves() {
+        val out = BlendFixtures.noise(1, 180_000, 20_000, -20.0)
+        val inc = BlendFixtures.noise(2, 0, 20_000, -20.0)
+        val plan = SmartPlan(194_000, 200_000, 0)
+        val blocks = (plan.blendMs / ENVELOPE_BLOCK_MS).toInt()
+        val plain = renderer.render(out, inc, plan, shelved = false)
+        val trimmed = renderer.render(out, inc, plan.copy(trimDb = FloatArray(blocks) { -3f }), shelved = false)
+        // The middle second, well past the boosters' 30 ms ramp.
+        val from = trimmed.frames / 2 - rate / 2; val to = trimmed.frames / 2 + rate / 2
+        val db = 20 * log10(BlendMetrics.rms(trimmed.mix, from * 2, to * 2) / BlendMetrics.rms(plain.mix, from * 2, to * 2))
+        assertEquals("−3 dB through the boosters", -3.0, db, .1)
+        assertEquals("the volumes are the plain law's", plain.volumes, trimmed.volumes)
+    }
+
+    @Test fun anEchoOutsIncomingSongComesInDownAndIsLetGoOverABar() {
+        val echo = EchoOut(cutMs = 198_000, delayMs = 500, sendFromMs = 196_000)
+        val plan = SmartPlan(196_000, 200_000, 0, echo = echo)
+        assertEquals(0f to ECHO_ENTRY_TRIM_DB, plan.trimsAt(197_000))
+        assertEquals(0f to ECHO_ENTRY_TRIM_DB, plan.trimsAt(198_000))
+        assertEquals(ECHO_ENTRY_TRIM_DB / 2, plan.trimsAt(199_000).second, 1e-6f)
+        assertEquals(0f to 0f, plan.trimsAt(200_000))
+        assertEquals("a plain plan trims both alike", -2f to -2f, SmartPlan(194_000, 200_000, 0, trimDb = FloatArray(1_000) { -2f }).trimsAt(197_000))
+    }
 }
 
 internal fun ShortArray.toFloats() = FloatArray(size) { this[it] / 32768f }

@@ -176,6 +176,9 @@ class AutomixPhaseOneTest {
         assertTrue("normalization counts", loudnessTrim(plan, tail, envelope(0, 200_000, -20f to 300), 0f, 10f)!!.all { abs(it) < .05f })
         assertNull("no next song, no trim", loudnessTrim(plan, tail, null, 0f, 0f))
         assertEquals(0f, plan.copy(trimDb = quieter).trimAt(184_000)); assertEquals(quieter[40], plan.copy(trimDb = quieter).trimAt(189_000))
+        // Automix plan 1.2: Riff+ plays the shelved law, whose players are louder mid-blend, so it is predicted with it.
+        val shelved = loudnessTrim(plan, tail, envelope(0, 200_000, -10f to 300), 0f, 0f, shelvedGains(plan))!!
+        assertTrue("held bass is louder than equal power, so turned down: ${shelved.minOrNull()}", shelved.minOrNull()!! < -.5f)
     }
 
     // 1.7: the longer tail for songs on the phone.

@@ -278,7 +278,12 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     /** Automix plan 0.1: where the incoming song plays from (file, cache or network), for the timing line. Off the player's thread. */
     private val source:suspend (MediaItem)->String={"unknown"},
     /** Automix plan 1.4: a blend began, with its plan (null for the plain one), so the stats panel shows what played. */
-    private val started:(SmartPlan?)->Unit={},private val log: (String) -> Unit) {
+    private val started:(SmartPlan?)->Unit={},
+    /**
+     * Automix plan 1.2: the blend's loudness trim, linear, for the outgoing (tail) and incoming (main) players'
+     * boosters, in both editions; (1, 1) when no blend is playing.
+     */
+    private val blendTrim:(Float,Float)->Unit={_,_->},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     private val dataSaver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
     private val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
@@ -537,15 +542,16 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                     val share=bassShare(songAt,swap)
                     val outgoing=deckLevel(levels.outgoing,if(held.outgoingEnded) 0f else held.base*(1-share))
                     val incoming=deckLevel(levels.incoming,held.base*share)
-                    // Report 1.6: the predicted trim; a level never goes past 1.
-                    val trim=dbToGain(plan?.trimAt(songAt)?:0f)
-                    tail.volume = (outgoing.volume*trim).coerceAtMost(1f)
-                    main.volume = (incoming.volume*trim).coerceAtMost(1f)
+                    tail.volume = outgoing.volume
+                    main.volume = incoming.volume
                     shelves.invoke(outgoing.shelves,incoming.shelves)
                 } else {
                     tail.volume = levels.outgoing
                     main.volume = levels.incoming
                 }
+                // Automix plan 1.2: the predicted trim goes through each player's booster, in both editions; its
+                // limiter lets it lift a player already at full volume.
+                plan?.trimsAt(songAt)?.let { (out,inc) -> blendTrim(dbToGain(out),dbToGain(inc)) }
                 // Full player, mini player and queue all draw from this one value.
                 visual.progress=levels.progress
                 if (levels.progress>=1f) break
@@ -556,6 +562,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         catch (e: Exception) { log("crossfade_failed type=${e::class.simpleName}") }
         finally {
             runCatching { tail.volume=0f }
+            blendTrim(1f,1f)
             if(smart) shelves?.invoke(Shelves(),Shelves())
             if(plan?.echo!=null) echo?.invoke(null)
             // Only a blend that still holds the level puts it back; cancel() may already have, once.
@@ -576,6 +583,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     fun cancel() {
         // Coroutine cleanup runs later: mute and pause now so user actions cannot leave overlap.
         activeTail?.let {it.volume=0f;it.pause()}
+        blendTrim(1f,1f)
         shelves?.invoke(Shelves(),Shelves())
         echo?.invoke(null)
         expectedTransition=null

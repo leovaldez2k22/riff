@@ -141,9 +141,10 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val vocalsOut = vocalsOf(outgoing); val vocalsIn = vocalsOf(incoming)
         val gainOut = gainDb(normalizationFor(outgoing)); val gainIn = gainDb(normalizationFor(incoming))
         // 1.4: planned again only when one of these changed.
-        val plan = planMemo.plan(listOf(outgoing.mediaId, incoming.mediaId, tail?.let(::Same), head?.let(::Same), vocalsOut, vocalsIn, gainOut, gainIn, onBeat)) {
+        val shelved = editionAudio.shelves != null
+        val plan = planMemo.plan(listOf(outgoing.mediaId, incoming.mediaId, tail?.let(::Same), head?.let(::Same), vocalsOut, vocalsIn, gainOut, gainIn, onBeat, shelved)) {
             planSmartTransition(tail, head, onBeat = onBeat, outgoingVocals = vocalsOut, incomingVocals = vocalsIn,
-                outgoingGainDb = gainOut, incomingGainDb = gainIn)
+                outgoingGainDb = gainOut, incomingGainDb = gainIn, shelved = shelved)
         }
         plan?.let { notePlan(outgoing, incoming, it) }
         return SmartBlend(plan)
@@ -329,7 +330,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         }, sleepActive = sleepActive, tailItem = tailItem, tailReleased = tailReleased,
             onBlend = { SongCrossfadeState.active = it }, clock = runtime.clocks::monotonicMillis, wait = runtime.wait,
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelves = editionAudio.shelves,
-            echo = editionAudio.echo, source = ::playSource, started = ::blendStarted) { events.append(it) }
+            echo = editionAudio.echo, source = ::playSource, started = ::blendStarted,
+            blendTrim = { out, inc -> tailNormalization?.second?.blendTrim = out; volumeBoost.boost.blendTrim = inc }) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */
     fun attach(main: ExoPlayer) { audioEffects.attach(main.audioSessionId); crossfader?.start(main); watchSilence(main) }

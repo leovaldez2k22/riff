@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 
 /**
  * The one place a player's samples are scaled: the booster's gain (1 to 3) times the track's normalization
- * gain ([trim], at most 1). A change of either ramps over 30 ms. Both channels use the same gain for each PCM frame.
+ * gain ([trim], at most 1) times a blend's loudness trim ([blendTrim], Automix plan 1.2). A change of any ramps over 30 ms. Both channels use the same gain for each PCM frame.
  *
  * Q18-092: a boosted frame that would pass full scale is turned down just enough by a limiter, which lets go over
  * 100 ms; everything below full scale is scaled exactly. (Before, a soft knee bent every peak above 80 % of full
@@ -26,15 +26,21 @@ internal class PcmVolumeBoost {
     /** Normalize volume: a static gain for the track this player is playing. Only ever turns down. */
     @Volatile var trim = 1f
         set(value) { field = if (value.isFinite()) value.coerceIn(NORMALIZE_MIN_GAIN, 1f) else 1f }
+    /**
+     * Automix plan 1.2: the blend's predicted loudness trim for the song this player is playing, linear; 1 outside a
+     * blend. Above 1 the limiter below keeps every sample under full scale.
+     */
+    @Volatile var blendTrim = 1f
+        set(value) { field = if (value.isFinite()) value.coerceIn(BLEND_TRIM_MIN, BLEND_TRIM_MAX) else 1f }
     private var gain = 1f
     /** The limiter's own gain: 1 when it is not acting. */
     private var limit = 1f
-    fun reset() { gain = targetGain * trim; limit = 1f }
+    fun reset() { gain = targetGain * trim * blendTrim; limit = 1f }
     fun process(input: ByteBuffer, output: ByteBuffer, sampleRate: Int, channels: Int) {
         require(sampleRate > 0 && channels > 0 && input.remaining() % (2 * channels) == 0)
         if (!input.hasRemaining()) return
         input.order(ByteOrder.LITTLE_ENDIAN); output.order(ByteOrder.LITTLE_ENDIAN)
-        val target = targetGain * trim
+        val target = targetGain * trim * blendTrim
         if (gain == 1f && target == 1f) { output.put(input); return }
         val step = 2f / (sampleRate * .03f)
         val release = 1f / (sampleRate * LIMITER_RELEASE_S)
@@ -59,6 +65,10 @@ internal class PcmVolumeBoost {
         }
     }
 }
+
+/** How far a blend's trim may turn a player down or up (−12 to +6 dB; the planner keeps to −3 and +1). */
+private const val BLEND_TRIM_MIN = .25f
+private const val BLEND_TRIM_MAX = 2f
 
 /** The highest a boosted sample may reach: full scale in 16-bit PCM. */
 private const val LIMITER_CEILING = 32767f / 32768f
