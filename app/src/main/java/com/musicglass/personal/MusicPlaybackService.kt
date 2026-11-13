@@ -497,6 +497,7 @@ class MusicPlaybackService : MediaLibraryService() {
             override suspend fun bind(current:SessionToken)=restoreForCurrentOwner()
         })
         OfflineDownloadScheduler.schedule(this)
+        AnalysisAhead.schedule(this)
         saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
