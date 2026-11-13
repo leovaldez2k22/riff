@@ -143,6 +143,28 @@ internal class CrossfadeEnvelope(durationMs:Long,startedMs:Long) {
     }
 }
 
+/**
+ * Automix plan 0.1: how long the incoming song took to be heard after the seek that starts it, in ms. Nothing measured
+ * this before, so "the downbeats meet" was true on paper only. The player's position is extrapolated from its audio
+ * timestamp, so the first look that finds it playing past [targetMs] can tell when the sound began, whatever the poll's
+ * own period: that long before now.
+ */
+internal class SeekToSound(private val seekAtMs: Long, private val targetMs: Long) {
+    var soundMs: Long? = null; private set
+    /** One look at the incoming player: the delay, once, the first time it plays past the target. */
+    fun observe(nowMs: Long, playing: Boolean, positionMs: Long): Long? {
+        if (soundMs != null || !playing || positionMs <= targetMs) return null
+        return (nowMs - seekAtMs - (positionMs - targetMs)).coerceAtLeast(0).also { soundMs = it }
+    }
+}
+
+/**
+ * Automix plan 0.1: one line per blend. [handoverDeltaMs]: main minus tail position when the handover began;
+ * [seekToSoundMs]: [SeekToSound], null when the blend ended first; [source]: where the incoming song's start came from.
+ */
+internal fun crossfadeTimingLine(handoverDeltaMs: Long, seekToSoundMs: Long?, source: String) =
+    "crossfade_timing handover_delta_ms=$handoverDeltaMs seek_to_sound_ms=${seekToSoundMs ?: "none"} source=$source"
+
 /** Player levels for one moment of a blend. Both already include the level the player had before it. */
 internal data class CrossfadeLevels(val outgoing: Float, val incoming: Float, val progress: Float)
 
@@ -244,7 +266,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     /** Sets how far the outgoing (tail) and incoming (main) players' equalizers cut the bass and what is above it. */
     private val shelves:((Shelves,Shelves)->Unit)?=null,
     /** Report 1.5: arms (or, with null, disarms) the outgoing (tail) player's echo-out. */
-    private val echo:((EchoOut?)->Unit)?=null,private val log: (String) -> Unit) {
+    private val echo:((EchoOut?)->Unit)?=null,
+    /** Automix plan 0.1: where the incoming song plays from (file, cache or network), for the timing line. Off the player's thread. */
+    private val source:suspend (MediaItem)->String={"unknown"},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     private val dataSaver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
     private val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
@@ -440,8 +464,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             }
             tail.playbackParameters=main.playbackParameters
             if (abandoned() || !main.isPlaying) {log("crossfade_skipped reason=not_playing_at_handoff");return}
+            val handoverDelta=main.currentPosition-tail.currentPosition
             if(!tail.isPlaying || !crossfadeTailAligned(main.currentPosition,tail.currentPosition)) {
-                log("crossfade_skipped reason=handoff_drift delta=${main.currentPosition-tail.currentPosition}");return
+                log("crossfade_skipped reason=handoff_drift delta=$handoverDelta");return
             }
             // Muted preparation prevents two copies of the outgoing song doubling its volume.
             val tailDuration=tail.duration.takeIf {it>0}?:main.duration
@@ -467,7 +492,12 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             visualBlend=visual;onBlend(visual)
             expectedTransition="${main.nextMediaItemIndex}:${main.getMediaItemAt(main.nextMediaItemIndex).mediaId}"
             expectedSeek=expectedTransition
+            // 0.1: looked up off this thread while the blend runs; the line is written once the song is heard.
+            val incomingItem=main.getMediaItemAt(main.nextMediaItemIndex)
+            var sourceKind="pending"
+            val sourceLookup=scope.launch { sourceKind=runCatching { source(incomingItem) }.getOrDefault("unknown") }
             handoff=true
+            val sound=SeekToSound(clock(),entryMs)
             try {if(entryMs>0) main.seekTo(main.nextMediaItemIndex,entryMs) else main.seekToNextMediaItem()} finally {handoff=false}
             val next = itemKey(main)
             log("crossfade_start ms=$overlap smart=$smart${if(echoOut!=null) " echo=1" else ""}")
@@ -483,6 +513,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                     if(stalledSince==null) stalledSince=now
                     if(now-stalledSince>=15_000) {log("crossfade_cancelled reason=incoming_stalled");break}
                 }
+                sound.observe(now,main.isPlaying,main.currentPosition)?.let { log(crossfadeTimingLine(handoverDelta,it,sourceKind)) }
                 // Someone else ended the blend and has the level back: write nothing more.
                 val levels=owner.levels(held,clock(),main.isPlaying,tail.isPlaying)?:break
                 // Where the outgoing song is: the swap and the trim are placed in its time.
@@ -506,6 +537,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 visual.progress=levels.progress
                 if (levels.progress>=1f) break
             }
+            if(sound.soundMs==null) log(crossfadeTimingLine(handoverDelta,null,sourceKind))
+            sourceLookup.cancel()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { log("crossfade_failed type=${e::class.simpleName}") }
         finally {
