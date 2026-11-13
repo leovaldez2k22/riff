@@ -312,7 +312,8 @@ internal fun RiffApp() {
     val backdropLayer=androidx.compose.ui.graphics.rememberGraphicsLayer()
     // Feature 1: the page under the shell's glass, recorded by the glass scene.
     val glassLayer=androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val glassBackdrop=remember(glassLayer) {RiffBackdrop(glassLayer)}
+    val glassKyant=com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    val glassBackdrop=remember(glassLayer,glassKyant) {RiffBackdrop(glassLayer).also {it.kyant=glassKyant}}
     val glassStyle=rememberGlassStyle(accessibility)
     // Feature 2: the screens' background, for glass inside a page.
     val pageBackdrop=rememberRiffBackdrop()

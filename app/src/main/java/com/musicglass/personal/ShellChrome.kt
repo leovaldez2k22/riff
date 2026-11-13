@@ -100,7 +100,7 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
         if (showMini) {
             Surface(shape = RoundedCornerShape(32.dp), color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().height(62.dp).testTag("mini_player")
-                    .riffGlass(GlassRole.Bar)
+                    .riffGlass(GlassRole.Bar, kyant = true)
                     .onGloballyPositioned { if(miniProgress<.001f) onMiniBounds(it.boundsInRoot()) }
                     .graphicsLayer { alpha = miniPlayerAlpha(miniProgress) }
                     .pointerInput(model) {
@@ -201,7 +201,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         val tabsBackdrop = remember(tabs) { RiffBackdrop(tabs) }
         Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
-                modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar)) {
+                modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name ->
                         // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
@@ -212,7 +212,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                 }
             }
             Surface(shape = CircleShape, color = Color.Transparent,
-                modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button)) {
+                modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)) {
                 NavItem("Search", active == 4, false, Modifier.fillMaxSize()) {
                     uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
                 }
@@ -250,6 +250,8 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
     // Read above and below the bar: what the lens stands out of it, and the page its rim bends in from outside.
     val spill = barHeight * .3f
     DisposableEffect(tabs) { tabs.readers++; onDispose { tabs.readers-- } }
+    // It draws the page's Riff layer too: with the bar now Kyant glass (7.3), the lens is what keeps that layer recorded.
+    DisposableEffect(page) { page?.let { it.readers++ }; onDispose { page?.let { it.readers-- } } }
     Box(Modifier.fillMaxSize().onGloballyPositioned { bar[0] = it.positionInRoot() }.drawWithCache {
         onDrawBehind {
             val f = frame()
@@ -325,7 +327,7 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
                 backdrop.layer.record {this@drawWithContent.drawContent()}
                 drawLayer(backdrop.layer)
             } else drawContent()
-        },content={content()})
+        }.kyantBackdropSource(backdrop),content={content()})
     }
 }
 
