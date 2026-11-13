@@ -27,6 +27,8 @@ internal class DesktopAudioBridge(
     val workerPid: Long? get() = worker?.pid()
     private var output: DataOutputStream? = null
     private var local: DesktopAudioRuntime? = null
+    private val mutableOutputRoutes=kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.OutputRoute>(replay=1,extraBufferCapacity=128)
+    val outputRoutes:kotlinx.coroutines.flow.SharedFlow<AudioEvent.OutputRoute> = mutableOutputRoutes
     private val mutableClock = MutableStateFlow<AudioEvent.ClockAnchor?>(null)
     val clockAnchor: StateFlow<AudioEvent.ClockAnchor?> = mutableClock
     private val mutableTransition = MutableStateFlow<AudioEvent.TrackTransition?>(null)
@@ -45,6 +47,7 @@ internal class DesktopAudioBridge(
     val playbackState: StateFlow<AudioEvent.PlaybackStateChanged?> = mutablePlayback
     private fun event(value: AudioEvent) {
         when (value) {
+            is AudioEvent.OutputRoute -> check(mutableOutputRoutes.tryEmit(checkedOutputRoute(value))){"Output route event queue full"}
             is AudioEvent.ClockAnchor -> mutableClock.value = value
             is AudioEvent.TrackTransition -> mutableTransition.value = value
             is AudioEvent.Fault -> {mutableFault.value=value;check(mutableFaultEvents.tryEmit(value)){"Audio fault event queue full"}}

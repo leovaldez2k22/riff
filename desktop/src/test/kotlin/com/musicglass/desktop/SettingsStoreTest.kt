@@ -21,7 +21,7 @@ class SettingsStoreTest {
 
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
-        djMode=com.musicglass.desktop.automix.DjMode.BuildUp,
+        djMode=com.musicglass.desktop.automix.DjMode.BuildUp,resumeOutput=true,pauseOnMute=true,
         glassQuality = GlassQuality.Frost, reducedMotion = true, lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
         outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipEndSilence=true,unmeteredQuality=StreamQuality.High,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
@@ -33,7 +33,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(30, fields.size, "a new setting needs a value here")
+        assertEquals(32, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()

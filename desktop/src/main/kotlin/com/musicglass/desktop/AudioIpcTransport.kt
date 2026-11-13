@@ -68,6 +68,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
     const val TAG_CMD_LIST_OUTPUT_DEVICES:Byte=0x1A
 
+    const val TAG_CMD_WATCH_OUTPUT:Byte=0x1C
+    const val TAG_EVT_OUTPUT_ROUTE:Byte=0x27
     const val TAG_CMD_MUSIC_SESSION:Byte=0x1B
 
     // --- Command Serialization ---
@@ -77,6 +79,7 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (cmd) {
+            is AudioCommand.WatchOutput -> {require(cmd.generation>0);baos.write(TAG_CMD_WATCH_OUTPUT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.MusicSessionUpdate -> {
                 baos.write(TAG_CMD_MUSIC_SESSION.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.sequence);dataOut.writeBoolean(cmd.session!=null)
                 cmd.session?.bytes()?.let{bytes->try{dataOut.writeInt(bytes.size);dataOut.write(bytes)}finally{bytes.fill(0)}}
@@ -202,6 +205,7 @@ internal object AudioIpcTransport {
                 AudioCommand.SetStreamingPolicy(request,DesktopStreamingPolicy(quality(),quality(),dataIn.readBoolean(),dataIn.readLong()).checked())
             }
             TAG_CMD_LIST_OUTPUT_DEVICES -> AudioCommand.ListOutputDevices(dataIn.readLong())
+            TAG_CMD_WATCH_OUTPUT -> AudioCommand.WatchOutput(dataIn.readLong(),dataIn.readLong().also{require(it>0)},dataIn.readBoolean())
             TAG_CMD_OUTPUT_DEVICE -> AudioCommand.SetOutputDevice(dataIn.readLong(),checkedOutputDeviceId(if(dataIn.readBoolean())dataIn.readUTF()else null))
             TAG_CMD_SKIP_END_SILENCE -> AudioCommand.SetSkipEndSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SET_BLEND -> {
@@ -320,6 +324,7 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (evt) {
+            is AudioEvent.OutputRoute -> {checkedOutputRoute(evt);baos.write(TAG_EVT_OUTPUT_ROUTE.toInt());dataOut.writeLong(evt.sequenceNumber);dataOut.writeLong(evt.timelineEpoch);dataOut.writeLong(evt.generation);dataOut.writeUTF(evt.endpointId);dataOut.writeBoolean(evt.available);dataOut.writeBoolean(evt.muted);dataOut.writeFloat(evt.volume);dataOut.writeBoolean(evt.interrupted)}
             is AudioEvent.PlaybackStateChanged -> {
                 baos.write(TAG_EVT_PLAYBACK_STATE.toInt())
                 dataOut.writeLong(evt.sequenceNumber)
@@ -438,6 +443,7 @@ internal object AudioIpcTransport {
 
     private fun decodeEventFromStream(tag: Byte, dataIn: DataInputStream): AudioEvent {
         return when (tag) {
+            TAG_EVT_OUTPUT_ROUTE -> checkedOutputRoute(AudioEvent.OutputRoute(dataIn.readLong(),dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readBoolean(),dataIn.readBoolean(),dataIn.readFloat(),dataIn.readBoolean()))
             TAG_EVT_PLAYBACK_STATE -> AudioEvent.PlaybackStateChanged(
                 sequenceNumber = dataIn.readLong(),
                 timelineEpoch = dataIn.readLong(),

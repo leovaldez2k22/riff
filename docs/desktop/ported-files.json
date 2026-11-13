@@ -1782,6 +1782,42 @@
       "android": "app/src/testPlus/java/com/musicglass/personal/DjOrderTest.kt",
       "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
       "note": "R2.25: every shipped case copied; synthetic key reference is not licensed-recording accuracy or listening acceptance."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/RouteResume.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RouteWatch.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RouteWatch.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RouteWatch.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/audio/OutputRouteMonitor.kt",
+      "android": "app/src/main/java/com/musicglass/personal/RouteWatch.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "native/riff-audio/riff_audio.cpp",
+      "android": "app/src/main/java/com/musicglass/personal/RouteWatch.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/RouteResumeTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/RouteResumeTest.kt",
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R2.21: Windows atomic endpoint state replaces Android noisy/removal pairing and Bluetooth keys; same-ID ten-minute ticket, owner 10-Nov unlimited unmute, explicit manual/account/communications/sleep cancellation. Worker-local COM observation, bounded protocol 2.18 frames; all hardware/sound/screen acceptance held under the Step 25-only start exception."
     }
   ]
 }

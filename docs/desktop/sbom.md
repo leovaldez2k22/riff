@@ -151,3 +151,8 @@ Added the same Android JVM coordinate com.google.zxing:core:3.5.3, already prese
 ### R2.25 · DJ key/tempo ordering
 
 No artifact, model, library, network host or native rebuild added. Watched Android Plus arithmetic reuses desktop's existing FFT/light onset tracker and pinned local FFmpeg decoder. Separate version-1 bounded DJ TSV results do not replace the existing light/learned Automix envelope formats. Decode-only validation opens no endpoint; all window/account/listening holds remain. [Status](dj-order-status.md).
+
+
+### R2.21 · Windows output observation
+
+No new artifact, host, library, model or download. The existing pinned Zig/MinGW Windows SDK and ole32/uuid link set supply IMMNotificationClient, IAudioEndpointVolumeCallback and IAudioVolumeDuckNotification / IAudioSessionManager2. Protocol 2.18 carries bounded local state only. RegisterDuckNotification uses a null session ID for observer-only notifications, without changing Windows ducking ([Microsoft API reference](https://learn.microsoft.com/en-us/windows/win32/api/audiopolicy/nf-audiopolicy-iaudiosessionmanager2-registerducknotification)). The rebuilt native source/DLL hashes and decode-only/ABI receipts are in [output resume status](output-resume-status.md). All actual endpoint/mixer/listening/screen checks remain owner-held.

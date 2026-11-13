@@ -13,9 +13,26 @@ internal class DesktopAudioRuntime(
     private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState(),
     private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
     private val deviceOutputFactory:((String?)->PcmOutput)?=null,
+    private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
     private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")})
 ) : AutoCloseable {
+    private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
+    private var routeMonitor:AutoCloseable?=null
+    private var routeFloor=0L
+    private var closed=false
+    private var routePolicy:AudioCommand.WatchOutput?=null
+    private val routeEmit=emit
+    @Synchronized private fun watch(command:AudioCommand.WatchOutput){
+        check(!closed);require(command.generation>0)
+        if(command.generation<routeFloor)return
+        routeFloor=command.generation
+        if(routePolicy?.let{it.generation==command.generation&&it.enabled==command.enabled}==true)return
+        routeMonitor?.close();routeMonitor=null;routePolicy=command
+        if(command.enabled){val factory=routeMonitorFactory?:run{check(!injectedOutput){"Injected outputs need an injected route monitor"};OutputRouteMonitorFactory{endpoint,generation,send,failed->NativeOutputRouteMonitor(endpoint,generation,send,failed)}}
+        routeMonitor=factory.open(outputDeviceId,command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
+    }
+
     @Volatile private var outputDeviceId:String?=null
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
@@ -23,6 +40,7 @@ internal class DesktopAudioRuntime(
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
+            is AudioCommand.WatchOutput -> watch(command)
             is AudioCommand.MusicSessionUpdate -> {
                 // Cancel and release prepared private decoders before acknowledging a credential change.
                 if(musicSessions.update(command))mixer.retireAccountSources()
@@ -86,7 +104,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.ListOutputDevices -> {details=encodeAudioEndpoints(endpointEnumerator())}
             is AudioCommand.SetOutputDevice -> {
                 val selected=checkedOutputDeviceId(command.endpointId)
-                if(selected!=outputDeviceId)mixer.configureUnopenedOutput{outputDeviceId=selected}
+                if(selected!=outputDeviceId){mixer.configureUnopenedOutput{outputDeviceId=selected};val policy=routePolicy;routePolicy=null;if(policy!=null)watch(policy)}
             }
             is AudioCommand.SetStreamingPolicy -> streamingPolicy.update(command.policy)
             is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
@@ -115,5 +133,5 @@ internal class DesktopAudioRuntime(
         AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
     }
-    override fun close() {try{mixer.close()}finally{musicSessions.close()}}
+    @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{mixer.close()}finally{musicSessions.close()}}}
 }

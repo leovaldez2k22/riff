@@ -22,6 +22,7 @@ data class ImportResult(val added:Int,val present:Int,val backup:File?,val devic
 object AndroidBackupSettings {
     private val fields=mapOf("accessibility_display.reduce_motion" to "reducedMotion", "accessibility_display.frosted_glass" to "glassQuality",
         "audio_boost.enabled" to "volumeBoost","audio_boost.percent" to "boostPercent","audio_boost.normalize" to "normalize",
+        "audio_boost.bluetooth_resume" to "resumeOutput","audio_boost.pause_on_mute" to "pauseOnMute",
         "audio_boost.skip_end_silence" to "skipEndSilence","crossfade.enabled" to "crossfade","crossfade.seconds" to "blendLengthMs",
         "crossfade.mode" to "blendMode","streaming_data.enabled" to "dataSaver","streaming_data.song_quality_unmetered" to "unmeteredQuality",
         "streaming_data.song_quality_metered" to "meteredQuality","streaming_data.song_quality" to "legacyQuality","crossfade.smart" to "legacySmart","music_collections.history_enabled" to "historyEnabled",
@@ -31,7 +32,7 @@ object AndroidBackupSettings {
         val key=field(name)?:return null
         return when(key){
             "glassQuality"->v.takeUnless{it.isString}?.booleanOrNull?.let{JsonPrimitive(if(it)"Full" else "Solid")}
-            "reducedMotion","volumeBoost","normalize","skipEndSilence","crossfade","dataSaver","historyEnabled","equalizer.enabled","equalizer.focused","legacySmart"->v.takeUnless{it.isString}?.booleanOrNull?.let(::JsonPrimitive)
+            "resumeOutput","pauseOnMute","reducedMotion","volumeBoost","normalize","skipEndSilence","crossfade","dataSaver","historyEnabled","equalizer.enabled","equalizer.focused","legacySmart"->v.takeUnless{it.isString}?.booleanOrNull?.let(::JsonPrimitive)
             "boostPercent"->v.intOrNull?.takeIf{!v.isString&&it in 100..300}?.let(::JsonPrimitive)
             "blendLengthMs"->v.intOrNull?.takeIf{!v.isString&&it in 1..12}?.let{JsonPrimitive(it*1000)}
             "historyRetentionDays"->v.intOrNull?.takeIf{!v.isString&&it in setOf(30,90,365)}?.let(::JsonPrimitive)

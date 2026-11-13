@@ -46,6 +46,8 @@ internal data class DesktopSettings(
     val crossfadeEnabled: Boolean = false,
     val outputDeviceId:String?=null,
     val skipEndSilence: Boolean = false,
+    val resumeOutput:Boolean=false,
+    val pauseOnMute:Boolean=false,
     val unmeteredQuality:StreamQuality=StreamQuality.Medium,
     val meteredQuality:StreamQuality=StreamQuality.Medium,
     val dataSaver:Boolean=false,
@@ -65,7 +67,7 @@ internal data class DesktopSettings(
     val moodFiltersEnabled:Boolean=true,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
-        put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
+        put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
@@ -83,6 +85,7 @@ internal data class DesktopSettings(
             fun width(key: String, min: Int, max: Int, default: Float) =
                 field(key) { it.floatOrNull }?.takeIf { it.isFinite() }?.coerceIn(min.toFloat(), max.toFloat()) ?: default
             return DesktopSettings(
+                resumeOutput=field("resumeOutput"){it.booleanOrNull}?:false,pauseOnMute=field("pauseOnMute"){it.booleanOrNull}?:false,
                 djMode=field("djMode"){p->com.musicglass.desktop.automix.DjMode.entries.firstOrNull{it.key==p.contentOrNull}}?:d.djMode,
                 homeMood=decodeHomeMood(json["homeMood"]),speedDialPins=decodeSpeedDialPins(json["speedDialPins"]),moodFiltersEnabled=field("moodFilters"){it.booleanOrNull}?:true,
                 glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
@@ -116,6 +119,7 @@ internal data class DesktopSettings(
 
         /** The durable settings held by the actor snapshot. */
         fun from(snapshot: HostSnapshot) = DesktopSettings(
+            resumeOutput=snapshot.resumeOutput,pauseOnMute=snapshot.pauseOnMute,
             djMode=snapshot.djMode,
             outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
             lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
@@ -131,6 +135,7 @@ internal data class DesktopSettings(
 
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
+    resumeOutput=settings.resumeOutput,pauseOnMute=settings.pauseOnMute,
     djMode=settings.djMode,
     outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
     unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,

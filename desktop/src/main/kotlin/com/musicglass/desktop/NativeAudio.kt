@@ -55,6 +55,10 @@ internal object NativeAudio {
     external fun decoderIndexedSeek(handle: Long, frame: Long): Long
     external fun decoderClose(handle: Long)
     external fun captureLoopback(buffer: ByteBuffer, milliseconds: Int): Long
+    external fun routeWatchContractProbe():LongArray
+    external fun routeWatchOpen(endpointId:String?):Long
+    external fun routeWatchPoll(handle:Long):Array<String>
+    external fun routeWatchClose(handle:Long)
     external fun sinkOpen(endpointId:String?):Long
     external fun endpointList():Array<String>
     fun listEndpoints():List<AudioEndpoint> {

@@ -14,6 +14,11 @@ internal class PlaybackController(private val host: HostContext) {
     fun handle(command: DesktopCommand.Playback) {
         with(host) {
             when (command) {
+                is DesktopCommand.SetRouteOptions -> {
+                    outputResume.reset();invalidateOutputWatch()
+                    mutableState.value=snapshot.copy(resumeOutput=command.resume,pauseOnMute=command.mute)
+                    configureOutputWatch();persistPlaybackSnapshot()
+                }
                 is DesktopCommand.SetPlaying -> setPlaying(command.isPlaying)
                 DesktopCommand.TogglePlayPause -> setPlaying(!snapshot.playWhenReady)
                 is DesktopCommand.JumpToReplayPeak -> if(snapshot.replayTarget()==command.expected)seek(command.expected.positionMs)

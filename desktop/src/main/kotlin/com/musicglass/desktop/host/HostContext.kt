@@ -48,6 +48,16 @@ internal class HostContext(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)
     private var neverPlayRepeatSuppressed=false
+    internal val outputResume=OutputResume()
+    private val outputWatchGeneration=java.util.concurrent.atomic.AtomicLong(1)
+    private var outputRouteSequence=0L
+    private var playRequestSerial=0L
+    private var playRequestPending=false
+    private var outputAuthority:AccountToken?=null
+    private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value}}
+    internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute)
+    internal fun invalidateOutputWatch(){outputWatchGeneration.incrementAndGet();outputRouteSequence=0}
+    internal fun configureOutputWatch(){audio(outputWatchCommand())}
     internal val queueOrder=QueueOrder().apply{loaded(initialState.isShuffle,initialState.unshuffledOrder)}
     internal val navigation = NavigationController(initialState.currentRoute, RouteArgs(
         initialState.activeAlbumId, initialState.activeArtistId, initialState.activePlaylistId,
@@ -223,8 +233,6 @@ internal class HostContext(
     /** A track the user chose (a pick, Next, Previous, Play now, the current entry removed). Until the engine has it, anchors do not move the current entry back. */
     internal data class SelectIntent(val entryId:String,val positionMs:Long)
     internal val selectIntent=java.util.concurrent.atomic.AtomicReference<SelectIntent?>(null)
-    @Volatile internal var deviceRecoveryPending=false
-    internal val recoveryAttempt=java.util.concurrent.atomic.AtomicBoolean()
     internal var workerStartedNanos = 0L
     internal val recoveryTimes = java.util.ArrayDeque<Long>()
     internal val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"RiffCheckpoint").apply { isDaemon=true } }
@@ -299,6 +307,7 @@ internal class HostContext(
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
             audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
+            configureOutputWatch()
             audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(snapshot)))
             if(saved==null && System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile) {
                 try {
@@ -349,6 +358,7 @@ internal class HostContext(
             var previous=initialLyricsAuthority
             accounts.token.collect {token->enqueue {
                 if(token!=previous){
+                    updateOutputAuthority()
                     blend.accountChanged()
                     dj.accountChanged()
                     playlistImports.restore()
@@ -392,20 +402,21 @@ internal class HostContext(
                     enforceNeverPlay()
                 }
                 radioContinuation.maybeExtend()
-                if(previousSleep!=anchor.sleep)persistPlaybackSnapshot()
+                if(previousSleep!=anchor.sleep){outputResume.cancel();persistPlaybackSnapshot()}
+                if(entry!=null&&entry.queueId!=previousEntry)outputResume.cancel()
                 if(entry!=null&&snapshot.isPlaying&&(previousPresented!=presentedEntry?.queueId||(wasSameEpoch&&presentation==null&&anchor.contentPositionMs+200<previousPosition)))loadLyrics()
             }
         } } }
         scope.launch { audioBridge.playbackState.collect { event -> if(event!=null) enqueue {
             if(event.timelineEpoch>=lastEpoch && snapshot.running) {
                 val buffering=audioBridge.bufferingState.value?.let{it.timelineEpoch>=lastEpoch && it.isBuffering}?:false
-                val autoStopped=!event.isPlaying&&snapshot.playWhenReady&&!audioOperationPending&&!buffering&&snapshot.neverPlayEntries.isNotEmpty()
+                val autoStopped=!event.isPlaying&&snapshot.playWhenReady&&!audioOperationPending&&!playRequestPending&&!buffering&&snapshot.neverPlayEntries.isNotEmpty()
                 if(autoStopped){
                     val plan=neverPlayPlan()
                     if(snapshot.repeatMode==RepeatMode.All){advanceNeverPlay(true);return@enqueue}
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
-                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending)
+                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||playRequestPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady))
                 if(event.isPlaying)loadLyrics()
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
             }
@@ -414,7 +425,17 @@ internal class HostContext(
         // Its own thread: a request must not wait on the audio lane while it holds a long load.
         scope.launch { audioBridge.needSource.collect { need -> try { sourceExecutor.execute { prepareOnDemand(need.entryId) } } catch (_: java.util.concurrent.RejectedExecutionException) {} } }
         scope.launch {audioBridge.bufferingState.collect {event->if(event!=null)enqueue {
-            if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending)
+            if(snapshot.running && event.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(isBuffering=event.isBuffering,busy=event.isBuffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady))
+        }}}
+        scope.launch {audioBridge.outputRoutes.collect {event->enqueue {
+            if(snapshot.running&&event.generation==outputWatchGeneration.get()&&event.sequenceNumber>outputRouteSequence){
+                updateOutputAuthority()
+                outputRouteSequence=event.sequenceNumber
+                mutableState.value=snapshot.copy(outputRouteState=event)
+                val decision=outputResume.event(event,System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput,snapshot.pauseOnMute)
+                if(decision==RouteDecision.Pause)setPlaying(false,true)
+                if(decision==RouteDecision.Resume&&snapshot.currentEntryId!=null&&!(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis()))setPlaying(true,true)
+            }
         }}}
         scope.launch { audioBridge.faultEvents.collect { fault -> if(fault!=null) enqueue {
             if(!snapshot.running)return@enqueue
@@ -423,7 +444,9 @@ internal class HostContext(
                 if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
                 return@enqueue
             }
-            val resumeDevice=fault.errorCode=="AUDIO_DEVICE_LOST"&&(snapshot.playWhenReady||snapshot.isPlaying)&&!(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())
+            if(fault.errorCode=="OUTPUT_MONITOR_FAILED"){if(fault.sequenceNumber!=outputWatchGeneration.get())return@enqueue;outputResume.reset();invalidateOutputWatch();mutableState.value=snapshot.copy(notificationMessage=fault.message);return@enqueue}
+            playRequestSerial++;playRequestPending=false
+            if(fault.errorCode=="AUDIO_DEVICE_LOST")outputResume.lost(System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput)else outputResume.cancel()
             val resumeSource=fault.errorCode=="STREAM_REPRESENTATION_CHANGED"&&(snapshot.playWhenReady||snapshot.isPlaying)
             mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=fault.message)
             persistPlaybackSnapshot()
@@ -431,7 +454,7 @@ internal class HostContext(
                 val now=System.nanoTime()
                 while(recoveryTimes.isNotEmpty() && now-recoveryTimes.first>60_000_000_000)recoveryTimes.removeFirst()
                 if(recoveryTimes.size<3) {
-                    recoveryTimes.addLast(now);workerStartedNanos=System.nanoTime();lastEpoch=0
+                    invalidateOutputWatch();recoveryTimes.addLast(now);workerStartedNanos=System.nanoTime();lastEpoch=0
                     engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
                     // PLAN.md Task 3.7: the restart and handshake run on the lane, ahead of the reload queued after them.
                     onLane{
@@ -440,20 +463,10 @@ internal class HostContext(
                     }
                     audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
                     syncAudioQueue(resumeSource)
-                    deviceRecoveryPending=resumeDevice
-                    mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=resumeDevice||resumeSource,isBuffering=resumeDevice||resumeSource,notificationMessage=if(resumeSource)"Reopening the new provider representation at the last heard position"else if(resumeDevice)"Waiting for a Windows audio endpoint; Pause cancels recovery"else"${fault.message}. Audio restarted and is paused; press Play to resume.")
+                    mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=resumeSource,isBuffering=resumeSource,notificationMessage=if(resumeSource)"Reopening the new provider representation at the last heard position"else"${fault.message}. Audio restarted and is paused; press Play to resume.")
                 }
             }
         } } }
-        timer.scheduleAtFixedRate({if(snapshot.running&&deviceRecoveryPending&&recoveryAttempt.compareAndSet(false,true))enqueue{
-            try{if(deviceRecoveryPending&&snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis()){deviceRecoveryPending=false;handle(DesktopCommand.SetSleepTimer(SleepPlan()));setPlaying(false);return@enqueue}
-                // PLAN.md Task 3.7: the play result comes back later. Success ends recovery; failure keeps it waiting for the next try.
-                if(deviceRecoveryPending&&!snapshot.busy)setPlaying(true,true,
-                    failed={recoveryWaiting()},
-                    played={if(deviceRecoveryPending){deviceRecoveryPending=false;mutableState.value=snapshot.copy(notificationMessage=if(snapshot.outputDeviceId==null)"Playback resumed on the Windows default audio endpoint"else "Playback resumed on the selected Windows audio output")}})}
-            catch(_:Exception){recoveryWaiting()}
-            finally{recoveryAttempt.set(false)}
-        }},2,2,java.util.concurrent.TimeUnit.SECONDS)
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     private var outputChoiceGeneration=0L
@@ -473,7 +486,6 @@ internal class HostContext(
         val generation=++outputChoiceGeneration
         val resume=snapshot.playWhenReady||snapshot.isPlaying
         val owner=positionOwner.get()
-        deviceRecoveryPending=false
         audioOperationGeneration.incrementAndGet()
         audioOperationPending=true
         mutableState.value=snapshot.copy(outputDeviceId=selected,playWhenReady=resume,busy=true,notificationMessage="Changing Windows audio output")
@@ -501,16 +513,12 @@ internal class HostContext(
                     audioOperationPending=false
                     if(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())mutableState.value=snapshot.copy(playWhenReady=false,sleep=SleepPlan())
                     syncAudioQueue(snapshot.playWhenReady)
-                    deviceRecoveryPending=snapshot.playWhenReady
-                    mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
+                                mutableState.value=snapshot.copy(notificationMessage="Windows audio output changed")
                 }
             } catch(error:Exception){enqueue{
-                if(generation==outputChoiceGeneration){audioOperationPending=false;deviceRecoveryPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage="Audio output change failed: ${error.message?.take(160)}")}
+                if(generation==outputChoiceGeneration){audioOperationPending=false;mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage="Audio output change failed: ${error.message?.take(160)}")}
             }}
         }
-    }
-    private fun recoveryWaiting() {
-        mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=true,isBuffering=true,busy=false,notificationMessage="Waiting for a Windows audio endpoint; Pause cancels recovery")
     }
     internal fun enqueue(action: () -> Unit) {
         try { executor.execute { synchronized(guard) { try { action();followSnapshot();if(snapshot.running&&library!=null&&(savedStateDirty||savedStateFor!=snapshot.asPresented().currentTrack.id))refreshSavedState() } catch(t:Exception) {
@@ -637,6 +645,7 @@ internal class HostContext(
                 send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
                 send(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),intended.skipEndSilence))
                 send(AudioCommand.SetOutputDevice(audioBridge.nextId(),intended.outputDeviceId))
+                send(outputWatchCommand(intended))
                 send(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),DesktopStreamingPolicy.from(intended)))
                 send(AudioCommand.SetSleepTimer(audioBridge.nextId(),snapshot.sleep))
                 send(AudioCommand.SetCanonicalDSP(audioBridge.nextId(),snapshot.equalizerConfig,desktopBoostGain(snapshot.volumeBoost,snapshot.boostPercent),1f,snapshot.normalizationEnabled))
@@ -898,6 +907,9 @@ internal class HostContext(
     internal fun handle(command: DesktopCommand) {
         if(snapshot.initialized&&snapshot.neverPlayScope!=accounts.token.value.scope)refreshNeverPlay()
         if (!snapshot.running) return
+        updateOutputAuthority()
+        if(command is DesktopCommand.SetPlaying||command==DesktopCommand.TogglePlayPause||command==DesktopCommand.NextTrack||command==DesktopCommand.PreviousTrack||command is DesktopCommand.PlayTrack||command is DesktopCommand.PlayCollection||command is DesktopCommand.PlayPlaylist||command is DesktopCommand.PlayQueueEntry)outputResume.cancel()
+        if(command is DesktopCommand.SetOutputDevice){outputResume.reset();invalidateOutputWatch()}
         when (command) {
             is DesktopCommand.Playback -> playback.handle(command)
             is DesktopCommand.Queue -> queue.handle(command)
@@ -962,11 +974,12 @@ internal class HostContext(
      * after it is applied, and [failed] replaces the usual notice when the engine refuses.
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        val request=++playRequestSerial;playRequestPending=false
         streamRecoveryPlayIntent=value
         if(value&&neverPlayPlan().current!=snapshot.currentEntryId){enforceNeverPlay();if(neverPlayPlan().current==null)return}
         if(!deviceRetry){
-            deviceRecoveryPending=false
-            if(!value)cancelLinkedResolution()
+            outputResume.cancel()
+                if(!value)cancelLinkedResolution()
         }
         if(value&&snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())handle(DesktopCommand.SetSleepTimer(SleepPlan()))
         if(audioOperationPending){
@@ -978,7 +991,15 @@ internal class HostContext(
         if(value&&engineView.engine!=EngineQueue.Loaded&&snapshot.currentTrack.scope.startsWith("account_")&&snapshot.currentTrack.playbackSource.startsWith("youtube:")){syncAudioQueue(true);return}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val owner=positionOwner.get()
-        audio(AudioCommand.SetPlaying(audioBridge.nextId(),value),failed){
+        playRequestPending=true
+        audio(AudioCommand.SetPlaying(audioBridge.nextId(),value),{message->
+            if(request==playRequestSerial){
+                playRequestPending=false
+                if(failed!=null)failed(message)else mutableState.value=snapshot.copy(playWhenReady=false,isBuffering=false,busy=false,notificationMessage=message)
+            }
+        }){
+            if(request!=playRequestSerial)return@audio
+            playRequestPending=false
             applyPlaybackResult(it,value,owner)
             persistPlaybackSnapshot()
             played()

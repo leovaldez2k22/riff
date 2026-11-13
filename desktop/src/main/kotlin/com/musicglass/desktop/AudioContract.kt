@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 17
-    const val BUILD_ID = "riff-audio/2.17"
+    const val MINOR_VERSION = 18
+    const val BUILD_ID = "riff-audio/2.18"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -93,6 +93,7 @@ internal sealed interface AudioCommand {
     /** 2.12: atomically configure the transition choice, length and enabled state without loading a queue. */
     data class SetBlend(override val requestId:Long,val mode:com.musicglass.desktop.automix.BlendMode,val durationMs:Int,val enabled:Boolean=true):AudioCommand
     data class ListOutputDevices(override val requestId:Long):AudioCommand
+    data class WatchOutput(override val requestId:Long,val generation:Long,val enabled:Boolean):AudioCommand
     data class SetOutputDevice(override val requestId:Long,val endpointId:String?):AudioCommand
     data class SetStreamingPolicy(override val requestId:Long,val policy:DesktopStreamingPolicy):AudioCommand
     data class SetSkipEndSilence(override val requestId:Long,val enabled:Boolean):AudioCommand
@@ -165,6 +166,8 @@ internal sealed interface AudioEvent {
     val sequenceNumber: Long
     val timelineEpoch: Long
 
+    data class OutputRoute(override val sequenceNumber:Long,override val timelineEpoch:Long,val generation:Long,val endpointId:String,val available:Boolean,val muted:Boolean,val volume:Float,val interrupted:Boolean=false):AudioEvent
+
     data class PlaybackStateChanged(
         override val sequenceNumber: Long,
         override val timelineEpoch: Long,
@@ -224,4 +227,11 @@ internal sealed interface AudioEvent {
         override val timelineEpoch: Long,
         val entryId: String
     ) : AudioEvent
+}
+
+internal fun checkedOutputRoute(event:AudioEvent.OutputRoute):AudioEvent.OutputRoute {
+    require(event.sequenceNumber>0&&event.timelineEpoch>=0&&event.generation>0)
+    require(checkedOutputDeviceId(event.endpointId)!=null)
+    require(event.volume.isFinite()&&event.volume in 0f..1f)
+    return event
 }
