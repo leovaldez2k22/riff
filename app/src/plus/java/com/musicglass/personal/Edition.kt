@@ -10,6 +10,9 @@ internal object Edition : EditionFeatures {
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()
     override val blendModes = BlendMode.entries.toList()
     override fun keyReader(sampleRate: Int, channels: Int): KeyReader = ChromaKeyReader(sampleRate, channels)
+    override fun vocalReader(context: Context, mediaId: String, sampleRate: Int, channels: Int, startMs: Long): VocalReader? =
+        SingStore.get(context).open(mediaId)?.takeIf { it.rate == sampleRate && it.channels == channels }?.let { StemVocalReader(it, startMs) }
+    override fun hasVocals(context: Context, mediaId: String) = SingStore.get(context).has(mediaId)
     override fun audioEffects(context: Context): EditionAudio = PlusAudioEffects(context)
     @androidx.compose.runtime.Composable
     override fun EqualizerEntry(model: ShellModel, modifier: androidx.compose.ui.Modifier) = PlusEqualizerEntry(model, modifier)

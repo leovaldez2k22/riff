@@ -166,4 +166,24 @@ class SingTest {
         assertEquals(0.toShort(), left.last())
         assertArrayEquals(ShortArray(20), p.run(pcm(10, 2) { _, _ -> 0 }))
     }
+
+    // Automix plan 2.6.
+    @Test fun vocalsAreTheSongLessItsInstrumental() {
+        val rate = 48_000; val seconds = 6
+        val instrumental = ShortArray(rate * 2 * seconds) { i -> (kotlin.math.sin(i / 2 * .02) * 8_000).toInt().toShort() }
+        val track = SingTrack("yt:sung", rate, 2, (rate * seconds).toLong(), java.nio.ShortBuffer.wrap(instrumental))
+        // The song: the instrumental, and a voice (a 440 Hz tone) from 2 s to 4 s of the song.
+        val song = ShortArray(instrumental.size) { i ->
+            val f = i / 2; val voice = if (f in rate * 2 until rate * 4) kotlin.math.sin(2 * Math.PI * 440 * f / rate) * 6_000 else .0
+            (instrumental[i] + voice).toInt().toShort()
+        }
+        // A window from 1 s, fed in pieces.
+        val reader = StemVocalReader(track, 1_000)
+        val window = song.copyOfRange(rate * 2, song.size)
+        window.toList().chunked(3_000).forEach { piece -> reader.add(piece.toShortArray(), piece.size) }
+        val levels = reader.levelsDb()
+        assertEquals("one block per 100 ms, to the instrumental's end", 50, levels.size)
+        assertTrue("sung from 2 s: ${levels[12]}", (10 until 30).all { levels[it] > -20f })
+        assertTrue("silent elsewhere: ${levels[5]}, ${levels[40]}", (0 until 10).all { levels[it] < -100f } && (30 until 50).all { levels[it] < -100f })
+    }
 }

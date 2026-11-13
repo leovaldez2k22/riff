@@ -133,6 +133,11 @@ private fun PlaybackRootEffects(playback: PlaybackGateway, model: ShellModel, co
             lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"),track.durationMs) }
         }
     }
+    // Automix plan 2.6 (owner, section 9 Q3): the next song's lyrics on free data, so the blend knows where it is sung.
+    val nextLyrics = nextLyricsTrack(playback.state, context.getSharedPreferences(CROSSFADE_PREFS, android.content.Context.MODE_PRIVATE), MeteredNetwork.metered)
+    LaunchedEffect(nextLyrics) {
+        nextLyrics?.let { track -> lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"), track.durationMs) } }
+    }
     val resumeTitle = playback.state.title
     LaunchedEffect(resumeTitle) { withContext(Dispatchers.IO) { publishAppShortcuts(context, resumeTitle) } }
     LaunchedEffect(playback.state.error) {

@@ -42,7 +42,9 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
      */
     val kDb: FloatArray? = null,
     /** Automix plan 2.5: this stretch's key, when the edition reads one and it is sure (Riff+). */
-    val key: KeyGuess? = null) {
+    val key: KeyGuess? = null,
+    /** Automix plan 2.6: the vocals' level per block (Riff+, where Sing kept the instrumental); see [sungSpans]. */
+    val vocalDb: FloatArray? = null) {
     val endMs: Long get() = startMs + loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     private fun timeOf(block: Int) = startMs + block.toLong() * ENVELOPE_BLOCK_MS
 
@@ -116,7 +118,9 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     /** Automix plan 1.8: false where nothing reads the beats (Smart, the silence skip): no onsets, no light tracker. */
     beats: Boolean = true,
     /** Automix plan 2.5: the window's key, where the edition reads one. */
-    private val key: KeyReader? = null) {
+    private val key: KeyReader? = null,
+    /** Automix plan 2.6: the window's vocals, where the edition can read them. */
+    private val vocals: VocalReader? = null) {
     private val blockFrames = (sampleRate * ENVELOPE_BLOCK_MS / 1_000).coerceAtLeast(1)
     // Two one-pole low-passes at 150 Hz: a gentle split, enough to tell where the kick and bass are.
     private val lowCoefficient = (1 - exp(-2 * PI * 150 / sampleRate)).toFloat()
@@ -132,7 +136,7 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     private var window = FloatArray(if (model != null) sampleRate * 8 else 0); private var windowSize = 0
 
     fun add(samples: ShortArray, count: Int = samples.size) {
-        onsets?.add(samples, count); key?.add(samples, count)
+        onsets?.add(samples, count); key?.add(samples, count); vocals?.add(samples, count)
         var i = 0
         while (i + channels <= count) {
             var mono = 0f
@@ -155,7 +159,7 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     fun build(durationMs: Long): TrackEnvelope {
         val envelope = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, null, kLoudness.toFloatArray())
         return TrackEnvelope(startMs, envelope.loudnessDb, envelope.lowDb, durationMs, beats()?.let { bassChecked(it, envelope) }, envelope.kDb,
-            key?.key())
+            key?.key(), vocals?.levelsDb()?.let { it.copyOf(envelope.loudnessDb.size) })
     }
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
