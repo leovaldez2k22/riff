@@ -9,7 +9,7 @@ internal fun redactDiagnostics(value:JsonElement):JsonElement {
     )"[redacted path or address]"else text
     return when(value) {
         is JsonObject->JsonObject(value.entries.associate{(key,item)->clean(key) to
-            if(Regex("(?i)token|cookie|credential|authorization|password|visitor|email").containsMatchIn(key))JsonPrimitive("[redacted]")else redactDiagnostics(item)
+            if(Regex("(?i)token|cookie|credential|authorization|password|visitor|email|secret|api[_-]?key|session[_-]?key|^sk$").containsMatchIn(key))JsonPrimitive("[redacted]")else redactDiagnostics(item)
         })
         is JsonArray->JsonArray(value.map(::redactDiagnostics))
         is JsonPrimitive->if(value.isString)JsonPrimitive(clean(value.content))else value

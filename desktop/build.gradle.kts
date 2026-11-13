@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.nio.file.Files
 import java.io.File
 import java.security.MessageDigest
@@ -58,11 +59,21 @@ val riffDesktopVersion = "0.1.0"
 val desktopIdentityResources = layout.buildDirectory.dir("generated/desktopIdentity")
 val generateDesktopBuildIdentity = tasks.register("generateDesktopBuildIdentity") {
     inputs.property("desktopVersion", riffDesktopVersion)
+    val lastFmKey=providers.gradleProperty("riffLastfmKey").orElse("")
+    val lastFmSecret=providers.gradleProperty("riffLastfmSecret").orElse("")
+    inputs.property("lastFmKey",lastFmKey)
+    inputs.property("lastFmSecret",lastFmSecret)
     outputs.dir(desktopIdentityResources)
     doLast {
         desktopIdentityResources.get().file("META-INF/riff-desktop.properties").asFile.apply {
             parentFile.mkdirs()
             writeText("version=$riffDesktopVersion\n", Charsets.US_ASCII)
+        }
+        desktopIdentityResources.get().file("META-INF/riff-lastfm.properties").asFile.apply {
+            parentFile.mkdirs()
+            val key=Base64.getEncoder().encodeToString(lastFmKey.get().toByteArray(Charsets.UTF_8))
+            val secret=Base64.getEncoder().encodeToString(lastFmSecret.get().toByteArray(Charsets.UTF_8))
+            writeText("key64=$key\nsecret64=$secret\n",Charsets.US_ASCII)
         }
     }
 }

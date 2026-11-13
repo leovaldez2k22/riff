@@ -113,3 +113,11 @@ No new product decision or listening check is required. Existing `nativeAudioTes
 **Owner screen check:** Library → Import playlist with a real Spotify CSV/account-data JSON and M3U/M3U8 containing readable Windows audio paths. Inspect the picker, OS drop, multiple-list chooser, found/to-choose/not-found preview, retry/leave-out/name/save controls, repeated-song order, keyboard and narrow/wide/large-text/DPI. Close/reopen a preview and verify the saved local playlist. URL/non-audio M3U entries must fail without being opened. Optional phone-backup import/export verification now includes named phone playlists; existing owner mapping limits still apply.
 
 Account copy is hidden, implemented/tested with fakes only, and waits for Steps 15 and 20 plus D8; no account write was made. Existing nativeAudioTest, nativeBackgroundTest, endpoint-opening acceptance and all screen/listening holds remain; no speaker audio or app window was opened. No new product decision is needed for this step. See [status](playlist-import-status.md).
+
+## R2.17 / Step 13 — scrobbling owner acceptance (13 November 2026)
+
+- **Owner screen/account check:** connect a real ListenBrainz account and see one scrobble after enough listening; confirm once per repeat, separate now-playing/local-file opt-ins, pause/seek behavior, history-off and disconnect removal. No real token/account was used by the agent.
+- **Optional Last.fm:** owner supplies registered build key/secret, rebuilds and authorizes in the system browser; verify a scrobble, now-playing and reconnect. Without both properties the service remains hidden. No new product decision is needed for this step.
+- **Owner screen check:** narrow/wide/DPI, keyboard, masked token entry and disconnect popup on the real window. Twelve headless gallery renders are supplementary, not physical acceptance.
+- **Integration follow-up in Step 16:** connect its future account-local-data deletion action to DesktopScrobbling.clearOwner. Storage/runtime owner cleanup is implemented and fake-tested; no account deletion UI exists yet.
+- NativeAudioTest, nativeBackgroundTest, endpoint acceptance and audible checks remain held; none was run for this step.

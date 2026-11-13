@@ -119,3 +119,9 @@ CREATE TABLE IF NOT EXISTS playlist_copy (scope TEXT NOT NULL,playlist_id TEXT N
  PRIMARY KEY(scope,playlist_id),FOREIGN KEY(scope,playlist_id) REFERENCES playlist(scope,id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS playlist_copied (scope TEXT NOT NULL,playlist_id TEXT NOT NULL,entry_id TEXT NOT NULL,
  PRIMARY KEY(scope,playlist_id,entry_id),FOREIGN KEY(scope,playlist_id,entry_id) REFERENCES playlist_entry(scope,playlist_id,entry_id) ON DELETE CASCADE);
+
+CREATE TABLE IF NOT EXISTS scrobble_pending (
+ service TEXT NOT NULL,id TEXT NOT NULL,scope TEXT NOT NULL,started_ms INTEGER NOT NULL,payload TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,not_before INTEGER NOT NULL DEFAULT 0,
+ PRIMARY KEY(service,id),CHECK(service IN ('listenbrainz','lastfm')));
+CREATE INDEX IF NOT EXISTS scrobble_due ON scrobble_pending(service,not_before,started_ms);
+CREATE TABLE IF NOT EXISTS scrobble_preference (key TEXT NOT NULL PRIMARY KEY,value TEXT NOT NULL);

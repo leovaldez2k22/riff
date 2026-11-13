@@ -35,7 +35,8 @@ internal class HostContext(
     internal val searchProvider: (suspend (String) -> List<SongItem>)? = null,
     internal val sessionTiming: SessionTiming = SessionTiming(),
     internal val lyricsLookup:LyricsLookup=DesktopLyricsLookup(),
-    internal val replayPeaks:ReplayPeaks?=null
+    internal val replayPeaks:ReplayPeaks?=null,
+    internal val scrobbleFactory:((File,SqliteLibraryRepository)->DesktopScrobbling)?=null
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -197,6 +198,7 @@ internal class HostContext(
     internal val guard = Any()
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
+    internal var scrobbling:DesktopScrobbling?=null
     internal val playlistImports=PlaylistImportController(this)
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
@@ -265,6 +267,7 @@ internal class HostContext(
             }
             library?.start()
             playlistImports.restore()
+            library?.let{data->scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))}
             if(authentication.configured)authenticationJob=scope.launch{try{authentication.restoreSession()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){enqueue{mutableState.value=snapshot.copy(notificationMessage="Session restoration failed; sign in again")}}}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
@@ -838,6 +841,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            scrobbling?.close()
             (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
             downloads?.close()

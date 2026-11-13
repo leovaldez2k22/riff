@@ -1278,6 +1278,48 @@
       "android": "app/src/main/java/com/musicglass/personal/PhonePlaylistsScreen.kt",
       "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
       "note": "R2.18: Android file readers/matcher, owner-scoped named occurrence playlists and explicit resumable copy adapted to desktop. SQLite draft + atomic stable-ID save, strict readable audio-only M3U paths/no URLs, provider song-search seam. Remote copy has fakes only and no UI/production adapter until Steps 15/20 and D8. Backup phone records retain order/repeats without remote bindings."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ScrobbleCounter.kt",
+      "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: shipped policy/protocol/settings adapted for PlaybackClock, SQLite and current-user DPAPI; see scrobbling-status.md."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ScrobbleClients.kt",
+      "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: shipped policy/protocol/settings adapted for PlaybackClock, SQLite and current-user DPAPI; see scrobbling-status.md."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/ScrobbleOutbox.kt",
+      "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: shipped policy/protocol/settings adapted for PlaybackClock, SQLite and current-user DPAPI; see scrobbling-status.md."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/DesktopScrobbling.kt",
+      "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: shipped policy/protocol/settings adapted for PlaybackClock, SQLite and current-user DPAPI; see scrobbling-status.md."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/ScrobblingPanel.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ScrobbleScreen.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: shipped policy/protocol/settings adapted for PlaybackClock, SQLite and current-user DPAPI; see scrobbling-status.md."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/ScrobbleTest.kt",
+      "android": "app/src/test/java/com/musicglass/personal/ScrobbleTest.kt",
+      "portedFrom": "e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d",
+      "note": "R2.17: all seven Android cases adapted to fake HTTP and SQLite/DPAPI seams."
+    },
+    {
+      "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/ScrobbleRepository.kt",
+      "android": "app/src/main/java/com/musicglass/personal/Scrobble.kt",
+      "portedFrom": "4504aac256e4a5608f0629e606a5add5220e8ffe",
+      "note": "R2.17: pending rows/preferences adapted from Android prefs to schema 12 SQLite, retaining caps, retry, service disconnect and owner cleanup."
     }
   ]
 }
