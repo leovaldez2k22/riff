@@ -68,6 +68,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
     const val TAG_CMD_LIST_OUTPUT_DEVICES:Byte=0x1A
 
+    const val TAG_CMD_MUSIC_SESSION:Byte=0x1B
+
     // --- Command Serialization ---
 
     fun writeCommand(out: DataOutputStream, cmd: AudioCommand) {
@@ -75,6 +77,11 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (cmd) {
+            is AudioCommand.MusicSessionUpdate -> {
+                baos.write(TAG_CMD_MUSIC_SESSION.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.sequence);dataOut.writeBoolean(cmd.session!=null)
+                cmd.session?.bytes()?.let{bytes->try{dataOut.writeInt(bytes.size);dataOut.write(bytes)}finally{bytes.fill(0)}}
+            }
+
             is AudioCommand.PatchQueue -> {
                 checkedQueueCommand(cmd);baos.write(TAG_CMD_PATCH_QUEUE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.revision)
                 dataOut.writeInt(cmd.entryIds.size);cmd.entryIds.forEach(dataOut::writeUTF);dataOut.writeUTF(cmd.currentEntryId)
@@ -175,6 +182,12 @@ internal object AudioIpcTransport {
         val tag = dataIn.readByte()
 
         val command=when (tag) {
+            TAG_CMD_MUSIC_SESSION -> {
+                val id=dataIn.readLong();val sequence=dataIn.readLong()
+                val session=if(dataIn.readBoolean()){val size=dataIn.readInt();require(size in 1..60000);val bytes=ByteArray(size);dataIn.readFully(bytes);try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}}else null
+                AudioCommand.MusicSessionUpdate(id,sequence,session)
+            }
+
             TAG_CMD_PATCH_QUEUE -> {
                 val request=dataIn.readLong();val revision=dataIn.readLong();val size=dataIn.readInt()
                 // Bound the count before allocating; checkedQueueCommand then checks every id.
@@ -359,7 +372,7 @@ internal object AudioIpcTransport {
                 dataOut.writeLong(evt.timelineEpoch)
                 dataOut.writeUTF(evt.errorCode)
                 dataOut.writeUTF(evt.message)
-                dataOut.writeBoolean(evt.isRecoverable)
+                dataOut.writeBoolean(evt.isRecoverable);dataOut.writeBoolean(evt.accountScope!=null);evt.accountScope?.let{checkedAudioScope(it);dataOut.writeUTF(it)};dataOut.writeLong(evt.sessionSequence)
             }
             is AudioEvent.NeedSource -> {
                 require(evt.entryId.isNotBlank() && evt.entryId.toByteArray(Charsets.UTF_8).size <= AudioProtocol.MAX_ENTRY_ID_BYTES) { "Invalid queue entry id" }
@@ -467,7 +480,9 @@ internal object AudioIpcTransport {
                 timelineEpoch = dataIn.readLong(),
                 errorCode = dataIn.readUTF(),
                 message = dataIn.readUTF(),
-                isRecoverable = dataIn.readBoolean()
+                isRecoverable = dataIn.readBoolean(),
+                accountScope=if(dataIn.readBoolean())checkedAudioScope(dataIn.readUTF())else null,
+                sessionSequence=dataIn.readLong()
             )
             TAG_EVT_NEED_SOURCE -> AudioEvent.NeedSource(dataIn.readLong(), dataIn.readLong(), dataIn.readUTF().also {
                 require(it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= AudioProtocol.MAX_ENTRY_ID_BYTES) { "Invalid queue entry id" } })

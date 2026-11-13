@@ -129,3 +129,6 @@ Microsoft.Web.WebView2 1.0.3650.58: owner-approved SDK from api.nuget.org, pinne
 R2.4 reuses pinned InnerTubeX/Ktor/CIO and the existing music.youtube.com host for authenticated Home/filter browse and Podcast search with Android’s cookie/visitor/data-sync/index fields. No new artifact or host. Per-session clients, bounded scoped metadata caches and exception classification are documented in [signed-in feeds status](signed-in-feeds-status.md) and privacy.md; all HTTP/account tests use fakes.
 
 R2.5 reuses existing InnerTubeX/Ktor/SQLite/SQLDelight. Music browse IDs match Android: FEmusic_liked_playlists, VLLM, FEmusic_liked_albums and FEmusic_library_corpus_track_artists, with existing session fields and continuation trigger. Schema 13/migration 12 stores derived account metadata only. No artifact/host added. [Account library source/validation](account-library-status.md).
+
+
+R2.6 adds no artifact/library/host. The existing pinned InnerTubeX/Ktor/QuackJS extractor and FFmpeg remain in the separate worker, using a private protocol 2.17 session frame; Android WebView attestation equivalence is not claimed. See signed-in-streams-status.md.

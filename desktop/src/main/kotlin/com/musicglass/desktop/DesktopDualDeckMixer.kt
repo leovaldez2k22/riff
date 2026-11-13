@@ -525,6 +525,8 @@ internal class DesktopDualDeckMixer(
     private val playbackIntent=AtomicLong()
     private var decodedFrames=0L
     private var decodedPeak=0f
+    @Volatile private var privateSourcesSeen=false
+    fun retireAccountSources(){ if(privateSourcesSeen) {cancelPendingOperation();loadQueue(emptyList())} }
     fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceRates.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
     fun diagnostics()=control{kotlinx.serialization.json.buildJsonObject{
         put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
@@ -562,6 +564,7 @@ internal class DesktopDualDeckMixer(
     }
     fun prepareSource(trackId:String,streamUrl:String,rate:Float=1f,hints:TransitionHints=TransitionHints()){
         require(trackId.isNotBlank()&&streamUrl.isNotBlank());sourceRates[trackId]=checkedPlaybackRate(rate);val priorHints=transitionHints.put(trackId,checkedTransitionHints(hints))
+        if(streamUrl.startsWith("riff-music:"))privateSourcesSeen=true
         val previous=sources.put(trackId,streamUrl)
         requestedSources.remove(trackId)
         // PLAN.md Task 2.10: the engine was waiting for this one as its next entry.
@@ -584,6 +587,7 @@ internal class DesktopDualDeckMixer(
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
                 sources.keys.retainAll(trackIds.toSet());sourceRates.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
+                privateSourcesSeen=sources.values.any{it.startsWith("riff-music:")}
                 applyPendingSettings();window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0;primaryPresentedAtFrame=0; spans.clear()
                 currentId = trackIds.getOrNull(startIndex); anchorTrack = currentId; currentPosition = startPositionMs
                 epoch.incrementAndGet(); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();transitionUnderruns=output?.underrunFrames()?:0;starvedSinceTransition=false;silenceSoughtToMs=startPositionMs.takeIf{it>0}
@@ -856,7 +860,7 @@ internal class DesktopDualDeckMixer(
             startAck?.completeExceptionally(t)
             val failed=running
             running = false; playing = false
-            if(failed){val failure=generateSequence<Throwable>(t){it.cause}.filterIsInstance<AudioOperationException>().firstOrNull();onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),failure?.code?:"AUDIO_ENGINE_FAILED",failure?.message?:"Audio decoding or output failed; check the file, connection or Windows audio device",true))}
+            if(failed){val causes=generateSequence<Throwable>(t){it.cause}.take(16).toList();val account=causes.filterIsInstance<AccountAudioExpired>().firstOrNull();val failure=account?:causes.filterIsInstance<AudioOperationException>().firstOrNull();onFault(AudioEvent.Fault(sequence.incrementAndGet(),epoch.get(),failure?.code?:"AUDIO_ENGINE_FAILED",failure?.message?:"Audio decoding or output failed; check the file, connection or Windows audio device",true,account?.scope,account?.sessionSequence?:0))}
         } finally {
             try{output?.close()}finally{try{producerScheduling?.close()}finally{deckA?.close();deckB?.close();fadingOut?.close()}}
         }

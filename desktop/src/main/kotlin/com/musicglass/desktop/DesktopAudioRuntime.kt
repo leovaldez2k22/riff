@@ -12,7 +12,8 @@ internal class DesktopAudioRuntime(
     analysisDirectory:java.io.File=java.io.File(DesktopPaths.root,"automix"),
     private val streamingPolicy:DesktopStreamingPolicyState=DesktopStreamingPolicyState(),
     private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
-    private val deviceOutputFactory:((String?)->PcmOutput)?=null
+    private val deviceOutputFactory:((String?)->PcmOutput)?=null,
+    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")})
 ) : AutoCloseable {
     private val decoderFactory = decoderFactory
     @Volatile private var outputDeviceId:String?=null
@@ -22,6 +23,11 @@ internal class DesktopAudioRuntime(
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
+            is AudioCommand.MusicSessionUpdate -> {
+                // Cancel and release prepared private decoders before acknowledging a credential change.
+                if(musicSessions.update(command))mixer.retireAccountSources()
+            }
+
             is AudioCommand.Handshake -> {
                 require(command.clientBuild == AudioProtocol.BUILD_ID) { "Incompatible worker protocol" }
                 details = AudioProtocol.BUILD_ID
@@ -109,5 +115,5 @@ internal class DesktopAudioRuntime(
         AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
     }
-    override fun close() = mixer.close()
+    override fun close() {try{mixer.close()}finally{musicSessions.close()}}
 }

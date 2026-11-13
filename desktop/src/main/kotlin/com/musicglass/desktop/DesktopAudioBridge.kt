@@ -11,7 +11,9 @@ internal class DesktopAudioBridge(
     private val workerClassPath:String=System.getProperty("java.class.path"),
     private val runtimeFactory: (((AudioEvent) -> Unit) -> DesktopAudioRuntime)? = null,
     /** Sees every command before it is sent. Tests count with it (PLAN.md Task 2.10); production passes nothing. */
-    private val onCommand: (AudioCommand) -> Unit = {}
+    private val onCommand: (AudioCommand) -> Unit = {},
+    private val workerMainClass:String="com.musicglass.desktop.AudioWorkerMain",
+    private val inspectLaunch:((ProcessBuilder)->Unit)?=null
 ) : AutoCloseable {
     private val ids = AtomicLong()
     private val pending = ConcurrentHashMap<Long, CompletableFuture<AudioResult>>()
@@ -20,6 +22,8 @@ internal class DesktopAudioBridge(
     @Volatile private var closed = false
     private var worker: Process? = null
     private var generation = 0L
+    val connectionGeneration:Long get()=synchronized(lifecycle){generation}
+    val connected:Boolean get()=synchronized(lifecycle){local!=null||worker?.isAlive==true}
     val workerPid: Long? get() = worker?.pid()
     private var output: DataOutputStream? = null
     private var local: DesktopAudioRuntime? = null
@@ -29,6 +33,9 @@ internal class DesktopAudioBridge(
     val trackTransition: StateFlow<AudioEvent.TrackTransition?> = mutableTransition
     private val mutableFault = MutableStateFlow<AudioEvent.Fault?>(null)
     val faultEvent: StateFlow<AudioEvent.Fault?> = mutableFault
+    // Faults are reliable events: a later decoder fault must not conflate away the session-expiry report.
+    private val mutableFaultEvents=kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.Fault?>(replay=1,extraBufferCapacity=64)
+    val faultEvents:kotlinx.coroutines.flow.SharedFlow<AudioEvent.Fault?> = mutableFaultEvents
     private val mutableBuffering=MutableStateFlow<AudioEvent.BufferingState?>(null)
     val bufferingState:StateFlow<AudioEvent.BufferingState?> = mutableBuffering
     /** PLAN.md Task 2.10: requests for a source, one event each (not conflated like the state flows above). */
@@ -40,7 +47,7 @@ internal class DesktopAudioBridge(
         when (value) {
             is AudioEvent.ClockAnchor -> mutableClock.value = value
             is AudioEvent.TrackTransition -> mutableTransition.value = value
-            is AudioEvent.Fault -> mutableFault.value = value
+            is AudioEvent.Fault -> {mutableFault.value=value;check(mutableFaultEvents.tryEmit(value)){"Audio fault event queue full"}}
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
             is AudioEvent.BufferingState -> mutableBuffering.value=value
             is AudioEvent.NeedSource -> check(mutableNeedSource.tryEmit(value)) { "Source request queue full" }
@@ -49,7 +56,7 @@ internal class DesktopAudioBridge(
     }
     private fun ensureWorker() = synchronized(lifecycle) {
         check(!closed) { "Audio bridge is closed" }
-        if (runtimeFactory != null) { if (local == null) local = runtimeFactory.invoke(::event); return@synchronized }
+        if (runtimeFactory != null) { if (local == null) {local = runtimeFactory.invoke(::event);generation++}; return@synchronized }
         if (worker?.isAlive == true) return@synchronized
         check(worker == null) { "Audio worker exited; recreate the connection before retrying" }
         val appExecutable = System.getProperty("jpackage.app-path")?.let(::File)
@@ -62,8 +69,8 @@ internal class DesktopAudioBridge(
             val java = File(System.getProperty("java.home"), "bin/java.exe")
             check(java.isFile) { "No packaged worker launcher or development Java launcher" }
             ProcessBuilder(java.absolutePath, "-Driff.native.dir=${checkNotNull(System.getProperty("riff.native.dir"))}",
-                "-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, "com.musicglass.desktop.AudioWorkerMain")
-        }.redirectError(ProcessBuilder.Redirect.INHERIT).start()
+                "-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
+        }.also{inspectLaunch?.invoke(it)}.redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val connectionGeneration=++generation
         worker = process
         output = DataOutputStream(BufferedOutputStream(process.outputStream))
@@ -125,7 +132,7 @@ internal class DesktopAudioBridge(
         output?.runCatching { close() };output=null
         worker?.let { it.destroy();if(!it.waitFor(2,TimeUnit.SECONDS))it.destroyForcibly().waitFor(2,TimeUnit.SECONDS) }
         worker=null;local?.close();local=null
-        mutableClock.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null
+        mutableClock.value=null;mutableBuffering.value=null;mutablePlayback.value=null;mutableFault.value=null;mutableFaultEvents.tryEmit(null)
         ensureWorker()
     }
     fun nextId(): Long = ids.incrementAndGet()

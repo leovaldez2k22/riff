@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 internal sealed interface DurableAudioSource {
     val key:String
     data class Local(override val key:String,val bytes:Long,val modified:Long,val sha256:String):DurableAudioSource
-    data class Provider(override val key:String,val scope:String="anonymous"):DurableAudioSource
+    data class Provider(override val key:String,val scope:String="anonymous"):DurableAudioSource { init { checkedAudioScope(scope) } }
 }
 /**
  * Describes a playable source. A local file is hashed, unless [prior] is a [DurableAudioSource.Local] for the same
@@ -53,7 +53,17 @@ internal fun sourceFromJson(json:JsonObject):DurableAudioSource {
     val key=json.getValue("key").jsonPrimitive.content
     return when(json.getValue("kind").jsonPrimitive.content){
         "local"->DurableAudioSource.Local(key,json.getValue("bytes").jsonPrimitive.long,json.getValue("modified").jsonPrimitive.long,json.getValue("sha256").jsonPrimitive.content.also{require(it.matches(Regex("[0-9a-f]{64}")))})
-        "provider"->DurableAudioSource.Provider(key,json.getValue("scope").jsonPrimitive.content.also{require(it=="anonymous")})
+        "provider"->DurableAudioSource.Provider(key,json.getValue("scope").jsonPrimitive.content.also{checkedAudioScope(it)})
         else->error("Unknown durable audio source")
     }
+}
+
+internal fun checkedAudioScope(scope:String):String=com.musicglass.data.Scopes.validate(scope).also { require(it=="anonymous"||it.startsWith("account_")) { "Invalid audio owner" } }
+internal fun audioSourceKey(song:SongItem):String=if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "${checkedAudioScope(song.scope)}|${song.playbackSource}" else song.playbackSource
+internal fun DurableAudioSource.storageKey():String=if(this is DurableAudioSource.Provider&&scope!="anonymous") "$scope|$key" else key
+internal fun audioTicket(song:SongItem):String=if(song.playbackSource.startsWith("youtube:")&&song.scope.startsWith("account_")) "riff-music:${checkedAudioScope(song.scope)}:${song.playbackSource.removePrefix("youtube:")}" else song.playbackSource
+internal fun accountAudioTicket(value:String):Pair<String,String>? {
+    if(!value.startsWith("riff-music:"))return null
+    val parts=value.split(':');require(parts.size==3);checkedAudioScope(parts[1]);require(parts[1].startsWith("account_")&&parts[2].matches(Regex("[A-Za-z0-9_-]{11}")))
+    return parts[1] to parts[2]
 }
