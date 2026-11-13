@@ -73,6 +73,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         // The beat model runs only for Automix; Smart and the silence skip never use the beats (owner, 31 Oct). On a
         // change of mode the songs read without the model are read again, from the store when it has the model's.
         val model = mode == BlendMode.Automix && Edition.plus
+        // Automix plan 1.8: only Automix reads beats; Smart and the silence skip build no onsets.
+        val beats = mode == BlendMode.Automix
         if (model != envelopesWithModel) { envelopes.clear(); envelopesWithModel = model }
         val wanted = smart || part == "tail" && boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
         if (!wanted || envelopes.containsKey(key)) return
@@ -109,13 +111,13 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // Why a cached tail was not used: it could not be decoded, or its end is not where the player's is.
             var refused = ""
             val envelope = when {
-                cached != null -> TrackAnalysis.envelope(context, cached, known, head = part == "head", beatModel = model)
+                cached != null -> TrackAnalysis.envelope(context, cached, known, head = part == "head", beatModel = model, beats = beats)
                     .also { if (it == null) refused = " reason=decode" }
                     // A file whose end is not where the player's is would cut the song in the wrong place.
                     ?.takeIf { (known != null && kotlin.math.abs(it.durationMs - known) <= CACHED_LENGTH_SLACK_MS && (part == "head" || kotlin.math.abs(it.endMs - known) <= CACHED_LENGTH_SLACK_MS))
                         .also { fits -> if (!fits) refused = " reason=length delta=${(it.endMs - (known ?: 0)) / 100 * 100}" } }
-                part == "tail" -> TrackAnalysis.envelope(context, local!!, -ANALYSIS_LOCAL_TAIL_MS, ANALYSIS_LOCAL_TAIL_MS, model)
-                else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model)
+                part == "tail" -> TrackAnalysis.envelope(context, local!!, -ANALYSIS_LOCAL_TAIL_MS, ANALYSIS_LOCAL_TAIL_MS, model, beats)
+                else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model, beats)
             }
             envelopes[key] = envelope
             if (envelope != null) origins[key] = if (cached != null) "cache" else "file"
@@ -134,13 +136,23 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val a = outgoing.mediaMetadata; val b = incoming.mediaMetadata
         if (albumInOrder(a.albumTitle?.toString(), a.trackNumber, b.albumTitle?.toString(), b.trackNumber)) return null
         if (classical[outgoing.mediaId] == true || classical[incoming.mediaId] == true) return null
-        val plan = planSmartTransition(envelopes["${outgoing.mediaId}:tail"], envelopes["${incoming.mediaId}:head"],
-            onBeat = effectiveBlendMode(crossfadePrefs) == BlendMode.Automix, outgoingVocals = vocalsOf(outgoing), incomingVocals = vocalsOf(incoming),
-            outgoingGainDb = gainDb(normalizationFor(outgoing)), incomingGainDb = gainDb(normalizationFor(incoming)))
-        lastBlend = plan?.let { AutomixNote(effectiveBlendMode(crossfadePrefs), it.blendMs, it.onBeat) }
+        val tail = envelopes["${outgoing.mediaId}:tail"]; val head = envelopes["${incoming.mediaId}:head"]
+        val onBeat = effectiveBlendMode(crossfadePrefs) == BlendMode.Automix
+        val vocalsOut = vocalsOf(outgoing); val vocalsIn = vocalsOf(incoming)
+        val gainOut = gainDb(normalizationFor(outgoing)); val gainIn = gainDb(normalizationFor(incoming))
+        // 1.4: planned again only when one of these changed.
+        val plan = planMemo.plan(listOf(outgoing.mediaId, incoming.mediaId, tail?.let(::Same), head?.let(::Same), vocalsOut, vocalsIn, gainOut, gainIn, onBeat)) {
+            planSmartTransition(tail, head, onBeat = onBeat, outgoingVocals = vocalsOut, incomingVocals = vocalsIn,
+                outgoingGainDb = gainOut, incomingGainDb = gainIn)
+        }
         plan?.let { notePlan(outgoing, incoming, it) }
         return SmartBlend(plan)
     }
+    private val planMemo = PlanMemo()
+    /** Compares by identity, for [PlanMemo]'s inputs. */
+    private class Same(val value: Any) { override fun equals(other: Any?) = other is Same && other.value === value; override fun hashCode() = System.identityHashCode(value) }
+    /** 1.4: the stats panel shows the blend that played, set when one starts. */
+    private fun blendStarted(plan: SmartPlan?) { lastBlend = plan?.let { AutomixNote(effectiveBlendMode(crossfadePrefs), it.blendMs, it.onBeat) } }
     /** Automix plan 0.1: where [item] plays from now: a file on the phone, its start in the music cache, or the network. */
     private suspend fun playSource(item: MediaItem): String = kotlinx.coroutines.withContext(runtime.dispatchers.io) {
         if (TrackAnalysis.localSource(context, item) != null) "file"
@@ -162,7 +174,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val tailKey = "${outgoing.mediaId}:tail"; val headKey = "${incoming.mediaId}:head"
         val tail = envelopes[tailKey]; val head = envelopes[headKey]
         val line = automixInputs(tail?.let { origins[tailKey] }, head?.let { origins[headKey] }, tail?.beats, head?.beats,
-            envelopesWithModel == true) + " blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
+            envelopesWithModel == true) + " why=${plan.why} blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
             " swap=${plan.swap?.let { if (it.lengthMs == 0L) "hard" else "beat" } ?: "mid"} echo=${if (plan.echo != null) 1 else 0}" +
             (plan.vocalBeats?.let { " vocal_beats=${"%.1f".format(java.util.Locale.ROOT, it)}" } ?: "") +
             (plan.trimDb?.let { trim -> " trim_db=${"%.1f".format(java.util.Locale.ROOT, trim.minOrNull() ?: 0f)}..${"%.1f".format(java.util.Locale.ROOT, trim.maxOrNull() ?: 0f)}" } ?: "")
@@ -170,7 +182,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         if (key == notedPlan) return
         notedPlan = key; events.append("automix_plan $line")
     }
-    /** The last blend planned, for the stats panel. */
+    /** The last smart blend that played, for the stats panel. */
     @Volatile var lastBlend: AutomixNote? = null; private set
     private var crossfader: Crossfader? = null
     private var tailAudioEffects: AudioSessionEffects? = null
@@ -317,7 +329,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         }, sleepActive = sleepActive, tailItem = tailItem, tailReleased = tailReleased,
             onBlend = { SongCrossfadeState.active = it }, clock = runtime.clocks::monotonicMillis, wait = runtime.wait,
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelves = editionAudio.shelves,
-            echo = editionAudio.echo, source = ::playSource) { events.append(it) }
+            echo = editionAudio.echo, source = ::playSource, started = ::blendStarted) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */
     fun attach(main: ExoPlayer) { audioEffects.attach(main.audioSessionId); crossfader?.start(main); watchSilence(main) }

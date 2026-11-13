@@ -172,7 +172,11 @@ internal fun predictChunks(spect: FloatArray, frames: Int, model: BeatLogits): P
     return beat to downbeat
 }
 
-/** Beat This!'s "minimal" peaks: frames that are the highest within 3 either side and more likely than not. */
+/**
+ * Beat This!'s "minimal" peaks: frames that are the highest within 3 either side and more likely than not. Automix plan
+ * 1.1: a lone peak is then placed between frames by the parabola through it and its two neighbours, so a beat is not
+ * held to the 20 ms grid (Beat This! itself keeps the frame).
+ */
 internal fun pickPeaks(logits: FloatArray): DoubleArray {
     val peaks = ArrayList<Int>()
     for (i in logits.indices) {
@@ -184,14 +188,46 @@ internal fun pickPeaks(logits: FloatArray): DoubleArray {
     // Neighbouring peaks (a tie) become one at their average.
     val merged = ArrayList<Double>()
     var p = 0.0; var count = 0; var last = Int.MIN_VALUE
+    fun close() { if (count > 0) merged += if (count == 1) refine(logits, p.toInt()) else p }
     for (q in peaks) {
         if (count > 0 && q - last <= 1) { count++; p += (q - p) / count }
-        else { if (count > 0) merged += p; p = q.toDouble(); count = 1 }
+        else { close(); p = q.toDouble(); count = 1 }
         last = q
     }
-    if (count > 0) merged += p
+    close()
     return merged.toDoubleArray()
 }
+
+/** Automix plan 1.1: where between frames the peak at [p] lies, by a parabola through it and its neighbours; ±0.5 frame. */
+internal fun refine(y: FloatArray, p: Int): Double {
+    if (p <= 0 || p >= y.lastIndex) return p.toDouble()
+    val a = y[p - 1].toDouble(); val b = y[p].toDouble(); val c = y[p + 1].toDouble()
+    val curve = a - 2 * b + c
+    if (curve >= 0) return p.toDouble()
+    return p + (.5 * (a - c) / curve).coerceIn(-.5, .5)
+}
+
+/**
+ * Automix plan 1.1: the beat's length in ms as the slope of a least-squares line through the beats' times, over the
+ * longest run whose every gap is within [STEADY_SHARE] of [usual], when that run has [FITTED_BEATS] beats or more; null
+ * otherwise (the median gap stands). The median of gaps on a 20 ms grid moved in steps of 3 to 4 % at pop tempos.
+ */
+internal fun fittedBeatMs(timesMs: DoubleArray, usual: Double): Double? {
+    var bestFrom = 0; var bestTo = 0; var from = 0
+    for (i in 1..timesMs.size) {
+        val steady = i < timesMs.size && abs(timesMs[i] - timesMs[i - 1] - usual) <= usual * STEADY_SHARE
+        if (!steady) { if (i - from > bestTo - bestFrom) { bestFrom = from; bestTo = i }; from = i }
+    }
+    val n = bestTo - bestFrom
+    if (n < FITTED_BEATS) return null
+    val meanX = (n - 1) / 2.0
+    val meanY = (bestFrom until bestTo).sumOf { timesMs[it] } / n
+    var sxy = 0.0; var sxx = 0.0
+    for (k in 0 until n) { val dx = k - meanX; sxy += dx * (timesMs[bestFrom + k] - meanY); sxx += dx * dx }
+    return (sxy / sxx).takeIf { it > 0 }
+}
+/** The fewest steady beats a fitted tempo is drawn through. */
+internal const val FITTED_BEATS = 8
 
 /**
  * The grid from the logits: beats at their peaks, each downbeat moved to the nearest beat. How sure: the beats' mean
@@ -201,6 +237,7 @@ internal fun gridFromLogits(beat: FloatArray, downbeat: FloatArray, startMs: Lon
     val beatFrames = pickPeaks(beat)
     if (beatFrames.size < FEWEST_BEATS) return null
     val beatsMs = LongArray(beatFrames.size) { startMs + (beatFrames[it] * MODEL_FRAME_MS).roundToInt() }
+    val times = DoubleArray(beatFrames.size) { beatFrames[it] * MODEL_FRAME_MS }
     val downFrames = pickPeaks(downbeat)
     val downbeatsMs = downFrames.map { d -> beatsMs[beatFrames.indices.minBy { abs(beatFrames[it] - d) }] }.distinct().toLongArray()
     val gaps = (1 until beatsMs.size).map { (beatsMs[it] - beatsMs[it - 1]).toDouble() }.sorted()
@@ -214,7 +251,7 @@ internal fun gridFromLogits(beat: FloatArray, downbeat: FloatArray, startMs: Lon
         val whole = bars.count { abs(it / bar - floor(it / bar + .5)) <= STEADY_SHARE }.toFloat() / bars.size
         downFrames.map { sigmoid(downbeat[it.roundToInt()]) }.average().toFloat() * whole
     }
-    return BeatGrid(60_000 / usual, beatsMs, downbeatsMs, sure * steady, downSure)
+    return BeatGrid(60_000 / (fittedBeatMs(times, usual) ?: usual), beatsMs, downbeatsMs, sure * steady, downSure)
 }
 
 private fun sigmoid(x: Float) = (1 / (1 + exp(-x.toDouble()))).toFloat()

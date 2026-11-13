@@ -75,9 +75,12 @@ class BeatTrackerTest {
     @Test fun tooLittleAudioHasNoBeats() = assertEquals(null, grid(drums(120.0, 5)))
 
     @Test fun tempoGapFoldsOctavesAndTriplets() {
-        assertEquals(0.0, tempoGap(87.0, 174.0), 1e-9)
-        assertEquals(0.0, tempoGap(120.0, 180.0), 1e-9)
-        assertEquals(128.0 / 124 - 1, tempoGap(124.0, 128.0), 1e-9)
+        assertEquals(0.0, foldedTempoGap(87.0, 174.0), 1e-9)
+        assertEquals(0.0, foldedTempoGap(120.0, 180.0), 1e-9)
+        assertEquals(128.0 / 124 - 1, foldedTempoGap(124.0, 128.0), 1e-9)
+        // Automix plan 1.1: a triplet feel, 3:1, folds too.
+        assertEquals(0.0, foldedTempoGap(60.0, 180.0), 1e-9)
+        assertEquals(0.0, foldedTempoGap(180.0, 60.0), 1e-9)
     }
 
     @Test fun fftFindsATone() {
@@ -85,5 +88,15 @@ class BeatTrackerTest {
         fft(re, im)
         val peak = (0 until n / 2).maxByOrNull { re[it] * re[it] + im[it] * im[it] }
         assertEquals(5, peak)
+    }
+
+    // Automix plan 1.8: Smart and the silence skip read no beats, so the envelope builds no onsets for them.
+    @Test fun noOnsetsAreBuiltWhenBeatsAreNotAsked() {
+        val samples = drums(120.0, 30)
+        fun built(beats: Boolean) = EnvelopeBuilder(rate, 2, 0, beats = beats).apply { samples.toList().chunked(8192).forEach { add(it.toShortArray()) } }.build(30_000)
+        val without = built(false); val with = built(true)
+        assertEquals(null, without.beats)
+        assertNotNull("the same audio has beats when they are asked for", with.beats)
+        assertTrue("the levels are the same either way", without.loudnessDb.contentEquals(with.loudnessDb) && without.lowDb.contentEquals(with.lowDb))
     }
 }
