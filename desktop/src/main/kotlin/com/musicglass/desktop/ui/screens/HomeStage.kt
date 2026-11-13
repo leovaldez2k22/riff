@@ -23,7 +23,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         if(state.filters&&state.mood!=null&&photos!=null)item {MoodPhotograph(state.mood.title,photos)}
         when(val feed=state.feed) {
             PageState.Loading->item{RiffText("Loading Home…",color=RiffColors.muted)}
-            is PageState.Ready->if(feed.cached)item{RiffText("Offline · showing cached Home",color=RiffColors.muted)}
+            is PageState.Ready->if(feed.cached)item{RiffText("Showing cached Home",color=RiffColors.muted)}
             is PageState.Failed->item{Column {RiffText(feed.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(DesktopCommand.LoadHome())}}}
             is PageState.Unsupported->item{RiffText(feed.reason,color=RiffColors.muted,maxLines=3)}
             PageState.Empty,PageState.NotFound->item{RiffText("No Home recommendations are available.",color=RiffColors.muted)}

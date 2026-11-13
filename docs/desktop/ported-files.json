@@ -1376,18 +1376,6 @@
       "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
     },
     {
-      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
-      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
-      "note": "R2.2: verified Music session persistence/profile and generation/expiry ownership; mixed-file remaining portions named in parity register, see session-store-status.md."
-    },
-    {
-      "android": "app/src/main/java/com/musicglass/personal/SessionHealth.kt",
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
-      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
-      "note": "R2.2: cookie identity/candidate shape or 401 versus unverified account-menu probe policy; see session-store-status.md."
-    },
-    {
       "android": "app/src/main/java/com/musicglass/personal/SignInFlow.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSession.kt",
       "portedFrom": "578adc293fe338fa6c3f3ffc2be1e761e4c3d4b5",
@@ -1458,6 +1446,72 @@
       "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/AccountScreenTest.kt",
       "portedFrom": "5ede9fa83a5fe00131a4555aceda28c2db03aebf",
       "note": "R2.3 adapted state/verification/retry/confirmation/cancel/storage-failure cases with fake browser and headless Compose; saved-account/mobile-animation cases remain explicit Phase 9 audit."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopProvider.kt",
+      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ScopedMusicProvider.kt",
+      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/YouTubeMusicProvider.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopProvider.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HomeFeedController.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PublicFeedController.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/HomeFeedPolicy.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/PublicFeedCache.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalogRepository.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/PodcastsStage.kt",
+      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SessionHealth.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/ScopedMusicProvider.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/SessionHealth.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
+      "portedFrom": "161ab9cad11e620423c509dd3a1fafc5e169103d",
+      "note": "R2.4 verified-session Home/Podcasts and 401 exception rules; relevant source methods read. Scoped durable-cache adaptation and remaining mobile parity in signed-in-feeds-status.md."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/ProviderSessionManager.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopMusicSessionProbe.kt",
+      "portedFrom": "206cb578797ce64e9e9949ff78f2ee598ddf5c55",
+      "note": "R2.4 explicit JSON client configuration, isolated account-menu verification and bounded client cleanup; concrete fake HTTP tests."
     }
   ]
 }

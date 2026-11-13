@@ -146,6 +146,7 @@ internal class HostContext(
     internal val authentication by lazy{DesktopAuthenticationCoordinator(directory,accounts)}
     internal val accountRuntime=accountRuntimeFactory?.invoke(directory,accounts,scope)?:DesktopAccountRuntime(directory,accounts,scope)
     internal val musicSessions get()=accountRuntime.sessions
+    internal val musicCatalog=ScopedMusicProvider(musicSessions){secret->DesktopProvider(File(directory,"feed-provider/"+(secret?.let{musicScopeFor(it.syncId)}?:Scopes.GUEST)),policy={DesktopStreamingPolicy.from(snapshot)},musicSession=secret)}
     val isAuthenticationConfigured get()=accountRuntime.state.value.available
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
@@ -278,7 +279,10 @@ internal class HostContext(
         }
         replayPeaks?.let(::observeReplayPeaks)
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
-            if(snapshot.running){mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
+            if(snapshot.running){val changed=snapshot.accountState!=account||snapshot.accountToken!=token
+                mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
+                val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
+                if(changed&&snapshot.initialized&&feedReady){musicCatalog.close();homeFeed.accountChanged();publicFeeds.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){
                     if(navigation.previousRoute==WorkspaceRoute.Account){navigation.back();publishNavigation()}else navigate(WorkspaceRoute.Account)
                 }
@@ -853,6 +857,7 @@ internal class HostContext(
             mutableState.value = snapshot.copy(running = false)
             scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
             replayPeaks?.close()
+            musicCatalog.close()
             accountRuntime.close()
             scrobbling?.close()
             (lyricsLookup as? AutoCloseable)?.close()

@@ -19,22 +19,26 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.io.File
 
-/** Public read-only provider session. No cookie/account writes are performed by this gateway. */
+/** Isolated public or verified Music read session. Feed reads never mutate the account. */
 internal class DesktopProvider(
     private val configDirectory:File,
     private val policy:()->DesktopStreamingPolicy={DesktopStreamingPolicy()},
     private val networkCost:()->WindowsNetworkCost.Result=WindowsNetworkCost::current,
     private val onSelection:((AudioQuality,WindowsNetworkCost.Result,Boolean)->Unit)?=null,
     /** Explicit test backend; production always uses the real extractor below. */
-    private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null
-) : AutoCloseable {
+    private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
+    private val musicSession:MusicSession?=null,
+    engine:io.ktor.client.engine.HttpClientEngine?=null
+) : MusicFeedClient {
     private val json = Json { ignoreUnknownKeys = true }
-    private val originalAudioTransport=DesktopOriginalAudioTransport(CIO.create{})
+    private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
     private val client = HttpClient(originalAudioTransport) {
+        followRedirects=musicSession==null
         install(HttpTimeout) { requestTimeoutMillis = 45_000; connectTimeoutMillis = 15_000; socketTimeoutMillis = 30_000 }
         install(ContentNegotiation) { json(json) }
     }
     private val tube = InnerTube(client)
+    init{musicSession?.let{tube.replaceSession(it.cookie,it.visitor,it.syncId,it.accountIndex,true)}}
     val localeDescription get()=tube.locale.toString()
     val originalAudioCounts get()=originalAudioTransport.compressedPresent.get() to originalAudioTransport.compressedRemoved.get()
     private val config = object : PlayerConfigRepository {
@@ -116,9 +120,8 @@ internal class DesktopProvider(
     }
     suspend fun catalog(browseId:String="FEmusic_home",cursor:String?=null,params:String?=null):DesktopCatalogPage=withTimeout(45_000){
         require(browseId.length in 1..300 && (cursor?.length?:0)<=32768)
-        val response=tube.browse(YouTubeClient.WEB_REMIX,browseId=if(cursor==null)browseId else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=false)
-        check(response.status.value==200){"Catalog HTTP ${response.status.value}"}
-        val payload=json.parseToJsonElement(response.bodyAsText())
+        val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=if(cursor==null)browseId else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=musicSession!=null)}
+        val payload=musicPayload(response)
         (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
         parseDesktopCatalogPage(payload)
     }
@@ -169,14 +172,26 @@ internal class DesktopProvider(
         val existing=home.sections.filter(::podcastShelf)
         val root=home.raw?.let{json.parseToJsonElement(it)}
         val endpoint=root?.let{catalogBrowseFilter(it,"Podcasts")}
-        val dedicated=endpoint?.let{try{catalog(it.first,params=it.second).sections}catch(cancel:CancellationException){throw cancel}catch(_:Exception){emptyList()}}.orEmpty()
+        val dedicated=endpoint?.let{try{catalog(it.first,params=it.second).sections}catch(cancel:CancellationException){throw cancel}catch(auth:MusicSessionRefused){throw auth}catch(_:Exception){emptyList()}}.orEmpty()
         if((dedicated+existing).isNotEmpty())return(dedicated+existing).distinctBy{it.title}
-        val response=tube.search(YouTubeClient.WEB_REMIX,"podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=false)
-        check(response.status.value==200){"Podcasts HTTP ${response.status.value}"}
-        val cards=parseDesktopCatalogPage(json.parseToJsonElement(response.bodyAsText())).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
+        val response=musicRequest{tube.search(YouTubeClient.WEB_REMIX,"podcasts",params="EgWKAQJQAWoMEA4QChADEAQQCRAF",setLogin=musicSession!=null)}
+        val cards=parseDesktopCatalogPage(musicPayload(response)).cards.filter{it.kind in setOf(CatalogKind.Podcast,CatalogKind.Episode)}
         return if(cards.isEmpty())emptyList()else listOf(ProviderHomeSection("Discover shows",cards))
     }
 
+    override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=catalog(command.id,command.cursor,command.params)
+    override suspend fun readPodcasts()=podcastSections()
+    private suspend fun musicRequest(block:suspend ()->io.ktor.client.statement.HttpResponse):io.ktor.client.statement.HttpResponse=try{block()}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    private suspend fun musicPayload(response:io.ktor.client.statement.HttpResponse):JsonElement {
+        if(musicSession!=null&&response.status.value==401)throw MusicSessionRefused()
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(4*1024*1024+1)}
+        require(bytes.size<=4*1024*1024){"Provider response exceeds byte limit"}
+        val payload=runCatching{json.parseToJsonElement(bytes.toString(Charsets.UTF_8))}.getOrNull()
+        val error=(payload as? JsonObject)?.get("error") as? JsonObject
+        if(musicSession!=null&&error?.get("status")?.jsonPrimitive?.contentOrNull=="UNAUTHENTICATED")throw MusicSessionRefused()
+        check(response.status.value==200){"Catalog HTTP ${response.status.value}"}
+        return checkNotNull(payload){"Provider response is not JSON"}
+    }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
         val selectedQuality=quality(download)
         val stream=resolveAtQuality(videoId,selectedQuality)

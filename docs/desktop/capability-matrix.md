@@ -1,6 +1,6 @@
 # Riff Desktop Capability Matrix
 
-Updated 13 November 2026 for R2.19 AutoEq; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
+Updated 13 November 2026 for R2.4 signed-in feeds; based on the 11 November R1.6 rewrite of the 2 November Phase 1 version. Source: section 1 of the [recovery audit](recovery-audit-2026-11-11.md), checked against `desktop/foundation` after `main` (0.30.0) was merged in. "Wired" means a screen invokes a real host operation and its result is presented, stored locally or sent to the audio worker.
 
 Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` = `desktop-data/src/main/kotlin/com/musicglass/data`.
 
@@ -17,7 +17,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Never play: owner-scoped song/channel IDs, skip-now, bounded next/direct-once, radio filter, menus/selection, Settings Undo and backup records | `$DD/NeverPlayRepository.kt`, `$D/host/NeverPlayCommands.kt`, queue projection; [status](never-play-status.md) | Native blocked-next-during-blend and actual screen checks; YouTube feedback writes remain Step 20/D8 |
 | About this song: on-demand recording/work/artist facts, preferred/English Wikipedia, attribution and bounded public cache | `$D/catalog/SongBackground.kt`, `SongBackgroundPanel.kt`, inspector/menu shell command; [status](song-background-status.md) | Actual screen/DPI and default-browser source-link check |
 | Playlist import: CSV/Spotify JSON/M3U, sequential matching/choices/retry, owner-scoped occurrence playlists, durable preview/idempotent save and phone backup round trip | `$D/ui/screens/ImportStage.kt`, `$D/catalog/PlaylistImport.kt`, `$DD/PlaylistImports.kt`; [status](playlist-import-status.md) | Real picker/drop, paths and DPI; account copy hidden until Steps 15/20/D8 |
-| Scrobbling: ListenBrainz and build-gated Last.fm, presented-clock thresholds, device DPAPI connections, private opt-ins and durable per-service retry outboxes | `$D/host/DesktopScrobbling.kt`, `ScrobbleCounter.kt`, `ScrobbleOutbox.kt`, `$DD/ScrobbleRepository.kt`; [status](scrobbling-status.md) | Owner real connection/play, screen/DPI and optional Last.fm build configuration; Step 16 owner-data deletion caller |
+| Scrobbling: ListenBrainz and build-gated Last.fm, presented-clock thresholds, device DPAPI connections, private opt-ins and durable per-service retry outboxes | `$D/host/DesktopScrobbling.kt`, `ScrobbleCounter.kt`, `ScrobbleOutbox.kt`, `$DD/ScrobbleRepository.kt`; [status](scrobbling-status.md) | Owner real connection/play, screen/DPI and optional Last.fm build configuration; future explicit owner-data erasure caller; sign-out keeps history |
 | AutoEq: 8,827 bundled headphone fits, local ParametricEQ/GraphicEQ import, source/error preview and persisted Revert on Manual | `$D/AutoEqLibrary.kt`, `AutoEq.kt`, `HeadphoneProfileCard.kt`; [status](autoeq-status.md) | Hear a profile; real file picker, keyboard and DPI; endpoint acceptance held |
 | Local playlists: create, rename, sort, reorder, delete, undo | `$D/host/LibraryCommands.kt`, `$DD/Repositories.kt` | None |
 | Search with suggestions and history, signed out | `SearchStage.kt`, `$D/DesktopSearchSuggestions.kt` | None for the provider: live on 0.11.2, 11 November (R1.7) |
@@ -45,8 +45,8 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Android backup import | Settings → Data transfer, bounded schema-1 preview, staged SQLite import and retained backup; supported device data merged, isolated accounts, duplicate-safe history/collections | Real phone-backup check and owned file picker pending. Hidden items and phone playlists not imported yet; Never play is supported by R2.13; export is implemented with portable-subset limits. See [import status](backup-import-status.md) |
 | Desktop backup export | Settings → Data transfer → Export backup; atomic schema-1 file, counts/skips, isolated known owners and shared settings | Portable subset: no Windows paths/audio, measured heard time, general desktop playlists or unlinked native accounts. Optional Android-debug restore and real Save dialog pending. See [export status](backup-export-status.md) |
 | Sign-in/session | DPAPI sealed Music-cookie store, isolated account-menu probe, Restoring/SignedIn/Expired state, stable Music scope, stale-result fences and sign-out cleanup; old OAuth retained disabled (owner 13 November); [session status](session-store-status.md) | Account/sidebar, owned WebView2 acquisition, progress/cancel and confirmed cleanup implemented in R2.3; [screen status](account-screen-status.md). Real window/account compatibility remains pending; tests use fake credentials |
-| Home | `HomeStage.kt`, cache, moods, speed dial | Signed-out Home is refused in this network's country (8 November); shows local tracks only |
-| Podcasts | `PodcastsStage.kt` | Same refusal; falls back to video search. Subscriptions need the account |
+| Home | Anonymous or verified-account Music shelves, scope-isolated memory/raw caches, moods/speed dial and expiry recovery; [status](signed-in-feeds-status.md) | Historical anonymous run was region-refused (8 November); successful current Home/account journey and phone comparison remain owner checks |
+| Podcasts | Anonymous or verified-account Music recommendations, scope-isolated caches, 401 reconnect recovery; `PodcastsStage.kt`; [status](signed-in-feeds-status.md) | Real account/phone comparison held; fake tests do not prove provider acceptance |
 | Updates | Verifier, parser, freshness store, eligibility policy, `$D/DesktopUpdateClient.kt`, all tested | Never constructed by the app. No transport, install helper or rollback; the build prints `UPDATES_DISABLED` (R3.12) |
 | Song menu | `$D/ui/SongActions.kt`; normal/song.link clipboard sharing for public IDs (R2.15 Part 1) | Real clipboard acceptance; no account like. "Add to queue" plays next, as on Android |
 | Likes | `ToggleSavedTrack` saves locally | Not the account's liked songs |
@@ -57,9 +57,11 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 ## Not on desktop yet
 
-- **Account:** YouTube Music sign-in, account library and playlists, likes, history sync, signed-in streams (Phase 9).
+- **Account:** library/playlists (Step 18), signed-in streams (19), likes/playlist writes (20), and later history-sync/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
 - **0.30.0 features** (Phase 12, before the first release under D12): pause on mute, visualizer, pitch, Mixes from Encore, accent colours, DJ order, M4A export, Sing, Blend by QR.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).
+
+R2.4: Home uses the verified account’s Music session, scoped response caches and anonymous recovery after confirmed refusal. Cached pages are identified without claiming offline status. Owner Home/phone comparison remains held; read-only Library is Step 18.
