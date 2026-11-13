@@ -246,7 +246,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
 /** A glass pill in the queue's row of modes that does something once (Reshuffle; Riff+'s DJ order). */
 @Composable internal fun QueueActionPill(enabled:Boolean,glass:RiffBackdrop?,label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,tag:String,
     modifier:Modifier,onClick:()->Unit) {
-    Box(modifier.height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass).clip(RoundedCornerShape(50))
+    Box(modifier.height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass,kyant=true).clip(RoundedCornerShape(50))
         .clickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,onClickLabel=label,onClick=onClick)
         .semantics {contentDescription=label}.testTag(tag),contentAlignment=Alignment.Center) {
         Icon(icon,null,tint=White.copy(alpha=if(enabled) 1f else .5f),modifier=Modifier.size(RiffQueue.buttonIcon))
@@ -257,7 +257,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
 @Composable private fun RowScope.QueueModeButton(on:Boolean,enabled:Boolean,icon:androidx.compose.ui.graphics.vector.ImageVector,
     label:String,glass:RiffBackdrop?,onClick:()->Unit) {
     val shape=RoundedCornerShape(50)
-    Box(Modifier.weight(1f).height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass).clip(shape)
+    Box(Modifier.weight(1f).height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass,kyant=true).clip(shape)
         .background(if(on) Pink.copy(alpha=.22f) else Color.Transparent)
         .toggleable(on,enabled=enabled,role=androidx.compose.ui.semantics.Role.Switch) {onClick()}
         .semantics {contentDescription=label},contentAlignment=Alignment.Center) {

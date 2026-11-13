@@ -213,7 +213,8 @@ internal fun PlayerBackdrop(url: String?, fallback: Color, modifier: Modifier = 
         arrival.animateTo(1f, GlassMotion.timed(GlassMotion.ambientMs, motion))
         leaving = null
     }
-    Canvas(modifier.then(if (glass == null) Modifier else Modifier.onGloballyPositioned { glass.origin = it.positionInRoot() })) {
+    // 7.2.3: Kyant records this canvas from outside, as a modifier, while the queue's Kyant pills read it.
+    Canvas(modifier.then(if (glass == null) Modifier else Modifier.onGloballyPositioned { glass.origin = it.positionInRoot() }.kyantBackdropSource(glass))) {
         val progress = arrival.value
         val incoming = shown
         val outgoing = leaving
