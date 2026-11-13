@@ -106,8 +106,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         RiffText("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.", style=RiffText.subtitle, color=RiffColors.muted)
         DataAction("Preserve totals after retention: ${if(prefs.keepTotals)"On"else"Off"}"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=!prefs.keepTotals)))}
         DataAction("Clear history and Encore"){host.dispatch(DesktopCommand.ClearHistory)}
-        if(host.isAuthenticationConfigured)DataAction("Sign in to YouTube (read-only)"){host.dispatch(DesktopCommand.SignIn)}
-        DataAction("Sign out"){host.dispatch(DesktopCommand.SignOut)}
+        DataAction("Account"){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))}
         RiffText("Account sign-in needs a configured Desktop OAuth client. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
     }
 }

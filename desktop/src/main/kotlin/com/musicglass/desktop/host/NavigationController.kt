@@ -101,6 +101,7 @@ internal fun HostContext.navigate(route: WorkspaceRoute, args: RouteArgs = Route
 
 internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
     val entry = navigation.current
+    if(entry.route!=WorkspaceRoute.SignIn&&snapshot.musicSignIn.phase in setOf(MusicSignInPhase.Opening,MusicSignInPhase.Open,MusicSignInPhase.Checking))accountRuntime.cancel()
     val restoreCatalog = loadContent && entry.route == WorkspaceRoute.Discover
     val savedCatalog = entry.args.catalogState?.takeIf { accounts.isCurrent(it.token) }
     mutableState.value = snapshot.copy(

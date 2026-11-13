@@ -66,7 +66,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 .fillMaxWidth()
         ) {
             // Left Navigation Rail / Sidebar
-            NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth))
+            NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth),account=hostSnapshot.accountState)
 
             // Draggable Sidebar Divider (visible when not in compact rail mode)
             if (!resizedConstraints.isCompactRail) {
@@ -95,6 +95,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 }
 
                 Box(modifier = stageModifier.fillMaxHeight()) {
+                    Column(Modifier.fillMaxSize()) {
+                    if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                         when (shownEntry.route) {
@@ -111,9 +113,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             WorkspaceRoute.FocusedPlayer -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch)
                             WorkspaceRoute.ImportPlaylist -> ImportStage(hostSnapshot.playlistImport,host::dispatch)
+                            WorkspaceRoute.Account -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch)
+                            WorkspaceRoute.SignIn -> SignInStage(hostSnapshot.musicSignIn,host::dispatch)
                             WorkspaceRoute.Settings -> SettingsStage(DesktopSettings.from(hostSnapshot),host::dispatch,outputDevices=hostSnapshot.outputDevices,transfer=hostSnapshot.dataTransfer,neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
+                    }
                     }
                     }
                 }

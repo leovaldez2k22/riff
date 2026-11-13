@@ -105,6 +105,11 @@ internal sealed interface DesktopCommand {
     data class SelectHomeMood(val mood:HomeMood?):Provider
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
     data class SetMoodFilters(val enabled:Boolean):Shell
+    data class BeginMusicSignIn(val owner:Long):Provider
+    data object FinishMusicSignIn:Provider
+    data object CancelMusicSignIn:Provider
+    data class ConfirmSignOut(val expected:AccountToken):Provider
+    data object DismissSessionBanner:Provider
     data object SignIn: Provider
     data object SignOut: Provider
     data class MarkEncoreStorySeen(val period:com.musicglass.data.encore.EncorePeriod): Library
@@ -151,6 +156,10 @@ internal data class HostSnapshot(
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
     val scrobbling:ScrobblingState=ScrobblingState(),
+    val accountState:AccountState=AccountState.SignedOut,
+    val accountToken:AccountToken?=null,
+    val musicSignIn:MusicSignInView=MusicSignInView(),
+    val sessionBannerDismissed:Boolean=false,
     val playlistImport:PlaylistImportState=PlaylistImportState(),
     val dataTransfer:DataTransferState=DataTransferState(),
     val currentRoute: WorkspaceRoute = WorkspaceRoute.Home,
