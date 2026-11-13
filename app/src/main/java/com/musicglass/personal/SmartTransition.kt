@@ -35,7 +35,12 @@ internal const val BASS_SWAP_MS = 1_000L
  */
 internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val lowDb: FloatArray, val durationMs: Long,
     /** Automix stage 2: the beats in this stretch, when it has a pulse. */
-    val beats: BeatGrid? = null) {
+    val beats: BeatGrid? = null,
+    /**
+     * Automix plan 1.2: loudness as heard, per block: BS.1770's K-weighting, each channel's power summed. The blend's
+     * trim is predicted with it; [loudnessDb] (unweighted, of the mono mix) stays the measure of where sound is.
+     */
+    val kDb: FloatArray? = null) {
     val endMs: Long get() = startMs + loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     private fun timeOf(block: Int) = startMs + block.toLong() * ENVELOPE_BLOCK_MS
 
@@ -58,6 +63,34 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
     }
 }
 
+/** One second-order section, direct form I, in doubles. */
+internal class KSection(private val b0: Double, private val b1: Double, private val b2: Double, private val a1: Double, private val a2: Double) {
+    private var x1 = 0.0; private var x2 = 0.0; private var y1 = 0.0; private var y2 = 0.0
+    fun next(x: Double): Double {
+        val y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y
+    }
+}
+
+/**
+ * ITU-R BS.1770's K-weighting at any sample rate: its high shelf (+4 dB above about 1.7 kHz) and its high-pass (about
+ * 38 Hz), from the analog prototypes the standard's 48 kHz coefficients come from.
+ */
+internal object KWeighting {
+    fun shelf(rate: Int): KSection {
+        val k = kotlin.math.tan(PI * 1681.974450955533 / rate); val q = .7071752369554196
+        val vh = 10.0.pow(3.999843853973347 / 20); val vb = vh.pow(.4996667741545416)
+        val a0 = 1 + k / q + k * k
+        return KSection((vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
+    }
+    fun highPass(rate: Int): KSection {
+        val k = kotlin.math.tan(PI * 38.13547087602444 / rate); val q = .5003270373238773
+        val a0 = 1 + k / q + k * k
+        return KSection(1.0, -2.0, 1.0, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0)
+    }
+}
+
 /** Builds a [TrackEnvelope] from 16-bit PCM, fed in pieces as it is decoded. */
 internal class EnvelopeBuilder(private val sampleRate: Int, private val channels: Int, private val startMs: Long,
     /** Automix stage 4: when there is one, the beats are the model's, from the window kept here as one channel. */
@@ -71,6 +104,11 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     private var frames = 0; private var sum = 0.0; private var lowSum = 0.0
     private val loudness = ArrayList<Float>(); private val low = ArrayList<Float>()
     private val onsets = if (beats) OnsetBuilder(sampleRate, channels, startMs) else null
+    // Automix plan 1.2: each channel through BS.1770's two K-weighting stages, for loudness as heard.
+    private val kShelf = Array(channels) { KWeighting.shelf(sampleRate) }
+    private val kHigh = Array(channels) { KWeighting.highPass(sampleRate) }
+    private var kSum = 0.0
+    private val kLoudness = ArrayList<Float>()
     private var window = FloatArray(if (model != null) sampleRate * 8 else 0); private var windowSize = 0
 
     fun add(samples: ShortArray, count: Int = samples.size) {
@@ -78,19 +116,23 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
         var i = 0
         while (i + channels <= count) {
             var mono = 0f
-            for (c in 0 until channels) mono += samples[i + c] / 32768f
+            for (c in 0 until channels) {
+                val x = samples[i + c] / 32768.0
+                mono += x.toFloat()
+                val k = kHigh[c].next(kShelf[c].next(x)); kSum += k * k
+            }
             mono /= channels; i += channels
             if (model != null) { if (windowSize == window.size) window = window.copyOf(windowSize * 2); window[windowSize++] = mono }
             low1 += (mono - low1) * lowCoefficient; low2 += (low1 - low2) * lowCoefficient
             sum += mono * mono; lowSum += low2 * low2
             if (++frames == blockFrames) {
-                loudness += db(sum / frames); low += db(lowSum / frames)
-                frames = 0; sum = 0.0; lowSum = 0.0
+                loudness += db(sum / frames); low += db(lowSum / frames); kLoudness += db(kSum / frames)
+                frames = 0; sum = 0.0; lowSum = 0.0; kSum = 0.0
             }
         }
     }
     private fun db(power: Double) = if (power <= 1e-12) -120f else (10 * log10(power)).toFloat()
-    fun build(durationMs: Long) = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, beats())
+    fun build(durationMs: Long) = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, beats(), kLoudness.toFloatArray())
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
     private fun beats(): BeatGrid? = model?.let { m ->
@@ -525,12 +567,15 @@ internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: Tr
     if (blocks < 2) return null
     // Short-term loudness (3 s), or momentary (400 ms) for a blend too short for it (report 6.3).
     val reach = if (plan.blendMs < 4_000) 2 else 15
+    // Automix plan 1.2: loudness as heard (K-weighted) when both songs have it, else both unweighted.
+    val weighted = outgoing.kDb?.size == outgoing.loudnessDb.size && incoming.kDb?.size == incoming.loudnessDb.size
     fun level(envelope: TrackEnvelope, atMs: Long, gainDb: Float): Float? {
+        val lane = if (weighted) envelope.kDb!! else envelope.loudnessDb
         val block = ((atMs - envelope.startMs) / ENVELOPE_BLOCK_MS).toInt()
-        if (block < 0 || block >= envelope.loudnessDb.size) return null
-        val from = (block - reach).coerceAtLeast(0); val to = (block + reach + 1).coerceAtMost(envelope.loudnessDb.size)
+        if (block < 0 || block >= lane.size) return null
+        val from = (block - reach).coerceAtLeast(0); val to = (block + reach + 1).coerceAtMost(lane.size)
         var sum = 0.0
-        for (i in from until to) sum += 10.0.pow(maxOf(envelope.loudnessDb[i], -70f) / 10.0)
+        for (i in from until to) sum += 10.0.pow(maxOf(lane[i], -70f) / 10.0)
         return (10 * log10(sum / (to - from))).toFloat() + gainDb
     }
     val a = FloatArray(blocks) { level(outgoing, plan.startMs + it * ENVELOPE_BLOCK_MS, outgoingGainDb) ?: return null }

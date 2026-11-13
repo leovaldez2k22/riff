@@ -16,13 +16,16 @@ import java.security.MessageDigest
  * not each time it plays. One small file per part (about 4 KB for a tail), in Riff's own files, never backed up or
  * sent anywhere. Raise [ANALYSIS_VERSION] when the analysis changes, and the old files are read as missing.
  */
-internal const val ANALYSIS_VERSION = 1
+internal const val ANALYSIS_VERSION = 2
 /**
  * Automix stage 4: a build with the beat model keeps its analyses apart, so stage 2's beats are not read as the model's.
  * The model runs only for Automix (owner, 31 Oct): Smart and the silence skip write [ANALYSIS_VERSION] files even then.
  */
-internal const val ANALYSIS_VERSION_MODEL = 3
-/** The model's analyses before Automix plan 1.1 (beats on whole frames, tempo from the median gap): read as missing. */
+internal const val ANALYSIS_VERSION_MODEL = 4
+/**
+ * Earlier versions, read as missing: 1, light analyses without the K-weighted lane (Automix plan 1.2); 2, the model's
+ * beats on whole frames with the tempo from the median gap (plan 1.1); 3, the model's without the K-weighted lane.
+ */
 internal const val ANALYSIS_VERSION_MODEL_FRAMES = 2
 /** The most parts kept; past it the least recently used go. About 12 MB. */
 internal const val ANALYSIS_KEEP = 3_000
@@ -51,7 +54,7 @@ internal class AnalysisStore(private val dir: File, private val keep: Int = ANAL
         val light = { decodeEnvelope(bytes, key, ANALYSIS_VERSION) }
         val learned = { decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL) }
         val envelope = decodeEnvelope(bytes, key, version) ?:
-            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs) } else null) ?:
+            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, kDb = it.kDb) } else null) ?:
             (if (beatModel) null else light()) ?: run {
             // Keep valid analyses from either edition. A light reader must not discard the model's cached beats.
             if (light() == null && learned() == null) f.delete()
@@ -118,6 +121,8 @@ internal fun encodeEnvelope(e: TrackEnvelope, key: String, version: Int = ANALYS
             out.writeInt(beats.beatsMs.size); beats.beatsMs.forEach(out::writeLong)
             out.writeInt(beats.downbeatsMs.size); beats.downbeatsMs.forEach(out::writeLong)
         }
+        val k = e.kDb?.takeIf { it.size == e.loudnessDb.size }
+        out.writeBoolean(k != null); k?.forEach(out::writeFloat)
     }
 }.toByteArray()
 
@@ -135,6 +140,7 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
             val d = input.readInt().takeIf { it in 0..10_000 } ?: return null
             BeatGrid(bpm, beatsMs, LongArray(d) { input.readLong() }, confidence, downbeat)
         } else null
-        TrackEnvelope(start, loudness, low, duration, beats)
+        val k = if (input.readBoolean()) FloatArray(n) { input.readFloat() } else null
+        TrackEnvelope(start, loudness, low, duration, beats, k)
     }
 } catch (_: IOException) { null }
