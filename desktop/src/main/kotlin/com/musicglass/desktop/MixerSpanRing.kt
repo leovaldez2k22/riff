@@ -21,8 +21,9 @@ internal class MixerSpan {
 }
 
 /**
- * 350 ms (16,800 frames) of producer headroom plus one 1,024-frame block and one retained completed span
- * need at most 17,825 slots, even if every decoder read contains just one frame. The fixed 32,768 slots
+ * 350 ms (16,800 frames) of producer headroom plus the all-silence processor's maximum 100 ms
+ * drain (4,800 frames) and one retained completed span need at most 21,601 slots, even if every
+ * decoder read contains just one frame. The fixed 32,768 slots
  * cover that worst case. Consumed spans are pruned on each append, rather than waiting for a 10 Hz anchor.
  */
 internal class MixerSpanRing(capacity:Int=32768) {
@@ -32,6 +33,7 @@ internal class MixerSpanRing(capacity:Int=32768) {
     var size=0;private set
     val first:MixerSpan get(){check(size>0){"Timeline is empty"};return slots[head]}
     fun firstOrNull():MixerSpan?=if(size==0)null else slots[head]
+    fun lastOrNull():MixerSpan?=if(size==0)null else slots[(head+size-1)%slots.size]
     fun addLast(start:Long,end:Long,id:String,sourceFrame:Long,secondaryId:String?=null,secondaryStart:Long=0,
         cycle:Long=0,sleepGeneration:Long=0,sleepRemaining:Int=0,rateUnits:Long=100,secondaryRateUnits:Long=100,primaryStartedFrame:Long=0,secondaryStartedFrame:Long=0,secondaryPresented:Boolean=true,secondaryUntilFrame:Long=Long.MAX_VALUE) {
         require(end>start)

@@ -15,7 +15,7 @@ internal fun HostContext.backupExportDeviceRecords():List<BackupDeviceRecord> {
         setting("accessibility_display.frosted_glass",if(settings.glassQuality in setOf(GlassQuality.Full,GlassQuality.Solid))JsonPrimitive(settings.glassQuality==GlassQuality.Full)else JsonPrimitive("unsupported"))
         setting("audio_boost.enabled",JsonPrimitive(settings.volumeBoost));setting("audio_boost.percent",JsonPrimitive(settings.boostPercent))
         setting("audio_boost.bluetooth_resume",JsonPrimitive(settings.resumeOutput));setting("audio_boost.pause_on_mute",JsonPrimitive(settings.pauseOnMute))
-        setting("audio_boost.normalize",JsonPrimitive(settings.normalizationEnabled));setting("audio_boost.skip_end_silence",JsonPrimitive(settings.skipEndSilence))
+        setting("audio_boost.normalize",JsonPrimitive(settings.normalizationEnabled));setting("audio_boost.skip_all_silence",JsonPrimitive(settings.skipAllSilence));setting("audio_boost.skip_end_silence",JsonPrimitive(settings.skipEndSilence))
         setting("crossfade.enabled",JsonPrimitive(settings.crossfadeEnabled));setting("crossfade.mode",JsonPrimitive(settings.blendMode.wire))
         setting("crossfade.seconds",if(settings.blendLengthMs%1000==0)JsonPrimitive(settings.blendLengthMs/1000)else JsonPrimitive(settings.blendLengthMs/1000f))
         setting("streaming_data.enabled",JsonPrimitive(settings.dataSaver))

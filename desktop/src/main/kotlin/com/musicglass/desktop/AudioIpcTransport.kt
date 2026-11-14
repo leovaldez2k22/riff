@@ -63,6 +63,7 @@ internal object AudioIpcTransport {
         return com.musicglass.desktop.automix.checkedTransitionHints(com.musicglass.desktop.automix.TransitionHints(music,classical,album,List(count){input.readLong()..input.readLong()},number.takeIf{it>0}))
     }
 
+    const val TAG_CMD_SKIP_ALL_SILENCE:Byte=0x29
     const val TAG_CMD_SKIP_END_SILENCE:Byte=0x17
     const val TAG_CMD_STREAMING_POLICY:Byte=0x18
     const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
@@ -107,6 +108,7 @@ internal object AudioIpcTransport {
                 val policy=cmd.policy.checked();baos.write(TAG_CMD_STREAMING_POLICY.toInt());dataOut.writeLong(cmd.requestId)
                 dataOut.writeUTF(policy.unmeteredQuality.key);dataOut.writeUTF(policy.meteredQuality.key);dataOut.writeBoolean(policy.dataSaver);dataOut.writeLong(policy.cacheSizeBytes)
             }
+            is AudioCommand.SetSkipAllSilence -> {baos.write(TAG_CMD_SKIP_ALL_SILENCE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.SetSkipEndSilence -> {baos.write(TAG_CMD_SKIP_END_SILENCE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.SetCrossfade -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_CROSSFADE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeBoolean(cmd.enabled);dataOut.writeInt(cmd.durationMs)}
             is AudioCommand.Handshake -> {
@@ -219,6 +221,7 @@ internal object AudioIpcTransport {
             TAG_CMD_LIST_OUTPUT_DEVICES -> AudioCommand.ListOutputDevices(dataIn.readLong())
             TAG_CMD_WATCH_OUTPUT -> AudioCommand.WatchOutput(dataIn.readLong(),dataIn.readLong().also{require(it>0)},dataIn.readBoolean())
             TAG_CMD_OUTPUT_DEVICE -> AudioCommand.SetOutputDevice(dataIn.readLong(),checkedOutputDeviceId(if(dataIn.readBoolean())dataIn.readUTF()else null))
+            TAG_CMD_SKIP_ALL_SILENCE -> AudioCommand.SetSkipAllSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SKIP_END_SILENCE -> AudioCommand.SetSkipEndSilence(dataIn.readLong(),dataIn.readBoolean())
             TAG_CMD_SET_BLEND -> {
                 val request=dataIn.readLong();val mode=dataIn.readUTF()
