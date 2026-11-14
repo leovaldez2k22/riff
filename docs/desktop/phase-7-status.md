@@ -165,3 +165,7 @@ The current successful Windows-default route is explicitly **Realtek**; earlier 
 ### Closed-app Bluetooth comparison · 14 November 2026
 
 After the owner closed Riff, exact Google Bluetooth passed one fresh muted test (all six immediate/delayed seeks), then failed initial startup on a fresh repeat: **one pass / one failure**, zero errors/skips. DLL lock was gone, production source/DLL unchanged. Closing Riff is not a reliable fix; the failure is intermittent without the running app. [Preserved evidence and next owner reconnect isolation](bluetooth-speaker-seek-status.md). Documentation-only follow-up; the prior unchanged-source 1055-test desktop lane is not a fresh run. No audible test/window/system setting change occurred; R1.13 remains open.
+
+### Reconnected Bluetooth checkpoint · 14 November 2026
+
+The owner reconnected the speaker and kept Riff closed. **Two fresh muted tests pass on the exact Google Bluetooth endpoint, covering 12 immediate/delayed seeks**, zero failures/errors/skips. No code/binary change or root-cause fix is claimed. [Both receipts and earlier intermittent failure](bluetooth-speaker-seek-status.md). Owner app playback/seek verification is next; R1.13 and Steps 27–28 remain open. This documentation-only checkpoint reuses the previous unchanged-source desktop lane receipt; no new lane, full native suite, audible test or window was run.
