@@ -1,0 +1,43 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.input.pointer.*
+import kotlinx.coroutines.delay
+import org.junit.Rule
+import kotlin.test.*
+
+class VisualizerUiTest {
+ @get:Rule internal val hosts=DesktopHostTestFixture()
+ @Test fun actualNowPlayingMenuAndVisibilityOwnTheWorkerTap():Unit=withOffscreenUi{ui->
+  val host=hosts.create()
+  assertTrue(host.audioBridge.sendCommand(AudioCommand.Handshake(host.audioBridge.nextId(),AudioProtocol.BUILD_ID,0)).success)
+  var visible by mutableStateOf(true);var reduced by mutableStateOf(false);var mounted by mutableStateOf(true)
+  val scene=ImageComposeScene(800,600,Density(1f),ui){
+   CompositionLocalProvider(LocalDesktopHost provides host,LocalLyricsVisible provides visible){RiffTheme(reduced){
+    if(mounted)NowPlayingStage(nowPlayingState(host.state.collectAsState().value),remember{mutableStateOf(0L)},host::dispatch)
+   }}
+  }
+  suspend fun frames(){repeat(6){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(15)}}
+  fun nodes():List<SemanticsNode>{
+   fun all(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::all)
+   return scene.semanticsOwners.flatMap{all(it.rootSemanticsNode)}
+  }
+  suspend fun click(label:String){val n=nodes().first{it.config.getOrNull(SemanticsProperties.Text).orEmpty().any{t->t.text==label}||it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
+  try{
+   frames();assertFalse(host.snapshot.visualizerShown);assertNull(host.audioBridge.visualizer.value)
+   click("Track actions");click("Show visualizer");assertTrue(host.snapshot.visualizerShown);frames();assertNotNull(host.audioBridge.visualizer.value)
+   visible=false;frames();assertNull(host.audioBridge.visualizer.value)
+   visible=true;frames();assertNotNull(host.audioBridge.visualizer.value)
+   reduced=true;frames();assertNull(host.audioBridge.visualizer.value);assertTrue(nodes().any{it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Visualizer \u00b7 still picture")})
+   reduced=false;frames();assertNotNull(host.audioBridge.visualizer.value)
+   click("Track actions");click("Hide visualizer");assertFalse(host.snapshot.visualizerShown);assertNull(host.audioBridge.visualizer.value)
+   host.dispatch(DesktopCommand.SetVisualizerShown(true));frames();assertNotNull(host.audioBridge.visualizer.value)
+   mounted=false;frames();assertNull(host.audioBridge.visualizer.value)
+  }finally{scene.close()}
+  assertTrue(java.awt.Window.getWindows().isEmpty())
+ }
+}

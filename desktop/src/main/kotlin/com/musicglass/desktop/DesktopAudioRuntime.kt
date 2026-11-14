@@ -38,9 +38,11 @@ internal class DesktopAudioRuntime(
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor)
+    private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
+            is AudioCommand.SetVisualizer -> visualizer.configure(command)
             is AudioCommand.WatchOutput -> watch(command)
             is AudioCommand.MusicSessionUpdate -> {
                 // Cancel and release prepared private decoders before acknowledging a credential change.
@@ -134,5 +136,5 @@ internal class DesktopAudioRuntime(
         AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
     }
-    @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{mixer.close()}finally{musicSessions.close()}}}
+    @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
 }

@@ -205,3 +205,7 @@ After the owner reconnected the speaker and left Riff closed, two fresh muted te
 ## R1.13 · Owner Bluetooth playback check passed, 14 November 2026
 
 The owner reports the warning is absent and playback is working fine after the requested reconnect and app playback/seek check. That specific check is **passed**, superseding the app-check request immediately above. No duration, detailed hardware/mute/communications matrix, loopback/JFR/recorded evidence or long soak is inferred. The intermittent startup root cause is unconfirmed and no production repair was retained. [Evidence and scope](bluetooth-speaker-seek-status.md). R1.13/Task 2.16 and Steps 27–28's prerequisites remain open for their other gates. Documentation-only confirmation; no new automated tests, agent sound, window or account operations.
+
+## R2.22 · Visualizer owner acceptance
+
+The owner authorized Steps 27–28 headlessly while R1.13 stays held (14 November 2026). **Owner screen check:** Show/Hide visualizer in Now Playing and the Appearance preference, live mixed-audio bars, still reduced-motion picture, hiding/minimizing/route changes, keyboard, narrow/wide and DPI/large text. **Owner listening check:** no sound change/dropout with bars shown/hidden during real transitions. In-memory PCM identity and component allocation counters do not replace audible/JFR/full-mixer acceptance. No app window, audio endpoint, nativeAudioTest/nativeBackgroundTest or speaker output was used for this feature. R1.13 remains open. [Implementation and receipts](visualizer-status.md).

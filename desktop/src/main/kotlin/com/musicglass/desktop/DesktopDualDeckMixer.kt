@@ -28,6 +28,7 @@ internal class DesktopDualDeckMixer(
     private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)},
     private val pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)}
 ) : AutoCloseable {
+    val visualizerTap=DesktopVisualizerTap()
     private val dsp = FloatDesktopDsp()
     private var canonicalDsp=false
     private var normalizationEnabled=false
@@ -855,7 +856,7 @@ internal class DesktopDualDeckMixer(
                 var sent = 0
                 while (sent < count && running) {
                     val accepted = out.write(a, sent, count - sent)
-                    if (accepted == 0) Thread.sleep(1) else sent += accepted
+                    if (accepted == 0) Thread.sleep(1) else {visualizerTap.feed(a,sent,accepted);sent += accepted}
                 }
                 rendered += count
                 if(!outputActive && rendered-out.presentedFrames()>=4800)startOutput()
@@ -871,6 +872,7 @@ internal class DesktopDualDeckMixer(
         }
     }
     override fun close(){
+        visualizerTap.stop()
         rateSwaps.shutdownNow()
         val (closing,analysis,silenceOwner)=synchronized(analysisGuard){
             val decks=synchronized(ownedDeckGuard){running=false;ownedDecks.toList()}
