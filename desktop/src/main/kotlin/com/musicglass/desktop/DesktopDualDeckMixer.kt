@@ -26,7 +26,8 @@ internal class DesktopDualDeckMixer(
     /** PLAN.md Task 2.12 test seam: production tempo is native SoundTouch ([TempoDecoder]). */
     private val tempo: (PcmDecoder, Float) -> PcmDecoder = { decoder, rate -> TempoDecoder(decoder, rate) },
     private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)},
-    private val pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)}
+    private val pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
+    private val singDecoder:(String,PcmDecoder)->PcmDecoder={_,decoder->decoder}
 ) : AutoCloseable {
     val visualizerTap=DesktopVisualizerTap()
     private val dsp = FloatDesktopDsp()
@@ -51,7 +52,8 @@ internal class DesktopDualDeckMixer(
         val rate=parameters.rate;val pitch=parameters.pitch
         val retained=input?.retain()
         val deck=try{BufferedAudioDeck(retained?.file?.path?:sources[entry]?:entry,PcmDecoderFactory{path->
-            val opened=decoderFactory.open(path)
+            val raw=decoderFactory.open(path)
+            val opened=try{if((transitionHints[entry]?:TransitionHints()).isMusic)singDecoder(entry,raw)else raw}catch(error:Throwable){raw.close();throw error}
             val decoded=if(retained==null)opened else object:PcmDecoder by opened{
                 override val sourceKind=originalKind?:opened.sourceKind
                 override val loudnessDb=loudness
@@ -206,8 +208,8 @@ internal class DesktopDualDeckMixer(
     private var producerScheduling:AutoCloseable?=null
     @Volatile private var outputActive=false
     @Volatile private var buffering=false
-    private var deckA: BufferedAudioDeck? = null
-    private var deckB: BufferedAudioDeck? = null
+    @Volatile private var deckA: BufferedAudioDeck? = null
+    @Volatile private var deckB: BufferedAudioDeck? = null
     private var primaryMixGain=1.0
     private var recoveryGain=1.0
     private var recoveryStep=0.0
@@ -257,8 +259,8 @@ internal class DesktopDualDeckMixer(
     private val queue:List<String> get()=window.entries
     private val queueIndex:Int get()=window.index
     /** The entry each deck plays. Decks are matched to the queue by entry, never by position, so a patch can move them. */
-    private var deckAEntry:String?=null
-    private var deckBEntry:String?=null
+    @Volatile private var deckAEntry:String?=null
+    @Volatile private var deckBEntry:String?=null
     private class QueuePatch(val revision:Long,val ids:List<String>,val current:String)
     /** A patch that arrived while a transition was mixing; applied at handoff, like the stored settings. */
     private var pendingPatch:QueuePatch?=null
@@ -552,6 +554,17 @@ internal class DesktopDualDeckMixer(
     private var transitionUnderruns=0L
     private var starvedSinceTransition=false
     @Volatile private var latestAnchor:AudioEvent.ClockAnchor?=null
+    /** Metadata lane only. Complete already-acquired bytes; never fills a cache hole. */
+    fun exportSingSource(entryId:String,transfer:SingTransfer):Boolean{
+        val selected=deckA?.takeIf{deckAEntry==entryId}?:deckB?.takeIf{deckBEntry==entryId}?:return false
+        var kept=false
+        try{
+            transfer.begin();val input=selected.analysisInput(transfer.snapshot)?:return false
+            input.use{transfer.copyFrom(it.file)};transfer.current()
+            if(!(deckA===selected&&deckAEntry==entryId)&&!(deckB===selected&&deckBEntry==entryId))return false
+            kept=true;return true
+        }finally{if(!kept)transfer.release()}
+    }
     fun checkpoint()=latestAnchor
     /** Device configuration is applied on the producer owner before it can create a sink. */
     fun configureUnopenedOutput(update:()->Unit)=control{check(output==null){"Output changes require a checkpointed worker restart"};update()}

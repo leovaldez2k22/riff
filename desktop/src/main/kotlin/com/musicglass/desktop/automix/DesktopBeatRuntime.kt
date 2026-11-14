@@ -6,6 +6,10 @@ import java.security.MessageDigest
 import java.util.concurrent.*
 import kotlinx.coroutines.CancellationException
 
+/** Shared CPU-only options for the two approved Android models. */
+internal fun desktopCpuOrtSession(env:OrtEnvironment,threads:Int,load:(OrtSession.SessionOptions)->OrtSession):OrtSession =
+    OrtSession.SessionOptions().use{options->options.setIntraOpNumThreads(threads);options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);load(options)}
+
 /** Owned, real CPU session using exactly Android's approved model/front end and two inference threads. */
 internal class DesktopBeatRuntime:BeatLogits,AutoCloseable {
     private val env=OrtEnvironment.getEnvironment().also{it.setTelemetry(false)}
@@ -20,7 +24,7 @@ internal class DesktopBeatRuntime:BeatLogits,AutoCloseable {
         try{
             val bytes=checkNotNull(javaClass.getResourceAsStream("/automix/beat-this-small0-int8.onnx")){"The approved beat model is not bundled"}.use{it.readNBytes(4655417)}
             check(bytes.size==4655416&&MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}=="0e8b1cf3608dba5459826e940df4f15982a06e420e7a4d2b0a1a04acc587e32c"){"Beat model integrity check failed"}
-            session=OrtSession.SessionOptions().use{options->options.setIntraOpNumThreads(2);options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);env.createSession(bytes,options)}
+            session=desktopCpuOrtSession(env,2){options->env.createSession(bytes,options)}
         }catch(error:Throwable){watchdog.shutdownNow();throw error}
     }
     override fun run(spect:FloatArray,frames:Int):Pair<FloatArray,FloatArray>{

@@ -68,6 +68,10 @@ internal object AudioIpcTransport {
     const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
     const val TAG_CMD_LIST_OUTPUT_DEVICES:Byte=0x1A
 
+    const val TAG_CMD_SING:Byte=0x1E
+    const val TAG_CMD_SING_SOURCE:Byte=0x1F
+    private fun writeSingReference(out:DataOutputStream,value:String?){checkedSingReference(value);out.writeBoolean(value!=null);value?.let(out::writeUTF)}
+    private fun readSingReference(input:DataInputStream)=checkedSingReference(if(input.readBoolean())input.readUTF()else null)
     const val TAG_CMD_VISUALIZER:Byte=0x1D
     const val TAG_EVT_VISUALIZER:Byte=0x28
     const val TAG_CMD_WATCH_OUTPUT:Byte=0x1C
@@ -81,6 +85,8 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (cmd) {
+            is AudioCommand.SetSing -> {require(cmd.generation>0);baos.write(TAG_CMD_SING.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
+            is AudioCommand.AcquireSingSource -> {require(cmd.entryId.isNotBlank()&&cmd.entryId.toByteArray().size<=256&&java.util.UUID.fromString(cmd.transfer).toString()==cmd.transfer);baos.write(TAG_CMD_SING_SOURCE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.entryId);dataOut.writeUTF(cmd.transfer)}
             is AudioCommand.SetVisualizer -> {require(cmd.generation>0);baos.write(TAG_CMD_VISUALIZER.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.WatchOutput -> {require(cmd.generation>0);baos.write(TAG_CMD_WATCH_OUTPUT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.MusicSessionUpdate -> {
@@ -150,12 +156,12 @@ internal object AudioIpcTransport {
                 dataOut.writeUTF(cmd.streamUrl)
                 dataOut.writeLong(cmd.expiryEpochMs)
                 dataOut.writeFloat(checkedPlaybackRate(cmd.playbackRate))
-                writeTransitionHints(dataOut,cmd.transitionHints);dataOut.writeInt(checkedPitchSteps(cmd.pitchSemitones))
+                writeTransitionHints(dataOut,cmd.transitionHints);dataOut.writeInt(checkedPitchSteps(cmd.pitchSemitones));writeSingReference(dataOut,cmd.singReference)
             }
             is AudioCommand.SetEntryRate -> {checkedQueueCommand(cmd);baos.write(TAG_CMD_SET_ENTRY_RATE.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeUTF(cmd.entryId);dataOut.writeFloat(cmd.rate);dataOut.writeInt(checkedPitchSteps(cmd.pitchSemitones))}
             is AudioCommand.PrepareSources -> {
                 checkedQueueCommand(cmd);baos.write(TAG_CMD_PREPARE_SOURCES.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeInt(cmd.sources.size)
-                for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints);dataOut.writeInt(checkedPitchSteps(source.pitchSemitones))}
+                for(source in cmd.sources){dataOut.writeUTF(source.entryId);dataOut.writeUTF(source.streamUrl);dataOut.writeLong(source.expiryEpochMs);dataOut.writeFloat(checkedPlaybackRate(source.playbackRate));writeTransitionHints(dataOut,source.transitionHints);dataOut.writeInt(checkedPitchSteps(source.pitchSemitones));writeSingReference(dataOut,source.singReference)}
             }
             is AudioCommand.CancelPendingOperation -> {baos.write(TAG_CMD_CANCEL.toInt());dataOut.writeLong(cmd.requestId)}
             is AudioCommand.QueryDiagnostics -> {baos.write(TAG_CMD_DIAGNOSTICS.toInt());dataOut.writeLong(cmd.requestId)}
@@ -188,6 +194,8 @@ internal object AudioIpcTransport {
         val tag = dataIn.readByte()
 
         val command=when (tag) {
+            TAG_CMD_SING -> AudioCommand.SetSing(dataIn.readLong(),dataIn.readLong(),dataIn.readBoolean()).also{require(it.generation>0)}
+            TAG_CMD_SING_SOURCE -> AudioCommand.AcquireSingSource(dataIn.readLong(),dataIn.readUTF(),dataIn.readUTF()).also{require(it.entryId.isNotBlank()&&it.entryId.toByteArray().size<=256&&java.util.UUID.fromString(it.transfer).toString()==it.transfer)}
             TAG_CMD_VISUALIZER -> AudioCommand.SetVisualizer(dataIn.readLong(),dataIn.readLong(),dataIn.readBoolean()).also{require(it.generation>0)}
             TAG_CMD_MUSIC_SESSION -> {
                 val id=dataIn.readLong();val sequence=dataIn.readLong()
@@ -259,12 +267,13 @@ internal object AudioIpcTransport {
                 expiryEpochMs = dataIn.readLong(),
                 playbackRate = checkedPlaybackRate(dataIn.readFloat()),
                 transitionHints = readTransitionHints(dataIn),
-                pitchSemitones = checkedPitchSteps(dataIn.readInt())
+                pitchSemitones = checkedPitchSteps(dataIn.readInt()),
+                singReference=readSingReference(dataIn)
             )
             TAG_CMD_PREPARE_SOURCES -> {
                 val request=dataIn.readLong();val count=dataIn.readInt()
                 require(count in 1..AudioProtocol.MAX_PREPARED_SOURCES){"Invalid source batch size"}
-                checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn),checkedPitchSteps(dataIn.readInt()))}))
+                checkedQueueCommand(AudioCommand.PrepareSources(request,List(count){PreparedSource(dataIn.readUTF(),dataIn.readUTF(),dataIn.readLong(),checkedPlaybackRate(dataIn.readFloat()),readTransitionHints(dataIn),checkedPitchSteps(dataIn.readInt()),readSingReference(dataIn))}))
             }
             TAG_CMD_CANCEL -> AudioCommand.CancelPendingOperation(dataIn.readLong())
             TAG_CMD_DIAGNOSTICS -> AudioCommand.QueryDiagnostics(dataIn.readLong())

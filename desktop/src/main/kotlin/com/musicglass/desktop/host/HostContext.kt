@@ -42,7 +42,8 @@ internal class HostContext(
     internal val accountMutationFactory:((MusicSessionLease)->AccountMutationClient)?=null,
     internal val m4aBackend:M4aBackend?=null,
     internal val blendLookup:(suspend(String)->ProviderHomeCard?)?=null,internal val blendWaitMs:Long=30000,
-    internal val djDecoder:PcmDecoderFactory?=null
+    internal val djDecoder:PcmDecoderFactory?=null,
+    internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000
 ) : AutoCloseable {
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -261,6 +262,7 @@ internal class HostContext(
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val dj=DjController(this,djDecoder)
+    internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
     internal val homeFeed=HomeFeedController(this)
@@ -303,6 +305,7 @@ internal class HostContext(
                 mutableState.value=snapshot.copy(queueEntries=restored,currentTrack=selected)
                 library!!.refresh()
             }
+            sing.syncPolicy()
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
@@ -340,6 +343,7 @@ internal class HostContext(
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
+        sing.observe()
         replayPeaks?.let(::observeReplayPeaks)
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
             if(snapshot.running){val changed=snapshot.accountState!=account||snapshot.accountToken!=token
@@ -361,6 +365,7 @@ internal class HostContext(
                     updateOutputAuthority()
                     blend.accountChanged()
                     dj.accountChanged()
+                    sing.accountChanged()
                     playlistImports.restore()
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
@@ -638,7 +643,7 @@ internal class HostContext(
                 val window=sourceWindow(entries,index,intended.repeatMode)
                 if(ticket!=audioOperationGeneration.get())return@onLane
                 syncWorkerMusic()
-                val prepared=if(window.isNotEmpty())preparedSources(window,entries,index,intended)else emptyList()
+                val prepared=if(window.isNotEmpty())preparedSources(window,entries,index,intended.copy(sourceDescriptors=descriptors))else emptyList()
                 if(prepared.isNotEmpty())send(AudioCommand.PrepareSources(audioBridge.nextId(),prepared))
                 if(ticket!=audioOperationGeneration.get())return@onLane
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
@@ -704,7 +709,7 @@ internal class HostContext(
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
             val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
-            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song))
+            PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
         }
     }
     /** PLAN.md Task 2.10, on [audioExecutor]: the engine asked for [entryId]. Sends it and the next few. An entry no longer queued is ignored. */
@@ -942,6 +947,7 @@ internal class HostContext(
             replayPeaks?.close()
             blend.close()
             dj.close()
+            sing.close()
             m4aExport.close()
             accountWrites.close()
             providerLibrary.close()
@@ -958,6 +964,7 @@ internal class HostContext(
             library?.close()
             library = null
             audioBridge.close()
+            sing.finishTransfers()
             repository?.close()
             repository = null
             timer.shutdownNow()

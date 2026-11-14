@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 20
-    const val BUILD_ID = "riff-audio/2.20"
+    const val MINOR_VERSION = 21
+    const val BUILD_ID = "riff-audio/2.21"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -25,7 +25,8 @@ internal data class PreparedSource(
     val expiryEpochMs: Long = 0,
     val playbackRate: Float = 1f,
     val transitionHints: com.musicglass.desktop.automix.TransitionHints = com.musicglass.desktop.automix.TransitionHints(),
-    val pitchSemitones:Int=0
+    val pitchSemitones:Int=0,
+    val singReference:String?=null
 )
 
 /** Envelope for commands sent from Desktop Host to the Audio Engine. */
@@ -72,7 +73,8 @@ internal sealed interface AudioCommand {
         val expiryEpochMs: Long,
         val playbackRate:Float=1f,
         val transitionHints:com.musicglass.desktop.automix.TransitionHints=com.musicglass.desktop.automix.TransitionHints(),
-        val pitchSemitones:Int=0
+        val pitchSemitones:Int=0,
+        val singReference:String?=null
     ) : AudioCommand
 
     /** Private-pipe-only credential frame. Never part of durable playback state. */
@@ -95,6 +97,8 @@ internal sealed interface AudioCommand {
     /** 2.12: atomically configure the transition choice, length and enabled state without loading a queue. */
     data class SetBlend(override val requestId:Long,val mode:com.musicglass.desktop.automix.BlendMode,val durationMs:Int,val enabled:Boolean=true):AudioCommand
     data class ListOutputDevices(override val requestId:Long):AudioCommand
+    data class SetSing(override val requestId:Long,val generation:Long,val enabled:Boolean):AudioCommand
+    data class AcquireSingSource(override val requestId:Long,val entryId:String,val transfer:String):AudioCommand
     data class SetVisualizer(override val requestId:Long,val generation:Long,val enabled:Boolean):AudioCommand
     data class WatchOutput(override val requestId:Long,val generation:Long,val enabled:Boolean):AudioCommand
     data class SetOutputDevice(override val requestId:Long,val endpointId:String?):AudioCommand
@@ -132,7 +136,7 @@ internal fun checkedQueueCommand(command: AudioCommand): AudioCommand {
         is AudioCommand.SetEntryRate -> { entryId(command.entryId); checkedPlaybackRate(command.rate);checkedPitchSteps(command.pitchSemitones) }
         is AudioCommand.PrepareSources -> {
             require(command.sources.size in 1..AudioProtocol.MAX_PREPARED_SOURCES) { "Invalid source batch size" }
-            command.sources.forEach { entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" };checkedPitchSteps(it.pitchSemitones) }
+            command.sources.forEach { checkedSingReference(it.singReference);entryId(it.entryId); require(it.streamUrl.isNotBlank()) { "Invalid source" };checkedPitchSteps(it.pitchSemitones) }
             require(command.sources.map { it.entryId }.toSet().size == command.sources.size) { "Duplicate source entry id" }
         }
         else -> {}

@@ -16,13 +16,14 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
 @Composable internal fun NowPlayingStage(state:NowPlayingState,position:State<Long>,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val host=LocalDesktopHost.current
     val visualizerShown=host?.state?.collectAsState()?.value?.visualizerShown?:false
+    val singAction=MenuAction("sing","Sing",RiffIcons.More){dispatch(DesktopCommand.OpenSing)}
     val visualizerAction=MenuAction("visualizer",if(visualizerShown)"Hide visualizer"else"Show visualizer",RiffIcons.More){dispatch(DesktopCommand.SetVisualizerShown(!visualizerShown))}
     val copyLink=rememberSongLinkCopy(dispatch)
     val token=host?.accounts?.token?.collectAsState()?.value
     val blocked=host?.state?.collectAsState()?.value?.neverPlayEntries.orEmpty()
     recompositionProbe("stage")
     if(state.track.id.isBlank()){StageStateView("Nothing playing","Choose music from Home, Search or your library.");return}
-    RiffSongContextMenu(state.track,extraActions=listOf(visualizerAction)) {
+    RiffSongContextMenu(state.track,extraActions=listOf(singAction,visualizerAction)) {
         BoxWithConstraints(modifier.fillMaxSize().riffGlassPanel().padding(RiffSpace.screenEdge)) {
             val wide=maxWidth>=RiffDesktop.playerWideThreshold
             val controlArea=RiffDesktop.playerControlArea+(if(visualizerShown)RiffVisualizer.height+RiffSpace.rowGap else RiffDesktop.zero)+if(state.replay==null)RiffDesktop.screenVerticalInset else RiffDesktop.screenVerticalInset+RiffDesktop.desktopRowHeight
@@ -33,7 +34,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
                     RiffText(if(state.buffering)"Buffering…"else"Now playing",color=RiffColors.muted)
                     var menu by remember{mutableStateOf(false)}
                     RiffIconButton(RiffIcons.More,"Track actions"){menu=true}
-                    if(menu)RiffMenuPopup(songActions(state.track,ActionContext(dispatch,neverPlay=blocked,accountToken=token,copyText=copyLink))+visualizerAction){menu=false}
+                    if(menu)RiffMenuPopup(songActions(state.track,ActionContext(dispatch,neverPlay=blocked,accountToken=token,copyText=copyLink))+listOf(singAction,visualizerAction)){menu=false}
                 }
                 if(wide)Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                     Column(Modifier.weight(1f).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap,Alignment.CenterVertically)) {

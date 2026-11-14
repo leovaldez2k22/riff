@@ -40,8 +40,9 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 
 | Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Owner post-reconnect Bluetooth playback/seek check passed (warning absent, playback working fine), plus two fresh muted tests / 12 seeks; broader physical-switch/mixer/communications acceptance remains open; [earlier intermittent failure and current evidence](bluetooth-speaker-seek-status.md) |
 | Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
+| Sing vocal removal | Verified bundled model; prepare-ahead on complete local/download/cached audio, scoped integrity cache, Now Playing/Settings management and same-position original/instrumental switching | [Full-song performance, tests and held screen/listening acceptance](sing-status.md) |
 | Visualizer | Opt-in Now Playing bars from accepted post-mix audio; passive ring, off-thread FFT, capped frames, hidden/minimized teardown and reduced-motion still; [status](visualizer-status.md) | Owner real screen/keyboard/DPI and playback/listening acceptance remain held |
-| Settings persistence, 33 fields | `$D/host/SettingsStore.kt` | None |
+| Settings persistence, 34 fields | `$D/host/SettingsStore.kt` | None |
 | Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |
 | Diagnostics with redacted export, What's New | `DiagnosticsStage.kt`, `$D/ui/WhatsNew.kt` | Save dialog |
 
@@ -63,13 +64,13 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Provider | InnerTubeX 0.11.2 with QuackJS JVM 0.1.2 and Ktor 3.6.0, checked by `:desktop:verifyProviderJvm`. Live on 11 November (R1.7): search, radio, continuation, resolve, whole-stream capture and a full decode pass | Live seek measured by `:desktop:remoteSeekTimingAcceptance` (R1.11), with no audio output. The first capture was cut by the server at 1.72 of 3.43 MB on a non-SABR profile; the retry chose SABR and completed. Download-to-playback needs the listening hold lifted |
 | Seeking in a stream | Indexed seek on range-request streams since 11 November (R1.11): cold seek to 3:00 takes 0.7 to 1.2 s, down from 4.4 to 4.9 s, and matches the linear decode sample for sample | SABR streams fall back to decoding from the start and say so in `primarySeekPath`; they need SABR's own start-position request |
 | Identity and installer | Runs as "Riff Desktop Preview"; packaged image with bundled JRE and worker launcher | Install identity, signing, installer and clean-VM acceptance (Phase 11) |
-| Parity | 290-file register, including 0.30.0's files since R1.5 | 79 unfinished source/feature rows |
+| Parity | 290-file register, including 0.30.0's files since R1.5 | 76 unfinished source/feature rows |
 
 ## Not on desktop yet
 
 - **Account:** real-account acceptance and later Not interested/history-sync/token-backend/source audits. Sign-in/store/account UI and personalised feeds are implemented with real-account acceptance held.
 - **Data transfer:** import and portable-subset export are implemented (9.7/R2.8 and 9.8/R2.9); real-phone/Save dialog acceptance and deferred record types remain explicit above.
-- **0.30.0 features** (Phase 12, before the first release under D12): accent colours, Sing.
+- **0.30.0 features** (Phase 12, before the first release under D12): accent colours. Sing is implemented headlessly, with owner acceptance held as listed above.
 - **Excluded by the owner (D9):** Cast, voice search, video. **Dropped on Android and struck here:** Listen Together, new-release alerts. **Not applicable:** ringtone, launcher icons, haptics, Android Auto, edition switch (D13).
 
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).

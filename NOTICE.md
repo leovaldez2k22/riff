@@ -19,13 +19,13 @@ weights quantized to int8 (`assets/automix/beat-this-small0-int8.onnx`), copyrig
 Perception, JKU Linz, Austria, under the MIT License. See [licenses/BEAT-THIS-MIT.txt](licenses/BEAT-THIS-MIT.txt).
 `BeatModel.kt` ports its pre- and post-processing from that code.
 
-Riff+ bundles the 2-stems model of [Spleeter](https://github.com/deezer/spleeter) (release v1.4.0), copyright 2019-present
+Riff+ and Riff Desktop bundle the 2-stems model of [Spleeter](https://github.com/deezer/spleeter) (release v1.4.0), copyright 2019-present
 Deezer SA, under the MIT License, for Sing: its weights converted to ONNX at full precision (`assets/sing/spleeter-2stems.onnx`,
 [scripts/sing](scripts/sing/convert_spleeter.py)). See [licenses/SPLEETER-MIT.txt](licenses/SPLEETER-MIT.txt). `SingDsp.kt` ports
 its transform from Spleeter's code. Spleeter is described in Hennequin, Khlif, Voituret and Moussallam, "Spleeter: a fast and
 efficient music source separation tool with pre-trained models", Journal of Open Source Software 5(50), 2154 (2020),
 doi:10.21105/joss.02154. As its authors ask: separate only music you have the rights to use; Sing keeps what it makes on
-your phone and never shares it.
+your device and never shares it.
 
 Riff+ bundles [ONNX Runtime 1.31.1](https://github.com/microsoft/onnxruntime) for Android, copyright Microsoft
 Corporation, under the MIT License. See [licenses/ONNXRUNTIME-MIT.txt](licenses/ONNXRUNTIME-MIT.txt). Its native library

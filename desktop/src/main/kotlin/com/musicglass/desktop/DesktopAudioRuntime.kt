@@ -34,19 +34,28 @@ internal class DesktopAudioRuntime(
         routeMonitor=factory.open(outputDeviceId,command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
     }
 
+    private val singKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
+    @Volatile private var singEnabled=false
+    private val singRevision=java.util.concurrent.atomic.AtomicLong()
+    private var singGeneration=0L
+    private val singRoot=java.io.File(analysisDirectory.parentFile,"sing/instrumentals")
+    private val singStaging=java.io.File(analysisDirectory.parentFile,"sing/staging")
+    @Synchronized private fun configureSing(command:AudioCommand.SetSing){require(command.generation>0);if(command.generation<=singGeneration)return;singGeneration=command.generation;singEnabled=command.enabled;singRevision.incrementAndGet()}
     @Volatile private var outputDeviceId:String?=null
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor)
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder})
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
+            is AudioCommand.SetSing -> configureSing(command)
+            is AudioCommand.AcquireSingSource -> {val transfer=SingTransfer(singStaging,command.transfer);details=if(mixer.exportSingSource(command.entryId,transfer))"ready"else"loading"}
             is AudioCommand.SetVisualizer -> visualizer.configure(command)
             is AudioCommand.WatchOutput -> watch(command)
             is AudioCommand.MusicSessionUpdate -> {
                 // Cancel and release prepared private decoders before acknowledging a credential change.
-                if(musicSessions.update(command))mixer.retireAccountSources()
+                if(musicSessions.update(command)){singKeys.clear();mixer.retireAccountSources()}
             }
 
             is AudioCommand.Handshake -> {
@@ -54,6 +63,7 @@ internal class DesktopAudioRuntime(
                 details = AudioProtocol.BUILD_ID
             }
             is AudioCommand.LoadQueue -> {
+                singKeys.keys.retainAll(command.trackIds.toSet())
                 mixer.loadQueue(command.trackIds, command.startIndex, command.startPositionMs, command.secondaryPositionMs, command.crossfadeEnabled, command.repeatMode,command.incomingPresented)
                 details = buildJsonObject { put("durationMs", mixer.getDurationMs());put("codec",mixer.getCodecName()) }.toString()
             }
@@ -70,8 +80,11 @@ internal class DesktopAudioRuntime(
             is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
             is AudioCommand.SetVolume -> mixer.volume = command.volume
             is AudioCommand.SetCanonicalDSP -> mixer.configureCanonicalDsp(command.equalizer,command.boost,command.trim,command.normalize)
-            is AudioCommand.PrepareSource -> {mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints,command.pitchSemitones)}
-            is AudioCommand.PrepareSources -> mixer.prepareSources(command.sources)
+            is AudioCommand.PrepareSource -> {
+                command.singReference?.let{singKeys[command.trackId]=checkedSingReference(it)!!}?:singKeys.remove(command.trackId)
+                mixer.prepareSource(command.trackId,command.streamUrl,command.playbackRate,command.transitionHints,command.pitchSemitones)
+            }
+            is AudioCommand.PrepareSources -> {command.sources.forEach{source->source.singReference?.let{singKeys[source.entryId]=checkedSingReference(it)!!}?:singKeys.remove(source.entryId)}; mixer.prepareSources(command.sources)}
             is AudioCommand.SetEntryRate -> mixer.setEntryRate(command.entryId, command.rate,command.pitchSemitones)
             is AudioCommand.CancelPendingOperation -> mixer.cancelPendingOperation()
             is AudioCommand.QueryDiagnostics -> {
@@ -116,6 +129,7 @@ internal class DesktopAudioRuntime(
             is AudioCommand.PatchQueue -> {
                 // PLAN.md Task 2.5. A stale revision succeeds without changing anything; "applied" says which happened.
                 val applied=mixer.patchQueue(command.revision,command.entryIds,command.currentEntryId)
+                if(applied)singKeys.keys.retainAll(command.entryIds.toSet())
                 details=buildJsonObject{put("applied",applied);put("queueRevision",mixer.queueRevision())}.toString()
             }
             is AudioCommand.SelectEntry -> {
