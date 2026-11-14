@@ -31,7 +31,7 @@ Each row needs an owner observation; automated playback/frame counts cannot prov
 |---|---|---|
 | Realtek basic playback | Play instrumental; pause/resume several times; seek forward/backward. No warning, crackle, unexplained gap or position jump. | Partial: owner says playback is fine. Seek-bar clicks intermittently restart the song, varying by song/attempt. Seek check fails; owner explicitly defers investigation. Pause/resume and absence of warnings were not separately confirmed. |
 | Natural queue / edits | Two real songs; reorder upcoming, add another occurrence, remove upcoming, Next/Previous; repeat off/all/one. One action per gesture; no crash, stuck transport or abrupt unintended cut. | Pending |
-| Plain transitions | Enable Plain/Crossfade with six seconds; seek before the last 10–15 seconds of a long song and listen into the next. Both overlap cleanly; no extra volume jump. Disable and compare natural/gapless handoff on suitable material. | Pending |
+| Plain transitions | Enable Plain/Crossfade with six seconds; listen into the next long local song. Both overlap cleanly; no extra volume jump. Disable and compare natural/gapless handoff on suitable material. | Six-second Plain crossfade passed: owner reports “works” after the instructed Tiger King → Aperture natural-ending check, repeat/sleep off. No-fade/gapless comparison remains pending. |
 | Smart / Automix | Same long local pair with acquired audio; listen to each mode and compare timing/level with Plain. Change mode/length mid-overlap; the started plan stays stable. | Pending |
 | Eligibility / cancellation | Repeat-one and any active sleep timer suppress overlap. Enable sleep during an overlap; smooth cancellation, ordinary next song still arrives unless the chosen sleep rule stops it. | Pending |
 | Silence / DSP | Compare end-silence and all-silence toggles, EQ/normalisation/boost at safe levels, speed and pitch; hear skips/edges and verify original song/lyric position follows. | Pending |
@@ -77,3 +77,7 @@ The owner reported that the original absolute profile path split at the space in
 ## Owner observation and deferral · 14 November 2026
 
 Owner reports that playback is fine, but clicking the seek bar intermittently starts the song from the beginning rather than seeking to the chosen position. The issue varies by attempt/song. This is an observed seek failure; its UI/host/decoder cause has not been established. The owner explicitly requested leaving it for later, so no investigation or code repair is started. Basic listening is partial, not a full pass; no additional pause/resume or warning result is inferred. The next Plain transition check should let the first song end naturally rather than rely on seeking. R1.13 remains open with this deferred defect and the other pending checks.
+
+## Owner Plain crossfade observation · 14 November 2026
+
+Owner reports “works” for the instructed six-second Plain crossfade from Tiger King into Aperture, letting the outgoing song finish naturally with repeat and sleep off. Record that scoped listening check as passed. This does not establish no-fade/gapless, Smart/Automix, mid-overlap edits or the deferred seek behavior. Next is Smart on the same local pair.

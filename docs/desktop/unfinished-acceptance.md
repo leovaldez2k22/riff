@@ -235,3 +235,5 @@ Current R1.13 baseline verification: final desktop lane **PASS_LOCAL, 1,147 test
 ## R1.13 owner listening: intermittent seek restart deferred · 14 November 2026
 
 Owner reports Realtek playback is fine, but seek-bar clicks intermittently restart the song instead of seeking; behavior varies by song/attempt. Root cause is unconfirmed. **Owner explicitly defers investigation/repair.** Track this as a failed/deferred seek check, not accepted behavior; do not mark the combined basic-playback/seek row or R1.13 complete. [Observation and ongoing listening matrix](r1-13-listening-session-2026-11-14.md). Continue independent listening checks; use natural song endings for transition checks. Documentation-only observation, no new automated test or production change.
+
+R1.13 listening follow-up: owner reports the instructed six-second Plain crossfade between the two supplied local recordings works. That scoped transition check passes; no-fade/gapless, Smart/Automix and the other session rows remain pending, and the intermittent seek restart remains deferred. [Current session](r1-13-listening-session-2026-11-14.md).
