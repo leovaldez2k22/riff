@@ -297,3 +297,13 @@ R1.13 owner clarification: the earlier mid-overlap two-song sleep timer stopped 
 ## R1.13 manual session blocked; recovery correction · 14 November 2026
 
 Owner reports no song plays before headphone reconnect opt-out could be checked, then reports a class-error dialog preventing normal close. Only the positively identified development Riff main process and its owned audio worker were force-closed and verified gone. Reconnect opt-out is **blocked**, not passed. Headless [recovery correction](audio-recovery-retry-status.md) passes 31 focused tests / three suites with zero failures/errors/skips; final desktop lane **PASS_LOCAL: 1,150 tests / 229 suites, zero failures/skips; compile/provider-jvm PASS**. Actual Google speaker startup, pause/resume/transitions and reconnect off/on require owner retest after restart. The initial speaker failure cause and close dialog cause are not proved by this patch. Keep the development app closed during compilation. R1.13 stays open; deferred seek, loopback/recorded/JFR/queue-edit/eight-hour obligations remain.
+
+## R2.31 downloaded lyrics — owner checks deferred (15 November 2026)
+
+As requested, perform these **after Phase 3 implementation/headless completion**; do not start them now. Task 8.8's automated completion is separate from physical acceptance. [Implementation and receipts](downloaded-lyrics-status.md).
+
+- [ ] Owner screen check: a completed public download has saved lyrics without first playing; with network unavailable, reopen and view its words/timing/romanisation.
+- [ ] Owner screen check: disposable-cache cleanup/eviction leaves downloaded lyrics and phrase search usable; timing choices survive a later upgrade.
+- [ ] Owner screen/file check: optional cached lyrics appear in a tagged M4A export after disposable-cache cleanup; inspect in an external player at the existing export acceptance session.
+
+No new owner product decision, account write, listening or endpoint task is introduced. Existing R1.13, nativeAudioTest, nativeBackgroundTest and endpoint acceptance holds remain open. These screen checks are not prerequisites for continuing independent Phase 3 implementation.

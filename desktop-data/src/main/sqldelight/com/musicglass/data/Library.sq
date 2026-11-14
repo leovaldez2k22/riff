@@ -136,3 +136,17 @@ CREATE TABLE IF NOT EXISTS playlist_copy_target (owner_scope TEXT NOT NULL,sourc
  PRIMARY KEY(owner_scope,source_scope,playlist_id),FOREIGN KEY(source_scope,playlist_id) REFERENCES playlist(scope,id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS playlist_copy_target_entry (owner_scope TEXT NOT NULL,source_scope TEXT NOT NULL,playlist_id TEXT NOT NULL,entry_id TEXT NOT NULL,
  PRIMARY KEY(owner_scope,source_scope,playlist_id,entry_id),FOREIGN KEY(source_scope,playlist_id,entry_id) REFERENCES playlist_entry(scope,playlist_id,entry_id) ON DELETE CASCADE);
+
+CREATE TABLE downloaded_lyrics (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,audio_sha256 TEXT NOT NULL,payload TEXT NOT NULL,fetched_ms INTEGER NOT NULL,
+ PRIMARY KEY(scope,track_id),FOREIGN KEY(scope,track_id) REFERENCES download_job(scope,track_id) ON DELETE CASCADE
+);
+CREATE TABLE lyrics_preferences (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,offset_ms INTEGER NOT NULL,roman_mode TEXT NOT NULL,
+ PRIMARY KEY(scope,track_id),CHECK(offset_ms BETWEEN -5000 AND 5000),CHECK(roman_mode IN ('Original','Romanized','Both'))
+);
+CREATE TABLE lyrics_retry (
+ scope TEXT NOT NULL,track_id TEXT NOT NULL,recording_key TEXT NOT NULL,checked_ms INTEGER NOT NULL,
+ PRIMARY KEY(scope,track_id)
+);
+CREATE INDEX lyrics_cache_age ON lyrics_cache(scope,fetched_ms DESC,track_id);
