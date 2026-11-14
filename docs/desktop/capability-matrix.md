@@ -77,3 +77,5 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 Evidence has separate scopes: component tests, native, HTTPS and loopback tests, packaged journeys, and the repository lanes. A pass in one scope never stands in for another. The dependency inventory is the [SBOM](sbom.md). Held acceptance is listed in [unfinished acceptance](unfinished-acceptance.md).
 
 R2.4: Home uses the verified account’s Music session, scoped response caches and anonymous recovery after confirmed refusal. Cached pages are identified without claiming offline status. Owner Home/phone comparison remains held; read-only Library is implemented in Step 18 with real phone comparison held.
+
+14 November R1.13 recovery correction: explicit Play can recreate the owned audio worker once after the automatic failure budget is exhausted; the budget remains bounded and manual Pause cancels the retry. **31 injected-output/route tests pass**; final desktop lane **PASS_LOCAL: 1,150 tests / 229 suites, zero failures/skips; compile/provider-jvm PASS**. [Recovery status](audio-recovery-retry-status.md). Actual Google speaker/reconnect acceptance remains open.

@@ -236,6 +236,7 @@ internal class HostContext(
     internal val selectIntent=java.util.concurrent.atomic.AtomicReference<SelectIntent?>(null)
     internal var workerStartedNanos = 0L
     internal val recoveryTimes = java.util.ArrayDeque<Long>()
+    private var manualAudioRecoveryRequired=false
     internal val timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r,"RiffCheckpoint").apply { isDaemon=true } }
     /** PLAN.md Task 2.13: every durable session write runs here, in order. Position writes are conflated into one pending slot. */
     internal val sessionWriter = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r,"RiffSessionWriter").apply { isDaemon=true } }
@@ -461,20 +462,28 @@ internal class HostContext(
                 val now=System.nanoTime()
                 while(recoveryTimes.isNotEmpty() && now-recoveryTimes.first>60_000_000_000)recoveryTimes.removeFirst()
                 if(recoveryTimes.size<3) {
-                    invalidateOutputWatch();recoveryTimes.addLast(now);workerStartedNanos=System.nanoTime();lastEpoch=0
-                    engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
-                    // PLAN.md Task 3.7: the restart and handshake run on the lane, ahead of the reload queued after them.
-                    onLane{
-                        try{audioBridge.restartWorker()}
-                        catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}
-                    }
-                    audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
-                    syncAudioQueue(resumeSource)
+                    recoveryTimes.addLast(now)
+                    restartFailedAudioWorker(resumeSource)
                     mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=resumeSource,isBuffering=resumeSource,notificationMessage=if(resumeSource)"Reopening the new provider representation at the last heard position"else"${fault.message}. Audio restarted and is paused; press Play to resume.")
+                }else{
+                    manualAudioRecoveryRequired=true;outputResume.cancel()
+                    mutableState.value=snapshot.copy(notificationMessage="${fault.message}. Automatic retries stopped; press Play to retry audio.")
                 }
             }
         } } }
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    /** Actor: automatic retries stay bounded, but an explicit Play may rebuild a failed worker once. */
+    private fun restartFailedAudioWorker(play:Boolean){
+        manualAudioRecoveryRequired=false
+        invalidateOutputWatch();workerStartedNanos=System.nanoTime();lastEpoch=0
+        engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
+        onLane{
+            try{audioBridge.restartWorker()}
+            catch(error:Exception){enqueue{if(snapshot.running){manualAudioRecoveryRequired=true;mutableState.value=snapshot.copy(notificationMessage="Audio could not restart: ${error.message?.take(160)}")}}}
+        }
+        audio(AudioCommand.Handshake(audioBridge.nextId(),AudioProtocol.BUILD_ID,java.security.SecureRandom().nextLong()))
+        syncAudioQueue(play)
     }
     private var outputChoiceGeneration=0L
     internal fun refreshOutputDevices() {
@@ -514,6 +523,7 @@ internal class HostContext(
                     // Retain a valid older pause checkpoint even when a newer choice superseded its restart.
                     if(paused.success&&owner==positionOwner.get()&&snapshot.queueEntries.any{it.queueId==pausedEntry})applyPlaybackResult(paused,false,owner)
                     if(generation!=outputChoiceGeneration)return@enqueue
+                    manualAudioRecoveryRequired=false
                     refreshCheckpoint()
                     workerStartedNanos=System.nanoTime();lastEpoch=0
                     engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
@@ -1000,6 +1010,10 @@ internal class HostContext(
             return
         }
         check(!value||snapshot.currentEntryId!=null){"Import or find a track first"}
+        if(value&&manualAudioRecoveryRequired){
+            if(!deviceRetry)restartFailedAudioWorker(true)
+            return
+        }
         if(value&&engineView.engine!=EngineQueue.Loaded&&snapshot.currentTrack.scope.startsWith("account_")&&snapshot.currentTrack.playbackSource.startsWith("youtube:")){syncAudioQueue(true);return}
         mutableState.value=snapshot.copy(playWhenReady=value,busy=value,isBuffering=false)
         val owner=positionOwner.get()

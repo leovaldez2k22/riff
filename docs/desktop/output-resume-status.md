@@ -64,3 +64,7 @@ Owner checks are in unfinished-acceptance.md: physical USB/Bluetooth return, def
 | `docs/privacy.md` | Disclose local endpoint/communications observations and portable booleans with no call content or network. |
 | `native/riff-audio/README.md` | Document observer ownership, no-endpoint probe and retained real-device acceptance. |
 | `native/riff-audio/riff_audio.cpp` | Add read-only device/volume/communications COM observation, bounded state JNI and a headless ABI/queue probe. |
+
+## Repeated-failure recovery checkpoint · 14 November 2026
+
+R1.13 owner testing found that the Google speaker error could leave every Play targeting a closed mixer after the three-auto-restarts-per-minute budget. A failing headless regression reproduces the host defect. Explicit Play now recreates the worker once without resetting the automatic budget, preserves the last checkpoint and lets Pause cancel the retry. **31 focused output/route cases pass**; final desktop lane **PASS_LOCAL: 1,150 tests / 229 suites, zero failures/skips; compile/provider-jvm PASS**. [Implementation, failures, receipts and file ledger](audio-recovery-retry-status.md). No native root cause or actual speaker pass is claimed. Owner manual checks are blocked pending a restart; R1.13 and phase-exit gates stay open.
