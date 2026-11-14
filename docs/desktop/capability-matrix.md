@@ -38,7 +38,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Session-only song pitch | −6..+6 semitones independently of speed, paired across decks; exact neutral bypass; episodes/live remain unshifted | [Headless tests; real shifted-blend/screen listening held](pitch-status.md) |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
-| Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical/app check remains open; after owner reconnect, two fresh muted exact-Google-Bluetooth tests pass (12 seeks); [earlier intermittent failure and current evidence](bluetooth-speaker-seek-status.md) |
+| Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Owner post-reconnect Bluetooth playback/seek check passed (warning absent, playback working fine), plus two fresh muted tests / 12 seeks; broader physical-switch/mixer/communications acceptance remains open; [earlier intermittent failure and current evidence](bluetooth-speaker-seek-status.md) |
 | Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
 | Settings persistence, 32 fields | `$D/host/SettingsStore.kt` | None |
 | Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |

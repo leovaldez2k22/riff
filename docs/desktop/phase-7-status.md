@@ -169,3 +169,7 @@ After the owner closed Riff, exact Google Bluetooth passed one fresh muted test 
 ### Reconnected Bluetooth checkpoint · 14 November 2026
 
 The owner reconnected the speaker and kept Riff closed. **Two fresh muted tests pass on the exact Google Bluetooth endpoint, covering 12 immediate/delayed seeks**, zero failures/errors/skips. No code/binary change or root-cause fix is claimed. [Both receipts and earlier intermittent failure](bluetooth-speaker-seek-status.md). Owner app playback/seek verification is next; R1.13 and Steps 27–28 remain open. This documentation-only checkpoint reuses the previous unchanged-source desktop lane receipt; no new lane, full native suite, audible test or window was run.
+
+### Owner Bluetooth playback confirmation · 14 November 2026
+
+The owner reports the warning no longer appears and playback is working fine following the requested reconnect/app playback/seek check. Record that specific owner check as passed alongside the two muted exact-Bluetooth passes / 12 seeks. No permanent repair or measured-duration/reliability claim follows from it. [Full evidence and limitations](bluetooth-speaker-seek-status.md). R1.13's broader hardware/listening/recorded/soak obligations remain open. Documentation-only update; no new code, test run, agent sound or window operation.

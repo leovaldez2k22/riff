@@ -201,3 +201,7 @@ The owner closed Riff. Two fresh exact-Google-speaker muted tests yielded **one 
 ## R1.13 · Reconnected Bluetooth muted tests pass, 14 November 2026
 
 After the owner reconnected the speaker and left Riff closed, two fresh muted tests on the exact Google Bluetooth endpoint pass: **two tests / 12 seeks, zero failures/errors/skips**. Production source/DLL are unchanged and no permanent fix or root cause is established. [Evidence](bluetooth-speaker-seek-status.md). **Next owner screen/listening check:** reopen Riff, select the Google speaker explicitly, play and seek forward/backward, then report whether the warning returns. This supersedes the reconnect request above. No agent window/sound/account operation occurred; R1.13, the remaining listening/recorded/soak gates and Steps 27–28 remain open.
+
+## R1.13 · Owner Bluetooth playback check passed, 14 November 2026
+
+The owner reports the warning is absent and playback is working fine after the requested reconnect and app playback/seek check. That specific check is **passed**, superseding the app-check request immediately above. No duration, detailed hardware/mute/communications matrix, loopback/JFR/recorded evidence or long soak is inferred. The intermittent startup root cause is unconfirmed and no production repair was retained. [Evidence and scope](bluetooth-speaker-seek-status.md). R1.13/Task 2.16 and Steps 27–28's prerequisites remain open for their other gates. Documentation-only confirmation; no new automated tests, agent sound, window or account operations.
