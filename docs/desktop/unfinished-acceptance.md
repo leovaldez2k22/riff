@@ -255,3 +255,5 @@ R1.13 timer-Off comparison: owner confirms crossfade returns after explicitly ca
 R1.13 listening follow-up: owner reports switching from six-second Crossfade to Smart during the overlap works with sleep/repeat off, preserving a smooth current handoff without restart/cut. That scoped mode-change check passes; mid-overlap length changes and sleep-cancellation quality remain unaccepted. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports the six-to-twelve-second length change during an overlap works, preserving the current transition smoothly. Current-overlap stability passes; measured/later-transition duration is not separately confirmed, and the earlier sleep-cancellation quality report remains unresolved. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner confirms adding/reordering/removing upcoming songs during playback and pressing Next/Previous once each works, with sleep/repeat off. These scoped queue-edit/navigation scenarios pass; Repeat All and the 30-minute queue-edit soak are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
