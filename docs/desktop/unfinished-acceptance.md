@@ -245,3 +245,5 @@ R1.13 listening follow-up: owner reports the instructed Automix natural handoff 
 R1.13 listening follow-up: owner reports the normal handoff works with transitions and repeat off. That scoped no-transition check passes; sample-contiguous album gapless acceptance still needs suitable material. Repeat/sleep suppression and the remaining session rows are unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports Repeat One works with Crossfade enabled and another song queued, repeating the same song without a blend into the queued song. That suppression check passes; sleep behavior and mid-overlap cancellation remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports the “This song” sleep timer works with repeat off, Crossfade enabled and another song queued: playback stops at the current song’s end without a next-song blend/start. This scoped check passes; other sleep modes and mid-overlap cancellation remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
