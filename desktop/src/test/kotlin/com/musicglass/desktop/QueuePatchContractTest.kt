@@ -139,7 +139,7 @@ class QueuePatchContractTest {
     }
 
     @Test
-    fun repeatChangedDuringACrossfadeAppliesAfterTheHandoff() = Harness().use { h ->
+    fun repeatOneDuringACrossfadeSmoothlyCancelsAndRepeatsTheOutgoingOccurrence() = Harness().use { h ->
         // A 12 s crossfade, starting 2 s after the test begins, so the change lands inside it.
         h.start(listOf("e1" to "track-1", "e2" to "track-2"), "e1", duration("track-1") - 14_000)
         h.run(AudioCommand.SetCrossfade(100, true, 12_000))
@@ -147,8 +147,8 @@ class QueuePatchContractTest {
         while (h.anchor?.secondaryEntryId != "e2") { check(System.nanoTime() < deadline) { "the crossfade did not start" }; Thread.sleep(2) }
         val resets = h.output.resetCount.get()
         h.run(AudioCommand.SetRepeatMode(101, RepeatMode.One))
-        // The mixing transition keeps its plan: e1 hands over to e2, not to itself.
-        h.assertNext("e1", "e2")
+        // Android eligibility cancels the overlap smoothly; repeat-one keeps the current occurrence.
+        h.assertNext("e1", "e1")
         assertEquals(resets, h.output.resetCount.get())
         assertEquals(emptyList(), h.faults.toList())
     }
@@ -345,10 +345,10 @@ class QueuePatchContractTest {
             val deadline = System.nanoTime() + 15_000_000_000
             while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what; last anchor ${anchor()}" }; Thread.sleep(2) }
         }
-        /** Plays [entries] (id to level) from 6 s into 20 s sources, with a 12 s crossfade from 8 s, and waits until 3 s into it. */
+        /** Plays [entries] (id to level) from 26 s into eligible 40 s sources, with a 12 s crossfade from 28 s, and waits until 3 s into it. */
         fun startMidFade(entries: List<Pair<String, Float>>) {
-            entries.forEach { (entry, level) -> run(AudioCommand.PrepareSource(id(), entry, "dc:$level:20000", 0)) }
-            run(AudioCommand.LoadQueue(id(), entries.map { it.first }, 0, 6_000, 0, false))
+            entries.forEach { (entry, level) -> run(AudioCommand.PrepareSource(id(), entry, "dc:$level:40000", 0)) }
+            run(AudioCommand.LoadQueue(id(), entries.map { it.first }, 0, 26_000, 0, false))
             run(AudioCommand.SetCrossfade(id(), true, 12_000))
             run(AudioCommand.SetPlaying(id(), true))
             await("3 s into the crossfade") { anchor()?.let { it.secondaryEntryId == entries[1].first && it.secondaryPositionMs >= 3_000 } == true }
@@ -391,7 +391,7 @@ class QueuePatchContractTest {
     fun removingTheOnlyEntryAfterTheFadeLetsTheCurrentOneFinish() = LevelRig().use { rig ->
         rig.startMidFade(listOf("e1" to .5f, "e2" to -.4f))
         rig.run(AudioCommand.PatchQueue(rig.id(), 1, listOf("e1"), "e1"))
-        rig.await("playback to stop at the end of e1") { rig.events.filterIsInstance<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == false && rig.anchor()?.contentPositionMs?.let { it >= 19_000 } == true }
+        rig.await("playback to stop at the end of e1") { rig.events.filterIsInstance<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == false && rig.anchor()?.contentPositionMs?.let { it >= 39_000 } == true }
         assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.TrackTransition>())
         assertEquals(emptyList(), rig.events.filterIsInstance<AudioEvent.Fault>())
         val samples = rig.samples()

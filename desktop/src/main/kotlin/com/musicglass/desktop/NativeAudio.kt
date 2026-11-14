@@ -86,6 +86,8 @@ internal interface PcmDecoder : AutoCloseable {
     fun retainAnalysisInput():com.musicglass.desktop.automix.AnalysisFileLease?=analysisFile?.let{com.musicglass.desktop.automix.AnalysisFileLease.borrowed(it)}
     fun cachedEncodedSnapshot(destination:File):Boolean=false
     fun cachedTailSnapshot():CachedTailByteSource?=null
+    fun cachedHeadSnapshot():CachedTailByteSource?=null
+    val trackNumber:Int? get()=null
     val sourceChannelCount:Int get()=2
     val playbackRate:Float get()=1f
     val pitchSemitones:Int get()=0
@@ -125,6 +127,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     override val analysisFile:File? get()=sourceFile
     override fun cachedEncodedSnapshot(destination:File)=byteSource?.cachedEncodedSnapshot(destination)==true
     override fun cachedTailSnapshot()=byteSource?.cachedTailSnapshot()
+    override fun cachedHeadSnapshot()=byteSource?.cachedHeadSnapshot()
     override val sourceChannelCount:Int get()=sourceChannels
     override val sourceKind:String get()=if(byteSource==null)"local"else"network"
     override val loudnessDb:Double?=if(byteSource!=null)validLoudnessDb(byteSource.loudnessDb)else source?.let{DesktopLoudnessReceipt.read(File(if(it.startsWith("file:"))java.net.URI(it).path else it))}
@@ -134,6 +137,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     val sourceRate get()=NativeAudio.decoderSourceRate(handle)
     val sourceChannels get()=NativeAudio.decoderSourceChannels(handle)
     override val tags = NativeAudio.decoderTags(handle).toList()
+    override val trackNumber=tags.getOrNull(3)?.substringBefore('/')?.trim()?.toIntOrNull()?.takeIf{it in 1..1000000}
     override val durationMs = NativeAudio.decoderDuration(handle).takeIf { it > 0 } ?: byteSource?.durationMs ?: 0
     @Synchronized override fun read(target: FloatArray, frames: Int): Int {
         check(handle != 0L) { "Decoder closed" }

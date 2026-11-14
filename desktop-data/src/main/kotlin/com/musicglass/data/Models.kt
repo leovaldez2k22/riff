@@ -11,7 +11,7 @@ data class TrackRecord(
     val scope:String,val id:String,val title:String,val artist:String="",val album:String="",val durationMs:Long=0,
     val sourceKind:String="local",val sourcePath:String?=null,val fileIdentity:String?=null,
     val artistId:String?=null,val albumId:String?=null,val artworkKey:String?=null,val artworkUrl:String?=null,
-    val available:Boolean=true,val codec:String?=null,val addedMs:Long=System.currentTimeMillis(),val isEpisode:Boolean=false
+    val available:Boolean=true,val codec:String?=null,val addedMs:Long=System.currentTimeMillis(),val isEpisode:Boolean=false,val isLive:Boolean=false,val isVideo:Boolean=false,val trackNumber:Int?=null
 )
 data class PlaylistRecord(val scope:String,val id:String,val title:String,val description:String,val updatedMs:Long,val remoteId:String?=null)
 data class PlaylistEntry(val entryId:String,val ordinal:Long,val track:TrackRecord)

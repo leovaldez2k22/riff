@@ -623,3 +623,12 @@ tasks.register<JavaExec>("singPipelineProbe"){
 }
 
 tasks.processResources{from(rootProject.file("licenses/MEDIA3-APACHE-2.0.txt")){into("META-INF/licenses")}}
+
+// R2.30: explicit local decode-only sparse Smart probe; never opens a PCM output.
+tasks.register<JavaExec>("transitionAnalysisProbe"){
+    dependsOn(tasks.testClasses,buildDesktopNative)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.TransitionAnalysisProbe")
+    systemProperty("java.awt.headless","true")
+    args(providers.gradleProperty("riffTransitionInput").getOrElse(""),rootProject.file("artifacts/desktop/r2-30-transitions/real-sparse").absolutePath,providers.gradleProperty("riffTransitionExpectFallback").getOrElse("false"))
+}

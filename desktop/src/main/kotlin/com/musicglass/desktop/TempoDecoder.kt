@@ -17,6 +17,9 @@ internal class TempoDecoder(private val source:PcmDecoder,override val playbackR
     override val analysisFile get()=source.analysisFile
     override fun retainAnalysisInput()=source.retainAnalysisInput()
     override fun cachedEncodedSnapshot(destination:java.io.File)=source.cachedEncodedSnapshot(destination)
+    override fun cachedTailSnapshot()=source.cachedTailSnapshot()
+    override fun cachedHeadSnapshot()=source.cachedHeadSnapshot()
+    override val trackNumber get()=source.trackNumber
     override val sourceChannelCount get()=source.sourceChannelCount
     override val tags get()=source.tags
     override val artworkBytes get()=source.artworkBytes

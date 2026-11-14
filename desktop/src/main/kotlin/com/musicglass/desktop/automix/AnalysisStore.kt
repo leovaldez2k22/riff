@@ -52,17 +52,24 @@ internal class AnalysisStore(private val dir: File, private val keep: Int = ANAL
     }
 
     /** [beatModel]: [envelope]'s beats are the model's. */
-    @Synchronized fun write(key: String, envelope: TrackEnvelope, beatModel: Boolean = true) {
-        try {
-            dir.mkdirs()
-            val f = file(key)
-            val part = File(dir, f.name + ".part")
-            val encoded=encodeEnvelope(envelope,key,if(beatModel)version else ANALYSIS_VERSION)
-            require(encoded.size<=131072)
-            java.nio.channels.FileChannel.open(part.toPath(),java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,java.nio.file.StandardOpenOption.WRITE).use{channel->val bytes=java.nio.ByteBuffer.wrap(encoded);while(bytes.hasRemaining())channel.write(bytes);channel.force(true)}
-            java.nio.file.Files.move(part.toPath(),f.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            prune()
-        } catch (_: IOException) { } // Not kept: the song is analysed again next time.
+    @Synchronized fun write(key:String,envelope:TrackEnvelope,beatModel:Boolean=true,current:()->Unit={}) {
+        // Host download priming and worker analysis may share this directory across JVMs.
+        synchronized(dir.canonicalPath.intern()){
+            try{
+                dir.mkdirs()
+                java.nio.channels.FileChannel.open(File(dir,"analysis.lock").toPath(),java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE).use{lockFile->lockFile.lock().use{
+                    current()
+                    val f=file(key)
+                    if(!beatModel&&f.isFile&&f.length()<=131072&&decodeEnvelope(f.readBytes(),key,ANALYSIS_VERSION_MODEL)!=null)return
+                    val part=File(dir,f.name+"."+java.util.UUID.randomUUID()+".part")
+                    try{
+                        val encoded=encodeEnvelope(envelope,key,if(beatModel)version else ANALYSIS_VERSION);require(encoded.size<=131072)
+                        java.nio.channels.FileChannel.open(part.toPath(),java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE).use{channel->val bytes=java.nio.ByteBuffer.wrap(encoded);while(bytes.hasRemaining()){current();channel.write(bytes)};channel.force(true)}
+                        current();java.nio.file.Files.move(part.toPath(),f.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);prune()
+                    }finally{java.nio.file.Files.deleteIfExists(part.toPath())}
+                }}
+            }catch(_:IOException){}
+        }
     }
 
     private fun prune() {

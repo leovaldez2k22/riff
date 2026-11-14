@@ -6,7 +6,7 @@ import kotlin.test.*
 
 class TransitionFactsContractTest {
     @Test fun boundedSourceFactsSurviveTheActualWorkerWireFormat(){
-        val facts=TransitionHints(false,true,"Real album identity",listOf(100L..900L,1200L..2400L),4)
+        val facts=TransitionHints(false,true,"Real album identity",listOf(100L..900L,1200L..2400L),4,isLive=true,isVideo=true,supportedSource=false)
         val command=AudioCommand.PrepareSource(71,"occurrence","local-file.flac",0,1.5f,facts)
         val buffer=ByteArrayOutputStream();AudioIpcTransport.writeCommand(DataOutputStream(buffer),command)
         assertEquals(command,AudioIpcTransport.readCommand(DataInputStream(ByteArrayInputStream(buffer.toByteArray()))))

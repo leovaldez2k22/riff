@@ -57,7 +57,7 @@ If D7 is still open when Stage B ends, go on with Stage D. If R1.13 still hasn't
 | `$T` | `desktop/src/test/kotlin/com/musicglass/desktop` |
 | `$DD` | `desktop-data/src/main/kotlin/com/musicglass/data` |
 | `$DT` | `desktop-data/src/test/kotlin/com/musicglass/data` |
-| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `13.sqm` (schema 14 after R2.7); a schema change adds the next `.sqm`) |
+| `$SQ` | `desktop-data/src/main/sqldelight/com/musicglass/data` (`Library.sq` plus migrations `1.sqm` to `14.sqm` (schema 15 after R2.30; schema 14 after R2.7); a schema change adds the next `.sqm`) |
 | `$A` | `app/src/main/java/com/musicglass/personal` (Android, shared code) |
 | `$AP` | `app/src/plus/java/com/musicglass/personal` (Android, Riff+ only) |
 | `$AT` | `app/src/test/java/com/musicglass/personal` (Android unit tests) |
@@ -122,3 +122,5 @@ Everything runs `--offline`. If Gradle says an artifact is missing offline, stop
 ## After the numbered briefs
 
 Owner started **R2.29 / PLAN 7.11** headlessly on 14 November 2026, after Steps 27–28 were committed. Its scope/Done when is in PLAN.md and its receipts/file ledger are in [all-silence status](../all-silence-status.md). This is the named audit follow-up, not an instruction to start R2.30/R2.31. Screen/listening/account/native gates above remain in force.
+
+Owner started **R2.30 / PLAN 7.12** headlessly on 14 November 2026 after R2.29. No numbered brief exists beyond Step 28; PLAN 7.12 and the R2.10 integration ledger define this task. The owner approved its metadata-only native extension. R2.30 is complete headlessly: 359 focused cases, 13 decode-only codec tests, two real sparse probes and final desktop lane PASS_LOCAL (1,147 tests / 229 suites, zero failures/skips). Implementation, receipts and local commit are recorded in [transition status](../transition-integration-status.md) and [exact proposal](../transition-native-metadata-proposal.md). This does not authorize R2.31/Phase 3 or lift R1.13/window/speaker/account holds.

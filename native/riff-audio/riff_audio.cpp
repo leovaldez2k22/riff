@@ -391,8 +391,8 @@ cleanup:
     if(FAILED(hr)){fail(e,"Windows loopback capture failed");return 0;}return ((jlong)rate<<32)|(frames&0xffffffffLL);
 }
 extern "C" JNIEXPORT jobjectArray JNICALL Java_com_musicglass_desktop_NativeAudio_decoderTags(JNIEnv* e,jobject,jlong id){
-    auto d=decoder(e,id);if(!d)return nullptr;jobjectArray result=e->NewObjectArray(3,e->FindClass("java/lang/String"),nullptr);
-    const char* keys[]={"title","artist","album"};for(int i=0;i<3;i++){
+    auto d=decoder(e,id);if(!d)return nullptr;jobjectArray result=e->NewObjectArray(4,e->FindClass("java/lang/String"),nullptr);
+    const char* keys[]={"title","artist","album","track"};for(int i=0;i<4;i++){
         AVDictionaryEntry* entry=av_dict_get(d->format->metadata,keys[i],nullptr,0);
         if(!entry)entry=av_dict_get(d->format->streams[d->stream]->metadata,keys[i],nullptr,0);
         if(entry){int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,entry->value,-1,nullptr,0);

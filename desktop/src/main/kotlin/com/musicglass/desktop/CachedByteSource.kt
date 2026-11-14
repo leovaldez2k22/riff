@@ -20,6 +20,7 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     /** Copy only already-acquired complete bytes. This API must never fetch a missing range. */
     open fun cachedEncodedSnapshot(destination:File):Boolean=false
     open fun cachedTailSnapshot():CachedTailByteSource?=null
+    open fun cachedHeadSnapshot():CachedTailByteSource?=null
 }
 
 /** Only validated complete ranges are exposed to AVIO. No missing range is read as sparse zeroes. */
@@ -49,11 +50,21 @@ internal class HttpRangeByteSource(
         channel = FileChannel.open(file.toPath(), READ, WRITE)
         try { fetch(0) } catch (t: Exception) { close(); throw t }
     }
+    /** Disk-only hydration; unlike fetch, this method cannot resolve or request a provider range. */
+    private fun acquiredBlock(block:Long):Boolean {
+        if(block in complete)return true
+        val cached=persistent?.read(block)?:return false
+        if(size>=0)check(size==cached.total){"Cached representation size changed"}
+        size=cached.total
+        var at=block*262144L
+        val bytes=ByteBuffer.wrap(cached.bytes)
+        // A cancelled analysis hydrator must not close playback's interruptible FileChannel.
+        FileChannel.open(file.toPath(),WRITE).use{output->while(bytes.hasRemaining())at+=output.write(bytes,at)}
+        complete+=block;cacheHits++
+        return true
+    }
     private fun fetch(block: Long,renewed:Boolean=false) {
-        persistent?.read(block)?.let{cached->
-            if(size>=0)check(size==cached.total){"Cached representation size changed"}
-            size=cached.total;var at=block*262144L;val bytes=ByteBuffer.wrap(cached.bytes);while(bytes.hasRemaining())at+=channel.write(bytes,at);complete+=block;cacheHits++;return
-        }
+        if(acquiredBlock(block))return
         val start = block * 262144L
         val end = if (size >= 0) minOf(start + 262143, size - 1) else start + 262143
         val request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
@@ -104,23 +115,29 @@ internal class HttpRangeByteSource(
         if(closed||size<=0||size>134217728L||(0..((size-1)/262144)).any{it !in complete})return false
         copyAcquiredAudio(file,size,destination);return true
     }
-    @Synchronized override fun cachedTailSnapshot():CachedTailByteSource? {
-        if(closed||size<=0||durationMs<=0||0L !in complete)return null
+    @Synchronized override fun cachedTailSnapshot()=acquiredWindow(false)
+    @Synchronized override fun cachedHeadSnapshot()=acquiredWindow(true)
+    private fun acquiredWindow(head:Boolean):CachedTailByteSource? {
+        if(closed||size<=0||durationMs<=0||!acquiredBlock(0))return null
         val last=(size-1)/262144
-        if(last !in complete)return null
+        if(!acquiredBlock(last))return null
         var first=last
-        while(first>0&&first-1 in complete&&(last-first+2)*262144<=CachedTailByteSource.MAX_TAIL_BYTES)first--
+        while(first>0&&(last-first+2)*262144<=CachedTailByteSource.MAX_TAIL_BYTES&&acquiredBlock(first-1))first--
         val tailStart=first*262144
+        val prefix=if(head)CachedTailByteSource.headBytes(size,durationMs)else minOf(size,262144L)
+        if(prefix>CachedTailByteSource.MAX_TAIL_BYTES||(0..((prefix-1)/262144)).any{!acquiredBlock(it)})return null
         if(CachedTailByteSource.safeWindow(size,durationMs,tailStart)<10000)return null
         fun copy(position:Long,count:Int):ByteArray {
             val data=ByteArray(count);val buffer=ByteBuffer.wrap(data);var at=position
-            while(buffer.hasRemaining()){
+            // Interrupting analysis must not close the playback channel.
+            FileChannel.open(file.toPath(),READ).use{input->while(buffer.hasRemaining()){
                 if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException("Cached tail snapshot cancelled")
-                val n=channel.read(buffer,at);if(n<=0)throw IOException("Validated acquired tail is unavailable");at+=n
-            }
+                val n=input.read(buffer,at);if(n<=0)throw IOException("Validated acquired tail is unavailable");at+=n
+            }}
             return data
         }
-        return CachedTailByteSource.fromAcquired(size,durationMs,copy(0,minOf(size,262144L).toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
+        return if(head)CachedTailByteSource.fromAcquiredHead(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
+        else CachedTailByteSource.fromAcquired(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
     }
     @Synchronized override fun length() = size
     @Synchronized override fun readAt(position: Long, target: ByteArray, offset: Int, count: Int): Int {

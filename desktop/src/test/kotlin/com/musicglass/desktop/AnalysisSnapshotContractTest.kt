@@ -75,4 +75,36 @@ class AnalysisSnapshotContractTest {
         }finally{server.stop(0);root.deleteRecursively()}
     }
 
+    @Test fun smartHeadHydratesOnlyVerifiedDiskBlocksAndKeepsMissingRangesUnfetched(){
+        val root=Files.createTempDirectory("riff-smart-head-blocks-").toFile();val bytes=ByteArray(16*262144){(it%251).toByte()};val requests=AtomicInteger()
+        val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
+        server.createContext("/media"){exchange->
+            requests.incrementAndGet();val range=Regex("bytes=(\\d+)-(\\d+)").matchEntire(exchange.requestHeaders.getFirst("Range"))!!
+            val start=range.groupValues[1].toInt();val end=minOf(range.groupValues[2].toInt(),bytes.lastIndex)
+            exchange.responseHeaders.add("Content-Range","bytes $start-$end/${bytes.size}");exchange.responseHeaders.add("ETag","\"stable\"")
+            exchange.sendResponseHeaders(206,(end-start+1).toLong());exchange.responseBody.use{it.write(bytes,start,end-start+1)}
+        };server.start()
+        fun source()=HttpRangeByteSource(java.net.URI("http://127.0.0.1:${server.address.port}/media"),emptyMap(),root,durationMs=120000,representationKey="smart-test-representation")
+        try{
+            source().use{input->
+                assertNull(input.cachedHeadSnapshot());assertEquals(1,requests.get())
+                for(block in listOf(1,2,3,4,5,12,13,14,15))input.readAt(block*262144L,ByteArray(1),0,1)
+                assertNotNull(input.cachedHeadSnapshot()).close();assertEquals(10,requests.get())
+                assertFalse(input.cachedEncodedSnapshot(File(root,"full.media")))
+            }
+            val before=requests.get()
+            source().use{input->
+                try{Thread.currentThread().interrupt();assertFails{input.cachedHeadSnapshot()}}finally{Thread.interrupted()}
+                assertEquals(1,input.readAt(0,ByteArray(1),0,1),"Cancelled disk hydration closed playback")
+                val snapshot=assertNotNull(input.cachedHeadSnapshot());assertEquals(30000,snapshot.headWindowMs)
+                assertEquals(before,requests.get(),"An already acquired disk range must not be refetched")
+                assertFailsWith<java.io.IOException>{snapshot.readAt(8*262144L,ByteArray(1),0,1)}
+                try{Thread.currentThread().interrupt();assertFails{input.cachedHeadSnapshot()}}finally{Thread.interrupted()}
+                assertEquals(1,input.readAt(0,ByteArray(1),0,1),"Cancelling a snapshot closed the playback channel")
+                input.close();snapshot.use{val data=ByteArray(64);it.readAt(0,data,0,64);assertContentEquals(bytes.copyOfRange(0,64),data)}
+                assertEquals(before,requests.get())
+            }
+        }finally{server.stop(0);root.deleteRecursively()}
+    }
+
 }

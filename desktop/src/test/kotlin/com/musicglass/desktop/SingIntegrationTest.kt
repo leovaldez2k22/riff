@@ -29,7 +29,7 @@ class SingIntegrationTest {
   for(c in listOf(AudioCommand.SetSing(1,2,true),AudioCommand.AcquireSingSource(2,"entry",UUID.randomUUID().toString()),AudioCommand.PrepareSource(3,"entry","local",0,singReference=ref),AudioCommand.PrepareSources(4,listOf(PreparedSource("entry","local",singReference=ref)))))assertEquals(c,roundTrip(c))
   for(refBad in listOf("../bad",ref+"x","a".repeat(129)))assertFails{roundTrip(AudioCommand.PrepareSource(1,"e","x",0,singReference=refBad))}
   assertFails{roundTrip(AudioCommand.SetSing(1,0,true))};assertFails{roundTrip(AudioCommand.AcquireSingSource(1,"e","../bad"))}
-  assertEquals(22,AudioProtocol.MINOR_VERSION)
+  assertEquals(23,AudioProtocol.MINOR_VERSION)
  }
  @Test fun ownerAndLocalFingerprintChangeTheCacheReference(){
   val song=FixtureTracks.all.first().copy(id="youtube:sing0000001",scope="guest",sourcePath="youtube:sing0000001")
@@ -95,4 +95,26 @@ class SingIntegrationTest {
    rt(root,singFixtureDecoder(kind=if(live)"live"else"file"),{output}).use{r->r.execute(AudioCommand.SetSing(1,1,true));r.execute(AudioCommand.PrepareSource(2,"e","fake",0,transitionHints=com.musicglass.desktop.automix.TransitionHints(isMusic=live),singReference=ref));r.execute(AudioCommand.LoadQueue(3,listOf("e")));r.execute(AudioCommand.SetPlaying(4,true));Thread.sleep(40);assertTrue(last.get()<.15f);r.execute(AudioCommand.SetPlaying(5,false))}
   }
  }
+ @Test fun completionReturnsWhileAnInlineHostActorIsBlockedAndCloseRejectsItsLateAction(){
+  val root=folder.newFolder();val ownerThread=Thread.currentThread();val hold=AtomicBoolean();val entered=CountDownLatch(1);val delivered=CountDownLatch(1);val actions=AtomicInteger()
+  val executor=Executor{action->
+   val watched=hold.get()&&Thread.currentThread()!==ownerThread
+   if(watched)entered.countDown()
+   try{action.run()}finally{if(watched)delivered.countDown()}
+  }
+  val context=HostContext(testAudioBridge(root),root,executor,audioExecutor=Executor{it.run()},enableDataLayer=false,lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()})
+  val completion=Executors.newSingleThreadExecutor()
+  try{
+   context.awaitIdle().get(10,TimeUnit.SECONDS)
+   synchronized(context.guard){
+    hold.set(true)
+    val returned=completion.submit{context.sing.post{actions.incrementAndGet()}}
+    returned.get(2,TimeUnit.SECONDS)
+    assertTrue(entered.await(2,TimeUnit.SECONDS),"Completion never reached the held host actor")
+    context.sing.close()
+   }
+   assertTrue(delivered.await(5,TimeUnit.SECONDS));assertEquals(0,actions.get(),"Closed Sing accepted a late completion")
+  }finally{hold.set(false);completion.shutdownNow();context.close()}
+ }
+
 }

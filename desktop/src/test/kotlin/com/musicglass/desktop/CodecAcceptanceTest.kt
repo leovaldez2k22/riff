@@ -174,8 +174,8 @@ class CodecAcceptanceTest {
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
     }
     /** Analytical signals and TestPcmOutput only: no WASAPI endpoint, window or speaker. */
-    private fun pitchTone():PcmDecoder=object:PcmDecoder {
-        override val durationMs=6000L
+    private fun pitchTone(duration:Long=6000):PcmDecoder=object:PcmDecoder {
+        override val durationMs=duration
         private var at=0L
         override fun read(target:FloatArray,frames:Int):Int{val n=minOf(frames.toLong(),durationMs*48-at).coerceAtLeast(0).toInt();repeat(n){i->val v=(.125*kotlin.math.sin(2*kotlin.math.PI*440*(at+i)/48000)).toFloat();target[i*2]=v;target[i*2+1]=v};at+=n;return n}
         override fun seek(frame:Long):Long{at=frame;return frame}
@@ -212,14 +212,61 @@ class CodecAcceptanceTest {
     }
     @Test fun nativePitchPairSurvivesAnActualMemoryOutputBlend(){
         val events=java.util.concurrent.CopyOnWriteArrayList<AudioEvent>();val pairs=java.util.concurrent.CopyOnWriteArrayList<Pair<Float,Int>>()
-        DesktopAudioRuntime({events+=it},{TestPcmOutput()},PcmDecoderFactory{pitchTone()},pitchProcessor={d,r,p->pairs+=r to p;TempoDecoder(d,r,p)}).use{runtime->
+        DesktopAudioRuntime({events+=it},{TestPcmOutput()},PcmDecoderFactory{pitchTone(20000)},pitchProcessor={d,r,p->pairs+=r to p;TempoDecoder(d,r,p)}).use{runtime->
             fun run(c:AudioCommand){val r=runtime.execute(c);assertTrue(r.success,r.error)}
             run(AudioCommand.PrepareSources(1,listOf(PreparedSource("a","tone-a",playbackRate=1.25f,pitchSemitones=6),PreparedSource("b","tone-b",playbackRate=.75f,pitchSemitones= -6))))
-            run(AudioCommand.LoadQueue(2,listOf("a","b"),crossfadeEnabled=true));run(AudioCommand.SetCrossfade(3,true,1000));run(AudioCommand.SetPlaying(4,true))
+            run(AudioCommand.LoadQueue(2,listOf("a","b"),startPositionMs=15000,crossfadeEnabled=true));run(AudioCommand.SetCrossfade(3,true,1000));run(AudioCommand.SetPlaying(4,true))
             val end=System.nanoTime()+20_000_000_000L;while(events.filterIsInstance<AudioEvent.ClockAnchor>().none{it.currentEntryId=="b"&&it.contentPositionMs>1000}){check(System.nanoTime()<end){"Memory pitch blend did not reach b: $events"};Thread.sleep(5)}
+            assertTrue(events.filterIsInstance<AudioEvent.ClockAnchor>().any{it.secondaryEntryId=="b"},"The eligible long sources must actually overlap")
             assertTrue(pairs.contains(1.25f to 6));assertTrue(pairs.contains(.75f to -6));assertTrue(events.filterIsInstance<AudioEvent.TrackTransition>().any{it.completedTrackId=="a"&&it.nextTrackId=="b"});assertTrue(events.filterIsInstance<AudioEvent.Fault>().isEmpty())
         }
         assertEquals(0,NativeAudio.tempoHandleCount());assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+    }
+
+    private fun taggedTrack(directory:File,name:String,number:String?):File {
+        val root=File(checkNotNull(System.getProperty("riff.repo.root")))
+        val ffmpeg=File(root,".toolchain/desktop-native/ffmpeg-8.1-lgpl-shared").walkTopDown().first{it.name=="ffmpeg.exe"}
+        val target=File(directory,"$name.flac")
+        val command=mutableListOf(ffmpeg.path,"-v","error","-nostdin","-y","-i",File(root,"artifacts/desktop/phase3/corpus/flac24.flac").path,"-map","0:a:0","-c:a","copy","-map_metadata","-1","-metadata","title=Track tag fixture","-metadata","artist=Fixture artist","-metadata","album=Fixture album")
+        if(number!=null)command+=listOf("-metadata","track=$number")
+        command+=target.path
+        val process=ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        assertTrue(process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS));assertEquals(0,process.exitValue())
+        return target
+    }
+    @Test fun realTrackTagsAreBoundedAndKeepTitleArtistAlbumInTheirOriginalSlots(){
+        val directory=kotlin.io.path.createTempDirectory("riff-real-track-tags-").toFile()
+        try{
+            for((i,tag)in listOf(null,"7","07/12","0","-1","1000001","not-a-number").withIndex()){
+                val file=taggedTrack(directory,"tag-$i",tag)
+                FfmpegPcmDecoder(file.path).use{decoder->
+                    assertEquals(listOf("Track tag fixture","Fixture artist","Fixture album"),decoder.tags.take(3))
+                    assertEquals(4,decoder.tags.size)
+                    assertEquals(if(tag in listOf("7","07/12"))7 else null,decoder.trackNumber,"Actual FFmpeg tag $tag")
+                }
+                assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
+            }
+        }finally{directory.deleteRecursively()}
+    }
+    @Test fun actualDecoderNumbersReachAlbumOrderAndSurviveAnUnknownHostRefresh(){
+        val directory=kotlin.io.path.createTempDirectory("riff-real-album-facts-").toFile()
+        try{
+            val a=taggedTrack(directory,"first","07/12");val b=taggedTrack(directory,"next","8")
+            val bridge=DesktopAudioBridge(runtimeFactory={emit->DesktopAudioRuntime(emit,{error("A media probe must not open a PCM output")},analysisDirectory=File(directory,"probe"))})
+            bridge.use{assertEquals(7,DesktopMediaProbe(it).probe(a).trackNumber)}
+            val hints=com.musicglass.desktop.automix.TransitionHints(album="Fixture album")
+            DesktopDualDeckMixer({error("Paused metadata coverage must not open a PCM output")},analysisDirectory=File(directory,"analysis")).use{mixer->
+                mixer.prepareSource("a",a.path,hints=hints);mixer.prepareSource("b",b.path,hints=hints)
+                mixer.loadQueue(listOf("a","b"))
+                val until=System.nanoTime()+10000000000L
+                while(mixer.diagnostics()["secondaryTrackNumber"]?.jsonPrimitive?.intOrNull!=8){check(System.nanoTime()<until);Thread.sleep(5)}
+                var facts=mixer.diagnostics();assertEquals(7,facts.getValue("primaryTrackNumber").jsonPrimitive.int);assertTrue(facts.getValue("albumInOrder").jsonPrimitive.boolean)
+                // Lyrics/genre refresh can lack a file tag; it must not erase a decoder's reported number.
+                mixer.prepareSource("a",a.path,hints=hints.copy(vocals=listOf(100L..900L)));mixer.prepareSource("b",b.path,hints=hints)
+                facts=mixer.diagnostics();assertEquals(7,facts.getValue("primaryTrackNumber").jsonPrimitive.int);assertEquals(8,facts.getValue("secondaryTrackNumber").jsonPrimitive.int);assertTrue(facts.getValue("albumInOrder").jsonPrimitive.boolean)
+            }
+            assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts());assertTrue(java.awt.Window.getWindows().isEmpty())
+        }finally{directory.deleteRecursively()}
     }
     private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
 }

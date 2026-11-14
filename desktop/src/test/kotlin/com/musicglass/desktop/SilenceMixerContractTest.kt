@@ -11,7 +11,7 @@ import kotlin.test.*
 /** Actual mixer/worker configuration on generated test PCM and memory output; no Native audio acceptance. */
 class SilenceMixerContractTest {
     private class Rig(val acquired:Boolean=true,val crossfade:Boolean=false,val repeat:RepeatMode=RepeatMode.Off,
-        val hints:TransitionHints=TransitionHints(),val queueSize:Int=2,val seekMs:Long=5000,val hidden:Boolean=false,val quietStartMs:Long=7000,val enabled:Boolean=true):AutoCloseable {
+        val hints:TransitionHints=TransitionHints(),val queueSize:Int=2,val seekMs:Long=5000,val hidden:Boolean=false,val quietStartMs:Long=7000,val enabled:Boolean=true,val trackDurationMs:Long=10000):AutoCloseable {
         val root=kotlin.io.path.createTempDirectory("riff-silence-mixer-").toFile()
         val file=File(root,"acquired-test.media").apply{writeText("Owned synthetic decoder descriptor")}
         val anchors=CopyOnWriteArrayList<AudioEvent.ClockAnchor>()
@@ -21,8 +21,8 @@ class SilenceMixerContractTest {
             val analysis=File(source).isAbsolute
             if(analysis)analysisOpens.incrementAndGet()
             val outgoing=analysis||source=="out"
-            return if(outgoing)SilenceFixtureDecoder(10000,{ms->if(ms<quietStartMs||(hidden&&ms in 9500L..9699L)).5f else 0f},analysisFile=file.takeIf{acquired})
-                else SilenceFixtureDecoder(10000,{.5f})
+            return if(outgoing)SilenceFixtureDecoder(trackDurationMs,{ms->if(ms<quietStartMs||(hidden&&ms in 9500L..9699L)).5f else 0f},analysisFile=file.takeIf{acquired})
+                else SilenceFixtureDecoder(trackDurationMs,{.5f})
         }
         val mixer=DesktopDualDeckMixer({TestPcmOutput()},PcmDecoderFactory(::decoder),onClockAnchor={anchors+=it},onFault={faults+=it},analysisDirectory=root)
         init{
@@ -51,11 +51,11 @@ class SilenceMixerContractTest {
             assertTrue(rig.analysisOpens.get()>0)}
         assertFalse(NativeAudioState.loaded)
     }
-    @Test fun plainFadeEndsAtTheAcquiredAudibleEndAndKeepsMetadataDuration(){
+    @Test fun shortTrackKeepsItsAudibleEndWithoutStartingAnIneligibleFade(){
         Rig(crossfade=true).use{rig->rig.analysed();val next=rig.playToIncoming()
             val incoming=rig.anchors.first{it.presentation?.entryId=="in"}
-            assertEquals(300,incoming.presentation?.startedAtFrame?.div(48))
-            assertTrue(next.contentPositionMs>=2000,"$next")
+            assertEquals(2300,incoming.presentation?.startedAtFrame?.div(48))
+            assertFalse(next.presentation?.secondary==true);assertTrue(rig.anchors.none{it.secondaryEntryId!=null})
             assertTrue(rig.facts().getValue("lastSilenceSkip").jsonPrimitive.content.contains("at=7300"))
             assertEquals(10000,rig.mixer.getDurationMs())}
     }
@@ -90,11 +90,11 @@ class SilenceMixerContractTest {
             assertEquals(0,rig.facts().getValue("silenceSkipCount").jsonPrimitive.long)}
     }
     @Test fun enablingDuringAStartedPlainBlendKeepsItsOriginalTiming(){
-        Rig(crossfade=true,enabled=false).use{rig->
+        Rig(crossfade=true,enabled=false,trackDurationMs=20000,quietStartMs=20000).use{rig->
             rig.mixer.setPlaying(true)
             rig.await("original incoming start"){rig.anchors.any{it.presentation?.entryId=="in"}}
             val incoming=rig.anchors.first{it.presentation?.entryId=="in"}
-            assertEquals(3000,incoming.presentation?.startedAtFrame?.div(48))
+            assertEquals(13000,incoming.presentation?.startedAtFrame?.div(48))
             assertTrue(rig.facts().getValue("blendStarted").jsonPrimitive.boolean)
             rig.mixer.configureSkipEndSilence(true)
             rig.await("original primary handoff"){rig.anchors.any{it.currentEntryId=="in"}}

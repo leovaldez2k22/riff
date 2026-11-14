@@ -7,7 +7,7 @@ internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artistId: String? = null, val albumId: String? = null, val album: String = "",val musicVideo:Boolean=false,val officialMusicVideo:Boolean=false,val setVideoId:String?=null,val addedAt:Long?=null,
     val notInterestedToken:String?=null,
     /** The row's stated length (Q18-093); null when YouTube shows none. */
-    val durationMs:Long?=null)
+    val durationMs:Long?=null,val trackNumber:Int?=null)
 /** Feature 8: where a shelf's "See all" leads: YouTube's browse id, and its params for grids of albums, singles or videos. */
 internal data class ProviderMoreEndpoint(val browseId: String, val params: String? = null)
 internal data class ProviderHomeSection(val title: String, val cards: List<ProviderHomeCard>,
@@ -43,7 +43,7 @@ internal fun catalogKind(page: String?, browse: String?, subtitle: String, live:
     page?.contains("PLAYLIST") == true || browse?.startsWith("VL") == true -> CatalogKind.Playlist
     else -> CatalogKind.Song
 }
-internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
+internal fun parseCatalogCards(root: JsonElement,albumTracks:Boolean=false): List<ProviderHomeCard> {
     val result = linkedMapOf<String,ProviderHomeCard>()
     fun visit(node: JsonElement) {
         when(node) {
@@ -98,7 +98,7 @@ internal fun parseCatalogCards(root: JsonElement): List<ProviderHomeCard> {
                             catalogValue(item,"musicVideoType") in setOf("MUSIC_VIDEO_TYPE_OMV","MUSIC_VIDEO_TYPE_UGC"),
                             catalogValue(item,"musicVideoType")=="MUSIC_VIDEO_TYPE_OMV",
                             catalogValue(item["playlistItemData"],"playlistSetVideoId")?:catalogValue(item,"setVideoId"),playlistEntryAddedAt(item),
-                            notInterestedToken(item["menu"]),catalogDurationMs(item))
+                            notInterestedToken(item["menu"]),catalogDurationMs(item),(if(albumTracks)catalogText(item["index"]).toIntOrNull()?.takeIf{it in 1..1000000}else null)?:(item["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf{it in 1..1000000})
                         result[card.key()] = card
                     }
                 }
@@ -169,7 +169,7 @@ internal fun providerThumbnail(node:JsonElement?):String? {
 }
 internal class ProviderUnavailableException(message:String):java.io.IOException(message)
 internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false)
-internal fun parseDesktopCatalogPage(root:JsonElement):DesktopCatalogPage {
+internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):DesktopCatalogPage {
     val notice=catalogRenderer(root,"musicTastebuilderRenderer")?.let{catalogText(it["message"])}
     val restriction=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE).containsMatchIn(root.toString())
     if(restriction)throw ProviderUnavailableException("YouTube Music reports it is unavailable in this network’s country. Local music and public YouTube search remain available.")
@@ -178,7 +178,7 @@ internal fun parseDesktopCatalogPage(root:JsonElement):DesktopCatalogPage {
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // A playlist row is an occurrence; preserve repeated video IDs by parsing each row separately.
     val contents=collection?.get("contents") as? JsonArray
-    return DesktopCatalogPage(contents?.flatMap(::parseCatalogCards)?:parseCatalogCards(root),catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root),moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
+    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root),moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

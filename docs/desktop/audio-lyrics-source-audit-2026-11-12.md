@@ -1,6 +1,6 @@
 # Audio and lyrics source audit — R2.10
 
-12 November 2026, desktop/foundation after R2.9. Scope: full-file behavior/source review, small testable corrections and explicit remaining tasks. **18** current register rows match the Step 5 file table, not the stale audit count of 20 (nor the earlier 17). **11 close** as ported/adapted/not applicable; **seven remain to do with named task IDs**, not generic Phase 7/8 placeholders. No listening, physical endpoint or displayed-window acceptance is inferred from units.
+12 November 2026, desktop/foundation after R2.9. Scope: full-file behavior/source review, small testable corrections and explicit remaining tasks. **18** current register rows match the Step 5 file table, not the stale audit count of 20 (nor the earlier 17). **Original 12 November result: 11 close** as ported/adapted/not applicable; **seven remained to do with named task IDs**, not generic Phase 7/8 placeholders. **14 November implementation follow-up:** R2.29/R2.21 close AudioBoostSettings, and R2.30 closes AnalysisStore, AudioTransitionCoordinator, Crossfade and TrackAnalysis. Of these 18 rows, LyricsRepository (R2.31) and SettingsSound (R3.2/R3.4) retain implementation work; physical acceptance remains separate. No listening, physical endpoint or displayed-window acceptance is inferred from units.
 
 Owner decisions this step: fresh plain-crossfade default **six seconds**, preserve existing saved values/legacy two-second migration; **Skip all silence becomes a separate R2.29 task**; **retain desktop classical end-silence protection**. The owner also chose Android repeat-one/short-track/all-active-sleep eligibility for R2.30; existing repeat-one presentation tests describe the old behavior and must change in that follow-up, not in this audit. Switches stay off by default. No product decision remains pending.
 
@@ -10,19 +10,19 @@ Every listed Android file was read in full and its recent `git log --oneline -- 
 
 ### AnalysisStore
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/AnalysisStore.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AnalysisStore.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/AnalysisStore.kt`.
 
 RAN1; SHA-1 filenames plus embedded key; versions 1/light and 2/model; 3,000-entry touched LRU; decode caps 100,000 blocks/10,000 beats. Android preserves a valid learned file when a light reader requests it, stripping learned beats for a light read. Ported both preservation cases now. Desktop additionally caps files at 128 KiB, validates finite/ranged/ordered data, rejects trailing bytes and syncs atomic writes.
 
-Evidence: `AnalysisCacheValidationTest (including copied switching/unsupported-request cases)`. Remaining: **R2.30: post-download priming and acquired sparse Smart analysis; Context/power-service singleton is platform-only.**
+Evidence: `AnalysisCacheValidationTest (including copied switching/unsupported-request cases)`. R2.30 adds acquired sparse Smart analysis and power/policy-gated completed-download priming. Context/power-service singleton is adapted to owned Windows services. See transition-integration-status.md; R1.13 remains held.
 
 ### AudioBoostSettings
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSoundPolicy.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
+**adapted (R2.29/R2.21, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioBoostSettings.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSoundPolicy.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`.
 
 Boost off, 200% default clamped 100–300%, disabled unity; normalization/end-silence/all-silence/reconnect/mute all off. Supported desktop controls match; existing enabled desktop preferences retain their former 150% gain.
 
-Evidence: `DesktopSoundPolicyTest; SettingsStoreTest`. Remaining: **R2.29: owner approved separate all-silence implementation; R2.21 owns reconnect/mute and later unmute-resume behavior.**
+Evidence: `DesktopSoundPolicyTest; SettingsStoreTest`. R2.29 implements all-silence; R2.21 implements the reconnect/mute controls headlessly. See all-silence-status.md and output-resume-status.md; R1.13 hardware/listening remains held.
 
 ### AudioOutputControls
 
@@ -50,19 +50,19 @@ Evidence: `DesktopSoundPolicyTest; NormalizationContractTest; CanonicalEqualizer
 
 ### AudioTransitionCoordinator
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/AudioTransitionCoordinator.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/DesktopNormalization.kt`.
 
 Android IO analysis: 24 envelope / 64 genre / 64 vocal LRU, model-mode invalidation, cached-tail every eight playing 250 ms turns (paused 1 s), 2 s duration slack, own normalization/boost for each player, metadata-only vocal/genre facts, bounded 2,048 loudness/missing-entry records and once-per-plan logs. Desktop distributes ownership across shared-clock mixer, worker, host hints and acquired leases. No duplicate outgoing AudioTrack is needed.
 
-Evidence: `BlendConfigurationTest; TransitionFactsContractTest; NormalizationContractTest; SilenceMixerContractTest`. Remaining: **R2.30: source facts omit production track numbers/live-video eligibility, sparse Smart inputs and download priming; fade guards remain incomplete.**
+Evidence: `BlendConfigurationTest; TransitionFactsContractTest; NormalizationContractTest; SilenceMixerContractTest`. R2.30 supplies production file/provider track numbers, live/video/source guards, sparse Smart inputs and download priming. See transition-integration-status.md; physical/recorded/JFR/listening acceptance remains held.
 
 ### Crossfade
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/Crossfade.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/Crossfade.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt`.
 
 Off; six-second Android default, clamp 1–12 s; old Smart Boolean migration; selecting a mode enables it. Android automatic fades exclude repeat-one/last/live/video/episode/unsupported source/all active sleep; duration>=2*fade+10 s, remaining min(1.5 s,fade/2)..fade; prepare within fade+30 s. Shared-clock sample-count fade/immutable plan replaces duplicate-tail synchronization, not eligibility. Owner chose fresh desktop 6 s now; valid saved lengths remain exact; missing/invalid legacy settings and old sessions retain 2 s. New session fallback preserves mode/length.
 
-Evidence: `SettingsStoreTest fresh/current/legacy cases; BlendConfigurationTest; TransitionFactsContractTest`. Remaining: **R2.30: repeat-one/short-track/all-sleep guards and complete source facts. R1.13 recorded/ear checks.**
+Evidence: `SettingsStoreTest fresh/current/legacy cases; BlendConfigurationTest; TransitionFactsContractTest`. R2.30 implements the repeat-one/short-track/all-sleep/source guards and complete facts, with smooth cancellation and immutable active mode/length. R1.13 recorded/ear checks remain held; see transition-integration-status.md.
 
 ### EqualizerConfig
 
@@ -118,15 +118,15 @@ Evidence: `SilenceSkipTest; SilenceMixerContractTest; SilenceAcquisitionTest; An
 
 Algorithm unchanged except LyricLine/model call adapter. 100 ms blocks, −50 dBFS, 60% outro/80% intro, body 75th percentile >=10 blocks, 300 ms tail; 3–12 s blend, 6 s fallback, <=8 s intro skip / 1 s lead; bass −26 dB / 1 s swap; beat/downbeat 0.35/0.3 and 2.5 s reach; four-bar phrase 1.5 confidence/downbeat 0.5; swap 0.5/hard 0.7. Vocal unknown-end cap 10 s, fit slack 1 s, 50 ms integration, clash one beat; tempo folds 1/2,2/3,1,3/2,2; echo gap>8%, ring 3 s. Trim −3..+1.5 dB, 10-block smoothing/taper, 3 s/400 ms reach and −70 dB floor.
 
-Evidence: `SmartTransitionTest; BeatTrackerTest; BeatModelTest`. Remaining: **R2.30 production facts/analysis integration. R1.13 renderer/corpus/listening.**
+Evidence: `SmartTransitionTest; BeatTrackerTest; BeatModelTest`. R2.30 supplies production facts/analysis integration; R1.13 renderer/corpus/listening remains held.
 
 ### TrackAnalysis
 
-**to do.** Android `app/src/main/java/com/musicglass/personal/TrackAnalysis.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
+**adapted (R2.30, 14 November 2026).** Android `app/src/main/java/com/musicglass/personal/TrackAnalysis.kt` at `e5dee1b073aaa0c5c9e3dd8e965fab5a31c79b7d`. Desktop: `desktop/src/main/kotlin/com/musicglass/desktop/automix/DesktopAutomixAnalysis.kt`, `desktop/src/main/kotlin/com/musicglass/desktop/audio/SilenceTailAnalysis.kt`.
 
-Android cached/local tail 45/64 s, head 30 s, old local tail <62 s refresh; 256 KiB header; VBR share*1.25+2 s; contiguous margin 3 s/minimum tail 10 s; no-fetch holes throw. First audio/previous-sync seek, known-duration fallback, PCM16, all-path release, <=200,000 decode turns; generic atShare window for later DJ/Sing. Windows FFmpeg leases add before/after hash, 2 s duration slack, four-hour Automix bound, 180 s acquisition/90 s decode/cancellation. Silence sparse tails exist; Smart still needs complete files.
+Android cached/local tail 45/64 s, head 30 s, old local tail <62 s refresh; 256 KiB header; VBR share*1.25+2 s; contiguous margin 3 s/minimum tail 10 s; no-fetch holes throw. First audio/previous-sync seek, known-duration fallback, PCM16, all-path release, <=200,000 decode turns; generic atShare window for later DJ/Sing. Windows FFmpeg leases add before/after hash, 2 s duration slack, four-hour Automix bound, 180 s acquisition/90 s decode/cancellation. R2.30 adds strict acquired sparse Smart head/tail snapshots; supported inputs no longer need complete files.
 
-Evidence: `AnalysisSnapshotContractTest; SilenceAcquisitionTest`. Remaining: **R2.30 sparse Smart head/tail and post-download priming. R2.25/R2.27 later generic-window callers.**
+Evidence: `AnalysisSnapshotContractTest; SilenceAcquisitionTest`. R2.30 sparse Smart and completed-download priming are implemented. R2.25 DJ and R2.27 Sing own their file/window/preparation adapters; see their status ledgers and transition-integration-status.md. R1.13 acceptance remains held.
 
 ### BeatModel
 
@@ -185,3 +185,7 @@ Register coverage: **290 source files, zero missing rows, 108 unfinished** after
 ## R2.29 follow-up, 14 November 2026
 
 The historical missing-all-silence notes above are resolved by PLAN 7.11: [implementation, oracle/PCM/host/backup/UI/desktop lane receipts](all-silence-status.md). AudioBoostSettings is now adapted; SettingsSound still retains R3.2/R3.4 layout work and transition/analysis integration remains R2.30. Android uses its default Media3 1.11.1 processor, with 100 ms candidate ring, 20% retained quiet, two-second maximum and PCM16 threshold 1024. Desktop uses those rules on Float32 mixed audio and maps retained ranges to both source timelines; master mute does not create silence candidates. End-silence classical protection is unchanged. No native edit or fresh audible acceptance was needed to implement the headless task; R1.13 remains held.
+
+## R2.30 implementation, 14 November 2026
+
+[Transition integration status](transition-integration-status.md) closes the historical R2.30 eligibility/source-fact/sparse-analysis/priming gaps above. The owner approved the metadata-only native extension; actual file tags, probe and mixer album order survive unknown refreshes. Android’s actual short/late/preparation rules are in the real shared-clock mixer; repeat-one, active sleep and newly ineligible facts cancel through owned ramps while preserving the next entry. Active mode/length remain immutable. Acquired head/tail snapshots and verified-download leases never fill holes. Smart keeps a beat-free light view and cannot overwrite learned cache; model-kind fingerprinting prevents older fallback labels from masquerading as verified model beats. The four R2.30 register rows are adapted (Context/power-service/synchronization ownership is platform-specific). 359 focused cases, 13 decode-only codec cases and two real sparse probes pass; final post-approval desktop lane PASS_LOCAL (1,147 tests / 229 suites, zero failures/skips; compile/provider-jvm PASS) is recorded in the status ledger. R1.13 screen/listening/recorded/JFR/soak holds remain; R2.31 and Phase 3 are not started.

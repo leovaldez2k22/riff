@@ -55,12 +55,12 @@ internal object AudioIpcTransport {
     private fun writeTransitionHints(out:DataOutputStream,hints:com.musicglass.desktop.automix.TransitionHints){
         val value=com.musicglass.desktop.automix.checkedTransitionHints(hints)
         out.writeBoolean(value.isMusic);out.writeBoolean(value.classical);out.writeUTF(value.album);out.writeInt(value.trackNumber?:0)
-        out.writeInt(value.vocals.size);value.vocals.forEach{out.writeLong(it.first);out.writeLong(it.last)}
+        out.writeInt(value.vocals.size);value.vocals.forEach{out.writeLong(it.first);out.writeLong(it.last)};out.writeBoolean(value.isLive);out.writeBoolean(value.isVideo);out.writeBoolean(value.supportedSource)
     }
     private fun readTransitionHints(input:DataInputStream):com.musicglass.desktop.automix.TransitionHints{
         val music=input.readBoolean();val classical=input.readBoolean();val album=input.readUTF();val number=input.readInt()
         require(number in 0..1000000);val count=input.readInt();require(count in 0..8192)
-        return com.musicglass.desktop.automix.checkedTransitionHints(com.musicglass.desktop.automix.TransitionHints(music,classical,album,List(count){input.readLong()..input.readLong()},number.takeIf{it>0}))
+        return com.musicglass.desktop.automix.checkedTransitionHints(com.musicglass.desktop.automix.TransitionHints(music,classical,album,List(count){input.readLong()..input.readLong()},number.takeIf{it>0},input.readBoolean(),input.readBoolean(),input.readBoolean()))
     }
 
     const val TAG_CMD_SKIP_ALL_SILENCE:Byte=0x29
