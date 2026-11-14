@@ -155,6 +155,32 @@ class NativeAudioIntegrationTest {
         File(root.parentFile,"actual-automix-mixer-evidence.json").writeText("""{"scope":"Real complete acquired recording, actual analysis/model, prepared decoder seek and dual-deck DSP submitted PCM; not UI, session restoration or hardware loopback","cases":[${receipts.joinToString(",") }]}""")
     }
 
+    @Test fun mutedOutputSeeksResumeAtEachRequestedPosition(){
+        val root=File(checkNotNull(System.getProperty("riff.corpus.dir")))
+        val requestedOutput=System.getProperty("riff.test.outputDeviceId")?.let(::checkedOutputDeviceId)
+        for(seekDelay in listOf(0L,1500L)){
+            val clocks=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.ClockAnchor>()
+            val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
+            var stage="initial playback (seek delay $seekDelay ms)"
+            fun route(){val endpoints=NativeAudio.listEndpoints();val endpoint=if(requestedOutput==null)endpoints.singleOrNull{it.isDefault}else endpoints.singleOrNull{it.id==requestedOutput};println("SEEK_OUTPUT stage=$stage policy=${if(requestedOutput==null)"Windows default"else"fixed"} output=${endpoint?.name?:"unavailable"}")}
+            fun await(condition:()->Boolean){val until=System.nanoTime()+10_000_000_000L;while(!condition()){assertTrue(faults.isEmpty(),"$stage fault: $faults");check(System.nanoTime()<until){"Timed out during $stage"};Thread.sleep(5)}}
+            val factory=PcmDecoderFactory{path->val raw=FfmpegPcmDecoder(path);object:PcmDecoder by raw{
+                override fun seek(frame:Long):Long{if(seekDelay>0)Thread.sleep(seekDelay);return raw.seek(frame)}
+            }}
+            try{DesktopDualDeckMixer(outputFactory={WasapiPcmOutput(requestedOutput)},decoderFactory=factory,onClockAnchor={clocks+=it},onFault={faults+=it}).use{mixer->
+                route();mixer.volume=0f;mixer.prepareSource("real-seek",File(root,"reference-long.flac").path);mixer.loadQueue(listOf("real-seek"));mixer.setPlaying(true)
+                await{clocks.lastOrNull()?.contentPositionMs?.let{it>=500}==true}
+                for(position in listOf(4000L,1000L,8000L)){
+                    stage="seek to $position ms (delay $seekDelay ms)";route();val epoch=mixer.getTimelineEpoch();mixer.seek(position)
+                    await{clocks.lastOrNull()?.let{it.timelineEpoch>epoch&&it.contentPositionMs>=position+250}==true}
+                    assertTrue(mixer.isPlaying(),"$stage did not resume");assertTrue(faults.isEmpty(),"$stage fault: $faults")
+                }
+                mixer.setPlaying(false)
+            }}catch(error:Throwable){throw AssertionError("Muted output playback failed during $stage",error)}
+            assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts());assertEquals(0,NativeAudio.audioThreadRegistrationCount())
+        }
+    }
+
     @Test fun actualEndpointBufferCapacityIsRecordedWithoutStartingPlayback(){
         WasapiPcmOutput().use{output->
             val telemetry=output.schedulingTelemetry()
@@ -619,6 +645,7 @@ class NativeAudioIntegrationTest {
         FloatDesktopDsp().apply{volume=1f}.process(expected,expected.size/2)
         val chunks=java.util.Collections.synchronizedList(mutableListOf<FloatArray>())
         val submitted=java.util.concurrent.atomic.AtomicLong()
+        val buffering=java.util.concurrent.atomic.AtomicBoolean()
         val finished=java.util.concurrent.CountDownLatch(1)
         val faults=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.Fault>()
         val output=object:PcmOutput{
@@ -631,7 +658,7 @@ class NativeAudioIntegrationTest {
             override fun presentedFrames()=presented.get()
             override fun close(){}
         }
-        DesktopDualDeckMixer(outputFactory={output},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last")finished.countDown()},onFault={faults+=it;finished.countDown()}).use{mixer->
+        DesktopDualDeckMixer(outputFactory={output},onBufferingState={buffering.set(it.isBuffering)},onPlaybackState={if(!it.isPlaying&&it.currentTrackId=="last"&&!buffering.get())finished.countDown()},onFault={faults+=it;finished.countDown()}).use{mixer->
             mixer.volume=1f;val ids=listOf("first","middle","last");ids.zip(files).forEach{(id,file)->mixer.prepareSource(id,file.path)}
             mixer.loadQueue(ids,crossfade=false);mixer.setPlaying(true)
             assertTrue(finished.await(20,java.util.concurrent.TimeUnit.SECONDS),"Real gapless queue did not finish")

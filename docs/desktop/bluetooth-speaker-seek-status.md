@@ -1,0 +1,46 @@
+# R1.13 Bluetooth speaker diagnosis · 14 November 2026
+
+**Unresolved:** the exact `Headphones (Google speaker)` Bluetooth endpoint fails while starting playback, before the new regression reaches its first seek. The owner reports the warning after switching outputs and seeking; other apps play through this speaker normally. Choosing it explicitly in Riff instead of Follow Windows default did not help. This is reproducible in Riff's native backend, but no root cause or production repair is established. R1.13 and Steps 27–28 remain gated.
+
+## Scope and retained changes
+
+`desktop/src/test/kotlin/com/musicglass/desktop/NativeAudioIntegrationTest.kt` adds `mutedOutputSeeksResumeAtEachRequestedPosition`: real local FLAC, zero mixer volume, three target positions (4 s, 1 s, 8 s), both immediate and 1500 ms delayed decoder seeks, new timeline epochs, presented-content progress, playback intent, no faults and zero leaked handles/scheduling registrations. The optional `riff.test.outputDeviceId` selects a fixed endpoint; absent it, the test follows Windows default. Logs identify the friendly output name, not its opaque ID.
+
+The same file corrects the compressed-gapless test's completion latch: a temporary buffering pause on the final track previously counted as end-of-queue. A diagnostic reproduced that premature latch with buffering=true and only 590232 / 637336 / 685464 frames submitted, before the expected 802430 frames. The latch now requires a non-buffering stopped state. Exact 1604860-sample comparison, 1e-5 maximum PCM error, 20-second bound, fault and leak assertions remain intact. The README's known-flake exception is retired for this case; future failures require investigation.
+
+No production code is retained from the investigation. No new host, library, account operation, app window, driver/service change or agent-driven device selection was used. Only the selected output ID and numeric volume were read from saved settings/session state; session volume was 1.0. Opaque IDs and raw account/session data are excluded from this report. The running app's DLL lock was respected: trial builds used isolated ignored artifact directories.
+
+## Results
+
+All paths below are relative to `artifacts/desktop/r1-13-speaker-seek-20261114/` (ignored local evidence).
+
+| Check | Result | Evidence |
+|---|---|---|
+| Muted real/delayed seeks, Windows default | 1 test pass; six seeks pass; actual output **Speakers (Realtek(R) Audio)** | seek-delayed.log/xml |
+| Exact fixed Google Bluetooth endpoint, muted | 1 test fail during initial playback, before any seek; Audio endpoint state change failed | bluetooth-target-first.log/xml |
+| Original full muted native suite with new seek test | 32 pass / 1 fail, zero errors/skips; gapless completion latch failed | native-background.log and native-background/TEST-*.xml |
+| Gapless isolated rerun and diagnostic | Both fail before harness correction; buffering observation establishes premature completion | gapless-alone.log/xml; gapless-buffering-diagnostic.log/xml |
+| Corrected gapless alone | 1 pass, zero failures/errors/skips | gapless-fixed.log/xml |
+| Full corrected nativeBackgroundTest | **33 tests / two suites pass**, zero failures/errors/skips; Windows-default Realtek; audible loopback excluded | native-background-fixed-harness.log, .json and directory |
+| Corrected gapless fresh repeat | 1 pass, zero failures/errors/skips | gapless-fixed-repeat-1.log/xml |
+| Second repeat command | UP-TO-DATE; cached result, no additional fresh pass claimed | gapless-fixed-repeat-2.log/xml |
+| Owner-approved audible diagnostic | **Fail at initial sink start**, 5120 frames queued; no successful presentation established | audible-result.txt; BluetoothAudibleProbe.java |
+| Final desktop lane | **PASS_LOCAL: 1055 tests / 210 suites**, zero failures/skips; compile and provider-jvm pass | artifacts/quality/lanes/r1-13-speaker-seek/lane-summary.json; desktop-lane.log |
+
+The one approved audible diagnostic used the existing local reference recording at 2% digital gain, a maximum 240000 frames (five seconds), no capture/recording and no window. It targeted the Google speaker directly and failed with `java.io.IOException: Audio endpoint state change failed` in `NativeAudio.sinkPlaying`. It was not repeated. Queuing 5120 frames does not prove sound reached the speaker, and no listening pass is claimed.
+
+## Rejected compatibility trials
+
+Each isolated trial failed the same exact-Bluetooth initial-start case (one test, one failure, no errors/skips); all were removed:
+
+1. Initialize and restore the Riff stream gain to unity before Start, while decoded PCM remains muted: bluetooth-stream-volume-isolated.log/xml, rejected-stream-volume.cpp.txt.
+2. Explicit IAudioClient2 AudioCategory_Media client properties: bluetooth-media-category.log/xml, rejected-media-category.cpp.txt.
+3. WAVEFORMATEXTENSIBLE with the same 48 kHz stereo float format and explicit left/right mask: bluetooth-extensible.log/xml, rejected-extensible.cpp.txt.
+
+No buffer, deadline, underrun or PCM assertion was weakened. Restored native source SHA-256 is **62acf060808e868c66819284fc0cfb59654f2215f8bd7292c61d166752d58f37**; unchanged main DLL SHA-256 is **9a5c752da3f42d78e498e8551aec6838e90251c1bc99bc086af4459197108762**. The desktop lane reports the existing advisory source drift in two ArtworkMath watched pairs out of 310; this diagnostic does not port Android source or close a parity row.
+
+## Acceptance and next owner action
+
+Earlier unnamed alternate-output passes in [the original diagnostic](r1-13-native-diagnostic-2026-11-14.md) cannot establish Bluetooth support: those runs did not capture endpoint names, whereas this checkpoint's successful default tests explicitly report Realtek. The fixed Bluetooth endpoint remains a genuine failing case even though other apps work.
+
+After three unsuccessful repair approaches and the approved single audible comparison, the owner's stop rule applies. Recommended next isolation: the owner closes Riff fully and reports when it is closed, then a fresh-process muted fixed-Bluetooth comparison can check whether the failure persists without the running Riff client. The agent did not close or activate the app. Broader audible tests need separate approval. R1.13's supervised transitions/headset/mixer/communications, queue-edit soak, recorded/loopback/JFR and long reliability obligations remain open; none is replaced by the passing Realtek suite or desktop lane.
