@@ -151,3 +151,9 @@ Owner confirms “it works at a lower volume inside riff” in response to the r
 ## Owner local normalisation observation · 14 November 2026
 
 Owner reports “works” for toggling Normalize provider volume off/on during local-recording playback, with boost off. The instructed expectation was unchanged local level and no crackling, pause or restart. Record only this scoped local-path check as passed; no known-provider loudness attenuation, metadata availability or account source is inferred. Next are silence-skipping checks, which require actual suitable quiet content rather than treating an unchanged song as success.
+
+## Silent preparation for the end-silence check · 14 November 2026
+
+Existing FFmpeg null-output scans at −50 dB found only a trailing 1.617-second peak-quiet run in Tiger King and a 0.501-second tail in Aperture, with no half-second internal run at that peak threshold. This diagnostic is not the production RMS classifier or all-silence classification.
+
+A separate decode-only source launcher calls the unchanged production `scanSilenceTail` on Tiger King: duration 307187 ms, audible end 305837 ms, usable quiet tail **1350 ms**. No output sink is opened and native handles return to baseline. Evidence: tiger-quiet-scan.log, aperture-quiet-scan.log, SilenceTailProbe.java and tiger-production-silence-tail.log under the session evidence directory. This supplies suitable material for an owner end-silence check; it does not itself pass listening. Requested setup: transitions, sleep, repeat and Skip all silence off; Skip end silence on; Tiger King followed by Aperture. Let the first finish naturally and observe the next starts around 5:06 rather than waiting through the quiet tail to 5:07, without cutting audible music or crackling. Await the owner observation. All-silence listening still requires its own suitable-content check.
