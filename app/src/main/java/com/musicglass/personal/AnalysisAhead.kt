@@ -28,11 +28,13 @@ private const val ANALYSIS_AHEAD_EVERY_MS = 6 * 3_600_000L
 internal const val ANALYSIS_AHEAD_KEY = "analyse_ahead"
 
 /** A download the job may read: whether its end and start are already kept at the current version. */
-internal data class AnalysisCandidate(val mediaId: String, val downloadedAt: Long, val hasTail: Boolean, val hasHead: Boolean)
+internal data class AnalysisCandidate(val mediaId: String, val downloadedAt: Long, val hasTail: Boolean, val hasHead: Boolean,
+    /** Automix plan 2.8: its whole-song structure is kept, or not wanted (Riff, Smart). */
+    val hasSong: Boolean = true)
 
 /** 2.7: the downloads to read in one run: those missing a part, newest first, at most [limit]. */
 internal fun analysisQueue(candidates: List<AnalysisCandidate>, limit: Int = ANALYSIS_AHEAD_SONGS): List<String> =
-    candidates.filter { !it.hasTail || !it.hasHead }.sortedByDescending { it.downloadedAt }.take(limit).map { it.mediaId }
+    candidates.filter { !it.hasTail || !it.hasHead || !it.hasSong }.sortedByDescending { it.downloadedAt }.take(limit).map { it.mediaId }
 
 /** 2.7: whether the job should be scheduled: the switch on, and a smart blend or the end-silence skip in use. */
 internal fun analysisAheadWanted(switchOn: Boolean, crossfadeOn: Boolean, mode: BlendMode, skipEndSilence: Boolean): Boolean =
@@ -63,12 +65,16 @@ internal object AnalysisAhead {
         val rows = store.rows(store.currentScope).filter { it.status == DownloadState.Complete }
         val candidates = rows.map { row ->
             val id = "yt:${row.track.videoId}"
-            AnalysisCandidate(id, row.downloadedAt, analyses.read("$id:tail", model)?.let { !shortLocalTail(it) } == true, analyses.read("$id:head", model) != null)
+            AnalysisCandidate(id, row.downloadedAt, analyses.read("$id:tail", model)?.let { !shortLocalTail(it) } == true, analyses.read("$id:head", model) != null,
+                !model || !Edition.wantsSongStructure(context, id))
         }
         for (id in analysisQueue(candidates)) {
             scope.ensureActive()
             val audio = store.audio(store.currentScope, id.removePrefix("yt:")) ?: continue
             try { analyseDownload(context, id, audio) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            // Automix plan 2.8 (Riff+, Automix): the whole song, tens of seconds of the model, so only here.
+            scope.ensureActive()
+            if (model && Edition.wantsSongStructure(context, id)) try { Edition.analyseSong(context, id, audio) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
     }
 }

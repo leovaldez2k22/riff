@@ -96,6 +96,10 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     @Volatile private var envelopesWithModel: Boolean? = null
     /** Each song's analysis, kept on the phone so it is decoded once (engine report, stage A). */
     private val analysisStore = AnalysisStore.get(context)
+    /** Automix plan 2.8 (Riff+, Automix): each song's whole-song structure, read with its analysis; absent where none is kept. */
+    private val songs = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, SongStructure>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SongStructure>?) = size > 64
+    })
     /** Songs whose artists Encore's genres call classical: they blend plainly. */
     private val classical = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Boolean>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > 64
@@ -126,6 +130,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         scope.launch(runtime.dispatchers.io) {
             if (smart && item.mediaId !in classical) classical[item.mediaId] =
                 AppContainer.get(context).encoreGenres.cached(artistNames(item.mediaMetadata.artist?.toString())).values.any(::classicalGenres)
+            if (model && item.mediaId !in songs) Edition.songStructure(context, item.mediaId)?.let { songs[item.mediaId] = it }
             val known = playerDurationMs.takeIf { it > 0 }
             val onPhone = TrackAnalysis.localSource(context, item) != null
             // Read on an earlier play: a stream's tail stays known after the cache has let it go. A song on the phone
@@ -192,9 +197,11 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val gainOut = gainDb(normalizationFor(outgoing)); val gainIn = gainDb(normalizationFor(incoming))
         // 1.4: planned again only when one of these changed.
         val shelved = editionAudio.shelves != null
-        val plan = planMemo.plan(listOf(outgoing.mediaId, incoming.mediaId, tail?.let(::Same), head?.let(::Same), vocalsOut, vocalsIn, gainOut, gainIn, onBeat, shelved)) {
+        val songOut = songs[outgoing.mediaId]?.takeIf { onBeat }; val songIn = songs[incoming.mediaId]?.takeIf { onBeat }
+        val plan = planMemo.plan(listOf(outgoing.mediaId, incoming.mediaId, tail?.let(::Same), head?.let(::Same), vocalsOut, vocalsIn, gainOut, gainIn, onBeat, shelved,
+            songOut?.let(::Same), songIn?.let(::Same))) {
             planSmartTransition(tail, head, onBeat = onBeat, outgoingVocals = vocalsOut, incomingVocals = vocalsIn,
-                outgoingGainDb = gainOut, incomingGainDb = gainIn, shelved = shelved)
+                outgoingGainDb = gainOut, incomingGainDb = gainIn, shelved = shelved, outgoingSong = songOut, incomingSong = songIn)
         }
         plan?.let { notePlan(outgoing, incoming, it) }
         return SmartBlend(plan)
@@ -242,6 +249,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val line = automixInputs(tail?.let { origins[tailKey] }, head?.let { origins[headKey] }, tail?.beats, head?.beats,
             envelopesWithModel == true) + " why=${plan.why} blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
             " swap=${plan.swap?.let { if (it.lengthMs == 0L) "hard" else "beat" } ?: "mid"} echo=${if (plan.echo != null) 1 else 0}" +
+            // Automix plan 2.8: whose whole-song structure the planner had (outgoing, incoming).
+            " song=${if (outgoing.mediaId in songs) 1 else 0}${if (incoming.mediaId in songs) 1 else 0}" +
             (plan.vocalBeats?.let { " vocal_beats=${"%.1f".format(java.util.Locale.ROOT, it)}" } ?: "") +
             (plan.trimDb?.let { trim -> " trim_db=${"%.1f".format(java.util.Locale.ROOT, trim.minOrNull() ?: 0f)}..${"%.1f".format(java.util.Locale.ROOT, trim.maxOrNull() ?: 0f)}" } ?: "")
         val key = "${outgoing.mediaId} $line"
