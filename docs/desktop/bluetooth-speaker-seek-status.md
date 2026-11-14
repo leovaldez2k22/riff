@@ -1,6 +1,6 @@
 # R1.13 Bluetooth speaker diagnosis · 14 November 2026
 
-**Unresolved:** the exact `Headphones (Google speaker)` Bluetooth endpoint fails while starting playback, before the new regression reaches its first seek. The owner reports the warning after switching outputs and seeking; other apps play through this speaker normally. Choosing it explicitly in Riff instead of Follow Windows default did not help. This is reproducible in Riff's native backend, but no root cause or production repair is established. R1.13 and Steps 27–28 remain gated.
+**Unresolved, intermittent:** the exact `Headphones (Google speaker)` Bluetooth endpoint can fail while starting playback, before the new regression reaches its first seek. After the owner closed Riff, one fresh muted run passed all six seeks and the immediate fresh repeat failed initial startup. Closing Riff is not a reliable fix. The owner reports the warning after switching outputs and seeking; other apps play through this speaker normally. Choosing it explicitly in Riff instead of Follow Windows default did not help. This is reproducible in Riff's native backend, but no root cause or production repair is established. R1.13 and Steps 27–28 remain gated.
 
 ## Scope and retained changes
 
@@ -44,3 +44,18 @@ No buffer, deadline, underrun or PCM assertion was weakened. Restored native sou
 Earlier unnamed alternate-output passes in [the original diagnostic](r1-13-native-diagnostic-2026-11-14.md) cannot establish Bluetooth support: those runs did not capture endpoint names, whereas this checkpoint's successful default tests explicitly report Realtek. The fixed Bluetooth endpoint remains a genuine failing case even though other apps work.
 
 After three unsuccessful repair approaches and the approved single audible comparison, the owner's stop rule applies. Recommended next isolation: the owner closes Riff fully and reports when it is closed, then a fresh-process muted fixed-Bluetooth comparison can check whether the failure persists without the running Riff client. The agent did not close or activate the app. Broader audible tests need separate approval. R1.13's supervised transitions/headset/mixer/communications, queue-edit soak, recorded/loopback/JFR and long reliability obligations remain open; none is replaced by the passing Realtek suite or desktop lane.
+
+## Owner-closed-app comparison · 14 November 2026
+
+The owner reported Riff closed. The agent did not activate or close any window. After the first comparison, a read-only process-name check found zero Riff-named processes and the unchanged native DLL permitted an exclusive read, confirming its earlier lock was gone. Two fresh Gradle test-worker runs used the same selected Google Bluetooth endpoint and original DLL, with task up-to-date reuse explicitly disabled:
+
+| Run | Pass / fail / error / skip | Observation |
+|---|---|---|
+| bluetooth-riff-closed.log/xml | 1 / 0 / 0 / 0 | Google speaker startup and all six seeks pass (4 s, 1 s, 8 s with both 0 ms and 1500 ms decoder delay) |
+| bluetooth-riff-closed-repeat.log/xml | 0 / 1 / 0 / 0 | Same Google speaker fails initial startup before the first seek; sinkPlaying reports Audio endpoint state change failed |
+
+Both logs/XML and bluetooth-riff-closed-summary.json are in the existing evidence directory. These were muted tests only; the single audible permission was not reused. Production source SHA-256 remains 62acf060808e868c66819284fc0cfb59654f2215f8bd7292c61d166752d58f37; native DLL remains 9a5c752da3f42d78e498e8551aec6838e90251c1bc99bc086af4459197108762. No source, assertion, deadline or device setting changed. The passing run proves the exact Bluetooth endpoint can execute these seeks; the failed repeat prevents acceptance and does not identify a concurrency or driver root cause. This is an intermittent startup failure even without the running Riff client.
+
+This follow-up changes documentation only. The last desktop lane receipt remains PASS_LOCAL, 1055 tests / 210 suites at the unchanged test/production source committed in 594ac359; it was not rerun or counted as new evidence. No new broad native-suite pass is claimed. R1.13 and Steps 27–28 remain open.
+
+**Next owner isolation recommended:** disconnect and reconnect the Bluetooth speaker through Windows, leave Riff closed, and report ready for another muted exact-output comparison. This changes external Bluetooth state, so the agent has not performed it. The earlier three unsuccessful repair approaches remain removed; no speculative production repair is retained. This recommendation supersedes the close-app action above.
