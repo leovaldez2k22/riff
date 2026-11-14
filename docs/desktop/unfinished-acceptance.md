@@ -239,3 +239,5 @@ Owner reports Realtek playback is fine, but seek-bar clicks intermittently resta
 R1.13 listening follow-up: owner reports the instructed six-second Plain crossfade between the two supplied local recordings works. That scoped transition check passes; no-fade/gapless, Smart/Automix and the other session rows remain pending, and the intermittent seek restart remains deferred. [Current session](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports the instructed Smart natural handoff on the same local pair works. Smart listening passes within that scope; Automix, mid-overlap changes and other unobserved rows remain pending. No internal analysis/fallback path is inferred from hearing alone. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports the instructed Automix natural handoff works. Plain, Smart and Automix have scoped listening passes on the supplied pair. Mid-overlap edits, no-fade comparison and other unobserved rows remain pending; internal analysis/fallback paths and album gapless behavior are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
