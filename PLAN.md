@@ -16,6 +16,7 @@ Written 5 November 2026, against the uncommitted working tree on `codex/phase1-w
 | `docs/desktop/phase-3-status.md` | Still the evidence ledger. Tasks that change evidence update it |
 | This file | Sets the order and scope of all remaining desktop work, and adds the product work the earlier report left to a parity register |
 | `docs/feature-implementation-plan-0.30.0-2026-11-07.md` and `docs/riff-plus-split-plan-2026-11-07.md` | Android's 0.30.0 features and its Riff / Riff+ split. Phase 12 here (added 7 November) brings them to desktop. Their Q1 to Q25 answers are product decisions desktop inherits (D13) |
+| `docs/desktop/release-0.40.0-plan-2026-11-14.md` | Proposed 14 November 2026, not yet agreed. Brings the phone's work after 0.30.0 to desktop (proposed Phase 13), Wi-Fi sync's desktop side (proposed Phase 14), and one 0.40.0 release for both apps. Its decisions O1 to O7 wait for the owner |
 
 ### Rules every task inherits
 
