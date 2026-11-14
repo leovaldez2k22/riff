@@ -24,7 +24,7 @@ import kotlin.math.sqrt
  */
 
 /** 2.8: the structure store's own version: raise it when the reading changes, and the old records are read as missing. */
-internal const val STRUCTURE_VERSION = 1
+internal const val STRUCTURE_VERSION = 2
 /** 2.8: the most songs whose structure is kept (owner, section 9 Q4: a cap of their own); about 1 KB each. */
 internal const val STRUCTURE_KEEP = 3_000
 /** 2.8: the longest song read whole; a longer one is kept as read without a structure. */
@@ -46,6 +46,14 @@ private const val ENTRY_WITHIN_MS = ANALYSIS_HEAD_MS
 /** 2.8: how far apart two bars' levels are for their similarity to halve, roughly. */
 private const val LEVEL_SCALE_DB = 4.0
 
+/**
+ * 2.8: how sure a whole song's downbeats must be for its structure to be read. Lower than the windows' gate
+ * ([PHRASE_DOWNBEAT_CONFIDENCE], 0.58): the owner's marks on 33 songs (14 November) kept 95 % of cues at 0.58 or more,
+ * and all 40 cues of five songs at 0.46 to 0.50, steady songs whose beats were sure. Two songs at 0.27 stay out: on one
+ * of them the owner's own marks met only half its cues.
+ */
+internal const val SONG_DOWNBEAT_CONFIDENCE = .45f
+
 /** 2.8: chroma frames by index; frame i is centred at [startMs] + [CHROMA_CENTRE_MS] + i × [CHROMA_FRAME_MS]. */
 internal class ChromaFrames(val startMs: Long, val frames: List<DoubleArray?>)
 
@@ -53,7 +61,7 @@ internal class ChromaFrames(val startMs: Long, val frames: List<DoubleArray?>)
  * 2.8: [song]'s structure from its whole envelope (with the model's beats) and its chroma frames; none where the
  * downbeats are less sure than [downbeatGate].
  */
-internal fun readStructure(song: TrackEnvelope, chroma: ChromaFrames, downbeatGate: Float = PHRASE_DOWNBEAT_CONFIDENCE): SongStructure {
+internal fun readStructure(song: TrackEnvelope, chroma: ChromaFrames, downbeatGate: Float = SONG_DOWNBEAT_CONFIDENCE): SongStructure {
     val none = SongStructure.none(song.durationMs)
     val grid = song.beats ?: return none
     val downs = grid.downbeatsMs
