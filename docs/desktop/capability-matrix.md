@@ -38,7 +38,7 @@ Path shorthand: `$D` = `desktop/src/main/kotlin/com/musicglass/desktop`, `$DD` =
 | Session-only song pitch | −6..+6 semitones independently of speed, paired across decks; exact neutral bypass; episodes/live remain unshifted | [Headless tests; real shifted-blend/screen listening held](pitch-status.md) |
 | Equalizer, boost, normalisation, speed, sleep timer, skip end silence | `$D/CanonicalEqualizerPanel.kt`, `$D/host/PlaybackController.kt`, `$D/audio/SilenceWatch.kt` | Listening |
 
-| Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch remains open; Realtek muted native pass does not cover the [reproducible Google Bluetooth startup failure](bluetooth-speaker-seek-status.md) |
+| Output device choice | `$D/AudioEndpoints.kt`, `SettingsStage.kt` | Physical switch remains open; exact Google Bluetooth passes six seeks once with Riff closed, then fails initial startup on fresh repeat: [intermittent failure and evidence](bluetooth-speaker-seek-status.md) |
 | Windows media overlay (SMTC), tray, single instance, power request | `$D/os/WindowsMediaSession.kt`, `$D/WindowsTray.kt`, `$D/os/SingleInstance.kt`, `native/riff-windows/riff_windows.cpp` | All physical checks (4.1 to 4.12) |
 | Settings persistence, 32 fields | `$D/host/SettingsStore.kt` | None |
 | Keyboard: 26 shortcuts in one registry, F1 help | `$D/app/ShortcutRegistry.kt` | None |
