@@ -261,3 +261,5 @@ R1.13 listening follow-up: owner confirms adding/reordering/removing upcoming so
 R1.13 listening follow-up: owner reports EQ preset selection and off/on switching during playback works, with the instructed audible change and no crackle/stop/restart. That scoped EQ check passes; other DSP controls and unobserved presets/profiles remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports the 0.75× → 1.25× → 1× speed check passed, with the instructed roughly preserved musical pitch and no crackle/unexpected pause/restart. That scoped speed check passes; measured accuracy, seeking and other DSP checks are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports +2 / −2 / reset-to-0 pitch changes at 1× speed passed, with the instructed pitch change at unchanged tempo and no crackle/pause/restart. That scoped pitch check passes; measured accuracy, seeking and shifted blends remain separate. [Session ledger](r1-13-listening-session-2026-11-14.md).
