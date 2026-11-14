@@ -287,3 +287,5 @@ R1.13 physical-controls follow-up: owner reports keyboard Play/Pause, Next and P
 R1.13 Windows media-card follow-up: owner reports title/artist/artwork match playback, pause/resume state updates and Next metadata updates work. Those scoped display checks pass; lyric timing, exact timeline behavior, headset controls and unrelated OS integration remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 mute opt-out follow-up: owner reports Windows mute/unmute works with both route options off, retaining playback progress and returning sound at the later position without restart. That scoped opted-out check passes; enabled behavior, manual-pause override, first-run defaults and reconnect remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 enabled-mute follow-up: owner reports Pause on mute works independently with reconnect disabled, pausing on Windows mute and resuming near the same place on unmute without restart/skip-ahead. That scoped check passes; manual transport override and reconnect remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
