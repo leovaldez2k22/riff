@@ -8,8 +8,8 @@ class DownloadedLyricsRepository(private val store:SqliteLibraryRepository) {
     fun snapshot(scope:String,limit:Int=2000):DownloadedLyricsSnapshot {
         Scopes.validate(scope);require(limit in 1..2000)
         return store.readSnapshot {
-            val rows=store.query("""SELECT d.track_id,l.payload FROM download_job d
-                JOIN lyrics_cache l ON l.scope=d.scope AND l.track_id=d.track_id
+            val rows=store.query("""SELECT d.track_id,saved.payload FROM download_job d
+                JOIN downloaded_lyrics saved ON saved.scope=d.scope AND saved.track_id=d.track_id AND saved.audio_sha256=d.sha256
                 WHERE d.scope=? AND d.state='Complete' ORDER BY d.updated_ms DESC,d.track_id LIMIT ?""",scope,limit){it.getString(1) to it.getString(2)}
             DownloadedLyricsSnapshot(revisions.value,rows.mapNotNull {(id,payload)->store.get(scope,id)?.let {DownloadedLyricRow(it,payload)}})
         }

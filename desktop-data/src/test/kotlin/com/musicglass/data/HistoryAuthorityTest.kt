@@ -96,7 +96,7 @@ class HistoryAuthorityTest {
                 try{assertTrue(child.waitFor(30,java.util.concurrent.TimeUnit.SECONDS),"Child migration stalled at $checkpoint");assertEquals(73,child.exitValue(),File(directory,"child.log").readText())}
                 finally{if(child.isAlive)child.destroyForcibly().waitFor(5,java.util.concurrent.TimeUnit.SECONDS)}
                 java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
-                    statement.executeQuery("PRAGMA user_version").use{assertTrue(it.next());assertEquals(if(checkpoint==LibraryMigrationCheckpoint.AFTER_COMMIT)15 else 2,it.getInt(1),checkpoint.name)}
+                    statement.executeQuery("PRAGMA user_version").use{assertTrue(it.next());assertEquals(if(checkpoint==LibraryMigrationCheckpoint.AFTER_COMMIT)16 else 2,it.getInt(1),checkpoint.name)}
                 }}
                 SqliteLibraryRepository(directory).use{store->
                     assertEquals("ok",store.integrity());assertEquals(5000L,HistoryRepository(store).summary(Scopes.LOCAL).listenedMs)
@@ -137,7 +137,7 @@ class HistoryAuthorityTest {
             repeat(2){SqliteLibraryRepository(directory).use{store->
                 val history=HistoryRepository(store);assertEquals(5000L,history.summary(Scopes.LOCAL).listenedMs)
                 assertEquals(1L,store.query("SELECT count(*) FROM history_occurrence"){it.getLong(1)}.single())
-                assertEquals(15L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("ok",store.integrity())
+                assertEquals(16L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("ok",store.integrity())
             }}
         }finally{directory.deleteRecursively()}
     }

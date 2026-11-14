@@ -154,6 +154,7 @@ internal class HostContext(
     internal var lyricsRequestGeneration=0L
     internal var lyricsPreferencesJob:kotlinx.coroutines.Job?=null
     internal var lyricsRepository:SyncedLyricsRepository?=null
+    @Volatile internal var downloadedLyrics:DownloadedLyricsWork?=null
     internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork
     val accounts=AccountSessionCoordinator()
@@ -289,9 +290,15 @@ internal class HostContext(
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
-                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->downloadAnalysis.completed(track,input)})
+                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->downloadAnalysis.completed(track,input);downloadedLyrics?.completed()})
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
+                val lyricLibrary=checkNotNull(library)
+                downloadedLyrics=DownloadedLyricsWork(lyricLibrary.store,checkNotNull(lyricsRepository),lyricsLookup,
+                    {block->lyricLibrary.launchLyricsWork(block)},{track->lyricLibrary.song(track)},
+                    {song->checkNotNull(downloads).exportSource(song)})
+                // Cover completion between the initial scan and publishing this cross-thread callback target.
+                downloadedLyrics?.completed()
                 attachLyricsSearch(DesktopLyricsSearch(library!!.store,checkNotNull(lyricsRepository)))
                 if(saved!=null)library!!.migrate(saved.toString(),snapshot.libraryTracks)
                 if(System.getProperty("riff.data.dir")==null && directory.canonicalFile==DesktopPaths.root.canonicalFile)library!!.importLegacy(File(System.getProperty("user.home"),".riff/db"))
@@ -969,6 +976,7 @@ internal class HostContext(
             musicCatalog.close()
             accountRuntime.close()
             scrobbling?.close()
+            downloadedLyrics?.close();downloadedLyrics=null
             (lyricsLookup as? AutoCloseable)?.close()
             if (publicCatalogProvider.isInitialized()) publicCatalogProvider.value.close()
             downloads?.close()

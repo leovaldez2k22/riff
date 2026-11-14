@@ -54,6 +54,6 @@ Windows desktop listening: [current R1.13 supervised session and baseline](deskt
 
 Windows desktop audio features: [Phase 7 implementation and unfinished acceptance](desktop/phase-7-status.md), [R2.30 transition integration](desktop/transition-integration-status.md), [approved native track-metadata decision](desktop/transition-native-metadata-proposal.md).
 
-Windows desktop lyrics: [Phase 8 implementation and unfinished acceptance](desktop/phase-8-status.md).
+Windows desktop lyrics: [Phase 8 implementation and unfinished acceptance](desktop/phase-8-status.md), [R2.31 downloaded lyrics and cache lifecycle](desktop/downloaded-lyrics-status.md).
 
 Windows desktop design shell: [Phase 5 implementation and acceptance](desktop/phase-5-status.md), [unfinished acceptance ledger](desktop/unfinished-acceptance.md).

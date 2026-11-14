@@ -19,17 +19,20 @@ internal class DesktopLyricsLookup(
     private val clock:()->Long={System.nanoTime()/1_000_000}
 ):LyricsLookup,AutoCloseable {
     private val transport=lazy(transportFactory)
-    private val missing=ConcurrentHashMap<Pair<String,String>,Long>()
+    private val missing=ConcurrentHashMap<LyricsMemoryKey,Long>()
     override suspend fun load(song:SongItem,repository:SyncedLyricsRepository,force:Boolean):LyricsLoadState=observe(song,repository,force).lastOrNull()?:LyricsLoadState.NoLyrics
     override fun observe(song:SongItem,repository:SyncedLyricsRepository,force:Boolean):Flow<LyricsLoadState> = flow {
+        val downloaded=repository.downloaded(song)
         val local=repository.load(song,allowCached=!force)
         if(local is LyricsLoadState.Loaded&&local.document.source.startsWith("Local ")){emit(local);return@flow}
-        val known=(local as? LyricsLoadState.Loaded)?.takeUnless{force}
+        val known=(local as? LyricsLoadState.Loaded)?.takeUnless{force&&!it.downloaded}
+        if(downloaded!=null&&downloaded.documentId!=known?.documentId)emit(downloaded)
         val eligible=song.title.isNotBlank()&&song.artist.isNotBlank()&&song.artist!="Unknown artist"&&song.durationMs>0&&song.title.length<=1000&&song.artist.length<=1000&&song.album.length<=1000
-        known?.let{emit(it.copy(findingFiner=eligible&&repository.refreshDue(song,it.document)))}
+        val protectedDownload=force&&known?.document?.let{it.wordTimed||it.instrumental}==true
+        known?.let{emit(it.copy(findingFiner=eligible&&!protectedDownload&&repository.refreshDue(song,it.document)))}
         if(!eligible){if(known==null)emit(repository.cached(song)?:local);return@flow}
-        if(known!=null&&!repository.refreshDue(song,known.document))return@flow
-        val key=song.scope to song.id
+        if(protectedDownload||(known!=null&&!force&&!repository.refreshDue(song,known.document)))return@flow
+        val key=LyricsMemoryKey.of(song)
         if(!force&&known==null&&(missing[key]?:0)>clock()){emit(LyricsLoadState.NoLyrics);return@flow}
         val query=lyricsQuery(song)
         val ladder=LyricsSourceLadder(sources?:desktopLyricsSources(transport.value),providerLimitMs,staggerMs,swapWindowMs,clock)
@@ -39,7 +42,7 @@ internal class DesktopLyricsLookup(
             when {
                 state is LyricsLoadState.Loaded->{loaded=true;missing.remove(key);emit(state.copy(findingFiner=true))}
                 fallback!=null&&(state is LyricsLoadState.Failed||state==LyricsLoadState.NoLyrics)->{loaded=true;emit(fallback)}
-                else->{if(state==LyricsLoadState.NoLyrics){if(missing.size>100)missing.clear();missing[key]=clock()+5*60_000};emit(state)}
+                else->{if(state==LyricsLoadState.NoLyrics){synchronized(missing){missing.entries.removeIf{it.value<=clock()};if(!missing.containsKey(key)&&missing.size>=100)missing.entries.minByOrNull{it.value}?.key?.let{missing.remove(it)};missing[key]=clock()+5*60_000}};emit(state)}
             }
         }
         if(loaded)repository.cached(song)?.let{emit(it.copy(findingFiner=false))}
