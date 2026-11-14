@@ -81,6 +81,9 @@ class SongStructureTest {
         val s = readStructure(unsure, chroma)
         assertTrue(s.cues.isEmpty() && s.phraseLinesMs.isEmpty() && s.outroStartMs == null)
         assertEquals(envelope.durationMs, s.durationMs)
+        val steadier = TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs,
+            BeatGrid(g.bpm, g.beatsMs, g.downbeatsMs, g.confidence, .5f), envelope.kDb)
+        assertTrue("a whole song's gate is lower than a window's", readStructure(steadier, chroma).cues.isNotEmpty())
     }
 
     @Test fun thePhraseIsThePhaseWhoseNoveltyStandsOut() {

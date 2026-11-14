@@ -69,7 +69,7 @@ class AutomixStructureEvaluation {
             val envelope = builder.build(durationMs)
             val grid = modelBeats(mono, rate, 0, model)?.let { bassChecked(it, envelope) }
             val s = readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb),
-                ChromaFrames(0, frames), gate ?: PHRASE_DOWNBEAT_CONFIDENCE)
+                ChromaFrames(0, frames), gate ?: SONG_DOWNBEAT_CONFIDENCE)
             val ms = (System.nanoTime() - started) / 1_000_000
             val k = envelope.kDb ?: envelope.loudnessDb
             val strip = (0 until k.size / 10).map { sec -> (0 until 10).maxOf { k[sec * 10 + it] } }
