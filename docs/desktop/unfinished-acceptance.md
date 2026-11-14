@@ -271,3 +271,5 @@ R1.13 boost comparison follow-up: owner confirms boost works at lower Riff volum
 R1.13 listening follow-up: owner reports local-recording Normalize provider volume off/on switching works, keeping the local level unchanged without crackle/pause/restart. This local path passes; known-provider attenuation is not tested. Silence skipping needs suitable quiet content. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports Skip end silence works on Tiger King’s production-verified 1350 ms quiet tail into Aperture, with transitions/repeat/sleep/all-silence skipping off. That scoped end-silence check passes; Skip all silence and other-song/classical behavior remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports the independent Skip all silence quiet-tail check passed on Tiger King → Aperture with end-silence skipping/transitions/sleep/repeat off. Tail shortening passes within this scope; long internal quiet sections remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
