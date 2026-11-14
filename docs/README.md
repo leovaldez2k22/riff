@@ -50,7 +50,7 @@ Windows desktop OS integration: [Phase 4 evidence and held acceptance](desktop/p
 
 Windows desktop everyday screens: [Phase 6 implementation and verification](desktop/phase-6-status.md), [Android/desktop parity register](desktop/parity-register.md).
 
-Windows desktop listening: [current R1.13 supervised session and baseline](desktop/r1-13-listening-session-2026-11-14.md).
+Windows desktop listening: [current R1.13 supervised session and baseline](desktop/r1-13-listening-session-2026-11-14.md), [explicit audio recovery after repeated failures](desktop/audio-recovery-retry-status.md).
 
 Windows desktop audio features: [Phase 7 implementation and unfinished acceptance](desktop/phase-7-status.md), [R2.30 transition integration](desktop/transition-integration-status.md), [approved native track-metadata decision](desktop/transition-native-metadata-proposal.md).
 
