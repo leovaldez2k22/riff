@@ -1,7 +1,10 @@
 """Build the owner's marking sheet for Automix plan 2.8 from extract_songs.py's songs.json and the evaluation's
 structure.json.
 
-Usage: python scripts/automix/mark_sheet.py <songs folder> <music folder>
+Usage: python scripts/automix/mark_sheet.py <songs folder> <music folder> [structure file]
+
+With a structure file other than structure.json (a run at another gate), the sheet is sheet-<its name>.html and keeps
+its own marks, saved as marks-<its name>.json.
 
 Writes <songs folder>/sheet.html, a page that plays the songs from the music folder on this PC (nothing is uploaded).
 For each song it lists 2.8's guesses (section changes, the outro start and the first entry worth mixing into); the owner
@@ -52,7 +55,7 @@ td.t { font-variant-numeric:tabular-nums; white-space:nowrap; width:92px } td.k 
 </main>
 <script>
 const SONGS = __DATA__;
-const KEY = "automix-28-marks";
+const KEY = "automix-28-marks__SUFFIX__";
 let marks = {};
 try { marks = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
 let active = null;
@@ -142,27 +145,30 @@ document.addEventListener("keydown", e => {
 window.addEventListener("resize", () => SONGS.forEach(draw));
 document.getElementById("save").onclick = () => {
   const blob = new Blob([JSON.stringify({ sheet: "automix-2.8", marks }, null, 1)], { type: "application/json" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "marks.json"; a.click();
-  document.getElementById("saved").textContent = "Saved to your Downloads as marks.json";
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "marks__SUFFIX__.json"; a.click();
+  document.getElementById("saved").textContent = "Saved to your Downloads as marks__SUFFIX__.json";
 };
 progress();
 </script></body></html>
 """
 
 
-def main(folder, music):
+def main(folder, music, structure="structure.json"):
+    stem = os.path.splitext(os.path.basename(structure))[0]
+    suffix = "" if stem == "structure" else "-" + stem
     songs = {s["n"]: s for s in json.load(open(os.path.join(folder, "songs.json"), encoding="utf-8"))}
     rows = []
-    for r in json.load(open(os.path.join(folder, "structure.json"), encoding="utf-8")):
+    for r in json.load(open(os.path.join(folder, structure), encoding="utf-8")):
         s = songs[r["n"]]
         path = pathlib.Path(music, s["file"]).resolve()
         rows.append({"n": r["n"], "title": pathlib.Path(s["file"]).stem, "folder": pathlib.Path(s["file"]).parent.name,
                      "url": path.as_uri(), "durationMs": r["durationMs"], "bpm": r.get("bpm"),
                      "cues": r["cues"], "outroStartMs": r["outroStartMs"], "entryMs": r["entryMs"], "strip": r["strip"]})
-    html = PAGE.replace("__COUNT__", str(len(rows))).replace("__DATA__", json.dumps(rows, ensure_ascii=False).replace("</", "<\\/"))
-    open(os.path.join(folder, "sheet.html"), "w", encoding="utf-8").write(html)
-    print(os.path.join(folder, "sheet.html"))
+    html = PAGE.replace("__COUNT__", str(len(rows))).replace("__SUFFIX__", suffix).replace("__DATA__", json.dumps(rows, ensure_ascii=False).replace("</", "<\\/"))
+    out = os.path.join(folder, f"sheet{suffix}.html")
+    open(out, "w", encoding="utf-8").write(html)
+    print(out)
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
