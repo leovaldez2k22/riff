@@ -16,7 +16,7 @@ Written 5 November 2026, against the uncommitted working tree on `codex/phase1-w
 | `docs/desktop/phase-3-status.md` | Still the evidence ledger. Tasks that change evidence update it |
 | This file | Sets the order and scope of all remaining desktop work, and adds the product work the earlier report left to a parity register |
 | `docs/feature-implementation-plan-0.30.0-2026-11-07.md` and `docs/riff-plus-split-plan-2026-11-07.md` | Android's 0.30.0 features and its Riff / Riff+ split. Phase 12 here (added 7 November) brings them to desktop. Their Q1 to Q25 answers are product decisions desktop inherits (D13) |
-| `docs/desktop/release-0.40.0-plan-2026-11-14.md` | Proposed 14 November 2026, not yet agreed. Brings the phone's work after 0.30.0 to desktop (proposed Phase 13), Wi-Fi sync's desktop side (proposed Phase 14), and one 0.40.0 release for both apps. Its decisions O1 to O7 wait for the owner |
+| `docs/desktop/release-0.40.0-plan-2026-11-14.md` | Proposed 14 November 2026; its decisions are D17 to D23. Brings the phone's work after 0.30.0 to desktop (proposed Phase 13), Wi-Fi sync's desktop side (proposed Phase 14), and one 0.40.0 release for both apps. |
 
 ### Rules every task inherits
 
@@ -65,6 +65,13 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D14 | Does a host or service the owner approved for Android also count as approved for desktop? | Task 12.3 | Yes for the same host, fields and trigger. Desktop still updates `docs/privacy.md` and `docs/desktop/sbom.md`. A desktop-only host or library asks separately (rule 3) |
 | D15 | Listen Together and Blend between desktop and phones (Listen Together struck 11 November 2026; Blend only) | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
 | D16 | Scanning a friend's Blend code on a PC, which usually has no rear camera | Task 12.23 | Show codes on desktop. Read a code from a pasted or dropped image. No webcam scanning in the first version |
+| D17 | How phone and desktop share the Wi-Fi sync code ([0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) O1) | Proposed Phase 14 | **Owner, 14 November 2026:** a shared pure-Kotlin `:riff-sync` module both apps build. Revises D10 for this module only |
+| D18 | Kyant's glass look on desktop (O2) | Proposed Phase 13 | **Owner, 14 November 2026:** in 0.40.0. Backdrop 2.0.1 publishes a desktop build; spike first. Adding it still needs the owner's yes (rule 3) |
+| D19 | Desktop version (O3, part of D11) | Task 11.1 | **Owner, 14 November 2026:** 0.40.0, the same as the phone |
+| D20 | How 0.40.0 is published (O4) | Task 11.9 | **Owner, 14 November 2026:** one GitHub release with Riff, Riff+ and the desktop installer |
+| D21 | Sync listener and announcer (O5) | Proposed Tasks 14.1, 14.2 | **Owner, 14 November 2026:** Ktor server and Windows' own mDNS through `riff_windows.dll` approved; the native change keeps its gate |
+| D22 | When the owner's sessions happen (O6) | R1.12, R1.13 | **Owner, 14 November 2026:** screen session early plus a short one at the end; listening once, after the last audio change |
+| D23 | When phone Automix work is ported (O7) | Proposed Phase 13 | **Owner, 14 November 2026:** after the phone's Automix overhaul is finished |
 
 ---
 
