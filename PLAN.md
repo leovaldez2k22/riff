@@ -801,6 +801,7 @@ Unless a task says otherwise, it also runs **Unit** before closing. The phases i
   - **Implementation Details:** Run with the machine alone. Include a 30-minute soak that makes a queue edit every 10 s, using `$D/PhaseThreeSoak.kt` with a new option.
   - **Verification Step:** **Native**, `:desktop:phaseThreeAcceptance` and the soak all pass, with 0 unexplained underruns. **Owner listening check:** repeat, reorder and add during playback sound clean.
   - **Native checkpoint 14 November 2026 (R1.13, still open):** Owner run 29/32 pass; compressed-gapless known flake passes alone, but startup and partial-batch failures repeat. Scheduling, buffer-fill and STA/COM-dispatch repair trials did not resolve them and are removed. No threshold/capacity change retained. [Evidence, startup-order observation and next owner-device isolation](docs/desktop/r1-13-native-diagnostic-2026-11-14.md). No window, audible or long-soak acceptance is claimed.
+  - **Selected-output follow-up 14 November 2026:** after the owner changed output, the three isolated checks and full muted **nativeBackgroundTest (32 tests / two suites, zero failures/errors/skips)** pass. Both hardware checks also pass with the exact original DLL; its gapless known flake passes a retry. No production/test source or acceptance threshold change retained. This verifies that output's muted native component only; listening, loopback/JFR, queue-edit and eight-hour evidence remain open. See the diagnostic report above.
 
 ## Phase 3: State and structure
 
