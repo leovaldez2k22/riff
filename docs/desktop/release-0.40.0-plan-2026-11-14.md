@@ -1,6 +1,6 @@
 # Desktop 0.40.0: bringing the phone's new features over, and one release for both apps
 
-14 November 2026. Status: a plan for the owner to read. Nothing in it is implemented or started. Each task below still starts only on the owner's word, one at a time, as `PLAN.md` requires.
+14 November 2026. Status: decisions O1 to O7 answered by the owner the same day (Part 4). Nothing in it is implemented or started. Each task below still starts only on the owner's word, one at a time, as `PLAN.md` requires.
 
 ## Why this plan exists
 
@@ -35,11 +35,53 @@ Effort sizes: **S** is one coding turn, **M** is two or three turns, **L** is mo
 
 ### 1.1 The glass (Kyant migration, Batch F)
 
-On the phone, every glass surface now uses Kyant's Backdrop library: liquid switches and sliders, the bottom tabs' pill, refraction with a colour fringe, highlight and shadow. That library runs on Android's graphics only. The desktop draws its own glass with Skia (`DesktopGlass.kt`).
+On the phone, every glass surface now uses Kyant's Backdrop library: liquid switches and sliders, the bottom tabs' pill, refraction with a colour fringe, highlight and shadow. The desktop draws its own glass with Skia (`DesktopGlass.kt`). **The owner wants the Kyant look on the desktop in 0.40.0 (O2, 14 November).**
+
+**Research, 14 November.** The owner named six projects to look at; Kyant's own repository was read too.
+
+**What the research found**
+
+Kyant's library is not Android-only. Backdrop 2.0.1, the version the phone uses, also publishes `io.github.kyant0:backdrop-desktop:2.0.1` on Maven Central (26 August 2026). It is Apache-2.0, and its jar is 139 KB. Its shaders are SkSL strings, run through Skiko's `RuntimeEffect` and `RuntimeShaderBuilder` on desktop, so the desktop runs the same shaders as the phone.
+
+The desktop build needs:
+
+| Dependency | It needs | The desktop has |
+|---|---|---|
+| Compose Multiplatform `foundation`, `ui`, `ui-graphics` | 1.12.0 | 1.12.2 |
+| Kotlin stdlib | 2.4.10 | 2.4.10 |
+| `io.github.kyant0:shapes` | 1.2.1, 47 KB | — |
+
+The desktop's versions satisfy all of these.
+
+**The approach**
+
+Use the same library on the desktop, and hand-port the phone's glass wrappers onto it, as D10 requires.
+
+**What the other projects are useful for**
+
+| Project | Platform | Licence | Use |
+|---|---|---|---|
+| shayann07/liquidglass | Compose Multiplatform, Skia on desktop | Apache-2.0 | Tuning reference: iOS-measured rim and refraction numbers, and adaptive render scale when frames are missed |
+| KaranocaVe/LiquidGlassAvaloniaUI | SkiaSharp, SkSL | MIT | Pass order reference: vibrancy → blur → lens → edge highlight |
+| rdev/liquid-glass-react | Web, SVG displacement | MIT | Rounded-box distance-field lens formula. Its CPU and SVG pipeline is not wanted |
+| creativoma/liquid-glass | Web, SVG turbulence | MIT | Noise displacement, not a lens. Not useful here |
+| pratikone/liquid-glass-WinUI | Win2D effect chain | None found | Read the idea only; copy nothing |
+| @specy/liquid-glass-react | — | — | Its npm page refused the fetch, so it was not read |
+
+None of these is needed if Kyant's desktop build works. They are fallbacks if it does not.
+
+**Not yet proven**
+
+- Whether Backdrop's desktop build renders correctly on Skiko's Windows backend (DirectX, with a software fallback), and how fast.
+- Whether it works with the desktop's offscreen gallery renderer.
+
+Glass work can be checked without the owner's screen session. The offscreen gallery (Task 5.1) renders PNG images without opening a window, and a frame-time probe can measure cost. The owner's screen session then looks at it once.
+
+**Needs approval.** Backdrop and Shapes are new desktop dependencies. Rule 3 needs the owner's yes, then `NOTICE.md` and `docs/desktop/sbom.md` entries, with the artifacts pinned and verified as the phone's are.
 
 | Phone change | Desktop | Effort |
 |---|---|---|
-| Kyant glass on every surface | **Adapt or defer. Owner decision O2.** Either redraw the look with Skia's shader effects (check the library's licence before using any of its shader code), or keep the desktop's current glass for 0.40.0 and match the look in a later update | L if adapted |
+| Kyant glass on every surface | **Port (O2).** Three steps. First a spike: Backdrop on one surface (the mini-player) in the offscreen gallery, with frame time measured. Then the shell scene and its layers, every switch, slider, tab pill, menu, dialog and sheet, in the phone's Phase 6 to 8 order. Last, the phone's tuning (fringe always on, bend and frost from the user's settings) and the solid and reduced-motion fallbacks. If the spike fails on Windows, write the effect in SkSL from the Apache/MIT references above instead | L |
 | Heat and battery saver no longer turn the glass down; both Look & feel notices removed | Port: check whether the desktop's power policy lowers glass, and remove that if it does | S |
 | Glass defaults (150 % intensity, 10 % frost) | Already part of 0.30.0 | — |
 
@@ -160,8 +202,8 @@ The phone's order is the owner's (14 November): Automix Phase 3 (and 4 if approv
 | Step | Phone | Desktop alongside |
 |---|---|---|
 | A | Automix Phase 3 (approved) | Owner's screen session (R1.12) for Phases 6 and 8 as they stand. That ticks most of 6 and 8, and finds desktop defects early. Then Phase 4's open OS tasks, and 12.3, 12.19, 12.24 |
-| B | Automix Phase 4, if the owner approves it | Phase 13 (below): Automix 0 to 2 port, scored on the PC's song sets |
-| C | Cache reduction | Phase 13: Automix Phase 3 port, the Part 1.3 screen and playback items, and the glass item from O2 |
+| B | Automix Phase 4, if the owner approves it | Phase 13 (below): the glass spike and then the Kyant port (O2), and the Part 1.3 screen and playback items |
+| C | Cache reduction | Phase 13: the whole Automix port (O7: after the phone's overhaul is finished), scored on the PC's song sets; the rest of the glass port |
 | D | Wi-Fi sync Phases 1 to 4 | Phase 14, each task in step with the phone's phase; cross-device checks phase by phase on the owner's phone and laptop |
 | E | Further updates | Their desktop rows; cache reduction port |
 | F | Full PR lane, both editions, phone checks | Phase 11 release tasks, then one listening session (R1.13) after the last audio change, then the 8-hour soak (11.8) |
@@ -227,24 +269,26 @@ Proposed (decision O4): one GitHub release, `v0.40.0`, with three files:
 
 Before that, check one thing: the phone's update check reads the GitHub release, so it must pick only the APK for its own edition and ignore the installer. The desktop's updater (11.4) reads only its own feed. The phone's update notice can then say a desktop app exists, without linking to anything new.
 
-## Part 4: decisions for the owner
+## Part 4: the owner's decisions (14 November 2026)
 
-| # | Question | Recommendation |
+| # | Question | Owner's answer |
 |---|---|---|
-| O1 | Sync code shared between the apps. Either (a) a small pure-Kotlin `:riff-sync` module both apps build, which changes `:app`'s build file and so revises D10 for this module only, or (b) separate copies kept identical by shared test vectors (the same messages, keys and merge cases checked by both apps' tests) | **(a).** The code is new, so there is no old hand-port to keep. Pairing and merge bugs between two copies would fail quietly. The module adds no library to the APK |
-| O2 | Kyant's glass look on the desktop in 0.40.0 | **Not in 0.40.0.** Keep the desktop's glass, take only the small changes in 1.1, and match the look in a later desktop update. Redrawing it is large work, and none of it can be checked while screens are held |
-| O3 | Desktop version 0.40.0 (part of D11's identity) | Yes |
-| O4 | One GitHub release with all three files, or separate releases | One release |
-| O5 | The desktop's listener and announcer: Ktor's server (the same family as the Ktor client the desktop already ships), and Windows' own network announcement through `riff_windows.dll` instead of a separate mDNS library | Yes to both. Windows already runs its own mDNS responder, and a second library on the same port can clash with it. The DLL change keeps its native-change gate |
-| O6 | When the screen session (R1.12) and listening session (R1.13) happen | Screen session early (step A); listening session once, after the last audio change (step F) |
-| O7 | Start Phase 13's Automix port while the phone does Automix Phase 3 (B and C above) | Yes. The PC song sets make it testable without the phone |
+| O1 | Sync code shared between the apps | **A shared module.** A small pure-Kotlin `:riff-sync` module, built by both apps. This revises D10 for this module only. `:app`'s build file gains one project dependency, and no library is added to the APK |
+| O2 | Kyant's glass look on the desktop | **In 0.40.0.** Approach in 1.1: Backdrop's own desktop build, after a spike. Adding the library still needs the owner's yes (rule 3) |
+| O3 | Desktop version | **0.40.0**, set at Task 11.1 |
+| O4 | Release format | **One GitHub release**, `v0.40.0`, with Riff, Riff+ and the desktop installer. First check that the phone's update check ignores the installer |
+| O5 | Listener and announcer | **Approved:** Ktor's server, and Windows' own network announcement through `riff_windows.dll`. The DLL change keeps its native-change gate |
+| O6 | Owner sessions | **Screen session early** (step A), with a short one at the end. **Listening session once**, after the last audio change (step F) |
+| O7 | When Automix is ported | **After the phone's Automix overhaul is finished**, not alongside Phase 3 |
 
 ## What happens next
 
-Nothing starts from this plan by itself. If the owner agrees:
+Nothing starts from this plan by itself.
 
-1. Record O1 to O7 in `PLAN.md`'s decision table.
-2. Add Phases 13 and 14 to `PLAN.md` as tasks.
-3. Add a row to the phone's Wi-Fi plan log saying the desktop tasks exist.
+- **Done, 14 November:** O1 to O7 are recorded in `PLAN.md`'s decision table as D17 to D23.
+- **Still to do, each on the owner's word:**
+  1. Add Phases 13 and 14 to `PLAN.md` as tasks.
+  2. Add a row to the phone's Wi-Fi plan log saying the desktop tasks exist.
+  3. Ask the owner to approve the Backdrop and Shapes dependencies before the glass spike.
 
 After that, each task waits for the owner's word, as before.
