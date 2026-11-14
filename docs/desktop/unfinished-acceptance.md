@@ -259,3 +259,5 @@ R1.13 listening follow-up: owner reports the six-to-twelve-second length change 
 R1.13 listening follow-up: owner confirms adding/reordering/removing upcoming songs during playback and pressing Next/Previous once each works, with sleep/repeat off. These scoped queue-edit/navigation scenarios pass; Repeat All and the 30-minute queue-edit soak are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports EQ preset selection and off/on switching during playback works, with the instructed audible change and no crackle/stop/restart. That scoped EQ check passes; other DSP controls and unobserved presets/profiles remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports the 0.75× → 1.25× → 1× speed check passed, with the instructed roughly preserved musical pitch and no crackle/unexpected pause/restart. That scoped speed check passes; measured accuracy, seeking and other DSP checks are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
