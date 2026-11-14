@@ -55,7 +55,8 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing")))
+        if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
         if(args.getOrNull(1)=="visualizer"){finish(VisualizerGallery.render());return}
         if(args.getOrNull(1)=="pitch"){finish(PitchGallery.render());return}
         if(args.getOrNull(1)=="output-routes"){finish(RouteGallery.render());return}

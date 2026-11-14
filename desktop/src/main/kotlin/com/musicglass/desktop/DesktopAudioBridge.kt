@@ -15,6 +15,13 @@ internal class DesktopAudioBridge(
     private val workerMainClass:String="com.musicglass.desktop.AudioWorkerMain",
     private val inspectLaunch:((ProcessBuilder)->Unit)?=null
 ) : AutoCloseable {
+    private val desiredSing=java.util.concurrent.atomic.AtomicReference<AudioCommand.SetSing?>()
+    fun setSingPolicy(enabled:Boolean,generation:Long){
+        require(generation>0)
+        val command=AudioCommand.SetSing(nextId(),generation,enabled)
+        while(true){val old=desiredSing.get();if(old!=null&&old.generation>=generation)return;if(desiredSing.compareAndSet(old,command))break}
+        if(connected)post(command)
+    }
     private val visualizerGuard=Any()
     private var visualizerGeneration=0L
     private var visualizerEnabled=false
@@ -30,6 +37,7 @@ internal class DesktopAudioBridge(
     }
     private fun afterCommand(command:AudioCommand,result:AudioResult):AudioResult{
         if(command is AudioCommand.Handshake&&result.success){
+            desiredSing.get()?.let{sendCommand(it)}
             val replay=synchronized(visualizerGuard){if(visualizerEnabled)AudioCommand.SetVisualizer(nextId(),visualizerGeneration,true)else null}
             replay?.let{sendCommand(it)}
         }

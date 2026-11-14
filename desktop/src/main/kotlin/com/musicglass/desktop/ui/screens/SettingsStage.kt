@@ -71,6 +71,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
                     }
                     SettingsSection.Library->{
+                        item{SettingsCard("Sing") {DataAction("Clear Sing instrumentals"){dispatch(DesktopCommand.OpenSing)}}}
                         item{RiffText("Not interested",style=RiffText.sectionHeading);RiffText("Songs and artists that never play automatically for this account. A song you choose directly can play once. Kept only on this device.",color=RiffColors.muted,maxLines=4)}
                         if(neverPlay.isEmpty())item{RiffText("No songs or artists blocked")}
                         items(neverPlay.asReversed(),key={"never:${it.artist}:${it.key}"}){entry->

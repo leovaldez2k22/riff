@@ -586,3 +586,38 @@ val buildWebView2Native=tasks.register<Exec>("buildWebView2Native") {
 }
 tasks.matching{it.name=="run"||it.name=="createDistributable"}.configureEach{dependsOn(buildWebView2Native)}
 tasks.processResources{from(rootProject.file("licenses/WEBVIEW2-BSD-3-CLAUSE.txt")){into("META-INF/licenses")}}
+
+// R2.27: owner approved bundling Android's exact Spleeter asset, 14 November 2026.
+val copyDesktopSingModel=tasks.register<Copy>("copyDesktopSingModel"){
+    val model=rootProject.file("app/src/plus/assets/sing/spleeter-2stems.onnx")
+    from(model);into(layout.buildDirectory.dir("generated/riffResources/sing"))
+    doFirst{
+        check(model.length()==78610631L)
+        val hash=MessageDigest.getInstance("SHA-256")
+        model.inputStream().use{input->val bytes=ByteArray(65536);while(true){val n=input.read(bytes);if(n<0)break;hash.update(bytes,0,n)}}
+        check(hash.digest().joinToString(""){"%02x".format(it)}=="6fab07d704beb79a562f4f2244583400a688d34606e3108a8d6ff05a1640e4ce"){"Sing model differs from the owner-approved Android asset"}
+    }
+}
+tasks.processResources{dependsOn(copyDesktopSingModel);from(rootProject.file("licenses/SPLEETER-MIT.txt")){into("META-INF/licenses")}}
+
+// Decode + CPU inference only. This never opens a WASAPI endpoint or app window.
+tasks.register<JavaExec>("singBenchmark"){
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.SingBenchmark")
+    maxHeapSize="1536m"
+    systemProperty("java.awt.headless","true")
+    systemProperty("riff.native.dir",layout.buildDirectory.dir("native").get().asFile.absolutePath)
+    args(providers.gradleProperty("riffSingSource").getOrElse(rootProject.file("artifacts/desktop/phase1/corpus/reference-long.flac").absolutePath),providers.gradleProperty("riffSingEvidence").getOrElse(rootProject.file("artifacts/desktop/r2-27-sing/benchmark").absolutePath))
+}
+
+// Actual prepared model PCM + FFmpeg/SoundTouch, with an injected memory output only.
+tasks.register<JavaExec>("singPipelineProbe"){
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.SingPipelineProbe")
+    maxHeapSize="1024m"
+    systemProperty("java.awt.headless","true")
+    systemProperty("riff.native.dir",layout.buildDirectory.dir("native").get().asFile.absolutePath)
+    args(rootProject.file("artifacts/desktop/r2-27-sing/full-song-vocals/source.m4a").absolutePath,rootProject.file("artifacts/desktop/r2-27-sing/full-song-vocals-benchmark").absolutePath,rootProject.file("artifacts/desktop/r2-27-sing/pipeline").absolutePath)
+}

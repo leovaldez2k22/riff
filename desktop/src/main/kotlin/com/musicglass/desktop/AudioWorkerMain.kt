@@ -75,7 +75,7 @@ internal object AudioWorkerMain {
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Audio configuration queue is busy")))}
                         continue
                     }
-                    if(command is AudioCommand.ProbeMedia && handshake) {
+                    if((command is AudioCommand.ProbeMedia||command is AudioCommand.AcquireSingSource) && handshake) {
                         try {metadata.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Metadata probe queue is busy")))}
                         continue
