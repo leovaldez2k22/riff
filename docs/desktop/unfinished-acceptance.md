@@ -243,3 +243,5 @@ R1.13 listening follow-up: owner reports the instructed Smart natural handoff on
 R1.13 listening follow-up: owner reports the instructed Automix natural handoff works. Plain, Smart and Automix have scoped listening passes on the supplied pair. Mid-overlap edits, no-fade comparison and other unobserved rows remain pending; internal analysis/fallback paths and album gapless behavior are not inferred. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 listening follow-up: owner reports the normal handoff works with transitions and repeat off. That scoped no-transition check passes; sample-contiguous album gapless acceptance still needs suitable material. Repeat/sleep suppression and the remaining session rows are unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 listening follow-up: owner reports Repeat One works with Crossfade enabled and another song queued, repeating the same song without a blend into the queued song. That suppression check passes; sleep behavior and mid-overlap cancellation remain pending. [Session ledger](r1-13-listening-session-2026-11-14.md).
