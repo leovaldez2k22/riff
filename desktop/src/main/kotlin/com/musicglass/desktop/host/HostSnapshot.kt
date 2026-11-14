@@ -16,6 +16,7 @@ internal sealed interface DesktopCommand {
     data class OsCapabilityNotice(val message: String) : Shell
     data object Quit : DesktopCommand
     data class SetLyricsBlur(val enabled:Boolean):Shell
+    data class SetVisualizerShown(val enabled:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
@@ -161,6 +162,7 @@ internal data class HostSnapshot(
     val running: Boolean = true,
     val closeToTray: Boolean = false,
     val globalShortcutsEnabled: Boolean = false,
+    val visualizerShown:Boolean=false,
     val reducedMotion: Boolean = false,
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,

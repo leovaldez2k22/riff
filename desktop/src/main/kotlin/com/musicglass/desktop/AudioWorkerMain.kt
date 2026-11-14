@@ -18,6 +18,8 @@ internal object AudioWorkerMain {
         val running = AtomicBoolean(true)
         val reliable = ArrayBlockingQueue<AudioIpcTransport.IpcMessage>(256)
         val latestClock = AtomicReference<AudioEvent.ClockAnchor?>()
+        val latestVisualizer=AtomicReference<AudioEvent.VisualizerFrame?>()
+        val visualizerPolicy=AtomicReference<AudioCommand.SetVisualizer?>()
         val output = DataOutputStream(BufferedOutputStream(System.out))
         val writer = Thread({
             try {
@@ -27,6 +29,7 @@ internal object AudioWorkerMain {
                         is AudioIpcTransport.IpcMessage.Event -> AudioIpcTransport.writeEvent(output, message.event)
                     } }
                     latestClock.getAndSet(null)?.let { AudioIpcTransport.writeEvent(output, it) }
+                    latestVisualizer.getAndSet(null)?.let{frame->if(visualizerPolicy.get()?.let{it.enabled&&it.generation==frame.generation}==true)AudioIpcTransport.writeEvent(output,frame)}
                 }
             } catch (_: Exception) { running.set(false) }
         }, "RiffWorkerEvents").apply { isDaemon = true; start() }
@@ -42,6 +45,7 @@ internal object AudioWorkerMain {
             },{owner,sequence->reliable.offer(AudioIpcTransport.IpcMessage.Event(AudioEvent.Fault(sequence,0,"ACCOUNT_SESSION_EXPIRED","Music session expired",true,owner,sequence))) }).use { sessions ->
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> latestClock.set(event)
+                is AudioEvent.VisualizerFrame -> latestVisualizer.set(event)
                 else -> check(reliable.offer(AudioIpcTransport.IpcMessage.Event(event))) { "Worker event queue full" }
             } }, decoderFactory = PcmDecoderFactory { source ->
                 val account=accountAudioTicket(source)
@@ -54,6 +58,7 @@ internal object AudioWorkerMain {
                 var handshake = false
                 while (running.get()) {
                     val command = try { AudioIpcTransport.readCommand(input) } catch (_: EOFException) { break }
+                    if(command is AudioCommand.SetVisualizer&&handshake){visualizerPolicy.set(command);latestVisualizer.set(null)}
                     if((command is AudioCommand.CancelPendingOperation||command is AudioCommand.MusicSessionUpdate)&&handshake){activeOperation?.cancel(true)}
                     if(handshake&&(command is AudioCommand.LoadQueue||command is AudioCommand.Seek||command is AudioCommand.SelectEntry)){
                         // PLAN.md Task 2.8: a select may open a decoder, so it runs here too, replacing any earlier one.

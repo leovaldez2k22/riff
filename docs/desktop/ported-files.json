@@ -1860,6 +1860,36 @@
       "android": "app/src/testPlus/java/com/musicglass/personal/PhaseFiveTest.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
       "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopVisualizer.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/Visualizer.kt",
+      "portedFrom": "406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa",
+      "note": "R2.22: passive post-mix stereo-float tap, nonblocking 2048-sample mono ring, shared 1024-point FFT/24 Android log bands, lifecycle/visibility and reduced-motion still. Desktop deliberately taps both decks after mixing instead of Android main-player-only; headless authorization while R1.13 stays held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/VisualizerStrip.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/Visualizer.kt",
+      "portedFrom": "406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa",
+      "note": "R2.22: passive post-mix stereo-float tap, nonblocking 2048-sample mono ring, shared 1024-point FFT/24 Android log bands, lifecycle/visibility and reduced-motion still. Desktop deliberately taps both decks after mixing instead of Android main-player-only; headless authorization while R1.13 stays held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/NowPlayingStage.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/Visualizer.kt",
+      "portedFrom": "406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa",
+      "note": "R2.22: passive post-mix stereo-float tap, nonblocking 2048-sample mono ring, shared 1024-point FFT/24 Android log bands, lifecycle/visibility and reduced-motion still. Desktop deliberately taps both decks after mixing instead of Android main-player-only; headless authorization while R1.13 stays held."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt",
+      "android": "app/src/plus/java/com/musicglass/personal/Visualizer.kt",
+      "portedFrom": "406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa",
+      "note": "R2.22: passive post-mix stereo-float tap, nonblocking 2048-sample mono ring, shared 1024-point FFT/24 Android log bands, lifecycle/visibility and reduced-motion still. Desktop deliberately taps both decks after mixing instead of Android main-player-only; headless authorization while R1.13 stays held."
+    },
+    {
+      "desktop": "desktop/src/test/kotlin/com/musicglass/desktop/VisualizerTest.kt",
+      "android": "app/src/testPlus/java/com/musicglass/personal/PhaseFiveTest.kt",
+      "portedFrom": "406ddf2c7f2777e6805cdebc6b28b4aefe4b89aa",
+      "note": "R2.22: passive post-mix stereo-float tap, nonblocking 2048-sample mono ring, shared 1024-point FFT/24 Android log bands, lifecycle/visibility and reduced-motion still. Desktop deliberately taps both decks after mixing instead of Android main-player-only; headless authorization while R1.13 stays held."
     }
   ]
 }

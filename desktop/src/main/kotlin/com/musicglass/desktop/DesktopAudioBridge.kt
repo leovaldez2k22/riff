@@ -15,6 +15,26 @@ internal class DesktopAudioBridge(
     private val workerMainClass:String="com.musicglass.desktop.AudioWorkerMain",
     private val inspectLaunch:((ProcessBuilder)->Unit)?=null
 ) : AutoCloseable {
+    private val visualizerGuard=Any()
+    private var visualizerGeneration=0L
+    private var visualizerEnabled=false
+    private val mutableVisualizer=MutableStateFlow<AudioEvent.VisualizerFrame?>(null)
+    val visualizer:StateFlow<AudioEvent.VisualizerFrame?> = mutableVisualizer
+    fun setVisualizerEnabled(enabled:Boolean){
+        val command=synchronized(visualizerGuard){
+            if(visualizerEnabled==enabled)return
+            visualizerEnabled=enabled;visualizerGeneration++;mutableVisualizer.value=null
+            AudioCommand.SetVisualizer(nextId(),visualizerGeneration,enabled)
+        }
+        if(connected)post(command)
+    }
+    private fun afterCommand(command:AudioCommand,result:AudioResult):AudioResult{
+        if(command is AudioCommand.Handshake&&result.success){
+            val replay=synchronized(visualizerGuard){if(visualizerEnabled)AudioCommand.SetVisualizer(nextId(),visualizerGeneration,true)else null}
+            replay?.let{sendCommand(it)}
+        }
+        return result
+    }
     private val ids = AtomicLong()
     private val pending = ConcurrentHashMap<Long, CompletableFuture<AudioResult>>()
     private val lifecycle = Any()
@@ -47,6 +67,7 @@ internal class DesktopAudioBridge(
     val playbackState: StateFlow<AudioEvent.PlaybackStateChanged?> = mutablePlayback
     private fun event(value: AudioEvent) {
         when (value) {
+            is AudioEvent.VisualizerFrame -> synchronized(visualizerGuard){if(visualizerEnabled&&value.generation==visualizerGeneration)mutableVisualizer.value=checkedVisualizerFrame(value)}
             is AudioEvent.OutputRoute -> check(mutableOutputRoutes.tryEmit(checkedOutputRoute(value))){"Output route event queue full"}
             is AudioEvent.ClockAnchor -> mutableClock.value = value
             is AudioEvent.TrackTransition -> mutableTransition.value = value
@@ -98,11 +119,11 @@ internal class DesktopAudioBridge(
     fun sendCommand(command: AudioCommand, timeoutSeconds: Long? = null): AudioResult = try {
         onCommand(command)
         ensureWorker()
-        local?.let { return it.execute(command) }
+        local?.let { return afterCommand(command,it.execute(command)) }
         val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done
         try {
             synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), command) }
-            done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS)
+            afterCommand(command,done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS))
         } finally { pending.remove(command.requestId) }
     } catch (t: Exception) {
         AudioResult(command.requestId, false, 0, "Audio worker unavailable (${t.javaClass.simpleName})")
@@ -132,6 +153,7 @@ internal class DesktopAudioBridge(
     fun restartWorker() = synchronized(lifecycle) {
         check(!closed)
         generation++
+        mutableVisualizer.value=null
         output?.runCatching { close() };output=null
         worker?.let { it.destroy();if(!it.waitFor(2,TimeUnit.SECONDS))it.destroyForcibly().waitFor(2,TimeUnit.SECONDS) }
         worker=null;local?.close();local=null

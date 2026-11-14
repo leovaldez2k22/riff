@@ -68,6 +68,8 @@ internal object AudioIpcTransport {
     const val TAG_CMD_OUTPUT_DEVICE:Byte=0x19
     const val TAG_CMD_LIST_OUTPUT_DEVICES:Byte=0x1A
 
+    const val TAG_CMD_VISUALIZER:Byte=0x1D
+    const val TAG_EVT_VISUALIZER:Byte=0x28
     const val TAG_CMD_WATCH_OUTPUT:Byte=0x1C
     const val TAG_EVT_OUTPUT_ROUTE:Byte=0x27
     const val TAG_CMD_MUSIC_SESSION:Byte=0x1B
@@ -79,6 +81,7 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (cmd) {
+            is AudioCommand.SetVisualizer -> {require(cmd.generation>0);baos.write(TAG_CMD_VISUALIZER.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.WatchOutput -> {require(cmd.generation>0);baos.write(TAG_CMD_WATCH_OUTPUT.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.generation);dataOut.writeBoolean(cmd.enabled)}
             is AudioCommand.MusicSessionUpdate -> {
                 baos.write(TAG_CMD_MUSIC_SESSION.toInt());dataOut.writeLong(cmd.requestId);dataOut.writeLong(cmd.sequence);dataOut.writeBoolean(cmd.session!=null)
@@ -185,6 +188,7 @@ internal object AudioIpcTransport {
         val tag = dataIn.readByte()
 
         val command=when (tag) {
+            TAG_CMD_VISUALIZER -> AudioCommand.SetVisualizer(dataIn.readLong(),dataIn.readLong(),dataIn.readBoolean()).also{require(it.generation>0)}
             TAG_CMD_MUSIC_SESSION -> {
                 val id=dataIn.readLong();val sequence=dataIn.readLong()
                 val session=if(dataIn.readBoolean()){val size=dataIn.readInt();require(size in 1..60000);val bytes=ByteArray(size);dataIn.readFully(bytes);try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}}else null
@@ -325,6 +329,7 @@ internal object AudioIpcTransport {
         val dataOut = DataOutputStream(baos)
 
         when (evt) {
+            is AudioEvent.VisualizerFrame -> {checkedVisualizerFrame(evt);baos.write(TAG_EVT_VISUALIZER.toInt());dataOut.writeLong(evt.sequenceNumber);dataOut.writeLong(evt.timelineEpoch);dataOut.writeLong(evt.generation);evt.levels.forEach(dataOut::writeFloat)}
             is AudioEvent.OutputRoute -> {checkedOutputRoute(evt);baos.write(TAG_EVT_OUTPUT_ROUTE.toInt());dataOut.writeLong(evt.sequenceNumber);dataOut.writeLong(evt.timelineEpoch);dataOut.writeLong(evt.generation);dataOut.writeUTF(evt.endpointId);dataOut.writeBoolean(evt.available);dataOut.writeBoolean(evt.muted);dataOut.writeFloat(evt.volume);dataOut.writeBoolean(evt.interrupted)}
             is AudioEvent.PlaybackStateChanged -> {
                 baos.write(TAG_EVT_PLAYBACK_STATE.toInt())
@@ -444,6 +449,7 @@ internal object AudioIpcTransport {
 
     private fun decodeEventFromStream(tag: Byte, dataIn: DataInputStream): AudioEvent {
         return when (tag) {
+            TAG_EVT_VISUALIZER -> checkedVisualizerFrame(AudioEvent.VisualizerFrame(dataIn.readLong(),dataIn.readLong(),dataIn.readLong(),List(24){dataIn.readFloat()}))
             TAG_EVT_OUTPUT_ROUTE -> checkedOutputRoute(AudioEvent.OutputRoute(dataIn.readLong(),dataIn.readLong(),dataIn.readLong(),dataIn.readUTF(),dataIn.readBoolean(),dataIn.readBoolean(),dataIn.readFloat(),dataIn.readBoolean()))
             TAG_EVT_PLAYBACK_STATE -> AudioEvent.PlaybackStateChanged(
                 sequenceNumber = dataIn.readLong(),
