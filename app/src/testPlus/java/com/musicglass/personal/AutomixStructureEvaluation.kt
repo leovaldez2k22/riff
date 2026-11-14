@@ -15,7 +15,8 @@ import org.junit.Test
  * less Android's decoder), over the whole songs `scripts/automix/extract_songs.py` wrote (48 kHz stereo). Runs only when
  * RIFF_AUTOMIX_SONGS names that folder; the songs stay on the owner's PC, so elsewhere it does nothing. Writes
  * `structure.json` there: each song's grid, cues, phrase lines, outro and entry, and a per-second loudness strip, for
- * the owner's marking sheet. RIFF_AUTOMIX_ONLY (song numbers, comma-separated) limits the run; pass `--rerun`.
+ * the owner's marking sheet. RIFF_AUTOMIX_ONLY (song numbers, comma-separated) limits the run; RIFF_AUTOMIX_GATE sets the
+ * downbeat gate instead of the phone's and writes `structure-gate<value>.json`. Pass `--rerun`.
  */
 class AutomixStructureEvaluation {
     private class PcBeatLogits(model: ByteArray) : BeatLogits {
@@ -43,6 +44,7 @@ class AutomixStructureEvaluation {
         val model = PcBeatLogits(asset.readBytes())
         val songs = Regex("\"n\": (\\d+),[^}]*?\"durationMs\": (\\d+)").findAll(File(folder, "songs.json").readText())
             .map { it.groupValues[1].toInt() to it.groupValues[2].toLong() }.toList()
+        val gate = System.getenv("RIFF_AUTOMIX_GATE")?.toFloat()
         val only = System.getenv("RIFF_AUTOMIX_ONLY")?.split(',')?.map { it.trim().toInt() }?.toSet()
         val rows = songs.filter { only == null || it.first in only }.map { (n, durationMs) ->
             val started = System.nanoTime()
@@ -67,7 +69,7 @@ class AutomixStructureEvaluation {
             val envelope = builder.build(durationMs)
             val grid = modelBeats(mono, rate, 0, model)?.let { bassChecked(it, envelope) }
             val s = readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb),
-                ChromaFrames(0, frames))
+                ChromaFrames(0, frames), gate ?: PHRASE_DOWNBEAT_CONFIDENCE)
             val ms = (System.nanoTime() - started) / 1_000_000
             val k = envelope.kDb ?: envelope.loudnessDb
             val strip = (0 until k.size / 10).map { sec -> (0 until 10).maxOf { k[sec * 10 + it] } }
@@ -82,6 +84,6 @@ class AutomixStructureEvaluation {
                 append(",\"strip\":${strip.joinToString(",", "[", "]") { "%.1f".format(java.util.Locale.ROOT, it) }}}")
             }
         }
-        File(folder, "structure.json").writeText(rows.joinToString(",\n", "[\n", "\n]\n"))
+        File(folder, if (gate == null) "structure.json" else "structure-gate$gate.json").writeText(rows.joinToString(",\n", "[\n", "\n]\n"))
     }
 }

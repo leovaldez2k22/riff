@@ -49,12 +49,15 @@ private const val LEVEL_SCALE_DB = 4.0
 /** 2.8: chroma frames by index; frame i is centred at [startMs] + [CHROMA_CENTRE_MS] + i × [CHROMA_FRAME_MS]. */
 internal class ChromaFrames(val startMs: Long, val frames: List<DoubleArray?>)
 
-/** 2.8: [song]'s structure from its whole envelope (with the model's beats) and its chroma frames. */
-internal fun readStructure(song: TrackEnvelope, chroma: ChromaFrames): SongStructure {
+/**
+ * 2.8: [song]'s structure from its whole envelope (with the model's beats) and its chroma frames; none where the
+ * downbeats are less sure than [downbeatGate].
+ */
+internal fun readStructure(song: TrackEnvelope, chroma: ChromaFrames, downbeatGate: Float = PHRASE_DOWNBEAT_CONFIDENCE): SongStructure {
     val none = SongStructure.none(song.durationMs)
     val grid = song.beats ?: return none
     val downs = grid.downbeatsMs
-    if (grid.downbeatConfidence < PHRASE_DOWNBEAT_CONFIDENCE || downs.size < PHRASE_LONG_BARS * 2 + 1) return none
+    if (grid.downbeatConfidence < downbeatGate || downs.size < PHRASE_LONG_BARS * 2 + 1) return none
     val bars = downs.size - 1
     val lane = song.kDb?.takeIf { it.size == song.loudnessDb.size } ?: song.loudnessDb
     val level = FloatArray(bars) { song.meanDb(lane, downs[it], downs[it + 1]) ?: -120f }

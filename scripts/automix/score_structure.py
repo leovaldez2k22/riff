@@ -1,6 +1,6 @@
 """Score Automix plan 2.8's whole-song structure against the owner's marks from mark_sheet.py.
 
-Usage: python scripts/automix/score_structure.py <songs folder> <marks.json>
+Usage: python scripts/automix/score_structure.py <songs folder> <marks.json> [structure file]
 
 Only songs marked Done count. A guessed change is a hit when the owner kept it (Right) or moved it by at most one
 bar (guesses left unjudged are not counted); the owner's changes are the kept and moved guesses plus the ones the owner added. Reported: precision (guesses
@@ -17,8 +17,8 @@ def bar_ms(song):
     return 4 * 60_000 / song["bpm"] if song.get("bpm") else 2_000
 
 
-def main(folder, marks_path):
-    songs = {s["n"]: s for s in json.load(open(os.path.join(folder, "structure.json"), encoding="utf-8"))}
+def main(folder, marks_path, structure="structure.json"):
+    songs = {s["n"]: s for s in json.load(open(os.path.join(folder, structure), encoding="utf-8"))}
     names = {s["n"]: s["file"] for s in json.load(open(os.path.join(folder, "songs.json"), encoding="utf-8"))}
     marks = {int(k): v for k, v in json.load(open(marks_path, encoding="utf-8"))["marks"].items() if v.get("done")}
     hits = guesses = found = truths = 0
@@ -66,9 +66,9 @@ def main(folder, marks_path):
               f"- Entry agrees: {pct(entry_ok, entry_n)}",
               f"- Endings: {', '.join(f'{k} {v}' for k, v in sorted(endings.items()))}", "",
               "| # | Song | BPM | Guesses hit | Marks found | Outro | Entry | Ends |", "|---|---|---|---|---|---|---|---|", *lines, ""]
-    open(os.path.join(folder, "structure-report.md"), "w", encoding="utf-8").write("\n".join(report))
+    open(os.path.join(folder, os.path.splitext(structure)[0] + "-report.md"), "w", encoding="utf-8").write("\n".join(report))
     print("\n".join(report))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
