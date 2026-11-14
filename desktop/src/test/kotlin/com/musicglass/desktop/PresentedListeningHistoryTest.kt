@@ -62,6 +62,13 @@ class PresentedListeningHistoryTest {
         awaitHeard(data,13000)
         assertEquals(2,data.history.summary(Scopes.LOCAL).plays)
     }
+    @Test fun aSilenceJumpAdvancesLyricsPositionWithoutCreditingUnheardTime()=withLibrary{data,_->
+        data.presented(anchor(0,"a").copy(contentPositionMs=0,presentation=AudioPresentation("a",0,1f,0,0)),a)
+        data.presented(anchor(48000,"a").copy(contentPositionMs=9000,presentation=AudioPresentation("a",9000,1f,0,0)),a)
+        data.presented(anchor(96000,"a").copy(contentPositionMs=10000,presentation=AudioPresentation("a",10000,1f,0,0)),a)
+        awaitHeard(data,2000)
+        assertEquals(0,data.history.summary(Scopes.LOCAL).plays)
+    }
     @Test fun fractionalAnchorFramesDoNotLoseMilliseconds()=withLibrary{data,_->
         data.presented(anchor(0,"a"),a)
         for(frame in 1L..48000L step 97)data.presented(anchor(frame,"a"),a)

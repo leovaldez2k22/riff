@@ -29,7 +29,7 @@ class SingIntegrationTest {
   for(c in listOf(AudioCommand.SetSing(1,2,true),AudioCommand.AcquireSingSource(2,"entry",UUID.randomUUID().toString()),AudioCommand.PrepareSource(3,"entry","local",0,singReference=ref),AudioCommand.PrepareSources(4,listOf(PreparedSource("entry","local",singReference=ref)))))assertEquals(c,roundTrip(c))
   for(refBad in listOf("../bad",ref+"x","a".repeat(129)))assertFails{roundTrip(AudioCommand.PrepareSource(1,"e","x",0,singReference=refBad))}
   assertFails{roundTrip(AudioCommand.SetSing(1,0,true))};assertFails{roundTrip(AudioCommand.AcquireSingSource(1,"e","../bad"))}
-  assertEquals(21,AudioProtocol.MINOR_VERSION)
+  assertEquals(22,AudioProtocol.MINOR_VERSION)
  }
  @Test fun ownerAndLocalFingerprintChangeTheCacheReference(){
   val song=FixtureTracks.all.first().copy(id="youtube:sing0000001",scope="guest",sourcePath="youtube:sing0000001")

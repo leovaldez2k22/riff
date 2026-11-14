@@ -88,6 +88,11 @@ internal class PlaybackController(private val host: HostContext) {
                     persistPlaybackSnapshot()
                     audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),policy))
                 }
+                is DesktopCommand.SetSkipAllSilence -> {
+                    mutableState.value=snapshot.copy(skipAllSilence=command.enabled)
+                    persistPlaybackSnapshot()
+                    audio(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),command.enabled))
+                }
                 is DesktopCommand.SetSkipEndSilence -> {
                     mutableState.value=snapshot.copy(skipEndSilence=command.enabled)
                     persistPlaybackSnapshot()

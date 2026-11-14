@@ -181,3 +181,7 @@ No screen code changed. Focused actual offscreen output controls cover the exist
 Register coverage: **290 source files, zero missing rows, 108 unfinished** after this audit. Drift watch: **93 pairs**, only the two pre-existing ArtworkMath/DesignTokens/RiffApp warnings; receipt `artifacts/desktop/r2-10-drift.json`.
 
 **Final desktop lane: PASS_LOCAL.** Compile, unit and provider-jvm pass; **125 suites / 678 tests, zero failures/skips**. Receipts: `artifacts/quality/lanes/r2-10-desktop-final/lane-summary.json` and `desktop-unit.json`. The earlier lane receipt (`r2-10-desktop/`) retains its 671-pass/seven-failure result; failures were fixed, not reclassified as flakes.
+
+## R2.29 follow-up, 14 November 2026
+
+The historical missing-all-silence notes above are resolved by PLAN 7.11: [implementation, oracle/PCM/host/backup/UI/desktop lane receipts](all-silence-status.md). AudioBoostSettings is now adapted; SettingsSound still retains R3.2/R3.4 layout work and transition/analysis integration remains R2.30. Android uses its default Media3 1.11.1 processor, with 100 ms candidate ring, 20% retained quiet, two-second maximum and PCM16 threshold 1024. Desktop uses those rules on Float32 mixed audio and maps retained ranges to both source timelines; master mute does not create silence candidates. End-silence classical protection is unchanged. No native edit or fresh audible acceptance was needed to implement the headless task; R1.13 remains held.

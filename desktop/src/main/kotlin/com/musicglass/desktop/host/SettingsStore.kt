@@ -48,6 +48,7 @@ internal data class DesktopSettings(
     val crossfadeEnabled: Boolean = false,
     val outputDeviceId:String?=null,
     val skipEndSilence: Boolean = false,
+    val skipAllSilence: Boolean = false,
     val resumeOutput:Boolean=false,
     val pauseOnMute:Boolean=false,
     val unmeteredQuality:StreamQuality=StreamQuality.Medium,
@@ -72,7 +73,7 @@ internal data class DesktopSettings(
         put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("singEnabled",singEnabled);put("visualizerShown",visualizerShown);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
-        put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
+        put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipAllSilence",skipAllSilence);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost);put("boostPercent",boostPercent); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
         put("searchSuggestions", searchSuggestionsEnabled); put("lyricsRomanMode", lyricsRomanMode.name)
     }
@@ -108,6 +109,7 @@ internal data class DesktopSettings(
                 dataSaver=field("dataSaver"){it.booleanOrNull}?:d.dataSaver,
                 cacheSizeBytes=field("cacheSizeBytes"){it.longOrNull}?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:d.cacheSizeBytes,
                 outputDeviceId=field("outputDeviceId"){if(it.isString)it.contentOrNull?.let(::checkedOutputDeviceId)else null},
+                skipAllSilence=field("skipAllSilence"){it.booleanOrNull}?:false,
                 skipEndSilence=field("skipEndSilence"){it.booleanOrNull}?:d.skipEndSilence,
                 crossfadeEnabled = field("crossfade") { it.booleanOrNull } ?: d.crossfadeEnabled,
                 equalizer = runCatching { json["equalizer"]?.jsonObject?.let(::equalizerFromJson) }.getOrNull() ?: d.equalizer,
@@ -128,7 +130,7 @@ internal data class DesktopSettings(
             outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
             lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, singEnabled=snapshot.singEnabled, visualizerShown=snapshot.visualizerShown, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
-            unmeteredQuality=snapshot.unmeteredQuality,meteredQuality=snapshot.meteredQuality,dataSaver=snapshot.dataSaver,cacheSizeBytes=snapshot.cacheSizeBytes,skipEndSilence=snapshot.skipEndSilence,blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
+            unmeteredQuality=snapshot.unmeteredQuality,meteredQuality=snapshot.meteredQuality,dataSaver=snapshot.dataSaver,cacheSizeBytes=snapshot.cacheSizeBytes,skipAllSilence=snapshot.skipAllSilence,skipEndSilence=snapshot.skipEndSilence,blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
             volumeBoost = snapshot.volumeBoost,boostPercent=snapshot.boostPercent, normalizationEnabled = snapshot.normalizationEnabled,
             episodePlaybackRate = snapshot.episodePlaybackRate, searchSuggestionsEnabled = snapshot.searchSuggestionsEnabled,
@@ -142,7 +144,7 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     resumeOutput=settings.resumeOutput,pauseOnMute=settings.pauseOnMute,
     djMode=settings.djMode,
     outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
-    unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
+    unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipAllSilence=settings.skipAllSilence,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
     singEnabled=settings.singEnabled,visualizerShown=settings.visualizerShown,lyricsTranslation=settings.lyricsTranslation,lyricsBlur=settings.lyricsBlur,glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,

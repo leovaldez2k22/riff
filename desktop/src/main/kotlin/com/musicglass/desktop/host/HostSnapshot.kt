@@ -82,6 +82,7 @@ internal sealed interface DesktopCommand {
     data class SetOutputDevice(val endpointId:String?):Playback
     data class SetStreamingPolicy(val policy:DesktopStreamingPolicy):Playback
     data class SetSkipEndSilence(val enabled:Boolean):Playback
+    data class SetSkipAllSilence(val enabled:Boolean):Playback
     data class SetBlend(val mode:BlendMode,val durationMs:Int,val enabled:Boolean=true):Playback
     data class SetCrossfadeEnabled(val enabled: Boolean) : Playback
     data class OpenAlbumDetail(val albumId: String) : Shell
@@ -208,6 +209,7 @@ internal data class HostSnapshot(
     val outputRouteState:AudioEvent.OutputRoute?=null,
     val outputDevices:OutputDeviceState=OutputDeviceState(),
     val skipEndSilence: Boolean = false,
+    val skipAllSilence: Boolean = false,
     val resumeOutput:Boolean=false,
     val pauseOnMute:Boolean=false,
     val unmeteredQuality:StreamQuality=StreamQuality.Medium,

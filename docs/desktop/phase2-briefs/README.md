@@ -118,3 +118,7 @@ Everything runs `--offline`. If Gradle says an artifact is missing offline, stop
 - Android's answers Q1 to Q25: section 3 of `docs/feature-implementation-plan-0.30.0-2026-11-07.md`. They were proposals; **the owner's actual answers are in that file's implementation log (section 7)**, and several differ (each brief names them).
 - Desktop decisions D1 to D16: the table at the top of `PLAN.md`.
 - The feature's design: section 4 of the 0.30.0 plan, under the feature's number.
+
+## After the numbered briefs
+
+Owner started **R2.29 / PLAN 7.11** headlessly on 14 November 2026, after Steps 27–28 were committed. Its scope/Done when is in PLAN.md and its receipts/file ledger are in [all-silence status](../all-silence-status.md). This is the named audit follow-up, not an instruction to start R2.30/R2.31. Screen/listening/account/native gates above remain in force.

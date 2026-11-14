@@ -621,3 +621,5 @@ tasks.register<JavaExec>("singPipelineProbe"){
     systemProperty("riff.native.dir",layout.buildDirectory.dir("native").get().asFile.absolutePath)
     args(rootProject.file("artifacts/desktop/r2-27-sing/full-song-vocals/source.m4a").absolutePath,rootProject.file("artifacts/desktop/r2-27-sing/full-song-vocals-benchmark").absolutePath,rootProject.file("artifacts/desktop/r2-27-sing/pipeline").absolutePath)
 }
+
+tasks.processResources{from(rootProject.file("licenses/MEDIA3-APACHE-2.0.txt")){into("META-INF/licenses")}}

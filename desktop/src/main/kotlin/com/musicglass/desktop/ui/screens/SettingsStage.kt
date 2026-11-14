@@ -63,10 +63,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                             }
                             RiffText("Data saver uses Low. Downloads keep High. Unknown network cost uses the metered choice. Quality changes apply when a song opens; playing cache files stay pinned.",color=RiffColors.muted,maxLines=5)
                         }}
-                        item{SettingsCard("End silence") {
-                            SettingsToggle("Skip silence at the end of songs",state.skipEndSilence){dispatch(DesktopCommand.SetSkipEndSilence(it))}
-                            RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
-                        }}
+                        item{SilenceOptions(state.skipAllSilence,state.skipEndSilence,dispatch)}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
                     }
@@ -143,5 +140,19 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
         RiffText("Only the same device, within ten minutes, after Riff paused it. Manual playback changes cancel the wait.",color=RiffColors.muted,maxLines=4)
         SettingsToggle("Pause on mute",mute){dispatch(DesktopCommand.SetRouteOptions(resume,it))}
         RiffText("Windows output mute or zero volume pauses. Unmuting resumes what the mute paused, with no time limit, unless you changed playback.",color=RiffColors.muted,maxLines=4)
+    }
+}
+
+/** Shared actual controls for playback settings and headless gallery verification. */
+@Composable internal fun SilenceOptions(skipAll:Boolean,skipEnd:Boolean,dispatch:HostCommandSink){
+    Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
+        SettingsCard("All silence"){
+            SettingsToggle("Skip all silence",skipAll){dispatch(DesktopCommand.SetSkipAllSilence(it))}
+            RiffText("Shortens quiet sections throughout playback, including pauses within songs and episodes. Off by default.",color=RiffColors.muted,maxLines=4)
+        }
+        SettingsCard("End silence"){
+            SettingsToggle("Skip silence at the end of songs",skipEnd){dispatch(DesktopCommand.SetSkipEndSilence(it))}
+            RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
+        }
     }
 }

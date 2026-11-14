@@ -106,3 +106,7 @@ Desktop sign-in includes the signed x64 WebView2Loader.dll and native SDK header
 
 
 Riff Desktop uses ZXing core 3.5.3, copyright its contributors, under the Apache License, Version 2.0. The license is reproduced in licenses/ZXING-APACHE-2.0.txt and packaged under META-INF/licenses. ZXing reads and draws Blend QR codes locally; no camera library is bundled.
+
+Desktop's all-silence shortening rules are adapted from AndroidX Media3 1.11.1
+(SilenceSkippingAudioProcessor), The Android Open Source Project, under Apache License 2.0.
+See licenses/MEDIA3-APACHE-2.0.txt. Media3 itself is not linked into the desktop player.

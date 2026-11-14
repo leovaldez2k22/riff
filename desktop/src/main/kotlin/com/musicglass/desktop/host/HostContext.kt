@@ -308,6 +308,7 @@ internal class HostContext(
             sing.syncPolicy()
             audio(AudioCommand.Handshake(audioBridge.nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
             audio(AudioCommand.SetBlend(audioBridge.nextId(),snapshot.blendMode,snapshot.blendLengthMs,snapshot.crossfadeEnabled))
+            audio(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),snapshot.skipAllSilence))
             audio(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),snapshot.skipEndSilence))
             audio(AudioCommand.SetOutputDevice(audioBridge.nextId(),snapshot.outputDeviceId))
             configureOutputWatch()
@@ -648,6 +649,7 @@ internal class HostContext(
                 if(ticket!=audioOperationGeneration.get())return@onLane
                 // Apply the desired timer before LoadQueue publishes its first clock anchor.
                 send(AudioCommand.SetBlend(audioBridge.nextId(),intended.blendMode,intended.blendLengthMs,intended.crossfadeEnabled))
+                send(AudioCommand.SetSkipAllSilence(audioBridge.nextId(),intended.skipAllSilence))
                 send(AudioCommand.SetSkipEndSilence(audioBridge.nextId(),intended.skipEndSilence))
                 send(AudioCommand.SetOutputDevice(audioBridge.nextId(),intended.outputDeviceId))
                 send(outputWatchCommand(intended))
@@ -1075,7 +1077,7 @@ internal class HostContext(
             put("searchSuggestionsEnabled",value.searchSuggestionsEnabled)
             put("recentSearches",JsonObject(value.recentSearches.mapValues{JsonArray(it.value.map(::JsonPrimitive))}))
             put("lyricsTranslation",value.lyricsTranslation);put("lyricsRomanMode",value.lyricsRomanMode.name);put("encoreSeen",JsonArray(value.encoreSeen.map(::JsonPrimitive)))
-            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
+            put("outputDeviceId",value.outputDeviceId);put("episodeRate",value.episodePlaybackRate);put("equalizer",value.equalizerConfig.toJson());value.headphoneProfile?.let{put("headphoneProfile",it.toJson())};put("eq",value.eqPreset);put("boost",value.volumeBoost);put("boostPercent",value.boostPercent);put("normalize",value.normalizationEnabled);put("crossfade",value.crossfadeEnabled);put("blendMode",value.blendMode.wire);put("blendLengthMs",value.blendLengthMs);put("skipAllSilence",value.skipAllSilence);put("skipEndSilence",value.skipEndSilence);put("unmeteredQuality",value.unmeteredQuality.key);put("meteredQuality",value.meteredQuality.key);put("dataSaver",value.dataSaver);put("cacheSizeBytes",value.cacheSizeBytes)
         }
         val settingsText=settings.toString()
         val position=SavedPosition(value.queueRevision,value.currentEntryId,value.playbackPositionMs,value.secondaryEntryId,value.secondaryPositionMs,value.presentation?.entryId,value.presentation?.secondary==true)
@@ -1128,6 +1130,7 @@ internal class HostContext(
             dataSaver=json["dataSaver"]?.jsonPrimitive?.boolean?:false,
             cacheSizeBytes=json["cacheSizeBytes"]?.jsonPrimitive?.long?.takeIf{it in 64L*1024*1024..2L*1024*1024*1024}?:256L*1024*1024,
             outputDeviceId=runCatching{json["outputDeviceId"]?.jsonPrimitive?.contentOrNull?.let(::checkedOutputDeviceId)}.getOrNull(),
+            skipAllSilence=json["skipAllSilence"]?.jsonPrimitive?.boolean?:false,
             skipEndSilence=json["skipEndSilence"]?.jsonPrimitive?.boolean?:false,
             crossfadeEnabled=json["crossfade"]?.jsonPrimitive?.boolean?:false,
             blendMode=com.musicglass.desktop.automix.BlendMode.entries.firstOrNull{it.wire==json["blendMode"]?.jsonPrimitive?.content}?:com.musicglass.desktop.automix.BlendMode.Crossfade,

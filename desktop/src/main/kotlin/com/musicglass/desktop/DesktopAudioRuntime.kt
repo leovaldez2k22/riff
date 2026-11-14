@@ -123,6 +123,7 @@ internal class DesktopAudioRuntime(
                 if(selected!=outputDeviceId){mixer.configureUnopenedOutput{outputDeviceId=selected};val policy=routePolicy;routePolicy=null;if(policy!=null)watch(policy)}
             }
             is AudioCommand.SetStreamingPolicy -> streamingPolicy.update(command.policy)
+            is AudioCommand.SetSkipAllSilence -> mixer.configureSkipAllSilence(command.enabled)
             is AudioCommand.SetSkipEndSilence -> mixer.configureSkipEndSilence(command.enabled)
             is AudioCommand.SetBlend -> {checkedQueueCommand(command);mixer.configureBlend(command.mode,command.durationMs,command.enabled)}
             is AudioCommand.SetCrossfade -> mixer.setCrossfade(command.enabled,command.durationMs)
