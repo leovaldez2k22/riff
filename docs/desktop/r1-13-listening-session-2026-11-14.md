@@ -49,7 +49,7 @@ Set-Location -LiteralPath 'C:\Volume D\Riff\.claude\worktrees\desktop'
 $env:JAVA_HOME='C:\Volume D\Riff\.claude\worktrees\desktop\.toolchain\jdk-21.0.12.1+1'
 $env:GRADLE_USER_HOME='C:\Volume D\Riff\.toolchain\gradle-user-home'
 $env:ANDROID_HOME='C:\Volume D\Riff\.toolchain\sdk'
-.\gradlew.bat -PriffDesktop=true :desktop:run '--args=--data-dir "C:/Volume D/Riff/.claude/worktrees/desktop/artifacts/desktop/r1-13-listening-20261114/profile"' --offline --console=plain
+.\gradlew.bat -PriffDesktop=true :desktop:run '--args=--data-dir ../artifacts/desktop/r1-13-listening-20261114/profile' --offline --console=plain
 ```
 
 First owner check: select Follow Windows default in Settings → Sound → Audio output and confirm Realtek is still the Windows default. Add the supplied local Tiger King recording, play for about 30 seconds, pause/resume three times and seek forward/backward twice. Report whether sound is clean, the position follows and any warning appears. Stop before transitions/device switches so observations stay attributable to this baseline.
@@ -69,3 +69,7 @@ This session can close only observed listening/device checks. R1.13/PLAN 2.16 al
 - This session document: observations, failed/passing receipts, launch instructions and listening matrix.
 
 No capability or parity row closes from this test-only checkpoint. The desktop lane reports the existing non-blocking Android source-drift advisory. No known flaky-test waiver was used. Work remains on desktop/foundation and will be committed locally; no push.
+
+## Launch quoting correction · 14 November 2026
+
+The owner reported that the original absolute profile path split at the space in `Volume D`, causing Gradle task selection to fail before launch. The command above now passes a relative path without embedded quotes. A successful `--dry-run` verifies the run task receives exactly `--data-dir` and `../artifacts/desktop/r1-13-listening-20261114/profile`; its working directory is the worktree's `desktop` module, so the profile resolves to the intended ignored session directory. Evidence: launch-dry-run.log and launch-workdir-dry-run.log in the session evidence directory. No application window or playback was started. This documentation-only fix does not change the earlier native/desktop test results or close any listening check.
