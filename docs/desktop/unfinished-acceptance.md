@@ -285,3 +285,5 @@ R1.13 Sing combined-control follow-up: owner reports 1.25× / +2 pitch with Remo
 R1.13 physical-controls follow-up: owner reports keyboard Play/Pause, Next and Previous work with Riff unfocused and one action per press. That keyboard check passes; headset controls, Stop/overlay seek, another app’s session routing and Windows metadata/lyrics remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
 
 R1.13 Windows media-card follow-up: owner reports title/artist/artwork match playback, pause/resume state updates and Next metadata updates work. Those scoped display checks pass; lyric timing, exact timeline behavior, headset controls and unrelated OS integration remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
+
+R1.13 mute opt-out follow-up: owner reports Windows mute/unmute works with both route options off, retaining playback progress and returning sound at the later position without restart. That scoped opted-out check passes; enabled behavior, manual-pause override, first-run defaults and reconnect remain unobserved. [Session ledger](r1-13-listening-session-2026-11-14.md).
