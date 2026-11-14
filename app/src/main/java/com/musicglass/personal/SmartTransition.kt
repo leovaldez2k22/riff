@@ -229,11 +229,11 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     /** Report 1.6: each song's normalization gain, so the predicted levels are the ones heard. */
     outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f,
     /** Automix plan 1.2: Riff+'s shelved law plays the blend, so the trim is predicted with its gains. */
-    shelved: Boolean = false): SmartPlan? {
+    shelved: Boolean = false, outgoingSong: SongStructure? = null, incomingSong: SongStructure? = null): SmartPlan? {
     // Automix plan 1.11 and owner, section 9 Q8: two songs that run into each other get a 3 s blend; on the same
     // album the coordinator plays them without one.
     val stage = (if (outgoing != null && incoming != null && gaplessJoin(outgoing, incoming)) gaplessPlan(outgoing) else null)
-        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals) ?: return null
+        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals, outgoingSong, incomingSong) ?: return null
     if (stage.echo != null) return stage
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
     return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb,
@@ -306,13 +306,14 @@ internal object PlanWhy {
 }
 
 private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallbackMs: Long, incomingIsMusic: Boolean, onBeat: Boolean,
-    outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?): SmartPlan? {
+    outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?, outgoingSong: SongStructure?, incomingSong: SongStructure?): SmartPlan? {
     outgoing ?: return null
     val end = outgoing.audibleEndMs() ?: return null
-    val outro = outgoing.outroStartMs()
+    // Automix plan 2.8: the whole song's outro start, entry and phrase lines where Riff+ has read them.
+    val outro = songOutroMs(outgoingSong, outgoing, end) ?: outgoing.outroStartMs()
     val start = outro ?: (end - fallbackMs)
     val firstSound = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }?.audibleStartMs() ?: 0L
-    val built = incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.introEndMs()
+    val built = incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.let { songEntryMs(incomingSong, it) ?: it.introEndMs() }
     // A quiet intro is skipped to a moment before the song has built up; a long one is played as it is.
     val entry = if (built != null && built - firstSound in 1..SMART_MAX_INTRO_SKIP_MS) maxOf(firstSound, built - 1_000) else firstSound
     // Automix plan 2.5: two keys that clash are heard together for half as long at most.
@@ -326,7 +327,7 @@ private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallb
     val sungIn = incomingVocals?.takeIf { head != null && lyricsFitTheStart(it, head) }
     if (!onBeat) return avoidVocals(plan, null, null, sungOut, sungIn).copy(why = PlanWhy.SMART)
     val grid = outgoing.beats
-    val phase = grid?.let { phrasePhase(outgoing, it) }
+    val phase = grid?.let { songPhrasePhase(outgoingSong, outgoing, it) ?: phrasePhase(outgoing, it) }
     // Automix plan 2.3: the kind of transition, from its table.
     val echo = echoOut(plan, outgoing, head?.beats, phase, sungOut)
     val incomingGrid = head?.beats
