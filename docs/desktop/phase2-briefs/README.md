@@ -89,8 +89,9 @@ Everything runs `--offline`. If Gradle says an artifact is missing offline, stop
 **Known flaky tests.** These fail now and then under the full lane's load and pass alone. If one fails, rerun it alone; if it passes alone, record it as a flake in your notes and carry on. Any other failure is real.
 
 - `CollectionGridTest.largeCollectionInventory…` (Compose `IllegalArgumentException`)
-- `NativeAudioIntegrationTest.realCompressedGaplessQueueHasExactlyTheDecodedFramesAndNoInsertedPcm`
 - `LyricsToolsTest`'s share wait (bounded by 20 s of wall time since R1.2)
+
+**Resolved 14 November 2026:** `NativeAudioIntegrationTest.realCompressedGaplessQueueHasExactlyTheDecodedFramesAndNoInsertedPcm` previously mistook temporary final-track buffering for queue completion. Its latch now waits for a non-buffering stop; strict frame/PCM assertions remain unchanged. Corrected isolated, full native and fresh-repeat runs pass. This case no longer has a flaky-test exception. [Diagnosis and receipts](../bluetooth-speaker-seek-status.md).
 
 ## Rules every brief inherits
 
