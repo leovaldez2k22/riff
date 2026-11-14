@@ -224,4 +224,18 @@ class DiagnosticEventTest {
         assertTrue("events found: $events", events > 80)
         assertEquals(problems.joinToString("\n"), 0, problems.size)
     }
+
+    /** Automix plan 2.1 on the phone (14 November): its lines are built in helpers the source scan cannot read, and were kept as `<redacted>`. */
+    @Test fun automixLinesAreKeptWhole() {
+        val grid = BeatGrid(120.0, longArrayOf(0, 500), longArrayOf(0), .9f, .6f)
+        val plan = SmartPlan(180_000, 186_000, 2_000, why = PlanWhy.NO_DOWNBEAT_IN_REACH, trimDb = floatArrayOf(-1.5f, 2f), vocalBeats = 3.5)
+        val lines = listOf(
+            "automix_plan " + automixInputs("prefix", "store", grid, grid, true) + automixPlanFields(plan, true, false),
+            "automix_plan " + automixInputs(null, "cache", null, grid, false) + automixPlanFields(SmartPlan(1, 2, 0, why = PlanWhy.ALIGNED_PHRASE), false, true),
+            crossfadeTimingLine(-12, null, "cache"), crossfadeTimingLine(40, 85, "network"),
+            "automix_analysis part=head found=1 source=prefix ms=5885",
+            "automix_analysis part=tail found=1 source=cache ms=4783 reason=length delta=300 bpm=118 beat=0.93 downbeat=0.61",
+            "crossfade_start ms=5174 smart=true echo=1")
+        for (line in lines) assertEquals(line, line, reduce(line))
+    }
 }

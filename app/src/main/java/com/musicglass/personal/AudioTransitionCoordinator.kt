@@ -30,6 +30,18 @@ internal fun analysisRetryDue(failure: AnalysisFailure?, nowMs: Long): Boolean =
 internal fun automixInputs(tail: String?, head: String?, tailBeats: BeatGrid?, headBeats: BeatGrid?, model: Boolean): String =
     "tail=${tail ?: "none"} head=${head ?: "none"} beats=${if (tailBeats == null || headBeats == null) "none" else if (model) "model" else "light"}"
 
+/**
+ * Automix plan 0.1/1.9: what a plan chose, after [automixInputs]. Every key is in [DiagnosticEvent]'s list with the
+ * shape of its value, or the event log would keep it as `<redacted>` (as it did until 14 November).
+ */
+internal fun automixPlanFields(plan: SmartPlan, songOut: Boolean, songIn: Boolean): String =
+    " why=${plan.why} blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
+        " swap=${plan.swap?.let { if (it.lengthMs == 0L) "hard" else "beat" } ?: "mid"} echo=${if (plan.echo != null) 1 else 0}" +
+        // Automix plan 2.8: whose whole-song structure the planner had (outgoing, incoming).
+        " song=${if (songOut) 1 else 0}${if (songIn) 1 else 0}" +
+        (plan.vocalBeats?.let { " vocal_beats=${"%.1f".format(java.util.Locale.ROOT, it)}" } ?: "") +
+        (plan.trimDb?.let { trim -> " trim_low_db=${"%.1f".format(java.util.Locale.ROOT, trim.minOrNull() ?: 0f)} trim_high_db=${"%.1f".format(java.util.Locale.ROOT, trim.maxOrNull() ?: 0f)}" } ?: "")
+
 /** How often, in silence-watch turns (250 ms while playing), a stream's cached tail is looked for. */
 private const val CACHED_TAIL_EVERY = 8
 /** How far a cached file's length may be from the player's before its tail is not trusted. */
@@ -247,12 +259,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val tailKey = "${outgoing.mediaId}:tail"; val headKey = headKey(incoming.mediaId)
         val tail = envelopes[tailKey]; val head = envelopes[headKey]
         val line = automixInputs(tail?.let { origins[tailKey] }, head?.let { origins[headKey] }, tail?.beats, head?.beats,
-            envelopesWithModel == true) + " why=${plan.why} blend_ms=${plan.blendMs} on_beat=${if (plan.onBeat) 1 else 0} phrase=${if (plan.phrase) 1 else 0}" +
-            " swap=${plan.swap?.let { if (it.lengthMs == 0L) "hard" else "beat" } ?: "mid"} echo=${if (plan.echo != null) 1 else 0}" +
-            // Automix plan 2.8: whose whole-song structure the planner had (outgoing, incoming).
-            " song=${if (outgoing.mediaId in songs) 1 else 0}${if (incoming.mediaId in songs) 1 else 0}" +
-            (plan.vocalBeats?.let { " vocal_beats=${"%.1f".format(java.util.Locale.ROOT, it)}" } ?: "") +
-            (plan.trimDb?.let { trim -> " trim_db=${"%.1f".format(java.util.Locale.ROOT, trim.minOrNull() ?: 0f)}..${"%.1f".format(java.util.Locale.ROOT, trim.maxOrNull() ?: 0f)}" } ?: "")
+            envelopesWithModel == true) + automixPlanFields(plan, outgoing.mediaId in songs, incoming.mediaId in songs)
         val key = "${outgoing.mediaId} $line"
         if (key == notedPlan) return
         notedPlan = key; events.append("automix_plan $line")
