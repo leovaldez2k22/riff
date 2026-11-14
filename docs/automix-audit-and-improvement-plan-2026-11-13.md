@@ -1288,7 +1288,7 @@ Taken in conversation with the owner on 13 November; they supersede the recommen
 | 14 | Yes, show it | An "Automix · …" line under the artwork, worded from 1.9's reason codes |
 | 15 | Yes, count as played | A song blended out near its end counts as a full play in Encore |
 | 1.6 | Never pause | Fix 1.6 is dropped: the model runs in Automix whatever the battery saver or heat |
-| Version | 0.35.0, with Kyant | The overhaul ships in 0.35.0; it starts when the owner says so |
+| Version | 0.40.0, with Kyant (0.35.0 until the owner renamed it back on 14 November) | The overhaul ships in 0.40.0; it starts when the owner says so |
 
 
 ### Implementation log
