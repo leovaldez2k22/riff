@@ -59,8 +59,12 @@ class NativeAudioIntegrationTest {
 
     @Test fun realIncomingDecodeStallPreservesEveryCrossfadeFrame(){
         val root=File(checkNotNull(System.getProperty("riff.corpus.dir")))
-        val first=File(root,"reference.flac");val second=File(root,"reference.m4a")
-        val blendBoundary=FfmpegPcmDecoder(first.path).use{(it.durationMs-2000).coerceAtLeast(0)*48}
+        // R2.30 suppresses fades on short outgoing tracks; use the existing long real recording.
+        val first=File(root,"reference-long.flac");val second=File(root,"reference.m4a")
+        val blendBoundary=FfmpegPcmDecoder(first.path).use{
+            assertTrue(it.durationMs>=14000,"Starvation must exercise an eligible two-second fade")
+            (it.durationMs-2000)*48
+        }
         fun run(stall:Boolean):FloatArray{
             val release=java.util.concurrent.CountDownLatch(if(stall)1 else 0)
             val buffering=java.util.concurrent.CountDownLatch(1);val ended=java.util.concurrent.CountDownLatch(1)
@@ -73,7 +77,9 @@ class NativeAudioIntegrationTest {
                 if(path!=second.path||!stall)actual else object:PcmDecoder by actual{
                     var acquired=0
                     override fun read(target:FloatArray,frames:Int):Int{
-                        if(acquired>=4096)check(release.await(10,java.util.concurrent.TimeUnit.SECONDS)){"Controlled incoming decode stall was not released"}
+                        // The injection starts during loadQueue, before the ten-second consumer assertion.
+                        // Its cleanup watchdog must outlive that assertion; finally always releases it.
+                        if(acquired>=4096)check(release.await(30,java.util.concurrent.TimeUnit.SECONDS)){"Controlled incoming decode stall was not released"}
                         return actual.read(target,frames).also{acquired+=it}
                     }
                 }
@@ -93,7 +99,7 @@ class NativeAudioIntegrationTest {
                     mixer.volume=1f;mixer.crossfadeDurationMs=2000
                     mixer.prepareSource("outgoing",first.path);mixer.prepareSource("incoming",second.path)
                     mixer.loadQueue(listOf("outgoing","incoming"),crossfade=true);mixer.setPlaying(true)
-                    if(stall){assertTrue(buffering.await(10,java.util.concurrent.TimeUnit.SECONDS),"Incoming PCM exhaustion did not freeze the real pair");assertEquals(blendBoundary+4096,submitted.get(),"Both source timelines must stop at the exact incoming PCM boundary");release.countDown()}
+                    if(stall){assertTrue(buffering.await(10,java.util.concurrent.TimeUnit.SECONDS),"Incoming PCM exhaustion did not freeze the real pair: submitted=${submitted.get()}, boundary=$blendBoundary, faults=$faults, diagnostics=${mixer.diagnostics()}");assertEquals(blendBoundary+4096,submitted.get(),"Both source timelines must stop at the exact incoming PCM boundary");release.countDown()}
                     assertTrue(ended.await(15,java.util.concurrent.TimeUnit.SECONDS),"Real compressed queue did not finish")
                     assertTrue(faults.isEmpty(),faults.toString())
                 }finally{release.countDown()}
@@ -104,7 +110,7 @@ class NativeAudioIntegrationTest {
         assertEquals(reference.size,stalled.size,"Incoming starvation lost or inserted submitted PCM")
         var maximum=0f;for(i in reference.indices)maximum=maxOf(maximum,kotlin.math.abs(reference[i]-stalled[i]))
         assertTrue(maximum<=.000001f,"Pausing an incoming decode changed the real crossfade PCM: $maximum")
-        File(root.parentFile,"crossfade-incoming-stall-evidence.json").writeText("""{"status":"PASS","realSources":["reference.flac","reference.m4a"],"submittedFrames":${reference.size/2},"maximumPcmDifference":$maximum,"scope":"Actual compressed decoding and both-deck stall/recovery submitted PCM; not endpoint loopback"}""")
+        File(root.parentFile,"crossfade-incoming-stall-evidence.json").writeText("""{"status":"PASS","realSources":["reference-long.flac","reference.m4a"],"submittedFrames":${reference.size/2},"maximumPcmDifference":$maximum,"scope":"Actual compressed decoding and both-deck stall/recovery submitted PCM; not endpoint loopback"}""")
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())
     }
 
@@ -354,18 +360,20 @@ class NativeAudioIntegrationTest {
     }
     @Test fun crossfadeRestoresBothRealDeckPositionsAndTransitions() {
         val root=File(checkNotNull(System.getProperty("riff.corpus.dir")))
+        val duration=FfmpegPcmDecoder(File(root,"reference-long.flac").path).use{it.durationMs}
+        assertTrue(duration>=14000,"Restoration must exercise an eligible two-second fade")
         var saved:AudioEvent.ClockAnchor?=null
         fun waitFor(seconds:Int,condition:()->Boolean){val end=System.nanoTime()+seconds*1_000_000_000L;while(!condition()){check(System.nanoTime()<end){"Crossfade clock did not advance"};Thread.sleep(10)}}
         val anchors=java.util.concurrent.CopyOnWriteArrayList<AudioEvent.ClockAnchor>()
         DesktopDualDeckMixer(onClockAnchor={anchors.add(it)}).use{mixer->
-            mixer.volume=0f;mixer.prepareSource("first",File(root,"reference.flac").path);mixer.prepareSource("second",File(root,"reference.m4a").path)
-            mixer.loadQueue(listOf("first","second"),startPositionMs=4000,crossfade=true);mixer.setPlaying(true)
+            mixer.volume=0f;mixer.prepareSource("first",File(root,"reference-long.flac").path);mixer.prepareSource("second",File(root,"reference.m4a").path)
+            mixer.loadQueue(listOf("first","second"),startPositionMs=duration-2300,crossfade=true);mixer.setPlaying(true)
             waitFor(10){anchors.any{it.secondaryEntryId=="second"&&it.secondaryPositionMs>100}}
             mixer.setPlaying(false);saved=anchors.last{it.secondaryEntryId=="second"}
         }
         anchors.clear();val checkpoint=assertNotNull(saved)
         DesktopDualDeckMixer(onClockAnchor={anchors.add(it)}).use{mixer->
-            mixer.volume=0f;mixer.prepareSource("first",File(root,"reference.flac").path);mixer.prepareSource("second",File(root,"reference.m4a").path)
+            mixer.volume=0f;mixer.prepareSource("first",File(root,"reference-long.flac").path);mixer.prepareSource("second",File(root,"reference.m4a").path)
             mixer.loadQueue(listOf("first","second"),startPositionMs=checkpoint.contentPositionMs,secondaryPositionMs=checkpoint.secondaryPositionMs,crossfade=true);mixer.setPlaying(true)
             waitFor(10){anchors.any{it.currentEntryId=="second"}}
             assertTrue(anchors.any{it.secondaryEntryId=="second"&&it.secondaryPositionMs>=checkpoint.secondaryPositionMs})
@@ -484,7 +492,7 @@ class NativeAudioIntegrationTest {
     @Test fun unavailablePrefetchedSourceCannotCutOffTheCurrentActualRecording()=assertNextFailureKeepsPrimary(0)
     @Test fun failedPrefetchDuringCrossfadeRestoresTheActualPrimaryTail()=assertNextFailureKeepsPrimary(86016)
     private fun assertNextFailureKeepsPrimary(failAfterFrames:Long){
-        val root=File(checkNotNull(System.getProperty("riff.corpus.dir")));val source=File(root,"reference.flac")
+        val root=File(checkNotNull(System.getProperty("riff.corpus.dir")));val source=File(root,"reference-long.flac")
         val expected=mutableListOf<Float>()
         FfmpegPcmDecoder(source.path).use{decoder->val pcm=FloatArray(8192);while(true){val count=decoder.read(pcm,4096);if(count==0)break;repeat(count*2){expected+=pcm[it]}}}
         val reference=expected.toFloatArray();FloatDesktopDsp().apply{volume=1f}.process(reference,reference.size/2)
@@ -525,7 +533,7 @@ class NativeAudioIntegrationTest {
             assertTrue(tailError<=.00001f,"Primary did not recover to its genuine decoded tail: $tailError")
             assertEquals("primary",mixer.getCurrentTrackId())
             mixer.seek(0);mixer.setPlaying(true);mixer.setPlaying(false)
-            File(root.parentFile,"next-source-failure-$failAfterFrames.json").writeText("""{"source":"reference.flac","faultAfterNextDecodedFrames":$failAfterFrames,"primaryFrames":${actual.size/2},"tailMaximumError":$tailError,"engineRemainsUsable":true,"scope":"Real decoded PCM submitted-output tap; not hardware loopback"}""")
+            File(root.parentFile,"next-source-failure-$failAfterFrames.json").writeText("""{"source":"${source.name}","faultAfterNextDecodedFrames":$failAfterFrames,"primaryFrames":${actual.size/2},"tailMaximumError":$tailError,"engineRemainsUsable":true,"scope":"Real decoded PCM submitted-output tap; not hardware loopback"}""")
         }
         val until=System.nanoTime()+2000000000L;while(NativeAudio.handleCounts().any{it!=0L}&&System.nanoTime()<until)Thread.sleep(5)
         assertContentEquals(longArrayOf(0,0),NativeAudio.handleCounts())

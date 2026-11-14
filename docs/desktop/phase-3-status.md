@@ -328,3 +328,9 @@ The suspected interference is an inference from the [Win32 registration contract
 ## 8 November scope correction
 
 The owner resolved D9 during Phase 6: Cast, voice search and video are excluded from the first desktop release. This supersedes the Cast completion-work row above for that release; it is an owner exception, not an outstanding implementation requirement. The exact file/feature exceptions and all other unfinished work are tracked in [the parity register](parity-register.md) and [Phase 6 status](phase-6-status.md). Screen, Native/audio, publication and account-write gates remain unchanged.
+
+## R1.13 supervised-session baseline · 14 November 2026
+
+The owner selected Windows-default Realtek and confirmed Riff closed. Current [session ledger and receipts](r1-13-listening-session-2026-11-14.md): fresh baseline 30/33 passes; three obsolete short-track fade fixtures reproduce alone after R2.30. Test-only eligible-recording and injection-watchdog corrections produce a full **33/33 muted nativeBackgroundTest pass**, zero failures/errors/skips. Exact boundary, frame, PCM and consumer acceptance limits remain intact. No production/native engine repair or device-setting change is retained. This begins supervised listening; no listening observation is claimed yet. PLAN 2.16 and R1.13 remain open for owner listening and distinct recorded/loopback/JFR, 30-minute queue-edit and eight-hour evidence. No R2.31 or Phase 3 implementation task was started.
+
+Current R1.13 baseline verification: final desktop lane **PASS_LOCAL, 1,147 tests / 229 suites**, zero failures/skips; compile/provider-jvm pass. This test-only checkpoint closes no listening or phase-exit gate. See [session ledger](r1-13-listening-session-2026-11-14.md).

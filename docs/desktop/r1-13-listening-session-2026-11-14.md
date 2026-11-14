@@ -1,0 +1,71 @@
+# R1.13 supervised listening session · 14 November 2026
+
+**In progress; no listening pass yet.** Owner requested completing the R1.13 listening tests and selected built-in Realtek first. Owner then confirmed Realtek selected in Windows and Riff closed. Read-only endpoint inventory confirmed Speakers (Realtek(R) Audio) is the Windows default; no endpoint was changed by the agent. The initial inventory had shown Noise Airwave Max XR as default, so no playback was started until the owner changed it.
+
+Starting code: ca9c78c4ec59df1d7553870657b30660143350c3, desktop/foundation. R2.30 is committed. All work stays in the desktop worktree. No R2.31/Phase 3 work. No account sign-in, credentials or real account writes. No automatic system/device changes or app-window launch. The corrected Realtek muted native baseline passes 33 tests / two suites, zero failures/errors/skips. The final desktop lane passes 1,147 tests / 229 suites, zero failures/skips, with compile and provider-jvm PASS. No listening result is claimed.
+
+## Evidence
+
+Ignored evidence directory: artifacts/desktop/r1-13-listening-20261114. Endpoint inventory logs contain friendly names/default status only, not opaque IDs. realtek-before.log confirms Realtek; realtek-native-baseline.log records the fresh nativeBackgroundTest, excluding the audible loopback case. The current native bridge includes only R2.30’s approved track-tag extension beyond the earlier restored audio baseline.
+
+## Native baseline and test corrections
+
+| Run | Pass / fail / skip | Evidence under the ignored session directory |
+|---|---|---|
+| Fresh baseline after R2.30 | 30 / 3 / 0 | realtek-native-baseline.log, baseline-before-fix/ |
+| Three failures rerun alone | 0 / 3 / 0 | failures-alone.log, alone-before-fix/ |
+| Eligible-fixture focused batch | 3 / 1 / 0 | eligible-fixtures.log, eligible-attempt-one/ |
+| Stalled-decode case alone with diagnostics | 1 / 0 / 0 | stall-boundary-diagnostic.log, isolated-boundary-pass/ |
+| Full corrected muted baseline | 33 / 0 / 0 (two suites) | realtek-native-corrected.log, full-corrected/ |
+| Desktop lane | 1,147 / 0 / 0 (229 suites), PASS_LOCAL | desktop-lane.log; artifacts/quality/lanes/desktop-20261114T150334Z/ |
+
+Only `NativeAudioIntegrationTest.kt` changed. R2.30 correctly suppresses outgoing fades below twice the fade duration plus ten seconds; the old clips were shorter than that. The stall, restored-pair and failed-next recovery fixtures now use the existing long actual Windows recording for the outgoing deck. Restoration seeks near its real fade boundary, and duration assertions ensure the cases exercise an eligible fade. Evidence names match the actual sources. The failed-prefetch helper also verifies the unavailable-next case with that recording.
+
+The incoming stall's injected-decoder cleanup watchdog started during queue preparation, before the consumer's ten-second assertion. The eligible-fixture batch timed out waiting for buffering, while its isolated diagnostic rerun passed. Its injection watchdog now outlives the assertion (30 seconds, with unconditional finally release); the acceptance wait remains ten seconds, the finish wait fifteen seconds, and exact boundary/frame-count/PCM tolerances remain unchanged. This harness ordering correction is not a declared flaky-test exception or a production audio fix. The final full native suite passes with all assertions intact. No native bridge or production mixer change is retained. The final receipts show 1,508,822 submitted frames with zero sample difference across the incoming stall; failed-next recovery preserves all 1,337,339 primary frames with zero tail error. The muted actual-WASAPI scheduling test reports zero underrun frames and 18 ms pause response after its 180 ms injected stall. These receipts are copied into the session directory; none is a listening/loopback result.
+
+## Listening sequence
+
+Each row needs an owner observation; automated playback/frame counts cannot prove what was heard. Use the owner’s local Tiger King instrumental and Aperture vocal recording, both already supplied for silent processing, rather than a network/account source. Keep Windows volume comfortable. Before playing in the app, turn off any ListenBrainz/Last.fm scrobbling connection and use local files only. The owner opens and controls Riff; select Follow Windows default (Realtek), not an old fixed Bluetooth selection.
+
+| Check | Owner action / expected observation | Result |
+|---|---|---|
+| Realtek basic playback | Play instrumental; pause/resume several times; seek forward/backward. No warning, crackle, unexplained gap or position jump. | Pending |
+| Natural queue / edits | Two real songs; reorder upcoming, add another occurrence, remove upcoming, Next/Previous; repeat off/all/one. One action per gesture; no crash, stuck transport or abrupt unintended cut. | Pending |
+| Plain transitions | Enable Plain/Crossfade with six seconds; seek before the last 10–15 seconds of a long song and listen into the next. Both overlap cleanly; no extra volume jump. Disable and compare natural/gapless handoff on suitable material. | Pending |
+| Smart / Automix | Same long local pair with acquired audio; listen to each mode and compare timing/level with Plain. Change mode/length mid-overlap; the started plan stays stable. | Pending |
+| Eligibility / cancellation | Repeat-one and any active sleep timer suppress overlap. Enable sleep during an overlap; smooth cancellation, ordinary next song still arrives unless the chosen sleep rule stops it. | Pending |
+| Silence / DSP | Compare end-silence and all-silence toggles, EQ/normalisation/boost at safe levels, speed and pitch; hear skips/edges and verify original song/lyric position follows. | Pending |
+| Sing | Prepare the full vocal recording locally; compare Original/instrumental, seek and toggle, including speed/pitch. Note artifacts/voice removal quality; original remains playable. | Pending |
+| Physical controls | Actual media keys/headset controls: play/pause/next/previous once per press; Windows metadata and lyrics follow the heard song. | Pending |
+| Reconnect / mute | Check default-off and enabled options, Windows mute/unmute, manual-pause cancellation, output switching and same-output return; user changes hardware/settings. | Pending |
+| Bluetooth comparison | After Realtek baseline, owner selects/reconnects Google speaker. Repeat startup, pause/resume, seeks and transitions; record each output separately. | Pending |
+
+## Owner launch for this session
+
+Run the following in a separate PowerShell window only after background checks finish. This launches the current source with a fresh, ignored profile; it does not load the normal profile's signed-in/scrobbling connections. The owner opens the window and chooses when to play. Leave the terminal open until Riff exits.
+
+```powershell
+Set-Location -LiteralPath 'C:\Volume D\Riff\.claude\worktrees\desktop'
+$env:JAVA_HOME='C:\Volume D\Riff\.claude\worktrees\desktop\.toolchain\jdk-21.0.12.1+1'
+$env:GRADLE_USER_HOME='C:\Volume D\Riff\.toolchain\gradle-user-home'
+$env:ANDROID_HOME='C:\Volume D\Riff\.toolchain\sdk'
+.\gradlew.bat -PriffDesktop=true :desktop:run '--args=--data-dir "C:/Volume D/Riff/.claude/worktrees/desktop/artifacts/desktop/r1-13-listening-20261114/profile"' --offline --console=plain
+```
+
+First owner check: select Follow Windows default in Settings → Sound → Audio output and confirm Realtek is still the Windows default. Add the supplied local Tiger King recording, play for about 30 seconds, pause/resume three times and seek forward/backward twice. Report whether sound is clean, the position follows and any warning appears. Stop before transitions/device switches so observations stay attributable to this baseline.
+
+## Distinct remaining gates
+
+This session can close only observed listening/device checks. R1.13/PLAN 2.16 also retain native acceptance, aligned recorded/loopback timing, full-mixer JFR, a 30-minute queue-edit soak (an edit every 10 seconds), and the existing eight-hour reliability obligation. The current PhaseThreeSoak runner has seeks/speed/EQ/crossfade actions but no queue-edit option; it cannot be claimed as the required queue-edit soak unchanged. Loopback recording, destructive worker/Explorer operations and account-dependent checks are not silently included in a listening report. No checkbox closes from memory-output or a short manual trial alone.
+
+## Files changed for the baseline checkpoint
+
+- `desktop/src/test/kotlin/com/musicglass/desktop/NativeAudioIntegrationTest.kt`: eligible actual-recording fade fixtures, near-boundary restoration, bounded injection watchdog and diagnostic failure details; production code unchanged.
+- `PLAN.md`: dated Task 2.16 checkpoint; task remains unchecked.
+- `docs/desktop/recovery-audit-2026-11-11.md`: current R1.13 baseline and remaining gates.
+- `docs/desktop/phase-3-status.md`: latest phase-exit native evidence without claiming phase acceptance.
+- `docs/desktop/unfinished-acceptance.md`: listening and longer acceptance still open.
+- `docs/README.md`: index this session.
+- This session document: observations, failed/passing receipts, launch instructions and listening matrix.
+
+No capability or parity row closes from this test-only checkpoint. The desktop lane reports the existing non-blocking Android source-drift advisory. No known flaky-test waiver was used. Work remains on desktop/foundation and will be committed locally; no push.
