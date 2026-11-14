@@ -92,9 +92,12 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     fun build(durationMs: Long) = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, beats())
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
-    private fun beats(): BeatGrid? = model?.let { m ->
-        try { modelBeats(window.copyOf(windowSize), sampleRate, startMs, m) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-    } ?: onsets.beats()
+    var modelUsed=false;private set
+    private fun beats():BeatGrid? {
+        val learned=model?.let{m->try{modelBeats(window.copyOf(windowSize),sampleRate,startMs,m)}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(_:Exception){null}}
+        modelUsed=learned!=null
+        return learned?:onsets.beats()
+    }
 }
 
 /**

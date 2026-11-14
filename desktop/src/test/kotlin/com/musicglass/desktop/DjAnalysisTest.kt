@@ -45,7 +45,7 @@ class DjAnalysisTest {
   val dir=kotlin.io.path.createTempDirectory("dj-tempo-").toFile()
   try{val key="abc:runtime:windows-f32-s16-v1:tail";val store=AnalysisStore(dir,version=ANALYSIS_VERSION_MODEL)
    store.write(key,TrackEnvelope(0,floatArrayOf(-10f),floatArrayOf(-20f),10000,BeatGrid(124.0,longArrayOf(500,1000),longArrayOf(500),.9f,.8f)))
-   val bytes=dir.listFiles()!!.single().readBytes();assertEquals(124.0,cachedDjTempo(dir,"abc"));assertNull(cachedDjTempo(dir,"other"));assertContentEquals(bytes,dir.listFiles()!!.single().readBytes())
+   val bytes=dir.listFiles()!!.single{it.extension=="env"}.readBytes();assertEquals(124.0,cachedDjTempo(dir,"abc"));assertNull(cachedDjTempo(dir,"other"));assertContentEquals(bytes,dir.listFiles()!!.single{it.extension=="env"}.readBytes())
   }finally{dir.deleteRecursively()}
  }
 }

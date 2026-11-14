@@ -50,7 +50,7 @@ Windows desktop OS integration: [Phase 4 evidence and held acceptance](desktop/p
 
 Windows desktop everyday screens: [Phase 6 implementation and verification](desktop/phase-6-status.md), [Android/desktop parity register](desktop/parity-register.md).
 
-Windows desktop audio features: [Phase 7 implementation and unfinished acceptance](desktop/phase-7-status.md).
+Windows desktop audio features: [Phase 7 implementation and unfinished acceptance](desktop/phase-7-status.md), [R2.30 transition integration](desktop/transition-integration-status.md), [approved native track-metadata decision](desktop/transition-native-metadata-proposal.md).
 
 Windows desktop lyrics: [Phase 8 implementation and unfinished acceptance](desktop/phase-8-status.md).
 

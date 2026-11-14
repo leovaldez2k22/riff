@@ -154,7 +154,7 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     }}
     fun song(record:TrackRecord):SongItem {
         val art=record.artworkKey?.let(artwork::metadata)
-        return SongItem(record.id,record.title,record.artist,record.album,record.durationMs,Color(art?.dominant?:0xFF181A22.toInt()),art?.mesh?:IntArray(36){0xFF181A22.toInt()},emptyList(),record.scope,record.sourcePath,record.artworkKey,record.albumId,record.artistId,record.available,record.artworkUrl,record.isEpisode)
+        return SongItem(record.id,record.title,record.artist,record.album,record.durationMs,Color(art?.dominant?:0xFF181A22.toInt()),art?.mesh?:IntArray(36){0xFF181A22.toInt()},emptyList(),record.scope,record.sourcePath,record.artworkKey,record.albumId,record.artistId,record.available,record.artworkUrl,record.isEpisode,record.isLive,record.isVideo,record.trackNumber)
     }
     fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):Flow<com.musicglass.data.encore.EncoreSummary> = flow {
         val scopes=listOf(Scopes.LOCAL,Scopes.GUEST)
@@ -182,4 +182,4 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     override fun close(){flushListening();heardChannel.close();watcher.close();runBlocking{withTimeoutOrNull(5000){historyJob.join();scope.coroutineContext[Job]?.children?.toList()?.let{jobs->jobs.forEach{it.cancel()};jobs.joinAll()};lyricsSearch?.invalidate()}};scope.cancel();genres.close();store.close()}
 }
 
-internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs,if(playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode)
+internal fun SongItem.record()=TrackRecord(scope,id,title,artist,album,durationMs,if(playbackSource.startsWith("youtube:")||playbackSource.startsWith("yt:"))"youtube"else"local",sourcePath?:id.takeIf{File(it).isAbsolute},artistId=artistId,albumId=albumId,artworkKey=artworkKey,artworkUrl=artworkUrl,available=available,isEpisode=isEpisode,isLive=isLive,isVideo=isVideo,trackNumber=trackNumber)

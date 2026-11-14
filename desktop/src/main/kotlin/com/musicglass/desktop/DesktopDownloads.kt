@@ -23,7 +23,8 @@ internal class DesktopDownloads(
     private val quotaBytes:Long=2L*1024*1024*1024,
     private val maximumTrackBytes:Long=128L*1024*1024,
     private val verify:(File)->Unit=::verifyDownloadedAudio,
-    private val checkpoint:(DownloadCheckpoint)->Unit={}
+    private val checkpoint:(DownloadCheckpoint)->Unit={},
+    private val completed:(TrackRecord,()->DownloadExportLease)->Unit={_,_->}
 ):AutoCloseable {
     val repository=DownloadRepository(store)
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
@@ -98,22 +99,26 @@ internal class DesktopDownloads(
         return path.canonicalPath
     }
     fun exportSource(song:SongItem):DownloadExportLease=synchronized(guard){
-        val key=keyFor(song);val job=repository.get(key.first,key.second)
+        val key=keyFor(song);lease(key)
+    }
+    private fun lease(key:Pair<String,String>):DownloadExportLease=synchronized(guard){
+        val job=repository.get(key.first,key.second)
         check(job?.state==DownloadState.Complete){"Song is not downloaded"}
         val source=file(job,false);check(valid(source,job)){"Download failed its integrity check"}
         exportLeases[key]=(exportLeases[key]?:0)+1
         DownloadExportLease(source){synchronized(guard){val n=(exportLeases[key]?:1)-1;if(n==0)exportLeases.remove(key)else exportLeases[key]=n};wake.trySend(Unit)}
     }
+    private fun notifyCompleted(job:DownloadJob){store.get(job.scope,job.trackId)?.let{track->runCatching{completed(track){lease(job.scope to job.trackId)}}}}
     private fun valid(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&digest(path)==job.sha256
     private fun recover(){
         for(job in repository.list())try{
             when(job.state){
-                DownloadState.Complete->if(!valid(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))
+                DownloadState.Complete->if(!valid(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))else notifyCompleted(job)
                 DownloadState.Verifying->{
                     val committed=file(job,false);val partial=file(job,true)
                     if(job.sha256==null)repository.change(job.copy(state=DownloadState.Queued),setOf(job.state))
-                    else if(valid(committed,job))repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state))
-                    else if(valid(partial,job)){Files.move(partial.toPath(),committed.toPath(),ATOMIC_MOVE);repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state))}
+                    else if(valid(committed,job)){if(repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state)))notifyCompleted(job)}
+                    else if(valid(partial,job)){Files.move(partial.toPath(),committed.toPath(),ATOMIC_MOVE);if(repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state)))notifyCompleted(job)}
                     else repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))
                 }
                 DownloadState.Resolving,DownloadState.Transferring->repository.change(job.copy(state=DownloadState.Queued),setOf(job.state))
@@ -191,6 +196,7 @@ internal class DesktopDownloads(
                 check(repository.change(receipt.copy(state=DownloadState.Complete),setOf(DownloadState.Verifying)))
                 checkpoint(DownloadCheckpoint.AFTER_COMPLETE)
             }
+            notifyCompleted(original)
         }catch(cancel:CancellationException){
             repository.get(original.scope,original.trackId)?.let{job->repository.change(job.copy(state=DownloadState.Paused),setOf(DownloadState.Resolving,DownloadState.Transferring))}
             throw cancel

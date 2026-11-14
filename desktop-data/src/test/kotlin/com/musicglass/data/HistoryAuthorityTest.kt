@@ -88,7 +88,7 @@ class HistoryAuthorityTest {
                 }
                 val url="jdbc:sqlite:${File(directory,"library.sqlite").path}"
                 java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
-                    for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))statement.execute(sql)
+                    statement.dropTransitionFacts();for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))statement.execute(sql)
                 }}
                 val javaExecutable=File(System.getProperty("java.home"),"bin/java.exe")
                 val child=ProcessBuilder(javaExecutable.path,"-cp",checkNotNull(System.getProperty("riff.data.testClasspath")),HistoryMigrationHaltProbe::class.java.name,directory.path,checkpoint.name)
@@ -96,7 +96,7 @@ class HistoryAuthorityTest {
                 try{assertTrue(child.waitFor(30,java.util.concurrent.TimeUnit.SECONDS),"Child migration stalled at $checkpoint");assertEquals(73,child.exitValue(),File(directory,"child.log").readText())}
                 finally{if(child.isAlive)child.destroyForcibly().waitFor(5,java.util.concurrent.TimeUnit.SECONDS)}
                 java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
-                    statement.executeQuery("PRAGMA user_version").use{assertTrue(it.next());assertEquals(if(checkpoint==LibraryMigrationCheckpoint.AFTER_COMMIT)14 else 2,it.getInt(1),checkpoint.name)}
+                    statement.executeQuery("PRAGMA user_version").use{assertTrue(it.next());assertEquals(if(checkpoint==LibraryMigrationCheckpoint.AFTER_COMMIT)15 else 2,it.getInt(1),checkpoint.name)}
                 }}
                 SqliteLibraryRepository(directory).use{store->
                     assertEquals("ok",store.integrity());assertEquals(5000L,HistoryRepository(store).summary(Scopes.LOCAL).listenedMs)
@@ -115,7 +115,7 @@ class HistoryAuthorityTest {
             }
             val url="jdbc:sqlite:${File(directory,"library.sqlite").path}"
             java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
-                for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))statement.execute(sql)
+                statement.dropTransitionFacts();for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))statement.execute(sql)
             }}
             assertFailsWith<IllegalStateException>{SqliteLibraryRepository(directory).close()}
             java.sql.DriverManager.getConnection(url).use{db->db.createStatement().use{statement->
@@ -132,12 +132,12 @@ class HistoryAuthorityTest {
                 HistoryRepository(store).record(ListeningSpan(Scopes.LOCAL,"id","play","a",System.currentTimeMillis(),5000))
             }
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(directory,"library.sqlite").path}").use{db->db.createStatement().use{s->
-                for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))s.execute(sql)
+                s.dropTransitionFacts();for(sql in listOf("DROP TABLE never_play","DROP TABLE encore_artist_genre","DROP INDEX history_occurrence_period","DROP TABLE encore_lifetime","DROP VIEW encore_plays","DROP TABLE encore_daily","DROP TABLE encore_hourly","DROP TABLE encore_rollup_version","ALTER TABLE track DROP COLUMN is_episode","DROP TABLE download_job","DROP TABLE history_occurrence","DROP INDEX history_span_occurrence","DROP TABLE history_epoch","DROP TABLE history_rollup_version","PRAGMA user_version=2"))s.execute(sql)
             }}
             repeat(2){SqliteLibraryRepository(directory).use{store->
                 val history=HistoryRepository(store);assertEquals(5000L,history.summary(Scopes.LOCAL).listenedMs)
                 assertEquals(1L,store.query("SELECT count(*) FROM history_occurrence"){it.getLong(1)}.single())
-                assertEquals(14L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("ok",store.integrity())
+                assertEquals(15L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals("ok",store.integrity())
             }}
         }finally{directory.deleteRecursively()}
     }

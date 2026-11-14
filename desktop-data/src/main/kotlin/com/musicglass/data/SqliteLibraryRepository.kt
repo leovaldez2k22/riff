@@ -44,15 +44,15 @@ class SqliteLibraryRepository(
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
         JdbcSqliteDriver(url).use {driver->
             val version=driver.executeQuery(null,"PRAGMA user_version",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
-            check(version in 0..14){"Library was written by a newer app"}
-            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=14",0)}}
-            if(version in 1L..13L){LibraryDb(driver).transaction{
+            check(version in 0..15){"Library was written by a newer app"}
+            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=15",0)}}
+            if(version in 1L..14L){LibraryDb(driver).transaction{
                 val collisions=driver.executeQuery(null,"SELECT count(*) FROM(SELECT scope,occurrence FROM history_span GROUP BY scope,occurrence HAVING count(DISTINCT track_id)>1)",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
                 check(collisions==0L){"Legacy listening occurrence contains multiple recording identities; database preserved for review"}
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_DDL)
-                LibraryDb.Schema.migrate(driver,version,14)
+                LibraryDb.Schema.migrate(driver,version,15)
                 migrationObserver(LibraryMigrationCheckpoint.AFTER_DDL)
-                driver.execute(null,"PRAGMA user_version=14",0)
+                driver.execute(null,"PRAGMA user_version=15",0)
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_COMMIT)
             };migrationObserver(LibraryMigrationCheckpoint.AFTER_COMMIT)}
         }
@@ -118,17 +118,17 @@ class SqliteLibraryRepository(
         statement(sql,args).executeQuery().use{rows->while(rows.next())read(rows)}
     }
     @Synchronized fun upsert(track:TrackRecord)=transaction {
-        Scopes.validate(track.scope);require(track.id.length in 1..32768 && track.title.length<=16384 && track.durationMs>=0)
+        Scopes.validate(track.scope);require(track.id.length in 1..32768 && track.title.length<=16384 && track.durationMs>=0 && (track.trackNumber==null||track.trackNumber in 1..1000000))
         require(track.sourceKind in setOf("local","youtube"))
         val artistId=track.artistId?:track.artist.takeIf{it.isNotBlank()&&it!="Unknown artist"}?.let{"local-artist:${digest(it)}"}
         val albumId=track.albumId?:track.album.takeIf{it.isNotBlank()}?.let{"local-album:${digest(track.artist+"\u0000"+it)}"}
         artistId?.let{execute("INSERT INTO artist(scope,id,name,artwork_url) VALUES(?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET name=excluded.name,artwork_url=COALESCE(excluded.artwork_url,artist.artwork_url)",track.scope,it,track.artist,track.artworkUrl)}
         albumId?.let{execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,it,track.album,track.artist,artistId,track.artworkUrl)}
-        execute("""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
+        execute("""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
             source_path=excluded.source_path,file_identity=excluded.file_identity,artist_id=excluded.artist_id,album_id=excluded.album_id,
-            artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode)""",
-            track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode)
+            artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number)""",
+            track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber)
     }
     @Synchronized fun upsertAll(tracks: Sequence<TrackRecord>) {
         val imported = TrackMetadataCache()
@@ -333,7 +333,7 @@ class SqliteLibraryRepository(
             val bytes=MessageDigest.getInstance("SHA-256").digest(text.toByteArray());val hex="0123456789abcdef"
             return buildString(bytes.size*2){for(value in bytes){val n=value.toInt() and 255;append(hex[n ushr 4]);append(hex[n and 15])}}
         }
-        internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"))
+        internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"),row.getBoolean("is_live"),row.getBoolean("is_video"),row.getObject("track_number")?.let{(it as Number).toInt()})
     }
 }
 

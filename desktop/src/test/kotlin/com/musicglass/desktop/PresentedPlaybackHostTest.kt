@@ -24,8 +24,8 @@ class PresentedPlaybackHostTest {
         private val outputs=CopyOnWriteArrayList<HeldOutput>()
         val output get()=outputs.last()
         val sent=CopyOnWriteArrayList<AudioCommand>()
-        val queue=FixtureTracks.all.take(3).mapIndexed{i,song->QueueEntry("q$i",song)}
-        val bridge=DesktopAudioBridge(runtimeFactory={emit->val endpoint=HeldOutput().also{outputs+=it};DesktopAudioRuntime(emit,{endpoint},PcmDecoderFactory{TestDecoderFactory.open(it)},
+        val queue=FixtureTracks.all.take(3).mapIndexed{i,song->QueueEntry("q$i",song.copy(sourcePath=File(directory,"fixture-$i.audio").absolutePath))}
+        val bridge=DesktopAudioBridge(runtimeFactory={emit->val endpoint=HeldOutput().also{outputs+=it};DesktopAudioRuntime(emit,{endpoint},PcmDecoderFactory{path->TestDecoderFactory.open(queue.firstOrNull{it.song.playbackSource==path}?.song?.id?:path)},
             tempo={decoder,rate->SkippingTempo(decoder,rate)},analysisDirectory=File(directory,"analysis"))},onCommand={sent+=it})
         val host=DesktopHost(bridge,directory=directory,lyricsLookup=LocalOnlyTestLyricsLookup,initialState=HostSnapshot(queueEntries=queue,currentEntryId="q0",currentTrack=queue[0].song,
             playbackPositionMs=queue[0].song.durationMs-2300,crossfadeEnabled=true,blendLengthMs=2000,repeatMode=repeat),describeSource={key,_->DurableAudioSource.Provider(key)},
@@ -121,7 +121,7 @@ class PresentedPlaybackHostTest {
             com.musicglass.data.SqliteLibraryRepository(File(directory,"library")).use{store->
                 val lyrics=SyncedLyricsRepository(store)
                 FixtureTracks.all.take(3).forEachIndexed{index,song->
-                    store.upsert(song.record())
+                    store.upsert(song.copy(sourcePath=File(directory,"fixture-$index.audio").absolutePath).record())
                     assertIs<LyricsLoadState.Loaded>(lyrics.accept(song,"[00:00.00]Words for song $index\n[00:05.00]Later words","lrc","Local test sidecar","sidecar-$index"))
                 }
             }
@@ -141,27 +141,24 @@ class PresentedPlaybackHostTest {
         }finally{directory.deleteRecursively()}
     }
 
-    @Test fun repeatOneRestoresTheIncomingCycleEvenThoughBothDecksHaveTheSameQueueId() {
+    @Test fun repeatOneRestoresItsCurrentOccurrenceWithoutBlendingASameIdSecondary() {
         val directory=kotlin.io.path.createTempDirectory("riff-presented-repeat-").toFile()
         try {
             Rig(directory,repeat=RepeatMode.One).use{rig->
-                rig.incoming("q0")
-                assertTrue(checkNotNull(rig.host.snapshot.presentation).secondary)
+                rig.host.dispatch(DesktopCommand.SetPlaying(true));rig.idle()
+                rig.await("queued outgoing PCM"){rig.output.submitted.get()>=15424};rig.output.presented.set(14400);rig.await("further outgoing PCM"){rig.output.submitted.get()>=24000};rig.output.presented.set(24000)
+                rig.await("outgoing presentation"){rig.host.clock.value.positionMs==rig.queue[0].song.durationMs-1800};rig.idle()
+                assertFalse(rig.host.snapshot.presentation?.secondary==true)
                 rig.host.dispatch(DesktopCommand.SetPlaying(false));rig.idle()
                 val saved=checkNotNull(rig.host.sessionRepository?.load())
                 assertEquals("q0",saved.getValue("current").jsonPrimitive.content)
-                assertEquals("q0",saved.getValue("secondary").jsonPrimitive.content)
-                assertTrue(saved.getValue("presentedSecondary").jsonPrimitive.boolean)
-                assertEquals(200,saved.getValue("secondaryPosition").jsonPrimitive.long)
+                assertFalse(saved["presentedSecondary"]?.jsonPrimitive?.booleanOrNull==true)
             }
             Rig(directory).use{rig->
                 assertEquals("q0",rig.host.snapshot.currentEntryId)
-                assertEquals(200,rig.host.clock.value.positionMs)
-                assertTrue(rig.sent.filterIsInstance<AudioCommand.LoadQueue>().single().incomingPresented)
+                assertFalse(rig.sent.filterIsInstance<AudioCommand.LoadQueue>().single().incomingPresented)
                 rig.host.dispatch(DesktopCommand.SeekTo(30000));rig.idle()
-                assertEquals(30000,rig.sent.filterIsInstance<AudioCommand.SelectEntry>().last().positionMs)
-                assertEquals(30000,rig.host.clock.value.positionMs)
-                assertFalse(rig.host.snapshot.isPlaying)
+                assertEquals(30000,rig.host.clock.value.positionMs);assertFalse(rig.host.snapshot.isPlaying)
             }
         }finally{directory.deleteRecursively()}
     }

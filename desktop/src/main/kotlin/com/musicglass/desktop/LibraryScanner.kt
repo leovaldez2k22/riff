@@ -23,7 +23,7 @@ internal class DesktopMediaProbe(private val bridge:DesktopAudioBridge) {
         val attrs=Files.readAttributes(file.toPath(),BasicFileAttributes::class.java,NOFOLLOW_LINKS)
         val identity=WindowsFileIdentity.of(file)
         return TrackRecord(Scopes.LOCAL,path,text("title")?:file.nameWithoutExtension,text("artist")?:"Unknown artist",text("album").orEmpty(),data["durationMs"]?.jsonPrimitive?.long?:0,
-            sourcePath=path,fileIdentity=identity,codec=text("codec"),artworkUrl=text("artworkFile")?.let{"incoming:$it"})
+            sourcePath=path,fileIdentity=identity,codec=text("codec"),artworkUrl=text("artworkFile")?.let{"incoming:$it"},trackNumber=data["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000})
     }
 }
 

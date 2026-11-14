@@ -262,6 +262,7 @@ internal class HostContext(
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val dj=DjController(this,djDecoder)
+    internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())
@@ -287,7 +288,7 @@ internal class HostContext(
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
-                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)})
+                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->downloadAnalysis.completed(track,input)})
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
                 attachLyricsSearch(DesktopLyricsSearch(library!!.store,checkNotNull(lyricsRepository)))
@@ -710,7 +711,8 @@ internal class HostContext(
         return window.map{entry->
             val genres=com.musicglass.desktop.automix.artistNames(entry.song.artist).flatMap{cachedGenres[it].orEmpty()}
             val vocals=if(entry.queueId in pairIds&&state.lyricsTrackId==entry.song.id&&state.lyricsTrackScope==entry.song.scope)cachedVocals else emptyList()
-            val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals)
+            val facts=com.musicglass.desktop.automix.TransitionHints(!entry.song.isEpisode,com.musicglass.desktop.automix.classicalGenres(genres),entry.song.album.takeIf{it.length<=512}.orEmpty(),vocals,entry.song.trackNumber,entry.song.isLive,entry.song.isVideo,
+                entry.song.playbackSource.let{it.startsWith("youtube:")||it.startsWith("yt:")||it.startsWith("file:")||File(it).isAbsolute})
             PreparedSource(entry.queueId,downloads?.playbackSourceFor(entry.song)?:audioTicket(entry.song),0,effectivePlaybackSpeed(state,entry.song),facts,effectivePitchSteps(state,entry.song),singReference(entry.song,state.sourceDescriptors))
         }
     }
@@ -950,6 +952,7 @@ internal class HostContext(
             blend.close()
             dj.close()
             sing.close()
+            downloadAnalysis.close()
             m4aExport.close()
             accountWrites.close()
             providerLibrary.close()

@@ -26,7 +26,10 @@ internal class SingController(private val host:HostContext,modelFactory:((File)-
     private val pendingLeases=linkedSetOf<SingInput>()
     private val workInputs=mutableMapOf<Long,SingInput>()
     @Volatile private var closed=false
-    private fun post(action:()->Unit){if(!closed)host.enqueue{if(host.snapshot.running&&!closed)action()}}
+    internal fun post(action:()->Unit){
+        // The completion worker must never wait on an inline host executor while Quit owns its guard.
+        if(!closed)host.scope.launch{host.enqueue{if(host.snapshot.running&&!closed)action()}}
+    }
     fun syncPolicy(refresh:Boolean=false){
         val enabled=host.snapshot.singEnabled
         if(!refresh&&policyEnabled==enabled)return

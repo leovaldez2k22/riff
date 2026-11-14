@@ -24,4 +24,15 @@ class DownloadExportLeaseTest {
         }
     }}finally{dir.deleteRecursively()}
  }
+ @Test fun recoveredCompletionNotifiesAnalysisWithoutOpeningAProviderAndLeasesDelayRemoval():Unit=runBlocking{
+  val dir=kotlin.io.path.createTempDirectory("riff-prime-download-").toFile();val notified=java.util.concurrent.CompletableFuture<Pair<TrackRecord,DownloadExportLease>>()
+  try{val song=seedM4aDownload(dir);SqliteLibraryRepository(java.io.File(dir,"library")).use{store->
+   DesktopDownloads(store,java.io.File(dir,"downloads"),{error("Recovery must not open a provider")},verify={},completed={track,lease->notified.complete(track to lease())}).use{downloads->
+    val (track,lease)=notified.get(10,java.util.concurrent.TimeUnit.SECONDS);assertEquals(song.id,track.id);assertTrue(lease.file.isFile)
+    downloads.remove(Scopes.GUEST,song.id);delay(100);assertTrue(lease.file.isFile)
+    lease.close();withTimeout(10000){while(lease.file.exists())delay(10)}
+   }
+  }}finally{dir.deleteRecursively()}
+ }
+
 }

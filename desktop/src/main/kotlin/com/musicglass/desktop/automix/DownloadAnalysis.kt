@@ -1,0 +1,23 @@
+package com.musicglass.desktop.automix
+import com.musicglass.desktop.*
+import com.musicglass.data.TrackRecord
+import java.io.File
+/** Local policy and verified lease only. Transfer completion cannot be failed by an optional analysis. */
+internal class DownloadAnalysis(directory:File,private val policy:()->Pair<BlendMode,Boolean>,private val powerSave:()->Boolean=::windowsPowerSave,
+ private val owner:DesktopAutomixAnalysis=DesktopAutomixAnalysis(directory)):AutoCloseable{
+ fun completed(track:TrackRecord,input:()->DownloadExportLease){
+  if(track.isEpisode||track.isLive||track.isVideo||powerSave())return
+  val (mode,silence)=policy();val smart=mode!=BlendMode.Crossfade
+  if(!smart&&!silence)return
+  owner.prime(if(smart)mode else BlendMode.Smart,tailOnly=!smart,input={
+   val lease=input();AnalysisFileLease.borrowed(lease.file){lease.close()}
+  },allowed={val p=policy();!powerSave()&&p.first==mode&&p.second==silence})
+ }
+ override fun close()=owner.close()
+}
+/** Windows battery-saver flag. Unknown status conservatively defers optional background work. */
+internal fun windowsPowerSave():Boolean=try{
+ val memory=com.sun.jna.Memory(12);memory.clear()
+ val result=com.sun.jna.NativeLibrary.getInstance("kernel32").getFunction("GetSystemPowerStatus").invokeInt(arrayOf(memory))
+ result==0||memory.getByte(3).toInt()!=0
+}catch(_:Exception){true}

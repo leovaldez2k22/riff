@@ -63,7 +63,7 @@ internal fun decodeHomeMood(value:JsonElement?):HomeMood? {
     return HomeMood(title,id,o["params"]?.textOrNull?.takeIf{it.length<=32768})
 }
 internal fun encodeSpeedDialPins(cards:List<ProviderHomeCard>)=JsonArray(cards.take(SPEED_DIAL_SIZE).map{card->buildJsonObject {
-    put("title",card.title.take(300));put("subtitle",card.subtitle.take(300));put("kind",card.kind.name)
+    put("musicVideo",card.musicVideo);put("officialMusicVideo",card.officialMusicVideo);card.trackNumber?.let{put("trackNumber",it)};put("title",card.title.take(300));put("subtitle",card.subtitle.take(300));put("kind",card.kind.name)
     card.videoId?.let{put("video",it)};card.browseId?.let{put("browse",it)};card.artworkUrl?.let{put("art",it.take(4096))}
     card.artistId?.let{put("artist",it.take(300))};card.albumId?.let{put("albumId",it.take(300))};put("album",card.album.take(300))
 }})
@@ -75,7 +75,7 @@ internal fun decodeSpeedDialPins(value:JsonElement?):List<ProviderHomeCard> =(va
     if(video==null&&browse==null)return@mapNotNull null
     ProviderHomeCard(text("title").take(300),text("subtitle").take(300),text("art").takeIf{it.startsWith("https://")&&it.length<=4096},video,browse,
         CatalogKind.entries.firstOrNull{it.name==text("kind")}?:if(video!=null)CatalogKind.Song else CatalogKind.Playlist,
-        text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300))
+        text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300),musicVideo=o["musicVideo"]?.jsonPrimitive?.booleanOrNull?:false,officialMusicVideo=o["officialMusicVideo"]?.jsonPrimitive?.booleanOrNull?:false,trackNumber=o["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000})
 }.distinctBy{it.key()}
 
 internal fun mergeHomeSections(previous:List<ProviderHomeSection>,next:List<ProviderHomeSection>):List<ProviderHomeSection> {

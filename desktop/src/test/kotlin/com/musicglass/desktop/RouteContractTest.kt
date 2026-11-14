@@ -8,7 +8,7 @@ class RouteContractTest {
   assertEquals(command,AudioIpcTransport.readCommand(DataInputStream(bytes.toByteArray().inputStream())))
   val event=AudioEvent.OutputRoute(1,0,7,"{headset-耳}",true,true,.01f,true);val out=ByteArrayOutputStream();AudioIpcTransport.writeEvent(DataOutputStream(out),event)
   assertEquals(event,AudioIpcTransport.readEvent(DataInputStream(out.toByteArray().inputStream())))
-  assertEquals(22,AudioProtocol.MINOR_VERSION)
+  assertEquals(23,AudioProtocol.MINOR_VERSION)
   for(bad in listOf(event.copy(endpointId=""),event.copy(generation=0),event.copy(volume=Float.NaN),event.copy(volume=2f),event.copy(sequenceNumber=0)))assertFails{AudioIpcTransport.writeEvent(DataOutputStream(ByteArrayOutputStream()),bad)}
   assertFails{AudioIpcTransport.writeCommand(DataOutputStream(ByteArrayOutputStream()),command.copy(generation=0))}
   val trailing=out.toByteArray()+1;java.nio.ByteBuffer.wrap(trailing).putInt(trailing.size-4);assertFails{AudioIpcTransport.readEvent(DataInputStream(trailing.inputStream()))}

@@ -23,6 +23,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
         return if(actual.cachedEncodedSnapshot(destination))com.musicglass.desktop.automix.AnalysisFileLease.snapshot(destination,destination.parentFile)else null
     }
     fun cachedTailSnapshot():CachedTailByteSource?=analysisDecoder?.cachedTailSnapshot()
+    fun cachedHeadSnapshot():CachedTailByteSource?=analysisDecoder?.cachedHeadSnapshot()
     @Volatile private var closed = false
     @Volatile private var eof = false
     @Volatile private var failure: Throwable? = null
@@ -82,8 +83,11 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     }
     /** Caller pauses the consumer before changing its decode timeline. */
     fun seekTo(frame: Long): Long {
+        check(!closed){"Decoder deck is closed"}
         val done = CompletableFuture<Long>()
         check(seek.compareAndSet(null, frame to done)) { "Seek already in progress" }
+        // Close may race the initial guard, before the request was visible to its cleanup.
+        if(closed)seek.getAndSet(null)?.second?.completeExceptionally(java.nio.channels.ClosedChannelException())
         // A growing SABR source may have to acquire an unseen encoded prefix. Its readAt
         // stall deadline remains 30 s; permit up to 90 s total acquisition/decode, cancellable
         // by the worker operation. This is bounded recovery, not indexed-seek latency parity.

@@ -29,7 +29,7 @@ class AnalysisCacheValidationTest {
         val directory=kotlin.io.path.createTempDirectory("riff-analysis-compat-").toFile()
         try{
             val learned=AnalysisStore(directory,version=ANALYSIS_VERSION_MODEL)
-            learned.write("shared:tail",envelope());val file=directory.listFiles()!!.single();val original=file.readBytes()
+            learned.write("shared:tail",envelope());val file=directory.listFiles()!!.single{it.extension=="env"};val original=file.readBytes()
             val light=assertNotNull(AnalysisStore(directory).read("shared:tail",beatModel=false))
             assertContentEquals(envelope().loudnessDb,light.loudnessDb);assertNull(light.beats)
             assertContentEquals(original,file.readBytes());assertNotNull(learned.read("shared:tail")!!.beats)
