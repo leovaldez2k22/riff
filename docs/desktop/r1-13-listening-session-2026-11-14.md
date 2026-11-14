@@ -1,8 +1,8 @@
 # R1.13 supervised listening session · 14 November 2026
 
-**In progress; no listening pass yet.** Owner requested completing the R1.13 listening tests and selected built-in Realtek first. Owner then confirmed Realtek selected in Windows and Riff closed. Read-only endpoint inventory confirmed Speakers (Realtek(R) Audio) is the Windows default; no endpoint was changed by the agent. The initial inventory had shown Noise Airwave Max XR as default, so no playback was started until the owner changed it.
+**In progress; basic playback reported fine, intermittent seek failure deferred by the owner.** Owner requested completing the R1.13 listening tests and selected built-in Realtek first. Owner then confirmed Realtek selected in Windows and Riff closed. Read-only endpoint inventory confirmed Speakers (Realtek(R) Audio) is the Windows default; no endpoint was changed by the agent. The initial inventory had shown Noise Airwave Max XR as default, so no playback was started until the owner changed it.
 
-Starting code: ca9c78c4ec59df1d7553870657b30660143350c3, desktop/foundation. R2.30 is committed. All work stays in the desktop worktree. No R2.31/Phase 3 work. No account sign-in, credentials or real account writes. No automatic system/device changes or app-window launch. The corrected Realtek muted native baseline passes 33 tests / two suites, zero failures/errors/skips. The final desktop lane passes 1,147 tests / 229 suites, zero failures/skips, with compile and provider-jvm PASS. No listening result is claimed.
+Starting code: ca9c78c4ec59df1d7553870657b30660143350c3, desktop/foundation. R2.30 is committed. All work stays in the desktop worktree. No R2.31/Phase 3 work. No account sign-in, credentials or real account writes. No automatic system/device changes or app-window launch. The corrected Realtek muted native baseline passes 33 tests / two suites, zero failures/errors/skips. The final desktop lane passes 1,147 tests / 229 suites, zero failures/skips, with compile and provider-jvm PASS. Owner listening observations are recorded below; no complete listening acceptance is claimed.
 
 ## Evidence
 
@@ -29,7 +29,7 @@ Each row needs an owner observation; automated playback/frame counts cannot prov
 
 | Check | Owner action / expected observation | Result |
 |---|---|---|
-| Realtek basic playback | Play instrumental; pause/resume several times; seek forward/backward. No warning, crackle, unexplained gap or position jump. | Pending |
+| Realtek basic playback | Play instrumental; pause/resume several times; seek forward/backward. No warning, crackle, unexplained gap or position jump. | Partial: owner says playback is fine. Seek-bar clicks intermittently restart the song, varying by song/attempt. Seek check fails; owner explicitly defers investigation. Pause/resume and absence of warnings were not separately confirmed. |
 | Natural queue / edits | Two real songs; reorder upcoming, add another occurrence, remove upcoming, Next/Previous; repeat off/all/one. One action per gesture; no crash, stuck transport or abrupt unintended cut. | Pending |
 | Plain transitions | Enable Plain/Crossfade with six seconds; seek before the last 10–15 seconds of a long song and listen into the next. Both overlap cleanly; no extra volume jump. Disable and compare natural/gapless handoff on suitable material. | Pending |
 | Smart / Automix | Same long local pair with acquired audio; listen to each mode and compare timing/level with Plain. Change mode/length mid-overlap; the started plan stays stable. | Pending |
@@ -73,3 +73,7 @@ No capability or parity row closes from this test-only checkpoint. The desktop l
 ## Launch quoting correction · 14 November 2026
 
 The owner reported that the original absolute profile path split at the space in `Volume D`, causing Gradle task selection to fail before launch. The command above now passes a relative path without embedded quotes. A successful `--dry-run` verifies the run task receives exactly `--data-dir` and `../artifacts/desktop/r1-13-listening-20261114/profile`; its working directory is the worktree's `desktop` module, so the profile resolves to the intended ignored session directory. Evidence: launch-dry-run.log and launch-workdir-dry-run.log in the session evidence directory. No application window or playback was started. This documentation-only fix does not change the earlier native/desktop test results or close any listening check.
+
+## Owner observation and deferral · 14 November 2026
+
+Owner reports that playback is fine, but clicking the seek bar intermittently starts the song from the beginning rather than seeking to the chosen position. The issue varies by attempt/song. This is an observed seek failure; its UI/host/decoder cause has not been established. The owner explicitly requested leaving it for later, so no investigation or code repair is started. Basic listening is partial, not a full pass; no additional pause/resume or warning result is inferred. The next Plain transition check should let the first song end naturally rather than rely on seeking. R1.13 remains open with this deferred defect and the other pending checks.
