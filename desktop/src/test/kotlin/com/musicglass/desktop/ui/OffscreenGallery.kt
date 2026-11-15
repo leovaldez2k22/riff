@@ -204,7 +204,10 @@ internal object OffscreenGallery {
             val libraryTable=object:LibraryPageSource {
                 override val revisions=kotlinx.coroutines.flow.MutableStateFlow(0L)
                 override fun identities(sort:com.musicglass.data.TrackSort,descending:Boolean)=FixtureTracks.all.map{it.id}
-                override fun page(sort:com.musicglass.data.TrackSort,descending:Boolean,offset:Int,limit:Int)=FixtureTracks.all.drop(offset).take(limit).map{LibraryTableRecord(it,0L)}
+                override fun page(sort:com.musicglass.data.TrackSort,descending:Boolean,offset:Int,limit:Int)=FixtureTracks.all.drop(offset).take(limit).mapIndexed{index,song->
+                    // R3.7: recent stamps so the friendly "Added" column shows Today, a weekday and a date.
+                    LibraryTableRecord(song,System.currentTimeMillis()-(offset+index+1)*86_400_000L)
+                }
                 override fun tracks(ids:List<String>)=FixtureTracks.all.filter{it.id in ids}
             }
             val libraryState=LibraryScreenState(galleryCatalog,emptyList(),null,libraryTable,null,AccountLibraryView(),accountAvailable=false)
@@ -215,6 +218,18 @@ internal object OffscreenGallery {
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
                     RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
                         LibraryStage(libraryState,host::dispatch,{},{},initialTab=tab,modifier=Modifier.fillMaxSize())
+                    }
+                }}
+            }
+            files+=renderScreen("Library-Songs-hover",IntSize(1280,800),1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        Column(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                            RiffText("Library",style=RiffText.largeTitle)
+                            LibraryTable(libraryTable,host::dispatch,Modifier.weight(1f),hoveredKey=songSelectionKey(FixtureTracks.all[1]))
+                        }
                     }
                 }}
             }

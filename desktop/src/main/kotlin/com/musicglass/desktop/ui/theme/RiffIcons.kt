@@ -45,6 +45,9 @@ internal object RiffIcons {
     val Mini:ImageVector by lazy { icon("Mini","M18 11h-6c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-4c0-.55-.45-1-1-1zm5 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-3 .02H4c-.55 0-1-.45-1-1V5.97c0-.55.45-1 1-1h16c.55 0 1 .45 1 1v12.05c0 .55-.45 1-1 1z") }
     val Minimize:ImageVector by lazy { icon("Minimize","M7 19h10c.55 0 1 .45 1 1s-.45 1-1 1H7c-.55 0-1-.45-1-1s.45-1 1-1z") }
     val Check:ImageVector by lazy { icon("Check","M9 16.17L5.53 12.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41l4.18 4.18c.39.39 1.02.39 1.41 0L20.29 7.71c.39-.39.39-1.02 0-1.41-.39-.39-1.02-.39-1.41 0L9 16.17z") }
+    /** The Songs table's sort direction markers (Material rounded arrow_drop_up/down). */
+    val ArrowUp:ImageVector by lazy { icon("ArrowUp","M7 14l5-5 5 5z") }
+    val ArrowDown:ImageVector by lazy { icon("ArrowDown","M7 10l5 5 5-5z") }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =
         ImageVector.Builder(name,RiffSpace.icon,RiffSpace.icon,viewport,viewport)
             .addPath(pathData=PathParser().parsePathString(data).toNodes(),fill=SolidColor(Color.White)).build()

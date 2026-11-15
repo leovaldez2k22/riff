@@ -1,16 +1,26 @@
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import com.musicglass.data.TrackSort
+import java.time.ZonedDateTime
 import kotlinx.coroutines.*
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-@Composable internal fun LibraryTable(source:LibraryPageSource,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+/**
+ * Recovery R3.7 (finding F3): a real table under a header row of sort cells. Each row carries its cover and a friendly
+ * "Added" date, and a hovered row shows Play and More in a fixed end slot so no column moves. Paging is unchanged: the
+ * lazy column composes only visible rows, so only visible rows request artwork.
+ */
+@Composable internal fun LibraryTable(source:LibraryPageSource,dispatch:HostCommandSink,modifier:Modifier=Modifier,hoveredKey:String?=null) {
     var sort by remember{mutableStateOf(TrackSort.TITLE)}
     var descending by remember{mutableStateOf(false)}
     val revision by source.revisions.collectAsState()
@@ -18,6 +28,7 @@ import java.time.format.DateTimeFormatter
     var failure by remember(source,sort,descending,revision){mutableStateOf<String?>(null)}
     var busy by remember{mutableStateOf(false)}
     val scope=rememberCoroutineScope()
+    val now=remember{ZonedDateTime.now()}
     LaunchedEffect(source,sort,descending,revision) {
         try{ids=withContext(Dispatchers.IO){source.identities(sort,descending)}}
         catch(cancel:CancellationException){throw cancel}catch(error:Exception){failure=error.message?:"Library unavailable"}
@@ -46,18 +57,23 @@ import java.time.format.DateTimeFormatter
             val artist=maxWidth>=RiffDesktop.tableArtistThreshold
             val album=maxWidth>=RiffDesktop.tableAlbumThreshold
             val date=maxWidth>=RiffDesktop.tableDateThreshold
+            fun next(value:TrackSort){if(sort==value)descending=!descending else{sort=value;descending=false}}
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                 RiffText("${ids.size} songs · ${selection.selected.size} selected",style=RiffText.sectionHeading)
                 if(selection.selected.size>5000)RiffText("Select up to 5,000 songs for queue actions",color=RiffColors.muted)
                 failure?.let{RiffText(it,color=RiffColors.muted)}
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
-                    fun next(value:TrackSort){if(sort==value)descending=!descending else{sort=value;descending=false}}
-                    Box(Modifier.weight(1f)){RiffButton("Title"+if(sort==TrackSort.TITLE)if(descending)" ↓"else" ↑"else "",{next(TrackSort.TITLE)})}
-                    if(artist)Box(Modifier.weight(1f)){RiffButton("Artist",{next(TrackSort.ARTIST)})}
-                    if(album)Box(Modifier.weight(1f)){RiffButton("Album",{next(TrackSort.ALBUM)})}
-                    Box(Modifier.width(RiffDesktop.tableDurationWidth)){RiffButton("Time",{next(TrackSort.DURATION)})}
-                    if(date)Box(Modifier.width(RiffDesktop.tableDateWidth)){RiffButton("Added",{next(TrackSort.DATE_ADDED)})}
+                Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal=RiffSpace.item),
+                    horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                    Spacer(Modifier.width(RiffDesktop.iconTarget))
+                    Spacer(Modifier.width(RiffDesktop.tableArtwork))
+                    HeaderCell("Title",TrackSort.TITLE,sort,descending,{next(TrackSort.TITLE)},Modifier.weight(1f))
+                    if(artist)HeaderCell("Artist",TrackSort.ARTIST,sort,descending,{next(TrackSort.ARTIST)},Modifier.weight(1f))
+                    if(album)HeaderCell("Album",TrackSort.ALBUM,sort,descending,{next(TrackSort.ALBUM)},Modifier.weight(1f))
+                    HeaderCell("Time",TrackSort.DURATION,sort,descending,{next(TrackSort.DURATION)},Modifier.width(RiffDesktop.tableDurationWidth))
+                    if(date)HeaderCell("Added",TrackSort.DATE_ADDED,sort,descending,{next(TrackSort.DATE_ADDED)},Modifier.width(RiffDesktop.tableDateWidth))
+                    Spacer(Modifier.width(RiffDesktop.iconTarget*2))
                 }
+                Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)))
                 RiffLazyColumn(Modifier.weight(1f)) {
                     items(ids.size,key={ids[it]}) {index->
                         val page=index/128
@@ -72,21 +88,36 @@ import java.time.format.DateTimeFormatter
                         if(record==null)Box(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight)){RiffText("Loading…",color=RiffColors.muted)}
                         else {
                             val song=record.song
-                            val chosen=if(songSelectionKey(song) in selection.selected)selection.selected.size else 1
+                            val key=songSelectionKey(song)
+                            val chosen=if(key in selection.selected)selection.selected.size else 1
                             val actions=listOf(
-                                MenuAction("select",if(songSelectionKey(song) in selection.selected)"Unselect"else"Select"){selection.toggle(songSelectionKey(song))},
+                                MenuAction("select",if(key in selection.selected)"Unselect"else"Select"){selection.toggle(key)},
                                 MenuAction("play-selection","Play $chosen selected",enabled=chosen<=5000&&!busy){runSelection(song.id,true)},
                                 MenuAction("queue-selection","Add $chosen selected to queue",enabled=chosen<=5000&&!busy){runSelection(song.id,false)})
+                            val interaction=remember{MutableInteractionSource()}
+                            val hovered by interaction.collectIsHoveredAsState()
+                            val showing=hovered||key==hoveredKey
+                            var menu by remember{mutableStateOf(false)}
                             RiffContextMenu(actions) {
                                 Row(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight)
-                                    .riffSelectableSong(songSelectionKey(song)){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
+                                    .background(if(showing)RiffColors.white.copy(alpha=RiffOpacity.selectionWash)else androidx.compose.ui.graphics.Color.Transparent)
+                                    .hoverable(interaction)
+                                    .riffSelectableSong(key){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                     .padding(horizontal=RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
-                                    SelectionCheckbox(songSelectionKey(song))
+                                    Box(Modifier.size(RiffDesktop.iconTarget),contentAlignment=Alignment.Center){SelectionCheckbox(key)}
+                                    Box(Modifier.size(RiffDesktop.tableArtwork).clip(RoundedCornerShape(RiffDesktop.microInset)).trackArtwork(song,requestPixels=96))
                                     RiffText(song.title,modifier=Modifier.weight(1f))
                                     if(artist)RiffText(song.artist,color=RiffColors.muted,modifier=Modifier.weight(1f))
                                     if(album)RiffText(song.album,color=RiffColors.muted,modifier=Modifier.weight(1f))
                                     RiffText(formatDuration(song.durationMs),color=RiffColors.muted,modifier=Modifier.width(RiffDesktop.tableDurationWidth))
-                                    if(date)RiffText(DateTimeFormatter.ISO_LOCAL_DATE.format(Instant.ofEpochMilli(record.addedMs).atZone(ZoneId.systemDefault())),color=RiffColors.muted,modifier=Modifier.width(RiffDesktop.tableDateWidth))
+                                    if(date)RiffText(friendlyDate(record.addedMs,now),color=RiffColors.muted,modifier=Modifier.width(RiffDesktop.tableDateWidth))
+                                    Box(Modifier.width(RiffDesktop.iconTarget*2),contentAlignment=Alignment.CenterEnd) {
+                                        if(showing)Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
+                                            RiffIconButton(RiffIcons.Play,"Play ${song.title}"){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
+                                            RiffIconButton(RiffIcons.More,"More actions"){menu=true}
+                                        }
+                                        if(menu)RiffMenuPopup(actions){menu=false}
+                                    }
                                 }
                             }
                         }
@@ -94,5 +125,20 @@ import java.time.format.DateTimeFormatter
                 }
             }
         }
+    }
+}
+
+/** A plain header cell, not a pill: muted text that turns white when sorted, with an arrow on the sorted column. */
+@Composable
+private fun HeaderCell(label:String,column:TrackSort,sort:TrackSort,descending:Boolean,onClick:()->Unit,modifier:Modifier=Modifier) {
+    val sorted=sort==column
+    // The description says what a click will do: an unsorted or ascending column sorts ascending, a descending one flips.
+    val direction=if(sorted&&!descending)"descending" else "ascending"
+    Row(modifier.clip(RoundedCornerShape(RiffDesktop.microInset))
+        .riffClickable(role=Role.Button,label="Sort by $label, $direction",onClick=onClick)
+        .padding(horizontal=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
+        RiffText(label,style=RiffText.subtitle,color=if(sorted)RiffColors.white else RiffColors.muted)
+        if(sorted)RiffIcon(if(descending)RiffIcons.ArrowDown else RiffIcons.ArrowUp,tint=RiffColors.white,
+            label=if(descending)"Sorted descending" else "Sorted ascending")
     }
 }
