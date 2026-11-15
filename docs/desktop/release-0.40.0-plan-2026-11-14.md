@@ -209,7 +209,7 @@ The phone's order is the owner's (14 November): Automix Phase 3 (and 4 if approv
 | F | Full PR lane, both editions, phone checks | Phase 11 release tasks, then one listening session (R1.13) after the last audio change, then the 8-hour soak (11.8) |
 | G | Joint gate (3.3), then the owner publishes both | |
 
-**Proposed: Phase 13, Android 0.40.0 features.** One task per row group in Part 1 and in 2.1: glass, Automix port by phase, playback and screen items, cache reduction, the parity rows, and an exit task like 12.24. Its tasks would be written into `PLAN.md` once the owner agrees to this plan.
+**Proposed: Phase 13, Android 0.40.0 features.** One task per row group in Part 1 and in 2.1: glass, Automix port by phase, playback and screen items, cache reduction, the parity rows, and an exit task like 12.24. Its tasks would be written into `PLAN.md` once the owner agrees to this plan. **15 November 2026:** the glass (1.1) and the playback and screen items (1.3) are now recovery tasks R3.15 to R3.26 in [the recovery audit's Phase 3](recovery-audit-2026-11-11.md#phase-3-design-system-desktop-ergonomics-and-the-phones-0400-changes), with briefs in [phase3-briefs/](phase3-briefs/README.md). The Automix port and cache reduction remain for Phase 13.
 
 **Why the screen session comes early.** Phases 6 to 8 have been waiting since 9 November. One session now ticks most of them and finds desktop UI defects while there is still time. A short second session at the end covers only what changed after it (Phase 13's screen items and the Wi-Fi screens).
 
