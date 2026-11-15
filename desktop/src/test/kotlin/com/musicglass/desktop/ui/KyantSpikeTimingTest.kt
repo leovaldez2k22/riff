@@ -25,12 +25,12 @@ class KyantSpikeTimingTest {
     private fun percentile(sorted: LongArray, fraction: Double): Long =
         sorted[((sorted.size - 1) * fraction).toInt().coerceIn(0, sorted.size - 1)]
 
-    private suspend fun measure(ui: kotlinx.coroutines.CoroutineDispatcher, kyant: Boolean): Pair<Long, Long> {
+    private suspend fun measure(ui: kotlinx.coroutines.CoroutineDispatcher, quality: GlassQuality): Pair<Long, Long> {
         val scene = ImageComposeScene(1280, 800, Density(1f), ui) {
             RiffTheme(true) {
-                CompositionLocalProvider(LocalKyantGlass provides kyant, LocalMotionPolicy provides MotionPolicy(true, 1f),
-                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    RiffShellSurface({ FixtureTracks.all.first() }, GlassQuality.Full) {
+                CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(true, 1f),
+                    LocalGlassStyle provides desktopGlassStyle(quality)) {
+                    RiffShellSurface({ FixtureTracks.all.first() }, quality) {
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f))
                             DesktopDock(currentTrack = FixtureTracks.all.first(), isPlaying = false,
@@ -59,11 +59,11 @@ class KyantSpikeTimingTest {
     @Ignore("Recorded 15 November 2026 (see docs/desktop/phase3-status.md); run by hand for a new measurement")
     @Test fun theDockRendersForAWhileWithBothGlasses() = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
-        val old = measure(ui, kyant = false)
-        val kyant = measure(ui, kyant = true)
-        println("KYANT_SPIKE old median=${old.first / 1_000_000.0} ms p95=${old.second / 1_000_000.0} ms; " +
-            "kyant median=${kyant.first / 1_000_000.0} ms p95=${kyant.second / 1_000_000.0} ms")
-        assertTrue(old.first > 0 && kyant.first > 0, "both glass paths drew")
+        val full = measure(ui, GlassQuality.Full)
+        val frost = measure(ui, GlassQuality.Frost)
+        println("KYANT_SPIKE full median=${full.first / 1_000_000.0} ms p95=${full.second / 1_000_000.0} ms; " +
+            "frost median=${frost.first / 1_000_000.0} ms p95=${frost.second / 1_000_000.0} ms")
+        assertTrue(full.first > 0 && frost.first > 0, "both qualities drew")
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 }

@@ -1,27 +1,14 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
 import kotlin.math.max
 import kotlin.math.min
 
 /*
  * Recovery R3.22, ported from kyant-phase6 `RiffKyantGlass.kt` and `RiffKyantBackdrop.kt` (phone commits 840fe5d and
- * the D18 owner decision of 14 November). Only the offscreen gallery selects it, through [LocalKyantGlass]; the app keeps
- * Riff's own glass until the owner has seen the spike (decision O2, "spike first").
+ * the D18 owner decision of 14 November). Since R4.2 the surfaces draw through [riffGlass] and this file keeps only the
+ * look, the lens fit and the recording helper.
  *
  * The phone's constants live in `DesignTokens.kt`'s `KyantProof`, which this worktree's copy predates, so they are
  * repeated here with that provenance.
@@ -36,9 +23,6 @@ internal object KyantLook {
     const val BLUR_BASE = 2f
     const val FROST_RANGE = 24f
 }
-
-/** Whether the gallery asks for Kyant's glass in place of Riff's. The app never sets it. */
-internal val LocalKyantGlass = staticCompositionLocalOf { false }
 
 /** The Kyant glass's blur, lens edge and bend, in dp, from the user's Glass intensity and Frosted glass settings. */
 internal data class KyantGlassLook(val blurDp:Float,val heightDp:Float,val amountDp:Float)
@@ -66,29 +50,4 @@ internal fun kyantProofLens(height:Float,amount:Float,width:Float,tall:Float):Pa
 internal fun Modifier.kyantBackdropSource(backdrop:RiffBackdrop):Modifier {
     val layer=backdrop.kyant?:return this
     return if(backdrop.kyantReaders>0)layerBackdrop(layer) else this
-}
-
-/**
- * A piece of Riff's glass drawn by Kyant: vibrancy, blur, and (unless the quality is Frost) the lens with its colour
- * fringe, with Kyant's default highlight. Solid is the caller's own fallback, so this returns an untouched modifier for
- * it. The phone's software-canvas probe is left out of the spike: the offscreen gallery is software-drawn, so the
- * highlight there is the library's own behaviour, recorded in the status file.
- */
-@Composable internal fun Modifier.kyantGlass(cornerRadius:Dp?,page:RiffBackdrop,source:LayerBackdrop,style:GlassStyle):Modifier {
-    if(style.quality==GlassQuality.Solid)return this
-    DisposableEffect(page){
-        page.kyantReaders++
-        onDispose{page.kyantReaders--}
-    }
-    val look=kyantGlassLook(style.intensity,style.frosted,style.frostedIntensity)
-    val bends=style.quality!=GlassQuality.Frost
-    val shape=cornerRadius?.let{RoundedCornerShape(it)}?:RoundedCornerShape(50)
-    val density=androidx.compose.ui.platform.LocalDensity.current.density
-    return drawBackdrop(source,shape={shape},highlight={Highlight.Default},effects={
-        vibrancy();blur(look.blurDp*density)
-        if(bends){
-            val lens=kyantProofLens(look.heightDp*density,look.amountDp*density,size.width,size.height)
-            lens(lens.first,lens.second,chromaticAberration=true)
-        }
-    })
 }
