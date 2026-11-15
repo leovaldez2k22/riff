@@ -15,8 +15,8 @@ import java.time.*
 
 @Composable internal fun HomeMoods(moods:List<HomeMood>,selected:HomeMood?,dispatch:HostCommandSink) {
     RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        item {DataAction("All",selected==null){dispatch(DesktopCommand.SelectHomeMood(null))}}
-        items(moods,key={it.title}){mood->DataAction(mood.title,mood==selected){dispatch(DesktopCommand.SelectHomeMood(mood))}}
+        item {RiffChip("All",selected==null,{dispatch(DesktopCommand.SelectHomeMood(null))})}
+        items(moods,key={it.title}){mood->RiffChip(mood.title,mood==selected,{dispatch(DesktopCommand.SelectHomeMood(mood))})}
     }
 }
 @Composable internal fun MoodPhotograph(mood:String,repository:DailyMoodPhotos) {
@@ -37,9 +37,9 @@ import java.time.*
             RiffText(mood,style=RiffText.headline)
             val label="${current.author} · ${current.license}"
             val uri=runCatching{java.net.URI(current.page)}.getOrNull()
-            if(uri?.scheme=="https")DataAction(label,textColor=RiffColors.white){java.awt.Desktop.getDesktop().browse(uri)}else RiffText(label,style=RiffText.subtitle)
+            if(uri?.scheme=="https")RiffLink(label,{java.awt.Desktop.getDesktop().browse(uri)})else RiffText(label,style=RiffText.subtitle)
             val license=runCatching{java.net.URI(current.licenseUrl)}.getOrNull()
-            if(license?.scheme=="https")DataAction("License",textColor=RiffColors.white){java.awt.Desktop.getDesktop().browse(license)}
+            if(license?.scheme=="https")RiffLink("License",{java.awt.Desktop.getDesktop().browse(license)})
         }
     }
 }
