@@ -123,6 +123,45 @@ PASS_LOCAL: compile PASS, unit PASS 1,208 tests / 238 suites with zero failures/
 
 The `bufferedPositionMs` field already crossed IPC, so no frame or protocol change was needed; its KDoc now states the new meaning. SABR streams have no total before they finish, so they show no layer until complete, as the brief allows.
 
+## Step 5 · R3.19 · Dock status line, search keeps results, keyboard check
+
+**Done 15 November 2026.** Three parts, each committed.
+
+### 1. Dock status line
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/DockStatus.kt` (new) - `DockStatus` and `dockStatus(failure, buffering, wantsPlayback)`: a failure wins (failed, retry), buffering while wanted reads "Loading…", otherwise the artist. No notice branch: the desktop has no separate notice state, as the brief allows.
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt` - `playbackFailure: String?`.
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt` - set in the fault branch that stops playback; cleared by confirmed playback, a new current entry and `SetPlaying(true)`.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDock.kt`, `DesktopWorkspace.kt` - the second line shows the status (pink when failed, polite live region) and the play button becomes Retry with the refresh icon, still calling the existing play toggle.
+- `$T/DockStatusTest.kt` and `$T/DockStatusHostTest.kt` (new): the four rule cases; a fault sets the failure and Play clears it.
+
+### 2. Search keeps its rows
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopSearchSuggestions.kt` - `hasStrongSongMatch` ported from the phone; `DesktopProvider.searchResults` skips the Songs-only request when All already shows the exact song (first, or behind an exactly named artist/album).
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt`, `ProviderCommands.kt`, `HostContext.kt` - `searchUpdating` and `searchOwner`; a new query keeps the previous rows, and they are cleared for a blank query, another owner's rows and a failed search; a late answer is still dropped by the generation guard.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SearchStage.kt`, `DesktopWorkspace.kt` - `SearchScreenState.updating`; the rows are drawn at `RiffOpacity.searchUpdating` (new 0.6 token) with a thin `search_updating` line over the filter row's bottom edge, so nothing moves.
+- `$T/SearchBestSongTest.kt` and `$T/SearchRowsHostTest.kt` (new): the phone's `hasStrongSongMatch` cases; typing keeps the first rows until the answer, a blank query clears them and another owner's rows are not kept.
+
+### 3. Keyboard check
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/app/ShortcutRegistry.kt` - Ctrl+F (also while typing) and `/` (not while typing) route to search; `helpRows()` groups combinations per action and `describe` renders `/`.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffShortcutHelp.kt`, `ui/screens/SettingsStage.kt` - the grouped help list ("Search Ctrl+K, Ctrl+F, /").
+- `$T/ui/ShortcutRegistryTest.kt` - the aliases, the slash suppression, the grouped Search row, and the registry count of 30.
+
+### Gallery
+
+`Dock-failed`, `Dock-loading` and `Search-updating` in `desktop/artifacts/desktop/gallery/r3.19-dock-search/`.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,227 tests / 244 suites with zero failures/skips, provider-jvm PASS.
+
+### Held for the owner
+
+- Owner screen checks: dock failure and Retry, and the search dimming, in [unfinished-acceptance.md](unfinished-acceptance.md).
+- `docs/desktop/ported-files-pending-0.40.0.json` gains `DockStatus.kt` ← `PlayerPresentation.kt` and `DesktopSearchSuggestions.kt` ← `SearchSuggestions.kt`.
+
+
 ## Step 4 · R3.18 · Player and Home polish
 
 **Done 15 November 2026.** Four parts, each committed. Part 4 needed no code change.
