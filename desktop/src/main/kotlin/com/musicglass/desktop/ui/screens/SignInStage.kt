@@ -17,8 +17,8 @@ import androidx.compose.ui.Modifier
         if(state.host.isNotBlank())item{RiffText(state.host,color=RiffColors.muted)}
         item{RiffText("Enter credentials only on Google’s page. Riff checks the selected Music account before replacing your previous session.",maxLines=5)}
         state.message?.let{item{RiffText(it,maxLines=5)}}
-        if(state.phase in setOf(MusicSignInPhase.Open,MusicSignInPhase.Failed)&&state.available&&!state.cleanupRequired)item{DataAction("Continue to Riff"){dispatch(DesktopCommand.FinishMusicSignIn)}}
+        if(state.phase in setOf(MusicSignInPhase.Open,MusicSignInPhase.Failed)&&state.available&&!state.cleanupRequired)item{RiffButton("Continue to Riff",{dispatch(DesktopCommand.FinishMusicSignIn)},emphasis=ButtonEmphasis.Primary)}
         if(state.phase in setOf(MusicSignInPhase.Idle,MusicSignInPhase.Failed)&&state.available&&!state.cleanupRequired)item{AccountSignInAction("Try sign-in again",dispatch)}
-        item{DataAction(if(state.phase==MusicSignInPhase.Connected)"Account"else"Cancel sign-in"){dispatch(DesktopCommand.CancelMusicSignIn)}}
+        item{RiffButton(if(state.phase==MusicSignInPhase.Connected)"Account"else"Cancel sign-in",{dispatch(DesktopCommand.CancelMusicSignIn)},emphasis=ButtonEmphasis.Quiet)}
     }
 }

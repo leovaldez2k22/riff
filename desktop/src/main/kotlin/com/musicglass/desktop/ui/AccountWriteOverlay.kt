@@ -27,24 +27,24 @@ import androidx.compose.ui.window.PopupProperties
             when(view.phase){
                 AccountWritePhase.Playlists->{
                     if(view.playlists.isEmpty())item{RiffText("No account playlists found. Check your account library and try again.",color=RiffColors.muted,maxLines=4)}
-                    items(view.playlists.size){i->val card=view.playlists[i];card.browseId?.let{id->DataAction(card.title){act(if(view.choosingExisting)AccountWriteAction.UseExisting(id,token)else AccountWriteAction.Add(id,token))}}}
+                    items(view.playlists.size){i->val card=view.playlists[i];card.browseId?.let{id->RiffButton(card.title,{act(if(view.choosingExisting)AccountWriteAction.UseExisting(id,token)else AccountWriteAction.Add(id,token))})}}
                 }
                 AccountWritePhase.Sources->{
                     if(view.sources.isEmpty())item{RiffText("Save or import a playlist on this PC first.",color=RiffColors.muted)}
-                    items(view.sources.size){i->val source=view.sources[i];DataAction("${source.title} · ${source.count} songs"){act(AccountWriteAction.Copy(source.scope,source.id,token))}}
+                    items(view.sources.size){i->val source=view.sources[i];RiffButton("${source.title} · ${source.count} songs",{act(AccountWriteAction.Copy(source.scope,source.id,token))})}
                 }
                 AccountWritePhase.ConfirmCopy->{view.copy?.let{request->
                     item{RiffText("${request.title} · ${request.count} songs",maxLines=3)}
                     item{RiffText(if(request.remote==null)"A new private playlist is created once, or the saved copy resumes."else"Into ${request.targetTitle?:"the saved account playlist"}. Songs are checked before resuming; its visibility stays the same.",color=RiffColors.muted,maxLines=4)}
-                    item{DataAction("Confirm copy"){act(AccountWriteAction.ConfirmCopy(token))}}
-                    if(request.remote==null)item{DataAction("Choose an existing account playlist"){act(AccountWriteAction.ChooseExisting(token))}}
+                    item{RiffButton("Confirm copy",{act(AccountWriteAction.ConfirmCopy(token))})}
+                    if(request.remote==null)item{RiffButton("Choose an existing account playlist",{act(AccountWriteAction.ChooseExisting(token))})}
                 }}
                 AccountWritePhase.Result->{view.copy?.let{request->
-                    item{DataAction("Review / resume copy"){act(AccountWriteAction.Copy(request.scope,request.id,token))}}
-                    if(request.remote==null)item{DataAction("Choose an existing account playlist"){act(AccountWriteAction.ChooseExisting(token))}}
+                    item{RiffButton("Review / resume copy",{act(AccountWriteAction.Copy(request.scope,request.id,token))})}
+                    if(request.remote==null)item{RiffButton("Choose an existing account playlist",{act(AccountWriteAction.ChooseExisting(token))})}
                 }}
                 else->Unit
             }
-            item{DataAction(if(view.phase==AccountWritePhase.Result)"Close"else"Cancel"){act(AccountWriteAction.Dismiss)}}
+            item{RiffButton(if(view.phase==AccountWritePhase.Result)"Close"else"Cancel",{act(AccountWriteAction.Dismiss)})}
         }
 }
