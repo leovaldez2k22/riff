@@ -139,10 +139,9 @@ internal fun MiniPlayerContent(currentTrack: SongItem, isPlaying: Boolean, isBuf
             // Header bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RiffText("Now Playing", style=RiffText.subtitle, color=RiffColors.muted)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
