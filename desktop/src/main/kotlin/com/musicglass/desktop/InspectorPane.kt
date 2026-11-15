@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -100,7 +101,7 @@ internal fun InspectorPane(activeTab: InspectorTab, currentTrack: SongItem, queu
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when (activeTab) {
                 InspectorTab.Queue -> {
-                    QueueView(currentTrack = currentTrack, queueEntries = queueEntries, queueRevision = queueRevision, currentEntryId = currentEntryId, lastRemovedItem = lastRemovedItem, onPlayQueueEntry = onPlayQueueEntry, onReorder = onReorder, onReorderEntry = onReorderEntry, onMoveEntryToPosition = onMoveEntryToPosition, onRemoveEntry = onRemoveEntry, onUndoRemove = onUndoRemove, onOpenAlbum = onOpenAlbum, onOpenArtist = onOpenArtist)
+                    QueueView(currentTrack = currentTrack, queueEntries = queueEntries, queueRevision = queueRevision, currentEntryId = currentEntryId, lastRemovedItem = lastRemovedItem, position = position, onPlayQueueEntry = onPlayQueueEntry, onReorder = onReorder, onReorderEntry = onReorderEntry, onMoveEntryToPosition = onMoveEntryToPosition, onRemoveEntry = onRemoveEntry, onUndoRemove = onUndoRemove, onOpenAlbum = onOpenAlbum, onOpenArtist = onOpenArtist)
                 }
                 InspectorTab.Lyrics -> {
                     LyricsView(currentTrack = currentTrack, position = position, onSeek = onSeek)
@@ -140,8 +141,17 @@ private fun InspectorTabButton(label: String, isSelected: Boolean, onClick: () -
     }
 }
 
+/** The queue's time left, read a minute at a time so a clock tick does not recompose the pane. */
+@Composable private fun QueueTimeLeftText(queueEntries:List<QueueEntry>,currentEntryId:String?,currentTrack:SongItem,position:State<Long>?) {
+    val minute by remember(position){derivedStateOf{(position?.value?:0L)/60_000}}
+    val index=queueEntries.indexOfFirst{it.queueId==currentEntryId}
+    val left=remember(queueEntries,index,currentTrack.durationMs,minute){
+        queueTimeLeft(queueEntries,index,currentTrack.durationMs,minute*60_000)?.let(::queueTimeLeftLabel) }
+    left?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1,modifier=Modifier.testTag("queue_time_left"))}
+}
+
 @Composable
-private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
+private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, position: State<Long>? = null, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
     val projection=remember(queueEntries,currentEntryId){queueInspectorProjection(queueEntries,currentEntryId)}
     var selectionAnchor by remember {mutableStateOf<String?>(null)}
     var clickControl by remember {mutableStateOf(false)};var clickShift by remember {mutableStateOf(false)}
@@ -159,6 +169,7 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
             if(queueEntries.size-queueEntries.indexOfFirst{it.queueId==currentEntryId}-1>=2)DataAction("DJ order"){host.dispatch(DesktopCommand.Dj(DjAction.Open))}
             if(shuffled)DataAction("Reshuffle"){host.dispatch(DesktopCommand.ReshuffleQueue)}
         }
+        QueueTimeLeftText(queueEntries,currentEntryId,currentTrack,position)
         // Undo Banner if an item was recently removed
         if (lastRemovedItem != null) {
             Row(
