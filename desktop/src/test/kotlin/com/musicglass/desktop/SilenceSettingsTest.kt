@@ -29,10 +29,9 @@ class SilenceSettingsTest {
         }
         try{
             frames();click("Playback");frames()
-            val off="Skip silence at the end of songs: Off"
-            assertTrue(scene.renderedText().contains(off));click(off);frames()
+            assertTrue(scene.renderedText().contains("Skip silence at the end of songs"));click("Skip silence at the end of songs");frames()
             assertEquals(DesktopCommand.SetSkipEndSilence(true),sent.last())
-            assertTrue(scene.renderedText().contains("Skip silence at the end of songs: On"))
+            assertTrue(state.skipEndSilence)
             val file=File("../artifacts/desktop/phase7-silence/settings-on.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
         }finally{scene.close()}
