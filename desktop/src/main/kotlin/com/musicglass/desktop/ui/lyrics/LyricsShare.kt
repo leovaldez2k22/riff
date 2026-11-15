@@ -101,8 +101,8 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).clip(RoundedCornerShape(RiffLyrics.cardCorner)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.muted,RoundedCornerShape(RiffLyrics.cardCorner)).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffLyrics.sheetGap)){
             RiffText("Share lyrics",style=RiffText.sectionHeading)
             preview?.let{Image(it,"Lyric card preview",Modifier.fillMaxWidth().height(RiffLyricCard.previewHeight),contentScale=ContentScale.Fit)}
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){LyricCardLook.entries.forEach{value->DataAction(value.name,selected=value==look){if(!busy)look=value}}}
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){DataAction(if(busy)"Preparing image…"else "Copy image"){export(true)};DataAction("Save as…"){export(false)};DataAction("Done"){if(!busy)onDismiss()}}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){LyricCardLook.entries.forEach{value->RiffChip(value.name,value==look,{if(!busy)look=value})}}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton(if(busy)"Preparing image…"else "Copy image",{export(true)});RiffButton("Save as…",{export(false)});RiffButton("Done",{if(!busy)onDismiss()},emphasis=ButtonEmphasis.Primary)}
             status?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         }
     }

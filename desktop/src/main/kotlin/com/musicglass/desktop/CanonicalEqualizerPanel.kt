@@ -40,13 +40,13 @@ import kotlin.math.roundToInt
             CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
             RiffText("Tilt ${eqLabel(config.toneX*1.2f)} dB   ·   Contour ${eqLabel(config.toneY*1.2f)} dB", style=RiffText.subtitle, color=RiffColors.muted)
             Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                DataAction("Broad",selected=!config.focused){update(config.copy(focused=false))}
-                DataAction("Focused",selected=config.focused){update(config.copy(focused=true))}
+                RiffChip("Broad",!config.focused,{update(config.copy(focused=false))})
+                RiffChip("Focused",config.focused,{update(config.copy(focused=true))})
             }
         }else{
             HeadphoneProfileCard(config,profile,applyProfile,revertProfile,profileQuery)
             Row(Modifier.riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                EQ_PRESETS.forEach{(name,gains)->DataAction(name,selected=config.preset==name){update(config.copy(manual=gains,preset=name))}}
+                EQ_PRESETS.forEach{(name,gains)->RiffChip(name,config.preset==name,{update(config.copy(manual=gains,preset=name))})}
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                 config.manual.forEachIndexed{index,gain->

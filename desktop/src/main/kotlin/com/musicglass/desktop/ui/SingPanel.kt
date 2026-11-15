@@ -21,17 +21,17 @@ internal sealed interface SingPanelAction {
   RiffText("Sing",style=RiffText.sectionHeading)
   if(view.title.isNotBlank())RiffText(view.title,maxLines=2)
   RiffText("Remove vocals using an instrumental kept on this computer. You can switch back to the original song at the same position.",color=RiffColors.muted,maxLines=5)
-  DataAction("Remove vocals: ${if(view.enabled)"On"else"Off"}"){send(SingPanelAction.Enabled(!view.enabled))}
+  RiffSwitchRow("Remove vocals",view.enabled,{send(SingPanelAction.Enabled(it))})
   val running=view.job?.takeIf{it.running}
   when{
    view.clearing->RiffText("Clearing instrumentals…",color=RiffColors.muted)
-   running!=null&&running.key==view.key->{RiffText(running.progress?.let{"Preparing instrumental: ${(it*100).toInt()}%"}?:"Preparing instrumental",color=RiffColors.muted);DataAction("Stop preparation"){send(SingPanelAction.Stop)}}
+   running!=null&&running.key==view.key->{RiffText(running.progress?.let{"Preparing instrumental: ${(it*100).toInt()}%"}?:"Preparing instrumental",color=RiffColors.muted);RiffButton("Stop preparation",{send(SingPanelAction.Stop)})}
    running!=null->RiffText("Another song is being prepared",color=RiffColors.muted)
    view.status==SingSongStatus.Ready->RiffText("Instrumental ready",color=RiffColors.muted)
    view.status==SingSongStatus.CanPrepare->{
     view.job?.takeIf{!it.running&&it.key==view.key}?.failure?.let{RiffText(it,color=RiffColors.muted,maxLines=4)}
     RiffText("Prepare this complete song once. The original stays available during preparation.",color=RiffColors.muted,maxLines=4)
-    DataAction("Prepare instrumental"){send(SingPanelAction.Prepare)}
+    RiffButton("Prepare instrumental",{send(SingPanelAction.Prepare)})
    }
    view.status==SingSongStatus.Loading->RiffText("This song is still loading. Sing can prepare it once the whole song is cached.",color=RiffColors.muted,maxLines=4)
    view.status==SingSongStatus.NoModel->RiffText("Vocal removal is unavailable in this build",color=RiffColors.muted)
@@ -41,11 +41,11 @@ internal sealed interface SingPanelAction {
   if(view.bytes>0&&!view.clearing){
    if(clearing){
     RiffText("Clear the kept instrumentals? Songs can be prepared again.",color=RiffColors.muted,maxLines=3)
-    DataAction("Clear instrumentals"){clearing=false;send(SingPanelAction.Clear)}
-    DataAction("Keep instrumentals"){clearing=false}
-   }else DataAction("Clear Sing instrumentals"){clearing=true}
+    RiffButton("Clear instrumentals",{clearing=false;send(SingPanelAction.Clear)},emphasis=ButtonEmphasis.Primary)
+    RiffButton("Keep instrumentals",{clearing=false},emphasis=ButtonEmphasis.Quiet)
+   }else RiffButton("Clear Sing instrumentals",{clearing=true})
   }
-  DataAction("Done"){send(SingPanelAction.Close)}
+  RiffButton("Done",{send(SingPanelAction.Close)},emphasis=ButtonEmphasis.Primary)
  }
 }
 

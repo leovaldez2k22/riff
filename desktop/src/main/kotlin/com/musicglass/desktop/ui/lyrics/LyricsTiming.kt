@@ -32,10 +32,10 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
             RiffText("Positive offsets show lyrics earlier. Alt+[ and Alt+] adjust by 0.1 seconds.",color=RiffColors.muted,maxLines=3)
             CanonicalEqAxis(loaded.offsetMs.toFloat(),-5000f,5000f,false,"Lyrics offset milliseconds",{kotlin.math.round(it/100)*100},keyboardStep=100f){onChange(it.toLong())}
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                DataAction("Earlier by 0.1s"){onNudge(100)}
-                DataAction("Later by 0.1s"){onNudge(-100)}
+                RiffButton("Earlier by 0.1s",{onNudge(100)})
+                RiffButton("Later by 0.1s",{onNudge(-100)})
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){DataAction("Reset to 0.2s"){onChange(200)};DataAction("Done",onClick=onDismiss)}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset to 0.2s",{onChange(200)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
         }
     }
 }
