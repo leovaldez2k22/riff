@@ -161,6 +161,33 @@ PASS_LOCAL: compile PASS, unit PASS 1,227 tests / 244 suites with zero failures/
 - Owner screen checks: dock failure and Retry, and the search dimming, in [unfinished-acceptance.md](unfinished-acceptance.md).
 - `docs/desktop/ported-files-pending-0.40.0.json` gains `DockStatus.kt` ← `PlayerPresentation.kt` and `DesktopSearchSuggestions.kt` ← `SearchSuggestions.kt`.
 
+## Step 6 · R3.20 · Correctness ports (Batches A, B, D6) and the dead glass rule
+
+**Done 15 November 2026.** One commit per item that changed code, then this table.
+
+| Item | Phone commit | Desktop file | Outcome | Test |
+|---|---|---|---|---|
+| A1 truncated stream and error-body cap | ee2c1ee | `$D/CachedByteSource.kt`, `$D/HttpLimits.kt`, `$D/DesktopProvider.kt` | **Ported**: a short range throws `EOFException` (an `IOException`, so recovery or the decode-fault path retries it, instead of an illegal state that read as fatal); `musicPayload` reads an error body through `readAtMost(64 KiB)` and keeps 4 MiB for success. `GrowingMediaByteSource` has no total to compare against, so a short SABR stream cannot be detected there (not applicable). | `$T/HttpLimitsTest.kt`; `$T/PhaseOneStorageAndRangeTest.kt` (truncated server now expects `EOFException`) |
+| A2 listened-time tick containment | ee2c1ee | `$D/host/HostContext.kt` | **Already right**: every actor action, the anchor collector's listened/presented write included, runs inside `enqueue`'s `try/catch (Exception)`, so a failed write cannot escape the actor. | covered by the existing host suites (lane) |
+| A3 queue flush latch on close | ee2c1ee | `$D/host/HostContext.kt` | **Ported**: the quit-time `persist` waits at most `QUIT_SAVE_MS = 1,500` ms; a timeout or failure is reported and Quit continues. Other saves still wait. | `$T/SessionWriteRateTest.kt` (the close still saves); no isolated stuck-writer test, which would need a blocking session repository |
+| A4 Android Auto | — | — | **Not applicable**: no car on desktop. | — |
+| A5 lyric offset at run time | da55d49 | `$D/ui/lyrics/LyricsPanel.kt` | **Already right**: `activeIndices` is a `derivedStateOf` over the position lambda, which adds `loaded.offsetMs` on every read, so a new offset moves the highlight without a new document. | `$T/LyricsOffsetUiTest.kt` (offscreen: the active line moves from first to second when only the offset changes) |
+| A6 collection completeness | da55d49 | `$D/ui/screens/CollectionState.kt`, `$D/CatalogBrowserStage.kt`, `$D/host/PlaybackController.kt` | **Already right**: the desktop has no partial-collection cache keyed as complete. Local collections are read from the library by offset; provider pages are only played through the honestly named "Play loaded tracks", and playlists go through `PlayPlaylist`, which reads all entries up to 5,000. | the existing collection/playlist suites (lane) |
+| A7 Sing serialisation | — | `$D/host/SingController.kt` | **Already right**: one `serial`/`expectedJob` guard and one work queue; a queued preparation is cancelled and its acquired input released. | `$T/SingHostTest.kt` (`queuedPreparationCancellationReleasesItsAlreadyAcquiredInput`, plus the owner-change cases) |
+| A8 Cast | — | — | **Not applicable**: desktop has no Cast. | — |
+| B1 batch Play next | 9f9e277 | `$D/host/QueuePlanner.kt`, `$D/catalog/RadioQueuePolicy.kt` | **Partly already right, partly ported**: `playNextSelection` already builds one `HashSet` of id keys, so it is linear and untitled songs differ by id. Radio suggestions still used the title-only key, so `queueRecordingKey(title, artist, videoId)` was ported and is used there. | `$T/QueueSelectionScaleTest.kt` (5,000 × 5,000 under 200 ms; two untitled picks added; two untitled suggestions kept apart) |
+| B2, B3, Batch C, E3-E13 | — | — | **Not applicable**: Android main-thread and rendering internals; the desktop host is an actor off the UI thread. | — |
+| D6 tapped song while loading | d0a8e95 | `$D/host/PlaybackController.kt` | **Already right**: `PlayTrack` selects or inserts the tapped song and commits it at once, with no wait for pages. The desktop does not append the rest of a paged collection, so the phone's drop rule has nothing to guard. | `$T/CollectionTapHostTest.kt` (100 of 300 loaded, still `Loading`; the tapped song is current) |
+| D8 ONNX CPU arena | d0a8e95 | `$D/automix/DesktopBeatRuntime.kt` | **Finding for the Automix port (O7)**: `desktopCpuOrtSession` sets threads and optimisation but not `setCPUArenaAllocator(false)`. Not changed here; the phone measured about 750 MB down to 65 MB. | — |
+| D12 4 s preload with crossfade off | — | `$D/DesktopDualDeckMixer.kt` | **Already covered by gapless preparation**: the next deck is opened and prepared ahead of the boundary. | `$T/PreparedNextTimingTest.kt` (its own task) |
+| 5.8.4 updater SHA-256 | d0a8e95 | audit R3.12 row | **Recorded**: the R3.12 row now says the release's SHA-256 digest must be required. | — |
+| f1d9aa9 heat and battery glass rule | f1d9aa9 | `$D/DesktopGlass.kt` | **Ported**: `glassQuality(sdk, solid, powerSave, thermalHeadroom)` had no callers and is deleted; `GlassQuality` stays. | compile (`:desktop:compileKotlin :desktop:compileTestKotlin`) |
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,236 tests / 248 suites with zero failures/skips, provider-jvm PASS.
+
+
 
 ## Step 4 · R3.18 · Player and Home polish
 
