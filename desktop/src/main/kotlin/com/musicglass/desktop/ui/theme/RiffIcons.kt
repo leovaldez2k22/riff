@@ -53,6 +53,11 @@ internal object RiffIcons {
     val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }
     val Translate:ImageVector by lazy { icon("Translate","M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z") }
     val Share:ImageVector by lazy { icon("Share","M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z") }
+    /** Recovery R3.9: the shelf paging arrows (Material rounded chevron_left/right). */
+    val ChevronLeft:ImageVector by lazy { icon("ChevronLeft","M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z") }
+    val ChevronRight:ImageVector by lazy { icon("ChevronRight","M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z") }
+    /** Recovery R3.10: the title bar's history buttons (Material rounded arrow_back/forward). */
+    val Forward:ImageVector by lazy { icon("Forward","M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z") }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =
         ImageVector.Builder(name,RiffSpace.icon,RiffSpace.icon,viewport,viewport)
             .addPath(pathData=PathParser().parsePathString(data).toNodes(),fill=SolidColor(Color.White)).build()

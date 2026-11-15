@@ -75,9 +75,9 @@ import kotlinx.coroutines.*
     val feed=rememberCollectionFeed(source,LibraryCollectionKind.ALBUM,artistId,attempt)
     val scope=rememberCoroutineScope()
     Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText("Albums",style=RiffText.sectionHeading);CollectionFeedMessage(feed){attempt++}
-        if(feed.ids.isNotEmpty())RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        CollectionFeedMessage(feed){attempt++}
+        if(feed.ids.isNotEmpty())RiffShelf("Albums") {
             items(feed.ids.size,key={feed.ids[it]}){index->CollectionTile(index,feed,source,LibraryCollectionKind.ALBUM,dispatch,scope)}
-        }
+        } else RiffText("Albums",style=RiffText.sectionHeading)
     }
 }

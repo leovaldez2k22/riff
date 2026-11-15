@@ -11,8 +11,7 @@ import androidx.compose.ui.Modifier
             CollectionPaging(state,dispatch)
             if(source!=null)ArtistAlbumShelf(source,state.id,dispatch)
             else if(albums.isNotEmpty()) {
-                RiffText("Albums",style=RiffText.sectionHeading)
-                RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                RiffShelf("Albums") {
                     items(albums,key={it.id}){album->Box(Modifier.width(RiffDesktop.providerTileWidth)){AlbumCard(album){dispatch(DesktopCommand.OpenAlbumDetail(album.id))}}}
                 }
             }

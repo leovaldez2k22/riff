@@ -574,6 +574,62 @@ first run failed `LyricsTranslationUiTest.originalTranslationRomanizationOrderAn
 looked for the "Translation: Off" text pill; its lookup now reads the content description, the class passed alone, and
 the rerun passed. No window, provider, account or audio path was used.
 
+## Step 16 – R3.9 – Shelves
+
+**Done 15 November 2026.** Mouse shelves (fixes F5).
+
+### The shelf, the tiles and the wheel
+
+- `$D/ui/kit/RiffShelf.kt` (new) – `RiffShelf(title, modifier, state, height, trailing) { content }`: a heading row with
+  the title, the caller's `trailing` content (the existing "See all" link) and Previous/Next `RiffIconButton`s, then a
+  `RiffLazyRow`. Paging moves by `layoutInfo.visibleItemsInfo.size` items (`animateScrollToItem`, or `scrollToItem`
+  under reduced motion), the arrows carry "Previous page of <title>"/"Next page of <title>", are disabled through
+  `canScrollBackward`/`canScrollForward` and are not drawn at all when neither can scroll. A `Scroll` event with Shift
+  held scrolls the row and is consumed, so it cannot also scroll the page; a plain vertical wheel is left alone (the
+  page keeps it). `state` and `height` have defaults (a test needs to read the row's index; every current shelf keeps
+  `homeShelfHeight`), the rest of the signature matches the brief.
+- `$D/ui/kit/ProviderTile.kt` – the non-compact tile is `hoverable`; hovered, a **song** tile shows
+  `RiffPrimaryPlayButton` over the artwork's bottom-right with the description "Play <title>", and the button dispatches
+  `PlayTrack` only. Collection tiles get no button: there is no command that plays a provider album or playlist by id
+  without a request, so they keep opening their collection (the brief's named fallback). Compact tiles are unchanged.
+  `forcedHover` exists for the gallery.
+- `$D/ui/screens/HomeStage.kt`, `ArtistStage.kt`, `PublicFeedStage.kt`, `LibraryCollections.kt` (`ArtistAlbumShelf`) – each
+  tile shelf now renders through `RiffShelf`, keeping its card keys and shelf height. Home's separate header and row
+  items became one item keyed `shelf:<title>`, so the "See all" link moved into `trailing`. `CatalogBrowserStage`'s shelves
+  are compact vertical tile rows rather than horizontal shelves, so they were left alone.
+- `$D/ui/theme/RiffIcons.kt` – `ChevronLeft`/`ChevronRight` for the arrows (and `Forward`, which R3.10 uses).
+
+Notes for the owner:
+
+- A plain wheel over a shelf scrolls the page because a horizontal `LazyRow` does not consume a vertical delta; the
+  Shift handler is what makes the row scroll.
+- The hover Play button is the 56 dp primary button, as the brief's first choice; on a 160 dp tile it is large. If it
+  feels heavy on screen, a smaller accent variant is the alternative the brief names.
+- In the offscreen scene a second wheel event after a plain one did not reach the shelf, so the two wheel behaviours are
+  each asserted from a fresh scene.
+
+### Tests
+
+- `$T/ui/ShelfPointerTest.kt` (new, eight tests): Next pages by one screenful and Previous returns to 0; Previous starts
+  disabled and Next ends disabled; a three-tile shelf that fits has neither arrow; reduced motion lands a whole
+  screenful after one frame; hovering a song tile shows "Play Cinnamon Girl", the click dispatches `PlayTrack` and no
+  `BrowseProvider`; a collection tile shows no Play button; a plain wheel scrolls the page and leaves the shelf; Shift
+  +wheel scrolls the shelf and leaves the page.
+
+### Gallery
+
+`artifacts/desktop/gallery/step16/`: `Home-shelves` (twelve tiles, so both arrows show) and `Home-tile-hover` (one tile
+hovered through `forcedHover`); the Home and feed route images were re-rendered too. Both were opened and checked.
+
+### Lane
+
+PASS_LOCAL (second run): compile PASS, unit PASS 1,286 tests / 256 suites with zero failures/skips, provider-jvm PASS;
+source-drift PASS (no drift). That is one more suite and eight more tests than Step 15 (`ShelfPointerTest`). The first
+run failed `NeverPlayUiTest.librarySettingsShowsOnlyCurrentAccountAndUndoUsesItsCapturedToken` with Compose's
+"LayoutNode not found in RectList", which is a semantics-tree race under lane load; the class passed alone three times
+and the rerun passed. No window, provider, account or audio path was used.
+
+
 
 
 

@@ -18,8 +18,9 @@ import com.musicglass.data.PageState
             is PageState.Ready->{
                 if(state.cached)item{RiffText("Showing cached feed",color=RiffColors.muted)}
                 state.items.forEach{shelf->
-                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=owner.takeIf{it.startsWith("account_")}))})}}}
-                    item{RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch,owner=owner)}}}
+                    item{RiffShelf(shelf.title,height=RiffDesktop.homeShelfHeight,trailing={shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=owner.takeIf{it.startsWith("account_")}))})}}){
+                        items(shelf.cards,key={it.key()}){ProviderTile(it,false,dispatch,owner=owner)}
+                    }}
                 }
             }
         }

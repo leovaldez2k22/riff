@@ -233,6 +233,31 @@ internal object OffscreenGallery {
                     }
                 }}
             }
+            // R3.9: a shelf long enough to need paging, and a tile hovered through ProviderTile's gallery flag.
+            val shelfCards=(1..12).map{index->ProviderHomeCard("Song $index","Riff fixtures",null,videoId="fixture%04d".format(index))}
+            files+=renderScreen("Home-shelves",IntSize(1280,800),1f) {
+                val shelfState=HomeScreenState(com.musicglass.data.PageState.Ready(listOf(ProviderHomeSection("Made for you",shelfCards))),emptyList(),null,emptyList(),false,emptyList(),"guest")
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        HomeStage(shelfState,host::dispatch,null)
+                    }
+                }}
+            }
+            files+=renderScreen("Home-tile-hover",IntSize(1280,800),1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
+                            RiffShelf("Listen again") {
+                                items(4){index->ProviderTile(shelfCards[index],false,host::dispatch,forcedHover=index==1)}
+                            }
+                        }
+                    }
+                }}
+            }
             // R3.8: the same track at the three queue positions; the play button must sit in the same place in all three.
             val playerTrack=FixtureTracks.all[1]
             val playerCases=listOf<Pair<String,Pair<Int?,Int?>>>("Player-first-song" to (null to 1),"Player-middle" to (0 to 2),"Player-last-song" to (1 to null))
