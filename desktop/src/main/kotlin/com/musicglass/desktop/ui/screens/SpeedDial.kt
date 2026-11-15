@@ -11,9 +11,9 @@ import androidx.compose.ui.Modifier
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             RiffText("Speed dial",style=RiffText.sectionHeading)
             if(pages>1)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                if(shownPage>0)DataAction("Previous"){page=shownPage-1}
+                if(shownPage>0)RiffButton("Previous",{page=shownPage-1})
                 RiffText("${shownPage+1} / $pages",color=RiffColors.muted)
-                if(shownPage+1<pages)DataAction("Next"){page=shownPage+1}
+                if(shownPage+1<pages)RiffButton("Next",{page=shownPage+1})
             }
         }
         cards.drop(shownPage*9).take(9).chunked(3).forEach {row->

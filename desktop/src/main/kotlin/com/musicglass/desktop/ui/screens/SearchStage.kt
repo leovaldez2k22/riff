@@ -71,13 +71,13 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         item { RiffText("Search",style=RiffText.largeTitle);RiffText("Use the title-bar field · Ctrl+K",color=RiffColors.muted) }
         item { state.status?.let{RiffText(it, style=RiffText.subtitle, color=RiffColors.muted)} }
         if(query.isBlank()){
-            if(state.recent.isNotEmpty())item{DataAction("Clear recent searches"){dispatch(DesktopCommand.ClearSearchHistory)}}
-            items(state.recent){recent->DataAction(recent){dispatch(DesktopCommand.SubmitSearch(recent))}}
+            if(state.recent.isNotEmpty())item{RiffButton("Clear recent searches",{dispatch(DesktopCommand.ClearSearchHistory)})}
+            items(state.recent){recent->RiffButton(recent,{dispatch(DesktopCommand.SubmitSearch(recent))})}
         }else{
             items(state.suggestions.results){card->
                 ProviderTile(card,false,dispatch,compact=true)
             }
-            items(state.suggestions.queries){suggestion->DataAction(suggestion){dispatch(DesktopCommand.SubmitSearch(suggestion))}}
+            items(state.suggestions.queries){suggestion->RiffButton(suggestion,{dispatch(DesktopCommand.SubmitSearch(suggestion))})}
         }
         // Category Filter Chips
         item {
@@ -151,8 +151,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
             item {RiffText("Search",style=RiffText.largeTitle);RiffText("Complete downloads · saved lyrics only",color=RiffColors.muted)}
             item {Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                DataAction("Catalog"){dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))}
-                DataAction("Lyrics",selected=true,textColor=RiffColors.ink){}
+                RiffChipGroup(listOf("Catalog","Lyrics"),1,{index->if(index==0)dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))})
             }}
             state.status?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=3)}}
             items(state.lyricHits,key={songSelectionKey(it.track)}){hit->

@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
     LaunchedEffect(Unit){if(feed==com.musicglass.data.PageState.Empty)dispatch(DesktopCommand.LoadPublicFeed(false,category))}
     PublicFeedStage("Radio",feed,dispatch,DesktopCommand.LoadPublicFeed(false,category),modifier) {
         RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            items(radioCategories){value->DataAction(value,selected=category==value){dispatch(DesktopCommand.LoadPublicFeed(false,value))}}
+            items(radioCategories){value->RiffChip(value,category==value,{dispatch(DesktopCommand.LoadPublicFeed(false,value))})}
         }
     }
 }

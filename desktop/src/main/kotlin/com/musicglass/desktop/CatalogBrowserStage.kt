@@ -31,26 +31,26 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
                     RiffText(state.title,style=RiffText.largeTitle)
                     if(state.subtitle.isNotBlank())RiffText(state.subtitle,color=RiffColors.muted,maxLines=3)
                     val playable=(state.page as? PageState.Ready)?.items.orEmpty().filter{it.videoId!=null}.map{it.song(owner)}.take(5000)
-                    if(playable.isNotEmpty())DataAction("Play loaded tracks (${playable.size})"){dispatch(DesktopCommand.PlayCollection(playable))}
+                    if(playable.isNotEmpty())RiffButton("Play loaded tracks (${playable.size})",{dispatch(DesktopCommand.PlayCollection(playable))})
                 }
             }
         }
         when(val page=state.page) {
             PageState.Loading->item{RiffText("Loading catalog…",color=RiffColors.muted)}
-            PageState.Empty->item{RiffText("The provider returned no items.",color=RiffColors.muted);DataAction("Explore public music"){dispatch(DesktopCommand.BrowseProvider(query="music"))}}
+            PageState.Empty->item{RiffText("The provider returned no items.",color=RiffColors.muted);RiffLink("Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
             PageState.NotFound->item{RiffText("This collection is unavailable.",color=RiffColors.muted)}
-            is PageState.Unsupported->item{RiffText(page.reason,color=RiffColors.muted,maxLines=3);DataAction("Search public music"){dispatch(DesktopCommand.BrowseProvider(query="music"))}}
-            is PageState.Failed->item{RiffText(page.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(state.request)}}
+            is PageState.Unsupported->item{RiffText(page.reason,color=RiffColors.muted,maxLines=3);RiffLink("Search public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
+            is PageState.Failed->item{RiffText(page.message,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(state.request)})}
             is PageState.Ready->{
                 if(page.cached)item{RiffText("Showing cached collection",color=RiffColors.muted)}
                 if(state.sections.isNotEmpty())state.sections.forEachIndexed{section,shelf->
-                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->DataAction("See all"){dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.request.accountScope))}}}}
+                    item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText(shelf.title,style=RiffText.sectionHeading);shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.request.accountScope))})}}}
                     itemsIndexed(shelf.cards){index,card->
                         if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey="shelf:$section:$index:${card.key()}"){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
                         else ProviderTile(card,false,dispatch,compact=true,owner=owner)
                     }
                 }else itemsIndexed(page.items){index,card->if(card.videoId!=null)TrackListRow(card.song(owner),selectionKey=keys[index]){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}else ProviderTile(card,false,dispatch,compact=true,owner=owner)}
-                page.cursor?.let{cursor->item{DataAction("Load more"){dispatch(state.request.copy(cursor=cursor))}}}
+                page.cursor?.let{cursor->item{RiffButton("Load more",{dispatch(state.request.copy(cursor=cursor))})}}
             }
         }
     }
