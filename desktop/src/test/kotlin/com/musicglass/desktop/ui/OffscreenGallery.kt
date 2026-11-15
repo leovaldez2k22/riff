@@ -201,6 +201,23 @@ internal object OffscreenGallery {
                     }
                 }}
             }
+            val libraryTable=object:LibraryPageSource {
+                override val revisions=kotlinx.coroutines.flow.MutableStateFlow(0L)
+                override fun identities(sort:com.musicglass.data.TrackSort,descending:Boolean)=FixtureTracks.all.map{it.id}
+                override fun page(sort:com.musicglass.data.TrackSort,descending:Boolean,offset:Int,limit:Int)=FixtureTracks.all.drop(offset).take(limit).map{LibraryTableRecord(it,0L)}
+                override fun tracks(ids:List<String>)=FixtureTracks.all.filter{it.id in ids}
+            }
+            val libraryState=LibraryScreenState(galleryCatalog,emptyList(),null,libraryTable,null,AccountLibraryView(),accountAvailable=false)
+            for((tab,name,size) in listOf(Triple("Playlists","Library-Playlists",IntSize(1280,800)),Triple("Songs","Library-Songs",IntSize(1280,800)),
+                Triple("Albums","Library-Albums",IntSize(1280,800)),Triple("Songs","Library-Songs-narrow",IntSize(900,700))))files+=renderScreen(name,size,1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        LibraryStage(libraryState,host::dispatch,{},{},initialTab=tab,modifier=Modifier.fillMaxSize())
+                    }
+                }}
+            }
             val sidebarCards=(1..8).map{index->ProviderHomeCard("Mix ${index}","Riff fixture",null,browseId="VLsidebar$index",kind=CatalogKind.Playlist)}
             // R3.5: at 800 px the list viewport reaches Downloads, so a second shot starts at Encore to show the playlists group.
             for((name,size,route) in listOf(Triple("Sidebar-full",IntSize(1280,800),WorkspaceRoute.Home),Triple("Sidebar-short",IntSize(1280,600),WorkspaceRoute.Home),Triple("Sidebar-rail",IntSize(900,720),WorkspaceRoute.Home),Triple("Sidebar-playlists",IntSize(1280,800),WorkspaceRoute.Encore)))files+=renderScreen(name,size,1f) {

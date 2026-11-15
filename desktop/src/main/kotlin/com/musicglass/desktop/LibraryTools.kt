@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.musicglass.desktop
 
 import androidx.compose.runtime.*
@@ -31,8 +32,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val dialogOwner=LocalDesktopWindow.current
     val state by host.state.collectAsState()
     var creating by remember{mutableStateOf(false)}
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
+    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius),horizontalAlignment=Alignment.End){
+        // Recovery R3.6: the tools live in the Library header now, so they wrap rather than overflow at a narrow width.
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item,Alignment.End),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             RiffButton("Add music folder",{javax.swing.SwingUtilities.invokeLater{val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"};if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)host.dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))}})
             RiffLink("Import playlist",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))})
             RiffButton("New playlist",{creating=true})

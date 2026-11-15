@@ -404,6 +404,62 @@ PASS_LOCAL: compile PASS, unit PASS 1,259 tests / 252 suites with zero failures/
 PASS (no drift). That is one more suite and seven more tests than Step 11 (the six `SidebarGroupsTest` cases and the new
 `SidebarScrollTest` case). No window, provider, account or audio path was used.
 
+## Step 13 – R3.6 – Library tabs
+
+**Done 15 November 2026.** Persistent tabs under a fixed header (fixes F1).
+
+### The header and the tabs
+
+- `$D/ui/screens/LibraryStage.kt` – rewritten as a `Column`: a header row with the title "Library" on the left (plus
+  the Playlists tab's "Blend with a friend" button and the signed-in "Copy a device playlist to YouTube Music" link),
+  `LibraryTools()` on the right for the Playlists tab, then `RiffTabs(categories, …, tag = "library_tabs")`, then a
+  `Box(Modifier.weight(1f))` holding the selected tab's content. Each branch is the old content without its Back button:
+  playlist rows; the Songs table when a page source exists (the catalog list otherwise); the collection grid when
+  collection pages exist (the catalog albums/artists otherwise); Downloads; and `AccountLibraryStage` for Account. The
+  tab stays in `rememberSaveable`. A second `LaunchedEffect(state.accountAvailable)` sends a selected Account tab back to
+  Playlists when the account goes away. "Local collections" and both "Back to collections" buttons are gone.
+- The content `Box` keeps the `RiffTrackSelectionScope` with the same `selectedCategory == "Songs"` condition, as the
+  brief asks, so the Songs table's own selection stays the inner one.
+- `$D/LibraryTools.kt` – the tool row became a `FlowRow` aligned right so it wraps in the header instead of overflowing
+  at a narrow width, and the function aligns its scan status under it. Nothing else changed; the "New local playlist"
+  dialog and the folder chooser are the same code.
+- `initialTab: String = "Playlists"` was added to `LibraryStage` for the gallery (it keys `rememberSaveable`), so a shot
+  can open on a chosen tab; the app still opens on Playlists.
+
+Notes for the owner:
+
+- The header title is "Library"; the old stage said "Your Library". The old subtitle "Your collections, playlists, and
+  offline music" was dropped: with the tab row naming the sections it only truncated beside the tools. Every control is
+  unchanged.
+- "See all" in the sidebar still dispatches `SetRoute(Library)`. `RouteArgs` has no free field for a tab, and Playlists
+  is the default tab, which is the case the brief says needs nothing; so a fresh visit lands on Playlists, and a visit
+  from another Library tab keeps that tab (`rememberSaveable` is the memory the brief asks for).
+- `RiffTabs` draws six equal segments; the six-tab case is asserted at 900 px (one row, no overlap) and drawn at
+  1280 px, so the brief's scrollable-tab fallback was not needed.
+- The Downloads tab keeps its small "Downloads" section heading, as its old content had it.
+
+### Tests
+
+- `$T/LibraryTabsTest.kt` (new, six tests): five local tabs and no Account while signed out; six with an account; the
+  Songs tab shows the table's "songs ·" count row with the tab row still visible and no Back control; every one of the
+  six tabs keeps the tab row and shows no Back control; signing out on Account falls back to Playlists; and the six tabs
+  share one non-overlapping row at 900 px.
+- No existing test composed `LibraryStage` or clicked "Back to collections", so nothing else needed updating;
+  `LibraryTableTest` and `CollectionGridTest` still cover the pieces the tabs host.
+- `grep -rn "Back to collections" desktop/src` matches only this test's two absence assertions; no app code draws it.
+
+### Gallery
+
+`artifacts/desktop/gallery/step13/`: `Library-Playlists`, `Library-Songs` and `Library-Albums` (1280x800) and
+`Library-Songs-narrow` (900x700, where the six tabs fit on one row). All four were opened and checked.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,265 tests / 253 suites with zero failures/skips, provider-jvm PASS; source-drift
+PASS (no drift). That is one more suite and six more tests than Step 12 (`LibraryTabsTest`). No window, provider,
+account or audio path was used.
+
+
 
 
 
