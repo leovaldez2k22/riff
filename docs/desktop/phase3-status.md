@@ -83,4 +83,46 @@ PASS_LOCAL: compile PASS, unit PASS 1,196 tests / 235 suites with zero failures/
 - Owner screen check of the time left in [unfinished-acceptance.md](unfinished-acceptance.md).
 - `docs/desktop/ported-files-pending-0.40.0.json` gains `QueueTime.kt` ← `QueueTime.kt`.
 
+## Step 3 · R3.17 · Seek bar: loaded layer, and the lyric line while dragging
+
+**Done 15 November 2026.** Part A was committed on its own; Part B follows.
+
+### Part A: the lyric while dragging
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/SeekLyric.kt` (new) - `seekLyricLine(loaded, atMs)`: the line sung at the drag position plus the shared offset; null between lines, for a gap, blank text, untimed lyrics or no loaded lyrics.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDock.kt` - `PlayerTimeline` takes `seekLyric: ((Long) -> String?)?` and shows one line above the bar while dragging, offset by `RiffDesktop.screenVerticalInset`, tagged `seek_lyric`; `DesktopDock` passes its own parameter through.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopWorkspace.kt` and `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/NowPlayingStage.kt` - pass a lambda that reads the current `lyricsState` only when `lyricsTrackId` matches the song; a pure read, so a drag requests nothing.
+- `$T/SeekLyricTest.kt` (new): the phone's three timed cases, untimed lyrics, the offset case (1.5 s + 1.0 s), a gap, blank text and no load.
+- `$T/SeekLyricUiTest.kt` (new): an offscreen drag shows one `seek_lyric` node with "Second line" and release hides it and seeks.
+
+### Part B: the loaded layer
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/CachedByteSource.kt` - `loadedThroughByte()` and `byteLength()` on the base; `HttpRangeByteSource` tracks the last read and steps over the run of complete range blocks (its `complete` set is now a concurrent set so an in-flight fetch cannot stall the UI read); `GrowingMediaByteSource` reports its length only once the SABR stream has finished.
+- `desktop/src/main/kotlin/com/musicglass/desktop/NativeAudio.kt`, `TempoDecoder.kt`, `BufferedAudioDeck.kt`, `WorkerMusicSessions.kt` - the decoder and deck expose the same two values, and the account wrapper delegates them.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDualDeckMixer.kt` - `loadedLayerMs(duration, sourceKind, loadedBytes, totalBytes)` is the estimate (local full, live none); the mixer writes it into the existing `bufferedPositionMs` (falling back to the play position when unknown) and reports at most once a second, only when it moved by a duration percent, with `isBuffering` unchanged. The field's KDoc in `AudioContract.kt` says so. No new IPC frame and no protocol bump.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopAudioBridge.kt` - `loadedPositionMs: StateFlow<Long?>`, reset when the current entry changes.
+- `desktop/src/main/kotlin/com/musicglass/desktop/DesktopDock.kt` - `PlayerTimeline` takes `loadedMs: State<Long?>?`, falling back to the host's flow, and draws the layer between track and fill from a value read in the draw lambda; `RiffOpacity.loaded` (0.45) is the new token.
+- `$T/LoadedLayerTest.kt` (new): half the bytes is half the length, local is full, live and unknown inputs have no layer, and an unfinished SABR stream has none.
+- `$T/PhaseOneStorageAndRangeTest.kt` - a local HTTP range server: a hole at block 1 stops the layer at block 0, then blocks 1 and 2 complete and the run ends at block 2; the byte length is known.
+- `$T/PhaseOneProtocolSafetyTest.kt` - `BufferingState` round-trips a loaded position distinct from the play position.
+
+### Gallery
+
+`Dock-seek-loaded-1280x160-1.0.png` in `desktop/artifacts/desktop/gallery/r3.17-seek-loaded/`: a fixed `State` of 120 s loaded and 60 s played on a 200 s song, so the layer is at 60 % and the fill at 30 %.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,208 tests / 238 suites with zero failures/skips, provider-jvm PASS. `ShellRecompositionTest`'s `dock-time` count is unchanged: the layer is read in the draw lambda. `:desktop:nativeCodecTest` was not run: Part B touches no native code or codec corpus.
+
+### Held for the owner
+
+- Owner screen check: "loaded layer on a real stream, lyric label while dragging" in [unfinished-acceptance.md](unfinished-acceptance.md).
+- `docs/desktop/ported-files-pending-0.40.0.json` gains `SeekLyric.kt` ← `PlayerLyricLine.kt`.
+
+### Notes
+
+The `bufferedPositionMs` field already crossed IPC, so no frame or protocol change was needed; its KDoc now states the new meaning. SABR streams have no total before they finish, so they show no layer until complete, as the brief allows.
+
+
+
 

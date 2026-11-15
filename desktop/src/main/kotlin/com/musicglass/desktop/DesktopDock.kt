@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null,seekLyric:((Long)->String?)?=null) {
+internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null,seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null) {
     recompositionProbe("dock")
     val target=replay?.takeIf{onReplayJump!=null && it.scope==currentTrack.scope && it.trackId==currentTrack.id && !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs}
 
@@ -151,7 +151,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
 
                 // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
                 // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
-                PlayerTimeline(position,currentTrack.durationMs,onSeek,target?.positionMs,onReplayJump,seekLyric=seekLyric)
+                PlayerTimeline(position,currentTrack.durationMs,onSeek,target?.positionMs,onReplayJump,seekLyric=seekLyric,loadedMs=loadedMs)
             }
 
             Spacer(Modifier.width(RiffDesktop.panelRadius))
@@ -316,8 +316,10 @@ private fun DockIconButton(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null) {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null) {
     recompositionProbe(probeName)
+    val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
+    val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
     val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
     Column {
     if(peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
@@ -409,6 +411,9 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) RiffDesktop.smallRadius else RiffDesktop.microInset)) {
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+                // R3.17: the loaded layer, read in the draw lambda so updates redraw without recomposing.
+                val loaded=(loadedState?.value?.toFloat()?.div(durationMs.coerceAtLeast(1L).toFloat())?:0f).coerceIn(0f,1f)
+                if(loaded>0f)drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.loaded),size = Size(size.width * loaded, size.height),cornerRadius = corner)
                 drawRoundRect(
                     color = if (isDraggingSeek) RiffColors.pink else RiffColors.white,
                     size = Size(size.width * progressFraction, size.height),

@@ -68,6 +68,9 @@ internal class DesktopAudioBridge(
     val faultEvents:kotlinx.coroutines.flow.SharedFlow<AudioEvent.Fault?> = mutableFaultEvents
     private val mutableBuffering=MutableStateFlow<AudioEvent.BufferingState?>(null)
     val bufferingState:StateFlow<AudioEvent.BufferingState?> = mutableBuffering
+    /** R3.17: how far the current entry is loaded, for the seek bar's layer; null until the worker reports one. */
+    private val mutableLoaded=MutableStateFlow<Long?>(null)
+    val loadedPositionMs:StateFlow<Long?> = mutableLoaded
     /** PLAN.md Task 2.10: requests for a source, one event each (not conflated like the state flows above). */
     private val mutableNeedSource = kotlinx.coroutines.flow.MutableSharedFlow<AudioEvent.NeedSource>(extraBufferCapacity = 64)
     val needSource: kotlinx.coroutines.flow.SharedFlow<AudioEvent.NeedSource> = mutableNeedSource
@@ -77,11 +80,11 @@ internal class DesktopAudioBridge(
         when (value) {
             is AudioEvent.VisualizerFrame -> synchronized(visualizerGuard){if(visualizerEnabled&&value.generation==visualizerGeneration)mutableVisualizer.value=checkedVisualizerFrame(value)}
             is AudioEvent.OutputRoute -> check(mutableOutputRoutes.tryEmit(checkedOutputRoute(value))){"Output route event queue full"}
-            is AudioEvent.ClockAnchor -> mutableClock.value = value
+            is AudioEvent.ClockAnchor -> {if(value.currentEntryId!=mutableClock.value?.currentEntryId)mutableLoaded.value=null;mutableClock.value = value}
             is AudioEvent.TrackTransition -> mutableTransition.value = value
             is AudioEvent.Fault -> {mutableFault.value=value;check(mutableFaultEvents.tryEmit(value)){"Audio fault event queue full"}}
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
-            is AudioEvent.BufferingState -> mutableBuffering.value=value
+            is AudioEvent.BufferingState -> {mutableBuffering.value=value;mutableLoaded.value=value.bufferedPositionMs.takeIf{it>0}}
             is AudioEvent.NeedSource -> check(mutableNeedSource.tryEmit(value)) { "Source request queue full" }
             else -> Unit
         }

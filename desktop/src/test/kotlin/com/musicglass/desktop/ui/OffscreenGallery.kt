@@ -114,6 +114,11 @@ internal object OffscreenGallery {
                 val snapshot=base.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentTrack=songs[0],currentEntryId="time-a",queueEntries=entries,inspectorTab=InspectorTab.Queue,reducedMotion=true)
                 Shell(host,snapshot,IntSize(1280,800))
             }
+            files+=renderScreen("Dock-seek-loaded",IntSize(1280,160),1f) {
+                val song=FixtureTracks.all.first().copy(durationMs=200_000)
+                Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="loaded",queueEntries=listOf(QueueEntry("loaded",song)),inspectorTab=InspectorTab.None,reducedMotion=true),IntSize(1280,160),
+                    loadedMs=remember{mutableStateOf(120_000L)},position=remember{mutableStateOf(60_000L)})
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
@@ -145,14 +150,14 @@ internal object OffscreenGallery {
         File(output,"manifest.json").writeText(manifest.toString())
         check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
     }
-    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize) {
+    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null) {
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
             LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
             Column(Modifier.fillMaxSize()) {
                 TitleBar(TitleBarState(if(snapshot.windowMode==WindowMode.Main)snapshot.currentRoute.label else "Mini player",snapshot.windowMode!=WindowMode.Main,false),{})
-                DesktopWorkspace(host, snapshot, remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0)
+                DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
             }
             }
         }

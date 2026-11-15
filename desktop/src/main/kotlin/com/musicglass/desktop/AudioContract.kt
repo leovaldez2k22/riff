@@ -217,6 +217,11 @@ internal sealed interface AudioEvent {
         override val sequenceNumber: Long,
         override val timelineEpoch: Long,
         val isBuffering: Boolean,
+        /**
+         * How far the current entry is loaded, in content time, for the seek bar's loaded layer; [isBuffering] stays
+         * whatever it was when this is a periodic loaded-position report. Carried since protocol 2.x without a field
+         * change: before R3.17 the worker wrote the play position here. Falls back to the play position when unknown.
+         */
         val bufferedPositionMs: Long
     ) : AudioEvent
 

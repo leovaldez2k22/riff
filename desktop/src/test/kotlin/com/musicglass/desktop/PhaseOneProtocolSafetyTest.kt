@@ -61,6 +61,12 @@ class PhaseOneProtocolSafetyTest {
         assertEquals(0,AudioEvent.ClockAnchor(1,2,3,4,48000,5,6f).queueRevision)
     }
 
+    @Test fun bufferingStateCarriesTheLoadedPosition() {
+        val event=AudioEvent.BufferingState(1,2,false,90_000)
+        val bytes=ByteArrayOutputStream().also{AudioIpcTransport.writeEvent(DataOutputStream(it),event)}.toByteArray()
+        assertEquals(event,AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(bytes))))
+    }
+
     @Test fun outOfBoundsCommandsCanBeNeitherSentNorAccepted() {
         val tooLong="x".repeat(AudioProtocol.MAX_ENTRY_ID_BYTES+1)
         val twoByteChars="é".repeat(129) // 129 characters, 258 bytes

@@ -115,6 +115,7 @@ internal object RiffOpacity {
     const val artVeil=0.36f
     const val quiet=0.4f
     const val lyricDim=0.42f
+    const val loaded=0.45f
     const val half=0.5f
     const val lyricPrevious=0.58f
     const val secondary=0.6f

@@ -12,6 +12,18 @@ private const val ABORT_FRAMES=240
 /** PLAN.md Task 2.12: a speed change crossfades the old deck into the new one over 20 ms. */
 private const val RATE_SWAP_FRAMES=960
 
+/**
+ * The seek bar's loaded layer, in content milliseconds: the whole duration once the bytes are all here (a local file
+ * or a complete download), the fetched share of a stream, and nothing for a live stream or when a value is unknown.
+ * An estimate from byte counts, assuming a constant bitrate, which is enough for a bar.
+ */
+internal fun loadedLayerMs(durationMs:Long,sourceKind:String,loadedBytes:Long?,totalBytes:Long?):Long? {
+    if(sourceKind=="live"||durationMs<=0)return null
+    if(sourceKind=="local")return durationMs
+    if(loadedBytes==null||totalBytes==null||totalBytes<=0)return null
+    return (durationMs.toDouble()*loadedBytes/totalBytes).toLong().coerceIn(0,durationMs)
+}
+
 /** Two actual decoder decks, Float32 DSP and native output. No generated-source fallback. */
 internal class DesktopDualDeckMixer(
     private val outputFactory: () -> PcmOutput = { WasapiPcmOutput() },
@@ -720,7 +732,7 @@ internal class DesktopDualDeckMixer(
             control {
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
-                deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null
+                deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null;resetLoadedLayer()
                 sources.keys.retainAll(trackIds.toSet());sourceParameters.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
                 privateSourcesSeen=sources.values.any{it.startsWith("riff-music:")}
                 applyPendingSettings();window=window.loaded(trackIds,startIndex);pendingPatch=null;awaitingSource=null;requestedSources.clear();cycle=0;anchorCycle=0;sleepDraining=false; repeatMode=repeat;pendingRepeat=null;pendingCrossfade=null; rendered = 0;primaryPresentedAtFrame=0; spans.clear();resetAllSilence()
@@ -744,7 +756,7 @@ internal class DesktopDualDeckMixer(
                 try{producerScheduling=created.acquireProducerScheduling();output=created}catch(error:Throwable){created.close();throw error}
             } }
             playing=value
-            if(!value) { output?.setPlaying(false);outputActive=false;buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,currentPosition));emitClockAnchor();ack.complete(Unit) }
+            if(!value) { output?.setPlaying(false);outputActive=false;buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()));emitClockAnchor();ack.complete(Unit) }
             // Already sounding (a seek or load restarted the output first): nothing will start it again, so answer now.
             // Waiting here blocked the host's state thread for the full 30 s (found by LazySourceHostTest, Task 2.10).
             else if(outputActive)ack.complete(Unit)
@@ -758,7 +770,7 @@ internal class DesktopDualDeckMixer(
     }
     private fun startOutput() {
         checkNotNull(output).setPlaying(true);outputActive=true
-        if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,currentPosition));onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),true,currentId,currentPosition))}
+        if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()));onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),true,currentId,currentPosition))}
         startAck?.complete(Unit);startAck=null
     }
     fun signalTimeout() {
@@ -775,7 +787,7 @@ internal class DesktopDualDeckMixer(
             val actualFrame=checkNotNull(deckA).seekTo(positionMs * 48)
             seekSecondary(0)
             control {
-                output?.reset();dropFadeOut(); rendered = 0;primaryPresentedAtFrame=0; spans.clear();resetAllSilence(); currentPosition = actualFrame/48
+                output?.reset();dropFadeOut(); rendered = 0;primaryPresentedAtFrame=0; spans.clear();resetAllSilence(); currentPosition = actualFrame/48;resetLoadedLayer()
                 check(operation==operationGeneration.get()){"Seek was superseded"};epoch.set(maxOf(epoch.get() + 1, requestedEpoch)); dsp.reset();primaryEq.reset();secondaryEq.reset();resetTransitionGain();silenceSoughtToMs=currentPosition;applyPendingSettings();applyPendingPatch();replaceNext(); if(intent==playbackIntent.get())playing = wasPlaying;analysePair(); emitClockAnchor()
             }
         } catch (t: Exception) { control { playing = false }; throw t }
@@ -790,6 +802,22 @@ internal class DesktopDualDeckMixer(
     fun getTimelineEpoch() = epoch.get()
     fun getDurationMs() = deckA?.durationMs ?: 0L
     fun getCodecName() = deckA?.codecName ?: "none"
+    /** The loaded layer's position for the current deck; null when it cannot be known. */
+    private fun loadedMs():Long?=loadedLayerMs(deckA?.knownDurationMs?:0,deckA?.sourceKind?:"unknown",deckA?.loadedThroughByte(),deckA?.byteLength())
+    /** Today's value when nothing is known: a layer that ends at the play position and so is not seen. */
+    private fun bufferedValue():Long=loadedMs()?:currentPosition
+    private var lastLoadedSentAt=0L
+    private var lastLoadedSent=-1L
+    private fun resetLoadedLayer(){lastLoadedSentAt=0;lastLoadedSent=-1}
+    /** At most once a second, only when the fetched share moved by a percent. isBuffering is left as it is. */
+    private fun reportLoadedLayer(){
+        val loaded=loadedMs()?:return
+        val duration=deckA?.knownDurationMs?:0
+        if(duration<=0||loaded<=lastLoadedSent)return
+        if(System.currentTimeMillis()-lastLoadedSentAt<1000||loaded-lastLoadedSent<duration/100)return
+        lastLoadedSentAt=System.currentTimeMillis();lastLoadedSent=loaded
+        onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),buffering,loaded))
+    }
     private fun emitClockAnchor() {
         val presented = output?.presentedFrames() ?: 0
         spans.discardBefore(presented)
@@ -819,6 +847,7 @@ internal class DesktopDualDeckMixer(
             while (running) {
                 while (true) { val command = commands.poll() ?: break; command() }
                 if (!playing || deckA == null) { Thread.sleep(3); continue }
+                reportLoadedLayer()
                 val out = checkNotNull(output)
                 if (rendered - out.presentedFrames() > 16800) { Thread.sleep(2); if (System.nanoTime()-lastAnchor > 100_000_000) { emitClockAnchor(); lastAnchor=System.nanoTime() }; continue }
                 if(sleep.mode==SleepMode.Deadline&&System.currentTimeMillis()>=sleep.deadlineMs){
@@ -850,7 +879,7 @@ internal class DesktopDualDeckMixer(
                             if(candidate.exhausted||candidate.decodeFailure!=null){rejectNext(candidate);continue}
                             if(rendered-out.presentedFrames()<=512&&!buffering){
                                 out.setPlaying(false);outputActive=false;buffering=true;starvedSinceTransition=true;emitClockAnchor()
-                                onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,currentPosition))
+                                onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,bufferedValue()))
                                 onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition))
                             }
                             Thread.sleep(2);continue
@@ -883,13 +912,13 @@ internal class DesktopDualDeckMixer(
                             // PLAN.md Task 2.10: the next entry exists but its source has not arrived. Buffer; do not stop.
                             if(!buffering){
                                 out.setPlaying(false);outputActive=false;buffering=true;starvedSinceTransition=true;emitClockAnchor()
-                                onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,currentPosition))
+                                onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,bufferedValue()))
                                 onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition))
                             }
                             Thread.sleep(3);continue
                         }
                         playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}
-                        if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,currentPosition))}
+                        if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()))}
                         emitClockAnchor()
                         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition)); continue
                     }
@@ -907,7 +936,7 @@ internal class DesktopDualDeckMixer(
                     if(rendered-out.presentedFrames()>512) {Thread.sleep(2);continue}
                     if(!buffering) {
                         out.setPlaying(false);outputActive=false;buffering=true;starvedSinceTransition=true;emitClockAnchor()
-                        onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,currentPosition))
+                        onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),true,bufferedValue()))
                         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition))
                     }
                     Thread.sleep(3); continue

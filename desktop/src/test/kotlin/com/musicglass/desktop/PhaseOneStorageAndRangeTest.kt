@@ -74,6 +74,34 @@ class PhaseOneStorageAndRangeTest {
             assertEquals(text,copy.readText());assertEquals(text,File(legacy,"library-state.db").readText())
         }finally{root.deleteRecursively()}
     }
+    @Test fun theLoadedLayerFollowsTheRunOfCompleteBlocks() {
+        val bytes=ByteArray(1_048_576){(it*7).toByte()}
+        val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
+        server.createContext("/audio") { request ->
+            val range=Regex("bytes=(\\d+)-(\\d+)").matchEntire(request.requestHeaders.getFirst("Range"))!!
+            val start=range.groupValues[1].toInt();val end=minOf(range.groupValues[2].toInt(),bytes.lastIndex)
+            val body=bytes.copyOfRange(start,end+1)
+            request.responseHeaders.add("Content-Range","bytes $start-$end/${bytes.size}")
+            request.responseHeaders.add("ETag","\"actual-v1\"")
+            request.sendResponseHeaders(206,body.size.toLong());request.responseBody.use{it.write(body)}
+        }
+        server.start();val directory=kotlin.io.path.createTempDirectory("riff-loaded-range").toFile()
+        try {
+            val uri=URI("http://127.0.0.1:${server.address.port}/audio")
+            HttpRangeByteSource(uri,emptyMap(),directory,durationMs=200_000).use { source ->
+                val target=ByteArray(1024)
+                // Only block 0 has arrived: the layer ends where the hole starts.
+                source.readAt(0,target,0,target.size)
+                assertEquals(262_144L,source.loadedThroughByte())
+                // Blocks 1 and 2 arrive; the run from the read position ends after block 2, not at the file's end.
+                source.readAt(300_000,target,0,target.size)
+                source.readAt(600_000,target,0,target.size)
+                source.readAt(300_000,target,0,target.size)
+                assertEquals(786_432L,source.loadedThroughByte())
+                assertEquals(bytes.size.toLong(),source.byteLength())
+            }
+        } finally {server.stop(0);directory.deleteRecursively()}
+    }
     @Test fun stalledHttpBodyIsCancelledWithinItsBudget() {
         val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)
         server.createContext("/stall"){exchange->
