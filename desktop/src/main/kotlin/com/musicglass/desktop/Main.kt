@@ -304,7 +304,7 @@ fun main(rawArgs: Array<String>) {
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,hostSnapshot.frostedGlass,hostSnapshot.frostIntensity),
                     LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui)
                 ) {
-                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized) {
+                    RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {
                     Box(Modifier.fillMaxSize()) {
                     Column(

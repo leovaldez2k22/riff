@@ -17,7 +17,7 @@ import kotlin.test.*
 
 class PointerContractsTest {
     private fun scene(scale:Float=1f,content:@Composable ()->Unit)=ImageComposeScene((300*scale).toInt(),(200*scale).toInt(),Density(scale),Dispatchers.Unconfined) {
-        RiffTheme(true,content)
+        RiffTheme(true) { content() }
     }
     private fun frames(scene:ImageComposeScene,start:Long=0L) {repeat(5){Snapshot.sendApplyNotifications();scene.render(start+it*16_000_000L).close()}}
     private fun drag(scene:ImageComposeScene,from:Offset,to:Offset) {

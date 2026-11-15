@@ -38,6 +38,34 @@ class RiffInteractionTest {
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+    @Test fun aPressedSurfaceScalesDownAndReducedMotionDoesNot() {
+        val pink = 0x9b385a
+        fun pressedWidth(reduced: Boolean): Int {
+            val scene = ImageComposeScene(200, 200, Density(1f), Dispatchers.Unconfined) {
+                CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reduced, 1f)) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        Box(Modifier.size(100.dp).riffClickable {}.background(Color(0xFF9B385A.toInt())))
+                    }
+                }
+            }
+            try {
+                var clock = 0L
+                repeat(4) { Snapshot.sendApplyNotifications(); scene.render(clock).close(); clock += 16_000_000L }
+                scene.sendPointerEvent(PointerEventType.Press, Offset(50f, 50f), buttons = PointerButtons(isPrimaryPressed = true))
+                repeat(30) { Snapshot.sendApplyNotifications(); scene.render(clock).close(); clock += 16_000_000L }
+                val bytes = scene.render(clock).use { image -> image.encodeToData()!!.use { it.bytes } }
+                val frame = javax.imageio.ImageIO.read(bytes.inputStream())
+                var count = 0
+                for (x in 0 until frame.width) if ((frame.getRGB(x, 50) and 0xffffff) == pink) count++
+                return count
+            } finally { scene.close() }
+        }
+        val calmWidth = pressedWidth(reduced = false)
+        assertTrue(calmWidth in 96..99, "pressed draws at ${RiffMotionTokens.pressScale} of 100 dp, was $calmWidth")
+        assertEquals(100, pressedWidth(reduced = true), "reduced motion keeps the surface at full size")
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     @Test fun dividerConvertsPhysicalPixelsToDpAndClampsBothAnchors() {
         val drag=DividerDragState();drag.begin(224f)
         assertEquals(284f,drag.move(90f,1.5f,true,180f,320f))

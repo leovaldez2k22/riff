@@ -56,7 +56,11 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         }}
                         item{SettingsCard("Lyrics") {RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})}}
                         item{SettingsCard("Visualizer") {RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})}}
-                        item{SettingsCard("Motion") {RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})}}
+                        item{SettingsCard("Motion") {RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
+                            // R4.1: the phone's pace setting beside reduce motion; reduce motion still shows it and wins.
+                            RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
+                                MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace",
+                                description="Screens and sheets move at an easy pace. Quick makes them quicker.")}}
                         item{SettingsCard("Home") {RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})}}
                     }
                     SettingsSection.Sound->{

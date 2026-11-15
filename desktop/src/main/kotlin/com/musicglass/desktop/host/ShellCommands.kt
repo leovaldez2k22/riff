@@ -54,6 +54,7 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
                 is DesktopCommand.SetVisualizerShown -> mutableState.value=snapshot.copy(visualizerShown=command.enabled)
                 is DesktopCommand.SetReducedMotion -> mutableState.value = snapshot.copy(reducedMotion = command.enabled)
+                is DesktopCommand.SetMotionPace -> mutableState.value = snapshot.copy(motionPace = motionPaceFrom(command.pace).key)
                 is DesktopCommand.SetGlassQuality -> mutableState.value = snapshot.copy(glassQuality = command.quality)
                 is DesktopCommand.SetGlassIntensity -> mutableState.value = snapshot.copy(glassIntensity = checkedGlassIntensity(command.value))
                 is DesktopCommand.SetFrostedGlass -> mutableState.value = snapshot.copy(frostedGlass = command.enabled)

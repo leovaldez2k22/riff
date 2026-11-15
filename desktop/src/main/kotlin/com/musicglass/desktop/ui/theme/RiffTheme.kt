@@ -115,8 +115,8 @@ internal object RiffDesktop {
     val tooltipDelayMs=500
 }
 
-@Composable internal fun RiffTheme(reducedMotion:Boolean,content:@Composable ()->Unit) {
-    CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reducedMotion,1f),content=content)
+@Composable internal fun RiffTheme(reducedMotion:Boolean,motionPace:MotionPace=MotionPace.Calm,content:@Composable ()->Unit) {
+    CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reducedMotion,motionPace.factor),content=content)
 }
 
 internal fun desktopGlassStyle(quality:GlassQuality,intensity:Float=1.5f,frosted:Boolean=true,frost:Float=.10f)=

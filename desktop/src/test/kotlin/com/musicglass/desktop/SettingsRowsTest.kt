@@ -36,7 +36,7 @@ class SettingsRowsTest {
     }
     private fun withRig(section:SettingsSection,initial:DesktopSettings=DesktopSettings(),block:suspend (Rig)->Unit)=withOffscreenUi {ui->
         val state=mutableStateOf(initial);val sent=mutableListOf<DesktopCommand>()
-        val scene=ImageComposeScene(1100,1100,Density(1f),ui){RiffTheme(true){
+        val scene=ImageComposeScene(1100,1400,Density(1f),ui){RiffTheme(true){
             RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
                 SettingsStage(state.value,{sent+=it},initialSection=section)
             }
