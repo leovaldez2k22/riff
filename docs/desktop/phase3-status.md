@@ -811,8 +811,8 @@ ignored by design after recording), provider-jvm PASS; source-drift PASS (no dri
 
 ### Held for the owner
 
-The owner's look review is the gate before Step 20 (decision O2, "spike first"): see
-[unfinished-acceptance.md](unfinished-acceptance.md) and the images named above. Nothing else is waiting.
+The owner reviewed the spike on 15 November 2026 and approved the look ("its good"), then asked that the rest of Stage C
+not start yet. Steps 20-23 are unstarted and nothing else is waiting.
 
 
 
