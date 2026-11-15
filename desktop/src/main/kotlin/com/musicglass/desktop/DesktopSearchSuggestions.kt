@@ -48,6 +48,22 @@ private fun searchWords(text: String) = SEARCH_WORD.findAll(text.lowercase()).ma
  * has it first. The first of the Songs answer's top rows that holds every word of the query goes first; an artist or
  * album that is exactly what was typed keeps the top. The same list comes back when there is nothing to change.
  */
+/**
+ * 5.6.2: an "All" search that already shows the song asked for needs no second, Songs-only request. The song must be
+ * first, or directly behind an artist or album that is exactly the query; a cover that merely holds the words does not
+ * count.
+ */
+internal fun hasStrongSongMatch(all:List<ProviderHomeCard>,query:String):Boolean {
+    val wanted=searchWords(query)
+    if(wanted.isEmpty())return true
+    val first=all.firstOrNull()?:return false
+    val keepsTop=first.kind in setOf(CatalogKind.Artist,CatalogKind.Album)&&lyricsNormalize(first.title)==lyricsNormalize(query)
+    val song=(if(keepsTop)all.getOrNull(1)else first)?:return false
+    if(song.videoId==null)return false
+    val asked=lyricsNormalize(query)
+    return lyricsNormalize(song.title)==asked||lyricsNormalize(song.title+" "+song.subtitle)==asked
+}
+
 internal fun searchWithBestSong(all: List<ProviderHomeCard>, songs: List<ProviderHomeCard>, query: String): List<ProviderHomeCard> {
     val wanted = searchWords(query)
     if (wanted.isEmpty()) return all

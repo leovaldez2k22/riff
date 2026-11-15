@@ -117,7 +117,12 @@ internal class ProviderCommands(private val host: HostContext) {
         if(snapshot.searchMode==SearchMode.Lyrics){searchLyrics(text);return}
         val query = text.take(200)
         val generation = searchGeneration.incrementAndGet()
-        mutableState.value = snapshot.copy(searchQuery = query, searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null, suggestions = SearchSuggestions(),
+        val keepRows = query.isNotBlank() && snapshot.searchOwner == accounts.token.value.scope
+        mutableState.value = snapshot.copy(searchQuery = query,
+            searchResults = if (keepRows) snapshot.searchResults else emptyList(),
+            searchCards = if (keepRows) snapshot.searchCards else emptyList(),
+            searchTopResult = if (keepRows) snapshot.searchTopResult else null,
+            searchUpdating = query.isNotBlank(), suggestions = SearchSuggestions(),
             searchStatus = if (query.isBlank()) null else "Searching…")
         searchJob?.cancel()
         suggestionsJob?.cancel()
@@ -147,7 +152,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 enqueue {
                     if (current()) {
                         mutableState.value = snapshot.copy(searchResults = (local + results).distinctBy { it.scope to it.id }, searchCards = response?.cards.orEmpty(),
-                            searchTopResult = response?.topResult, searchStatus = null)
+                            searchTopResult = response?.topResult, searchStatus = null, searchUpdating = false, searchOwner = token.scope)
                     }
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -155,7 +160,8 @@ internal class ProviderCommands(private val host: HostContext) {
             } catch (t: Exception) {
                 enqueue {
                     if (current()) {
-                        mutableState.value = snapshot.copy(searchStatus = "Provider unavailable; showing matching local/cached tracks", notificationMessage = "Provider search failed (${t.javaClass.simpleName})")
+                        mutableState.value = snapshot.copy(searchStatus = "Provider unavailable; showing matching local/cached tracks", notificationMessage = "Provider search failed (${t.javaClass.simpleName})",
+                            searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null, searchUpdating = false, searchOwner = null)
                     }
                 }
             }

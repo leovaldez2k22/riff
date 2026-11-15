@@ -135,6 +135,13 @@ internal object OffscreenGallery {
                 Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="dock-l",queueEntries=listOf(QueueEntry("dock-l",song)),inspectorTab=InspectorTab.None,reducedMotion=true,
                     playbackFailure=null,playWhenReady=true,isPlaying=false,isBuffering=true),IntSize(1280,160),position=remember{mutableStateOf(60_000L)})
             }
+            files+=renderScreen("Search-updating",IntSize(1280,800),1f) {
+                val base=host.state.value
+                val card=ProviderHomeCard("All the Stars","Kendrick Lamar & SZA",null,videoId="ats00000001")
+                val snapshot=base.copy(searchQuery="all the stars",searchCards=listOf(card),searchTopResult=null,searchStatus="Searching…",searchUpdating=true,searchOwner="guest",
+                    currentRoute=WorkspaceRoute.Search,inspectorTab=InspectorTab.None,reducedMotion=true)
+                Shell(host,snapshot,IntSize(1280,800))
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
