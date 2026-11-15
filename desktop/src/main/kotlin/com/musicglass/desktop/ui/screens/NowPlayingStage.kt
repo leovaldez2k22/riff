@@ -31,7 +31,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
                     DataAction("Back"){dispatch(if(state.canGoBack)DesktopCommand.NavigateBack else DesktopCommand.SetRoute(WorkspaceRoute.Home))}
-                    RiffText(if(state.buffering)"Buffering…"else"Now playing",color=RiffColors.muted)
+                    if(state.buffering)RiffText("Buffering…",color=RiffColors.muted)
                     var menu by remember{mutableStateOf(false)}
                     RiffIconButton(RiffIcons.More,"Track actions"){menu=true}
                     if(menu)RiffMenuPopup(songActions(state.track,ActionContext(dispatch,neverPlay=blocked,accountToken=token,copyText=copyLink))+listOf(singAction,visualizerAction)){menu=false}

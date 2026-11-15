@@ -199,8 +199,6 @@ private fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, qu
         ) {
             // Now Playing Section
             item {
-                RiffText("NOW PLAYING", style=RiffText.subtitle, color=RiffColors.muted)
-                Spacer(Modifier.height(RiffDesktop.compactGap))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
