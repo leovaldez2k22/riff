@@ -28,7 +28,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
         RiffText("DJ order",style=RiffText.sectionHeading,color=RiffColors.white)
         RiffText("Order upcoming songs by tempo and key. Play next entries and songs without tempo stay in place.",color=RiffColors.muted,maxLines=3)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            DjMode.entries.forEach{m->Box(Modifier.weight(1f)){DataAction(when(m){DjMode.Steady->"Steady";DjMode.BuildUp->"Build up";DjMode.WindDown->"Wind down"},selected=m==mode){act(DjAction.Mode(m))}}}
+            DjMode.entries.forEach{m->Box(Modifier.weight(1f)){RiffChip(when(m){DjMode.Steady->"Steady";DjMode.BuildUp->"Build up";DjMode.WindDown->"Wind down"},m==mode,{act(DjAction.Mode(m))})}}
         }
         view.message?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         view.coverage?.let{c->RiffText("${c.withTempo} of ${c.upcoming} songs analysed · ${c.withKey} with key · ${c.pinned} pinned",maxLines=2,modifier=Modifier.testTag("dj_coverage"))}
@@ -36,13 +36,13 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
         val progress=view.progress
         if(progress!=null){
             RiffText(if(progress.held)"Analysis paused for playback · ${progress.done} of ${progress.total}"else"Analysing ${minOf(progress.done+1,progress.total)} of ${progress.total}",maxLines=2)
-            DataAction("Stop analysis"){act(DjAction.Stop)}
-        }else if(view.analysable>0)DataAction("Analyse ${view.analysable} local songs"){act(DjAction.Analyse)}
+            RiffButton("Stop analysis",{act(DjAction.Stop)})
+        }else if(view.analysable>0)RiffButton("Analyse ${view.analysable} local songs",{act(DjAction.Analyse)})
         val p=view.preview
         if(p==null)RiffText("Reading saved analysis…",color=RiffColors.muted)
         val at=p?.entries?.indexOfFirst{it.queueId==p.current}?:-1
-        if(p!=null&&progress==null&&view.order!=p.entries.drop(at+1).map{it.queueId})DataAction("Apply DJ order"){act(DjAction.Apply)}
-        DataAction("Close"){act(DjAction.Close)}
+        if(p!=null&&progress==null&&view.order!=p.entries.drop(at+1).map{it.queueId})RiffButton("Apply DJ order",{act(DjAction.Apply)},emphasis=ButtonEmphasis.Primary)
+        RiffButton("Close",{act(DjAction.Close)},emphasis=ButtonEmphasis.Quiet)
         val byId=p?.entries?.associateBy{it.queueId}.orEmpty()
         RiffLazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth().testTag("dj_preview")){
             items(view.order,key={it}){id->byId[id]?.let{entry->Column(Modifier.fillMaxWidth().padding(vertical=RiffSpace.tight)){

@@ -112,23 +112,23 @@ private const val SLIDE_MS=6000
                     }
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                         RiffText(encorePeriodLabel(current.period,LocalDate.now()), style=RiffText.subtitle, color=White)
-                        DataAction("Save slide PNG", onClick=::export)
-                        DataAction("Close (Esc)", onClick=onClose)
+                        RiffButton("Save slide PNG",::export,emphasis=ButtonEmphasis.Secondary)
+                        RiffButton("Close (Esc)",onClose,emphasis=ButtonEmphasis.Quiet)
                     }
                 }
                 if(exportStatus!=null||overwrite!=null)Column(Modifier.align(Alignment.TopCenter).padding(top=RiffDesktop.storyInset).background(RiffColors.ink).padding(RiffDesktop.panelRadius)){
                     exportStatus?.let{RiffText(it, style=RiffText.subtitle, color=Muted)}
                     overwrite?.let{pending->RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=White)
                         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                            DataAction("Replace"){overwrite=null;save(pending.first,pending.second,true)}
-                            DataAction("Cancel"){overwrite=null}
+                            RiffButton("Replace",{overwrite=null;save(pending.first,pending.second,true)})
+                            RiffButton("Cancel",{overwrite=null})
                         }
                     }
                 }
                 Row(Modifier.align(Alignment.BottomCenter).padding(RiffDesktop.largeArtworkRadius),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
-                    if(index>0)DataAction("Previous"){index--}
-                    DataAction(if(keyboardPaused||held)"Resume"else"Pause"){keyboardPaused=!keyboardPaused}
-                    DataAction(if(index==slides.lastIndex)"Finish"else"Next", onClick=::next)
+                    if(index>0)RiffButton("Previous",{index--})
+                    RiffButton(if(keyboardPaused||held)"Resume"else"Pause",{keyboardPaused=!keyboardPaused})
+                    RiffButton(if(index==slides.lastIndex)"Finish"else"Next",::next,emphasis=ButtonEmphasis.Secondary)
                 }
             }
         }
