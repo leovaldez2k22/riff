@@ -32,12 +32,8 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         if(speed.isNotEmpty())item{SpeedDial(speed,state.pins,dispatch,state.owner)}
         if(state.mixes.isNotEmpty())item{EncoreMixShelf(state.mixes,dispatch)}
         homeDiscoveryShelves(shelves).forEach {shelf->
-            item(key="header:${shelf.title}") {Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                RiffText(shelf.title,style=RiffText.sectionHeading,modifier=Modifier.weight(1f))
-                shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))})}
-            }}
             item(key="shelf:${shelf.title}") {
-                RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                RiffShelf(shelf.title,trailing={shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))})}}){
                     items(shelf.cards,key={it.key()}){card->ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner)}
                 }
             }
