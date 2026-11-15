@@ -8,7 +8,7 @@ import androidx.compose.ui.input.key.Key
 class ShortcutRegistryTest {
     @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
         assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
-        assertEquals(28,ShortcutRegistry.all.size)
+        assertEquals(30,ShortcutRegistry.all.size)
         for(row in ShortcutRegistry.all) {
             assertEquals(row,ShortcutRegistry.find(row.keys,false))
             assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
@@ -25,6 +25,14 @@ class ShortcutRegistryTest {
         assertTrue(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Home),0,{commands+=it}))
         assertEquals(DesktopCommand.LoadHome(),commands.single())
         assertFalse(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Search),0,{commands+=it}),"nothing on another route")
+    }
+    @Test fun searchHasItsPhoneAliasesAndOneHelpRow() {
+        assertEquals("search-find",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),false)?.id)
+        assertEquals("search-find",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),true)?.id,"Ctrl+F also works while typing")
+        assertEquals("search-slash",ShortcutRegistry.find(KeyCombo(Key.Slash),false)?.id)
+        assertNull(ShortcutRegistry.find(KeyCombo(Key.Slash),true),"slash is a typed character")
+        val search=ShortcutRegistry.helpRows().single{it.first=="Search"}
+        assertEquals("Ctrl+K, Ctrl+F, /",search.second)
     }
     @Test fun offsetShortcutsAreScopedRelativeAndUnavailableWithoutLyrics() {
         val track=FixtureTracks.cinnamonGirl

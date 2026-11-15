@@ -21,12 +21,16 @@ internal object ShortcutRegistry {
         Shortcut("lyrics-offset-down",KeyCombo(Key.LeftBracket,alt=true),"Decrease lyric offset by 0.1s"),Shortcut("lyrics-offset-up",KeyCombo(Key.RightBracket,alt=true),"Increase lyric offset by 0.1s"),
         Shortcut("replay-peak",KeyCombo(Key.R,ctrl=true,alt=true),"Jump to most replayed"),
         Shortcut("refresh",KeyCombo(Key.F5),"Refresh"),
+        Shortcut("search-find",KeyCombo(Key.F,ctrl=true),"Search",true),
+        Shortcut("search-slash",KeyCombo(Key.Slash),"Search"),
         Shortcut("help",KeyCombo(Key.F1),"Keyboard shortcuts",true)
     )
     fun find(keys:KeyCombo,typing:Boolean)=all.firstOrNull{it.keys==keys&&(!typing||it.whenTyping)}
+    /** One help row per action, its combinations together: "Search  Ctrl+K, Ctrl+F, /". */
+    fun helpRows():List<Pair<String, String>> = all.groupBy{it.label}.map{(label,rows)->label to rows.joinToString(", "){describe(it)}}
     fun describe(shortcut:Shortcut):String=buildList {
         if(shortcut.keys.ctrl)add("Ctrl");if(shortcut.keys.alt)add("Alt");if(shortcut.keys.shift)add("Shift")
-        add(when(shortcut.keys.key){Key.DirectionLeft->"Left";Key.DirectionRight->"Right";Key.DirectionUp->"Up";Key.DirectionDown->"Down";Key.Spacebar->"Space";Key.Escape->"Esc";Key.Comma->",";else->shortcut.keys.key.toString().removePrefix("Key: ")})
+        add(when(shortcut.keys.key){Key.DirectionLeft->"Left";Key.DirectionRight->"Right";Key.DirectionUp->"Up";Key.DirectionDown->"Down";Key.Spacebar->"Space";Key.Escape->"Esc";Key.Comma->",";Key.Slash->"/";else->shortcut.keys.key.toString().removePrefix("Key: ")})
     }.joinToString("+")
     fun match(event:KeyEvent,typing:Boolean):Shortcut?=if(event.type!=KeyEventType.KeyDown)null else find(KeyCombo(event.key,event.isCtrlPressed,event.isShiftPressed,event.isAltPressed),typing)
     fun execute(id:String,s:HostSnapshot,position:Long,dispatch:(DesktopCommand)->Unit,onSearch:()->Unit={},onOpen:()->Unit={},onQuit:()->Unit={dispatch(DesktopCommand.Quit)},onHelp:()->Unit={}):Boolean {
@@ -37,7 +41,7 @@ internal object ShortcutRegistry {
             "refresh"->if(s.currentRoute==WorkspaceRoute.Home)dispatch(DesktopCommand.LoadHome())else return false
             "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
-            "search"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
+            "search"->onSearch();"search-find"->onSearch();"search-slash"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
             "seek-back"->seek(-5000);"seek-forward"->seek(5000);"seek-back-far"->seek(-30000);"seek-forward-far"->seek(30000)
             "volume-up"->dispatch(DesktopCommand.SetVolume((s.volume+.05f).coerceAtMost(1f)))
             "volume-down"->dispatch(DesktopCommand.SetVolume((s.volume-.05f).coerceAtLeast(0f)))

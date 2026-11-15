@@ -25,10 +25,11 @@ import androidx.compose.ui.window.PopupProperties
             }
             Spacer(Modifier.height(12.dp))
             RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                items(ShortcutRegistry.all.size){index->val shortcut=ShortcutRegistry.all[index]
+                val rows=ShortcutRegistry.helpRows()
+                items(rows.size){index->val (label,keys)=rows[index]
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(20.dp)) {
-                        RiffText(shortcut.label,style=RiffText.body,modifier=Modifier.weight(1f))
-                        RiffText(ShortcutRegistry.describe(shortcut),style=RiffText.subtitle,color=RiffColors.muted)
+                        RiffText(label,style=RiffText.body,modifier=Modifier.weight(1f))
+                        RiffText(keys,style=RiffText.subtitle,color=RiffColors.muted)
                     }
                 }
             }

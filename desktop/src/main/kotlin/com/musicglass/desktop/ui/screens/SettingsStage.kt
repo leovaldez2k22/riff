@@ -91,7 +91,7 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                             SettingsToggle("Global shortcuts",state.globalShortcutsEnabled){dispatch(DesktopCommand.SetGlobalShortcuts(it))}
                         }}
                     }
-                    SettingsSection.Shortcuts->items(ShortcutRegistry.all){shortcut->SettingsCard(shortcut.label){RiffText(ShortcutRegistry.describe(shortcut),color=RiffColors.muted)}}
+                    SettingsSection.Shortcuts->items(ShortcutRegistry.helpRows()){(label,keys)->SettingsCard(label){RiffText(keys,color=RiffColors.muted)}}
                     SettingsSection.About->{
                         item{SettingsCard(DesktopBuildIdentity.displayName){RiffText(DesktopBuildIdentity.platformName,color=RiffColors.muted)
                             DataAction("Diagnostics"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}
