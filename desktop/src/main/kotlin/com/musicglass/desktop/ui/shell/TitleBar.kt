@@ -66,8 +66,8 @@ internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search }
             }
             if(focused&&dismissedFor!=state.query&&count>0)Popup(alignment=Alignment.TopStart,offset=IntOffset(0,48),properties=PopupProperties(focusable=false)) {
                 Column(Modifier.width(RiffDesktop.searchMaximum).riffGlassPanel().padding(RiffSpace.item)) {
-                    suggestions.queries.forEachIndexed{index,query->DataAction((if(selected==index)"› "else "")+query){onSearchQuery(query);dismissedFor=query}}
-                    suggestions.results.forEachIndexed{index,card->DataAction((if(selected==index+suggestions.queries.size)"› "else "")+card.title){onSuggestion(card);dismissedFor=state.query}}
+                    suggestions.queries.forEachIndexed{index,query->RiffButton((if(selected==index)"› "else "")+query,{onSearchQuery(query);dismissedFor=query},emphasis=ButtonEmphasis.Quiet)}
+                    suggestions.results.forEachIndexed{index,card->RiffButton((if(selected==index+suggestions.queries.size)"› "else "")+card.title,{onSuggestion(card);dismissedFor=state.query},emphasis=ButtonEmphasis.Quiet)}
                 }
             }
             }
