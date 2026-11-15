@@ -42,6 +42,18 @@
       "android": "app/src/main/java/com/musicglass/personal/SearchSuggestions.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "hasStrongSongMatch: skip the Songs-only request when the All answer already shows the exact song."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/HttpLimits.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ChunkedStreamDataSource.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "readAtMost and the 64 KiB error-body cap from ee2c1ee."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioQueuePolicy.kt",
+      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "queueRecordingKey(title, artist, videoId): an untitled song is only ever itself (9f9e277)."
     }
   ]
 }
