@@ -31,36 +31,36 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
                 RiffText(if(s.broken)"Reconnect: the service refused or Windows could not open the connection"else if(s.connected)"Connected as ${s.user}"else"Not connected",color=RiffColors.muted,maxLines=3)
                 if(s.pending>0)RiffText("${s.pending} plays waiting · kept up to seven days",color=RiffColors.muted)
                 if(!state.busy){
-                    if(s.connected&&!s.broken)DataAction("Send plays: ${if(s.enabled)"On"else"Off"}"){act(ScrobbleAction.Enable(s.service,!s.enabled))}
-                    if(!s.connected||s.broken)DataAction((if(s.broken)"Reconnect "else"Connect ")+s.service.label()) {
+                    if(s.connected&&!s.broken)RiffSwitchRow("Send plays",s.enabled,{act(ScrobbleAction.Enable(s.service,it))})
+                    if(!s.connected||s.broken)RiffButton((if(s.broken)"Reconnect "else"Connect ")+s.service.label(),{
                         if(s.service==ScrobbleService.ListenBrainz)askToken=true else act(ScrobbleAction.BeginLastFm)
-                    }
-                    if(s.connected||s.broken)DataAction("Disconnect "+s.service.label()){leaving=s.service}
+                    })
+                    if(s.connected||s.broken)RiffButton("Disconnect "+s.service.label(),{leaving=s.service})
                 }
             }
         }
         if(!state.busy){
-            item{DataAction("Send now playing: ${if(state.nowPlaying)"On"else"Off"}"){act(ScrobbleAction.NowPlaying(!state.nowPlaying))}}
-            item{DataAction("Include local files: ${if(state.localFiles)"On"else"Off"}"){act(ScrobbleAction.LocalFiles(!state.localFiles))}}
+            item{RiffSwitchRow("Send now playing",state.nowPlaying,{act(ScrobbleAction.NowPlaying(it))})}
+            item{RiffSwitchRow("Include local files",state.localFiles,{act(ScrobbleAction.LocalFiles(it))})}
         }
         item{RiffText("Now playing and local files are separate opt-ins. Disconnecting removes that service's saved token and pending plays. A lost reply can cause a duplicate; exactly-once delivery is not promised.",color=RiffColors.muted,maxLines=7)}
-        if(state.finishLastFm&&!state.busy)item{DataAction("I have allowed Riff"){act(ScrobbleAction.FinishLastFm)}}
+        if(state.finishLastFm&&!state.busy)item{RiffButton("I have allowed Riff",{act(ScrobbleAction.FinishLastFm)})}
     }
     if(askToken)Popup(alignment=Alignment.Center,onDismissRequest={askToken=false;token=""},properties=PopupProperties(focusable=true)) {
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).background(RiffColors.ink).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Connect ListenBrainz",style=RiffText.sectionHeading)
             RiffText("Paste your ListenBrainz user token. Windows protects it for your current user; it is excluded from backups and diagnostics.",maxLines=5)
             BasicTextField(token,{token=it.trim().take(200)},singleLine=true,visualTransformation=PasswordVisualTransformation(),textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(RiffColors.pink),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("scrobble_token").riffTypingField())
-            if(token.isNotBlank())DataAction("Check and connect"){val chosen=token;token="";askToken=false;act(ScrobbleAction.ConnectListenBrainz(chosen))}
-            DataAction("Cancel"){token="";askToken=false}
+            if(token.isNotBlank())RiffButton("Check and connect",{val chosen=token;token="";askToken=false;act(ScrobbleAction.ConnectListenBrainz(chosen))})
+            RiffButton("Cancel",{token="";askToken=false})
         }
     }
     leaving?.let{s->Popup(alignment=Alignment.Center,onDismissRequest={leaving=null},properties=PopupProperties(focusable=true)){
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).background(RiffColors.ink).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Disconnect ${s.label()}?",style=RiffText.sectionHeading)
             RiffText("This removes its saved token and all pending plays on this device.",maxLines=4)
-            DataAction("Confirm disconnect"){leaving=null;act(ScrobbleAction.Disconnect(s,true))}
-            DataAction("Cancel"){leaving=null}
+            RiffButton("Confirm disconnect",{leaving=null;act(ScrobbleAction.Disconnect(s,true))})
+            RiffButton("Cancel",{leaving=null})
         }
     }}
 }

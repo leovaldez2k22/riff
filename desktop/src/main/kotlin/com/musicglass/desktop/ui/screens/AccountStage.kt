@@ -20,30 +20,30 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
 }
 @Composable internal fun AccountSignInAction(label:String,dispatch:HostCommandSink){
     val owner=LocalDesktopWindow.current
-    DataAction(label){dispatch(DesktopCommand.BeginMusicSignIn(owner?.let{runCatching{Pointer.nativeValue(Native.getWindowPointer(it))}.getOrDefault(0L)}?:0L))}
+    RiffButton(label,{dispatch(DesktopCommand.BeginMusicSignIn(owner?.let{runCatching{Pointer.nativeValue(Native.getWindowPointer(it))}.getOrDefault(0L)}?:0L))})
 }
 @Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier){
     var confirm by remember(token){mutableStateOf(false)}
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
-        item{DataAction("Back"){dispatch(DesktopCommand.NavigateBack)}}
+        item{RiffButton("Back",{dispatch(DesktopCommand.NavigateBack)})}
         item{RiffText("Account",style=RiffText.largeTitle)}
         item{Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             RiffText(accountSummary(account),style=RiffText.sectionHeading,modifier=Modifier.testTag("account_state"))
             when(account){
                 AccountState.SignedOut->{RiffText("Connect YouTube Music to use your account in Riff. Your local music remains available without signing in.",maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in",dispatch)}
                 AccountState.Restoring->RiffText("Checking the saved session…")
-                is AccountState.SignedIn->{RiffIcon(RiffIcons.Account,modifier=Modifier.size(RiffSignIn.avatar));account.profile.handle?.let{RiffText(it)};if(!signIn.signingOut){AccountSignInAction("Change account",dispatch);DataAction("Sign out"){confirm=true}}}
-                is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch);if(!signIn.signingOut)DataAction("Sign out"){confirm=true}}
+                is AccountState.SignedIn->{RiffIcon(RiffIcons.Account,modifier=Modifier.size(RiffSignIn.avatar));account.profile.handle?.let{RiffText(it)};if(!signIn.signingOut){AccountSignInAction("Change account",dispatch);RiffButton("Sign out",{confirm=true})}}
+                is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch);if(!signIn.signingOut)RiffButton("Sign out",{confirm=true})}
             }
             if(!signIn.available)RiffText("WebView2 sign-in is unavailable. The installed WebView2 Runtime and Riff’s sign-in integration are required.",color=RiffColors.muted,maxLines=5)
-            if(signIn.cleanupRequired&&!signIn.signingOut)DataAction("Retry sign-out cleanup"){confirm=true}
+            if(signIn.cleanupRequired&&!signIn.signingOut)RiffButton("Retry sign-out cleanup",{confirm=true})
             if(signIn.signingOut)RiffText("Signing out…")
             signIn.message?.let{RiffText(it,maxLines=5)}
             if(confirm&&!signIn.signingOut){
                 RiffText("Sign out on this PC?",style=RiffText.sectionHeading)
                 RiffText("The YouTube Music session and sign-in browser data will be removed. Your local library, files and listening history stay on this PC.",maxLines=6)
-                DataAction("Confirm sign out"){confirm=false;dispatch(DesktopCommand.ConfirmSignOut(token))}
-                DataAction("Keep signed in"){confirm=false}
+                RiffButton("Confirm sign out",{confirm=false;dispatch(DesktopCommand.ConfirmSignOut(token))})
+                RiffButton("Keep signed in",{confirm=false})
             }
         }}
     }
@@ -52,8 +52,8 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad)){
         RiffText(sessionProblemText(reason),maxLines=4)
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
-            DataAction("Review account"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))}
-            DataAction("Dismiss"){dispatch(DesktopCommand.DismissSessionBanner)}
+            RiffButton("Review account",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+            RiffButton("Dismiss",{dispatch(DesktopCommand.DismissSessionBanner)})
         }
     }
 }
