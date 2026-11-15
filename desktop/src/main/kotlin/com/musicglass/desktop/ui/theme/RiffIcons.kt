@@ -48,6 +48,11 @@ internal object RiffIcons {
     /** The Songs table's sort direction markers (Material rounded arrow_drop_up/down). */
     val ArrowUp:ImageVector by lazy { icon("ArrowUp","M7 14l5-5 5 5z") }
     val ArrowDown:ImageVector by lazy { icon("ArrowDown","M7 10l5 5 5-5z") }
+    /** Recovery R3.8: the lyrics panel's tools (timing, romanisation, translation, sharing). */
+    val Timer:ImageVector by lazy { icon("Timer","M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z") }
+    val Romanize:ImageVector by lazy { icon("Romanize","M2.5 4v3h5v12h3V7h5V4h-13zm19 5h-9v3h3v7h3v-7h3V9z") }
+    val Translate:ImageVector by lazy { icon("Translate","M12.87 15.07l-2.54-2.51.03-.03c1.74-1.94 2.98-4.17 3.71-6.53H17V4h-7V2H8v2H1v1.99h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z") }
+    val Share:ImageVector by lazy { icon("Share","M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z") }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =
         ImageVector.Builder(name,RiffSpace.icon,RiffSpace.icon,viewport,viewport)
             .addPath(pathData=PathParser().parsePathString(data).toNodes(),fill=SolidColor(Color.White)).build()

@@ -61,14 +61,19 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
         var overflowing by remember(state.track.id){mutableStateOf(false)}
         val density=LocalDensity.current;val motion=LocalMotionPolicy.current
         val scrolls=playerTitleScrolls(motion.reduced,density.fontScale,true,state.queueOpen,dragging)
-        RiffText(state.track.title,style=RiffText.headline,maxLines=if(density.fontScale>=1.5f)2 else 1,
+        // Recovery R3.8: centred when it fits; the marquee still starts from the beginning when it scrolls.
+        val align=if(overflowing)androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
+        RiffText(state.track.title,style=RiffText.headline,maxLines=if(density.fontScale>=1.5f)2 else 1,textAlign=align,
             modifier=Modifier.fillMaxWidth().playerTitleMarquee(scrolls,overflowing),onTextLayout={overflowing=it.hasVisualOverflow})
-        RiffText(state.track.artist,style=RiffText.body,color=RiffColors.muted)
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.block),verticalAlignment=Alignment.CenterVertically) {
-            state.previous?.let{RiffIconButton(RiffIcons.Previous,"Previous track"){dispatch(DesktopCommand.PreviousTrack)}}
-            RiffPrimaryPlayButton(state.playing){dispatch(DesktopCommand.TogglePlayPause)}
-            state.next?.let{RiffIconButton(RiffIcons.Next,"Next track"){dispatch(DesktopCommand.NextTrack)}}
-            PlaybackSpeedChip()
+        RiffText(state.track.artist,style=RiffText.body,color=RiffColors.muted,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        // The cluster is centred in the full width and the speed chip sits at the end, so the play button never moves.
+        Box(Modifier.fillMaxWidth()) {
+            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block),verticalAlignment=Alignment.CenterVertically) {
+                RiffIconButton(RiffIcons.Previous,"Previous track",enabled=state.previous!=null){dispatch(DesktopCommand.PreviousTrack)}
+                RiffPrimaryPlayButton(state.playing){dispatch(DesktopCommand.TogglePlayPause)}
+                RiffIconButton(RiffIcons.Next,"Next track",enabled=state.next!=null){dispatch(DesktopCommand.NextTrack)}
+            }
+            Box(Modifier.align(Alignment.CenterEnd)){PlaybackSpeedChip()}
         }
         val shown=LocalDesktopHost.current?.state?.collectAsState()?.value?.visualizerShown?:false
         val lyricHost=LocalDesktopHost.current

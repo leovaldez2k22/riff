@@ -18,9 +18,10 @@ internal typealias RiffTextStyle=TextStyle
     modifier:Modifier=Modifier,
     maxLines:Int=1,
     overflow:TextOverflow=TextOverflow.Ellipsis,
+    textAlign:androidx.compose.ui.text.style.TextAlign?=null,
     onTextLayout:(TextLayoutResult)->Unit={}
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
+    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
 }
 
 /** Annotated text uses the same typography and truncation as plain text. */
@@ -30,7 +31,8 @@ internal typealias RiffTextStyle=TextStyle
     color:Color=RiffColors.white,
     modifier:Modifier=Modifier,
     maxLines:Int=1,
-    overflow:TextOverflow=TextOverflow.Ellipsis
+    overflow:TextOverflow=TextOverflow.Ellipsis,
+    textAlign:androidx.compose.ui.text.style.TextAlign?=null
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
+    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
 }
