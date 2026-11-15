@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
     val drag=remember {SongDragState()}
     CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalPageBackdrop provides backdrop,LocalSongDrag provides drag) {
         Box(Modifier.fillMaxSize()) {
-            ShellBackdrop(track,quality,Modifier.fillMaxSize().riffBackdropSource(backdrop))
+            ShellBackdrop(track,quality,Modifier.fillMaxSize().riffBackdropSource(backdrop).kyantBackdropSource(backdrop))
             content()
             SongDragPreview(drag)
         }

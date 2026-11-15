@@ -40,12 +40,16 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
     recompositionProbe("dock")
     val status=dockStatus(playbackFailure,isBuffering,isPlaying)
     val target=replay?.takeIf{onReplayJump!=null && it.scope==currentTrack.scope && it.trackId==currentTrack.id && !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs}
+    // Recovery R3.22: the gallery's spike reads the same source through Kyant. Solid keeps Riff's fallback.
+    val style=LocalGlassStyle.current
+    val kyantPage=(LocalPageBackdrop.current?:LocalRiffBackdrop.current)?.takeIf{LocalKyantGlass.current&&it.kyant!=null&&style.quality!=GlassQuality.Solid}
+    val panel=if(kyantPage!=null)Modifier.kyantGlass(RiffRadius.card,kyantPage,checkNotNull(kyantPage.kyant),style) else Modifier.riffGlassPanel()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(dockHeightForReplay(target?.positionMs))
-            .riffGlassPanel()
+            .then(panel)
             .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.border))
             .padding(horizontal = RiffDesktop.largeArtworkRadius, vertical = RiffDesktop.smallRadius)
     ) {
