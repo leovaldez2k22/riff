@@ -20,17 +20,20 @@ class LyricsTranslationUiTest {
         val scene=ImageComposeScene(800,1000,Density(1f),ui){RiffTheme(true){LyricsPanel(track,loaded,loaded,{1500L},{},{_,_->},{})}}
         var frame=0L
         suspend fun frames(){repeat(8){Snapshot.sendApplyNotifications();scene.render(frame++*16000000).close();delay(10)}}
-        fun click(text:String){fun find(n:SemanticsNode):SemanticsNode?=if(n.config.getOrNull(SemanticsProperties.Text).orEmpty().any{it.text==text})n else n.children.firstNotNullOfOrNull(::find)
+        fun click(text:String){fun find(n:SemanticsNode):SemanticsNode?=if(n.config.getOrNull(SemanticsProperties.Text).orEmpty().any{it.text==text}||n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any{it.toString()==text})n else n.children.firstNotNullOfOrNull(::find)
             val n=scene.semanticsOwners.firstNotNullOf {find(it.rootSemanticsNode)};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons())}
+        // Recovery R3.8: the translation tool is an icon; its wording is a content description.
+        fun descriptions():List<String>{fun walk(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::walk)
+            return scene.semanticsOwners.flatMap{walk(it.rootSemanticsNode)}.flatMap{n->n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}.map{it.toString()}}
         try {
-            frames();assertTrue("Translation: Off" in scene.renderedText());assertFalse("Sky" in scene.renderedText())
+            frames();assertTrue("Translation: Off" in descriptions());assertFalse("Sky" in scene.renderedText())
             val languages=lyricsTranslationOrder(TranslationFixture.translationLanguages,listOf(java.util.Locale.getDefault()))
             var label="Translation: Off"
-            for(language in languages){click(label);frames();label="Translation: "+lyricLanguageName(language);val text=scene.renderedText();assertTrue(label in text)
+            for(language in languages){click(label);frames();label="Translation: "+lyricLanguageName(language);val text=scene.renderedText();assertTrue(label in descriptions())
                 val translated=TranslationFixture.lines.first().translations.getValue(language)
                 assertTrue(text.indexOf("하늘")>=0);assertTrue(text.indexOf("하늘")<text.indexOf(translated));assertTrue(text.indexOf(translated)<text.indexOf("ha neul"))
             }
-            click(label);frames();assertTrue("Translation: Off" in scene.renderedText());assertFalse("Sky" in scene.renderedText());assertFalse("Cielo" in scene.renderedText())
+            click(label);frames();assertTrue("Translation: Off" in descriptions());assertFalse("Sky" in scene.renderedText());assertFalse("Cielo" in scene.renderedText())
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

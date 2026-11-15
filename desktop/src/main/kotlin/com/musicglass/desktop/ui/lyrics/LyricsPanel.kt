@@ -22,6 +22,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal enum class LyricsSurface{Inspector,Player,Mini}
+/** Recovery R3.8: the timing tool's tooltip, e.g. "Lyrics timing: +0.2 s". */
+internal fun lyricsTimingLabel(offsetMs:Long):String {
+    val seconds=offsetMs/1000f
+    val amount=if(seconds==seconds.toInt().toFloat())"${seconds.toInt()}" else "$seconds"
+    return "Lyrics timing: ${if(offsetMs>0)"+" else ""}$amount s"
+}
 private fun Long?.orZero()=this?:0L
 private data class LyricsViewSnapshot(val lyricsState:LyricsLoadState,val lyricsTrackId:String?,val lyricsTrackScope:String?,val playing:Boolean,val currentEntryId:String?,val blur:Boolean,val selection:LyricsSourceSelection,val translation:Boolean)
 private fun HostSnapshot.lyricsViewSnapshot()=LyricsViewSnapshot(lyricsState,lyricsTrackId,lyricsTrackScope,isPlaying&&!isBuffering,currentEntryId,lyricsBlur,lyricsSelection,lyricsTranslation)
@@ -105,11 +111,12 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
             if(loaded.findingFiner)RiffText("Finding finer timing…",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics",color=RiffColors.muted)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                RiffButton("Timing · ${loaded.offsetMs} ms",{timing=true})
-                if(languages.isNotEmpty())RiffButton("Translation: "+(language?.let(::lyricLanguageName)?:"Off"),{val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)},emphasis=ButtonEmphasis.Quiet)
-                if(lyricsCanRomanize(lyrics))RiffButton(loaded.romanMode.name,{onPreferences(loaded.offsetMs,loaded.romanMode.next)},emphasis=ButtonEmphasis.Quiet)
-                if(shareable.isNotEmpty())RiffButton(if(sharing)"Cancel selection"else "Select lines",{sharing=!sharing;anchor=-1;selection=null},emphasis=ButtonEmphasis.Quiet)
-                if(sharing&&selection!=null)RiffButton("Share ${selection!!.count()} lines",{sharePopup=true},emphasis=ButtonEmphasis.Quiet)
+                // Recovery R3.8: these were text pills; they are icon buttons whose tooltip carries the current value.
+                RiffIconButton(RiffIcons.Timer,lyricsTimingLabel(loaded.offsetMs)){timing=true}
+                if(languages.isNotEmpty())RiffIconButton(RiffIcons.Translate,"Translation: "+(language?.let(::lyricLanguageName)?:"Off"),selected=language!=null){val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)}
+                if(lyricsCanRomanize(lyrics))RiffIconButton(RiffIcons.Romanize,"Romanisation: "+loaded.romanMode.name,selected=loaded.romanMode!=LyricsRomanMode.Original){onPreferences(loaded.offsetMs,loaded.romanMode.next)}
+                if(shareable.isNotEmpty())RiffIconButton(if(sharing)RiffIcons.Close else RiffIcons.Check,if(sharing)"Cancel selection"else "Select lines",selected=sharing){sharing=!sharing;anchor=-1;selection=null}
+                if(sharing&&selection!=null)RiffIconButton(RiffIcons.Share,"Share ${selection!!.count()} lines"){sharePopup=true}
             }
         }
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)

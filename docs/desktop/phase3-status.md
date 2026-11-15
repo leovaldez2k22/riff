@@ -514,6 +514,67 @@ PASS_LOCAL: compile PASS, unit PASS 1,273 tests / 254 suites with zero failures/
 PASS (no drift). That is one more suite and eight more tests than Step 13 (`FriendlyDateTest` and the three new table
 tests). No window, provider, account or audio path was used.
 
+## Step 15 – R3.8 – Full player layout
+
+**Done 15 November 2026.** A fixed transport cluster, a centred title block and icon lyric tools (fixes V4).
+
+### Transport, title and lyric tools
+
+- `$D/ui/kit/RiffIconButton.kt` – `enabled: Boolean = true` (before `onClick`, so every existing trailing-lambda call is
+  unchanged). Disabled: muted at `RiffOpacity.quiet`, `riffClickable(enabled = false)` so nothing fires, `disabled()`
+  semantics, and the tooltip still shows.
+- `$D/ui/screens/NowPlayingStage.kt` – Previous and Next are always drawn with `enabled = state.previous != null` /
+  `state.next != null`, inside a `Row` centred in a full-width `Box`; `PlaybackSpeedChip()` moved to the Box's
+  `Alignment.CenterEnd`, so the cluster is exactly centred and the play button never moves. The title is centred when it
+  fits and start-aligned while the marquee scrolls (`textAlign = if (overflowing) Start else Center`); the artist is
+  centred. The "Lyrics" heading already used `RiffText.sectionHeading` in both layouts, so nothing changed there.
+- `$D/ui/lyrics/LyricsPanel.kt` – the five tool pills are `RiffIconButton`s: timing (`Timer`, "Lyrics timing: +0.2 s"),
+  translation (`Translate`, "Translation: <language or Off>", selected when on), romanisation (`Romanize`,
+  "Romanisation: <mode>", selected unless Original), line selection (`Check`/`Close`, "Select lines"/"Cancel selection",
+  selected while sharing) and share (`Share`, "Share N lines"). Click behaviour is unchanged. `lyricsTimingLabel` builds
+  the timing text (+/− and no trailing ".0").
+- `$D/ui/theme/RiffText.kt` – `textAlign` on both overloads (null keeps the style's own).
+- `$D/ui/theme/RiffIcons.kt` – `Timer`, `Romanize` and `Translate` (Material path data) and `Share`.
+- `$D/LyricModels.kt` – `lyricWords` clamps each part's offsets into the line's text. The new player test found fixture
+  lyrics whose part ranges run past the line ([15, 25) on a 23-character line) and crashed in `heldLyricWords`; a
+  provider line with the same defect would crash the player, so the clamp is a correctness fix, not test appeasement.
+
+Notes for the owner:
+
+- The deck also draws "Previous track"/"Next track" over the side artwork previews; the transport buttons carry the same
+  descriptions, so the tests pick the 32 dp controls by size rather than by description alone.
+- Disabled semantics live on their own semantics node of the same layout node (as `RiffButton` already does), so the test
+  matches the `disabled` flag by bounds. The unmerged semantics tree is needed to see it.
+- `LyricsToolsTest`'s `tap` now matches content descriptions as well as text, since the tools' words moved to their
+  tooltips.
+
+### Tests
+
+- `$T/ui/NowPlayingLayoutTest.kt` (new, five tests): the play button's bounds are identical with no previous, both
+  neighbours and no next (each rendered fresh), it sits at the cluster's centre, and Previous/Next report disabled at the
+  ends and not in the middle; a click on the disabled Previous dispatches nothing; a bare disabled `RiffIconButton`
+  reports `Disabled` and does not click; the title and artist layouts carry `TextAlign.Center`; the lyric tools expose
+  "Lyrics timing: +0.2 s", a "Romanisation:" value and "Select lines", and no "Timing ·" text remains.
+- `$T/LyricsToolsTest.kt` – the mode cycle and timing taps use the tooltips, and the share assertion reads the
+  "Share 3 lines" description.
+- `$T/LyricsTranslationUiTest.kt` – its translation chip cycle finds "Translation: …" by content description (the lane's
+  first run caught this test still looking for the old text pill; the chip itself is unchanged).
+
+### Gallery
+
+`artifacts/desktop/gallery/step15/`: `Player-first-song`, `Player-middle` and `Player-last-song` (1280x800, the same track
+at the three queue positions) and `Player-lyrics-tools`; the `FocusedPlayer` route images were re-rendered too. All were
+opened and checked.
+
+### Lane
+
+PASS_LOCAL (second run): compile PASS, unit PASS 1,278 tests / 255 suites with zero failures/skips, provider-jvm PASS;
+source-drift PASS (no drift). That is one more suite and five more tests than Step 14 (`NowPlayingLayoutTest`). The
+first run failed `LyricsTranslationUiTest.originalTranslationRomanizationOrderAndRealTranslationChipCycle`, which still
+looked for the "Translation: Off" text pill; its lookup now reads the content description, the class passed alone, and
+the rerun passed. No window, provider, account or audio path was used.
+
+
 
 
 

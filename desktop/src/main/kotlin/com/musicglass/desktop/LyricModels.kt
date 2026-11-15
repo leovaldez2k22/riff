@@ -442,12 +442,16 @@ internal data class LyricWord(val from: Int, val to: Int, val startMs: Long, val
 internal fun lyricWords(text: String, parts: List<LyricPart>): List<LyricWord> {
     val words = mutableListOf<LyricWord>()
     for (part in parts.sortedBy { it.from }) {
+        // A provider or fixture can carry offsets past the line's text (R3.8's player test found one); clamp them so
+        // the karaoke slice and the held-word scan cannot throw.
+        val from = part.from.coerceIn(0, text.length)
+        val to = part.to.coerceIn(from, text.length)
         val last = words.lastOrNull()
-        val joined = last != null && part.from == last.to && last.to > 0 && part.from < text.length &&
-            !text[last.to - 1].isWhitespace() && !text[part.from].isWhitespace()
-        if (joined) words[words.lastIndex] = last!!.copy(to = part.to, startMs = minOf(last.startMs, part.startMs),
+        val joined = last != null && from == last.to && last.to > 0 && from < text.length &&
+            !text[last.to - 1].isWhitespace() && !text[from].isWhitespace()
+        if (joined) words[words.lastIndex] = last!!.copy(to = to, startMs = minOf(last.startMs, part.startMs),
             endMs = maxOf(last.endMs, part.endMs))
-        else words += LyricWord(part.from, part.to, part.startMs, part.endMs)
+        else words += LyricWord(from, to, part.startMs, part.endMs)
     }
     return words
 }

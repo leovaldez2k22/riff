@@ -26,7 +26,9 @@ class LyricsToolsTest {
     private fun nodes(node:SemanticsNode):List<SemanticsNode> = listOf(node)+node.children.flatMap(::nodes)
     private fun text(node:SemanticsNode)=node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(""){it.text}
     private fun tap(scene:ImageComposeScene,label:String){
-        val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{text(it)==label}
+        // Recovery R3.8: the lyric tools are icons, so their words are content descriptions rather than text.
+        fun description(node:SemanticsNode)=node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().map{it.toString()}
+        val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{text(it)==label||label in description(it)}
         scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
         scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())
     }
@@ -130,10 +132,10 @@ class LyricsToolsTest {
         var frame=0L
         suspend fun frames(){repeat(8){Snapshot.sendApplyNotifications();yield();scene.render(++frame*16_666_667).close()}}
         try{
-            frames();tap(scene,"Original");frames();assertEquals(LyricsRomanMode.Romanized,value.romanMode)
-            tap(scene,"Romanized");frames();assertEquals(LyricsRomanMode.Both,value.romanMode)
-            tap(scene,"Both");frames();assertEquals(LyricsRomanMode.Original,value.romanMode)
-            tap(scene,"Timing · 200 ms");frames();assertTrue(scene.renderedText().contains("Word timing"))
+            frames();tap(scene,"Romanisation: Original");frames();assertEquals(LyricsRomanMode.Romanized,value.romanMode)
+            tap(scene,"Romanisation: Romanized");frames();assertEquals(LyricsRomanMode.Both,value.romanMode)
+            tap(scene,"Romanisation: Both");frames();assertEquals(LyricsRomanMode.Original,value.romanMode)
+            tap(scene,"Lyrics timing: +0.2 s");frames();assertTrue(scene.renderedText().contains("Word timing"))
             scene.sendKeyEvent(KeyEvent(key=Key.RightBracket,type=KeyEventType.KeyDown,isAltPressed=true));frames();assertEquals(listOf(100L),nudges)
             tap(scene,"Later by 0.1s");frames();assertEquals(200L,value.offsetMs)
             tap(scene,"Reset to 0.2s");frames();assertEquals(200L,value.offsetMs)
@@ -151,7 +153,9 @@ class LyricsToolsTest {
             scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())
         }
-        try{frames();tap(scene,"Select lines");frames();choose(false);frames();choose(true);frames();assertTrue(scene.renderedText().contains("Share 3 lines"))}finally{scene.close()}
+        try{frames();tap(scene,"Select lines");frames();choose(false);frames();choose(true);frames()
+            val descriptions=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.flatMap{n->n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}.map{it.toString()}
+            assertTrue("Share 3 lines" in descriptions,"the share tool names the count: $descriptions")}finally{scene.close()}
     }
     @Test fun fourShareLooksRenderAndMemoryClipboardAcceptsImages()=withOffscreenUi{_->
         val root=kotlin.io.path.createTempDirectory("riff-share-").toFile()

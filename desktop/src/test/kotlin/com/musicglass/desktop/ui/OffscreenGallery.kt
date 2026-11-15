@@ -233,6 +233,35 @@ internal object OffscreenGallery {
                     }
                 }}
             }
+            // R3.8: the same track at the three queue positions; the play button must sit in the same place in all three.
+            val playerTrack=FixtureTracks.all[1]
+            val playerCases=listOf<Pair<String,Pair<Int?,Int?>>>("Player-first-song" to (null to 1),"Player-middle" to (0 to 2),"Player-last-song" to (1 to null))
+            for((name,neighbours) in playerCases)files+=renderScreen(name,IntSize(1280,800),1f) {
+                val (previous,next)=neighbours
+                val playerState=NowPlayingState(playerTrack,previous?.let{FixtureTracks.all[it]},next?.let{FixtureTracks.all[it]},playing=false,buffering=false,
+                    canGoBack=true,entryId="gallery",previousId=previous?.let{"prev"},nextId=next?.let{"next"},revision=0,queueOpen=false)
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({playerTrack},GlassQuality.Full){
+                        NowPlayingStage(playerState,remember{mutableStateOf(42_000L)},host::dispatch)
+                    }
+                }}
+            }
+            files+=renderScreen("Player-lyrics-tools",IntSize(1280,800),1f) {
+                val song=FixtureTracks.all.first()
+                // Romanised lines and one translation language, so the timing, translation, romanisation and share tools all show.
+                val lines=song.lyrics.mapIndexed{index,line->line.copy(romanized="Line ${index+1} in Latin letters",translations=mapOf("es" to "Línea ${index+1}"))}
+                val loaded=LyricsLoadState.Loaded(LyricsDocument("Fixture word source","",lines),200,documentId="fixture")
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalMotionPolicy provides MotionPolicy(true,1f),LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({song},GlassQuality.Full){
+                        Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
+                            LyricsPanel(song,loaded,loaded,{42_000L},{},{_,_->},{})
+                        }
+                    }
+                }}
+            }
             val sidebarCards=(1..8).map{index->ProviderHomeCard("Mix ${index}","Riff fixture",null,browseId="VLsidebar$index",kind=CatalogKind.Playlist)}
             // R3.5: at 800 px the list viewport reaches Downloads, so a second shot starts at Encore to show the playlists group.
             for((name,size,route) in listOf(Triple("Sidebar-full",IntSize(1280,800),WorkspaceRoute.Home),Triple("Sidebar-short",IntSize(1280,600),WorkspaceRoute.Home),Triple("Sidebar-rail",IntSize(900,720),WorkspaceRoute.Home),Triple("Sidebar-playlists",IntSize(1280,800),WorkspaceRoute.Encore)))files+=renderScreen(name,size,1f) {
