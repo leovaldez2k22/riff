@@ -248,6 +248,36 @@ drift PASS.
 - PLAN 12.19 marked done for this part, naming the Settings rows (R3.2) and the kit/screens migration (R3.1/R3.3) as remaining.
 - `docs/desktop/ported-files-pending-0.40.0.json` gains `RiffTheme.kt` from `AccessibilitySettings.kt` and the generator from `Appearance.kt`.
 
+## Step 9 · R3.1 · The control kit
+
+**Done 15 November 2026.** The kit is built; screens move onto it in Steps 10 and 11.
+
+### Files
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffButtons.kt` (new) - `ButtonEmphasis`, `RiffButton`, `RiffChip`, `RiffChipGroup`, `RiffTabs`, `RiffLink`, and the faces `ButtonFace`, `ChipFace`, `SwitchFace` (wraps `GlassSwitch`), `SliderFace`, `SegmentedFace` (wraps `GlassSegmented`). Controls keep every input and semantics; faces only draw, so R3.22-R3.26 can replace them.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffInputs.kt` (new) - `RiffSwitchRow` (the row is the one `Role.Switch`), `RiffSlider` (drag, click-to-set, arrows, Page Up/Down, Home/End, `progressBarRangeInfo` and `setProgress`), `RiffSegmentedRow`.
+- `desktop/src/main/kotlin/com/musicglass/desktop/LibraryTools.kt` - `DataAction` is marked `@Deprecated` with a warning; its behaviour is unchanged so the 225 callers still compile and Step 11 can find them.
+- The look uses existing tokens only: `RiffDesktop.iconTarget` height, `RiffRadius.card` for buttons and `RiffRadius.pill` for chips, `RiffOpacity.selectionWash`/`activeRim`/`quiet`, `LocalAccent` for primary fills, chips and links, and the shared `riffFocusRing`. No token was added.
+
+### Tests
+
+`$T/ui/ControlKitTest.kt` (new): a button clicks once and a disabled one does not (with `Disabled` semantics); a chip's selected state and checkbox role; the chip group has exactly one radio and Right chooses the next; the switch row is the only `Role.Switch` and a click toggles it; the slider reports its range, steps by the default step with Right, goes to the maximum with End and clamps an out-of-range step; the segmented row reports the chosen index.
+
+**Harness deviation:** `compose-ui-test` (`runComposeUiTest`) is not a dependency here and adding a library needs the owner (README rule 4), so the tests use the same `ImageComposeScene` harness as the other UI tests (`sendPointerEvent`, `sendKeyEvent`, semantics traversal). Behaviour is the same; nothing new was added to the build.
+
+### Gallery
+
+`Kit-Controls-Full` and `Kit-Controls-Solid` (900x640) in `desktop/artifacts/desktop/gallery/r3.1-kit/`: every emphasis at rest and disabled, chosen and unchosen chips, a three-chip group, four tabs, a link, both switch states (one with a description), the slider at 30 % and a three-option segmented row.
+
+Checking the Solid image exposed an existing bug: `GlassSegmented` painted its Solid glass surface over the labels, so the selected tab and segment had no visible text. The overlay now skips the glass itself under Solid (keeping the wash and rim), so its labels read; the kit's tabs and segmented row inherit the fix.
+
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,247 tests / 250 suites with zero failures/skips, provider-jvm PASS; source
+drift PASS.
+
+
 
 
 

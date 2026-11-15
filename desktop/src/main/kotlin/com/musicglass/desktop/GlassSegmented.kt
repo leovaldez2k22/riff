@@ -171,7 +171,7 @@ import kotlin.math.abs
             val f = frame()
             translationX = f.centerX - f.width.toInt() / 2f; translationY = barHeight / 2f - f.height.toInt() / 2f
             alpha = (1f - f.lift).coerceIn(0f, 1f)
-        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words).drawWithCache {
+        }.then(if (solid) Modifier else Modifier.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words)).drawWithCache {
             val rim = Brush.verticalGradient(listOf(White.copy(alpha = RiffOpacity.glassRim), White.copy(alpha = RiffOpacity.border)))
             val radius = CornerRadius(size.height / 2f)
             onDrawBehind {
