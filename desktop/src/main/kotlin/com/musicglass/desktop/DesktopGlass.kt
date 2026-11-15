@@ -130,18 +130,6 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
 /** How far outside its bounds a piece of glass reads the page: three sigmas of its blur, and a little more. */
 internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3f * (.57735f * blurPx + .5f)) + 2f
 
-/**
- * The quality for the phone's state: power saver or a warm phone drops the colour fringe; a phone about to throttle
- * (headroom 1.0, Android's severe) or Android 12 drops the lens. An idle emulator already reads 0.9.
- */
-internal fun glassQuality(sdk: Int, solid: Boolean, powerSave: Boolean, thermalHeadroom: Float?): GlassQuality = when {
-    solid -> GlassQuality.Solid
-    sdk < 33 -> GlassQuality.Frost
-    thermalHeadroom != null && thermalHeadroom >= 1f -> GlassQuality.Frost
-    powerSave || (thermalHeadroom != null && thermalHeadroom >= .9f) -> GlassQuality.Reduced
-    else -> GlassQuality.Full
-}
-
 /** A piece's corner in px: a capsule without one (chips, bars), a tile's own corner, never past a capsule. */
 internal fun glassRadius(width: Float, height: Float, corner: Float?): Float =
     (corner?.takeIf { it > 0f } ?: (height / 2f)).coerceAtMost(minOf(width, height) / 2f)
