@@ -222,24 +222,77 @@ Corrections found while writing the briefs (each brief says what to change in `P
 - R2.27: Android bundles the Spleeter model rather than downloading it; whether desktop bundles it (about 79 MB) is for the owner.
 - `PLAN.md` names `ui/shell/InspectorPane.kt` and `DesktopFFT.kt`; neither exists (the inspector is `$D/InspectorPane.kt`, the FFT is in `$D/automix/BeatTracker.kt`).
 
-### Phase 3: design system and desktop ergonomics
+### Phase 3: design system, desktop ergonomics and the phone's 0.40.0 changes
+
+**Rewritten 15 November 2026.** Phase 3 now also carries the phone changes already implemented for 0.40.0 on branch `kyant-phase6` (840fe5d). Those are Batches A to E, the owner's 13 November items and Kyant glass (Phases 6 to 9).
+
+Three things are left out:
+
+- **The Automix overhaul.** It is still in progress on the phone, and its desktop port waits (O7).
+- **Cache reduction** and **Wi-Fi sync.** Neither is implemented yet.
+
+Each step has a self-contained brief in [phase3-briefs/](phase3-briefs/README.md), written so a smaller model can carry it out.
+
+The phone's 0.40.0 code is **not** in this worktree's `app/`, which matches `main` at 0.30.0. Read it with `git show kyant-phase6:<path>`. Never check that branch out or merge it here.
+
+#### New tasks from the phone's 0.40.0 work
+
+| ID | Task | Phone source (`kyant-phase6`) | Main desktop files | Done when |
+|---|---|---|---|---|
+| R3.15 | Queue actions. Songs added by autoplay are marked as such, and the mark is saved with the queue. **Add to queue** on a song already queued moves it to play next ("Moved to play next", "Already playing"). **Refresh suggestions** replaces the autoplay songs after the current one | `QueueCoordinator.kt` (`enqueueOutcome`, `playNextIndex`, `refreshSuggestions`), a7d85de, 34c4923, 4b43db5 | `$D/WorkspaceModels.kt` (`QueueEntry`), `$D/host/QueueCommands.kt`, `$D/host/RadioContinuation.kt`, `$D/host/HostContext.kt` (session JSON) | The ported `EnqueueNoticeTest` cases pass, and a restart keeps the mark |
+| R3.16 | Queue time left in the queue header ("12 min left", "About 1 h 5 min left", "· autoplay on"). Songs of unknown length count as the average | `QueueTime.kt`, `InlineQueue.kt`, 34c4923, 5dfd7f7 | `$D/InspectorPane.kt`, `$D/QueueInspectorProjection.kt`, new `$D/host/QueueTime.kt` | The ported time cases from `QueueTimeAndSeekLyricTest` pass; gallery image |
+| R3.17 | Seek bar: a loaded (buffered) layer, and the lyric line at the drag position while dragging | `ThinSlider.kt` (`loaded`), `PlayerLyricLine.kt` (`seekLyricLine`, `rememberSeekLyrics`), 34c4923 | `$D/DesktopDock.kt` (`PlayerTimeline`), `$D/DesktopAudioBridge.kt` (`bufferingState`), `$D/ui/lyrics/` | The ported seek-lyric cases pass, and dragging requests no lyrics |
+| R3.18 | Player and Home polish: no "NOW PLAYING" headings; F5 refreshes Home; when Home can't load offline it offers **Go to Downloads**; speed-dial labels stay on one line | 5.7 owner answers (13 November), `HomeFeedPolicy.kt` (`offlineDownloadsShortcut`), 34c4923, bf98145 | `$D/InspectorPane.kt:189`, `$D/MiniPlayer.kt:145`, `$D/ui/screens/NowPlayingStage.kt:34`, `$D/ui/screens/HomeStage.kt`, `$D/app/ShortcutRegistry.kt`, `$D/ui/screens/SpeedDial.kt` | The ported `HomeOfflineTest` cases pass; gallery images |
+| R3.19 | Dock and search. The dock's second line shows a status instead of the artist when needed: the error with Retry, a notice, or "Loading…". Search keeps its old rows, dimmed, while a new search runs, and skips the extra Songs request when the answer already shows the song. The keyboard shortcuts are checked against the phone's set | `PlayerPresentation.kt` (`miniPlayerStatus`), `CatalogScreens.kt`, `SearchSuggestions.kt` (`hasStrongSongMatch`), bf98145 | `$D/DesktopDock.kt`, `$D/ui/screens/SearchStage.kt`, the search commands in `$D/host/`, `$D/app/ShortcutRegistry.kt` | The ported `SearchBestSongTest` cases pass; gallery images |
+| R3.20 | Correctness fixes that have a desktop counterpart: truncated reads and the error-body cap (A1), the lyric offset cursor (A5), collection completeness (A6), one-batch Play next (B1), and starting the tapped song first (D6). Also remove the unused heat and battery-saver glass rule (f1d9aa9) | ee2c1ee, da55d49, 9f9e277, d0a8e95, f1d9aa9 | Listed per item in the brief; `$D/DesktopGlass.kt:137` | Each item is ported with a test, or recorded as not applicable with the reason |
+| R3.21 | Parity register and watched ports for the phone's 0.40.0 files; the two R2.11 drift warnings resolved | The files above and the Kyant files | `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json` | The coverage-only check and the drift report pass |
+| R3.22 | **Owner gate.** Kyant Backdrop for desktop. The owner approves `io.github.kyant0:backdrop-desktop:2.0.1` and `shapes` 1.2.1, which are not in the offline cache; then pin and verify them. Spike on the dock in the offscreen gallery, with frame time measured | `RiffKyantBackdrop.kt`, `RiffKyantGlass.kt`, 0f1e034, 760bd33 | `desktop/build.gradle.kts`, `gradle/verification-metadata.xml`, new `$D/ui/glass/KyantGlass.kt` | The owner's yes is recorded; spike images and timings exist; the old glass is still the default |
+| R3.23 | Kyant shell scene: one backdrop layer feeding the dock, sidebar, title-bar search and rail | `RiffKyantBackdrop.kt`, 546767c, 0cee646 | `$D/DesktopGlass.kt`, `$D/DesktopWorkspace.kt`, `$D/DesktopDock.kt`, `$D/NavigationSidebar.kt` | Gallery images at Full, Frost and Solid |
+| R3.24 | Kyant liquid switch, slider, segmented pills and the tab-lens pop-out, all behind the R3.1 kit | `RiffLiquidToggle.kt`, `RiffLiquidSlider.kt`, `RiffKyantTabs.kt`, `KyantTabMotion.kt`, `RiffKyantBottomTabs.kt` (Apache-2.0, adapted from Kyant0/AndroidLiquidGlass 2.0.1) | `$D/GlassControls.kt`, `$D/GlassSegmented.kt`, `$D/TabLens.kt`, `$D/NavigationLens.kt` | The ported `RiffLiquidToggleTest` cases pass; NOTICE entry |
+| R3.25 | Kyant menus, dialogs, sheets, the selection bar and notices | `RiffKyantPopup.kt`, b24a872 | `$D/ui/kit/RiffContextMenu.kt`, `$D/ui/kit/RiffSelection.kt`, the dialog and notice files | Gallery images |
+| R3.26 | Kyant tuning, then retire the old glass. Use the phone's look constants, keep chromatic aberration always on, turn the highlight off on a software canvas, and keep the Solid and reduced-motion fallbacks. Remove the old shader path once nothing uses it | `RiffKyantGlass.kt` (`kyantGlassLook`, `kyantProofLens`), `DesignTokens.kt` (`KyantProof`), 760bd33 | `$D/DesktopGlass.kt`, `$D/ui/theme/RiffTheme.kt` | The old `GlassShaderProgram` has no callers or is deleted; the lane passes |
+
+#### Existing design tasks (same scope, new order)
 
 | ID | Task | Files | Done when |
 |---|---|---|---|
-| R3.1 | Split `DataAction` into roles: button, chip, tab, link | Create `$D/ui/kit/RiffButtons.kt`; modify `$D/LibraryTools.kt` | Gallery shows four distinct controls |
-| R3.2 | Settings rows: label left, control right; glass switches, segmented choices, a slider for cache size (fixes V1, F4) | `$D/ui/screens/SettingsStage.kt`, `$D/GlassControls.kt`, `$D/GlassSegmented.kt` | No "On/Off" text toggles remain |
-| R3.3 | Move the remaining screens to the new controls, one screen per prompt | `$D/ui/screens/*.kt`, `$D/ui/lyrics/LyricsPanel.kt` | No `DataAction` callers left |
-| R3.4 | Glass defaults and tokens from 0.30.0 (fixes V3); accent colours (PLAN 12.19) | `$D/ui/theme/RiffTheme.kt`, token generation in `desktop/build.gradle.kts`, `$T/ui/ThemeContractTest.kt` | Contract test reads 0.30.0 values |
-| R3.5 | Sidebar: grouped sections, playlists list, account entry, Settings in the footer, Diagnostics under About (fixes F2) | `$D/NavigationSidebar.kt`, `$D/WorkspaceModels.kt` | Offscreen images at rail and full width |
+| R3.4 | Glass defaults and tokens from 0.30.0: 150 % intensity and 10 % frost (fixes V3); accent colours (PLAN 12.19) | `$D/ui/theme/RiffTheme.kt`, the token generation in `desktop/build.gradle.kts`, `$T/ui/ThemeContractTest.kt` | The contract test reads the 0.30.0 values |
+| R3.1 | Split `DataAction` into roles: button, chip, tab and link. **Added 15 November:** the kit also wraps the switch, slider and segmented choice, so R3.24 can swap their insides without touching any screen | Create `$D/ui/kit/RiffButtons.kt` and `$D/ui/kit/RiffInputs.kt`; modify `$D/LibraryTools.kt` | The gallery shows each control distinctly |
+| R3.2 | Settings rows, with the label on the left and the control on the right; switches, segmented choices, and a slider for cache size (fixes V1, F4) | `$D/ui/screens/SettingsStage.kt` | No "On/Off" text toggles remain |
+| R3.3 | Move the remaining screens to the kit, one group of screens per commit | `$D/ui/screens/*.kt`, `$D/ui/lyrics/LyricsPanel.kt` and the other `DataAction` callers (225 on 15 November) | No `DataAction` callers are left |
+| R3.5 | Sidebar: grouped sections, a playlists list, an account entry, Settings in the footer, and Diagnostics under About (fixes F2) | `$D/NavigationSidebar.kt`, `$D/WorkspaceModels.kt` | Offscreen images at rail width and full width |
 | R3.6 | Library as tabs with a persistent header (fixes F1) | `$D/ui/screens/LibraryStage.kt`, `$D/ui/screens/LibraryCollections.kt` | No "Back to collections" |
-| R3.7 | Songs table: artwork, real column headers with sort arrows, friendly dates, hover actions, double-click to play (fixes F3) | `$D/ui/screens/LibraryTable.kt` | `$T/LibraryTableTest.kt` covers hover and double-click |
-| R3.8 | Full player: fixed transport cluster, centred title block, icon lyric tools with tooltips (fixes V4) | `$D/ui/screens/NowPlayingStage.kt`, `$D/ui/lyrics/LyricsPanel.kt` | Play button doesn't move at queue ends |
-| R3.9 | Shelves: paging arrows and a play button on tile hover (fixes F5) | `$D/ui/kit/ProviderTile.kt`, `$D/ui/screens/HomeStage.kt`, `$D/CatalogBrowserStage.kt` | Pointer test |
-| R3.10 | Title bar: Back and Forward buttons, caption buttons finished (PLAN 5.13, fixes F6) | `$D/ui/shell/TitleBar.kt`, `$D/WindowsChrome.kt` | `$T/TitleBarSearchTest.kt` extended |
-| R3.11 | Widen the design lint to literal `dp` and alpha values, then clear what it finds (fixes V5) | `$T/DesignLintTest.kt`, `$D/ui/kit/ScreenComponents.kt` | Lint passes with an empty budget |
-| R3.12 | Connect updates (PLAN 11.4, 11.5; **Owner:** hosts and keys, D11) | `$D/DesktopUpdateClient.kt`, `$D/host/HostContext.kt`, `$D/ui/screens/SettingsStage.kt` | Staged update against a test manifest |
+| R3.7 | Songs table: artwork, real column headers with sort arrows, friendly dates, hover actions, and double-click to play (fixes F3) | `$D/ui/screens/LibraryTable.kt` | `$T/LibraryTableTest.kt` covers hover and double-click |
+| R3.8 | Full player: a fixed transport cluster, a centred title block, and lyric tools as icons with tooltips (fixes V4) | `$D/ui/screens/NowPlayingStage.kt`, `$D/ui/lyrics/LyricsPanel.kt` | The play button doesn't move at either end of the queue |
+| R3.9 | Shelves: paging arrows, and a play button when a tile is hovered (fixes F5) | `$D/ui/kit/ProviderTile.kt`, `$D/ui/screens/HomeStage.kt`, `$D/CatalogBrowserStage.kt` | Pointer test |
+| R3.10 | Title bar: Back and Forward buttons, and the caption buttons finished (PLAN 5.13, fixes F6) | `$D/ui/shell/TitleBar.kt`, `$D/WindowsChrome.kt` | `$T/TitleBarSearchTest.kt` extended |
+| R3.11 | Widen the design lint to literal `dp` and alpha values, then clear what it finds (fixes V5) | `$T/DesignLintTest.kt`, `$D/ui/kit/ScreenComponents.kt` | The lint passes with an empty budget |
+
+#### Release tasks (0.40.0 joint gate; not briefed for this run)
+
+| ID | Task | Files | Done when |
+|---|---|---|---|
+| R3.12 | Connect updates (PLAN 11.4, 11.5; **Owner:** hosts and keys, D11) | `$D/DesktopUpdateClient.kt`, `$D/host/HostContext.kt`, `$D/ui/screens/SettingsStage.kt` | A staged update against a test manifest |
 | R3.13 | Install identity and Windows integration (PLAN 11.1, 11.2; **Owner**) | `desktop/build.gradle.kts`, `$D/DesktopBuildIdentity.kt` | Clean-VM install |
-| R3.14 | Accessibility pass, final screen acceptance, final soak, release candidate (PLAN 11.6 to 11.9; **Owner**) | `docs/desktop/` ledgers | Owner decides to publish |
+| R3.14 | Accessibility pass, final screen acceptance, final soak, release candidate (PLAN 11.6 to 11.9; **Owner**) | The ledgers in `docs/desktop/` | The owner decides to publish |
+
+#### Order of work (15 November)
+
+| Stage | Steps, in order | Waits for |
+|---|---|---|
+| **A. Phone 0.40.0 behaviour** | 1 R3.15 · 2 R3.16 · 3 R3.17 · 4 R3.18 · 5 R3.19 · 6 R3.20 · 7 R3.21 | Nothing from the owner |
+| **B. Design system** | 8 R3.4 · 9 R3.1 · 10 R3.2 · 11 R3.3 · 12 R3.5 · 13 R3.6 · 14 R3.7 · 15 R3.8 · 16 R3.9 · 17 R3.10 · 18 R3.11 | Nothing from the owner |
+| **C. Kyant glass** | 19 R3.22 · 20 R3.23 · 21 R3.24 · 22 R3.25 · 23 R3.26 | The owner's yes to the two Kyant artifacts (Step 19 asks for it) |
+| **D. Release** | R3.12 · R3.13 · R3.14 | The 0.40.0 joint release gate, together with the phone and Wi-Fi sync |
+
+Why this order:
+
+- **Stage A goes first.** Its tasks are small and behavioural, and they can all be tested without a window.
+- **In Stage B, tokens come before the kit, and the kit before the screens.** R3.4 lands first so the kit (R3.1) reads the final values, and the kit exists before any screen moves to it.
+- **R3.3 comes before the per-screen redesigns.** It clears the remaining `DataAction` callers, so those redesigns don't have to.
+- **Kyant comes last.** It swaps the insides of the kit's controls. Done first, it would restyle controls that R3.1 to R3.3 then replace.
+
+If the owner hasn't answered Step 19 when Stage B ends, stop there: Stage C waits.
 
 The shared core (`PLAN.md` Phase 10, decision D10) is left out of the numbered list on purpose; see the decision below.
 
