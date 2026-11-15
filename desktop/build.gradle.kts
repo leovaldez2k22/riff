@@ -22,6 +22,8 @@ dependencies {
     implementation("app.cash.sqldelight:coroutines-extensions:2.1.0")
     implementation("org.xerial:sqlite-jdbc:3.51.3.0")
     implementation(libs.desktop.innertubex)
+    // Recovery R3.22 (owner-approved 15 November): Kyant's liquid glass for the spike and Stage C.
+    implementation("io.github.kyant0:backdrop-desktop:2.0.1")
     implementation("io.ktor:ktor-client-cio:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
@@ -50,7 +52,7 @@ val copyRiffFont = tasks.register<Copy>("copyRiffFont") {
 }
 sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/riffResources")) }
 val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
-    from(rootProject.file("licenses/ZXING-APACHE-2.0.txt"),rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"))
+    from(rootProject.file("licenses/ZXING-APACHE-2.0.txt"),rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"),rootProject.file("licenses/KYANT-BACKDROP-APACHE-2.0.txt"))
     into(layout.buildDirectory.dir("generated/riffResources/META-INF/licenses"))
 }
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }

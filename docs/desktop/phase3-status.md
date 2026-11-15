@@ -720,6 +720,36 @@ no value moved. Spot-checked `Kit-Controls`, `Settings-Appearance`, `Library-Son
 PASS_LOCAL: compile PASS, unit PASS 1,287 tests / 256 suites with zero failures/skips, provider-jvm PASS; source-drift
 PASS (no drift). The test count is unchanged from Step 17: this step changed rules and literals, not cases.
 
+## Step 19 – R3.22 – Kyant Backdrop dependency and spike
+
+**Owner gate passed 15 November 2026.** The owner approved the two Kyant artifacts after asking whether the online fetch
+costs money, and separately approved `org.jetbrains:annotations` moving from 23.0.0 to 26.1.0 (it is backdrop's declared
+dependency, previously reported per the brief's "new transitive" rule).
+
+### Part 2 – pinned
+
+- `desktop/build.gradle.kts` – `implementation("io.github.kyant0:backdrop-desktop:2.0.1")`.
+- `gradle/verification-metadata.xml` – four components added from the dry run (the only ones the final graph uses; the
+  dry run's `1.12.0`/`skiko 0.150.1` entries were versions Gradle consulted while upgrading to the project's
+  `1.12.2`/`0.150.2` and are not resolved, confirmed with `:desktop:dependencies`):
+
+| Component | Files | SHA-256 |
+|---|---|---|
+| `io.github.kyant0:backdrop-desktop:2.0.1` | module, jar | jar `54722564bdf58ecf8e2c853e2a7ffd9673fae273fc7d62c6e5d1700087676bda` |
+| `io.github.kyant0:shapes:1.2.1` | module | module `e3cc2888191cd50475b9347b7739ca3030d041e1d6bfd05bdc6bc48148e121da` |
+| `io.github.kyant0:shapes-desktop:1.2.1` | module, jar | jar `167a6a13a3e6a5593dec05ab7c66accec516dce189ead3f974837cda7dfa672b` |
+| `org.jetbrains:annotations:26.1.0` | module, jar | jar `ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054` |
+
+- `:desktop:compileKotlin --offline` passes after the pin, so nothing else needs the network.
+- The POM's Compose requirement is `1.12.0`; this project resolves `1.12.2`, so the requirement is satisfied and nothing
+  is downgraded.
+- `licenses/KYANT-BACKDROP-APACHE-2.0.txt` (the Apache-2.0 text, headed "Backdrop 2.0.1 and Shapes 1.2.1 … Copyright
+  2025 Kyant", read from the library's LICENSE), added to `copyFontLicense` so it ships in `META-INF/licenses`.
+- `docs/desktop/sbom.md` – one row each for Backdrop 2.0.1 and Shapes 1.2.1 with their hashes and licence.
+- `docs/privacy.md` – a line saying the libraries run offline with no requests, accounts or telemetry.
+- `PLAN.md` D18 and the R3.22 audit row record the owner's yes.
+
+
 
 
 
