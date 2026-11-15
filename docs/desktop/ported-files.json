@@ -46,8 +46,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/DesignTokens.kt",
-      "portedFrom": "2e704cb3ca191eb23d93d7e1b3e7110d09101271",
-      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R3.21 reviewed 60786c9, 4504aac and e5dee1b: Android layout tokens (sheets, selection gutter, background panel) only; no colour or artwork rule on desktop."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
@@ -178,8 +178,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/RiffApp.kt",
-      "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
-      "note": "Seeded from parity register; Android baseline at or before desktop last-change date 2026-11-08T18:07:16+05:30. Date-derived, not a claim of semantic parity."
+      "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
+      "note": "R3.21 reviewed e5dee1b and 60786c9: Android app composition, haptics binding and Android sheets only; no artwork rule."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
