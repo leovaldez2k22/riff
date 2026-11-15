@@ -6,14 +6,19 @@ internal fun queueRecordingKey(title:String,artist:String):String {
     return lyricsNormalize(clean)+":"+lyricsNormalize(primary)
 }
 
+/** A song with no title is only ever itself: two untitled songs are not one recording (phone ProviderCatalog). */
+internal fun queueRecordingKey(title:String?,artist:String?,videoId:String):String =
+    if(title.isNullOrBlank())"id:$videoId" else queueRecordingKey(title,artist.orEmpty())
+
 internal fun radioSeed(entry:QueueEntry):String?=entry.song.playbackSource.removePrefix("youtube:").takeIf{
     entry.song.playbackSource.startsWith("youtube:")&&it.matches(Regex("[A-Za-z0-9_-]{11}"))&&!entry.song.isEpisode
 }
 internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntry>,blocked:List<com.musicglass.data.NeverPlayEntry> = emptyList(),excluded:Set<String> = emptySet()):List<SongItem> {
     val known=entries.mapNotNull(::radioSeed).toSet()+excluded
-    val recordings=entries.map{queueRecordingKey(it.song.title,it.song.artist)}.toSet()
-    return cards.filter{it.kind==CatalogKind.Song&&it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}"))==true&&it.videoId !in known&&queueRecordingKey(it.title,it.subtitle) !in recordings}
-        .distinctBy{it.videoId}.distinctBy{queueRecordingKey(it.title,it.subtitle)}.map{it.song()}.filterNot{neverPlayBlocks(it,blocked)}
+    val recordings=entries.map{queueRecordingKey(it.song.title,it.song.artist,radioSeed(it)?:it.song.id)}.toSet()
+    fun cardKey(card:ProviderHomeCard)=queueRecordingKey(card.title,card.subtitle,card.videoId.orEmpty())
+    return cards.filter{it.kind==CatalogKind.Song&&it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}"))==true&&it.videoId !in known&&cardKey(it) !in recordings}
+        .distinctBy{it.videoId}.distinctBy(::cardKey).map{it.song()}.filterNot{neverPlayBlocks(it,blocked)}
 }
 
 /** Android's single-item radio recovery: one next page, related shelf, then the real artist catalogue/search. */
