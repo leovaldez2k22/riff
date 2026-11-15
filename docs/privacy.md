@@ -174,6 +174,8 @@ Desktop mood photographs (approved 8 November 2026): while Home shows a selected
 
 Desktop Encore looks up photos for at most 20 top artists sequentially while Encore is open, using signed-out YouTube artist/channel pages. Artist names and known channel IDs go to the existing provider destination. Results are cached separately from song artwork; a top-song cover is the fallback.
 
+Desktop glass libraries (R3.22, added 15 November 2026 with the owner's approval): Kyant Backdrop 2.0.1 and its Shapes 1.2.1 are bundled as local code for a glass-drawing spike. They run entirely offline: no network requests, no accounts, no data collection, and no telemetry. The owner-approved download of the two artifacts from Maven Central is build input, not a runtime connection.
+
 ### Windows About this song (12 November 2026)
 
 Only opening the Background inspector / About this song menu, changing its displayed song while open, or pressing Retry can request background. MusicBrainz (`musicbrainz.org`) receives the title and primary artist; Wikidata (`www.wikidata.org`) receives the linked item ID and preferred/English language codes; Wikipedia (`<language>.wikipedia.org`) receives the article title. Requests carry Riff's version/source User-Agent. No account cookies, tokens, history, lyrics or audio are sent. These are the same feature destinations and fields approved for Android (desktop D14). Explicit source-link clicks open MusicBrainz or the attributed Wikipedia article in the system browser.
