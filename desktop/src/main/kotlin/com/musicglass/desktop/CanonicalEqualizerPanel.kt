@@ -86,7 +86,7 @@ import kotlin.math.roundToInt
             while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
         }}){
         val border=RiffDesktop.screenVerticalInset.toPx();val sx=(size.width-2*border)/10;val sy=(size.height-2*border)/10
-        for(row in 0..10)for(col in 0..10)drawCircle(RiffColors.white.copy(alpha=if(col==x+5||row==5-y).55f else .25f),RiffDesktop.detailGap.toPx(),Offset(border+col*sx,border+row*sy))
+        for(row in 0..10)for(col in 0..10)drawCircle(RiffColors.white.copy(alpha=if(col==x+5||row==5-y)RiffOpacity.equalizerGridOn else RiffOpacity.equalizerGridOff),RiffDesktop.detailGap.toPx(),Offset(border+col*sx,border+row*sy))
         drawCircle(RiffColors.pink,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
     }
 }

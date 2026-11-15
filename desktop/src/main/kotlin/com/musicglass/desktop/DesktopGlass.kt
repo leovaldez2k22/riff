@@ -118,7 +118,7 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     var spec = base.copy(bend = base.bend * intensity, highlight = base.highlight * intensity.coerceAtMost(1f))
     if (style.frosted && role != GlassRole.Lens && role != GlassRole.Slider) {
         val frost = style.frostedIntensity.coerceIn(0f, 1.5f)
-        spec = spec.copy(blur = spec.blur + 14f * frost, tint = spec.tint.copy(alpha = spec.tint.alpha + .10f * frost))
+        spec = spec.copy(blur = spec.blur + 14f * frost, tint = spec.tint.copy(alpha = spec.tint.alpha + RiffOpacity.glassFrostTint * frost))
     }
     return when (style.quality) {
         GlassQuality.Full -> spec
@@ -126,7 +126,7 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
         // The drag lens and the slider's thumb stay clear: frosting them would hide what is under the finger.
         GlassQuality.Frost, GlassQuality.Solid -> spec.copy(blur = if (role == GlassRole.Lens || role == GlassRole.Slider) 0f
             else maxOf(spec.blur, 12f), dispersion = 0f, depth = 0f, lens = false,
-            tint = spec.tint.copy(alpha = maxOf(spec.tint.alpha, .12f)))
+            tint = spec.tint.copy(alpha = maxOf(spec.tint.alpha, RiffOpacity.glassTintFloor)))
     }
 }
 
@@ -203,7 +203,7 @@ internal class GlassPiece {
         }
         drawPath(path, spec.tint)
         // The rim catches the light at the top and fades along the sides.
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = RiffOpacity.highlight + .5f * spec.highlight), Color.White.copy(alpha = RiffOpacity.border),
+        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = RiffOpacity.highlight + RiffOpacity.half * spec.highlight), Color.White.copy(alpha = RiffOpacity.border),
             Color.White.copy(alpha = RiffOpacity.rim * spec.highlight))), cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
         drawContent()
     }

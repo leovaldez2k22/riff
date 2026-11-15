@@ -659,6 +659,68 @@ and the rerun passed. No window, provider, account or audio path was used.
 PASS_LOCAL: compile PASS, unit PASS 1,287 tests / 256 suites with zero failures/skips, provider-jvm PASS; source-drift
 PASS (no drift). One more test than Step 16 (`TitleBarSearchTest`). No window, provider, account or audio path was used.
 
+## Step 18 – R3.11 – Design lint
+
+**Done 15 November 2026.** The lint covers the kit and `copy(alpha = …)` expressions, and the tree is clean (fixes V5).
+
+### The lint
+
+- `$T/DesignLintTest.kt` – `ui/kit/` is scanned now; only `ui/theme/` keeps literals. Two rules were added:
+  `alphaExpression` (a float anywhere in a `copy(alpha = …)` argument, including a nested `if(x).16f else .08f`) and
+  `positionalAlpha` (`copy(.5f)`). Exactly 0f, 0.0f, 1f and 1.0f are exempt through a trailing lookbehind. The brief's
+  sample expression needed the argument pattern to allow one level of parentheses (`if(x)`), otherwise the first `)`
+  stopped the match; `scanned(path)` is the one skip rule, so the self-test can assert that `ui/kit` is linted and
+  `ui/theme` is not.
+- The budget file is still `{}`.
+
+### What it found and how it was cleared
+
+108 literals in 11 files, all replaced with existing tokens or named ones:
+
+| File | Count |
+|---|---|
+| `ui/kit/ScreenComponents.kt` | 69 |
+| `ui/kit/RiffList.kt` | 11 |
+| `ui/kit/RiffContextMenu.kt` | 8 |
+| `ui/kit/RiffShortcutHelp.kt` | 6 |
+| `ui/kit/RiffTooltip.kt` | 3 |
+| `ui/kit/RiffDragAndDrop.kt` | 3 |
+| `ui/kit/RiffGlassPanel.kt` | 2 |
+| `ui/kit/RiffInteraction.kt` | 1 |
+| `DesktopEncore.kt` | 2 |
+| `DesktopGlass.kt` | 2 |
+| `CanonicalEqualizerPanel.kt` | 1 |
+
+New `RiffDesktop` tokens: `tileArtwork`, `artistTileWidth`, `artistTileArtwork`, `listArtworkGap`, `menuMinimumWidth`,
+`menuMaximumWidth`, `shortcutHelpWidth`, `shortcutHelpMaxHeight`, `dropTargetMaximumWidth`, `scrollbarMinimumLength`,
+`scrollbarThumbRadius`, `chipRadius`. New `RiffOpacity` tokens: `panelScrim=.38`, `equalizerGridOn=.55`,
+`equalizerGridOff=.25`, `glassFrostTint=.10`, `glassTintFloor=.12`, `storyRingFade=.12`, `storyRingFloor=.20`.
+Everything else reused `RiffSpace` (`item`, `tight`, `block`, `rowGap`, `rowPad`, `chipGap`, `touch`, `listRow`,
+`section`), `RiffRadius` (`artwork`, `card`), and `RiffDesktop`/`RiffOpacity` values already there
+(`shelfRowHeight`, `hairline`, `controlRadius`, `smallRadius`, `detailGap`, `card`, `hover`, `border`, `quiet`,
+`photoScrim`, `loaded`, `strong`, `half`, `zero`).
+
+Near-duplicates for the owner (one token per value, not merged):
+
+- 0.12 is `selectionWash`, `glassTintFloor` and `storyRingFade`: the same number for a wash, a glass tint floor and a
+  story-ring step. They could become one token if the owner prefers one name.
+- 0.10 is `hover` and `glassFrostTint`: the frost's tint step happens to equal the icon hover wash.
+- 0.55 is `equalizerGridOn` and `deckPeek`; 0.25 is `equalizerGridOff` and `frost`. Equalizer dot alphas got their own
+  names so a future change to the deck's peek or the frost does not move the equalizer.
+- 0.65f (`Stroke(.65f * density)` in `DesktopGlass`) stays a stroke-width multiplier, not an alpha, so the new rules do
+  not apply and it was left as is.
+
+### Gallery
+
+Re-rendered to `artifacts/desktop/gallery/step18/` and compared with Step 17 by SHA-256: **265 of 265 PNGs identical**, so
+no value moved. Spot-checked `Kit-Controls`, `Settings-Appearance`, `Library-Songs` and `Home-shelves`.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,287 tests / 256 suites with zero failures/skips, provider-jvm PASS; source-drift
+PASS (no drift). The test count is unchanged from Step 17: this step changed rules and literals, not cases.
+
+
 
 
 

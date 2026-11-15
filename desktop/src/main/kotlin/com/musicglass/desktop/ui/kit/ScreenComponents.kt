@@ -38,24 +38,24 @@ internal fun SpeedDialCard(track: SongItem, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(RiffColors.white.copy(alpha = 0.06f))
-            .border(1.dp, RiffColors.white.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+            .height(RiffDesktop.shelfRowHeight)
+            .clip(RoundedCornerShape(RiffRadius.card))
+            .background(RiffColors.white.copy(alpha = RiffOpacity.card))
+            .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.hover), RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
-            .padding(8.dp),
+            .padding(RiffSpace.item),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(RiffSpace.touch)
+                .clip(RoundedCornerShape(RiffDesktop.controlRadius))
                 .trackArtwork(track)
         )
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(RiffSpace.rowGap))
         Column(Modifier.weight(1f)) {
             RiffText(track.title, style=RiffText.body, color=RiffColors.white)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(RiffDesktop.detailGap))
             RiffText(track.artist, style=RiffText.subtitle, color=RiffColors.muted)
         }
     }
@@ -68,20 +68,20 @@ internal fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
     RiffContextMenu(if(menuHost==null)emptyList() else listOf(MenuAction("open","Open",RiffIcons.Open){menuHost.dispatch(DesktopCommand.OpenAlbumDetail(album.id))},MenuAction("play","Play",RiffIcons.Play){menuHost.dispatch(DesktopCommand.PlayCollection(album.tracks))})) {
     Column(
         modifier = Modifier
-            .width(160.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(RiffDesktop.providerTileWidth)
+            .clip(RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
-            .padding(6.dp)
+            .padding(RiffSpace.chipGap)
     ) {
         Box(
             modifier = Modifier
-                .size(148.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .size(RiffDesktop.tileArtwork)
+                .clip(RoundedCornerShape(RiffRadius.artwork))
                 .trackArtwork(album.tracks.firstOrNull()?:EmptyDesktopTrack)
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RiffSpace.item))
         RiffText(album.title, style=RiffText.body, color=RiffColors.white)
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(RiffDesktop.detailGap))
         RiffText(album.artist, style=RiffText.subtitle, color=RiffColors.muted)
     }
 }
@@ -93,19 +93,19 @@ internal fun ArtistCard(artist: ArtistItem, onClick: () -> Unit) {
     RiffContextMenu(if(menuHost==null)emptyList() else listOf(MenuAction("open","Open",RiffIcons.Open){menuHost.dispatch(DesktopCommand.OpenArtistDetail(artist.id))},MenuAction("play","Play",RiffIcons.Play){menuHost.dispatch(DesktopCommand.PlayCollection(artist.topTracks))})) {
     Column(
         modifier = Modifier
-            .width(130.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .width(RiffDesktop.artistTileWidth)
+            .clip(RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
-            .padding(6.dp),
+            .padding(RiffSpace.chipGap),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(110.dp)
+                .size(RiffDesktop.artistTileArtwork)
                 .clip(CircleShape)
                 .trackArtwork(artist.topTracks.firstOrNull()?:EmptyDesktopTrack)
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(RiffSpace.item))
         RiffText(artist.name, style=RiffText.body, color=RiffColors.white)
     }
 }
@@ -118,22 +118,22 @@ internal fun PlaylistRow(playlist: PlaylistItem, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth().riffSongDropTarget {song->menuHost?.dispatch(DesktopCommand.AddToPlaylist(playlist.id,song))}
-            .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(RiffDesktop.shelfRowHeight)
+            .clip(RoundedCornerShape(RiffRadius.artwork))
             .riffClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.chipGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(RiffSpace.touch)
+                .clip(RoundedCornerShape(RiffDesktop.controlRadius))
                 .trackArtwork(playlist.tracks.firstOrNull()?:EmptyDesktopTrack)
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(RiffSpace.block))
         Column(Modifier.weight(1f)) {
             RiffText(playlist.name, style=RiffText.body, color=RiffColors.white)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(RiffDesktop.detailGap))
             RiffText(playlist.description, style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
         }
         RiffText("${playlist.trackCount} tracks", style=RiffText.subtitle, color=RiffColors.muted)
@@ -148,22 +148,22 @@ internal fun ArtistRow(artist: ArtistItem, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(RiffDesktop.shelfRowHeight)
+            .clip(RoundedCornerShape(RiffRadius.artwork))
             .riffClickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.chipGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(RiffSpace.touch)
                 .clip(CircleShape)
                 .trackArtwork(artist.topTracks.firstOrNull()?:EmptyDesktopTrack)
         )
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(RiffSpace.block))
         Column(Modifier.weight(1f)) {
             RiffText(artist.name, style=RiffText.body, color=RiffColors.white)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(RiffDesktop.detailGap))
             RiffText(artist.monthlyListeners, style=RiffText.subtitle, color=RiffColors.muted)
         }
     }
@@ -180,38 +180,38 @@ internal fun TrackListRow(track: SongItem, isDownloaded: Boolean = false, select
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .height(RiffSpace.listRow)
+            .clip(RoundedCornerShape(RiffRadius.artwork))
             .riffSelectableSong(selectionKey){if(track.available)onClick()}.riffSongDragSource(track)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.chipGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         SelectionCheckbox(selectionKey)
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(RiffDesktop.transportCompact)
+                .clip(RoundedCornerShape(RiffDesktop.smallRadius))
                 .trackArtwork(track)
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(RiffDesktop.listArtworkGap))
         Column(Modifier.weight(1f)) {
             RiffText(track.title, style=RiffText.body, color=if(track.available)RiffColors.white else RiffColors.muted)
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(RiffDesktop.detailGap))
             RiffText(if(track.available)track.artist else "File unavailable · ${track.artist}", style=RiffText.subtitle, color=RiffColors.muted)
         }
         if (offline) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(RiffColors.white.copy(alpha = 0.1f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(RiffDesktop.chipRadius))
+                    .background(RiffColors.white.copy(alpha = RiffOpacity.hover))
+                    .padding(horizontal = RiffSpace.chipGap, vertical = RiffDesktop.detailGap)
             ) {
                 RiffText("Offline", style=RiffText.subtitle, color=RiffColors.pink)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(RiffSpace.rowGap))
         }
         TrackPlaylistAction(track)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(RiffSpace.item))
         RiffText(formatDuration(track.durationMs), style=RiffText.subtitle, color=RiffColors.muted)
     }
 }
@@ -220,12 +220,12 @@ internal fun TrackListRow(track: SongItem, isDownloaded: Boolean = false, select
 @Composable
 internal fun StageStateView(title: String, message: String) {
     Box(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = RiffSpace.touch),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             RiffText(title, style=RiffMenu.title, color=RiffColors.white)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(RiffSpace.chipGap))
             RiffText(message, style=RiffText.body, color=RiffColors.muted, maxLines=3)
         }
     }

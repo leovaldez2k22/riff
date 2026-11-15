@@ -37,7 +37,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
             (anchorBounds.top+offset.y).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
     }}
     Popup(popupPositionProvider=position,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
-        Column(Modifier.widthIn(min=220.dp,max=360.dp).riffGlass(GlassRole.Menu,RiffRadius.card)
+        Column(Modifier.widthIn(min=RiffDesktop.menuMinimumWidth,max=RiffDesktop.menuMaximumWidth).riffGlass(GlassRole.Menu,RiffRadius.card)
             .focusRequester(focus).focusable().onPreviewKeyEvent {event->
                 if(event.type!=KeyEventType.KeyDown)false else when(event.key) {
                     Key.DirectionDown->{selected=(selected+1)%available.size;true}
@@ -48,14 +48,14 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
                     Key.Escape,Key.Tab->{onDismiss();true}
                     else->true
                 }
-            }.padding(6.dp).semantics {contentDescription="Actions"}) {
+            }.padding(RiffSpace.chipGap).semantics {contentDescription="Actions"}) {
             (if(showDisabled)actions else available).forEach {action->
                 val index=available.indexOf(action)
                 Row(Modifier.fillMaxWidth().heightIn(min=RiffDesktop.desktopRowHeight)
                     .riffClickable(enabled=action.enabled,role=Role.Button,label=action.label){action.run();onDismiss()}
                     .then(if(index==selected)Modifier.riffSelectedMenuItem() else Modifier)
-                    .padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    .padding(horizontal=RiffSpace.rowPad,vertical=RiffSpace.chipGap),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(RiffSpace.rowPad)) {
                     action.icon?.let {RiffIcon(it)}
                     RiffText(action.label,style=RiffMenu.text,color=if(action.enabled)RiffColors.white else RiffColors.muted,modifier=Modifier.weight(1f))
                     action.shortcut?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
@@ -66,7 +66,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
     }
 }
 private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
-private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=.10f))}
+private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=RiffOpacity.hover))}
 
 @Composable internal fun RiffContextMenu(actions:List<MenuAction>,content:@Composable ()->Unit) {
     var expanded by remember {mutableStateOf(false)}

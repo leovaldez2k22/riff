@@ -15,7 +15,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable internal fun RiffShortcutHelp(onDismiss:()->Unit) {
     val focus=remember {FocusRequester()}
     Popup(alignment=Alignment.Center,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
-        Column(Modifier.width(520.dp).heightIn(max=620.dp).riffGlass(GlassRole.Menu,RiffRadius.card).padding(20.dp)
+        Column(Modifier.width(RiffDesktop.shortcutHelpWidth).heightIn(max=RiffDesktop.shortcutHelpMaxHeight).riffGlass(GlassRole.Menu,RiffRadius.card).padding(RiffSpace.section)
             .focusRequester(focus).focusable().onPreviewKeyEvent {event->
                 if(event.type==KeyEventType.KeyDown&&(event.key==Key.Escape||event.key==Key.F1)){onDismiss();true}else false
             }) {
@@ -23,11 +23,11 @@ import androidx.compose.ui.window.PopupProperties
                 RiffText("Keyboard shortcuts",style=RiffText.sectionHeading,modifier=Modifier.weight(1f))
                 RiffIconButton(RiffIcons.Close,"Close shortcuts",onClick=onDismiss)
             }
-            Spacer(Modifier.height(12.dp))
-            RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Spacer(Modifier.height(RiffSpace.rowGap))
+            RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
                 val rows=ShortcutRegistry.helpRows()
                 items(rows.size){index->val (label,keys)=rows[index]
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(20.dp)) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
                         RiffText(label,style=RiffText.body,modifier=Modifier.weight(1f))
                         RiffText(keys,style=RiffText.subtitle,color=RiffColors.muted)
                     }
