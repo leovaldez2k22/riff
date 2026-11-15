@@ -961,7 +961,8 @@ internal class HostContext(
             // An empty/older worker timeline cannot replace the pending durable queue/seek target.
             if (stopped.success && !pendingAtQuit) applyPlaybackResult(stopped, false)
             else mutableState.value = snapshot.copy(isPlaying = false, playWhenReady = false, isBuffering = false, busy = false)
-            if (repository != null) persistPlaybackSnapshot()
+            // A writer that is stuck must not keep the window from closing; the last checkpoint is not worth a hang.
+            if (repository != null) try{persist(snapshot,true,QUIT_SAVE_MS)}catch(error:Exception){mutableState.value=snapshot.copy(notificationMessage="The last session checkpoint was not saved: ${error.message?.take(160)}")}
             if (!stopped.success) mutableState.value = snapshot.copy(notificationMessage = stopped.error)
         } finally {
             mutableState.value = snapshot.copy(running = false)
@@ -1076,14 +1077,14 @@ internal class HostContext(
     }
     /** PLAN.md Task 3.7: library imports, chained so files join the queue in the order they were added. Actor only. */
     internal var importChain: kotlinx.coroutines.Job? = null
-    companion object { const val QUIT_STOP_SECONDS = 5L }
+    companion object { const val QUIT_STOP_SECONDS = 5L; const val QUIT_SAVE_MS = 1_500L }
     /**
      * PLAN.md Task 2.13. The queue and settings checkpoint is written only when its contents change. Otherwise only the
      * position row is written: when [force]d (commands, pause, exit) or on a track change, and at most every
      * [SessionTiming.positionIntervalMs] from the playing tick (half a tick early, so the fifth 1 s tick writes, not the sixth). The queue part is rebuilt only when the queue, its sources
      * or the library list is a new object, so a tick doesn't serialize a long queue.
      */
-    internal fun persist(saved:HostSnapshot,force:Boolean=true) {
+    internal fun persist(saved:HostSnapshot,force:Boolean=true,timeoutMs:Long?=null) {
         val checkpoint=if(saved.currentEntryId==clockEntry&&saved.playbackPositionMs==clockPosition&&saved.presentation?.entryId==mutableClock.value.presentation?.entryId)
             saved.withClock(mutableClock.value) else saved
         val value=if(checkpoint.presentation?.let{!it.secondary}==true&&checkpoint.secondaryEntryId!=null)
@@ -1113,8 +1114,9 @@ internal class HostContext(
             val json=JsonObject(settings+body.json+mapOf("current" to (value.currentEntryId?.let(::JsonPrimitive)?:JsonNull),"position" to JsonPrimitive(value.playbackPositionMs),
                 "secondary" to (value.secondaryEntryId?.let(::JsonPrimitive)?:JsonNull),"secondaryPosition" to JsonPrimitive(value.secondaryPositionMs),"presented" to (value.presentation?.entryId?.let(::JsonPrimitive)?:JsonNull),"presentedSecondary" to JsonPrimitive(value.presentation?.secondary==true)))
             pendingPosition.set(null)
-            try{sessionWriter.submit(java.util.concurrent.Callable{repo.saveQueue(value.queueRevision,json)}).get()}
+            try{sessionWriter.submit(java.util.concurrent.Callable{repo.saveQueue(value.queueRevision,json)}).get(timeoutMs?:Long.MAX_VALUE,java.util.concurrent.TimeUnit.MILLISECONDS)}
             catch(error:java.util.concurrent.ExecutionException){throw error.cause?:error}
+            catch(error:java.util.concurrent.TimeoutException){throw java.io.IOException("The session was not saved within ${timeoutMs} ms",error)}
             savedBody=body;savedSettings=settingsText;savedPosition=position;savedPositionNanos=now
             return
         }
