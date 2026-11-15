@@ -459,6 +459,62 @@ PASS_LOCAL: compile PASS, unit PASS 1,265 tests / 253 suites with zero failures/
 PASS (no drift). That is one more suite and six more tests than Step 12 (`LibraryTabsTest`). No window, provider,
 account or audio path was used.
 
+## Step 14 – R3.7 – Songs table
+
+**Done 15 November 2026.** A desktop table (fixes F3).
+
+### Columns, covers, dates, hover
+
+- `$D/ui/screens/LibraryTable.kt` – the header row is now plain sort cells instead of pills: muted `RiffText.subtitle`
+  that turns white when sorted, an `ArrowUp`/`ArrowDown` icon carrying "Sorted ascending"/"Sorted descending", a
+  `RiffClickable` hover wash, and a hairline under the row. Clicking a cell sorts by its `TrackSort`; clicking the sorted
+  cell flips the direction. Each row starts with a reserved checkbox slot, then a 28 dp cover
+  (`tableArtwork`, drawn with `trackArtwork(…, requestPixels = 96)`), the title, artist, album, time and the friendly
+  date, then a fixed 64 dp end slot. A hovered row – or the row named by `hoveredKey`, which exists for the gallery –
+  gets a `selectionWash` background and shows `RiffIconButton(Play, "Play <title>")` and `RiffIconButton(More, "More actions")`;
+  More opens `RiffMenuPopup` with the row's own actions (Select, Play N selected, Add N selected to queue). The fixed slot
+  means no column moves on hover. Paging is untouched: 128-row pages, at most eight kept, and only composited rows ask for
+  artwork.
+- `$D/ui/screens/FriendlyDate.kt` (new) – `friendlyDate(epochMs, now)`: Today, Yesterday, a weekday within 2–6 days,
+  "3 Nov" this year, "12 Nov 2025" before. `LibraryTable` takes `now` once (`remember { ZonedDateTime.now() }`).
+- `$D/ui/theme/RiffIcons.kt` – `ArrowUp` and `ArrowDown` (Material rounded `arrow_drop_up`/`down` path data, like the
+  other icons here; no icon library).
+- `$D/ui/theme/RiffTheme.kt` – `tableArtwork = 28.dp`, inside the 40 dp row.
+
+Notes for the owner:
+
+- A header's description says what a click will do ("Sort by Artist, ascending", and "Sort by Artist, descending" once it
+  is sorted ascending); the arrow says what the order is now. The brief's example wording matches the unsorted case.
+- The checkbox column is always reserved (32 dp), so the header lines up with the rows whether or not a selection is
+  started. Before this, rows shifted when the first song was selected.
+- The brief asks for `performMouseInput { moveTo/doubleClick }`; `compose-ui-test` is not a dependency (Step 9 decided
+  that), so the tests send raw `PointerEventType.Move`/`Press`/`Release`. The double click passes explicit `timeMillis`
+  inside the double-click window; a bare press/release pair was treated as two clicks and only selected the row.
+- The gallery's Songs page source now returns stamps a few days back, so the "Added" column shows Yesterday, a weekday
+  and a date rather than 1 Jan 1970.
+
+### Tests
+
+- `$T/FriendlyDateTest.kt` (new, five tests): today, yesterday at 23:00, three and six days back as weekdays ("Thursday",
+  "Monday"), this year's "3 Nov"/"1 Jan", earlier "12 Nov 2025", and 31 Dec → 1 Jan reading "Yesterday".
+- `$T/LibraryTableTest.kt` (three more tests, the 100,000-identity test unchanged and passing): clicking Artist sorts
+  ascending then descending and the arrow's description follows, with a third click returning to ascending; hovering a
+  row shows "Play Cinnamon Girl" and "More actions", Play dispatches `PlayTrack`, and moving away hides both; a double
+  click dispatches `PlayTrack` for that song.
+
+### Gallery
+
+`artifacts/desktop/gallery/step14/`: `Library-Songs` and `Library-Songs-hover` (1280x800, the second row hovered through
+`hoveredKey`), plus the re-rendered `Library-Playlists`, `Library-Albums` and `Library-Songs-narrow`. All were opened and
+checked; covers draw as dominant-colour tiles because the fixture songs carry no artwork.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,273 tests / 254 suites with zero failures/skips, provider-jvm PASS; source-drift
+PASS (no drift). That is one more suite and eight more tests than Step 13 (`FriendlyDateTest` and the three new table
+tests). No window, provider, account or audio path was used.
+
+
 
 
 

@@ -29,6 +29,8 @@ internal object RiffDesktop {
     val equalizerThumbRadius=7.dp
     val rowInset=12.dp
     val compactArtwork=36.dp
+    /** Recovery R3.7: the Songs table's row cover, inside its 40 dp row. */
+    val tableArtwork=28.dp
     val equalizerControlHeight=42.dp
     val touchTarget=48.dp
     val mediumArtwork=72.dp
