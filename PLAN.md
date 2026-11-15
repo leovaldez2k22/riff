@@ -2071,12 +2071,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** Android's cases pass (namesakes, missing article, redirects, 429). Attribution is shown every time.
   - **Done 12 November 2026 (R2.24 / Step 8):** Background tab and song-menu entry resolve recording/work/artist facts and preferred/English Wikipedia on demand, with cancellation/Retry, attributed plain text and a bounded public cache. Shared MusicBrainz gate/client includes genres and 429 cooldown. All six Android cases ported; focused 27/27, final regression 15/15 and lifecycle 14/14 pass; 14 offscreen PNGs, zero windows. Final desktop lane **PASS_LOCAL: 136 suites / 730 tests, zero failures/skips**. The first lane's inspector-animation and read-window test failures, and the next run's existing Streaming Settings scene teardown failure, were investigated and fixed, not accepted as flakes. Both background register rows close; 155 source watches retain only the two pre-existing ArtworkMath warnings. [Contract, fixes and receipts](docs/desktop/song-background-status.md). Owner screen/default-browser check remains in unfinished acceptance; native/listening/account holds remain unchanged. No later step started.
 
-- **[ ] Task 12.19: Accent colours (#21, accent half)**
+- **[x] Task 12.19: Accent colours (#21, accent half)**
   - **Goal:** The same eight accent presets. Needs Phase 5.
   - **Files to Create / Modify / Delete:** Modify `$D/ui/theme/RiffTheme.kt`, the Settings appearance section.
   - **Key Classes, Interfaces & Signatures:** The accent mapping comes from Android's tokens through Task 1.5's generator, not a hand copy.
   - **Implementation Details:** The accent covers actions, switches and selection. Artwork backgrounds and contrast rules stay (Q21). Optionally the running window's icon follows the chosen style. The installed shortcut doesn't change.
   - **Verification Step:** Offscreen tests show each accent passes the contrast checks. `generatedTokensHaveEveryAndroidToken` still passes.
+  - **Done 15 November 2026 (R3.4):** `:desktop:generateAccentPresets` reads Riff+'s `Appearance.kt` and writes the eight presets in Android's order (fails the build under eight); `HostSnapshot.accent`/`accentTint` persist, `SetAccent` validates the key, `LocalAccent` is provided in `Main.kt`, and `SelectionCheckbox` draws the selection in it. Glass now has real settings too: intensity 150 %, frosted on and frost 10 % by default, persisted and clamped like the phone. `AccentPresetTest` proves the order, unknown keys and that every accent reads on the dark surfaces; `ThemeContractTest` proves the glass defaults and spec bounds. Remaining: the Settings rows (R3.2) and moving every screen's pink onto `LocalAccent` through the kit (R3.3/R3.1).
 
 - **[x] Task 12.20: DJ queue order by key and tempo (#18)**
   - **Goal:** Steady, Build up and Wind down orders, with preview and Undo. Needs Phase 7.

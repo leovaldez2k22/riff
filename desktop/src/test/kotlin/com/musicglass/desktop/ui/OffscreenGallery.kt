@@ -142,6 +142,22 @@ internal object OffscreenGallery {
                     currentRoute=WorkspaceRoute.Search,navigationEntry=base.navigationEntry.copy(route=WorkspaceRoute.Search,args=RouteArgs()),inspectorTab=InspectorTab.None,reducedMotion=true)
                 Shell(host,snapshot,IntSize(1280,800))
             }
+            files+=renderScreen("Accent-Violet",IntSize(800,600),1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalAccent provides Color(AccentPreset.Violet.ui)){
+                    val songs=FixtureTracks.all.take(3);val keys=songs.indices.map{"accent:$it"}
+                    RiffShellSurface({songs.first()},GlassQuality.Full){
+                        RiffTrackSelectionScope(keys,keys.zip(songs).toMap(),dispatch={}){
+                            val selection=checkNotNull(LocalRowSelection.current)
+                            var seeded by remember{mutableStateOf(false)}
+                            SideEffect{if(!seeded){selection.toggle(keys[1]);seeded=true}}
+                            Column(Modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                                RiffText("Songs · accent Violet",style=RiffText.sectionHeading)
+                                songs.forEachIndexed{index,song->TrackListRow(song,selectionKey=keys[index]){}}
+                            }
+                        }
+                    }
+                }}
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {

@@ -35,6 +35,11 @@ import java.nio.file.StandardCopyOption
 internal data class DesktopSettings(
     val djMode:com.musicglass.desktop.automix.DjMode=com.musicglass.desktop.automix.DjMode.Steady,
     val glassQuality: GlassQuality = GlassQuality.Full,
+    val glassIntensity:Float=1.5f,
+    val frostedGlass:Boolean=true,
+    val frostIntensity:Float=0.10f,
+    val accent:String="rose",
+    val accentTint:Boolean=true,
     val singEnabled:Boolean=false,
     val visualizerShown:Boolean=false,
     val reducedMotion: Boolean = false,
@@ -72,6 +77,7 @@ internal data class DesktopSettings(
     fun toJson(): JsonObject = buildJsonObject {
         put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("singEnabled",singEnabled);put("visualizerShown",visualizerShown);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
+        put("glassIntensity",glassIntensity);put("frostedGlass",frostedGlass);put("frostIntensity",frostIntensity);put("accent",accent);put("accentTint",accentTint)
         put("sidebarWidthDp", sidebarWidthDp); put("inspectorWidthDp", inspectorWidthDp); put("alwaysOnTop", alwaysOnTop)
         put("unmeteredQuality",unmeteredQuality.key);put("meteredQuality",meteredQuality.key);put("dataSaver",dataSaver);put("cacheSizeBytes",cacheSizeBytes);put("skipAllSilence",skipAllSilence);put("skipEndSilence",skipEndSilence);put("blendMode",blendMode.wire);put("blendLengthMs",blendLengthMs);put("crossfade", crossfadeEnabled); put("equalizer", equalizer.toJson()); put("eqPreset", eqPreset)
         put("volumeBoost", volumeBoost);put("boostPercent",boostPercent); put("normalize", normalizationEnabled); put("episodeRate", episodePlaybackRate)
@@ -92,6 +98,11 @@ internal data class DesktopSettings(
                 djMode=field("djMode"){p->com.musicglass.desktop.automix.DjMode.entries.firstOrNull{it.key==p.contentOrNull}}?:d.djMode,
                 homeMood=decodeHomeMood(json["homeMood"]),speedDialPins=decodeSpeedDialPins(json["speedDialPins"]),moodFiltersEnabled=field("moodFilters"){it.booleanOrNull}?:true,
                 glassQuality = field("glassQuality") { p -> GlassQuality.entries.firstOrNull { it.name == p.contentOrNull } } ?: d.glassQuality,
+                glassIntensity = field("glassIntensity") { it.floatOrNull }?.let(::checkedGlassIntensity) ?: d.glassIntensity,
+                frostedGlass = field("frostedGlass") { it.booleanOrNull } ?: d.frostedGlass,
+                frostIntensity = field("frostIntensity") { it.floatOrNull }?.let(::checkedGlassIntensity) ?: d.frostIntensity,
+                accent = field("accent") { it.contentOrNull }?.let { key -> AccentPreset.of(key).key } ?: d.accent,
+                accentTint = field("accentTint") { it.booleanOrNull } ?: d.accentTint,
                 lyricsTranslation=field("lyricsTranslation"){it.booleanOrNull}?:d.lyricsTranslation,
                 lyricsBlur=field("lyricsBlur"){it.booleanOrNull}?:d.lyricsBlur,
                 singEnabled=field("singEnabled"){it.booleanOrNull}?:false,
@@ -128,7 +139,7 @@ internal data class DesktopSettings(
             resumeOutput=snapshot.resumeOutput,pauseOnMute=snapshot.pauseOnMute,
             djMode=snapshot.djMode,
             outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
-            lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, singEnabled=snapshot.singEnabled, visualizerShown=snapshot.visualizerShown, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
+            lyricsTranslation=snapshot.lyricsTranslation,lyricsBlur=snapshot.lyricsBlur,glassQuality = snapshot.glassQuality, glassIntensity=snapshot.glassIntensity, frostedGlass=snapshot.frostedGlass, frostIntensity=snapshot.frostIntensity, accent=snapshot.accent, accentTint=snapshot.accentTint, singEnabled=snapshot.singEnabled, visualizerShown=snapshot.visualizerShown, reducedMotion = snapshot.reducedMotion, closeToTray = snapshot.closeToTray, globalShortcutsEnabled=snapshot.globalShortcutsEnabled,
             sidebarWidthDp = snapshot.sidebarWidthDp, inspectorWidthDp = snapshot.inspectorWidthDp, alwaysOnTop = snapshot.isAlwaysOnTop,
             unmeteredQuality=snapshot.unmeteredQuality,meteredQuality=snapshot.meteredQuality,dataSaver=snapshot.dataSaver,cacheSizeBytes=snapshot.cacheSizeBytes,skipAllSilence=snapshot.skipAllSilence,skipEndSilence=snapshot.skipEndSilence,blendMode=snapshot.blendMode,blendLengthMs=snapshot.blendLengthMs,
             crossfadeEnabled = snapshot.crossfadeEnabled, equalizer = snapshot.equalizerConfig, eqPreset = snapshot.eqPreset,
@@ -146,7 +157,7 @@ internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,
     unmeteredQuality=settings.unmeteredQuality,meteredQuality=settings.meteredQuality,dataSaver=settings.dataSaver,cacheSizeBytes=settings.cacheSizeBytes,skipAllSilence=settings.skipAllSilence,skipEndSilence=settings.skipEndSilence,blendMode=settings.blendMode,blendLengthMs=settings.blendLengthMs,
     closeToTray=settings.closeToTray, globalShortcutsEnabled=settings.globalShortcutsEnabled,
-    singEnabled=settings.singEnabled,visualizerShown=settings.visualizerShown,lyricsTranslation=settings.lyricsTranslation,lyricsBlur=settings.lyricsBlur,glassQuality = settings.glassQuality, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
+    singEnabled=settings.singEnabled,visualizerShown=settings.visualizerShown,lyricsTranslation=settings.lyricsTranslation,lyricsBlur=settings.lyricsBlur,glassQuality = settings.glassQuality, glassIntensity=settings.glassIntensity, frostedGlass=settings.frostedGlass, frostIntensity=settings.frostIntensity, accent=settings.accent, accentTint=settings.accentTint, reducedMotion = settings.reducedMotion, sidebarWidthDp = settings.sidebarWidthDp,
     inspectorWidthDp = settings.inspectorWidthDp, isAlwaysOnTop = settings.alwaysOnTop, crossfadeEnabled = settings.crossfadeEnabled,
     equalizerConfig = settings.equalizer, eqPreset = settings.eqPreset, volumeBoost = settings.volumeBoost,boostPercent=settings.boostPercent,
     normalizationEnabled = settings.normalizationEnabled, episodePlaybackRate = settings.episodePlaybackRate,

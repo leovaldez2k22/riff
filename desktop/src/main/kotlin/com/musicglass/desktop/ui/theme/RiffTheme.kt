@@ -2,6 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -101,7 +102,11 @@ internal object RiffDesktop {
     CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reducedMotion,1f),content=content)
 }
 
-internal fun desktopGlassStyle(quality:GlassQuality)=GlassStyle(intensity=1.25f,frosted=true,frostedIntensity=.25f,quality=quality)
+internal fun desktopGlassStyle(quality:GlassQuality,intensity:Float=1.5f,frosted:Boolean=true,frost:Float=.10f)=
+    GlassStyle(intensity=checkedGlassIntensity(intensity),frosted=frosted,frostedIntensity=checkedGlassIntensity(frost),quality=quality)
+
+/** R3.4: the accent the kit's actions, switches and selection read; Rose is Riff's pink. */
+internal val LocalAccent=staticCompositionLocalOf{androidx.compose.ui.graphics.Color(0xFFFF5EAC)}
 
 /** Shared surface strengths retained from the original desktop screens. */
 internal object RiffOpacity {

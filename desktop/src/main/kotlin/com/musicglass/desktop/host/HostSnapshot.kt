@@ -21,6 +21,10 @@ internal sealed interface DesktopCommand {
     data class SetVisualizerShown(val enabled:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
+    data class SetGlassIntensity(val value:Float):Shell
+    data class SetFrostedGlass(val enabled:Boolean):Shell
+    data class SetFrostIntensity(val value:Float):Shell
+    data class SetAccent(val key:String,val tint:Boolean=true):Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data object NavigateBack : Shell
     data object NavigateForward : Shell
@@ -172,6 +176,13 @@ internal data class HostSnapshot(
     val reducedMotion: Boolean = false,
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
+    /** R3.4: the phone's 0.30.0 defaults (AccessibilitySettings): glass 150 %, frosted on, frost 10 %. */
+    val glassIntensity: Float = 1.5f,
+    val frostedGlass: Boolean = true,
+    val frostIntensity: Float = 0.10f,
+    /** R3.4 accent preset key and whether it tints the app (PLAN 12.19); artwork backgrounds never change. */
+    val accent: String = "rose",
+    val accentTint: Boolean = true,
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,
     val accountToken:AccountToken?=null,

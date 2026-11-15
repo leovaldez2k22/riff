@@ -102,7 +102,7 @@ The explicit `:desktop:stageSoakRuntime` diagnostic task freezes runtime files a
 ### Pending 0.40.0 watches
 
 `docs/desktop/ported-files-pending-0.40.0.json` has the same shape as `ported-files.json` and holds the ports
-R3.15-R3.20 made from the phone's 0.40.0 files. It is kept apart because the drift tool needs the Android file to
+R3.15-R3.21 and R3.4 made from the phone's 0.40.0 files. It is kept apart because the drift tool needs the Android file to
 exist in this worktree and the `portedFrom` commit to be an ancestor of the branch; those files and commits live only
 on `kyant-phase6`. Do not add these entries to `ported-files.json` or make their Android paths exist here to silence a
 check.

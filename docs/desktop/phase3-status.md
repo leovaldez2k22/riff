@@ -208,6 +208,47 @@ PASS_LOCAL: compile PASS, unit PASS 1,236 tests / 248 suites with zero failures/
 PASS_LOCAL: compile PASS, unit PASS 1,236 tests / 248 suites with zero failures/skips, provider-jvm PASS, and the
 source-drift advisory now reads PASS: no source drift, the two `ArtworkMath.kt` warnings having been resolved here.
 
+## Step 8 · R3.4 · Glass defaults, tokens and accent colours
+
+**Done 15 November 2026.**
+
+### Glass settings
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt` - `glassIntensity` (1.5), `frostedGlass` (true), `frostIntensity` (0.10), plus the `SetGlassIntensity`, `SetFrostedGlass`, `SetFrostIntensity` commands.
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/ShellCommands.kt` - the commands clamp through `checkedGlassIntensity` (0..1.5, non-finite becomes 1.5).
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/SettingsStore.kt` - all three persist like `glassQuality` (JSON, `from(snapshot)`, `withSettings`).
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/RiffTheme.kt` - `desktopGlassStyle(quality, intensity=1.5, frosted=true, frost=.10)`; `desktop/src/main/kotlin/com/musicglass/desktop/Main.kt` passes the snapshot values.
+- Backup is unchanged: `AndroidBackupImporter` never mapped `glass_intensity` or `frosted_intensity`, and its `frosted_glass` entry keeps its historical mapping to `glassQuality`; reinterpreting existing backups was out of scope.
+
+### Accent colours
+
+- `desktop/build.gradle.kts` - `:desktop:generateAccentPresets` reads Riff+'s `Appearance.kt` and writes `AccentPresets.kt` (key and UI colour, Android's order, the build failing under eight entries); `-PriffAccentSource` can point it at another copy.
+- `HostSnapshot.kt`, `SettingsStore.kt`, `ShellCommands.kt` - `accent` ("rose") and `accentTint` (true), persisted; `SetAccent(key, tint)` validates through `AccentPreset.of`.
+- `RiffTheme.kt`, `Main.kt` - `LocalAccent`, provided as the preset's colour when tinting and Rose otherwise.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffSelection.kt` - the selection check draws in `LocalAccent`. Other screens keep `RiffColors.pink` until R3.1/R3.3.
+
+### Tests
+
+- `$T/ui/ThemeContractTest.kt` - `desktopGlassStyle()` gives 1.5 / true / 0.10, the Android constants still say so, and `glassSpec` stays finite, non-negative and inside its clamps at the corners of intensity, frost, frosted and quality for every role.
+- `$T/ui/AccentPresetTest.kt` (new) - eight presets in Android's order, Rose = 0xFFFF5EAC, `of("unknown")` is Rose, and every accent gives at least `RiffContrast.text` on `RiffColors.ink` and `raised` (the surfaces the phone's KDoc says its UI colour is for; artwork backgrounds are excluded and the desktop never sets an accent as text on white).
+- `$T/SettingsStoreTest.kt` - all five settings round-trip and survive a restart; the clamp and unknown-accent cases.
+
+### Gallery
+
+`Accent-Violet-800x600-1.0.png` (a violet selection check) and the re-rendered `Glass-*` images, in
+`desktop/artifacts/desktop/gallery/r3.4-tokens/`; the glass reads stronger and less frosted than the old 125 % / 25 %.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,241 tests / 249 suites with zero failures/skips, provider-jvm PASS; source
+drift PASS.
+
+### Records
+
+- PLAN 12.19 marked done for this part, naming the Settings rows (R3.2) and the kit/screens migration (R3.1/R3.3) as remaining.
+- `docs/desktop/ported-files-pending-0.40.0.json` gains `RiffTheme.kt` from `AccessibilitySettings.kt` and the generator from `Appearance.kt`.
+
+
 
 
 

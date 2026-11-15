@@ -301,7 +301,8 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
-                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality)
+                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,hostSnapshot.frostedGlass,hostSnapshot.frostIntensity),
+                    LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui)
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {

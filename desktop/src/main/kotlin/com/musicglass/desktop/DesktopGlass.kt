@@ -85,6 +85,9 @@ internal enum class GlassQuality { Full, Reduced, Frost, Solid }
 internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean = false, val frostedIntensity: Float = 1f,
     val quality: GlassQuality = GlassQuality.Full)
 
+/** R3.4: the phone's clamp for glass and frost intensity; a non-finite value is the 150 % default. */
+internal fun checkedGlassIntensity(value:Float):Float=if(value.isFinite())value.coerceIn(0f,1.5f) else 1.5f
+
 internal val LocalGlassStyle = staticCompositionLocalOf { GlassStyle() }
 
 /** One piece of glass, in dp (and fractions): its blur, the rim that bends, how far it bends, and its light. */

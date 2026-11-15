@@ -319,4 +319,5 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 - [ ] Owner screen check: the queue pane, expanded mini-player and full player show no "NOW PLAYING" heading (the full player still says "Buffering…" only while buffering), and F5 refreshes Home on the Home route and appears as "Refresh F5" in the shortcut list.
 - [ ] Owner screen check: dock failure and Retry. A real playback fault shows its message in pink on the dock's second line and turns the play button into Retry; pressing it starts playback again. While buffering and wanted, the line reads "Loading…".
 - [ ] Owner screen check: search dimming. Typing a second query keeps the first result rows, dimmed, under a thin progress line until the new answer arrives; a blank query clears them.
+- [ ] Owner screen check: the default glass reads like the phone's 0.30.0 (150 % intensity, frost 10 %), and a chosen accent (e.g. Violet) recolours the selection check.
 

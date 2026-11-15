@@ -54,6 +54,18 @@
       "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "queueRecordingKey(title, artist, videoId): an untitled song is only ever itself (9f9e277)."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/RiffTheme.kt",
+      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "R3.4: the glass defaults and the 0..1.5 clamp (FROSTED_GLASS_DEFAULT, GLASS_INTENSITY_DEFAULT, FROSTED_INTENSITY_DEFAULT)."
+    },
+    {
+      "desktop": "desktop/build.gradle.kts",
+      "android": "app/src/plus/java/com/musicglass/personal/Appearance.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "R3.4: :desktop:generateAccentPresets reads the eight AccentPreset keys and UI colours; the generated AccentPresets.kt is not watched."
     }
   ]
 }
