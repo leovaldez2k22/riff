@@ -629,6 +629,37 @@ run failed `NeverPlayUiTest.librarySettingsShowsOnlyCurrentAccountAndUndoUsesIts
 "LayoutNode not found in RectList", which is a semantics-tree race under lane load; the class passed alone three times
 and the rerun passed. No window, provider, account or audio path was used.
 
+## Step 17 – R3.10 – Title bar Back and Forward
+
+**Done 15 November 2026.** Visible history controls (PLAN 5.13, fixes F6).
+
+- `$D/ui/shell/TitleBar.kt` – `TitleBarState` gains `canGoBack`/`canGoForward`, `CaptionAction` gains `Back`/`Forward`,
+  and the row starts with `RiffIconButton(RiffIcons.Back,"Back",shortcut="Alt+Left",enabled=state.canGoBack)` and the
+  Forward twin, drawn only when `!state.mini` and **before** the drag area, so a click on them is never a window drag.
+  The route label stays after them.
+- `$D/Main.kt` – fills the two flags from `hostSnapshot.canNavigateBack`/`canNavigateForward` and handles the actions with
+  `NavigateBack`/`NavigateForward`.
+- `$D/WindowsChrome.kt` – no change: `chromeHitTest` already tests the rectangle reported through `onCaptionBounds`,
+  which now begins after Forward; it does not assume the caption area starts at x = 0.
+- PLAN.md 5.13's evidence line records the buttons and stays unticked for the Snap/Win+Z owner screen check.
+
+### Tests
+
+- `$T/TitleBarSearchTest.kt` (one more test): with no history both buttons are drawn and disabled and a click on Back
+  sends nothing; with `canGoBack` Back is enabled and sends `CaptionAction.Back` while Forward stays disabled; with
+  `canGoForward` Forward sends `CaptionAction.Forward`; mini mode draws neither; the drag area's reported left edge is at
+  or right of Forward's right edge.
+
+### Gallery
+
+`artifacts/desktop/gallery/step17/TitleBar-back-forward-1280x80-1.0.png`: Back enabled, Forward dimmed.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,287 tests / 256 suites with zero failures/skips, provider-jvm PASS; source-drift
+PASS (no drift). One more test than Step 16 (`TitleBarSearchTest`). No window, provider, account or audio path was used.
+
+
 
 
 
