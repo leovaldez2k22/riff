@@ -41,7 +41,7 @@ import kotlinx.coroutines.*
 @Composable private fun CollectionFeedMessage(feed:CollectionFeedState,retry:()->Unit) {
     when {
         feed.loading->RiffText("Loading collections…",color=RiffColors.muted)
-        feed.error!=null->{RiffText(feed.error.orEmpty(),color=RiffColors.muted,maxLines=3);DataAction("Retry",onClick=retry)}
+        feed.error!=null->{RiffText(feed.error.orEmpty(),color=RiffColors.muted,maxLines=3);RiffButton("Retry",retry)}
         feed.ids.isEmpty()->RiffText("No collections in this library",color=RiffColors.muted)
     }
 }

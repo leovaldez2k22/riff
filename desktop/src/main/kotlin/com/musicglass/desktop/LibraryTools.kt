@@ -33,11 +33,11 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     var creating by remember{mutableStateOf(false)}
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
-            DataAction("Add music folder"){javax.swing.SwingUtilities.invokeLater{val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"};if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)host.dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))}}
-            DataAction("Import playlist"){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))}
-            DataAction("New playlist"){creating=true}
-            if(state.libraryOffset>0)DataAction("Previous 500"){host.dispatch(DesktopCommand.PreviousLibraryPage)}
-            if(state.libraryOffset+state.libraryTracks.size<state.libraryCount)DataAction("Next 500 (${state.libraryOffset+state.libraryTracks.size}/${state.libraryCount})"){host.dispatch(DesktopCommand.LoadMoreLibrary)}
+            RiffButton("Add music folder",{javax.swing.SwingUtilities.invokeLater{val chooser=javax.swing.JFileChooser().apply{fileSelectionMode=javax.swing.JFileChooser.DIRECTORIES_ONLY;dialogTitle="Add music folder"};if(chooser.showOpenDialog(dialogOwner)==javax.swing.JFileChooser.APPROVE_OPTION)host.dispatch(DesktopCommand.RegisterLibraryRoot(chooser.selectedFile))}})
+            RiffLink("Import playlist",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist))})
+            RiffButton("New playlist",{creating=true})
+            if(state.libraryOffset>0)RiffButton("Previous 500",{host.dispatch(DesktopCommand.PreviousLibraryPage)})
+            if(state.libraryOffset+state.libraryTracks.size<state.libraryCount)RiffButton("Next 500 (${state.libraryOffset+state.libraryTracks.size}/${state.libraryCount})",{host.dispatch(DesktopCommand.LoadMoreLibrary)})
         }
         state.scanStatus?.let{RiffText(it, style=RiffText.subtitle, color=RiffColors.muted)}
         state.scanIssues.take(10).forEach{(path,reason)->RiffText("${java.io.File(path).name}: $reason", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}
@@ -65,7 +65,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         }.clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.white.copy(alpha=RiffOpacity.selectionWash),RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.panelRadius)){
             RiffText(title, style=RiffText.sectionHeading, color=RiffColors.white)
             BasicTextField(text, {text=it.take(300)}, singleLine=true, textStyle=TextStyle(color=RiffColors.white,fontFamily = InterFamily,fontSize=RiffDesktopType.body), cursorBrush=SolidColor(RiffColors.pink), modifier = (Modifier.fillMaxWidth().focusRequester(focus).background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffDesktop.rowInset)).riffTypingField())
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){DataAction("Cancel", onClick=onDismiss);if(text.isNotBlank())DataAction("Save"){onSave(text.trim())}}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){RiffButton("Cancel",onDismiss,emphasis=ButtonEmphasis.Quiet);if(text.isNotBlank())RiffButton("Save",{onSave(text.trim())},emphasis=ButtonEmphasis.Primary)}
         }
     }
 }
@@ -73,12 +73,12 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     var rename by remember{mutableStateOf(false)}
     val copyState=LocalDesktopHost.current?.state?.collectAsState()?.value
     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        if(copyState?.accountState is AccountState.SignedIn&&playlist.scope in setOf("local","guest",copyState.accountToken?.scope))DataAction("Copy to YouTube Music"){copyState.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}}
-        DataAction("Rename"){rename=true}
+        if(copyState?.accountState is AccountState.SignedIn&&playlist.scope in setOf("local","guest",copyState.accountToken?.scope))RiffButton("Copy to YouTube Music",{copyState.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Copy(playlist.scope,playlist.storageId,it)))}})
+        RiffButton("Rename",{rename=true})
         var sorting by remember{mutableStateOf(false)}
-        DataAction("Sort"){sorting=true}
+        RiffButton("Sort",{sorting=true})
         if(sorting)RiffMenuPopup(TrackSort.entries.map{sort->MenuAction(sort.name,sort.name.lowercase().replace('_',' ')){dispatch(DesktopCommand.SortPlaylist(playlist.id,sort));sorting=false}}){sorting=false}
-        DataAction("Delete local playlist"){dispatch(DesktopCommand.DeletePlaylist(playlist.id));dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))}
+        RiffButton("Delete local playlist",{dispatch(DesktopCommand.DeletePlaylist(playlist.id));dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})
     }
     if(rename)NameDialog("Rename playlist", playlist.name, {rename=false}){dispatch(DesktopCommand.RenamePlaylist(playlist.id,it));rename=false}
 }
@@ -91,10 +91,10 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     if(selecting)Popup(alignment=Alignment.Center,onDismissRequest={selecting=false},properties=PopupProperties(focusable=true)){
         RiffLazyColumn(Modifier.width(RiffDesktop.dialogWidth).heightIn(max=RiffDesktop.dialogMaximumHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
             item{RiffText("Add to playlist", style=RiffText.sectionHeading, color=RiffColors.white)}
-            if(canLikeOnAccount(track,state))item{DataAction("Add to playlist (account)"){state.accountToken?.let{host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(track),it)))};selecting=false}}
-            if(track.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&track.playbackSource.startsWith("youtube:"))item{DataAction("Save offline"){host.dispatch(DesktopCommand.DownloadTrack(track));selecting=false}}
+            if(canLikeOnAccount(track,state))item{RiffButton("Add to playlist (account)",{state.accountToken?.let{host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(track),it)))};selecting=false})}
+            if(track.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&track.playbackSource.startsWith("youtube:"))item{RiffButton("Save offline",{host.dispatch(DesktopCommand.DownloadTrack(track));selecting=false})}
             if(eligiblePlaylists.isEmpty())item{RiffText("Create a playlist in Your Library first.", style=RiffText.body, color=RiffColors.muted)}
-            items(eligiblePlaylists.size){index->val p=eligiblePlaylists[index];DataAction(p.name){host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false}}
+            items(eligiblePlaylists.size){index->val p=eligiblePlaylists[index];RiffButton(p.name,{host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false})}
         }
     }
 }
@@ -103,15 +103,17 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val state by host.state.collectAsState();val prefs=state.historyPrivacy
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         RiffText("LISTENING HISTORY & PRIVACY", style=RiffText.subtitle, color=RiffColors.muted)
-        DataAction("Public search suggestions: ${if(state.searchSuggestionsEnabled)"On"else"Off"}"){host.dispatch(DesktopCommand.SetSearchSuggestions(!state.searchSuggestionsEnabled))}
-        DataAction(if(prefs.saveHistory)"Save listening history: On"else"Save listening history: Off"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=!prefs.saveHistory)))}
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){for(days in listOf(30,90,365,0))DataAction(if(days==0)"Forever"else"$days days"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=days)))}}
+        RiffSwitchRow("Public search suggestions",state.searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
+        RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
+        val retentions=listOf(30,90,365,0)
+        RiffChipGroup(retentions.map{if(it==0)"Forever"else"$it days"},retentions.indexOf(prefs.retentionDays).coerceAtLeast(0),
+            {host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=retentions[it])))})
         RiffText("Retention: ${if(prefs.retentionDays==0)"Forever"else "${prefs.retentionDays} days"}. Genres: ${if(prefs.genreLookup)"On"else"Off"}.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
-        DataAction("Find genres for your artists: ${if(prefs.genreLookup)"On"else"Off"}"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=!prefs.genreLookup)))}
+        RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
         RiffText("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.", style=RiffText.subtitle, color=RiffColors.muted)
-        DataAction("Preserve totals after retention: ${if(prefs.keepTotals)"On"else"Off"}"){host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=!prefs.keepTotals)))}
-        DataAction("Clear history and Encore"){host.dispatch(DesktopCommand.ClearHistory)}
-        DataAction("Account"){host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))}
+        RiffSwitchRow("Preserve totals after retention",prefs.keepTotals,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=it)))})
+        RiffButton("Clear history and Encore",{host.dispatch(DesktopCommand.ClearHistory)})
+        RiffLink("Account",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
         RiffText("Connect YouTube Music from Account. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
     }
 }
@@ -119,16 +121,16 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 @Composable internal fun PlaylistOccurrenceTools(playlist:PlaylistItem, index:Int,dispatch:HostCommandSink){
     val entry=playlist.entryIds.getOrNull(index)?:return
     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        if(playlist.entryOffset+index>0)DataAction("Move up"){dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,true))}
-        if(playlist.entryOffset+index<playlist.trackCount-1)DataAction("Move down"){dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,false))}
-        DataAction("Remove occurrence"){dispatch(DesktopCommand.RemovePlaylistEntry(playlist.id,entry))}
+        if(playlist.entryOffset+index>0)RiffButton("Move up",{dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,true))})
+        if(playlist.entryOffset+index<playlist.trackCount-1)RiffButton("Move down",{dispatch(DesktopCommand.MovePlaylistOccurrence(playlist.id,entry,false))})
+        RiffButton("Remove occurrence",{dispatch(DesktopCommand.RemovePlaylistEntry(playlist.id,entry))})
     }
 }
 @Composable internal fun PlaylistPagingTools(playlist:PlaylistItem,dispatch:HostCommandSink){
     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         RiffText("${playlist.entryOffset+playlist.tracks.size}/${playlist.trackCount} tracks", style=RiffText.subtitle, color=RiffColors.muted)
-        if(playlist.entryOffset>0)DataAction("Previous 500"){dispatch(DesktopCommand.PlaylistPage(playlist.id,(playlist.entryOffset-500).coerceAtLeast(0)))}
-        if(playlist.entryOffset+playlist.tracks.size<playlist.trackCount)DataAction("Next 500"){dispatch(DesktopCommand.PlaylistPage(playlist.id,playlist.entryOffset+500))}
+        if(playlist.entryOffset>0)RiffButton("Previous 500",{dispatch(DesktopCommand.PlaylistPage(playlist.id,(playlist.entryOffset-500).coerceAtLeast(0)))})
+        if(playlist.entryOffset+playlist.tracks.size<playlist.trackCount)RiffButton("Next 500",{dispatch(DesktopCommand.PlaylistPage(playlist.id,playlist.entryOffset+500))})
     }
 }
 
@@ -140,15 +142,15 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
         RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${state.sleep.songsLeft} songs left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.body, color=RiffColors.white)
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(minutes in listOf(15,30,60))DataAction("${minutes}m"){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))}
-            DataAction("Cancel"){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))}
+            for(minutes in listOf(15,30,60))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
+            RiffButton("Cancel",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(count in listOf(1,2,3,5))DataAction(if(count==1)"This song"else"$count songs"){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))}
-            DataAction("Queue end"){host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))}
+            for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"$count songs",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
+            RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(seconds in listOf(0,5,15,30,60))DataAction("Fade ${seconds}s",selected=fade==seconds*1000L){fade=seconds*1000L;if(state.sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(state.sleep.copy(fadeMs=fade)))}
+            for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(state.sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(state.sleep.copy(fadeMs=fade)))})
         }
     }
 }
@@ -159,10 +161,10 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         RiffText(item.song.title, style=RiffText.body, color=RiffColors.white)
         RiffText("${item.song.artist} · ${downloadStatus(job)}", style=RiffText.subtitle, color=RiffColors.muted)
         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-            if(job.state==DownloadState.Complete)DataAction("Play offline"){onPlay(item.song)}
-            if(job.state in setOf(DownloadState.Paused,DownloadState.Failed))DataAction(if(job.state==DownloadState.Failed)"Retry"else"Resume"){dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,false))}
-            if(job.state in setOf(DownloadState.Queued,DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))DataAction("Pause"){dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,true))}
-            if(job.state!=DownloadState.Removing)DataAction("Remove"){dispatch(DesktopCommand.RemoveDownload(job.scope,job.trackId))}
+            if(job.state==DownloadState.Complete)RiffButton("Play offline",{onPlay(item.song)})
+            if(job.state in setOf(DownloadState.Paused,DownloadState.Failed))RiffButton(if(job.state==DownloadState.Failed)"Retry"else"Resume",{dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,false))})
+            if(job.state in setOf(DownloadState.Queued,DownloadState.Resolving,DownloadState.Transferring,DownloadState.Verifying))RiffButton("Pause",{dispatch(DesktopCommand.PauseDownload(job.scope,job.trackId,true))})
+            if(job.state!=DownloadState.Removing)RiffButton("Remove",{dispatch(DesktopCommand.RemoveDownload(job.scope,job.trackId))})
         }
     }
 }

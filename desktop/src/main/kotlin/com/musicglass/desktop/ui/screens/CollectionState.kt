@@ -16,7 +16,7 @@ internal fun collectionScreenState(snapshot:HostSnapshot,catalog:DesktopCatalog,
     when(val page=state.page) {
         PageState.Loading->{StageStateView("Loading collection…","Reading local tracks");return true}
         PageState.NotFound,PageState.Empty->{StageStateView("Collection unavailable","This collection is no longer in the local library.");return true}
-        is PageState.Failed->{androidx.compose.foundation.layout.Column{RiffText(page.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(DesktopCommand.LocalCollectionPage(state.offset))}};return true}
+        is PageState.Failed->{androidx.compose.foundation.layout.Column{RiffText(page.message,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(DesktopCommand.LocalCollectionPage(state.offset))})};return true}
         is PageState.Unsupported->{StageStateView("Collection unavailable",page.reason);return true}
         is PageState.Ready->return false
     }
@@ -24,7 +24,7 @@ internal fun collectionScreenState(snapshot:HostSnapshot,catalog:DesktopCatalog,
 @androidx.compose.runtime.Composable internal fun CollectionPaging(state:CollectionScreenState,dispatch:HostCommandSink) {
     androidx.compose.foundation.layout.Row(horizontalArrangement=androidx.compose.foundation.layout.Arrangement.spacedBy(RiffSpace.item)) {
         RiffText("${state.offset+state.tracks.size}/${state.count} tracks",style=RiffText.subtitle,color=RiffColors.muted)
-        if(state.offset>0)DataAction("Previous 500"){dispatch(DesktopCommand.LocalCollectionPage((state.offset-500).coerceAtLeast(0)))}
-        if(state.offset+state.tracks.size<state.count)DataAction("Next 500"){dispatch(DesktopCommand.LocalCollectionPage(state.offset+500))}
+        if(state.offset>0)RiffButton("Previous 500",{dispatch(DesktopCommand.LocalCollectionPage((state.offset-500).coerceAtLeast(0)))})
+        if(state.offset+state.tracks.size<state.count)RiffButton("Next 500",{dispatch(DesktopCommand.LocalCollectionPage(state.offset+500))})
     }
 }
