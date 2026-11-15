@@ -247,10 +247,10 @@ The phone's 0.40.0 code is **not** in this worktree's `app/`, which matches `mai
 | R3.20 | **Done 15 November 2026.** Each item below has an outcome row in [phase3-status.md](phase3-status.md#step-6--r320--correctness-ports-batches-a-b-d6-and-the-dead-glass-rule). Ported: A1 (a truncated range is an `EOFException`, error bodies cap at 64 KiB), A3 (1.5 s bound on the quit save), B1's untitled-song key. Already right with new proof: A5, B1's linearity, D6. Recorded: A2, A6, A7, D8, D12, the not-applicable items. Also removed the dead heat/battery glass rule. Correctness fixes that have a desktop counterpart: truncated reads and the error-body cap (A1), the lyric offset cursor (A5), collection completeness (A6), one-batch Play next (B1), and starting the tapped song first (D6). Also remove the unused heat and battery-saver glass rule (f1d9aa9) | ee2c1ee, da55d49, 9f9e277, d0a8e95, f1d9aa9 | Listed per item in the brief; `$D/DesktopGlass.kt:137` | Each item is ported with a test, or recorded as not applicable with the reason |
 | R3.21 | **Done 15 November 2026.** `parity-register.md` ends with a "Pending 0.40.0 rows (kyant-phase6)" table for the 19 phone files new in 0.40.0, and the eight changed rows that Steps 1-6 ported from now name the ported logic and commit. `scripts/desktop/README.md` explains `ported-files-pending-0.40.0.json` and its merge procedure. The two `ArtworkMath.kt` drift warnings are resolved: the reviewed commits (60786c9, 4504aac, e5dee1b) change Android layout tokens and app composition only, so both baselines advanced to 60786c9 with that reason. Checks: coverage 290 files / zero missing; drift 0 of 362 pairs; `test_drift_report.py` 7 tests OK; `scripts/quality` 247 tests OK. Parity register and watched ports for the phone's 0.40.0 files; the two R2.11 drift warnings resolved | The files above and the Kyant files | `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json` | The coverage-only check and the drift report pass |
 | R3.22 | **Done 15 November 2026 (owner's yes).** The owner approved `io.github.kyant0:backdrop-desktop:2.0.1` and `shapes` 1.2.1, and letting `org.jetbrains:annotations` resolve 26.1.0. Pinned in `desktop/build.gradle.kts` and `gradle/verification-metadata.xml` (thirteen components, nine of them the 1.12.0/skiko metadata backdrop requests), offline compile and tests pass, licence/sbom/privacy recorded. Spike: `KyantGlass.kt` ported from the phone, `RiffBackdrop` records Kyant's layer, the dock draws Kyant glass when only the gallery asks; `Dock-Kyant-Full/Frost/Solid` show real vibrancy (warm patch 45/33/12 against the old 36/31/24), a bright lens edge/highlight (130.7 against 70.3), a cooler Frost veil, and Solid unchanged; timings 47.6/72.7 ms old against 49.7/68.4 ms Kyant. The app keeps Riff's glass until the owner looks. **Owner, 15 November 2026:** reviewed the spike images and approved the look ("its good"); asked that the rest of Stage C not start yet, so Steps 20-23 are unstarted. | `RiffKyantGlass.kt`, `RiffKyantBackdrop.kt`, 0f1e034, 760bd33 | `desktop/build.gradle.kts`, `gradle/verification-metadata.xml`, `$D/ui/glass/KyantGlass.kt`, `$D/DesktopGlass.kt`, `$D/DesktopDock.kt`, `$T/ui/KyantGlassLookTest.kt`, `$T/ui/KyantSpikeTimingTest.kt` | Owner's yes recorded; spike images and timings exist; the old glass is still the default; the owner's look review is an unfinished-acceptance item |
-| R3.23 | Kyant shell scene: one backdrop layer feeding the dock, sidebar, title-bar search and rail | `RiffKyantBackdrop.kt`, 546767c, 0cee646 | `$D/DesktopGlass.kt`, `$D/DesktopWorkspace.kt`, `$D/DesktopDock.kt`, `$D/NavigationSidebar.kt` | Gallery images at Full, Frost and Solid |
-| R3.24 | Kyant liquid switch, slider, segmented pills and the tab-lens pop-out, all behind the R3.1 kit | `RiffLiquidToggle.kt`, `RiffLiquidSlider.kt`, `RiffKyantTabs.kt`, `KyantTabMotion.kt`, `RiffKyantBottomTabs.kt` (Apache-2.0, adapted from Kyant0/AndroidLiquidGlass 2.0.1) | `$D/GlassControls.kt`, `$D/GlassSegmented.kt`, `$D/TabLens.kt`, `$D/NavigationLens.kt` | The ported `RiffLiquidToggleTest` cases pass; NOTICE entry |
-| R3.25 | Kyant menus, dialogs, sheets, the selection bar and notices | `RiffKyantPopup.kt`, b24a872 | `$D/ui/kit/RiffContextMenu.kt`, `$D/ui/kit/RiffSelection.kt`, the dialog and notice files | Gallery images |
-| R3.26 | Kyant tuning, then retire the old glass. Use the phone's look constants, keep chromatic aberration always on, turn the highlight off on a software canvas, and keep the Solid and reduced-motion fallbacks. Remove the old shader path once nothing uses it | `RiffKyantGlass.kt` (`kyantGlassLook`, `kyantProofLens`), `DesignTokens.kt` (`KyantProof`), 760bd33 | `$D/DesktopGlass.kt`, `$D/ui/theme/RiffTheme.kt` | The old `GlassShaderProgram` has no callers or is deleted; the lane passes |
+| R3.23 | **Superseded 16 November 2026 by Phase 4 (R4.1–R4.24).** Kyant shell scene: one backdrop layer feeding the dock, sidebar, title-bar search and rail | `RiffKyantBackdrop.kt`, 546767c, 0cee646 | `$D/DesktopGlass.kt`, `$D/DesktopWorkspace.kt`, `$D/DesktopDock.kt`, `$D/NavigationSidebar.kt` | Gallery images at Full, Frost and Solid |
+| R3.24 | **Superseded 16 November 2026 by Phase 4 (R4.1–R4.24).** Kyant liquid switch, slider, segmented pills and the tab-lens pop-out, all behind the R3.1 kit | `RiffLiquidToggle.kt`, `RiffLiquidSlider.kt`, `RiffKyantTabs.kt`, `KyantTabMotion.kt`, `RiffKyantBottomTabs.kt` (Apache-2.0, adapted from Kyant0/AndroidLiquidGlass 2.0.1) | `$D/GlassControls.kt`, `$D/GlassSegmented.kt`, `$D/TabLens.kt`, `$D/NavigationLens.kt` | The ported `RiffLiquidToggleTest` cases pass; NOTICE entry |
+| R3.25 | **Superseded 16 November 2026 by Phase 4 (R4.1–R4.24).** Kyant menus, dialogs, sheets, the selection bar and notices | `RiffKyantPopup.kt`, b24a872 | `$D/ui/kit/RiffContextMenu.kt`, `$D/ui/kit/RiffSelection.kt`, the dialog and notice files | Gallery images |
+| R3.26 | **Superseded 16 November 2026 by Phase 4 (R4.1–R4.24).** Kyant tuning, then retire the old glass. Use the phone's look constants, keep chromatic aberration always on, turn the highlight off on a software canvas, and keep the Solid and reduced-motion fallbacks. Remove the old shader path once nothing uses it | `RiffKyantGlass.kt` (`kyantGlassLook`, `kyantProofLens`), `DesignTokens.kt` (`KyantProof`), 760bd33 | `$D/DesktopGlass.kt`, `$D/ui/theme/RiffTheme.kt` | The old `GlassShaderProgram` has no callers or is deleted; the lane passes |
 
 #### Existing design tasks (same scope, new order)
 
@@ -282,7 +282,7 @@ The phone's 0.40.0 code is **not** in this worktree's `app/`, which matches `mai
 |---|---|---|
 | **A. Phone 0.40.0 behaviour** | 1 R3.15 · 2 R3.16 · 3 R3.17 · 4 R3.18 · 5 R3.19 · 6 R3.20 · 7 R3.21 | Nothing from the owner |
 | **B. Design system** | 8 R3.4 · 9 R3.1 · 10 R3.2 · 11 R3.3 · 12 R3.5 · 13 R3.6 · 14 R3.7 · 15 R3.8 · 16 R3.9 · 17 R3.10 · 18 R3.11 | Nothing from the owner |
-| **C. Kyant glass** | 19 R3.22 · 20 R3.23 · 21 R3.24 · 22 R3.25 · 23 R3.26 | The owner's yes to the two Kyant artifacts (Step 19 asks for it) |
+| **C. Kyant glass** | 19 R3.22 (done) · 20–23 superseded by Phase 4 | The owner's yes to the two Kyant artifacts (Step 19 asks for it) |
 | **D. Release** | R3.12 · R3.13 · R3.14 | The 0.40.0 joint release gate, together with the phone and Wi-Fi sync |
 
 Why this order:
@@ -295,6 +295,37 @@ Why this order:
 If the owner hasn't answered Step 19 when Stage B ends, stop there: Stage C waits.
 
 The shared core (`PLAN.md` Phase 10, decision D10) is left out of the numbered list on purpose; see the decision below.
+
+### Phase 4: the design vision, in Kyant glass, with the phone's motion
+
+**Added 16 November 2026.** The owner and Claude designed every part of the desktop app on 15–16 November ([design-vision-2026-11-16.md](design-vision-2026-11-16.md), all 35 parts approved). Phase 4 builds it. It replaces R3.23–R3.26, which were briefed for the old layout. Each step has a self-contained brief in [phase4-briefs/](phase4-briefs/README.md). The README there holds the glass catalogue (G1–G53: every surface and its Kyant role) and the motion catalogue (M1–M59: every transition, with the phone's timings and its reduced-motion form). Status goes in `phase4-status.md`. Owner gates: G1 after R4.10 (the frame), G2 after R4.24.
+
+| ID | Task | Brief | Done when |
+|---|---|---|---|
+| R4.1 | Motion kit: pace setting, press and hover, rise-in, page transitions, motion lint | [01](phase4-briefs/01-R4.1-motion-kit.md) | Tests, strips, lane |
+| R4.2 | Kyant glass kit: seven roles, tokens, faces above glass, glass lint | [02](phase4-briefs/02-R4.2-glass-kit.md) | Tests, role images at Full/Frost/Solid, lane |
+| R4.3 | Glass pop-up host: page capture, unfold, veil | [03](phase4-briefs/03-R4.3-popup-host.md) | Tests, images, lane |
+| R4.4 | Liquid switch, slider, segmented, chips, tab lens | [04](phase4-briefs/04-R4.4-liquid-controls.md) | Tests, images, lane |
+| R4.5 | Shell scene, black title-bar gradient, directional page transitions | [05](phase4-briefs/05-R4.5-shell-and-transitions.md) | Tests, images, lane |
+| R4.6 | Sidebar | [06](phase4-briefs/06-R4.6-sidebar.md) | Tests, images, lane |
+| R4.7 | Floating player bar and volume pill | [07](phase4-briefs/07-R4.7-player-bar.md) | Tests, images, lane |
+| R4.8 | Full player 9:7, open/close morph, visualizer | [08](phase4-briefs/08-R4.8-full-player.md) | Tests, images, lane |
+| R4.9 | Queue, lyrics and DJ order inside the player; queue column removed | [09](phase4-briefs/09-R4.9-player-panels.md) | Tests, images, lane |
+| R4.10 | Mini-player and tray (then owner gate G1) | [10](phase4-briefs/10-R4.10-mini-and-tray.md) | Tests, images, lane, owner's answer |
+| R4.11 | Home | [11](phase4-briefs/11-R4.11-home.md) | Tests, images, lane |
+| R4.12 | Search drop-down and results | [12](phase4-briefs/12-R4.12-search.md) | Tests, images, lane |
+| R4.13 | Podcasts and Radio; Discover removed | [13](phase4-briefs/13-R4.13-podcasts-radio.md) | Tests, images, lane |
+| R4.14 | Library shortcut row and tables | [14](phase4-briefs/14-R4.14-library.md) | Tests, images, lane |
+| R4.15 | Playlist and album pages | [15](phase4-briefs/15-R4.15-collections.md) | Tests, images, lane |
+| R4.16 | Artist page | [16](phase4-briefs/16-R4.16-artist.md) | Tests, images, lane |
+| R4.17 | Downloads, Import and Blend | [17](phase4-briefs/17-R4.17-downloads-import-blend.md) | Tests, images, lane |
+| R4.18 | Encore | [18](phase4-briefs/18-R4.18-encore.md) | Tests, images, lane |
+| R4.19 | Account, Settings bento, Diagnostics in About | [19](phase4-briefs/19-R4.19-account-settings.md) | Tests, images, lane |
+| R4.20 | Menus, tooltips, shortcut panel | [20](phase4-briefs/20-R4.20-menus-tooltips.md) | Tests, images, lane |
+| R4.21 | Dialogs, sheets, Sing, selection bar, notices | [21](phase4-briefs/21-R4.21-dialogs-sheets.md) | Tests, images, lane |
+| R4.22 | Shared states | [22](phase4-briefs/22-R4.22-shared-states.md) | Tests, images, lane |
+| R4.23 | Glass and motion audit, reduced-motion sweep, frame time | [23](phase4-briefs/23-R4.23-audit.md) | Both audits complete, strict lints, lane |
+| R4.24 | Retire the old glass, tune, final lane (then owner gate G2) | [24](phase4-briefs/24-R4.24-retire-and-tune.md) | Full lane, documents, owner's look |
 
 ## Owner decisions, 11 November 2026
 

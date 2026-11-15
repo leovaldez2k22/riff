@@ -10,7 +10,9 @@ Each brief is handed to a model on its own, together with this page, and is writ
 - the test cases to port
 - what to draw in the offscreen gallery
 
-**Read this page first, every time.** It holds the rules every brief relies on and doesn't repeat.
+**Read this page first, every time.**
+
+**16 November 2026:** Steps 20–23 are superseded by [the Phase 4 briefs](../phase4-briefs/README.md), built on the owner's [design vision](../design-vision-2026-11-16.md). Don't start them. Phase 4 reuses this page's rules, commands and shorthand. It holds the rules every brief relies on and doesn't repeat.
 
 ## Order
 
@@ -38,10 +40,10 @@ Each brief is handed to a model on its own, together with this page, and is writ
 | 18 | R3.11 | [Design lint](18-R3.11-design-lint.md) | Steps 8–17 | Medium |
 | **C. Kyant glass** (owner gate at Step 19) |||||
 | 19 | R3.22 | [Kyant dependency and spike](19-R3.22-kyant-spike.md) | The owner's yes to the artifacts | Hard |
-| 20 | R3.23 | [Kyant shell scene](20-R3.23-kyant-shell.md) | Step 19 | Hard |
-| 21 | R3.24 | [Kyant switch, slider, segmented and tab lens](21-R3.24-kyant-controls.md) | Step 20 | Hard |
-| 22 | R3.25 | [Kyant menus, dialogs, sheets, selection bar, notices](22-R3.25-kyant-popups.md) | Step 20 | Medium |
-| 23 | R3.26 | [Kyant tuning and retiring the old glass](23-R3.26-kyant-tuning.md) | Steps 21–22 | Hard |
+| 20 | R3.23 | ~~[Kyant shell scene](20-R3.23-kyant-shell.md)~~ superseded by [Phase 4](../phase4-briefs/README.md) | — | — |
+| 21 | R3.24 | ~~[Kyant switch, slider, segmented and tab lens](21-R3.24-kyant-controls.md)~~ superseded by [Phase 4](../phase4-briefs/README.md) | — | — |
+| 22 | R3.25 | ~~[Kyant menus, dialogs, sheets, selection bar, notices](22-R3.25-kyant-popups.md)~~ superseded by [Phase 4](../phase4-briefs/README.md) | — | — |
+| 23 | R3.26 | ~~[Kyant tuning and retiring the old glass](23-R3.26-kyant-tuning.md)~~ superseded by [Phase 4](../phase4-briefs/README.md) | — | — |
 
 The difficulty column is a guide for how carefully to work. **Hard** steps touch rendering or shared state in ways a test can't fully check. Follow those briefs literally, and stop at their "Stop and ask" points rather than improvising.
 
