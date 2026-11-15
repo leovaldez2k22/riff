@@ -30,6 +30,12 @@
       "android": "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "The offline Home error row: Retry, and Go to Downloads when the network itself is unreachable."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DockStatus.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlayerPresentation.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist."
     }
   ]
 }

@@ -36,8 +36,9 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null,seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null) {
+internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null,seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,playbackFailure:String?=null) {
     recompositionProbe("dock")
+    val status=dockStatus(playbackFailure,isBuffering,isPlaying)
     val target=replay?.takeIf{onReplayJump!=null && it.scope==currentTrack.scope && it.trackId==currentTrack.id && !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs}
 
     Box(
@@ -74,7 +75,8 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                 ) {
                     RiffText(currentTrack.title, style=RiffText.rowTitle, color=RiffColors.white)
                     Spacer(Modifier.height(RiffDesktop.detailGap))
-                    RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffColors.muted)
+                    RiffText(status?.text?:currentTrack.artist, style=RiffText.subtitle, color=if(status?.failed==true)RiffColors.pink else RiffColors.muted,
+                        modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
                     PlaybackSpeedChip()
                 }
 
@@ -120,17 +122,18 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
                         onClick = onPrevious
                     ) {color->RiffIcon(RiffIcons.Previous,tint=color)}
 
-                    // Primary Play/Pause Button (56dp prominent action)
-                    RiffTooltip(if(isPlaying)"Pause"else"Play","Space") { Box(
+                    // Primary Play/Pause Button (56dp prominent action); a failed playback makes it Retry.
+                    val retry=status?.retry==true
+                    RiffTooltip(if(retry)"Retry" else if(isPlaying)"Pause"else"Play","Space") { Box(
                         modifier = Modifier
                             .size(RiffDesktop.transportPrimary)
                             .clip(CircleShape)
                             .background(RiffColors.white)
-                            .riffClickable(role = Role.Button, onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
-                            .semantics { contentDescription = if (isPlaying) "Pause" else "Play" },
+                            .riffClickable(role = Role.Button, onClickLabel = if (retry) "Retry" else if (isPlaying) "Pause" else "Play", onClick = onTogglePlay)
+                            .semantics { contentDescription = if (retry) "Retry" else if (isPlaying) "Pause" else "Play" },
                         contentAlignment = Alignment.Center
                     ) {
-                        RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,tint=RiffColors.ink)
+                        RiffIcon(if(retry)RiffIcons.Refresh else if(isPlaying)RiffIcons.Pause else RiffIcons.Play,tint=RiffColors.ink)
                     } }
 
                     // Next Track (44dp button)

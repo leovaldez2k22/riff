@@ -194,6 +194,8 @@ internal data class HostSnapshot(
     val replayPeak:ReplayPeakState?=null,
     val isPlaying: Boolean = false,
     val playWhenReady: Boolean = false,
+    /** R3.19: a fault stopped playback; the dock shows it in place of the artist and its play button retries. */
+    val playbackFailure:String?=null,
     val isBuffering: Boolean = false,
     val playbackPositionMs: Long = 0L,
     val presentation: AudioPresentation? = null,
