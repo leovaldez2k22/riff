@@ -44,13 +44,6 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     }
     if(creating)NameDialog("New local playlist", "", {creating=false}){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
 }
-@Deprecated("Use RiffButton, RiffChip, RiffTabs or RiffLink (recovery R3.1)", level = DeprecationLevel.WARNING)
-@Composable internal fun DataAction(text:String, selected:Boolean=false, textColor:Color=if(selected)RiffColors.white else RiffColors.pink, onClick:()->Unit){
-    Row(Modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha=if(selected).16f else .08f)).riffClickable(role=Role.Button,label=text,onClick=onClick).semantics {this.selected=selected}.padding(horizontal=RiffDesktop.rowInset,vertical=RiffDesktop.smallRadius),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-        if(selected)RiffIcon(RiffIcons.Check,tint=RiffColors.pink,modifier=Modifier.size(RiffDesktop.selectionIcon))
-        RiffText(text,style=RiffText.subtitle,color=textColor)
-    }
-}
 @Composable internal fun NameDialog(title:String, initial:String, onDismiss:()->Unit, onSave:(String)->Unit){
     var text by remember{mutableStateOf(initial)}
     val focus=remember{FocusRequester()}
