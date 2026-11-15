@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 /** One atomic command carries the Android transition choice, enabled state and plain-fade length. */
 @Composable internal fun TransitionTile(enabled:Boolean,mode:BlendMode,lengthMs:Int,onChange:(Boolean,BlendMode,Int)->Unit) {
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        DataAction("Between songs: ${if(enabled)"On"else"Off"}"){onChange(!enabled,mode,lengthMs)}
+        RiffSwitchRow("Between songs",enabled,{onChange(it,mode,lengthMs)})
         RiffText(when {
             !enabled->"No crossfade"
             mode==BlendMode.Crossfade->"${lengthMs/1000} s between songs"

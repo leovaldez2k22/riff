@@ -96,20 +96,20 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
             LyricsLoadState.NoLyrics->RiffText("No lyrics found. Put a matching .lrc, .ttml or .txt beside a local audio file.",color=RiffColors.muted,maxLines=3)
             is LyricsLoadState.Failed->RiffText(status.message,color=RiffColors.muted,maxLines=3)
             is LyricsLoadState.Ambiguous->{RiffText("Choose the matching recording (${status.count})");Column(Modifier.heightIn(max=RiffDesktop.playerControlArea).riffVerticalScroll(rememberScrollState())){
-                status.candidates.forEach{candidate->DataAction("${candidate.title} · ${candidate.artist} · ${formatDuration(candidate.durationMs)}"){candidateDispatch?.invoke(candidate.id)}}}}
+                status.candidates.forEach{candidate->RiffButton("${candidate.title} · ${candidate.artist} · ${formatDuration(candidate.durationMs)}",{candidateDispatch?.invoke(candidate.id)},emphasis=ButtonEmphasis.Quiet)}}}
             else->Unit
         }
-        if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))DataAction(if(loaded==null)"Retry lyrics"else "Refresh lyrics",onClick=onRetry)
+        if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))RiffButton(if(loaded==null)"Retry lyrics"else "Refresh lyrics",onRetry,icon=RiffIcons.Refresh)
         if(loaded!=null){
             if(onChooseSource==null)RiffText(loaded.document.source+if(loaded.cached)" · cached"else "",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.findingFiner)RiffText("Finding finer timing…",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.document.instrumental)RiffText("This recording has no sung lyrics",color=RiffColors.muted)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                DataAction("Timing · ${loaded.offsetMs} ms"){timing=true}
-                if(languages.isNotEmpty())DataAction("Translation: "+(language?.let(::lyricLanguageName)?:"Off")) {val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)}
-                if(lyricsCanRomanize(lyrics))DataAction(loaded.romanMode.name){onPreferences(loaded.offsetMs,loaded.romanMode.next)}
-                if(shareable.isNotEmpty())DataAction(if(sharing)"Cancel selection"else "Select lines"){sharing=!sharing;anchor=-1;selection=null}
-                if(sharing&&selection!=null)DataAction("Share ${selection!!.count()} lines"){sharePopup=true}
+                RiffButton("Timing · ${loaded.offsetMs} ms",{timing=true})
+                if(languages.isNotEmpty())RiffButton("Translation: "+(language?.let(::lyricLanguageName)?:"Off"),{val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)},emphasis=ButtonEmphasis.Quiet)
+                if(lyricsCanRomanize(lyrics))RiffButton(loaded.romanMode.name,{onPreferences(loaded.offsetMs,loaded.romanMode.next)},emphasis=ButtonEmphasis.Quiet)
+                if(shareable.isNotEmpty())RiffButton(if(sharing)"Cancel selection"else "Select lines",{sharing=!sharing;anchor=-1;selection=null},emphasis=ButtonEmphasis.Quiet)
+                if(sharing&&selection!=null)RiffButton("Share ${selection!!.count()} lines",{sharePopup=true},emphasis=ButtonEmphasis.Quiet)
             }
         }
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
@@ -123,7 +123,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
                 }
             }
         }
-        if(!follow.following)DataAction("Resume follow"){follow.onResume()}
+        if(!follow.following)RiffButton("Resume follow",{follow.onResume()},emphasis=ButtonEmphasis.Quiet)
     }
     if(timing&&loaded!=null)LyricsTiming(loaded,{timing=false},onNudge){onPreferences(it,loaded.romanMode)}
     if(sharePopup&&selection!=null)LyricsShareTools(shareable.slice(selection!!),track){sharePopup=false}
@@ -181,7 +181,7 @@ internal fun lyricLanguageName(tag:String):String=java.util.Locale.forLanguageTa
     val uri=androidx.compose.ui.platform.LocalUriHandler.current
     var picking by remember(track.scope,track.id){mutableStateOf(false)}
     var pageError by remember(track.scope,track.id){mutableStateOf(false)}
-    DataAction(shown?:"Source for this song"){picking=true}
+    RiffButton(shown?:"Source for this song",{picking=true},emphasis=ButtonEmphasis.Quiet)
     if(selection.loading)RiffText("Looking in ${selection.source}…",style=RiffText.subtitle,color=RiffColors.muted,maxLines=2)
     selection.fallback?.let {reason->RiffText("${selection.fallbackSource}: "+if(reason==LyricsFallback.Miss)"No match; using Automatic."else "Could not connect; using Automatic.",style=RiffText.subtitle,color=RiffColors.muted,maxLines=3)}
     if(pageError)RiffText("Could not open source page.",color=RiffColors.muted,maxLines=2)

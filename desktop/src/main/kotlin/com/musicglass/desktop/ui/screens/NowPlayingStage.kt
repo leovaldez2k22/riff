@@ -30,7 +30,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
             val art=minOf(if(wide)(maxWidth-RiffSpace.block)/2 else maxWidth,maxHeight-controlArea).coerceAtLeast(RiffDesktop.collectionArtworkCompact)
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)) {
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                    DataAction("Back"){dispatch(if(state.canGoBack)DesktopCommand.NavigateBack else DesktopCommand.SetRoute(WorkspaceRoute.Home))}
+                    RiffIconButton(RiffIcons.Back,"Back",shortcut="Alt+Left"){dispatch(if(state.canGoBack)DesktopCommand.NavigateBack else DesktopCommand.SetRoute(WorkspaceRoute.Home))}
                     if(state.buffering)RiffText("Buffering…",color=RiffColors.muted)
                     var menu by remember{mutableStateOf(false)}
                     RiffIconButton(RiffIcons.More,"Track actions"){menu=true}

@@ -34,13 +34,13 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
             }}
         }
         RiffText("AutoEq · © 2018–2022 Jaakko Pasanen · MIT · Measurements credited above",color=RiffColors.muted,maxLines=3)
-        if(reading)RiffText("Reading and fitting…")else DataAction("Import AutoEq file"){
+        if(reading)RiffText("Reading and fitting…")else RiffButton("Import AutoEq file",{
             val file=chooseFile?.invoke()?:if(chooseFile==null)chooseDesktopOpenFile(window,"Import AutoEq profile","*.txt")else null
             if(file!=null){reading=true;scope.launch{try{val result=withContext(Dispatchers.IO){readPickedAutoEq(file)}
                 if(result==null)notice="This is not a readable AutoEq profile (maximum 256 KiB)"else{notice=null;preview=ProfilePreview(result.second,result.first.curve,result.first.skipped)}
             }finally{reading=false}}}
-        }
-        if(applied!=null)DataAction("Revert to my curve"){revert()}
+        })
+        if(applied!=null)RiffButton("Revert to my curve",{revert()})
         notice?.let{RiffText(it,color=RiffColors.pink,maxLines=4)}
         preview?.let{shown->Column(Modifier.fillMaxWidth().testTag("headphone_profile_preview"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             RiffText(shown.entry?.name?:shown.fit.name,style=RiffText.sectionHeading,maxLines=3)
@@ -49,8 +49,8 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
             RiffText(fitQualityLabel(shown.fit),color=if(shown.fit.quality==FitQuality.Poor)RiffColors.pink else RiffColors.white)
             RiffText(if(shown.target==null)"The fitted curve is shown; the bundled list stores seven gains, not the original filters."else"White is the imported target; pink is the seven-band fit. Riff sets its own headroom.",color=RiffColors.muted,maxLines=4)
             if(shown.skipped>0)RiffText("${shown.skipped} unsupported filter lines skipped",color=RiffColors.muted)
-            DataAction("Apply headphone profile"){apply(shown.fit);preview=null}
-            DataAction("Cancel preview"){preview=null}
+            RiffButton("Apply headphone profile",{apply(shown.fit);preview=null},emphasis=ButtonEmphasis.Primary)
+            RiffButton("Cancel preview",{preview=null},emphasis=ButtonEmphasis.Quiet)
         }}
     }
 }

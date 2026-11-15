@@ -18,7 +18,7 @@ class SingUiTest {
   }
   suspend fun click(label:String){val n=nodes().first{it.config.getOrNull(SemanticsProperties.Text).orEmpty().any{t->t.text==label}||it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
   try{
-   frames();click("Remove vocals: Off");assertEquals(SingPanelAction.Enabled(true),sent.last());click("Prepare instrumental");assertEquals(SingPanelAction.Prepare,sent.last())
+   frames();click("Remove vocals");assertEquals(SingPanelAction.Enabled(true),sent.last());click("Prepare instrumental");assertEquals(SingPanelAction.Prepare,sent.last())
    view=view.copy(job=SingJob("song",.4f));frames();assertTrue("Preparing instrumental: 40%" in scene.renderedText());click("Stop preparation");assertEquals(SingPanelAction.Stop,sent.last())
    view=view.copy(job=null,status=SingSongStatus.Ready);frames();val before=sent.size;click("Clear Sing instrumentals");assertEquals(before,sent.size);click("Clear instrumentals");assertEquals(SingPanelAction.Clear,sent.last());click("Done");assertEquals(SingPanelAction.Close,sent.last())
   }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
