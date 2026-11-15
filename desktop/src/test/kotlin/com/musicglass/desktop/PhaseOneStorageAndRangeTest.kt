@@ -49,7 +49,7 @@ class PhaseOneStorageAndRangeTest {
                 assertEquals(-1,source.readAt(bytes.size.toLong(),target,0,target.size))
             }
             truncate=true
-            assertFailsWith<IllegalStateException>{HttpRangeByteSource(uri,emptyMap(),directory)}
+            assertFailsWith<java.io.EOFException>{HttpRangeByteSource(uri,emptyMap(),directory)}
             assertTrue(directory.listFiles()!!.isEmpty(),"Failed source leaked its temporary media file")
         } finally {server.stop(0);directory.deleteRecursively()}
     }

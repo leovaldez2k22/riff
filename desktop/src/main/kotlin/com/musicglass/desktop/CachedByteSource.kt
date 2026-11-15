@@ -106,7 +106,8 @@ internal class HttpRangeByteSource(
                 require(actualStart == start && actualEnd == minOf(end,total-1) && total in 1..134217728L && actualEnd < total)
                 if (size >= 0 && size != total) throw IOException("Media representation changed size"); size=total
                 bytes=body.readNBytes((actualEnd-start+2).toInt())
-                check(bytes.size.toLong()==actualEnd-start+1) { "Truncated or oversized media range" }
+                // A range that ends early is a broken stream, not the song's end: recovery may retry it.
+                if(bytes.size.toLong()!=actualEnd-start+1)throw java.io.EOFException("Stream ended ${actualEnd-start+1-bytes.size} bytes early at $start")
             } else if (response.statusCode() == 200 && start == 0L) {
                 bytes=body.readNBytes(8388609);check(bytes.size <= 8388608) { "Media exceeds cache limit" };size=bytes.size.toLong()
             } else throw IOException("Media range HTTP ${response.statusCode()}")

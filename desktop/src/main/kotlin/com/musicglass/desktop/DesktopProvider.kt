@@ -189,8 +189,11 @@ internal class DesktopProvider(
     private suspend fun musicRequest(block:suspend ()->io.ktor.client.statement.HttpResponse):io.ktor.client.statement.HttpResponse=try{block()}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     private suspend fun musicPayload(response:io.ktor.client.statement.HttpResponse):JsonElement {
         if(musicSession!=null&&response.status.value==401)throw MusicSessionRefused()
-        val bytes=response.bodyAsChannel().toInputStream().use{it.readNBytes(4*1024*1024+1)}
-        require(bytes.size<=4*1024*1024){"Provider response exceeds byte limit"}
+        // An error answer's body is capped at 64 KiB; a successful page keeps its own 4 MiB limit.
+        val ok=response.status.value in 200..299
+        val limit=if(ok)4*1024*1024 else MAX_ERROR_BODY_BYTES
+        val bytes=response.bodyAsChannel().toInputStream().use{it.readAtMost(limit)}
+        if(ok)require(bytes.size<=limit){"Provider response exceeds byte limit"}
         val payload=runCatching{json.parseToJsonElement(bytes.toString(Charsets.UTF_8))}.getOrNull()
         val error=(payload as? JsonObject)?.get("error") as? JsonObject
         if(musicSession!=null&&error?.get("status")?.jsonPrimitive?.contentOrNull=="UNAUTHENTICATED")throw MusicSessionRefused()
