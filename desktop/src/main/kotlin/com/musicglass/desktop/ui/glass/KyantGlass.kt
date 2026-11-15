@@ -51,3 +51,12 @@ internal fun Modifier.kyantBackdropSource(backdrop:RiffBackdrop):Modifier {
     val layer=backdrop.kyant?:return this
     return if(backdrop.kyantReaders>0)layerBackdrop(layer) else this
 }
+
+/**
+ * Recovery R4.3: records the stage for glass pop-ups, only while one reads it. It is applied to the page's own content,
+ * never to anything that contains the pop-up: a layer can't draw itself.
+ */
+internal fun Modifier.kyantPageSource(backdrop:RiffBackdrop):Modifier {
+    val layer=backdrop.page?:return this
+    return if(backdrop.pageReaders>0)layerBackdrop(layer) else this
+}

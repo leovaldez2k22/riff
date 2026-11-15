@@ -156,3 +156,101 @@ Must show:
 PASS_LOCAL, the same run as Step 1 (see above): 1,307 tests / 261 suites, zero failures, one deliberate skip,
 provider-jvm PASS, source-drift PASS.
 
+## Step 3 – R4.3 – Glass pop-up host: capture, unfold, veil
+
+**Done 16 November 2026.**
+
+### The path: A, direct
+
+Part 1's spike (`03-popup-host/Spike-Popup.png`) put a shelf of coloured tiles inside the stage recording and drew a
+`Popup`-role glass panel over it from inside `androidx.compose.ui.window.Popup`, reading the page layer. The tiles bent
+and blurred in the right place, so **Path A works**: Compose Desktop's `Popup` shares the scene's Skia surface and
+coordinates with the recorded layer, and no screen-alignment adapter (Path B) or in-scene overlay (Path C) is needed.
+
+- `$D/Glass.kt` / `$D/DesktopGlass.kt` – `RiffBackdrop` gains `page` and `pageReaders`, recorded by `rememberLayerBackdrop()` beside the shell's.
+- `$D/ui/glass/KyantGlass.kt` – `Modifier.kyantPageSource(backdrop)` attaches the recording to the stage, only while
+  `pageReaders > 0`, so an unread page costs nothing.
+- `$D/DesktopWorkspace.kt` – the stage's `Column` carries `kyantPageSource`, inside the stage `Box` and outside every
+  overlay, so the layer never contains the pop-up that reads it.
+- `$D/ui/glass/RiffGlass.kt` – `riffGlass(Popup)` reads `backdrop.page` when there is one (the shell otherwise), and
+  counts its reader separately from the shell's. A surface outside the shell still falls back to Solid.
+
+### The host
+
+`$D/ui/glass/RiffGlassPopup.kt` (new):
+
+- `RiffGlassPopup(expanded, onDismissRequest, anchor, placement, modifier, width, veil, unfoldFrom, clearPlayerBar,
+  paneTitle, returnFocus, parent, content)` as the brief specifies.
+- **Placement:** `popupOffset` ports the phone's `playerMenuPosition`: a 12 dp margin, flip Below ↔ Above, `End` aligns
+  to the anchor's end edge, `Centre` centres, `clearPlayerBar` keeps it above the dock's top edge, and the height is
+  clamped to the window with the content scrolling inside.
+- **Glass:** the `Popup` role over the page layer; Solid is opaque grey with the rim.
+- **Motion:** the phone's `UnfoldShape` maths as the pure `unfoldRect(progress, anchor, w, h, corner, radius)` and the
+  `RiffUnfoldShape` used by `graphicsLayer`; `Animatable` progress with `settle` and `exit(selectionMs)`; `visible`
+  stays true until the fold ends; shadow 16 dp × progress; content `alpha = motionRamp(p, .18, .85)` and
+  `translationY = (1 − p) × RiffMotionTokens.menuRise`. The veil fades with `timed(screenMs)`/`exit(selectionMs)` **in
+  parallel** with the unfold, so the card never arrives empty; the dialog scales from 0.94 with `settle`.
+- **Veil (M49):** a 50 % black overlay (`RiffOpacity.popupVeil`), full window, dismisses on click; the panel is centred.
+- **Keyboard:** the panel is focusable and takes focus on open, Esc calls `onDismissRequest`, Tab traverses the rows
+  inside the pop-up's composition, and `returnFocus` is requested on close.
+- **Reduced motion:** the snap path in the same effect: appears and goes at once, the veil too.
+- **One at a time:** `RiffPopupRegistry` holds the open pop-up's id and dismiss callback. A second pop-up asks the first
+  to close, then takes the slot (the phone's rule); a sub-menu claims the same `parent` id without dismissing it.
+- `RiffGlassMenuRow`, `RiffGlassMenuDivider`, `RiffGlassMenuTitle` copy the phone's `RiffMenu`: 48 dp rows, 24 dp icon
+  20 dp in and 16 dp before the words, 17 sp Inter (14 sp detail), dividers inset 16 dp at 12 % white, the M13 hover wash.
+
+### Tokens and lint
+
+- `$D/ui/glass/RiffGlassTokens.kt` – `RiffGlassRoles.popupMargin` (12 dp), `unfoldFootprint` (20 dp), `popupShadow`
+  (16 dp) and `menuPadding` (8 dp, the phone's panel padding).
+- `$D/ui/theme/RiffTheme.kt` – `RiffOpacity.popupVeil = .50f`.
+- `$T/DesignLintTest.kt` – the bare-scroll rule now exempts `ui/glass/`, like `ui/kit/`: those are primitives whose
+  callers own the scrolling surface, and the phone's own menu scrolls inside its panel.
+
+### Tests
+
+- `$T/ui/RiffGlassPopupTest.kt` (new, eight tests):
+  - placement below the anchor and flipped above at the bottom; the 12 dp margin; above the player bar; `End` from
+    the anchor's right edge.
+  - `unfoldRect` at 0 is the 40 dp rounded footprint around the anchor and at 1 the full rectangle with
+    `RiffMenu.corner`; a tiny panel clamps the footprint and the radius.
+  - Esc dismisses; a pop-up stays composed while it folds and leaves after; reduced motion leaves at once; the page
+    reader count returns to 0.
+  - the registry: a second pop-up closes the first, a sub-menu does not, and a late release cannot take the slot.
+- `$T/ui/RiffGlassKitTest.kt` – the pop-up role now counts a *page* reader rather than a shell one.
+- `PopupAndMotionTest` still passes (checked).
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/03-popup-host/`:
+
+- `Spike-Popup.png` – Part 1.
+- `Popup-Menu-Bright.png`, `Popup-Menu-Dark.png`, `Popup-Menu-White.png` – the five-row menu (title, three rows, a
+  divider, two rows) over Home's two shelves on each cover. The tiles and the page's labels behind the panel are bent at
+  its rim and blurred inside; the ⋮ the menu opens from sits just above it.
+- `Popup-Dialog-Dark.png` – a centred dialog over the 50 % veil, with the page dimmed and its text smeared under the
+  frost.
+- `Popup-Solid.png` – the same menu at Solid: opaque `RiffColors.raised` with the rim.
+- `M46-unfold-strip.png` – the unfold at 0 / 25 / 50 / 100 %: a rounded footprint at the ⋮, then the panel opening with
+  its content fading in.
+- `M49-dialog-strip.png` – 0 % no veil, 25 % the veil and a faint card, 50 % mostly there, 100 % settled.
+
+Checked:
+
+- [x] The menu's five rows, two groups and divider are present and readable.
+- [x] The tiles behind the menu bend at the rim and blur inside.
+- [x] The dialog is centred, over a visible veil, and the page under it is dimmed and blurred.
+- [x] The unfold starts from the ⋮ and ends as the full panel.
+- [x] At Solid the menu is opaque and the rim is visible.
+- [x] No image is black or blank; no AWT window existed during rendering.
+
+Noted: the three menu images differ by their cover (gold, near-black, white), but the shell's readability scrim keeps
+every page dark, so the difference is subtle by design. The menu's frost at 22 dp is lighter than the dialog's at the
+same radius because Kyant blurs in the pop-up layer's own space, and a 290 dp menu layer is smaller than the dialog's
+full-window one; both call the phone's `blur(22 dp)` unchanged.
+
+### Lane
+
+PASS_LOCAL: 1,315 tests / 262 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
+source-drift PASS. One more suite than Step 2 (`RiffGlassPopupTest` and its eight tests).
+

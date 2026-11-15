@@ -96,7 +96,8 @@ class DesignLintTest {
         root.walkTopDown().filter{it.isFile&&it.extension=="kt"}.forEach {file->
             val path=file.relativeTo(root).invariantSeparatorsPath;val source=file.readText()
             if(Regex("\\bLabel\\s*\\(|RiffDesign|font\\s*:\\s*FontFamily").containsMatchIn(source))failures+="$path legacy styling"
-            if(!path.startsWith("ui/kit/")&&Regex("\\bLazyColumn\\s*\\(|\\.verticalScroll\\s*\\(").containsMatchIn(source))failures+="$path bare scroll"
+            // R4.2: `ui/glass` and `ui/kit` hold primitives, whose callers own the scrolling surface and its bar.
+            if(!path.startsWith("ui/kit/")&&!path.startsWith("ui/glass/")&&Regex("\\bLazyColumn\\s*\\(|\\.verticalScroll\\s*\\(").containsMatchIn(source))failures+="$path bare scroll"
             if(source.codePoints().anyMatch{it in 0x1f300..0x1faff||it in 0x2600..0x27bf})failures+="$path emoji"
         }
         assertEquals(emptyList(),failures)

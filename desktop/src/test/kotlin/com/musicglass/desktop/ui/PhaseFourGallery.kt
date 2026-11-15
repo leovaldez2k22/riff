@@ -30,9 +30,12 @@ internal object PhaseFourGallery {
     private const val STRIP_GAP = 8
     private const val STEP_MS = 8L
 
-    /** Renders [content] at each fraction of [durationMs] after `trigger` turns true, then joins them into one PNG. */
+    /**
+     * Renders [content] at each fraction of [durationMs] after `trigger` turns true, then joins them into one PNG.
+     * [folder] is the step's gallery folder under the phase root; motion strips default to `01-motion`.
+     */
     fun renderMotionStrip(name:String,size:IntSize,frames:List<Float> = listOf(0f,.25f,.5f,1f),durationMs:Int,
-        content:@Composable (trigger:Boolean) -> Unit):File = withOffscreenUi { ui ->
+        folder:String = "01-motion",content:@Composable (trigger:Boolean) -> Unit):File = withOffscreenUi { ui ->
         val shots=mutableListOf<org.jetbrains.skia.Image>()
         var trigger by mutableStateOf(false)
         val scene=ImageComposeScene(size.width,size.height,Density(1f),ui){
@@ -52,11 +55,11 @@ internal object PhaseFourGallery {
                 clock+=1_000_000L; kotlinx.coroutines.delay(STEP_MS)
             }
         } finally { scene.close() }
-        join(name,shots,size)
+        join(name,shots,size,folder)
     }
 
     /** Draws the frames side by side with [STRIP_GAP] between them and writes the PNG. */
-    private fun join(name:String,shots:List<org.jetbrains.skia.Image>,size:IntSize):File = withOffscreenUi { ui ->
+    private fun join(name:String,shots:List<org.jetbrains.skia.Image>,size:IntSize,folder:String):File = withOffscreenUi { ui ->
         val bitmaps=shots.map{it.toComposeImageBitmap()}
         val width=size.width*shots.size+STRIP_GAP*(shots.size-1)
         val scene=ImageComposeScene(width,size.height,Density(1f),ui){
@@ -69,7 +72,7 @@ internal object PhaseFourGallery {
             }
         }
         try {
-            val file=File(output,"01-motion/$name-strip.png").apply{parentFile.mkdirs()}
+            val file=File(output,"$folder/$name-strip.png").apply{parentFile.mkdirs()}
             val start=System.nanoTime()
             scene.render(0L).use {image->image.encodeToData()!!.use {file.writeBytes(it.bytes)}}
             renderTimes[file.name]=System.nanoTime()-start

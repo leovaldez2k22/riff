@@ -23,7 +23,8 @@ class RiffGlassKitTest {
     private fun style(quality: GlassQuality = GlassQuality.Full, intensity: Float = 1.5f, frosted: Boolean = true,
         frost: Float = .1f) = GlassStyle(intensity, frosted, frost, quality)
 
-    private fun readersAfterComposing(role: RiffGlassRole, quality: GlassQuality): Int {
+    /** The reader counts while a role is composed, as (shell readers, page readers); both are 0 after it leaves. */
+    private fun readersAfterComposing(role: RiffGlassRole, quality: GlassQuality): Pair<Int, Int> {
         var backdrop: RiffBackdrop? = null
         val scene = ImageComposeScene(200, 200, Density(1f), Dispatchers.Unconfined) {
             RiffTheme(false) {
@@ -34,15 +35,18 @@ class RiffGlassKitTest {
                 }
             }
         }
-        val during = try { scene.render(0L).close(); backdrop!!.kyantReaders } finally { scene.close() }
-        assertEquals(0, backdrop!!.kyantReaders, "the reader count returns to 0 after the surface leaves")
+        val during = try { scene.render(0L).close(); backdrop!!.kyantReaders to backdrop!!.pageReaders } finally { scene.close() }
+        assertEquals(0, backdrop!!.kyantReaders, "the shell reader count returns to 0 after the surface leaves")
+        assertEquals(0, backdrop!!.pageReaders, "the page reader count returns to 0 after the surface leaves")
         return during
     }
 
     @Test fun everyRoleRegistersExactlyOneReaderAtFullAndNoneAtSolid() {
         for (role in RiffGlassRole.entries) {
-            assertEquals(1, readersAfterComposing(role, GlassQuality.Full), "$role at Full reads the backdrop once")
-            assertEquals(0, readersAfterComposing(role, GlassQuality.Solid), "$role at Solid reads nothing")
+            // A pop-up bends the page, so it reads the stage's layer instead of the shell's.
+            assertEquals(if (role == RiffGlassRole.Popup) 0 to 1 else 1 to 0, readersAfterComposing(role, GlassQuality.Full),
+                "$role at Full reads one backdrop")
+            assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Solid), "$role at Solid reads nothing")
         }
     }
 

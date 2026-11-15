@@ -25,3 +25,17 @@ Not reached yet.
   `CanonicalTokens.kt` (generated, read-only) does not. I added `RiffGlassRoles.menuBlur = 22.dp` rather than editing a
   generated file. If the generator is changed later, move it back onto `RiffMenu`.
 
+### Step 3 – pop-up host: three notes, no blockers
+
+- **Path A worked, so no adapter was written.** Compose Desktop's `Popup` draws in the same scene as the stage, so
+  Kyant's `LayerBackdrop` recorded from the stage lines up under it. The spike image is `Spike-Popup.png`; the status
+  file records the finding.
+- **A menu's frost looks lighter than a dialog's at the same 22 dp.** Both call the phone's `blur(22 dp)` unchanged; Kyant
+  blurs in the pop-up layer's own space, and the full-window dialog layer is much larger than a 290 dp menu layer. I kept
+  the phone's value rather than inventing a per-role multiplier. Question for the owner: if menus read as too clear on
+  the desktop, raise `RiffGlassRoles.menuBlur` (22 → 28–32 dp) in one place; no other change is needed.
+- **The gallery's Home page is the fixture library's five songs, not a signed-in Home feed.** Using the real Home screen
+  would need the provider fixture host and would show invented "signed-in" rows; the brief only needs shelves the glass
+  can bend and blur. The two shelves are titled "Evening rotation" and "Made for you" and use `FixtureTracks` titles and
+  artists, so no data is invented.
+

@@ -53,6 +53,9 @@ internal class RiffBackdrop(val layer: GraphicsLayer) {
     /** Recovery R3.22: Kyant's own recording of the same source, and how many Kyant pieces read it. */
     var kyant: com.kyant.backdrop.backdrops.LayerBackdrop? = null
     var kyantReaders by mutableIntStateOf(0)
+    /** Recovery R4.3: the stage's own recording, which glass pop-ups read so they bend the page, not only the shell. */
+    var page: com.kyant.backdrop.backdrops.LayerBackdrop? = null
+    var pageReaders by mutableIntStateOf(0)
 }
 
 internal val LocalRiffBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null }
@@ -66,9 +69,11 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null 
 /** A backdrop of its own: a screen's background, or a slider's or a switch's track under its glass thumb. */
 @Composable internal fun rememberRiffBackdrop(): RiffBackdrop {
     val layer = rememberGraphicsLayer()
-    // Recovery R3.22: Kyant reads a layer of its own, recorded from the same source node.
+    // Recovery R3.22: Kyant reads a layer of its own, recorded from the same source node. R4.3 adds a second for the
+    // stage, which pop-ups read.
     val kyant = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    return remember(layer, kyant) { RiffBackdrop(layer).also { it.kyant = kyant } }
+    val page = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    return remember(layer, kyant, page) { RiffBackdrop(layer).also { it.kyant = kyant; it.page = page } }
 }
 
 /** Records what this draws into [backdrop] for the glass above it, while there is glass to read it. */
