@@ -316,4 +316,5 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 - [ ] Owner check: restart Riff after an autoplay extension and confirm the refresh icon still appears for the restored automatic tail.
 - [ ] Owner screen check: the queue header's time left reads like the phone's ("12 min left", "1 h 5 min left", "About 40 min left"), adds " · autoplay on" while an automatic entry is queued, and shows nothing for a live current song.
 - [ ] Owner screen check: loaded layer on a real stream, lyric label while dragging. Start a stream and confirm a fainter bar trails the fill as it loads (no layer for a live stream; a local file or complete download reads full); drag the seek bar and confirm the one-line lyric at the thumb, which disappears on release and never starts a lyrics request.
+- [ ] Owner screen check: the queue pane, expanded mini-player and full player show no "NOW PLAYING" heading (the full player still says "Buffering…" only while buffering), and F5 refreshes Home on the Home route and appears as "Refresh F5" in the shortcut list.
 

@@ -117,11 +117,52 @@ PASS_LOCAL: compile PASS, unit PASS 1,208 tests / 238 suites with zero failures/
 ### Held for the owner
 
 - Owner screen check: "loaded layer on a real stream, lyric label while dragging" in [unfinished-acceptance.md](unfinished-acceptance.md).
-- `docs/desktop/ported-files-pending-0.40.0.json` gains `SeekLyric.kt` ← `PlayerLyricLine.kt`.
+- `docs/desktop/ported-files-pending-0.40.0.json` gains `SeekLyric.kt` from `PlayerLyricLine.kt`.
 
 ### Notes
 
 The `bufferedPositionMs` field already crossed IPC, so no frame or protocol change was needed; its KDoc now states the new meaning. SABR streams have no total before they finish, so they show no layer until complete, as the brief allows.
+
+## Step 4 · R3.18 · Player and Home polish
+
+**Done 15 November 2026.** Four parts, each committed. Part 4 needed no code change.
+
+### 1. No NOW PLAYING headings
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/InspectorPane.kt` - the queue pane's `NOW PLAYING` text and its spacer are gone; the current-track row stays.
+- `desktop/src/main/kotlin/com/musicglass/desktop/MiniPlayer.kt` - the expanded mini-player's header drops the title and right-aligns Pin/Compact.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/NowPlayingStage.kt` - the full player says "Buffering…" only while buffering; the Back/menu row stays `SpaceBetween`.
+- No test asserted the removed strings. The `FocusedPlayer` route label and accessibility descriptions are unchanged, as the brief says.
+
+### 2. F5 refreshes Home
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/app/ShortcutRegistry.kt` - `Shortcut("refresh", KeyCombo(Key.F5), "Refresh")`, inactive while typing; `execute` dispatches `LoadHome` on the Home route and returns false elsewhere. `describe` already renders "F5".
+- `$T/ui/ShortcutRegistryTest.kt` - the chord matches, does nothing while typing, describes as "F5", dispatches `LoadHome` on Home and refuses on Search; the registry count is 28.
+- `DataAction` has no tooltip, so the Home Refresh button is unchanged; R3.1's kit brings tooltips.
+
+### 3. Offline Home offers Go to Downloads
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/OfflineFailure.kt` (new) - `offlineDownloadsShortcut(error, offline)` and `isOfflineFailure` (UnknownHost, Connect, NoRouteToHost, HttpConnectTimeout, UnresolvedAddress, up to five causes).
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HostSnapshot.kt` - `homeOffline: Boolean = false`, not the shared `PageState`.
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/HomeFeedController.kt` - set from the caught exception on failure and cleared by every successful publish.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HomeStage.kt`, `DesktopWorkspace.kt` - `HomeScreenState.offline`; the error row adds "Go to Downloads" (to `WorkspaceRoute.Downloads`) after Retry only when the rule says so.
+- `$T/OfflineFailureTest.kt` (new) and `$T/HomeOfflineUiTest.kt` (new): the phone's three rule cases, an UnknownHost, a wrapped ConnectException, an HTTP 500 and an unrelated IOException; the offline error shows both buttons and an online failure shows only Retry.
+
+### 4. Speed-dial labels on one line
+
+Already one line: `RiffText` defaults to `maxLines = 1` with an ellipsis, so both branches of `ProviderTile` truncate rather than wrap. Nothing changed, and the column count is left to R3.9.
+
+### Gallery
+
+`Home-offline-1280x800-1.0.png` in `desktop/artifacts/desktop/gallery/r3.18-player-home/`; the queue pane, `MiniExpanded` and `FocusedPlayer` images were re-checked and no longer show the heading, and `Home` still shows the speed dial.
+
+### Lane
+
+PASS_LOCAL (second run): compile PASS, unit PASS 1,215 tests / 240 suites with zero failures/skips, provider-jvm PASS.
+The first run failed `AllSilenceMixerTest.repeatAndTrackSleepRetainOccurrenceBoundariesOnAllQuietSongs` under lane load;
+the class then passed alone three times and the rerun passed. It is not one of the README's named flakes, so it is
+recorded here rather than dismissed; no code in this step touches the mixer's end-of-queue or sleep paths.
+
 
 
 
