@@ -23,8 +23,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.unit.dp
 import java.awt.Rectangle
 
-internal data class TitleBarState(val route:String,val mini:Boolean,val maximized:Boolean,val query:String="")
-internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search }
+internal data class TitleBarState(val route:String,val mini:Boolean,val maximized:Boolean,val query:String="",val canGoBack:Boolean=false,val canGoForward:Boolean=false)
+internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search,Back,Forward }
 
 @Composable internal fun TitleBar(
     state:TitleBarState,onCaption:(CaptionAction)->Unit,
@@ -34,6 +34,11 @@ internal enum class CaptionAction { RestoreMain,Minimize,Maximize,Close,Search }
     dragArea:@Composable (Modifier,@Composable ()->Unit)->Unit={modifier,body->Box(modifier){body()}}
 ) {
     Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight).riffGlassPanel(),verticalAlignment=Alignment.CenterVertically) {
+        // Recovery R3.10 (finding F6): the history buttons sit outside the drag area, so a click never starts a drag.
+        if(!state.mini){
+            RiffIconButton(RiffIcons.Back,"Back",shortcut="Alt+Left",enabled=state.canGoBack){onCaption(CaptionAction.Back)}
+            RiffIconButton(RiffIcons.Forward,"Forward",shortcut="Alt+Right",enabled=state.canGoForward){onCaption(CaptionAction.Forward)}
+        }
         dragArea(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned {at->val b=at.boundsInWindow();onCaptionBounds(Rectangle(b.left.toInt(),b.top.toInt(),b.width.toInt(),b.height.toInt()))}) {
             Box(Modifier.fillMaxSize().padding(start=RiffSpace.screenEdge),contentAlignment=Alignment.CenterStart) {
                 RiffText("RIFF  /  ${state.route.uppercase()}",style=RiffText.subtitle,color=RiffColors.muted)

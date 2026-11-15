@@ -1365,6 +1365,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Hover colours per Windows conventions, red close. Keep maximize-button hit-test code for Snap layouts, which `RenderingContractTest` checks.
   - **Verification Step:** Hit-test tests stay green. **Owner screen check:** Snap hover, Win+Z.
   - **Implementation / evidence, 8 November 2026:** Shared TitleBar preserves native caption/maximize hit-region callbacks, red close hover and accessible icon controls. Offscreen close input and hit-region regressions pass. Custom Close now shares native window close policy, fixing a carryover bypass of close-to-tray. Snap hover/Win+Z and real HWND lifecycle acceptance remain held, so this checkbox remains open.
+  - **Back and Forward added, R3.10 (15 November 2026):** Back and Forward are now visible at the left of the title bar as `RiffIconButton`s with "Alt+Left"/"Alt+Right" tooltips, disabled through `TitleBarState.canGoBack`/`canGoForward` and hidden in mini mode; they sit outside the drag area, so `onCaptionBounds` now starts after them and `chromeHitTest` (which uses the reported rectangle) is unchanged. `TitleBarSearchTest` covers both states, mini mode and the drag-area bounds. Snap hover and Win+Z stay an owner screen check, so the box remains open.
 
 - **[x] Task 5.14: Divider repair**
   - **Goal:** Panel resizing works.

@@ -258,6 +258,14 @@ internal object OffscreenGallery {
                     }
                 }}
             }
+            files+=renderScreen("TitleBar-back-forward",IntSize(1280,80),1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        Box(Modifier.fillMaxSize()){TitleBar(TitleBarState("Library",false,false,canGoBack=true,canGoForward=false),{})}
+                    }
+                }}
+            }
             // R3.8: the same track at the three queue positions; the play button must sit in the same place in all three.
             val playerTrack=FixtureTracks.all[1]
             val playerCases=listOf<Pair<String,Pair<Int?,Int?>>>("Player-first-song" to (null to 1),"Player-middle" to (0 to 2),"Player-last-song" to (1 to null))

@@ -313,13 +313,16 @@ fun main(rawArgs: Array<String>) {
 
                     ) {
                         TitleBar(TitleBarState(if(hostSnapshot.windowMode==WindowMode.Main)hostSnapshot.currentRoute.label else "Mini player",
-                            hostSnapshot.windowMode!=WindowMode.Main,windowState.placement==WindowPlacement.Maximized,hostSnapshot.searchQuery),
+                            hostSnapshot.windowMode!=WindowMode.Main,windowState.placement==WindowPlacement.Maximized,hostSnapshot.searchQuery,
+                            canGoBack=hostSnapshot.canNavigateBack,canGoForward=hostSnapshot.canNavigateForward),
                             onCaption={action->when(action) {
                                 CaptionAction.RestoreMain->host.dispatch(DesktopCommand.ShowMain)
                                 CaptionAction.Minimize->windowState.isMinimized=true
                                 CaptionAction.Maximize->windowState.placement=if(windowState.placement==WindowPlacement.Maximized)WindowPlacement.Floating else WindowPlacement.Maximized
                                 CaptionAction.Close->requestClose()
                                 CaptionAction.Search->{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++}
+                                CaptionAction.Back->host.dispatch(DesktopCommand.NavigateBack)
+                                CaptionAction.Forward->host.dispatch(DesktopCommand.NavigateForward)
                             }},
                             onCaptionBounds={rect->captionBounds.set(rect);nativeChrome?.captionBounds=rect},
                             onMaximizeBounds={rect->maximizeBounds.set(rect);nativeChrome?.maximizeBounds=rect},
