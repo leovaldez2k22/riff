@@ -35,7 +35,7 @@ import androidx.compose.ui.window.PopupProperties
             BlendPhase.Saved->{
                 RiffText("Saved ${view.name} · ${view.count} songs · ${view.shared} you both play",maxLines=4)
                 RiffText("Saved on this device, never to the account. Names still being looked up can fill in later.",color=RiffColors.muted,maxLines=4)
-                DataAction("Play saved Blend"){act(BlendAction.Play)}
+                RiffButton("Play saved Blend",{act(BlendAction.Play)})
             }
             BlendPhase.Code->{
                 RiffText("Only ordered song IDs · anyone who sees this code can read it.",color=RiffColors.muted,maxLines=2)
@@ -49,8 +49,8 @@ import androidx.compose.ui.window.PopupProperties
                     RiffText("${view.mine.size} top songs from the last 365 days",maxLines=2)
                     RiffText("The code contains only ordered song IDs. Anyone who sees it can read them. After you paste or drop a friend’s image, missing song names are looked up on YouTube Music. The merged playlist stays on this PC.",color=RiffColors.muted,maxLines=8)
                     Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                        DataAction("Show my code"){act(BlendAction.ShowCode)}
-                        DataAction("Paste code image (Ctrl+V)"){pasted()}
+                        RiffButton("Show my code",{act(BlendAction.ShowCode)})
+                        RiffButton("Paste code image (Ctrl+V)",{pasted()})
                     }
                     RiffText("Or drop one PNG, JPEG, BMP or GIF code image here. No webcam; text and links are never opened.",color=RiffColors.muted,maxLines=3)
                     RiffLazyColumn(Modifier.weight(1f,fill=false).heightIn(max=RiffBlend.previewMax).fillMaxWidth(),contentPadding=PaddingValues(bottom=RiffSpace.block)){
@@ -60,8 +60,8 @@ import androidx.compose.ui.window.PopupProperties
             }
         }
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-            if(view.phase==BlendPhase.Code)DataAction("Paste code image (Ctrl+V)"){pasted()}
-            DataAction("Close"){act(BlendAction.Close)}
+            if(view.phase==BlendPhase.Code)RiffButton("Paste code image (Ctrl+V)",{pasted()})
+            RiffButton("Close",{act(BlendAction.Close)},emphasis=ButtonEmphasis.Quiet)
         }
     }
 }

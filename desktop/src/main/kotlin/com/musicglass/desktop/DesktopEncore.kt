@@ -75,7 +75,7 @@ import kotlinx.coroutines.flow.*
     fun open(value:EncorePeriod){range=value.range;anchor=value.start}
     requestedDetail?.let{androidx.compose.ui.window.Popup(alignment=Alignment.Center,onDismissRequest={requestedDetail=null},properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
         RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.historyWidth).heightIn(max=RiffDesktop.historyHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).border(RiffDesktop.hairline,White.copy(alpha=RiffOpacity.selectionWash),RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
-            item{DataAction("Close history"){requestedDetail=null}}
+            item{RiffButton("Close history",{requestedDetail=null})}
             val value=detail
             if(value==null)item{RiffText(detailError?:"Reading your history…", style=RiffText.body, color=RiffColors.muted)}
             else{
@@ -90,15 +90,15 @@ import kotlinx.coroutines.flow.*
     }}
     val artistPhotos=rememberEncoreArtistPhotos(summary,host)
     RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.largeArtworkRadius)){
-        if(host.selectionHistoryAvailable)item{DataAction("Listening history"){selectingHistory=true}}
+        if(host.selectionHistoryAvailable)item{RiffButton("Listening history",{selectingHistory=true})}
         item{RiffText("Encore", style=RiffText.largeTitle, color=RiffColors.white);RiffText("Your listening, kept on this computer", style=RiffText.body, color=RiffColors.muted)}
         item{GlassSegmented(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
-            if(prior!=null)DataAction("‹ Previous"){open(prior)}else Spacer(Modifier.width(RiffDesktop.encoreArtwork))
+            if(prior!=null)RiffButton("‹ Previous",{open(prior)})else Spacer(Modifier.width(RiffDesktop.encoreArtwork))
             RiffText(if(range==EncoreRange.All)"All time"else "${period.start} — ${period.end.minusDays(1)}", style=RiffText.body, color=RiffColors.white)
             val next=period.next(today)
-            if(next!=null)DataAction("Next ›"){open(next)}else Spacer(Modifier.width(RiffDesktop.encoreArtwork))
+            if(next!=null)RiffButton("Next ›",{open(next)})else Spacer(Modifier.width(RiffDesktop.encoreArtwork))
         }}
         if(error!=null)item{RiffText(error!!, style=RiffText.body, color=RiffColors.muted)}
         val current=summary
@@ -113,15 +113,15 @@ import kotlinx.coroutines.flow.*
                     current.historyStart?.let{RiffText("History available since $it. Artist credits each receive the full heard time.", style=RiffText.subtitle, color=RiffColors.muted)}
                 }}
                 item{Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                    DataAction(if("${current.period.range}:${current.period.start}" in state.encoreSeen)"Watch Encore again"else"● Watch your Encore"){story=current;dispatch(DesktopCommand.MarkEncoreStorySeen(current.period))}
-                    DataAction("Export CSV"){chooseExport("csv",current)}
-                    DataAction("Export JSON"){chooseExport("json",current)}
+                    RiffButton(if("${current.period.range}:${current.period.start}" in state.encoreSeen)"Watch Encore again"else"● Watch your Encore",{story=current;dispatch(DesktopCommand.MarkEncoreStorySeen(current.period))})
+                    RiffButton("Export CSV",{chooseExport("csv",current)})
+                    RiffButton("Export JSON",{chooseExport("json",current)})
                 }}
                 pendingExport?.let{pending->item{Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                     RiffText("Replace ${pending.first.name}?", style=RiffText.body, color=RiffColors.white)
                     Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                        DataAction("Replace"){pendingExport=null;save(pending.first,pending.second,pending.third,true)}
-                        DataAction("Cancel"){pendingExport=null}
+                        RiffButton("Replace",{pendingExport=null;save(pending.first,pending.second,pending.third,true)})
+                        RiffButton("Cancel",{pendingExport=null})
                     }
                 }}}
                 exportStatus?.let{message->item{RiffText(message, style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}}
@@ -151,8 +151,8 @@ import kotlinx.coroutines.flow.*
                     else current.top("artist").filter{selectedGenre in facts?.get(it.title).orEmpty()}.forEach{RiffText(it.title, style=RiffText.body, color=RiffColors.muted)}
                 }
                 item{Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-                    DataAction("Minutes",selected=sort==EncoreSort.Minutes){sort=EncoreSort.Minutes}
-                    DataAction("Plays",selected=sort==EncoreSort.Plays){sort=EncoreSort.Plays}
+                    RiffChip("Minutes",sort==EncoreSort.Minutes,{sort=EncoreSort.Minutes})
+                    RiffChip("Plays",sort==EncoreSort.Plays,{sort=EncoreSort.Plays})
                 }}
                 items((if(kind==EncoreKind.ARTIST)current.top(kind,sort).withArtistPhotos(artistPhotos,current.top(EncoreKind.SONG,sort))else current.top(kind,sort)).take(if(expanded)100 else 5),key={it.key}){item->
                     Row(Modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically){
@@ -164,12 +164,12 @@ import kotlinx.coroutines.flow.*
                             if(current.previousListenedMs!=null)RiffText(if(!item.wasRanked)"New in this comparison"else when{(item.movement?:0)>0->"▲ ${item.movement}";(item.movement?:0)<0->"▼ ${-(item.movement?:0)}";else->"Same rank"}, style=RiffText.subtitle, color=RiffColors.muted)
                         }
                         Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
-                            if(kind==EncoreKind.SONG)DataAction("Play"){scope.launch{val track=host.encoreTrack(item.key);if(track!=null)dispatch(DesktopCommand.PlayTrack(track))else exportStatus="This track is no longer in the library."}}
-                            if(kind!="genre")DataAction("Your history"){requestedDetail=kind to item.key}
+                            if(kind==EncoreKind.SONG)RiffButton("Play",{scope.launch{val track=host.encoreTrack(item.key);if(track!=null)dispatch(DesktopCommand.PlayTrack(track))else exportStatus="This track is no longer in the library."}})
+                            if(kind!="genre")RiffButton("Your history",{requestedDetail=kind to item.key})
                         }
                     }
                 }
-                if(!expanded&&current.top(kind,sort).size>5)item{DataAction("See all"){expanded=true}}
+                if(!expanded&&current.top(kind,sort).size>5)item{RiffButton("See all",{expanded=true})}
                 item{Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                     RiffText("Listening habits", style=RiffText.settingsRow, color=RiffColors.white)
                     RiffText("${current.habits.streakDays} day streak · at least 10 minutes a day", style=RiffText.body, color=RiffColors.muted)
@@ -281,7 +281,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
                 drawArc(if(item.key==selected)White else Pink.copy(alpha=(1f-index*.12f).coerceAtLeast(.2f)),start,(sweep-1).coerceAtLeast(0f),false,Offset(width/2,width/2),Size(size.width-width,size.height-width),style=Stroke(width));start+=sweep
             }
         }
-        shown.forEach{item->DataAction("${item.title} · ${encoreTime(item.listenedMs)}"){selected=item.key;onSelect(item.key)}}
+        shown.forEach{item->RiffButton("${item.title} · ${encoreTime(item.listenedMs)}",{selected=item.key;onSelect(item.key)})}
         RiffText("Known genres for ranked artists; each artist's time is split across its first two genres.", style=RiffText.subtitle, color=RiffColors.muted)
     }
 }

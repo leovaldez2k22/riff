@@ -15,14 +15,14 @@ import androidx.compose.ui.Modifier
     val rows=page?.rows.orEmpty()
     RiffTrackSelectionScope(rows.map{it.key},rows.associate{it.key to it.song},listKey="history",dispatch=dispatch){
         RiffLazyColumn(Modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-            item{DataAction("Back to Encore",onClick=onBack);RiffText("Listening history",style=RiffText.largeTitle)}
+            item{RiffLink("Back to Encore",onBack);RiffText("Listening history",style=RiffText.largeTitle)}
             error?.let{message->item{RiffText(message)}}
             if(page==null)item{RiffText("Reading history…")}
             else if(rows.isEmpty())item{RiffText("No retained listening history")}
             items(rows,key={it.key}){row->TrackListRow(row.song,selectionKey=row.key){dispatch(DesktopCommand.PlayTrack(row.song))}}
             item{Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                if(offset>0)DataAction("Previous history page"){offset=(offset-500).coerceAtLeast(0)}
-                if(page?.hasMore==true)DataAction("More history"){offset+=500}
+                if(offset>0)RiffButton("Previous history page",{offset=(offset-500).coerceAtLeast(0)})
+                if(page?.hasMore==true)RiffButton("More history",{offset+=500})
             }}
         }
     }
