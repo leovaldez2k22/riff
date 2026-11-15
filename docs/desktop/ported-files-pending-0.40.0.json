@@ -12,6 +12,12 @@
       "android": "app/src/main/java/com/musicglass/personal/QueueTime.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "QueueTimeLeft, queueTimeLeft and queueTimeLeftLabel, with desktop SongItem lengths and a live song showing nothing."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/SeekLyric.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PlayerLyricLine.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "seekLyricLine: the line sung at the drag position, nothing between lines, for a gap or untimed lyrics."
     }
   ]
 }

@@ -71,8 +71,10 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
             PlaybackSpeedChip()
         }
         val shown=LocalDesktopHost.current?.state?.collectAsState()?.value?.visualizerShown?:false
+        val lyricHost=LocalDesktopHost.current
         VisualizerStrip(shown)
         PlayerTimeline(position,state.track.durationMs,{dispatch(DesktopCommand.SeekTo(it))},state.replay?.positionMs,
-            state.replay?.let{target->{dispatch(DesktopCommand.JumpToReplayPeak(target))}},probeName="player-time")
+            state.replay?.let{target->{dispatch(DesktopCommand.JumpToReplayPeak(target))}},probeName="player-time",
+            seekLyric={ms->val s=lyricHost?.state?.value;seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf{s.lyricsTrackId==state.track.id},ms)})
     }
 }

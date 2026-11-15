@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null) {
+internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isShuffle: Boolean, repeatMode: RepeatMode, inspectorTab: InspectorTab, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit, onVolumeChange: (Float) -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onToggleInspector: (InspectorTab) -> Unit, onOpenMiniPlayer: () -> Unit, onOpenFocusedPlayer: () -> Unit = {}, modifier: Modifier = Modifier, replay:ReplayPeakState?=null,onReplayJump:(()->Unit)?=null,seekLyric:((Long)->String?)?=null) {
     recompositionProbe("dock")
     val target=replay?.takeIf{onReplayJump!=null && it.scope==currentTrack.scope && it.trackId==currentTrack.id && !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs}
 
@@ -151,7 +151,7 @@ internal fun DesktopDock(currentTrack: SongItem, isPlaying: Boolean, isBuffering
 
                 // Timeline Seek Bar (click-to-seek, drag cancellation, keyboard increments, and accessibility).
                 // PLAN.md Task 3.4: its own composable, so a clock tick recomposes it and not the dock.
-                PlayerTimeline(position,currentTrack.durationMs,onSeek,target?.positionMs,onReplayJump)
+                PlayerTimeline(position,currentTrack.durationMs,onSeek,target?.positionMs,onReplayJump,seekLyric=seekLyric)
             }
 
             Spacer(Modifier.width(RiffDesktop.panelRadius))
@@ -316,7 +316,7 @@ private fun DockIconButton(
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time") {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null) {
     recompositionProbe(probeName)
     val peak=peakMs?.takeIf{onReplayJump!=null && it in 0 until durationMs}
     Column {
@@ -418,6 +418,11 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             if(peak!=null)Canvas(Modifier.matchParentSize().testTag("replay_peak_mark")) {
                 val x=size.width*(peak.toDouble()/durationMs).toFloat()
                 drawLine(RiffColors.pink,Offset(x,size.height/2-RiffDesktop.microInset.toPx()),Offset(x,size.height/2+RiffDesktop.microInset.toPx()),strokeWidth=RiffDesktop.hairline.toPx())
+            }
+            if(isDraggingSeek&&seekLyric!=null){
+                val lyric=remember(dragProgress){seekLyric.invoke((dragProgress*durationMs).toLong())}
+                if(lyric!=null)RiffText(lyric,style=RiffText.subtitle,color=RiffColors.white,maxLines=1,
+                    modifier=Modifier.align(Alignment.TopCenter).offset(y=-RiffDesktop.screenVerticalInset).testTag("seek_lyric"))
             }
         }
 
