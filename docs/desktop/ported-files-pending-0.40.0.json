@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueEnqueue.kt",
+      "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "EnqueueOutcome, enqueueOutcome, playNextIndex and the sameRecording rule, ported from the phone's 0.40.0 QueueCoordinator."
+    }
+  ]
+}

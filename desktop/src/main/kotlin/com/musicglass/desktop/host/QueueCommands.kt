@@ -38,7 +38,27 @@ internal class QueueCommands(private val host: HostContext) {
                     entries.addAll(queueOrder.nextSlot(entries.map{it.queueId},snapshot.asPresented().currentEntryId),added)
                     commitQueue(entries);added.forEach{queueOrder.userAdded(it.queueId)}
                 }
-                is DesktopCommand.AddTrackToQueue -> {require(command.track.available);addUserEntry(QueueEntry(song=command.track))}
+                is DesktopCommand.AddTrackToQueue -> {
+                    require(command.track.available)
+                    val entries=snapshot.queueEntries
+                    val current=entries.indexOfFirst{it.queueId==snapshot.asPresented().currentEntryId}
+                    when(enqueueOutcome(entries,current,command.track)) {
+                        EnqueueOutcome.Added -> addUserEntry(QueueEntry(song=command.track))
+                        EnqueueOutcome.Playing -> mutableState.value=snapshot.copy(notificationMessage=enqueueNotice(EnqueueOutcome.Playing))
+                        EnqueueOutcome.MovedNext -> {
+                            val existing=entries.indexOfFirst{sameRecording(it,command.track)}
+                            val target=checkNotNull(playNextIndex(existing,current))
+                            val list=entries.toMutableList()
+                            // Kept identity: the user's own pick now, not a recommendation passed over when it can't play.
+                            val moved=list.removeAt(existing).copy(automatic=false)
+                            list.add(target,moved)
+                            commitQueue(list)
+                            queueOrder.userAdded(moved.queueId)
+                            mutableState.value=snapshot.copy(notificationMessage=enqueueNotice(EnqueueOutcome.MovedNext))
+                        }
+                    }
+                }
+                DesktopCommand.RefreshSuggestions -> radioContinuation.refresh()
                 is DesktopCommand.AddFileToQueue -> addFile(command.file)
                 is DesktopCommand.ReorderQueue -> move(command.fromIndex, command.toIndex)
                 is DesktopCommand.ReorderQueueByEntryId -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {

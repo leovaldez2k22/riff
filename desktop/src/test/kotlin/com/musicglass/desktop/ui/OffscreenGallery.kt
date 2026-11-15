@@ -100,6 +100,13 @@ internal object OffscreenGallery {
                 val snapshot=host.state.value.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality)
                 files+=renderScreen("Cover-$cover-${quality.name}",IntSize(1280,800),1f){Shell(host,snapshot,IntSize(1280,800))}
             }
+            files+=renderScreen("Queue-refresh",IntSize(1280,800),1f) {
+                val songs=FixtureTracks.all
+                val entries=listOf(QueueEntry("gallery-a",songs[0]),QueueEntry("gallery-b",songs[1],automatic=true),QueueEntry("gallery-c",songs[2]))
+                val base=host.state.value
+                val snapshot=base.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentTrack=songs[0],currentEntryId="gallery-a",queueEntries=entries,inspectorTab=InspectorTab.Queue,reducedMotion=true)
+                Shell(host,snapshot,IntSize(1280,800))
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
