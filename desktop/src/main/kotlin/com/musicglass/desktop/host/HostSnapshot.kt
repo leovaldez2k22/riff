@@ -244,6 +244,10 @@ internal data class HostSnapshot(
     val collectionTracks:List<SongItem> = emptyList(),
     val collectionState:PageState<SongItem> = PageState.Empty,
     val searchStatus:String?=null,
+    /** R3.19: a new search is running while the previous query's rows stay, dimmed. */
+    val searchUpdating:Boolean=false,
+    /** The account scope the shown search rows were found under. */
+    val searchOwner:String?=null,
     val suggestions:SearchSuggestions=SearchSuggestions(),
     val searchSuggestionsEnabled:Boolean=true,
     val recentSearches:Map<String,List<String>> = emptyMap(),

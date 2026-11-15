@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -32,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList())
+internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false)
 @Composable internal fun SearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     if(state.mode==SearchMode.Lyrics){LyricsSearchStage(state,dispatch,modifier);return}
     val query=state.query;val catalog=state.catalog
@@ -40,6 +42,8 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     val onOpenAlbum:(String)->Unit={dispatch(DesktopCommand.OpenAlbumDetail(it))}
     var selectedFilter by remember { mutableStateOf("All") }
     val filters = listOf("All", "Songs", "Artists", "Albums", "Lyrics")
+    val updating=state.updating&&query.isNotBlank()&&(state.cards.isNotEmpty()||catalog.searchResults.isNotEmpty()||catalog.all.isNotEmpty())
+    val rowAlpha=if(updating)RiffOpacity.searchUpdating else 1f
 
     val matchingTracks = remember(query, catalog, state.cards) {
         if (query.isBlank()) catalog.all
@@ -77,6 +81,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         }
         // Category Filter Chips
         item {
+            Box {
             RiffLazyRow(Modifier.height(RiffDesktop.desktopRowHeight),horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 items(filters) { filter ->
                     val isSelected = selectedFilter == filter
@@ -91,19 +96,21 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                     }
                 }
             }
+            if(updating)Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(RiffDesktop.hairline).background(RiffColors.pink).testTag("search_updating"))
+            }
         }
 
-        if(selectedFilter=="All"&&topSong!=null)item{RiffText("TOP SONG",style=RiffText.subtitle,color=RiffColors.muted);TrackListRow(topSong.song()){onPlayTrack(topSong.song())}}
-        if(selectedFilter=="All")state.top?.takeUnless{it.videoId!=null&&it.kind==CatalogKind.Song}?.let{card->item{
+        if(selectedFilter=="All"&&topSong!=null)item{Box(Modifier.alpha(rowAlpha)){RiffText("TOP SONG",style=RiffText.subtitle,color=RiffColors.muted);TrackListRow(topSong.song()){onPlayTrack(topSong.song())}}}
+        if(selectedFilter=="All")state.top?.takeUnless{it.videoId!=null&&it.kind==CatalogKind.Song}?.let{card->item{Box(Modifier.alpha(rowAlpha)){
             RiffProviderCardContextMenu(card) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.raised).riffClickable(role=Role.Button){if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}}.padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)){
                 Box(Modifier.size(RiffTopResult.artwork).clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song()))
                 Column{RiffText("TOP RESULT", style=RiffText.subtitle, color=RiffColors.muted);RiffText(card.title, style=RiffText.headline.copy(fontSize=RiffTopResult.title), color=RiffColors.white);RiffText("${card.kind.name} · ${card.subtitle}", style=RiffText.body, color=RiffColors.muted, maxLines=3)}
             }
             }
-        }}
+        }}}
         val remoteCollections=state.cards.filter{it.browseId!=null&&when(selectedFilter){"Artists"->it.kind==CatalogKind.Artist;"Albums"->it.kind==CatalogKind.Album;"All"->it.kind in setOf(CatalogKind.Artist,CatalogKind.Album,CatalogKind.Playlist,CatalogKind.Podcast);else->false}}
-        items(remoteCollections){card->ProviderTile(card,false,dispatch,compact=true)}
+        items(remoteCollections){card->Box(Modifier.alpha(rowAlpha)){ProviderTile(card,false,dispatch,compact=true)}}
         // Results Section or Empty State
         if (query.isNotBlank() && matchingTracks.isEmpty() && matchingAlbums.isEmpty() && remoteCollections.isEmpty() && state.status==null) {
             item {
@@ -112,22 +119,22 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         } else {
             if (selectedFilter in listOf("All", "Songs")) {
                 item {
-                    RiffText("SONGS · ${catalog.searchResults.size} provider / ${matchingTracks.count{it.scope=="local"}} local", style=RiffText.subtitle, color=RiffColors.muted)
+                    Box(Modifier.alpha(rowAlpha)){RiffText("SONGS · ${catalog.searchResults.size} provider / ${matchingTracks.count{it.scope=="local"}} local", style=RiffText.subtitle, color=RiffColors.muted)}
                 }
                 items(matchingTracks.filterNot{selectedFilter=="All"&&topSong?.videoId!=null&&it.id=="youtube:${topSong.videoId}"}) { track ->
-                    TrackListRow(track = track, onClick = { onPlayTrack(track) })
+                    Box(Modifier.alpha(rowAlpha)){TrackListRow(track = track, onClick = { onPlayTrack(track) })}
                 }
             }
 
             if (selectedFilter in listOf("All", "Albums") && matchingAlbums.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(RiffSpace.rowGap))
-                    RiffText("ALBUMS (${matchingAlbums.size})", style=RiffText.subtitle, color=RiffColors.muted)
+                    Box(Modifier.alpha(rowAlpha)){RiffText("ALBUMS (${matchingAlbums.size})", style=RiffText.subtitle, color=RiffColors.muted)}
                 }
                 item {
                     RiffLazyRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                         items(matchingAlbums) { album ->
-                            AlbumCard(album = album, onClick = { onOpenAlbum(album.id) })
+                            Box(Modifier.alpha(rowAlpha)){AlbumCard(album = album, onClick = { onOpenAlbum(album.id) })}
                         }
                     }
                 }

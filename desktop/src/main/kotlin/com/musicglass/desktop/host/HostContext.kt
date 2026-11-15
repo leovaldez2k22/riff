@@ -379,7 +379,7 @@ internal class HostContext(
                     playlistImports.restore()
                     lyricsJob?.cancel();lyricsRequestGeneration++;lyricsChoiceMemory.clear();lyricsMemoryKey=null
                     searchJob?.cancel();suggestionsJob?.cancel();searchGeneration.incrementAndGet()
-                    mutableState.value=snapshot.copy(searchQuery="",lyricsSearchHits=emptyList(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null)
+                    mutableState.value=snapshot.copy(searchQuery="",lyricsSearchHits=emptyList(),searchResults=emptyList(),searchCards=emptyList(),searchTopResult=null,suggestions=SearchSuggestions(),searchStatus=null,searchUpdating=false,searchOwner=null)
                     lyricsSearchSource?.let {source->launchLyricsWork{source.invalidate()}}
                     mutableState.value=snapshot.copy(lyricsState=LyricsLoadState.Idle,lyricsTrackId=null,lyricsTrackScope=null,lyricsSelection=LyricsSourceSelection())
                     previous=token

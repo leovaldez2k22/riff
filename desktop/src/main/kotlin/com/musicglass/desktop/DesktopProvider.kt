@@ -101,7 +101,7 @@ internal class DesktopProvider(
         // Keep the primary endpoint's type: a collection's play button is not a song row.
         val music = try { parseDesktopSearchResult(root) }
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
-        val songs=try {
+        val songs=if(hasStrongSongMatch(music.cards,query))emptyList() else try {
             val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
             if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
         }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}

@@ -36,6 +36,12 @@
       "android": "app/src/main/java/com/musicglass/personal/PlayerPresentation.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSearchSuggestions.kt",
+      "android": "app/src/main/java/com/musicglass/personal/SearchSuggestions.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "hasStrongSongMatch: skip the Songs-only request when the All answer already shows the exact song."
     }
   ]
 }
