@@ -1,0 +1,91 @@
+package com.musicglass.desktop
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+
+/** Recovery R4.4: a slider lies along its track (the kit) or stands up it (the volume pill, Step 7). */
+internal enum class LiquidSliderOrientation { Horizontal, Vertical }
+
+/**
+ * Where the thumb's leading edge sits along a [track]-long slider with a [thumb]-long thumb: 0 at the start and
+ * `track − thumb` at the end, in both orientations. The pure part of the drawing, so the mapping is testable.
+ */
+internal fun liquidThumbOffset(fraction: Float, track: Float, thumb: Float): Float =
+    ((track - thumb).coerceAtLeast(0f) * fraction.coerceIn(0f, 1f))
+
+/**
+ * Recovery R4.4: the phone's slider, drawn as Kyant glass. A 6 dp track, grey at 36 % with the accent filled up to
+ * [fraction], and a `Control`-glass thumb 40×24 (24×40 when vertical). While [held] the thumb grows
+ * ×[RiffLiquidSlider.PRESSED_SCALE] from its centre; the swell happens in a graphics layer, so the track never moves.
+ * Reduced motion and Solid keep the thumb at rest.
+ *
+ * The caller owns the gesture and the semantics, as the kit's `RiffSlider` does.
+ */
+@Composable
+internal fun LiquidSliderFace(fraction: Float, held: Boolean,
+    orientation: LiquidSliderOrientation = LiquidSliderOrientation.Horizontal, modifier: Modifier = Modifier) {
+    val motion = LocalMotionPolicy.current
+    val accent = LocalAccent.current
+    val solid = LocalGlassStyle.current.quality == GlassQuality.Solid
+    val press by animateFloatAsState(if (held && !motion.reduced && !solid) 1f else 0f,
+        GlassMotion.settle(motion), label = "liquid slider thumb")
+    val horizontal = orientation == LiquidSliderOrientation.Horizontal
+    val thumb = if (horizontal) RiffLiquidSlider.thumb else RiffLiquidSlider.thumb.flipped()
+    val capsule = RoundedCornerShape(50)
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+        val trackLength: Dp = if (horizontal) maxWidth else maxHeight
+        val thumbLength: Dp = if (horizontal) thumb.width else thumb.height
+        val travel = liquidThumbOffset(fraction, with(density) { trackLength.toPx() }, with(density) { thumbLength.toPx() })
+        Box(
+            Modifier
+                .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)
+                else Modifier.fillMaxHeight().width(RiffLiquidSlider.track))
+                .background(RiffLiquidSlider.trackColour, capsule),
+        )
+        Box(
+            Modifier
+                .then(if (horizontal) Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(RiffLiquidSlider.track)
+                else Modifier.fillMaxHeight(fraction.coerceIn(0f, 1f)).width(RiffLiquidSlider.track))
+                .background(accent, capsule),
+        )
+        val grow = 1f + (RiffLiquidSlider.PRESSED_SCALE - 1f) * press
+        val place = if (horizontal) Modifier.offset { IntOffset(travel.roundToInt(), 0) }
+        else Modifier.offset { IntOffset(0, travel.roundToInt()) }
+        Box(
+            place.size(thumb)
+                .graphicsLayer {
+                    scaleX = grow
+                    scaleY = grow
+                }
+                .then(
+                    if (solid) Modifier.background(RiffColors.white, capsule)
+                    else Modifier.riffGlass(RiffGlassRole.Control, capsule)
+                        .background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule)
+                ),
+        )
+    }
+}
+
+/** The same capsule, standing up: 40×24 becomes 24×40. */
+private fun DpSize.flipped() = DpSize(height, width)

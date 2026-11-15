@@ -11,6 +11,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
 
@@ -58,7 +60,13 @@ import androidx.compose.ui.semantics.*
         }
         Spacer(Modifier.height(RiffDesktop.detailGap))
         val fraction=((value-range.start)/span).coerceIn(0f,1f)
-        Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).pointerInput(range,step){awaitEachGesture{
+        Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget)
+            // One notch of the wheel is one step, down for less and up for more (R4.4).
+            .onPointerEvent(PointerEventType.Scroll){event->
+                val dy=event.changes.firstOrNull()?.scrollDelta?.y?:0f
+                if(dy!=0f){set(if(dy<0f)value+step else value-step);event.changes.forEach{it.consume()}}
+            }
+            .pointerInput(range,step){awaitEachGesture{
             val down=awaitFirstDown();down.consume();held=true
             fun send(point:androidx.compose.ui.geometry.Offset){set(range.start+(point.x/size.width).coerceIn(0f,1f)*span)}
             send(down.position);var pressed=true

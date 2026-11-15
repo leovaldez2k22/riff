@@ -143,22 +143,9 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     }),contentAlignment=Alignment.Center){content()}
 }
 
-@Composable internal fun SwitchFace(checked:Boolean)=GlassSwitch(checked)
+@Composable internal fun SwitchFace(checked:Boolean)=RiffLiquidSwitch(checked)
 
-@Composable internal fun SliderFace(fraction:Float,held:Boolean) {
-    val accent=LocalAccent.current
-    val track=rememberRiffBackdrop()
-    BoxWithConstraints(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget),contentAlignment=Alignment.CenterStart) {
-        val thumb=RiffGlassControl.thumb
-        val travel=(maxWidth-thumb.width).coerceAtLeast(RiffDesktop.zero)
-        Canvas(Modifier.fillMaxWidth().height(RiffDesktop.microInset)) {
-            val corner=androidx.compose.ui.geometry.CornerRadius(size.height/2)
-            drawRoundRect(RiffColors.white.copy(alpha=RiffOpacity.rim),cornerRadius=corner)
-            drawRoundRect(accent,size=androidx.compose.ui.geometry.Size(size.width*fraction.coerceIn(0f,1f),size.height),cornerRadius=corner)
-        }
-        Box(Modifier.offset(x=travel*fraction.coerceIn(0f,1f))){GlassThumb(held,track)}
-    }
-}
+@Composable internal fun SliderFace(fraction:Float,held:Boolean)=LiquidSliderFace(fraction,held)
 
 @Composable internal fun SegmentedFace(labels:List<String>,selected:Int,onSelect:(Int)->Unit,tag:String,
     onLongPress:((Int)->Unit)?,tags:List<String>?,modifier:Modifier=Modifier) {

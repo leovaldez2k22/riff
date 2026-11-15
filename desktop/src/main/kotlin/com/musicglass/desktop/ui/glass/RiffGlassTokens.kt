@@ -25,6 +25,10 @@ internal object RiffLiquidSwitch {
     val lensHeight = 5.dp
     val lensAmount = 10.dp
     val shadow = 4.dp
+    /** Held, the thumb swells to this scale (the phone's `LIQUID_PRESSED_SCALE`). */
+    const val PRESSED_SCALE = 1.5f
+    /** The off track: the phone's `LIQUID_TRACK`, grey at 36 %. */
+    val trackColour = Color(0xFF787880).copy(alpha = .36f)
 }
 
 /** Kyant's pop-out tab selection, at the demo's sizes. */
@@ -49,6 +53,8 @@ internal object RiffLiquidSlider {
     val lensAmount = 14.dp
     val shadow = 4.dp
     const val PRESSED_SCALE = 1.5f
+    /** The track under the accent: the phone's `LIQUID_SLIDER_TRACK`, grey at 36 %. */
+    val trackColour = Color(0xFF787880).copy(alpha = .36f)
 }
 
 /** The one family of Kyant glass every surface uses (Phase 4 rule 12). The old [GlassRole] stays until Step 24. */
