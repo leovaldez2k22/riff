@@ -1,0 +1,84 @@
+package com.musicglass.desktop
+
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.input.pointer.PointerButtons
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.yield
+import java.io.File
+import org.junit.Test
+import kotlin.test.*
+
+/** Recovery R3.2: Settings is rows with kit controls, never text toggles. */
+class SettingsRowsTest {
+    private class Rig(val scene:ImageComposeScene,val state:MutableState<DesktopSettings>,val sent:MutableList<DesktopCommand>) {
+        var frame=0L
+        suspend fun frames(){repeat(6){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000).close();yield()}}
+        fun nodes():List<SemanticsNode>{
+            fun all(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::all)
+            return scene.semanticsOwners.flatMap{all(it.rootSemanticsNode)}
+        }
+        fun text(value:String)=nodes().first{it.config.getOrNull(SemanticsProperties.Text).orEmpty().any{line->line.text==value}}
+        fun click(value:String){
+            val node=text(value);val at=node.boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press,at,buttons=PointerButtons(isPrimaryPressed=true))
+            scene.sendPointerEvent(PointerEventType.Release,at,buttons=PointerButtons())
+        }
+        fun setProgress(label:String,value:Float){
+            val node=nodes().first{it.config.getOrNull(SemanticsProperties.ContentDescription)?.any{line->line.toString()==label}==true}
+            node.config[SemanticsActions.SetProgress].action!!.invoke(value)
+        }
+        fun switchCount()=nodes().count{it.config.getOrNull(SemanticsProperties.Role)==Role.Switch}
+    }
+    private fun withRig(section:SettingsSection,initial:DesktopSettings=DesktopSettings(),block:suspend (Rig)->Unit)=withOffscreenUi {ui->
+        val state=mutableStateOf(initial);val sent=mutableListOf<DesktopCommand>()
+        val scene=ImageComposeScene(1100,1100,Density(1f),ui){RiffTheme(true){
+            RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                SettingsStage(state.value,{sent+=it},initialSection=section)
+            }
+        }}
+        val rig=Rig(scene,state,sent)
+        try{block(rig)}finally{scene.close()}
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    @Test fun appearanceRowsAreSingleSwitchesAndDispatch()=withRig(SettingsSection.Appearance){r->
+        r.frames()
+        assertEquals(6,r.switchCount(),"Frosted glass, use accent, blur, visualizer, reduced motion, mood filters")
+        r.click("Reduced motion");r.frames()
+        assertTrue(DesktopCommand.SetReducedMotion(true) in r.sent)
+        r.click("Frosted glass");r.frames()
+        assertTrue(DesktopCommand.SetFrostedGlass(false) in r.sent)
+    }
+
+    @Test fun theCacheSliderAtIndexThreeDispatches512MB()=withRig(SettingsSection.Playback){r->
+        r.frames()
+        r.setProgress("Stream cache",3f);r.frames()
+        val policy=assertIs<DesktopCommand.SetStreamingPolicy>(r.sent.last()).policy
+        assertEquals(512L*1024*1024,policy.cacheSizeBytes)
+    }
+
+    @Test fun glassIntensityAtTheEndDispatchesOneHundredAndFiftyPercent()=withRig(SettingsSection.Appearance){r->
+        r.frames()
+        r.setProgress("Glass intensity",1.5f);r.frames()
+        assertEquals(DesktopCommand.SetGlassIntensity(1.5f),r.sent.last())
+    }
+
+    @Test fun frostIntensityShowsOnlyWhileFrostedGlassIsOn() {
+        withRig(SettingsSection.Appearance,DesktopSettings(frostedGlass=true)){r->
+            r.frames();assertTrue(r.scene.renderedText().contains("Frost intensity"))
+        }
+        withRig(SettingsSection.Appearance,DesktopSettings(frostedGlass=false)){r->
+            r.frames();assertFalse(r.scene.renderedText().contains("Frost intensity"))
+        }
+    }
+
+    @Test fun theStageHasNoTextTogglesAndNoDataAction() {
+        val source=File("src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt").readText()
+        assertFalse(source.contains(": On\""));assertFalse(source.contains(": Off\""));assertFalse(source.contains("DataAction"))
+    }
+}

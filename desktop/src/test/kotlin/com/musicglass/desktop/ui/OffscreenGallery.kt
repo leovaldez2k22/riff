@@ -191,6 +191,16 @@ internal object OffscreenGallery {
                     }
                 }}
             }
+            for(section in listOf(SettingsSection.Appearance,SettingsSection.Sound,SettingsSection.Playback,SettingsSection.Privacy,SettingsSection.Desktop))files+=renderScreen("Settings-${section.label}",IntSize(1280,800),1f) {
+                val settings=DesktopSettings.from(host.state.value)
+                RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
+                    LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
+                    RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
+                        SettingsStage(settings,host::dispatch,initialSection=section)
+                    }
+                }}
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {

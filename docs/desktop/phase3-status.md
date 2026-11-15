@@ -277,6 +277,28 @@ Checking the Solid image exposed an existing bug: `GlassSegmented` painted its S
 PASS_LOCAL: compile PASS, unit PASS 1,247 tests / 250 suites with zero failures/skips, provider-jvm PASS; source
 drift PASS.
 
+## Step 10 · R3.2 · Settings rows
+
+**Done 15 November 2026.**
+
+### Files
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt` - rewritten around the kit: sections are `RiffChip`s (a column when wide, a wrapping `FlowRow` when narrow); every on/off setting is a `RiffSwitchRow`; glass quality and the two network choices are `RiffSegmentedRow`s; glass intensity, frost intensity, boost level and stream cache are `RiffSlider`s (the cache slider indexes the six sizes, labelled "256 MB"/"1 GB"); output devices are `RiffChip`s; actions are `RiffButton`s and Scrobbling/Diagnostics are `RiffLink`s. `SettingsToggle` is deleted and `DataAction` no longer appears in the file. A new Appearance "Look & feel" card edits glass intensity, frosted glass, frost intensity (shown only while frosted) and quality; the "Accent" card has eight `AccentSwatch`es (radio semantics) and the tint switch, disabled while Rose is chosen.
+- `desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/RiffTheme.kt` - `RiffDesktop.sliderWidth` (240 dp, commented) so settings sliders line up.
+- `$T/SettingsRowsTest.kt` (new) - Appearance has exactly six switches and clicks dispatch `SetReducedMotion`/`SetFrostedGlass`; the cache slider at index 3 asks for 512 MB; glass intensity at its maximum dispatches 1.5; Frost intensity is hidden while Frosted glass is off; a source guard rejects `": On"`, `": Off"` and `DataAction` in the stage.
+- Updated `$T/AllSilenceSettingsTest.kt`, `$T/SilenceSettingsTest.kt` and `$T/StreamingSettingsTest.kt` to click the new rows and segments (by tag or `SetProgress`) instead of the removed text toggles. `NeverPlayUiTest` and `DataTransferStageTest` needed no change.
+
+### Gallery
+
+`Settings-Appearance`, `Settings-Sound`, `Settings-Playback`, `Settings-Privacy` and `Settings-Desktop` at 1280x800 in `desktop/artifacts/desktop/gallery/r3.2-settings/`.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,252 tests / 251 suites with zero failures/skips, provider-jvm PASS; source
+drift PASS. The first run failed `RouteUiTest`, which still expected the old "Resume when the output comes back: Off"
+text; it now checks the row labels and passed alone before this run.
+
+
 
 
 

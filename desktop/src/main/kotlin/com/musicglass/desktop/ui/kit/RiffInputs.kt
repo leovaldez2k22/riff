@@ -9,6 +9,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.*
 @Composable internal fun RiffSwitchRow(label:String,checked:Boolean,onCheckedChange:(Boolean)->Unit,
     modifier:Modifier=Modifier,description:String?=null,enabled:Boolean=true) {
     Row(modifier.fillMaxWidth().toggleable(value=checked,role=Role.Switch,enabled=enabled,onValueChange=onCheckedChange)
+        .then(if(enabled)Modifier else Modifier.alpha(RiffOpacity.quiet))
         .semantics{if(!enabled)disabled()}.padding(vertical=RiffDesktop.compactGap),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             RiffText(label,style=RiffText.body)

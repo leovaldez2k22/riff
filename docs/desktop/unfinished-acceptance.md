@@ -320,4 +320,5 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 - [ ] Owner screen check: dock failure and Retry. A real playback fault shows its message in pink on the dock's second line and turns the play button into Retry; pressing it starts playback again. While buffering and wanted, the line reads "Loading…".
 - [ ] Owner screen check: search dimming. Typing a second query keeps the first result rows, dimmed, under a thin progress line until the new answer arrives; a blank query clears them.
 - [ ] Owner screen check: the default glass reads like the phone's 0.30.0 (150 % intensity, frost 10 %), and a chosen accent (e.g. Violet) recolours the selection check.
+- [ ] Owner screen check: Settings rows at 100 % and 150 % Windows scale. Every row shows its label left and control right, no "On/Off" text toggle or cycling pill remains, sliders and switches align, and nothing clips; the accent swatches and the frost row's visibility behave as described.
 

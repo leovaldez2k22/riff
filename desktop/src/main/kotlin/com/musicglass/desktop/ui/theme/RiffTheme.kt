@@ -93,6 +93,8 @@ internal object RiffDesktop {
     // Windows caption targets deliberately follow desktop chrome rather than phone touch targets.
     val captionWidth=46.dp
     val searchMinimum=180.dp
+    /** R3.2: a settings slider's width, so labels and controls line up down the page. */
+    val sliderWidth=240.dp
     val searchMaximum=280.dp
     val scrollbarIdleMs=1000L
     val tooltipDelayMs=500

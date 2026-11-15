@@ -1,66 +1,92 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import kotlin.math.roundToInt
 
 internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer") }
 
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState()) {
+/** Recovery R3.2: a desktop settings page. Every row is a label and a kit control; nothing is a text toggle. */
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
-    val glassQuality=state.glassQuality;val reducedMotion=state.reducedMotion;val volumeBoost=state.volumeBoost;val crossfadeEnabled=state.crossfadeEnabled
-    val onSetGlassQuality:(GlassQuality)->Unit={dispatch(DesktopCommand.SetGlassQuality(it))}
-    val onSetReducedMotion:(Boolean)->Unit={dispatch(DesktopCommand.SetReducedMotion(it))}
-    val onSetVolumeBoost:(Boolean)->Unit={dispatch(DesktopCommand.SetVolumeBoost(it))}
-    var section by remember{mutableStateOf(SettingsSection.Appearance)}
+    val reducedMotion=state.reducedMotion
+    var section by remember{mutableStateOf(initialSection)}
+    @Composable fun SectionControl(value:SettingsSection,modifier:Modifier=Modifier){
+        RiffChip(value.label,section==value,{section=value},modifier)
+    }
     BoxWithConstraints(modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
         val wide=maxWidth>=RiffDesktop.tableAlbumThreshold
-        @Composable fun Sections() {
-            SettingsSection.entries.forEach{value->DataAction(value.label,selected=section==value){section=value}}
-        }
-        @Composable fun Detail(modifier:Modifier) {
-            if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,modifier);return}
-            if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,modifier);return}
-            RiffLazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        @Composable fun Detail(contentModifier:Modifier) {
+            if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,contentModifier);return}
+            if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,contentModifier);return}
+            RiffLazyColumn(contentModifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 item{RiffText(section.label,style=RiffText.largeTitle)}
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
                     SettingsSection.Appearance->{
-                        item{SettingsCard("Glass quality") {GlassQuality.entries.forEach{quality->DataAction(quality.name,selected=quality==glassQuality){onSetGlassQuality(quality)}}}}
-                        item{SettingsCard("Lyrics") {SettingsToggle("Blur other lyric lines",state.lyricsBlur){dispatch(DesktopCommand.SetLyricsBlur(it))}}}
-                        item{SettingsCard("Visualizer") {SettingsToggle("Show visualizer",state.visualizerShown){dispatch(DesktopCommand.SetVisualizerShown(it))}}}
-                        item{SettingsCard("Motion") {SettingsToggle("Reduced motion",reducedMotion){onSetReducedMotion(it)}}}
-                        item{SettingsCard("Home") {SettingsToggle("Mood filters",state.moodFiltersEnabled){dispatch(DesktopCommand.SetMoodFilters(it))}}}
+                        item{SettingsCard("Look & feel") {
+                            RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
+                                Modifier.width(RiffDesktop.sliderWidth),step=.05f,valueText={"${(it*100).roundToInt()} %"})
+                            RiffSwitchRow("Frosted glass",state.frostedGlass,{dispatch(DesktopCommand.SetFrostedGlass(it))})
+                            if(state.frostedGlass)RiffSlider("Frost intensity",state.frostIntensity,0f..1.5f,{dispatch(DesktopCommand.SetFrostIntensity(it))},
+                                Modifier.width(RiffDesktop.sliderWidth),step=.05f,valueText={"${(it*100).roundToInt()} %"})
+                            RiffSegmentedRow("Glass quality",GlassQuality.entries.map{it.name},state.glassQuality.ordinal,
+                                {dispatch(DesktopCommand.SetGlassQuality(GlassQuality.entries[it]))},"settings_glass_quality")
+                        }}
+                        item{SettingsCard("Accent") {
+                            RiffText("The accent colours actions, switches and selections. Artwork backgrounds never change.",color=RiffColors.muted,maxLines=3)
+                            FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                                AccentPreset.entries.forEach{preset->AccentSwatch(preset,preset.key==state.accent){dispatch(DesktopCommand.SetAccent(preset.key,state.accentTint))}}
+                            }
+                            RiffSwitchRow("Use the accent for controls",state.accentTint,{dispatch(DesktopCommand.SetAccent(state.accent,it))},enabled=state.accent!="rose")
+                        }}
+                        item{SettingsCard("Lyrics") {RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})}}
+                        item{SettingsCard("Visualizer") {RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})}}
+                        item{SettingsCard("Motion") {RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})}}
+                        item{SettingsCard("Home") {RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})}}
                     }
                     SettingsSection.Sound->{
                         item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         item{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
                         item{SettingsCard("Volume") {
-                            SettingsToggle("Volume boost",volumeBoost,onSetVolumeBoost)
-                            if(volumeBoost){
-                                RiffText("Boost level · ${state.boostPercent}%",color=RiffColors.muted)
-                                CanonicalEqAxis(state.boostPercent.toFloat(),100f,300f,false,"Volume boost percent",{kotlin.math.round(it)},keyboardStep=10f){dispatch(DesktopCommand.SetBoostPercent(it.toInt()))}
-                            }
-                            SettingsToggle("Normalize provider volume",state.normalizationEnabled){dispatch(DesktopCommand.SetNormalization(it))}
+                            RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
+                            if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
+                                Modifier.width(RiffDesktop.sliderWidth),step=10f,valueText={"${it.roundToInt()}%"})
+                            RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
                             RiffText("Normalization attenuates known provider loudness. Unknown and local recordings keep their level.",color=RiffColors.muted,maxLines=3)
                         }}
                     }
                     SettingsSection.Playback->{
-                        item{SettingsCard("Transitions") {TransitionTile(crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
+                        item{SettingsCard("Transitions") {TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
                         item{SettingsCard("Streaming") {
                             fun change(unmetered:StreamQuality=state.unmeteredQuality,metered:StreamQuality=state.meteredQuality,saver:Boolean=state.dataSaver,cache:Long=state.cacheSizeBytes){
                                 dispatch(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy(unmetered,metered,saver,cache)))
                             }
-                            DataAction("Unmetered networks: ${state.unmeteredQuality.name}"){change(unmetered=StreamQuality.entries[(state.unmeteredQuality.ordinal+1)%StreamQuality.entries.size])}
-                            DataAction("Metered networks: ${state.meteredQuality.name}"){change(metered=StreamQuality.entries[(state.meteredQuality.ordinal+1)%StreamQuality.entries.size])}
-                            SettingsToggle("Data saver",state.dataSaver){change(saver=it)}
-                            DataAction("Stream cache: ${state.cacheSizeBytes/(1024*1024)} MB"){
-                                val sizes=listOf(64L,128L,256L,512L,1024L,2048L).map{it*1024*1024}
-                                change(cache=sizes.firstOrNull{it>state.cacheSizeBytes}?:sizes.first())
-                            }
+                            RiffSegmentedRow("Unmetered networks",StreamQuality.entries.map{it.name},state.unmeteredQuality.ordinal,
+                                {change(unmetered=StreamQuality.entries[it])},"settings_unmetered")
+                            RiffSegmentedRow("Metered networks",StreamQuality.entries.map{it.name},state.meteredQuality.ordinal,
+                                {change(metered=StreamQuality.entries[it])},"settings_metered")
+                            RiffSwitchRow("Data saver",state.dataSaver,{change(saver=it)})
+                            val sizes=listOf(64L,128L,256L,512L,1024L,2048L)
+                            val index=sizes.indexOfFirst{it*1024*1024>=state.cacheSizeBytes}.takeIf{it>=0}?:sizes.lastIndex
+                            RiffSlider("Stream cache",index.toFloat(),0f..(sizes.lastIndex).toFloat(),
+                                {change(cache=sizes[it.roundToInt().coerceIn(sizes.indices)]*1024*1024)},
+                                Modifier.width(RiffDesktop.sliderWidth),step=1f,valueText={cacheSizeText(sizes[it.roundToInt().coerceIn(sizes.indices)])})
                             RiffText("Data saver uses Low. Downloads keep High. Unknown network cost uses the metered choice. Quality changes apply when a song opens; playing cache files stay pinned.",color=RiffColors.muted,maxLines=5)
                         }}
                         item{SilenceOptions(state.skipAllSilence,state.skipEndSilence,dispatch)}
@@ -68,33 +94,33 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
                     }
                     SettingsSection.Library->{
-                        item{SettingsCard("Sing") {DataAction("Clear Sing instrumentals"){dispatch(DesktopCommand.OpenSing)}}}
+                        item{SettingsCard("Sing") {RiffButton("Clear Sing instrumentals",{dispatch(DesktopCommand.OpenSing)},emphasis=ButtonEmphasis.Secondary)}}
                         item{RiffText("Not interested",style=RiffText.sectionHeading);RiffText("Songs and artists that never play automatically for this account. A song you choose directly can play once. Kept only on this device.",color=RiffColors.muted,maxLines=4)}
                         if(neverPlay.isEmpty())item{RiffText("No songs or artists blocked")}
                         items(neverPlay.asReversed(),key={"never:${it.artist}:${it.key}"}){entry->
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically){
                                 Column(Modifier.weight(1f)){RiffText(entry.name.ifBlank{entry.key});RiffText(if(entry.artist)"Artist"else"Song",color=RiffColors.muted)}
-                                if(token!=null)DataAction("Undo"){dispatch(DesktopCommand.SetNeverPlay(entry,false,token))}
+                                if(token!=null)RiffButton("Undo",{dispatch(DesktopCommand.SetNeverPlay(entry,false,token))},emphasis=ButtonEmphasis.Quiet)
                             }
                         }
                     }
                     SettingsSection.Privacy->{
-                        item{DataAction("Scrobbling"){section=SettingsSection.Scrobbling}}
+                        item{RiffLink("Scrobbling",{section=SettingsSection.Scrobbling})}
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
-                        item{SettingsCard("Search") {SettingsToggle("Provider suggestions",state.searchSuggestionsEnabled){dispatch(DesktopCommand.SetSearchSuggestions(it))}}}
+                        item{SettingsCard("Search") {RiffSwitchRow("Provider suggestions",state.searchSuggestionsEnabled,{dispatch(DesktopCommand.SetSearchSuggestions(it))})}}
                         item{RiffText("Mood photographs send mood words to Openverse and Wikimedia Commons. Image attribution appears on the mood header. Lyrics lookup sends the playing track’s title, artist, album and duration to the approved lyrics services.",color=RiffColors.muted,maxLines=8)}
                     }
                     SettingsSection.Desktop->{
                         item{SettingsCard("Window") {
-                            SettingsToggle("Close to tray",state.closeToTray){dispatch(DesktopCommand.SetCloseToTray(it))}
-                            SettingsToggle("Always on top",state.alwaysOnTop){dispatch(DesktopCommand.SetAlwaysOnTop(it))}
-                            SettingsToggle("Global shortcuts",state.globalShortcutsEnabled){dispatch(DesktopCommand.SetGlobalShortcuts(it))}
+                            RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
+                            RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
+                            RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
                         }}
                     }
                     SettingsSection.Shortcuts->items(ShortcutRegistry.helpRows()){(label,keys)->SettingsCard(label){RiffText(keys,color=RiffColors.muted)}}
                     SettingsSection.About->{
                         item{SettingsCard(DesktopBuildIdentity.displayName){RiffText(DesktopBuildIdentity.platformName,color=RiffColors.muted)
-                            DataAction("Diagnostics"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}
+                            RiffLink("Diagnostics",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))})
                         }}
                         item{WhatsNew()}
                     }
@@ -102,33 +128,47 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
             }
         }
         if(wide)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-            Column(Modifier.width(RiffDesktop.providerTileWidth),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffText("Settings",style=RiffText.sectionHeading);Sections()}
+            Column(Modifier.width(RiffDesktop.providerTileWidth),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){RiffText("Settings",style=RiffText.sectionHeading);SettingsSection.entries.forEach{SectionControl(it,Modifier.fillMaxWidth())}}
             Detail(Modifier.weight(1f).fillMaxHeight())
         }else Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-            RiffLazyRow(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                items(SettingsSection.entries){value->DataAction(value.label,selected=section==value){section=value}}
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                SettingsSection.entries.forEach{SectionControl(it)}
             }
             Detail(Modifier.weight(1f))
         }
     }
 }
+
+private fun cacheSizeText(megabytes:Long)=if(megabytes>=1024)"${megabytes/1024} GB" else "$megabytes MB"
+
+/** The phone's eight presets by name; the swatches are settings-only, so they live here rather than in the kit. */
+private fun accentName(preset:AccentPreset)=when(preset){
+    AccentPreset.Rose->"Rose";AccentPreset.Violet->"Violet";AccentPreset.Blue->"Blue";AccentPreset.Teal->"Teal"
+    AccentPreset.Green->"Green";AccentPreset.Amber->"Amber";AccentPreset.Coral->"Coral";AccentPreset.Silver->"Silver"
+}
+
+@Composable private fun AccentSwatch(preset:AccentPreset,selected:Boolean,onClick:()->Unit) {
+    Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=accentName(preset),onClick=onClick).focusable()
+        .padding(RiffSpace.tight),horizontalAlignment=Alignment.CenterHorizontally) {
+        Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(Color(preset.ui)))
+        Spacer(Modifier.height(RiffSpace.tight))
+        RiffText(accentName(preset),style=RiffText.subtitle,color=if(selected)RiffColors.white else RiffColors.muted)
+    }
+}
+
 @Composable private fun SettingsCard(title:String,content:@Composable ColumnScope.()->Unit) {
     Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {RiffText(title,style=RiffText.rowTitle);content()}
 }
-@Composable private fun SettingsToggle(label:String,checked:Boolean,onChange:(Boolean)->Unit) {
-    DataAction("$label: ${if(checked)"On"else"Off"}"){onChange(!checked)}
-}
-
 
 @Composable internal fun OutputDeviceControls(selected:String?,devices:OutputDeviceState,dispatch:HostCommandSink) {
     SettingsCard("Audio output") {
-        DataAction("Follow Windows default",selected=selected==null){dispatch(DesktopCommand.SetOutputDevice(null))}
-        devices.endpoints.forEach{endpoint->
-            DataAction(endpoint.name+if(endpoint.isDefault)" · Windows default"else "",selected=selected==endpoint.id){dispatch(DesktopCommand.SetOutputDevice(endpoint.id))}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+            RiffChip("Follow Windows default",selected==null,{dispatch(DesktopCommand.SetOutputDevice(null))})
+            devices.endpoints.forEach{endpoint->RiffChip(endpoint.name+if(endpoint.isDefault)" · Windows default"else "",selected==endpoint.id,{dispatch(DesktopCommand.SetOutputDevice(endpoint.id))})}
         }
         if(selected!=null&&devices.endpoints.none{it.id==selected})RiffText(
             if(devices.enumerated)"Selected device is unavailable. Riff will wait for it when you play."else "An audio output is saved. Refresh to see available devices.",color=RiffColors.muted,maxLines=3)
-        DataAction(if(devices.loading)"Refreshing outputs…"else "Refresh audio outputs"){dispatch(DesktopCommand.RefreshOutputDevices)}
+        RiffButton(if(devices.loading)"Refreshing outputs…"else "Refresh audio outputs",{dispatch(DesktopCommand.RefreshOutputDevices)},emphasis=ButtonEmphasis.Secondary,enabled=!devices.loading)
         devices.error?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         RiffText("Uses Windows shared mode. Changing output briefly pauses playback and restores the last heard position.",color=RiffColors.muted,maxLines=4)
     }
@@ -136,9 +176,9 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
 
 @Composable internal fun RouteOptions(resume:Boolean,mute:Boolean,dispatch:HostCommandSink){
     SettingsCard("Output behavior"){
-        SettingsToggle("Resume when the output comes back",resume){dispatch(DesktopCommand.SetRouteOptions(it,mute))}
+        RiffSwitchRow("Resume when the output comes back",resume,{dispatch(DesktopCommand.SetRouteOptions(it,mute))})
         RiffText("Only the same device, within ten minutes, after Riff paused it. Manual playback changes cancel the wait.",color=RiffColors.muted,maxLines=4)
-        SettingsToggle("Pause on mute",mute){dispatch(DesktopCommand.SetRouteOptions(resume,it))}
+        RiffSwitchRow("Pause on mute",mute,{dispatch(DesktopCommand.SetRouteOptions(resume,it))})
         RiffText("Windows output mute or zero volume pauses. Unmuting resumes what the mute paused, with no time limit, unless you changed playback.",color=RiffColors.muted,maxLines=4)
     }
 }
@@ -147,11 +187,11 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
 @Composable internal fun SilenceOptions(skipAll:Boolean,skipEnd:Boolean,dispatch:HostCommandSink){
     Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
         SettingsCard("All silence"){
-            SettingsToggle("Skip all silence",skipAll){dispatch(DesktopCommand.SetSkipAllSilence(it))}
+            RiffSwitchRow("Skip all silence",skipAll,{dispatch(DesktopCommand.SetSkipAllSilence(it))})
             RiffText("Shortens quiet sections throughout playback, including pauses within songs and episodes. Off by default.",color=RiffColors.muted,maxLines=4)
         }
         SettingsCard("End silence"){
-            SettingsToggle("Skip silence at the end of songs",skipEnd){dispatch(DesktopCommand.SetSkipEndSilence(it))}
+            RiffSwitchRow("Skip silence at the end of songs",skipEnd,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
             RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
         }
     }

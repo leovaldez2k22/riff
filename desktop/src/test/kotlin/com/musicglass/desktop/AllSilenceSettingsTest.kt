@@ -29,10 +29,9 @@ class AllSilenceSettingsTest {
         }
         try{
             frames();click("Playback");frames()
-            val off="Skip all silence: Off"
-            assertTrue(scene.renderedText().contains(off));click(off);frames()
+            assertTrue(scene.renderedText().contains("Skip all silence"));click("Skip all silence");frames()
             assertEquals(DesktopCommand.SetSkipAllSilence(true),sent.last())
-            assertTrue(scene.renderedText().contains("Skip all silence: On"))
+            assertTrue(state.skipAllSilence)
             val file=File("../artifacts/desktop/r2-29-silence/settings-on.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
         }finally{scene.close()}

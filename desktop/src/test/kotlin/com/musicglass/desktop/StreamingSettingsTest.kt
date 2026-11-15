@@ -26,12 +26,21 @@ class StreamingSettingsTest {
         fun click(text:String){val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.Text)?.any{it.text==text}==true}
             scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
+        fun clickTag(tag:String){val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.TestTag)==tag}
+            scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
+            scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
+        fun setProgress(label:String,value:Float){
+            val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.ContentDescription)?.any{line->line.toString()==label}==true}
+            node.config[SemanticsActions.SetProgress].action!!.invoke(value)
+        }
         try{
-            frames();click("Playback");frames();click("Unmetered networks: Medium");frames();click("Unmetered networks: Low");frames()
-            click("Metered networks: Medium");frames();click("Data saver: Off");frames();click("Stream cache: 256 MB");frames()
+            frames();click("Playback");frames()
+            clickTag("settings_unmetered_2");frames();clickTag("settings_unmetered_0");frames()
+            clickTag("settings_metered_2");frames();click("Data saver");frames()
+            setProgress("Stream cache",3f);frames()
             val last=assertIs<DesktopCommand.SetStreamingPolicy>(sent.last()).policy
             assertEquals(DesktopStreamingPolicy(StreamQuality.High,StreamQuality.Low,true,512L*1024*1024),last)
-            assertTrue(scene.renderedText().contains("Stream cache: 512 MB"))
+            assertTrue(scene.renderedText().contains("512 MB"))
             val file=File("../artifacts/desktop/phase7-streaming/settings.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
         }finally{
