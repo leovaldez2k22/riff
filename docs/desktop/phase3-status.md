@@ -370,6 +370,41 @@ The first run failed `AllSilenceMixerTest.repeatAndTrackSleepRetainOccurrenceBou
 the class then passed alone three times and the rerun passed. It is not one of the README's named flakes, so it is
 recorded here rather than dismissed; no code in this step touches the mixer's end-of-queue or sleep paths.
 
+## Step 12 – R3.5 – Sidebar
+
+**Done 15 November 2026.** Groups, a playlist list, a pinned footer, and Diagnostics out of the sidebar (fixes F2).
+
+### Groups, playlists and the footer
+
+- `$D/NavigationSidebar.kt` – the signature gains `playlists: List<SidebarPlaylist>` and `onOpenPlaylist: (String) -> Unit`, with `internal data class SidebarPlaylist(id, title, account)`. The lazy list is now built from `SidebarRow` values instead of a flat route list: heading **Listen** (Home, Search, Discover, Radio, Podcasts), heading **Your music** (Library, Downloads, Encore), then heading **Playlists** with up to 50 rows and a `RiffLink("See all")` that navigates to Library. Headings are muted caps in `RiffText.subtitle`. Each row has a stable key (`heading:Listen`, `route:Home`, `playlist:<id>`, `see-all`). The account entry (icon, "Account", then the name or "Sign in") and Settings moved into a `Column` below the list, so they never scroll; Account, Settings and Diagnostics left the route rows. The compact rail draws the two groups as icon buttons with tooltips plus Account/Settings icons, with no headings and no playlists. `routeList` is still one `remember { LazyListState(...) }` and is not keyed on the route (R1.8).
+- `$D/DesktopWorkspace.kt` – builds the rows so the sidebar stays a view: local `catalog.playlists` first in their existing order, then the account's `AccountLibraryKind.Playlists` page while it is `PageState.Ready`, remembered on both inputs. A local row dispatches `OpenPlaylistDetail`; an account row dispatches `BrowseProvider(browseId, accountScope)`, as `ProviderTile` does. No request is added: account rows appear once the account library has loaded.
+- Diagnostics still opens from Settings > About (`SettingsStage.kt`); `grep -rn "WorkspaceRoute.Diagnostics" desktop/src` finds only that link, its route branch and the icon mapping.
+
+Notes for the owner:
+
+- No playlist glyph exists in `RiffIcons` and adding one needs an icon library, so playlist rows use `RiffIcons.Library`, as the brief allows.
+- "See all" navigates to Library, which already opens on its Playlists tab, so no extra route argument was needed. If Step 13 adds an explicit tab argument, the link should pass it.
+- The 50-row cap is enforced in the sidebar (one place), which is what lets "See all" appear when the caller supplies more.
+- The "Search shortcut" hint moved above the footer so Account and Settings are the bottom-most elements.
+- The existing 300 px `SidebarScrollTest` scene now fits only one route row (logo, pinned footer and hint take the rest), so its scene is 480 px tall. The overflow and offset intent is unchanged.
+
+### Tests
+
+- `$T/SidebarGroupsTest.kt` (new, six tests): the three headings are drawn and Diagnostics is absent by text and by description; the account and Settings bounds sit below every route row; clicking a playlist calls `onOpenPlaylist(id)` without changing the route; 60 playlists render 50 rows plus "See all"; the compact rail has route/Account/Settings icons but no playlist rows or headings; a rail icon navigates.
+- `$T/SidebarScrollTest.kt` (extended): with 50 playlists the list scrolls into them, scrolls back to the top, and choosing a visible route keeps the LISTEN heading's offset.
+- `$T/AccountScreenTest.kt` still passes: it finds Account by content description, which the footer keeps.
+
+### Gallery
+
+`artifacts/desktop/gallery/step12/`: `Sidebar-full-1280x800` (groups, pinned footer, hint above it), `Sidebar-short-1280x600` (the list scrolls; Account and Settings stay visible), `Sidebar-rail-900x720` (icons only, no headings or playlists) and `Sidebar-playlists-1280x800`, added because at 800 px the list viewport ends around Downloads; it starts at Encore so the Playlists heading, the local "Evening rotation" and the account "Mix" rows are visible. All four were opened and checked: no blank or black frame, zero windows.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,259 tests / 252 suites with zero failures/skips, provider-jvm PASS; source-drift
+PASS (no drift). That is one more suite and seven more tests than Step 11 (the six `SidebarGroupsTest` cases and the new
+`SidebarScrollTest` case). No window, provider, account or audio path was used.
+
+
 
 
 

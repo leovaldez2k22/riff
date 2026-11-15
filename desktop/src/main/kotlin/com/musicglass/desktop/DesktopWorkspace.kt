@@ -57,6 +57,17 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         constraints.windowWidth,constraints.windowHeight,hostSnapshot.inspectorTab,
         sidebarPreview?:hostSnapshot.sidebarWidthDp.dp,inspectorPreview?:hostSnapshot.inspectorWidthDp.dp) else constraints
     val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
+    // Recovery R3.5: local playlists first, then the account's Ready playlist page. No request is made here; the
+    // account rows appear once the account library has loaded. The sidebar shows 50 and links "See all" to Library.
+    val accountPlaylistPage=hostSnapshot.accountLibrary.pages[AccountLibraryKind.Playlists]
+    val sidebarPlaylists=remember(catalog.playlists,accountPlaylistPage){
+        buildList {
+            catalog.playlists.forEach{add(SidebarPlaylist(it.id,it.name,false))}
+            (accountPlaylistPage as? com.musicglass.data.PageState.Ready)?.items.orEmpty().forEach{card->
+                card.browseId?.let{add(SidebarPlaylist(it,card.title,true))}
+            }
+        }
+    }
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
         // Workspace Middle Area (Sidebar + Divider + Stage + Divider + Inspector)
@@ -66,7 +77,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 .fillMaxWidth()
         ) {
             // Left Navigation Rail / Sidebar
-            NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth),account=hostSnapshot.accountState)
+            NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth),account=hostSnapshot.accountState,playlists=sidebarPlaylists,onOpenPlaylist={id->
+                val playlist=sidebarPlaylists.firstOrNull{it.id==id}
+                if(playlist?.account==true)host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=hostSnapshot.accountToken?.scope?:"guest"))
+                else host.dispatch(DesktopCommand.OpenPlaylistDetail(id))
+            })
 
             // Draggable Sidebar Divider (visible when not in compact rail mode)
             if (!resizedConstraints.isCompactRail) {

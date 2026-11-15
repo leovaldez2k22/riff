@@ -201,8 +201,18 @@ internal object OffscreenGallery {
                     }
                 }}
             }
-            for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
-                val backdrop=rememberRiffBackdrop()
+            val sidebarCards=(1..8).map{index->ProviderHomeCard("Mix ${index}","Riff fixture",null,browseId="VLsidebar$index",kind=CatalogKind.Playlist)}
+            // R3.5: at 800 px the list viewport reaches Downloads, so a second shot starts at Encore to show the playlists group.
+            for((name,size,route) in listOf(Triple("Sidebar-full",IntSize(1280,800),WorkspaceRoute.Home),Triple("Sidebar-short",IntSize(1280,600),WorkspaceRoute.Home),Triple("Sidebar-rail",IntSize(900,720),WorkspaceRoute.Home),Triple("Sidebar-playlists",IntSize(1280,800),WorkspaceRoute.Encore)))files+=renderScreen(name,size,1f) {
+                val base=host.state.value
+                val snapshot=base.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentRoute=route,
+                    navigationEntry=base.navigationEntry.copy(route=route,args=RouteArgs()),
+                    accountState=AccountState.SignedIn(AccountProfile("Riff listener","@riff")),
+                    accountLibrary=AccountLibraryView("account_gallery",mapOf(AccountLibraryKind.Playlists to com.musicglass.data.PageState.Ready(sidebarCards)),connected=true),
+                    inspectorTab=InspectorTab.None,reducedMotion=true)
+                Shell(host,snapshot,size)
+            }
+            for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {                val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
                     Box(Modifier.fillMaxSize()) {
                         Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
