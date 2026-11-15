@@ -187,6 +187,28 @@ PASS_LOCAL: compile PASS, unit PASS 1,227 tests / 244 suites with zero failures/
 
 PASS_LOCAL: compile PASS, unit PASS 1,236 tests / 248 suites with zero failures/skips, provider-jvm PASS.
 
+## Step 7 · R3.21 · Parity register and watched ports for 0.40.0
+
+**Done 15 November 2026.**
+
+- `docs/desktop/parity-register.md` - a "Pending 0.40.0 rows (kyant-phase6)" section with one row for each of the 19 phone files new in 0.40.0 (ported: QueueTime, KeyboardShortcuts adapted, CollectionKeys already right; ListenedWriteFailures, MeteredNetwork, Digests and SabrAcquisition mapped honestly; the four Automix files and the nine Kyant files "to do"). Eight changed rows that these steps ported from (QueueCoordinator, PlayerPresentation, HomeFeedPolicy, SearchSuggestions, ThinSlider, PlayerLyricLine, ProviderCatalog, ChunkedStreamDataSource) now name the ported logic and its commit.
+- `scripts/desktop/README.md` - a "Pending 0.40.0 watches" paragraph: what the file is, why it stays apart, and the one-line merge procedure. The drift script is unchanged.
+- `docs/desktop/ported-files.json` - the two `ArtworkMath.kt` pairs (DesignTokens.kt, RiffApp.kt) reviewed through 60786c9: the commits add Android layout tokens, haptics binding and Android sheet composition only, so both baselines advanced to 60786c9 with that reason.
+- `docs/desktop/ported-files-pending-0.40.0.json` - checked to hold every port from Steps 1-6 (QueueEnqueue, QueueTime, SeekLyric, OfflineFailure, HomeStage, DockStatus, DesktopSearchSuggestions, HttpLimits, RadioQueuePolicy).
+
+### Checks
+
+- `python scripts/desktop/parity-register.py --coverage-only`: 290 Android files, zero missing rows; 70 unfinished parity rows.
+- `python scripts/desktop/drift-report.py`: 0 drifted of 362 watched file pairs.
+- `python -m unittest scripts/desktop/test_drift_report.py`: 7 tests OK.
+- `python -m unittest discover -s scripts/quality -p "test_*.py"`: 247 tests OK (pytest is not installed in this environment; the repository's quality tests are unittest modules).
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,236 tests / 248 suites with zero failures/skips, provider-jvm PASS, and the
+source-drift advisory now reads PASS: no source drift, the two `ArtworkMath.kt` warnings having been resolved here.
+
+
 
 
 ## Step 4 · R3.18 · Player and Home polish

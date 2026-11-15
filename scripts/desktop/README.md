@@ -98,3 +98,16 @@ The explicit `:desktop:stageSoakRuntime` diagnostic task freezes runtime files a
 ## Android source drift
 
 `python scripts/desktop/drift-report.py` reads `docs/desktop/ported-files.json` (version 1, `entries` with repository-relative `desktop`, `android`, a full `portedFrom` commit hash and optional `note`) and lists only pairs whose Android original has commits in `portedFrom..HEAD`, with the commit count and newest subject. `--json <file>` writes the same rows under `drift`, plus `version` and `watchedEntries`; normal mode exits 0 even with drift, `--strict` exits 1 for drift, and invalid maps, missing files or unknown commits exit 2. The desktop lane runs strict mode only to record an advisory in its log and summaries: neither drift nor report errors fail its three required gates. Run `python -m unittest scripts/desktop/test_drift_report.py` for isolated Git fixtures. Register each later hand-port with the Android commit actually read; do not advance a baseline just to silence a warning. The initial 11 November 2026 seed has 35 unambiguous single-file pairs from `ported`/`adapted` parity rows, resolved by exact desktop source filename; each baseline is `git log -1 --format=%H --before=<desktop last-change committer ISO date> -- <android path>`. This date-derived seed is a watch list, not a semantic re-audit. Of 147 eligible rows, 112 were skipped (82 name no specific existing desktop source file; 30 name several), so it does not yet cover all hand-ported logic.
+
+### Pending 0.40.0 watches
+
+`docs/desktop/ported-files-pending-0.40.0.json` has the same shape as `ported-files.json` and holds the ports
+R3.15-R3.20 made from the phone's 0.40.0 files. It is kept apart because the drift tool needs the Android file to
+exist in this worktree and the `portedFrom` commit to be an ancestor of the branch; those files and commits live only
+on `kyant-phase6`. Do not add these entries to `ported-files.json` or make their Android paths exist here to silence a
+check.
+
+When `main` contains `kyant-phase6` and is merged into `desktop/foundation`: move every entry from the pending file
+into `ported-files.json`, delete the pending file, and run `python scripts/desktop/drift-report.py` (then
+`python -m unittest scripts/desktop/test_drift_report.py`). The register's "Pending 0.40.0 rows" section moves into
+the main table at the same time.
