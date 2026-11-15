@@ -43,19 +43,19 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
     val downloadRows=state.downloads.filter{(it.job.scope to it.job.trackId)!=state.pendingRemoval}
     var selectedCategory by rememberSaveable { mutableStateOf("Playlists") }
     val categories = listOf("Playlists", "Songs", "Albums", "Artists", "Downloads")+if(state.accountAvailable)listOf("Account")else emptyList()
-    if(selectedCategory=="Account"){Column(modifier.fillMaxSize()){DataAction("Local collections"){selectedCategory="Playlists"};AccountLibraryStage(state.account,dispatch,Modifier.weight(1f),state.accountAvailable)};return}
+    if(selectedCategory=="Account"){Column(modifier.fillMaxSize()){RiffButton("Local collections",{selectedCategory="Playlists"});AccountLibraryStage(state.account,dispatch,Modifier.weight(1f),state.accountAvailable)};return}
 
     val pages=state.pages
     if(selectedCategory=="Songs"&&pages!=null) {
         Column(modifier.fillMaxSize().padding(RiffDesktop.screenHorizontalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            DataAction("Back to collections"){selectedCategory="Playlists"}
+            RiffButton("Back to collections",{selectedCategory="Playlists"})
             LibraryTable(pages,dispatch,Modifier.weight(1f))
         }
         return
     }
     if(selectedCategory in listOf("Albums","Artists")&&state.collections!=null) {
         Column(modifier.fillMaxSize().padding(RiffDesktop.screenHorizontalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            DataAction("Back to collections"){selectedCategory="Playlists"}
+            RiffButton("Back to collections",{selectedCategory="Playlists"})
             LibraryCollectionGrid(state.collections,if(selectedCategory=="Albums")LibraryCollectionKind.ALBUM else LibraryCollectionKind.ARTIST,dispatch,Modifier.weight(1f))
         }
         return
@@ -71,8 +71,8 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
             RiffText("Your Library", style=RiffText.largeTitle, color=RiffColors.white)
             Spacer(Modifier.height(RiffSpace.tight))
             RiffText("Your collections, playlists, and offline music", style=RiffText.body, color=RiffColors.muted)
-            DataAction("Blend with a friend"){dispatch(DesktopCommand.Blend(BlendAction.Open))}
-            if(copyAccount?.accountState is AccountState.SignedIn)DataAction("Copy a device playlist to YouTube Music"){copyAccount.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Sources(it)))}}
+            RiffButton("Blend with a friend",{dispatch(DesktopCommand.Blend(BlendAction.Open))})
+            if(copyAccount?.accountState is AccountState.SignedIn)RiffButton("Copy a device playlist to YouTube Music",{copyAccount.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Sources(it)))}})
         }
 
         item { LibraryTools() }

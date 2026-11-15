@@ -14,10 +14,10 @@ import androidx.compose.ui.draw.clip
         BoxWithConstraints(modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
             @Composable fun Header(modifier:Modifier) {
                 Column(modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    DataAction("Back",onClick=onBack)
+                    RiffButton("Back",onBack)
                     tracks.firstOrNull()?.let{Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(it,1024))}
                     RiffText(title,style=RiffText.headline,maxLines=3);RiffText(subtitle,color=RiffColors.muted,maxLines=3)
-                    if(tracks.isNotEmpty())DataAction("Play loaded tracks (${tracks.size})"){onPlayCollection(tracks,0)}
+                    if(tracks.isNotEmpty())RiffButton("Play loaded tracks (${tracks.size})",{onPlayCollection(tracks,0)})
                 }
             }
             val artworkWidth=minOf(maxWidth*.35f,RiffDesktop.searchMaximum)
@@ -25,13 +25,13 @@ import androidx.compose.ui.draw.clip
                 Header(Modifier.width(artworkWidth))
                 RiffLazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}}
             }else RiffLazyColumn(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                item{DataAction("Back",onClick=onBack)}
+                item{RiffButton("Back",onBack)}
                 item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                     tracks.firstOrNull()?.let{Box(Modifier.size(RiffDesktop.collectionArtworkCompact).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(it,512))}
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                         RiffText(title,style=RiffText.headline,maxLines=3)
                         RiffText(subtitle,color=RiffColors.muted,maxLines=3)
-                        if(tracks.isNotEmpty())DataAction("Play loaded tracks (${tracks.size})"){onPlayCollection(tracks,0)}
+                        if(tracks.isNotEmpty())RiffButton("Play loaded tracks (${tracks.size})",{onPlayCollection(tracks,0)})
                     }
                 }}
                 item{tools()};itemsIndexed(tracks){index,song->TrackListRow(song,selectionKey=keys[index]){onPlay(song)}}

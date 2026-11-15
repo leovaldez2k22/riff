@@ -52,11 +52,11 @@ import java.time.format.DateTimeFormatter
                 failure?.let{RiffText(it,color=RiffColors.muted)}
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
                     fun next(value:TrackSort){if(sort==value)descending=!descending else{sort=value;descending=false}}
-                    Box(Modifier.weight(1f)){DataAction("Title"+if(sort==TrackSort.TITLE)if(descending)" ↓"else" ↑"else ""){next(TrackSort.TITLE)}}
-                    if(artist)Box(Modifier.weight(1f)){DataAction("Artist"){next(TrackSort.ARTIST)}}
-                    if(album)Box(Modifier.weight(1f)){DataAction("Album"){next(TrackSort.ALBUM)}}
-                    Box(Modifier.width(RiffDesktop.tableDurationWidth)){DataAction("Time"){next(TrackSort.DURATION)}}
-                    if(date)Box(Modifier.width(RiffDesktop.tableDateWidth)){DataAction("Added"){next(TrackSort.DATE_ADDED)}}
+                    Box(Modifier.weight(1f)){RiffButton("Title"+if(sort==TrackSort.TITLE)if(descending)" ↓"else" ↑"else "",{next(TrackSort.TITLE)})}
+                    if(artist)Box(Modifier.weight(1f)){RiffButton("Artist",{next(TrackSort.ARTIST)})}
+                    if(album)Box(Modifier.weight(1f)){RiffButton("Album",{next(TrackSort.ALBUM)})}
+                    Box(Modifier.width(RiffDesktop.tableDurationWidth)){RiffButton("Time",{next(TrackSort.DURATION)})}
+                    if(date)Box(Modifier.width(RiffDesktop.tableDateWidth)){RiffButton("Added",{next(TrackSort.DATE_ADDED)})}
                 }
                 RiffLazyColumn(Modifier.weight(1f)) {
                     items(ids.size,key={ids[it]}) {index->
