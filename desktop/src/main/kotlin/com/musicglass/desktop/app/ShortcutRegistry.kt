@@ -20,6 +20,7 @@ internal object ShortcutRegistry {
         Shortcut("escape",KeyCombo(Key.Escape),"Close overlay, then back",true),Shortcut("lyrics",KeyCombo(Key.L,ctrl=true,shift=true),"Toggle lyrics"),
         Shortcut("lyrics-offset-down",KeyCombo(Key.LeftBracket,alt=true),"Decrease lyric offset by 0.1s"),Shortcut("lyrics-offset-up",KeyCombo(Key.RightBracket,alt=true),"Increase lyric offset by 0.1s"),
         Shortcut("replay-peak",KeyCombo(Key.R,ctrl=true,alt=true),"Jump to most replayed"),
+        Shortcut("refresh",KeyCombo(Key.F5),"Refresh"),
         Shortcut("help",KeyCombo(Key.F1),"Keyboard shortcuts",true)
     )
     fun find(keys:KeyCombo,typing:Boolean)=all.firstOrNull{it.keys==keys&&(!typing||it.whenTyping)}
@@ -33,6 +34,7 @@ internal object ShortcutRegistry {
         when(id) {
             "lyrics-offset-down","lyrics-offset-up"->{val loaded=s.lyricsState as? LyricsLoadState.Loaded?:return false;if(s.lyricsTrackId!=s.currentTrack.id||s.lyricsTrackScope!=s.currentTrack.scope)return false;dispatch(lyricsNudgeCommand(s.currentTrack,loaded,if(id=="lyrics-offset-up")100 else -100))}
             "replay-peak"->{val peak=s.replayTarget()?:return false;dispatch(DesktopCommand.JumpToReplayPeak(peak))}
+            "refresh"->if(s.currentRoute==WorkspaceRoute.Home)dispatch(DesktopCommand.LoadHome())else return false
             "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()

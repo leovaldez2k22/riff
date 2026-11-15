@@ -8,13 +8,23 @@ import androidx.compose.ui.input.key.Key
 class ShortcutRegistryTest {
     @Test fun registryHasUniqueChordsAndTypingNeverTriggersPlaybackOrArrows() {
         assertEquals(ShortcutRegistry.all.size,ShortcutRegistry.all.map{it.keys}.toSet().size)
-        assertEquals(27,ShortcutRegistry.all.size)
+        assertEquals(28,ShortcutRegistry.all.size)
         for(row in ShortcutRegistry.all) {
             assertEquals(row,ShortcutRegistry.find(row.keys,false))
             assertEquals(if(row.whenTyping)row else null,ShortcutRegistry.find(row.keys,true))
         }
         assertNull(ShortcutRegistry.find(KeyCombo(Key.Spacebar),true));assertNull(ShortcutRegistry.find(KeyCombo(Key.DirectionLeft),true))
         assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="search"}))
+    }
+    @Test fun f5RefreshesHomeAndSaysSo() {
+        assertEquals("refresh",ShortcutRegistry.find(KeyCombo(Key.F5),false)?.id)
+        assertNull(ShortcutRegistry.find(KeyCombo(Key.F5),true),"F5 does nothing while typing")
+        val refresh=ShortcutRegistry.all.first{it.id=="refresh"}
+        assertEquals("Refresh",refresh.label);assertEquals("F5",ShortcutRegistry.describe(refresh))
+        val commands=mutableListOf<DesktopCommand>()
+        assertTrue(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Home),0,{commands+=it}))
+        assertEquals(DesktopCommand.LoadHome(),commands.single())
+        assertFalse(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Search),0,{commands+=it}),"nothing on another route")
     }
     @Test fun offsetShortcutsAreScopedRelativeAndUnavailableWithoutLyrics() {
         val track=FixtureTracks.cinnamonGirl
