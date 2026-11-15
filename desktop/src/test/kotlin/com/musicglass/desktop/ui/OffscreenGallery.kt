@@ -136,6 +136,14 @@ internal object OffscreenGallery {
                 Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="dock-l",queueEntries=listOf(QueueEntry("dock-l",song)),inspectorTab=InspectorTab.None,reducedMotion=true,
                     playbackFailure=null,playWhenReady=true,isPlaying=false,isBuffering=true),IntSize(1280,160),position=remember{mutableStateOf(60_000L)})
             }
+            // R3.22: the same dock through Kyant's glass, one image per quality, each over the cover that shows that
+            // quality best (Full needs contrast for the lens, Frost a dark page for its veil, Solid the bright fallback).
+            for((cover,rgb,quality) in listOf(Triple("Bright",0xffd5a548.toInt(),GlassQuality.Full),Triple("Dark",0xff151823.toInt(),GlassQuality.Frost),Triple("White",0xffffffff.toInt(),GlassQuality.Solid))) {
+                val snapshot=host.state.value.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentRoute=WorkspaceRoute.Home,
+                    navigationEntry=host.state.value.navigationEntry.copy(route=WorkspaceRoute.Home,args=RouteArgs()),
+                    currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality,reducedMotion=true)
+                files+=renderScreen("Dock-Kyant-${quality.name}",IntSize(1280,800),1f){ Shell(host,snapshot,IntSize(1280,800),kyant=true) }
+            }
             files+=renderScreen("Search-updating",IntSize(1280,800),1f) {
                 val base=host.state.value
                 val card=ProviderHomeCard("All the Stars","Kendrick Lamar & SZA",null,videoId="ats00000001")
@@ -336,10 +344,10 @@ internal object OffscreenGallery {
         File(output,"manifest.json").writeText(manifest.toString())
         check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
     }
-    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null) {
+    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null,kyant:Boolean=false) {
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
             LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
+            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality),LocalKyantGlass provides kyant) {
             RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
             Column(Modifier.fillMaxSize()) {
                 TitleBar(TitleBarState(if(snapshot.windowMode==WindowMode.Main)snapshot.currentRoute.label else "Mini player",snapshot.windowMode!=WindowMode.Main,false),{})

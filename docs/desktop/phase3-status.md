@@ -729,9 +729,10 @@ dependency, previously reported per the brief's "new transitive" rule).
 ### Part 2 – pinned
 
 - `desktop/build.gradle.kts` – `implementation("io.github.kyant0:backdrop-desktop:2.0.1")`.
-- `gradle/verification-metadata.xml` – four components added from the dry run (the only ones the final graph uses; the
-  dry run's `1.12.0`/`skiko 0.150.1` entries were versions Gradle consulted while upgrading to the project's
-  `1.12.2`/`0.150.2` and are not resolved, confirmed with `:desktop:dependencies`):
+- `gradle/verification-metadata.xml` – four components added from the dry run, then nine more once the test configuration
+  showed it also verifies the versions backdrop *requests* (`1.12.0`/`skiko 0.150.1` module metadata). The resolved graph
+  itself is unchanged: `:desktop:dependencies` shows `1.12.0 -> 1.12.2` and `skiko 0.150.2` in every configuration, and
+  the main compile passed offline with only the first four. Thirteen components in total:
 
 | Component | Files | SHA-256 |
 |---|---|---|
@@ -739,6 +740,9 @@ dependency, previously reported per the brief's "new transitive" rule).
 | `io.github.kyant0:shapes:1.2.1` | module | module `e3cc2888191cd50475b9347b7739ca3030d041e1d6bfd05bdc6bc48148e121da` |
 | `io.github.kyant0:shapes-desktop:1.2.1` | module, jar | jar `167a6a13a3e6a5593dec05ab7c66accec516dce189ead3f974837cda7dfa672b` |
 | `org.jetbrains:annotations:26.1.0` | module, jar | jar `ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054` |
+| `org.jetbrains.compose.foundation:foundation` and `foundation-desktop` 1.12.0 | module metadata | from the dry run |
+| `org.jetbrains.compose.ui:ui`, `ui-desktop`, `ui-graphics`, `ui-graphics-desktop`, `ui-unit`, `ui-unit-desktop` 1.12.0 | module metadata | from the dry run |
+| `org.jetbrains.skiko:skiko:0.150.1` | module metadata | from the dry run |
 
 - `:desktop:compileKotlin --offline` passes after the pin, so nothing else needs the network.
 - The POM's Compose requirement is `1.12.0`; this project resolves `1.12.2`, so the requirement is satisfied and nothing
@@ -748,6 +752,70 @@ dependency, previously reported per the brief's "new transitive" rule).
 - `docs/desktop/sbom.md` – one row each for Backdrop 2.0.1 and Shapes 1.2.1 with their hashes and licence.
 - `docs/privacy.md` – a line saying the libraries run offline with no requests, accounts or telemetry.
 - `PLAN.md` D18 and the R3.22 audit row record the owner's yes.
+
+### Part 3 – the spike
+
+- `$D/ui/glass/KyantGlass.kt` (new) – ported from `kyant-phase6` `RiffKyantGlass.kt`/`RiffKyantBackdrop.kt`: `KyantLook`
+  (`HEIGHT_PER=16`, `AMOUNT_PER=32`, `BLUR_BASE=2`, `FROST_RANGE=24`, from the phone's `KyantProof`), `kyantGlassLook`
+  and `kyantProofLens` unchanged, `Modifier.kyantBackdropSource`, `Modifier.kyantGlass` (vibrancy, blur, lens with the
+  colour fringe unless the quality is Frost, `Highlight.Default`), and `LocalKyantGlass` (false; only the gallery sets
+  it). Solid returns the untouched modifier so the caller keeps Riff's fallback. The phone's software-canvas probe is
+  left out for the spike, as the brief says; Step 23 decides.
+- `$D/DesktopGlass.kt` – `RiffBackdrop` gains `kyant: LayerBackdrop?` and `kyantReaders`; `rememberRiffBackdrop` creates
+  Kyant's layer beside Riff's graphics layer.
+- `$D/ui/theme/ShellBackdrop.kt` – the shell's source node records Kyant's layer too
+  (`.kyantBackdropSource(backdrop)`), only while a Kyant piece reads it.
+- `$D/DesktopDock.kt` – the dock's panel is `kyantGlass` when the gallery's `LocalKyantGlass` is on and the quality is
+  not Solid, otherwise today's `riffGlassPanel()`. Nothing else in the app selects it.
+- Gallery: `Shell` takes a `kyant` flag; `Dock-Kyant-Full`, `Dock-Kyant-Frost` and `Dock-Kyant-Solid` render at
+  1280x800 over the Bright, Dark and White cover colours the `Cover-*` images use (Full over Bright for contrast, Frost
+  over Dark for its veil, Solid over White for the fallback), with the Queue inspector as the `Cover-*` images have.
+
+### Tests
+
+- `$T/ui/KyantGlassLookTest.kt` (new, five tests): the phone's `KyantProofTest` and the glass-look test, ported –
+  defaults (1.5, frosted, 0.10 → 24 dp height, 48 dp amount, 4.4 dp blur), the phone's 0 % case, NaN/infinity, clamping
+  above 1.5 and below 0, and the lens clamped to a small piece (including by width).
+- `$T/ui/KyantSpikeTimingTest.kt` (new, `@Ignore`d after recording): 120 frames of the dock at 1280x800 with each glass
+  after 10 warm-up frames.
+
+**Timings** (software raster in `ImageComposeScene`, dock only, one run on this laptop on 15 November 2026; not a gate):
+
+| Glass | Median | p95 |
+|---|---|---|
+| Riff's own | 47.6 ms | 72.7 ms |
+| Kyant | 49.7 ms | 68.4 ms |
+
+- `docs/desktop/ported-files-pending-0.40.0.json` – two entries, `KyantGlass.kt` ← `RiffKyantGlass.kt` and
+  `RiffKyantBackdrop.kt`, both at `840fe5dfe7e922f7c1800eddc75c2022620f8e4c`; the parity register's coverage run passes
+  (290 Android files, zero missing rows).
+
+### What the images show (1280x800, opened and compared)
+
+- `Dock-Kyant-Full` (Full, Bright cover): the dock is visibly warmer and lighter than Riff's glass on the same cover –
+  a patch inside the panel averages RGB 45/33/12 against 36/31/24 for `Cover-Bright-Full` – so Kyant's vibrancy is
+  reading the page. The top edge is about twice as bright as the old panel's (average luminance 130.7 against 70.3 at
+  y = 712), so the lens edge and Kyant's highlight draw in the software gallery. No colour fringe is resolvable at this
+  scale; it is enabled, and Step 23 should check it at 150 % on screen.
+- `Dock-Kyant-Frost` (Frost, Dark cover): a cooler, bluer veil than the old glass (RGB 22/25/37 against 30/29/34), with
+  no lens, as designed for Frost.
+- `Dock-Kyant-Solid` (Solid, White cover): Riff's own opaque dark panel, unchanged by the switch, which is what the
+  brief asks for Solid.
+- Nothing is blank or black: the offscreen path can draw Kyant's glass, so no GPU-surface problem to report.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,293 tests / 258 suites, zero failures and **one** skip (`KyantSpikeTimingTest`,
+ignored by design after recording), provider-jvm PASS; source-drift PASS (no drift). Two more suites than Step 18
+(`KyantGlassLookTest` and the ignored timing test). No window, provider, account or audio path was used.
+
+### Held for the owner
+
+The owner's look review is the gate before Step 20 (decision O2, "spike first"): see
+[unfinished-acceptance.md](unfinished-acceptance.md) and the images named above. Nothing else is waiting.
+
+
+
 
 
 

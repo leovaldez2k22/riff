@@ -1,71 +1,83 @@
 {
-  "version": 1,
-  "entries": [
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueEnqueue.kt",
-      "android": "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "EnqueueOutcome, enqueueOutcome, playNextIndex and the sameRecording rule, ported from the phone's 0.40.0 QueueCoordinator."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueTime.kt",
-      "android": "app/src/main/java/com/musicglass/personal/QueueTime.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "QueueTimeLeft, queueTimeLeft and queueTimeLeftLabel, with desktop SongItem lengths and a live song showing nothing."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/SeekLyric.kt",
-      "android": "app/src/main/java/com/musicglass/personal/PlayerLyricLine.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "seekLyricLine: the line sung at the drag position, nothing between lines, for a gap or untimed lyrics."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/OfflineFailure.kt",
-      "android": "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "offlineDownloadsShortcut and the network-failure test behind Home's Go to Downloads button."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HomeStage.kt",
-      "android": "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "The offline Home error row: Retry, and Go to Downloads when the network itself is unreachable."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DockStatus.kt",
-      "android": "app/src/main/java/com/musicglass/personal/PlayerPresentation.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSearchSuggestions.kt",
-      "android": "app/src/main/java/com/musicglass/personal/SearchSuggestions.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "hasStrongSongMatch: skip the Songs-only request when the All answer already shows the exact song."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/HttpLimits.kt",
-      "android": "app/src/main/java/com/musicglass/personal/ChunkedStreamDataSource.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "readAtMost and the 64 KiB error-body cap from ee2c1ee."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioQueuePolicy.kt",
-      "android": "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "queueRecordingKey(title, artist, videoId): an untitled song is only ever itself (9f9e277)."
-    },
-    {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/RiffTheme.kt",
-      "android": "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "R3.4: the glass defaults and the 0..1.5 clamp (FROSTED_GLASS_DEFAULT, GLASS_INTENSITY_DEFAULT, FROSTED_INTENSITY_DEFAULT)."
-    },
-    {
-      "desktop": "desktop/build.gradle.kts",
-      "android": "app/src/plus/java/com/musicglass/personal/Appearance.kt",
-      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
-      "note": "R3.4: :desktop:generateAccentPresets reads the eight AccentPreset keys and UI colours; the generated AccentPresets.kt is not watched."
-    }
-  ]
+    "version":  1,
+    "entries":  [
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueEnqueue.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/QueueCoordinator.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "EnqueueOutcome, enqueueOutcome, playNextIndex and the sameRecording rule, ported from the phone\u0027s 0.40.0 QueueCoordinator."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/host/QueueTime.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/QueueTime.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "QueueTimeLeft, queueTimeLeft and queueTimeLeftLabel, with desktop SongItem lengths and a live song showing nothing."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/SeekLyric.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/PlayerLyricLine.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "seekLyricLine: the line sung at the drag position, nothing between lines, for a gap or untimed lyrics."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/host/OfflineFailure.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "offlineDownloadsShortcut and the network-failure test behind Home\u0027s Go to Downloads button."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HomeStage.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "The offline Home error row: Retry, and Go to Downloads when the network itself is unreachable."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/DockStatus.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/PlayerPresentation.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSearchSuggestions.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/SearchSuggestions.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "hasStrongSongMatch: skip the Songs-only request when the All answer already shows the exact song."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/HttpLimits.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/ChunkedStreamDataSource.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "readAtMost and the 64 KiB error-body cap from ee2c1ee."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/catalog/RadioQueuePolicy.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/ProviderCatalog.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "queueRecordingKey(title, artist, videoId): an untitled song is only ever itself (9f9e277)."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/RiffTheme.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/AccessibilitySettings.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "R3.4: the glass defaults and the 0..1.5 clamp (FROSTED_GLASS_DEFAULT, GLASS_INTENSITY_DEFAULT, FROSTED_INTENSITY_DEFAULT)."
+                    },
+                    {
+                        "desktop":  "desktop/build.gradle.kts",
+                        "android":  "app/src/plus/java/com/musicglass/personal/Appearance.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "R3.4: :desktop:generateAccentPresets reads the eight AccentPreset keys and UI colours; the generated AccentPresets.kt is not watched."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/ui/glass/KyantGlass.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/RiffKyantGlass.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "kyantGlassLook, kyantProofLens and the KyantProof constants (HEIGHT_PER, AMOUNT_PER, BLUR_BASE, FROST_RANGE), as the spike uses them."
+                    },
+                    {
+                        "desktop":  "desktop/src/main/kotlin/com/musicglass/desktop/ui/glass/KyantGlass.kt",
+                        "android":  "app/src/main/java/com/musicglass/personal/RiffKyantBackdrop.kt",
+                        "portedFrom":  "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+                        "note":  "kyantGlass and kyantBackdropSource, minus the phone\u0027s software-canvas probe, which Step 23 decides."
+                    }
+                ]
 }
