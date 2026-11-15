@@ -73,7 +73,7 @@ import kotlin.math.roundToInt
 }
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
     val callback by rememberUpdatedState(onChange)
-    val px by animateFloatAsState(x.toFloat(),spring(.7f,600f));val py by animateFloatAsState(y.toFloat(),spring(.7f,600f))
+    val px by animateFloatAsState(x.toFloat(),spring(.7f,600f));val py by animateFloatAsState(y.toFloat(),spring(.7f,600f)) // motion: gesture
     Canvas(Modifier.widthIn(max=RiffDesktop.equalizerPanelWidth).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.white.copy(alpha=RiffOpacity.faint))
         .semantics{contentDescription="Tone pad. Arrow keys adjust tilt and contour";stateDescription="Tilt $x, contour $y"}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){

@@ -56,8 +56,9 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4")))
         if(args.getOrNull(1)=="all-silence"){finish(AllSilenceGallery.render());return}
+        if(args.getOrNull(1)=="phase4"){PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;finish(PhaseFourGallery.render().also{renderTimes.putAll(PhaseFourGallery.renderTimes)}+PhaseFourGlassGallery.renderRoles().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)});return}
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
         if(args.getOrNull(1)=="visualizer"){finish(VisualizerGallery.render());return}
         if(args.getOrNull(1)=="pitch"){finish(PitchGallery.render());return}
@@ -142,7 +143,7 @@ internal object OffscreenGallery {
                 val snapshot=host.state.value.copy(homeFeed=com.musicglass.data.PageState.Ready(homeSections),currentRoute=WorkspaceRoute.Home,
                     navigationEntry=host.state.value.navigationEntry.copy(route=WorkspaceRoute.Home,args=RouteArgs()),
                     currentTrack=host.state.value.currentTrack.copy(deckMesh=IntArray(36){rgb}),inspectorTab=InspectorTab.Queue,glassQuality=quality,reducedMotion=true)
-                files+=renderScreen("Dock-Kyant-${quality.name}",IntSize(1280,800),1f){ Shell(host,snapshot,IntSize(1280,800),kyant=true) }
+                files+=renderScreen("Dock-Kyant-${quality.name}",IntSize(1280,800),1f){ Shell(host,snapshot,IntSize(1280,800)) }
             }
             files+=renderScreen("Search-updating",IntSize(1280,800),1f) {
                 val base=host.state.value
@@ -327,6 +328,10 @@ internal object OffscreenGallery {
             files+=LyricsTranslationGallery.render()
             files+=BackgroundGallery.render()
             files+=PhaseSixGallery.render()
+            files+=PhaseFourGallery.render()
+            renderTimes.putAll(PhaseFourGallery.renderTimes)
+            files+=PhaseFourGlassGallery.renderRoles()
+            renderTimes.putAll(PhaseFourGlassGallery.renderTimes)
             files+=PhaseEightGallery.render(host)
             files+=DataTransferGallery.render()
             files+=SelectionGallery.render()
@@ -338,16 +343,16 @@ internal object OffscreenGallery {
         val manifest=buildJsonObject {
             put("windowCount",java.awt.Window.getWindows().size);put("audio","test-memory-output-only");put("backend","ImageComposeScene / Skia raster")
             put("images",JsonArray(files.map {file->buildJsonObject {
-                put("file",file.name);put("bytes",file.length());put("rasterRenderNs",renderTimes.getValue(file.name));put("sha256",MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)})
+                put("file",file.name);put("bytes",file.length());put("rasterRenderNs",renderTimes[file.name]?:0L);put("sha256",MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString(""){"%02x".format(it)})
             }}))
         }
         File(output,"manifest.json").writeText(manifest.toString())
         check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
     }
-    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null,kyant:Boolean=false) {
+    @Composable private fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null) {
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
             LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
-            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality),LocalKyantGlass provides kyant) {
+            LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
             Column(Modifier.fillMaxSize()) {
                 TitleBar(TitleBarState(if(snapshot.windowMode==WindowMode.Main)snapshot.currentRoute.label else "Mini player",snapshot.windowMode!=WindowMode.Main,false),{})

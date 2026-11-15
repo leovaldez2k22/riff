@@ -20,6 +20,8 @@ internal sealed interface DesktopCommand {
     data class Sing(val action:SingPanelAction,val expected:AccountToken?=null,val expectedKey:String?=null):Shell
     data class SetVisualizerShown(val enabled:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
+    /** R4.1: the user's motion pace, `MotionPace.key`. */
+    data class SetMotionPace(val pace: String) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
     data class SetGlassIntensity(val value:Float):Shell
     data class SetFrostedGlass(val enabled:Boolean):Shell
@@ -174,6 +176,8 @@ internal data class HostSnapshot(
     val sing:SingView=SingView(),
     val visualizerShown:Boolean=false,
     val reducedMotion: Boolean = false,
+    /** R4.1: the user's motion pace (`MotionPace.key`); reduce motion still wins. */
+    val motionPace: String = "calm",
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
     /** R3.4: the phone's 0.30.0 defaults (AccessibilitySettings): glass 150 %, frosted on, frost 10 %. */

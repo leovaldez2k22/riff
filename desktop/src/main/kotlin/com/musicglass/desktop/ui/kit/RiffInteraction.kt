@@ -1,46 +1,86 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class,androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 
-internal enum class HoverKind { Row, Icon }
+/** R4.1: how a surface answers the pointer. Rows and tiles get the wash, icons light up, None is for plain content. */
+internal enum class HoverKind { Row, Tile, Icon, None }
 
-/** Hover snapshot reads occur only in draw, so entering does not recompose row content. */
+/**
+ * Recovery R4.1 (M13): hover feedback through the motion kit. Rows and tiles get a white wash 0 → 6 % over `pressMs`
+ * and back over the quicker exit; an icon rests at 72 % and lifts to full. Read in the draw phase only, so entering a
+ * row does not recompose its content.
+ */
 internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=composed {
-    val opacity=remember {Animatable(0f)};val scope=rememberCoroutineScope();val motion=LocalMotionPolicy.current
-    val alpha=if(kind==HoverKind.Row)RiffDesktop.hoverRow else RiffDesktop.hoverIcon
-    this.onPointerEvent(PointerEventType.Enter){scope.launch {opacity.animateTo(alpha,GlassMotion.timed(GlassMotion.pressMs,motion))}}
-        .onPointerEvent(PointerEventType.Exit){scope.launch {opacity.animateTo(0f,GlassMotion.timed(GlassMotion.pressMs,motion))}}
-        .drawWithContent {if(opacity.value>0)drawRect(Color.White.copy(alpha=opacity.value));drawContent()}
+    if(kind==HoverKind.None)return@composed this
+    val motion=LocalMotionPolicy.current
+    val scope=rememberCoroutineScope()
+    val progress=remember{Animatable(0f)}
+    this.onPointerEvent(PointerEventType.Enter){scope.launch {progress.animateTo(1f,GlassMotion.timed(GlassMotion.pressMs,motion))}}
+        .onPointerEvent(PointerEventType.Exit){scope.launch {progress.animateTo(0f,GlassMotion.exit(GlassMotion.pressMs,motion))}}
+        .then(if(kind==HoverKind.Icon)Modifier.graphicsLayer {alpha=RiffMotionTokens.iconRestAlpha+(1f-RiffMotionTokens.iconRestAlpha)*progress.value} else Modifier)
+        .drawWithContent {
+            if(kind==HoverKind.Row||kind==HoverKind.Tile){
+                val wash=RiffMotionTokens.hoverWash*progress.value
+                if(wash>0f)drawRect(Color.White.copy(alpha=wash))
+            }
+            drawContent()
+        }
 }
+
+/** M34: the keyboard focus ring fades in over `pressMs`, and is not drawn for pointer input. */
 internal fun Modifier.riffFocusRing():Modifier=composed {
     var focused by remember {mutableStateOf(false)};val input=LocalInputModeManager.current
+    val motion=LocalMotionPolicy.current
+    val alpha=remember{Animatable(0f)}
+    val shown=focused&&input.inputMode==InputMode.Keyboard
+    LaunchedEffect(shown){alpha.animateTo(if(shown)1f else 0f,GlassMotion.timed(GlassMotion.pressMs,motion))}
     this.onFocusChanged {focused=it.hasFocus}.drawWithContent {
         drawContent()
-        if(focused&&input.inputMode==InputMode.Keyboard)drawRect(RiffColors.pink,style=Stroke(RiffDesktop.hairline.toPx()))
+        if(alpha.value>0f)drawRect(RiffColors.pink.copy(alpha=alpha.value),style=Stroke(RiffDesktop.hairline.toPx()))
     }
+}
+
+/**
+ * M14: a pressed surface scales to [RiffMotionTokens.pressScale] over `pressMs`, in a graphics layer so the layout never
+ * changes. Reduced motion keeps it at 1.
+ */
+internal fun Modifier.riffPressFeedback(source:MutableInteractionSource):Modifier=composed {
+    val motion=LocalMotionPolicy.current
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if(pressed&&!motion.reduced)RiffMotionTokens.pressScale else 1f,
+        GlassMotion.timed(GlassMotion.pressMs,motion),label="surface press")
+    this.graphicsLayer {scaleX=scale;scaleY=scale}
 }
 
 internal fun Modifier.riffClickable(
     enabled:Boolean=true,role:Role?=Role.Button,label:String?=null,onClickLabel:String?=label,
-    onDoubleClick:(()->Unit)?=null,onLongClick:(()->Unit)?=null,onClick:()->Unit
-):Modifier = sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffFocusRing().pointerHoverIcon(PointerIcon.Hand).riffHover(if(role==Role.Button)HoverKind.Icon else HoverKind.Row)
-    .semantics {if(label!=null)contentDescription=label}
-    .combinedClickable(enabled=enabled,role=role,onClickLabel=onClickLabel,onDoubleClick=onDoubleClick,onLongClick=onLongClick,onClick=onClick)
+    onDoubleClick:(()->Unit)?=null,onLongClick:(()->Unit)?=null,hover:HoverKind=HoverKind.Row,onClick:()->Unit
+):Modifier = composed {
+    val source=remember{MutableInteractionSource()}
+    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source).riffFocusRing()
+        .pointerHoverIcon(PointerIcon.Hand).riffHover(hover)
+        .semantics {if(label!=null)contentDescription=label}
+        .combinedClickable(interactionSource=source,indication=null,enabled=enabled,role=role,onClickLabel=onClickLabel,
+            onDoubleClick=onDoubleClick,onLongClick=onLongClick,onClick=onClick)
+}

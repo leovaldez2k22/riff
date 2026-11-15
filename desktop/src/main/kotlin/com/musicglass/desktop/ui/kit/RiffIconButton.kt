@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.selected
 @Composable internal fun RiffIconButton(icon:ImageVector,label:String,shortcut:String?=null,selected:Boolean=false,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit) {
     RiffTooltip(label,shortcut) {
         Box(modifier.sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget)
-            .riffClickable(enabled=enabled,role=Role.Button,label=label,onClick=onClick)
+            .riffClickable(enabled=enabled,role=Role.Button,label=label,hover=HoverKind.Icon,onClick=onClick)
             .semantics {this.selected=selected;if(!enabled)disabled()},contentAlignment=Alignment.Center) {
             RiffIcon(icon,label,tint=when{!enabled->RiffColors.muted.copy(alpha=RiffOpacity.quiet);selected->RiffColors.pink;else->RiffColors.muted})
         }
