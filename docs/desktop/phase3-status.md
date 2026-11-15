@@ -1,9 +1,9 @@
-# Phase 3 status
+﻿# Phase 3 status
 
 One section per step, in the order of [the briefs](phase3-briefs/README.md). Lane results are the local desktop lane
 (`python scripts/quality/verify.py --lane desktop`); the full PR lane remains a separate gate.
 
-## Step 1 · R3.15 · Queue: autoplay mark, Add to queue moves a queued song, Refresh suggestions
+## Step 1 Â· R3.15 Â· Queue: autoplay mark, Add to queue moves a queued song, Refresh suggestions
 
 **Done 15 November 2026.**
 
@@ -48,7 +48,7 @@ source-drift advisory warning is unchanged (it needs `kyant-phase6` merged, whic
 ### Held for the owner
 
 - Owner screen check: "Queue refresh and Moved to play next notice" in [unfinished-acceptance.md](unfinished-acceptance.md).
-- `docs/desktop/ported-files-pending-0.40.0.json` created with `QueueEnqueue.kt` ← `QueueCoordinator.kt`.
+- `docs/desktop/ported-files-pending-0.40.0.json` created with `QueueEnqueue.kt` â† `QueueCoordinator.kt`.
 
 ### Notes
 
@@ -56,3 +56,31 @@ The queue pane derives the refresh button from its `queueEntries` parameter rath
 subscription; the parameter already changes only with the queue, so the pane still does not recompose on a clock
 tick. The provider's recommendation page carries a continuation when YouTube sends one, so the three-page read is
 possible; a provider that sends none gives one page per refresh.
+
+## Step 2 · R3.16 · Queue time left
+
+**Done 15 November 2026.**
+
+### Files changed
+
+- `desktop/src/main/kotlin/com/musicglass/desktop/host/QueueTime.kt` (new) - `QueueTimeLeft`, `queueTimeLeft` and `queueTimeLeftLabel`; desktop lengths come from `SongItem.durationMs` (`<= 0` or a live song is unknown), a live current song returns null, and the phone's strings and rounding are kept inline.
+- `desktop/src/main/kotlin/com/musicglass/desktop/InspectorPane.kt` - `QueueView` takes `position: State<Long>?`; the label sits under the queue header in its own `QueueTimeLeftText` composable, so the minute read restarts only that composable and not the pane. The pane already received `position` for the lyrics view, so no `DesktopWorkspace.kt` change was needed.
+
+### Tests added
+
+- `$T/QueueTimeTest.kt` (new): the five `QueueTimeAndSeekLyricTest` time cases with their numbers, a live current song, and the label's 59 min / 1 h 0 min / 1 min rounding. The saved-queue case restores a session and checks the later song's saved length, the automatic flag and the same label; the current song's engine-reported length is left to the engine, as before.
+
+### Gallery
+
+`Queue-time-left-1280x800-1.0.png` in `desktop/artifacts/desktop/gallery/r3.16-queue-time-left/`: the queue pane showing "8 min left · autoplay on" for `[Cinnamon Girl (current), auto संगीत बहता है]`, with the refresh icon. Opened and checked; not blank.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,196 tests / 235 suites with zero failures/skips, provider-jvm PASS. `ShellRecompositionTest` passes with the queue inspector, so the label does not recompose the pane per tick.
+
+### Held for the owner
+
+- Owner screen check of the time left in [unfinished-acceptance.md](unfinished-acceptance.md).
+- `docs/desktop/ported-files-pending-0.40.0.json` gains `QueueTime.kt` ← `QueueTime.kt`.
+
+

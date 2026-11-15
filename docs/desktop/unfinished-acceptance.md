@@ -314,4 +314,5 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 
 - [ ] Owner screen check: Queue refresh and Moved to play next notice. With a queue whose autoplay tail follows the current song, the queue header shows the refresh icon; pressing it removes only the autoplay entries, keeps the user's own entries in place, appends a fresh batch and shows 'No more playable recommendations right now' when nothing can be found. Add to queue on a later queued song moves it to play right after the current song and says 'Moved to play next'; on the song playing it says 'Already playing'.
 - [ ] Owner check: restart Riff after an autoplay extension and confirm the refresh icon still appears for the restored automatic tail.
+- [ ] Owner screen check: the queue header's time left reads like the phone's ("12 min left", "1 h 5 min left", "About 40 min left"), adds " · autoplay on" while an automatic entry is queued, and shows nothing for a live current song.
 
