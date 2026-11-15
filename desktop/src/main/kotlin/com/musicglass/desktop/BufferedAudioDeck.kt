@@ -24,6 +24,9 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     }
     fun cachedTailSnapshot():CachedTailByteSource?=analysisDecoder?.cachedTailSnapshot()
     fun cachedHeadSnapshot():CachedTailByteSource?=analysisDecoder?.cachedHeadSnapshot()
+    /** The bytes fetched ahead of playback, for the seek bar's loaded layer. */
+    fun loadedThroughByte():Long?=analysisDecoder?.loadedThroughByte()
+    fun byteLength():Long?=analysisDecoder?.byteLength()
     @Volatile private var closed = false
     @Volatile private var eof = false
     @Volatile private var failure: Throwable? = null

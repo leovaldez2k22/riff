@@ -32,6 +32,8 @@ internal class WorkerMusicSessions(private val create:(MusicSession)->AccountAud
             override fun cachedEncodedSnapshot(destination:java.io.File):Boolean{current();return source.cachedEncodedSnapshot(destination)}
             override fun cachedTailSnapshot():CachedTailByteSource?{current();return source.cachedTailSnapshot()}
             override fun cachedHeadSnapshot():CachedTailByteSource?{current();return source.cachedHeadSnapshot()}
+            override fun loadedThroughByte():Long?{current();return source.loadedThroughByte()}
+            override fun byteLength():Long?{current();return source.byteLength()}
             override fun close()=source.close()
         }
     }

@@ -13,6 +13,9 @@ import java.time.Duration
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 
+/** The range source's block size; a loaded layer steps in these units. */
+private const val RANGE_BLOCK_BYTES=262144L
+
 internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     var loudnessDb:Double?=null;internal set
     abstract fun readAt(position: Long, target: ByteArray, offset: Int, count: Int): Int
@@ -21,6 +24,10 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     open fun cachedEncodedSnapshot(destination:File):Boolean=false
     open fun cachedTailSnapshot():CachedTailByteSource?=null
     open fun cachedHeadSnapshot():CachedTailByteSource?=null
+    /** Bytes known present from the last read onward, for the seek bar's loaded layer; null when it cannot be known. */
+    open fun loadedThroughByte():Long?=null
+    /** The whole representation's length in bytes when it is known. */
+    open fun byteLength():Long?=null
 }
 
 /** Only validated complete ranges are exposed to AVIO. No missing range is read as sparse zeroes. */
@@ -35,10 +42,12 @@ internal class HttpRangeByteSource(
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
-    private val complete = mutableSetOf<Long>()
+    private val complete=java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     var persistenceWarning:String?=null;private set
     private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
-    private var size = -1L
+    @Volatile private var size = -1L
+    /** Where AVIO last read: the loaded layer's run of complete blocks starts here. */
+    @Volatile private var lastRead = 0L
     private var validator: String? = null
     private var closed = false
     var networkBytes = 0L; private set
@@ -140,11 +149,21 @@ internal class HttpRangeByteSource(
         else CachedTailByteSource.fromAcquired(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
     }
     @Synchronized override fun length() = size
+    /** Unsynchronized read across a ConcurrentHashMap-backed set, so a fetch in flight cannot stall the seek bar. */
+    override fun loadedThroughByte():Long? {
+        val total=size
+        if(total<0)return null
+        var block=lastRead/RANGE_BLOCK_BYTES
+        while(block*RANGE_BLOCK_BYTES<total&&block in complete)block++
+        return minOf(block*RANGE_BLOCK_BYTES,total)
+    }
+    override fun byteLength():Long?=size.takeIf{it>=0}
     @Synchronized override fun readAt(position: Long, target: ByteArray, offset: Int, count: Int): Int {
         check(!closed);require(position>=0 && offset>=0 && count>=0 && offset+count<=target.size)
         if(Thread.currentThread().isInterrupted)throw InterruptedException("Media read cancelled")
         if(count==0)return 0
         if(position>=size)return -1
+        lastRead=position
         val block=position/262144
         if(block !in complete)fetch(block) else cacheHits++
         val amount=minOf(count.toLong(),size-position,262144-(position%262144)).toInt()
@@ -203,6 +222,9 @@ internal class GrowingMediaByteSource(directory: File, durationMs: Long, bytes: 
         copyAcquiredAudio(file,available,destination);true
     }
     override fun length():Long=if(done)available else -1
+    /** SABR gives no total before the stream ends, so the layer appears only once everything has arrived. */
+    override fun loadedThroughByte():Long?=if(done)available else null
+    override fun byteLength():Long?=if(done)available else null
     override fun readAt(position:Long,target:ByteArray,offset:Int,count:Int):Int=synchronized(guard){
         require(position>=0 && offset>=0 && count>=0 && offset+count<=target.size)
         if(count==0)return@synchronized 0

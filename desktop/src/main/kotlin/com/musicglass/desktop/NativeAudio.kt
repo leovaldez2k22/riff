@@ -87,6 +87,10 @@ internal interface PcmDecoder : AutoCloseable {
     fun cachedEncodedSnapshot(destination:File):Boolean=false
     fun cachedTailSnapshot():CachedTailByteSource?=null
     fun cachedHeadSnapshot():CachedTailByteSource?=null
+    /** Bytes fetched ahead of the read position, for the seek bar's loaded layer; null when unknown. */
+    fun loadedThroughByte():Long?=null
+    /** The whole representation's byte length when it is known. */
+    fun byteLength():Long?=null
     val trackNumber:Int? get()=null
     val sourceChannelCount:Int get()=2
     val playbackRate:Float get()=1f
@@ -128,6 +132,8 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     override fun cachedEncodedSnapshot(destination:File)=byteSource?.cachedEncodedSnapshot(destination)==true
     override fun cachedTailSnapshot()=byteSource?.cachedTailSnapshot()
     override fun cachedHeadSnapshot()=byteSource?.cachedHeadSnapshot()
+    override fun loadedThroughByte()=byteSource?.loadedThroughByte()
+    override fun byteLength()=byteSource?.byteLength()
     override val sourceChannelCount:Int get()=sourceChannels
     override val sourceKind:String get()=if(byteSource==null)"local"else"network"
     override val loudnessDb:Double?=if(byteSource!=null)validLoudnessDb(byteSource.loudnessDb)else source?.let{DesktopLoudnessReceipt.read(File(if(it.startsWith("file:"))java.net.URI(it).path else it))}
