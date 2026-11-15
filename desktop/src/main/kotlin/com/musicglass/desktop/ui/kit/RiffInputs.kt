@@ -1,0 +1,80 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
+
+/**
+ * Recovery R3.1: settings-style rows built on the kit's faces. The row is the one semantic control; the drawn switch
+ * or track inside it says nothing to a screen reader.
+ */
+
+/** One settings row: label (and optional description) left, switch right. The row is the one switch. */
+@Composable internal fun RiffSwitchRow(label:String,checked:Boolean,onCheckedChange:(Boolean)->Unit,
+    modifier:Modifier=Modifier,description:String?=null,enabled:Boolean=true) {
+    Row(modifier.fillMaxWidth().toggleable(value=checked,role=Role.Switch,enabled=enabled,onValueChange=onCheckedChange)
+        .semantics{if(!enabled)disabled()}.padding(vertical=RiffDesktop.compactGap),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            RiffText(label,style=RiffText.body)
+            description?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted,maxLines=2)}
+        }
+        Spacer(Modifier.width(RiffDesktop.cardInset))
+        SwitchFace(checked)
+    }
+}
+
+/** A horizontal slider with label and value text. Arrows step, Page Up/Down 10 steps, Home/End go to the ends. */
+@Composable internal fun RiffSlider(label:String,value:Float,range:ClosedFloatingPointRange<Float>,onChange:(Float)->Unit,
+    modifier:Modifier=Modifier,step:Float=(range.endInclusive-range.start)/100f,valueText:(Float)->String={"%.0f".format(it)}) {
+    val callback by rememberUpdatedState(onChange)
+    var held by remember{mutableStateOf(false)}
+    val span=(range.endInclusive-range.start).takeIf{it>0f}?:1f
+    fun set(v:Float)=callback(v.coerceIn(range.start,range.endInclusive))
+    Column(modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap).riffFocusRing(RiffRadius.pill)
+        .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it);true}}
+        .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
+            Key.DirectionRight,Key.DirectionUp->{set(value+step);true}
+            Key.DirectionLeft,Key.DirectionDown->{set(value-step);true}
+            Key.PageUp->{set(value+step*10);true}
+            Key.PageDown->{set(value-step*10);true}
+            Key.MoveHome->{set(range.start);true}
+            Key.MoveEnd->{set(range.endInclusive);true}
+            else->false
+        }}.focusable()) {
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+            RiffText(label,style=RiffText.body)
+            RiffText(valueText(value),style=RiffText.subtitle,color=RiffColors.muted)
+        }
+        Spacer(Modifier.height(RiffDesktop.detailGap))
+        val fraction=((value-range.start)/span).coerceIn(0f,1f)
+        Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).pointerInput(range,step){awaitEachGesture{
+            val down=awaitFirstDown();down.consume();held=true
+            fun send(point:androidx.compose.ui.geometry.Offset){set(range.start+(point.x/size.width).coerceIn(0f,1f)*span)}
+            send(down.position);var pressed=true
+            while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
+            held=false
+        }}) {
+            SliderFace(fraction,held)
+        }
+    }
+}
+
+/** A choice of two to five options: label left, segmented control right. */
+@Composable internal fun RiffSegmentedRow(label:String,options:List<String>,selected:Int,onSelect:(Int)->Unit,
+    tag:String,modifier:Modifier=Modifier,description:String?=null) {
+    Column(modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap)) {
+        RiffText(label,style=RiffText.body)
+        description?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted,maxLines=2)}
+        Spacer(Modifier.height(RiffDesktop.detailGap))
+        SegmentedFace(options,selected,onSelect,tag,null,null,Modifier.fillMaxWidth())
+    }
+}

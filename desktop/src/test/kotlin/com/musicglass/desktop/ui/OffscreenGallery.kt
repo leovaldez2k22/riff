@@ -7,6 +7,7 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -153,6 +154,38 @@ internal object OffscreenGallery {
                             Column(Modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
                                 RiffText("Songs · accent Violet",style=RiffText.sectionHeading)
                                 songs.forEachIndexed{index,song->TrackListRow(song,selectionKey=keys[index]){}}
+                            }
+                        }
+                    }
+                }}
+            }
+            for(quality in listOf(GlassQuality.Full,GlassQuality.Solid))files+=renderScreen("Kit-Controls-${quality.name}",IntSize(900,640),1f) {
+                RiffTheme(true){CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(quality),LocalAccent provides Color(AccentPreset.Rose.ui)){
+                    RiffShellSurface({FixtureTracks.all.first()},quality){
+                        Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)) {
+                            Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                                Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                    RiffButton("Primary",{},emphasis=ButtonEmphasis.Primary)
+                                    RiffButton("Secondary",{})
+                                    RiffButton("Quiet",{},emphasis=ButtonEmphasis.Quiet)
+                                    RiffButton("With icon",{},icon=RiffIcons.Download)
+                                }
+                                Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                    RiffButton("Primary off",{},emphasis=ButtonEmphasis.Primary,enabled=false)
+                                    RiffButton("Secondary off",{},enabled=false)
+                                    RiffButton("Quiet off",{},emphasis=ButtonEmphasis.Quiet,enabled=false)
+                                }
+                                Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                                    RiffChip("Unchosen",false,{})
+                                    RiffChip("Chosen",true,{})
+                                }
+                                RiffChipGroup(listOf("One","Two","Three"),1,{})
+                                RiffTabs(listOf("Songs","Albums","Artists","Playlists"),0,{},"kit_controls_tabs")
+                                RiffLink("See all",{})
+                                RiffSwitchRow("Switch on",true,{})
+                                RiffSwitchRow("Switch off",false,{},description="A description under the label")
+                                RiffSlider("Volume",30f,0f..100f,{})
+                                RiffSegmentedRow("Quality",listOf("Low","High","Lossless"),1,{},"kit_controls_segmented")
                             }
                         }
                     }
