@@ -18,8 +18,8 @@ class DesignLintTest {
         "positionalAlpha" to Regex("\\.copy\\(\\s*\\.?\\d*\\.\\d+f(?<![01]\\.0f)\\s*[,)]")
     )
     private val budget=Json.parseToJsonElement(checkNotNull(javaClass.getResource("/design-lint-budget.json")).readText()).jsonObject
-    /** Tokens live in `ui/theme`; every other file, `ui/kit` included, must read them. */
-    private fun scanned(path:String)=!path.startsWith("ui/theme/")
+    /** Tokens live in `ui/theme` and in the glass kit's own token file; every other file, `ui/kit` included, must read them. */
+    private fun scanned(path:String)=!path.startsWith("ui/theme/")&&path!="ui/glass/RiffGlassTokens.kt"
     /** One pattern's hit count, for the self-test's negative cases. */
     private fun caught(kind:String,source:String)=patterns.getValue(kind).findAll(source).count()
     private fun violations(path:String,source:String):List<String> {
@@ -54,8 +54,45 @@ class DesignLintTest {
         assertEquals(0,caught("positionalAlpha","Color.White.copy(alpha=1f)"),"1f positionally")
         assertEquals(1,caught("positionalAlpha","Color.White.copy(.5f)"),"a positional literal is caught")
     }
-    @Test fun oldLabelsFontsEmojisAndBareScrollSurfacesAreGone() {
-        val failures=mutableListOf<String>()
+    /**
+     * Recovery R4.2: one glass family. Kyant is drawn only inside `ui/glass`; a screen that still uses the old
+     * `riffGlass(GlassRole.` or `riffGlassPanel(` is in the baseline until Step 24 moves it. The translucent-background
+     * heuristic only warns, so a reviewer sees stand-ins without the lane failing on a false positive.
+     */
+    @Test fun glassSurfacesUseTheOneFamily() {
+        val baselineFile = File("../scripts/quality/glass-lint-baseline.txt")
+        val baseline = if (baselineFile.exists()) baselineFile.readLines().filter { it.isNotBlank() }.toSet() else emptySet()
+        val offenders = mutableListOf<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            val source = file.readText()
+            if (!path.startsWith("ui/glass/") && source.contains("drawBackdrop(")) offenders += "$path drawBackdrop"
+            if (path.startsWith("ui/screens/")) source.lines().forEach { line ->
+                if (line.contains("riffGlass(GlassRole.") || line.contains("riffGlassPanel(")) {
+                    val key = "$path|${line.trim()}"
+                    if (key !in baseline) offenders += key
+                }
+            }
+        }
+        assertEquals(emptyList(), offenders.sorted(), "old glass on a screen, or Kyant drawn outside ui/glass")
+    }
+
+    /** Stand-in glass: a translucent background on a clipped container. Reported, not failed (the brief asks for a warn). */
+    @Test fun translucentBackgroundsAreReported() {
+        val hits = mutableListOf<String>()
+        val translucent = Regex("""background\([^)]*copy\(alpha\s*=\s*([0-9.]+)f""")
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val path = file.relativeTo(root).invariantSeparatorsPath
+            file.readText().lines().forEach { line ->
+                val match = translucent.find(line) ?: return@forEach
+                val alpha = match.groupValues[1].toFloatOrNull() ?: return@forEach
+                if (alpha < .9f && (line.contains("clip(") || line.contains("RoundedCornerShape"))) hits += "$path|${line.trim()}"
+            }
+        }
+        println("glass lint: ${hits.size} translucent stand-ins" + if (hits.isEmpty()) "" else ":\n" + hits.joinToString("\n"))
+    }
+
+    @Test fun oldLabelsFontsEmojisAndBareScrollSurfacesAreGone() {        val failures=mutableListOf<String>()
         root.walkTopDown().filter{it.isFile&&it.extension=="kt"}.forEach {file->
             val path=file.relativeTo(root).invariantSeparatorsPath;val source=file.readText()
             if(Regex("\\bLabel\\s*\\(|RiffDesign|font\\s*:\\s*FontFamily").containsMatchIn(source))failures+="$path legacy styling"

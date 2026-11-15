@@ -1,0 +1,128 @@
+package com.musicglass.desktop
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+
+/*
+ * Recovery R4.2: the phone's Kyant control tokens, ported with the same names and values from
+ * `kyant-phase6:app/src/main/java/com/musicglass/personal/DesignTokens.kt` (lines 98–190, phone commit 840fe5d).
+ * `RiffGlassPopup` and `RiffMenu` already exist in the generated `CanonicalTokens.kt` with the same values, so they are
+ * not repeated here; the one phone value the generated file lacks, the pop-up blur, lives in [RiffGlassRoles.menuBlur].
+ */
+
+/** Kyant's liquid switch, at the demo's sizes; the touch area is at least 48 dp tall. */
+internal object RiffLiquidSwitch {
+    val touch = DpSize(64.dp, 48.dp)
+    val track = DpSize(64.dp, 28.dp)
+    val thumb = DpSize(40.dp, 24.dp)
+    val travel = 20.dp
+    val inset = 2.dp
+    val blur = 8.dp
+    val lensHeight = 5.dp
+    val lensAmount = 10.dp
+    val shadow = 4.dp
+}
+
+/** Kyant's pop-out tab selection, at the demo's sizes. */
+internal object RiffLiquidTabs {
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val innerShadow = 8.dp
+    const val MAGNIFY = 1.2f
+    val pillInset = 4.dp
+    val barGrow = 16.dp
+    val panelShift = 4.dp
+    val copyLens = 24.dp
+    val barGap = 8.dp
+}
+
+/** Kyant's liquid slider; held, the thumb grows [PRESSED_SCALE] times. */
+internal object RiffLiquidSlider {
+    val track = 6.dp
+    val thumb = DpSize(40.dp, 24.dp)
+    val blur = 8.dp
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val shadow = 4.dp
+    const val PRESSED_SCALE = 1.5f
+}
+
+/** The one family of Kyant glass every surface uses (Phase 4 rule 12). The old [GlassRole] stays until Step 24. */
+internal enum class RiffGlassRole { Chrome, Card, Pill, Chip, Field, Popup, Control }
+
+/** What a role looks like: its lens, blur, tint, rim, corner and the colour it uses at Solid. */
+internal data class RiffGlassRoleSpec(
+    val lensScale: Float,
+    val extraBlurDp: Float,
+    /** Set for roles whose blur is a fixed size rather than the user's frost. */
+    val absoluteBlurDp: Float? = null,
+    val tint: Color? = null,
+    val tintAlpha: Float = 0f,
+    val rim: Color,
+    val rimWidth: Dp,
+    val corner: Dp?,
+    val solid: Color,
+    /** A fixed lens for the roles the phone draws at its control sizes, in dp. */
+    val fixedLens: Pair<Dp, Dp>? = null,
+)
+
+internal object RiffGlassRoles {
+    /** The pop-outs' frosted blur at 100 % Frost intensity (the phone's `RiffMenu.blur`, missing from the generated file). */
+    val menuBlur = 22.dp
+    private val hairlineRim = Color.White.copy(alpha = .10f)
+    private val fieldRim = Color.White.copy(alpha = .08f)
+
+    fun of(role: RiffGlassRole): RiffGlassRoleSpec = when (role) {
+        RiffGlassRole.Chrome -> RiffGlassRoleSpec(1f, 0f, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
+            corner = RiffRadius.card, solid = RiffColors.raised)
+        RiffGlassRole.Card -> RiffGlassRoleSpec(.6f, 2f, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
+            corner = RiffRadius.card, solid = RiffColors.raised)
+        RiffGlassRole.Pill -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = 8f, rim = hairlineRim,
+            rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised,
+            fixedLens = RiffLiquidTabs.lensHeight to RiffLiquidTabs.lensAmount)
+        RiffGlassRole.Chip -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = 8f, rim = hairlineRim,
+            rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised,
+            fixedLens = RiffLiquidTabs.lensHeight to RiffLiquidTabs.lensAmount)
+        RiffGlassRole.Field -> RiffGlassRoleSpec(0f, 4f, tint = Color.Black, tintAlpha = .18f, rim = fieldRim,
+            rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised)
+        RiffGlassRole.Popup -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = menuBlur.value, tint = RiffMenu.tint,
+            tintAlpha = RiffMenu.tintAlpha, rim = RiffMenu.rim, rimWidth = RiffMenu.rimWidth, corner = RiffMenu.corner,
+            solid = RiffColors.raised)
+        RiffGlassRole.Control -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = RiffLiquidSwitch.blur.value, rim = hairlineRim,
+            rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised,
+            fixedLens = RiffLiquidSwitch.lensHeight to RiffLiquidSwitch.lensAmount)
+    }
+
+    /** The role's default shape: its corner, or a full pill. */
+    fun shape(role: RiffGlassRole): Shape =
+        of(role).corner?.let { RoundedCornerShape(it) } ?: RoundedCornerShape(50)
+}
+
+/**
+ * The lens a role draws at, in dp, or null for none (Field, Frost and Solid). Chrome follows the user's Glass
+ * intensity; Card takes six tenths of it; Pill, Chip and Control use the phone's control sizes; Popup uses the look's
+ * full bend. [RiffGlassKitTest] pins these numbers against the phone's tokens.
+ */
+internal fun glassLensFor(role: RiffGlassRole, style: GlassStyle): Pair<Float, Float>? {
+    if (style.quality != GlassQuality.Full) return null
+    val spec = RiffGlassRoles.of(role)
+    if (spec.lensScale <= 0f) return null
+    spec.fixedLens?.let { return it.first.value to it.second.value }
+    val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
+    return look.heightDp * spec.lensScale to look.amountDp * spec.lensScale
+}
+
+/** A role's blur in dp: its fixed size (the phone scales it from the base with the user's frost), or the look plus the role's extra. */
+internal fun glassBlurFor(role: RiffGlassRole, style: GlassStyle): Float {
+    val spec = RiffGlassRoles.of(role)
+    val look = kyantGlassLook(style.intensity, style.frosted, style.frostedIntensity)
+    spec.absoluteBlurDp?.let { absolute ->
+        val reach = if (style.frosted) (style.frostedIntensity / .10f).coerceIn(0f, 3f) else 0f
+        return KyantLook.BLUR_BASE + (absolute - KyantLook.BLUR_BASE) * reach
+    }
+    return look.blurDp + spec.extraBlurDp
+}
