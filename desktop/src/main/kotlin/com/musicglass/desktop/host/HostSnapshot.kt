@@ -271,6 +271,8 @@ internal data class HostSnapshot(
     val speedDialPins:List<ProviderHomeCard> = emptyList(),
     val accountLibrary:AccountLibraryView=AccountLibraryView(),
     val homeFeedScope:String="guest",
+    /** R3.18: the last Home failure was a network failure, so the error row offers Downloads. */
+    val homeOffline:Boolean=false,
     val podcastFeedScope:String="guest",
     val moodFiltersEnabled:Boolean=true,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),

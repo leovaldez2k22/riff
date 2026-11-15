@@ -119,6 +119,12 @@ internal object OffscreenGallery {
                 Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="loaded",queueEntries=listOf(QueueEntry("loaded",song)),inspectorTab=InspectorTab.None,reducedMotion=true),IntSize(1280,160),
                     loadedMs=remember{mutableStateOf(120_000L)},position=remember{mutableStateOf(60_000L)})
             }
+            files+=renderScreen("Home-offline",IntSize(1280,800),1f) {
+                val base=host.state.value
+                val snapshot=base.copy(homeFeed=com.musicglass.data.PageState.Failed("Home feed unavailable (UnknownHostException)",true),homeOffline=true,
+                    currentRoute=WorkspaceRoute.Home,inspectorTab=InspectorTab.None,reducedMotion=true)
+                Shell(host,snapshot,IntSize(1280,800))
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {

@@ -23,7 +23,7 @@ internal class HomeFeedController(private val host:HostContext) {
             val cache=library?.store?.let(::CatalogCacheRepository)
             fun current()=ticket==generation&&accounts.isCurrent(token)&&snapshot.running&&snapshot.homeMood==mood&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null)&&(lease==null||musicSessions.accepts(lease))
             fun publish(page:DesktopCatalogPage,cached:Boolean) {enqueue {
-                if(current())mutableState.value=snapshot.copy(homeFeedScope=owner,homeMoods=if(page.moods.isNotEmpty())page.moods else snapshot.homeMoods,
+                if(current())mutableState.value=snapshot.copy(homeOffline=false,homeFeedScope=owner,homeMoods=if(page.moods.isNotEmpty())page.moods else snapshot.homeMoods,
                     homeFeed=if(page.sections.isEmpty()&&previous.isEmpty())PageState.Empty else PageState.Ready(mergeHomeSections(previous,page.sections),page.next,cached))
             }}
             fun saved():DesktopCatalogPage?=memory.get(key)?:runCatching{cache?.get(key.scope,key.request,key.cursor)?.let{row->
@@ -42,7 +42,7 @@ internal class HomeFeedController(private val host:HostContext) {
                 if(error is MusicSessionRefused&&lease!=null){musicSessions.expire(token);return@launch}
                 val page=saved()
                 if(page!=null)publish(page,true)
-                else enqueue{if(current())mutableState.value=snapshot.copy(homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("Home feed unavailable (${error.javaClass.simpleName})",true))}
+                else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("Home feed unavailable (${error.javaClass.simpleName})",true))}
             }
         }
     }
