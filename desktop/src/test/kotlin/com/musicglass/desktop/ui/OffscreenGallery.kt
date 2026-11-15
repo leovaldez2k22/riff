@@ -125,6 +125,16 @@ internal object OffscreenGallery {
                     currentRoute=WorkspaceRoute.Home,inspectorTab=InspectorTab.None,reducedMotion=true)
                 Shell(host,snapshot,IntSize(1280,800))
             }
+            files+=renderScreen("Dock-failed",IntSize(1280,160),1f) {
+                val song=FixtureTracks.all.first().copy(durationMs=200_000)
+                Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="dock-f",queueEntries=listOf(QueueEntry("dock-f",song)),inspectorTab=InspectorTab.None,reducedMotion=true,
+                    playbackFailure="Audio could not be decoded (DECODE_FAILED)",playWhenReady=false,isPlaying=false,isBuffering=false),IntSize(1280,160),position=remember{mutableStateOf(60_000L)})
+            }
+            files+=renderScreen("Dock-loading",IntSize(1280,160),1f) {
+                val song=FixtureTracks.all.first().copy(durationMs=200_000)
+                Shell(host,host.state.value.copy(currentTrack=song,currentEntryId="dock-l",queueEntries=listOf(QueueEntry("dock-l",song)),inspectorTab=InspectorTab.None,reducedMotion=true,
+                    playbackFailure=null,playWhenReady=true,isPlaying=false,isBuffering=true),IntSize(1280,160),position=remember{mutableStateOf(60_000L)})
+            }
             for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
                 val backdrop=rememberRiffBackdrop()
                 CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {

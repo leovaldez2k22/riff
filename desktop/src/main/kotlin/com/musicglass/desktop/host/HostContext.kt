@@ -416,6 +416,7 @@ internal class HostContext(
                     mutableState.value=snapshot.copy(neverPlayOverride=null)
                     enforceNeverPlay()
                 }
+                if(entry!=null&&entry.queueId!=previousEntry&&snapshot.playbackFailure!=null)mutableState.value=snapshot.copy(playbackFailure=null)
                 radioContinuation.maybeExtend()
                 if(previousSleep!=anchor.sleep){outputResume.cancel();persistPlaybackSnapshot()}
                 if(entry!=null&&entry.queueId!=previousEntry)outputResume.cancel()
@@ -431,7 +432,7 @@ internal class HostContext(
                     if(snapshot.repeatMode==RepeatMode.All){advanceNeverPlay(true);return@enqueue}
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
-                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||playRequestPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady))
+                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||playRequestPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
                 if(event.isPlaying)loadLyrics()
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
             }
@@ -463,7 +464,7 @@ internal class HostContext(
             playRequestSerial++;playRequestPending=false
             if(fault.errorCode=="AUDIO_DEVICE_LOST")outputResume.lost(System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput)else outputResume.cancel()
             val resumeSource=fault.errorCode=="STREAM_REPRESENTATION_CHANGED"&&(snapshot.playWhenReady||snapshot.isPlaying)
-            mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,notificationMessage=fault.message)
+            mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false,isBuffering=false,busy=false,playbackFailure=fault.message,notificationMessage=fault.message)
             persistPlaybackSnapshot()
             if(fault.errorCode in setOf("WORKER_LOST","AUDIO_ENGINE_FAILED","AUDIO_DEVICE_LOST","STREAM_REPRESENTATION_CHANGED","DECODE_FAILED","CORRUPT_AUDIO_STREAM","AUDIO_SCHEDULING_UNAVAILABLE","TEMPO_DURATION_LIMIT")) {
                 val now=System.nanoTime()
@@ -1006,6 +1007,7 @@ internal class HostContext(
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
         val request=++playRequestSerial;playRequestPending=false
         streamRecoveryPlayIntent=value
+        if(value&&snapshot.playbackFailure!=null)mutableState.value=snapshot.copy(playbackFailure=null)
         if(value&&neverPlayPlan().current!=snapshot.currentEntryId){enforceNeverPlay();if(neverPlayPlan().current==null)return}
         if(!deviceRetry){
             outputResume.cancel()
