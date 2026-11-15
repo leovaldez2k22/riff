@@ -18,6 +18,18 @@
       "android": "app/src/main/java/com/musicglass/personal/PlayerLyricLine.kt",
       "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
       "note": "seekLyricLine: the line sung at the drag position, nothing between lines, for a gap or untimed lyrics."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/OfflineFailure.kt",
+      "android": "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "offlineDownloadsShortcut and the network-failure test behind Home's Go to Downloads button."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/HomeStage.kt",
+      "android": "app/src/main/java/com/musicglass/personal/HomeFeedPolicy.kt",
+      "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+      "note": "The offline Home error row: Retry, and Go to Downloads when the network itself is unreachable."
     }
   ]
 }

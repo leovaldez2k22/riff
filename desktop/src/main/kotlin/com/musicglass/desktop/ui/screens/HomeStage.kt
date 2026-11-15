@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
-    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true)
+    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false)
 
 @Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
     recompositionProbe("stage")
@@ -25,7 +25,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         when(val feed=state.feed) {
             PageState.Loading->item{RiffText("Loading Home…",color=RiffColors.muted)}
             is PageState.Ready->if(feed.cached)item{RiffText("Showing cached Home",color=RiffColors.muted)}
-            is PageState.Failed->item{Column {RiffText(feed.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(DesktopCommand.LoadHome())}}}
+            is PageState.Failed->item{Column {RiffText(feed.message,color=RiffColors.muted,maxLines=3);DataAction("Retry"){dispatch(DesktopCommand.LoadHome())};if(offlineDownloadsShortcut(feed.message,state.offline))DataAction("Go to Downloads"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))}}}
             is PageState.Unsupported->item{RiffText(feed.reason,color=RiffColors.muted,maxLines=3)}
             PageState.Empty,PageState.NotFound->item{RiffText("No Home recommendations are available.",color=RiffColors.muted)}
         }
