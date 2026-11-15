@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 
 @Composable internal fun RiffTooltip(text:String,shortcut:String?=null,enabled:Boolean=true,content:@Composable ()->Unit) {
@@ -23,8 +22,8 @@ import androidx.compose.ui.Alignment
     }
     val chord=shortcut?:ShortcutRegistry.all.firstOrNull{it.id==id||it.label.equals(text,true)}?.let(ShortcutRegistry::describe)
     TooltipArea(delayMillis=RiffDesktop.tooltipDelayMs,tooltip={
-        Box(Modifier.riffGlass(GlassRole.Menu,RiffRadius.card).padding(horizontal=12.dp,vertical=8.dp)) {
-            Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+        Box(Modifier.riffGlass(GlassRole.Menu,RiffRadius.card).padding(horizontal=RiffSpace.rowGap,vertical=RiffSpace.item)) {
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.rowGap),verticalAlignment=Alignment.CenterVertically){
                 RiffText(text,style=RiffText.subtitle)
                 chord?.let {RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
             }

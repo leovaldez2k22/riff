@@ -25,9 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 
 @Composable private fun scrollbarStyle(hovered:Boolean)=ScrollbarStyle(
-    minimalHeight=24.dp,thickness=if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb,
-    shape=RoundedCornerShape(4.dp),hoverDurationMillis=130,
-    unhoverColor=Color.White.copy(alpha=.40f),hoverColor=Color.White.copy(alpha=.75f))
+    minimalHeight=RiffDesktop.scrollbarMinimumLength,thickness=if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb,
+    shape=RoundedCornerShape(RiffDesktop.scrollbarThumbRadius),hoverDurationMillis=130,
+    unhoverColor=Color.White.copy(alpha=RiffOpacity.quiet),hoverColor=Color.White.copy(alpha=RiffOpacity.photoScrim))
 
 @Composable internal fun RiffScrollbar(state:LazyListState,horizontal:Boolean=false,modifier:Modifier=Modifier,onUserScroll:(()->Unit)?=null) {
     var hovered by remember {mutableStateOf(false)};var recent by remember {mutableStateOf(true)}
@@ -56,7 +56,7 @@ import kotlinx.coroutines.flow.collect
 }
 
 @Composable internal fun RiffLazyColumn(
-    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(0.dp),
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
     horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,edgeFade:Boolean=true,content:LazyListScope.()->Unit
 ) {
@@ -66,7 +66,7 @@ import kotlinx.coroutines.flow.collect
     }
 }
 @Composable internal fun RiffLazyRow(
-    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(0.dp),
+    modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,horizontalArrangement:Arrangement.Horizontal=Arrangement.Start,
     verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,content:LazyListScope.()->Unit
 ) {
@@ -114,7 +114,7 @@ private fun Modifier.riffScroll(state:ScrollState,horizontal:Boolean):Modifier=c
                 val inset=thickness/2
                 val start=if(horizontal)Offset(offset,size.height-inset) else Offset(size.width-inset,offset)
                 val end=if(horizontal)Offset(offset+length,size.height-inset) else Offset(size.width-inset,offset+length)
-                drawLine(Color.White.copy(alpha=.45f*opacity),start,end,thickness,cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(Color.White.copy(alpha=RiffOpacity.loaded*opacity),start,end,thickness,cap=androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     val decorated=this.then(decor)

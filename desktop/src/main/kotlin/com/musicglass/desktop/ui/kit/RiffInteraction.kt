@@ -34,7 +34,7 @@ internal fun Modifier.riffFocusRing():Modifier=composed {
     var focused by remember {mutableStateOf(false)};val input=LocalInputModeManager.current
     this.onFocusChanged {focused=it.hasFocus}.drawWithContent {
         drawContent()
-        if(focused&&input.inputMode==InputMode.Keyboard)drawRect(RiffColors.pink,style=Stroke(1.dp.toPx()))
+        if(focused&&input.inputMode==InputMode.Keyboard)drawRect(RiffColors.pink,style=Stroke(RiffDesktop.hairline.toPx()))
     }
 }
 

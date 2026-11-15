@@ -9,4 +9,4 @@ import androidx.compose.ui.graphics.Color
 @Composable internal fun Modifier.riffGlassPanel(quality:GlassQuality=LocalGlassStyle.current.quality,
     shape:androidx.compose.ui.graphics.Shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)):Modifier =
     this.clip(shape).riffGlass(GlassRole.Card,RiffRadius.card,styleOverride=LocalGlassStyle.current.copy(quality=quality))
-        .drawWithContent {drawRect(Color.Black.copy(alpha=.38f));drawContent()}
+        .drawWithContent {drawRect(Color.Black.copy(alpha=RiffOpacity.panelScrim));drawContent()}

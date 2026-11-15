@@ -246,7 +246,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         RiffText("Peak hours", style=RiffText.settingsRow, color=RiffColors.white)
         rows.forEachIndexed{r,hours->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.width(RiffDesktop.compactArtwork)){RiffText(first.plus(r.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,Locale.getDefault()), style=RiffText.subtitle, color=RiffColors.muted)}
-            hours.forEachIndexed{hour,ms->Box(Modifier.weight(1f).aspectRatio(1f).padding(RiffDesktop.hairline).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(chosen==r to hour)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0).1f+.7f*ms/top else .08f)).semantics{contentDescription="${first.plus(r.toLong())}, $hour:00 · ${encoreTime(ms)}"}.riffClickable{chosen=r to hour})}
+            hours.forEachIndexed{hour,ms->Box(Modifier.weight(1f).aspectRatio(1f).padding(RiffDesktop.hairline).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(chosen==r to hour)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="${first.plus(r.toLong())}, $hour:00 · ${encoreTime(ms)}"}.riffClickable{chosen=r to hour})}
         }}
         chosen?.let{(r,h)->RiffText("${first.plus(r.toLong())}, %02d:00 · %s".format(h,encoreTime(rows[r][h])), style=RiffText.subtitle, color=RiffColors.muted)}
     }
@@ -260,7 +260,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         Row(Modifier.fillMaxWidth().riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.detailGap)){
             weeks.forEach{week->Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.detailGap)){
                 repeat(7){index->val day=week.plusDays(index.toLong());val ms=days[day]?:0L
-                    Box(Modifier.size(RiffDesktop.compactInset).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(day==chosen)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0).1f+.7f*ms/top else .08f)).semantics{contentDescription="$day · ${encoreTime(ms)}"}.riffClickable{chosen=day;onOpen(EncorePeriod(EncoreRange.Day,day,day.plusDays(1)))})
+                    Box(Modifier.size(RiffDesktop.compactInset).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(day==chosen)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="$day · ${encoreTime(ms)}"}.riffClickable{chosen=day;onOpen(EncorePeriod(EncoreRange.Day,day,day.plusDays(1)))})
                 }
             }}
         }
@@ -278,7 +278,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         }}){
             var start=-90f;val width=RiffEncore.donutStroke.toPx()
             shown.forEachIndexed{index,item->val sweep=item.listenedMs/total*360
-                drawArc(if(item.key==selected)White else Pink.copy(alpha=(1f-index*.12f).coerceAtLeast(.2f)),start,(sweep-1).coerceAtLeast(0f),false,Offset(width/2,width/2),Size(size.width-width,size.height-width),style=Stroke(width));start+=sweep
+                drawArc(if(item.key==selected)White else Pink.copy(alpha=(1f-index*RiffOpacity.storyRingFade).coerceAtLeast(RiffOpacity.storyRingFloor)),start,(sweep-1).coerceAtLeast(0f),false,Offset(width/2,width/2),Size(size.width-width,size.height-width),style=Stroke(width));start+=sweep
             }
         }
         shown.forEach{item->RiffButton("${item.title} · ${encoreTime(item.listenedMs)}",{selected=item.key;onSelect(item.key)})}

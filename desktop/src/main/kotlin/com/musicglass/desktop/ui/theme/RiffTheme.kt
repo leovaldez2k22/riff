@@ -98,6 +98,19 @@ internal object RiffDesktop {
     /** R3.2: a settings slider's width, so labels and controls line up down the page. */
     val sliderWidth=240.dp
     val searchMaximum=280.dp
+    // R3.11: the kit's own geometry, moved out of the components so every literal has a name.
+    val tileArtwork=148.dp
+    val artistTileWidth=130.dp
+    val artistTileArtwork=110.dp
+    val listArtworkGap=14.dp
+    val menuMinimumWidth=220.dp
+    val menuMaximumWidth=360.dp
+    val shortcutHelpWidth=520.dp
+    val shortcutHelpMaxHeight=620.dp
+    val dropTargetMaximumWidth=280.dp
+    val scrollbarMinimumLength=24.dp
+    val scrollbarThumbRadius=4.dp
+    val chipRadius=4.dp
     val scrollbarIdleMs=1000L
     val tooltipDelayMs=500
 }
@@ -144,4 +157,12 @@ internal object RiffOpacity {
     const val surface=.05f
     const val selected=.15f
     const val hover=.10f
+    // R3.11: values the kit and the equalizer already drew, now named.
+    const val panelScrim=.38f
+    const val equalizerGridOn=.55f
+    const val equalizerGridOff=.25f
+    const val glassFrostTint=.10f
+    const val glassTintFloor=.12f
+    const val storyRingFade=.12f
+    const val storyRingFloor=.20f
 }
