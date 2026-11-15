@@ -123,13 +123,13 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
 }
 @Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null){
     Column(Modifier.widthIn(max=RiffDesktop.historyWidth).fillMaxWidth().riffGlassPanel().padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite});DataAction("Clear",onClick=onClear)}
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite});RiffButton("Clear",onClear,emphasis=ButtonEmphasis.Quiet)}
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
         else if(!busy)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            DataAction("Play next",onClick=onNext);DataAction("Add to queue",onClick=onQueue);DataAction("Download",onClick=onDownload);DataAction("Add to local playlist",onClick=onPlaylist)
+            RiffButton("Play next",onNext);RiffButton("Add to queue",onQueue);RiffButton("Download",onDownload);RiffButton("Add to local playlist",onPlaylist)
         }else RiffText("Reading selected songs…")
-        if(!busy&&count<=5000)onAccountPlaylist?.let{account->DataAction("Add to playlist (account)",onClick=account)}
-        if(!busy&&count<=5000)DataAction("Never play · Ctrl+Shift+B",onClick=onNever)
+        if(!busy&&count<=5000)onAccountPlaylist?.let{account->RiffButton("Add to playlist (account)",account)}
+        if(!busy&&count<=5000)RiffButton("Never play · Ctrl+Shift+B",onNever)
         RiffText(message?:"Ctrl+Enter: next · Ctrl+Shift+Enter: queue · Ctrl+D: download · Ctrl+P: local playlist · Escape: clear",color=RiffColors.muted,maxLines=3)
     }
 }
