@@ -1091,7 +1091,7 @@ internal class HostContext(
         val body=if(cached!=null&&cached.entries===value.queueEntries&&cached.sources===value.sourceDescriptors&&cached.library===value.libraryTracks&&cached.revision==value.queueRevision)cached
             else QueueBody(value.queueEntries,value.sourceDescriptors,value.libraryTracks,value.queueRevision,buildJsonObject {
                 put("sources",JsonArray(value.sourceDescriptors.filterKeys{key->value.queueEntries.any{audioSourceKey(it.song)==key}}.values.map{it.toJson()}))
-                put("queue",JsonArray(value.queueEntries.map{entry->buildJsonObject{put("entry",entry.queueId);put("song",entry.song.toSessionJson())}}))
+                put("queue",JsonArray(value.queueEntries.map{entry->buildJsonObject{put("entry",entry.queueId);if(entry.automatic)put("auto",true);put("song",entry.song.toSessionJson())}}))
                 if(!enableDataLayer)put("library",JsonArray(value.libraryTracks.map{it.toSessionJson()}))
             }).also{queueBody=it}
         val settings=kotlinx.serialization.json.buildJsonObject {
@@ -1127,7 +1127,7 @@ internal class HostContext(
     }
     fun persistPlaybackSnapshot() {persist(snapshot)}
     internal fun restore(json:JsonObject) {
-        val entries=json.getValue("queue").jsonArray.map{el->val obj=el.jsonObject;QueueEntry(obj.getValue("entry").jsonPrimitive.content,songFromSession(obj.getValue("song").jsonObject))}
+        val entries=json.getValue("queue").jsonArray.map{el->val obj=el.jsonObject;QueueEntry(obj.getValue("entry").jsonPrimitive.content,songFromSession(obj.getValue("song").jsonObject),obj["auto"]?.jsonPrimitive?.booleanOrNull?:false)}
         check(entries.map{it.queueId}.toSet().size==entries.size){"Duplicate saved queue identities"}
         val current=json["current"]?.jsonPrimitive?.contentOrNull
         val selected=entries.firstOrNull{it.queueId==current}?:entries.firstOrNull()

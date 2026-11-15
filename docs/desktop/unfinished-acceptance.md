@@ -307,3 +307,11 @@ As requested, perform these **after Phase 3 implementation/headless completion**
 - [ ] Owner screen/file check: optional cached lyrics appear in a tagged M4A export after disposable-cache cleanup; inspect in an external player at the existing export acceptance session.
 
 No new owner product decision, account write, listening or endpoint task is introduced. Existing R1.13, nativeAudioTest, nativeBackgroundTest and endpoint acceptance holds remain open. These screen checks are not prerequisites for continuing independent Phase 3 implementation.
+
+## R3.15 queue refresh and Moved to play next - owner checks deferred (15 November 2026)
+
+Perform these after Phase 3 implementation/headless completion; do not start them now. [Implementation and receipts](phase3-status.md).
+
+- [ ] Owner screen check: Queue refresh and Moved to play next notice. With a queue whose autoplay tail follows the current song, the queue header shows the refresh icon; pressing it removes only the autoplay entries, keeps the user's own entries in place, appends a fresh batch and shows 'No more playable recommendations right now' when nothing can be found. Add to queue on a later queued song moves it to play right after the current song and says 'Moved to play next'; on the song playing it says 'Already playing'.
+- [ ] Owner check: restart Riff after an autoplay extension and confirm the refresh icon still appears for the restored automatic tail.
+

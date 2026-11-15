@@ -35,8 +35,11 @@ class QueueOrderTest {
     }
     @Test fun hostAdditionsPatchAfterCurrentWithoutStartingPausedPlayback() {
         val host=hosts.create();val before=host.state.value;val current=before.currentEntryId
-        host.dispatch(DesktopCommand.AddTrackToQueue(FixtureTracks.all.last()))
-        host.dispatch(DesktopCommand.AddTrackToQueue(FixtureTracks.all.last()))
+        // Two songs the queue does not hold: an add, not the new "already queued moves to play next" rule.
+        val first=FixtureTracks.all.last().copy(id="added-one",sourcePath="C:/music/added-one.flac",title="Added One")
+        val second=FixtureTracks.all.last().copy(id="added-two",sourcePath="C:/music/added-two.flac",title="Added Two")
+        host.dispatch(DesktopCommand.AddTrackToQueue(first))
+        host.dispatch(DesktopCommand.AddTrackToQueue(second))
         val after=host.state.value
         assertEquals(current,after.currentEntryId);assertFalse(after.playWhenReady)
         assertEquals(before.queueEntries.drop(1),after.queueEntries.drop(3))

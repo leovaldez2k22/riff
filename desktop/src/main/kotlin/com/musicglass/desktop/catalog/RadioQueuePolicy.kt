@@ -9,8 +9,8 @@ internal fun queueRecordingKey(title:String,artist:String):String {
 internal fun radioSeed(entry:QueueEntry):String?=entry.song.playbackSource.removePrefix("youtube:").takeIf{
     entry.song.playbackSource.startsWith("youtube:")&&it.matches(Regex("[A-Za-z0-9_-]{11}"))&&!entry.song.isEpisode
 }
-internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntry>,blocked:List<com.musicglass.data.NeverPlayEntry> = emptyList()):List<SongItem> {
-    val known=entries.mapNotNull(::radioSeed).toSet()
+internal fun radioCandidates(cards:List<ProviderHomeCard>,entries:List<QueueEntry>,blocked:List<com.musicglass.data.NeverPlayEntry> = emptyList(),excluded:Set<String> = emptySet()):List<SongItem> {
+    val known=entries.mapNotNull(::radioSeed).toSet()+excluded
     val recordings=entries.map{queueRecordingKey(it.song.title,it.song.artist)}.toSet()
     return cards.filter{it.kind==CatalogKind.Song&&it.videoId?.matches(Regex("[A-Za-z0-9_-]{11}"))==true&&it.videoId !in known&&queueRecordingKey(it.title,it.subtitle) !in recordings}
         .distinctBy{it.videoId}.distinctBy{queueRecordingKey(it.title,it.subtitle)}.map{it.song()}.filterNot{neverPlayBlocks(it,blocked)}

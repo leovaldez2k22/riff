@@ -10,7 +10,10 @@ class DjHostTest {
  private fun makeHost(dir:File,entries:List<QueueEntry>)=DesktopHost(directory=dir,audioBridge=testAudioBridge(dir),executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executor{it.run()},enableDataLayer=false,
   initialState=HostSnapshot(queueEntries=entries,currentEntryId=entries.first().queueId,currentTrack=entries.first().song),describeSource={key,_->DurableAudioSource.Provider(key)},lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()},catalogGateway={DesktopCatalogPage(emptyList(),null)})
  private fun entries()=FixtureTracks.all.take(5).mapIndexed{i,s->QueueEntry("entry$i",s)}
- private fun seed(dir:File,entries:List<QueueEntry>){val store=DjAnalysisStore(File(dir,"dj-analysis/analysis.tsv"));entries.forEachIndexed{i,e->if(i!=2)store.write(e.song.scope+":"+e.song.id,DjRecord(listOf(120.0,145.0,0.0,100.0,125.0)[i],1f,null,0.0,0.0,i.toLong(),10))}}
+ /** R3.15: a song the queue does not hold, so Add to queue adds it rather than moving a queued one. */
+ private fun addedSong()=FixtureTracks.all.last().copy(id="dj-added",title="DJ Added")
+ private fun seedAdded(dir:File){DjAnalysisStore(File(dir,"dj-analysis/analysis.tsv")).write("local:dj-added",DjRecord(125.0,1f,null,0.0,0.0,4L,10))}
+ private fun seed(dir:File,entries:List<QueueEntry>){val store=DjAnalysisStore(File(dir,"dj-analysis/analysis.tsv"));entries.forEachIndexed{i,e->if(i!=2)store.write(e.song.scope+":"+e.song.id,DjRecord(listOf(120.0,145.0,0.0,100.0,125.0)[i],1f,null,0.0,0.0,i.toLong(),10))};seedAdded(dir)}
  @Test fun applyIsOneRevisionKeepsUnknownAndPinsAndUndoRestoresExactly():Unit=runBlocking{
   val dir=kotlin.io.path.createTempDirectory("dj-host-").toFile();val entries=entries();seed(dir,entries)
   try{makeHost(dir,entries).use{h->waitFor{h.snapshot.initialized};act(h,DjAction.Open);waitFor{h.snapshot.dj.preview!=null};act(h,DjAction.Mode(DjMode.BuildUp))
@@ -22,7 +25,7 @@ class DjHostTest {
  @Test fun changedQueueIsRefusedAndFreshPreviewKeepsNewPlayNextOccurrencePinned():Unit=runBlocking{
   val dir=kotlin.io.path.createTempDirectory("dj-stale-").toFile();val entries=entries();seed(dir,entries)
   try{makeHost(dir,entries).use{h->waitFor{h.snapshot.initialized};act(h,DjAction.Open);waitFor{h.snapshot.dj.preview!=null};act(h,DjAction.Mode(DjMode.BuildUp))
-   h.dispatch(DesktopCommand.AddTrackToQueue(entries.last().song));val edited=h.snapshot;val added=edited.queueEntries[1].queueId
+   h.dispatch(DesktopCommand.AddTrackToQueue(addedSong()));val edited=h.snapshot;val added=edited.queueEntries[1].queueId
    act(h,DjAction.Apply);waitFor{h.snapshot.dj.preview?.revision==edited.queueRevision};assertEquals(edited.queueEntries,h.snapshot.queueEntries);assertEquals(edited.queueRevision,h.snapshot.queueRevision);assertTrue(h.snapshot.dj.message!!.contains("queue changed"));assertTrue(added in h.snapshot.dj.preview!!.pinned)
    assertEquals(added,h.snapshot.dj.order.first());act(h,DjAction.Apply)
    assertEquals(added,h.snapshot.queueEntries[1].queueId)
@@ -32,7 +35,7 @@ class DjHostTest {
  @Test fun undoKeepsNewPinsInPlace():Unit=runBlocking{
   val dir=kotlin.io.path.createTempDirectory("dj-undo-").toFile();val entries=entries();seed(dir,entries)
   try{makeHost(dir,entries).use{h->waitFor{h.snapshot.initialized};act(h,DjAction.Open);waitFor{h.snapshot.dj.preview!=null};act(h,DjAction.Mode(DjMode.BuildUp));act(h,DjAction.Apply)
-   h.dispatch(DesktopCommand.AddTrackToQueue(entries.last().song));val before=h.snapshot;val pin=before.queueEntries[1]
+   h.dispatch(DesktopCommand.AddTrackToQueue(addedSong()));val before=h.snapshot;val pin=before.queueEntries[1]
    act(h,DjAction.Undo);assertEquals(pin,h.snapshot.queueEntries[1]);assertEquals(entries,h.snapshot.queueEntries.filterNot{it.queueId==pin.queueId})
   }}finally{dir.deleteRecursively()}
  }

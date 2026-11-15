@@ -26,7 +26,9 @@ internal enum class WorkspaceRoute(val label: String) {
 /** Stable queue entry identity supporting duplicate tracks and deterministic reorder operations. */
 internal data class QueueEntry(
     val queueId: String = java.util.UUID.randomUUID().toString(),
-    val song: SongItem
+    val song: SongItem,
+    /** True when radio continuation appended it (owner, 13 Nov); the user's own picks are false. */
+    val automatic: Boolean = false
 )
 
 /** Album container model. */

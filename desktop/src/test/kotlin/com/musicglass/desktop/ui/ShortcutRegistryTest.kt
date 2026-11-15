@@ -55,7 +55,8 @@ class SongActionsTest {
     }
     @Test fun addToQueuePreservesCurrentOccurrenceAndPausedPlayback() {
         val host=hosts.create();val before=host.state.value
-        host.dispatch(DesktopCommand.AddTrackToQueue(FixtureTracks.all.last()))
+        // A song the queue does not hold: an add, not the new "already queued moves to play next" rule.
+        host.dispatch(DesktopCommand.AddTrackToQueue(FixtureTracks.all.last().copy(id="added-song",sourcePath="C:/music/added-song.flac",title="Added Song")))
         val after=host.state.value
         assertEquals(before.currentEntryId,after.currentEntryId);assertEquals(before.queueEntries.size+1,after.queueEntries.size)
         assertFalse(after.playWhenReady);assertFalse(after.isPlaying)
