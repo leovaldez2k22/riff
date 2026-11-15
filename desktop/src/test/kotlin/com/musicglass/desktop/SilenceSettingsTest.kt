@@ -16,7 +16,7 @@ class SilenceSettingsTest {
     @Test fun actualPlaybackControlStartsOffAndDispatchesItsDurablePreference()=withOffscreenUi{ui->
         val sent=mutableListOf<DesktopCommand>()
         var state by mutableStateOf(DesktopSettings())
-        val scene=ImageComposeScene(1200,1000,Density(1f),ui){RiffTheme(true){RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){SettingsStage(state,{command->
+        val scene=ImageComposeScene(1200,1600,Density(1f),ui){RiffTheme(true){RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){SettingsStage(state,{command->
             sent+=command;if(command is DesktopCommand.SetSkipEndSilence)state=state.copy(skipEndSilence=command.enabled)
         })}}}
         var frame=0L

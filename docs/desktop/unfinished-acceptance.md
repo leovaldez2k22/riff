@@ -321,4 +321,5 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 - [ ] Owner screen check: search dimming. Typing a second query keeps the first result rows, dimmed, under a thin progress line until the new answer arrives; a blank query clears them.
 - [ ] Owner screen check: the default glass reads like the phone's 0.30.0 (150 % intensity, frost 10 %), and a chosen accent (e.g. Violet) recolours the selection check.
 - [ ] Owner screen check: Settings rows at 100 % and 150 % Windows scale. Every row shows its label left and control right, no "On/Off" text toggle or cycling pill remains, sliders and switches align, and nothing clips; the accent swatches and the frost row's visibility behave as described.
+- [ ] Owner screen check: after the kit migration, walk the shell, library, home/browse, player/lyrics, Encore/DJ/Blend and account/data screens and confirm each action reads as the right kind of control (primary emphasis only on confirms, links for navigation) and nothing important is hidden. The role-unclear list is in [phase3-status.md](phase3-status.md#step-11--r33--move-every-screen-to-the-kit).
 

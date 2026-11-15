@@ -298,6 +298,32 @@ PASS_LOCAL: compile PASS, unit PASS 1,252 tests / 251 suites with zero failures/
 drift PASS. The first run failed `RouteUiTest`, which still expected the old "Resume when the output comes back: Off"
 text; it now checks the row labels and passed alone before this run.
 
+## Step 11 · R3.3 · Move every screen to the kit
+
+**Done 15 November 2026.** Six group commits, then `DataAction` deleted.
+
+- **Shell and kit:** `TitleBar.kt` (Quiet suggestion rows), `InspectorPane.kt`, `ui/kit/RiffSelection.kt` (Secondary actions, Quiet Clear), `ui/UndoNotices.kt`, `PlaybackSpeedControls.kt` (speed presets as a chip group).
+- **Library:** `LibraryTools.kt` (switch rows for history toggles, a retention chip group, Quiet Cancel / Primary Save in `NameDialog`, links for Import playlist and Account), `LibraryStage.kt`, `LibraryTable.kt`, `LibraryCollections.kt`, `CollectionState.kt`, `ImmersiveCollection.kt`.
+- **Home and browsing:** `HomeStage.kt` (links for See all and Go to Downloads), `HomeMoods.kt` (chips, external pages as links), `SpeedDial.kt`, `CatalogBrowserStage.kt`, `PublicFeedStage.kt`, `RadioStage.kt`, `PodcastsStage.kt`, `SearchStage.kt` (search-mode chip group), `DownloadsStage.kt`.
+- **Player and lyrics:** `NowPlayingStage.kt` (back icon button), `LyricsPanel.kt` (Quiet text actions, Retry/Refresh with the refresh icon), `LyricsTiming.kt` and `LyricsShare.kt` (Primary Done), `SingPanel.kt` (vocal switch row), `TransitionTile.kt` (switch row), `CanonicalEqualizerPanel.kt`, `HeadphoneProfileCard.kt`.
+- **Encore and mixes:** `DesktopEncore.kt`, `DesktopEncoreStories.kt`, `DjOrderStage.kt` (Primary Apply, Quiet Close), `BlendStage.kt`, `SelectionHistoryStage.kt` (link back).
+- **Account and data:** `AccountStage.kt`, `AccountLibraryStage.kt`, `SignInStage.kt`, `AccountWriteOverlay.kt`, `ScrobblingPanel.kt` (switch rows), `ImportStage.kt`, `DataTransferStage.kt`, `M4aExportOverlay.kt` (switch row), `DiagnosticsStage.kt`.
+- **Then:** `DataAction` removed from `LibraryTools.kt`; `grep -rn "DataAction" desktop/src` finds nothing.
+
+**Role unclear (for the owner's screen check):** none that needed a different decision, but these were judgement calls within the brief's rules: the title-bar suggestion rows and lyric-panel actions are Quiet; the sleep-timer presets stay Secondary buttons (they act immediately rather than showing a current choice); the Sing "Remove vocals" and M4A "Include plain lyrics" rows became switch rows, changing their labels from "…: On/Off"; data-transfer's Import backup and Sign-in's Continue are Primary.
+
+**Tests updated:** `SingUiTest` (switch row label) and `M4aExportUiTest` (label without ": Off"); all other suites passed unchanged.
+
+**Gallery:** per-group renders were consolidated into one final render, `desktop/artifacts/desktop/gallery/r3-3-final/`, checked on Home, Library, Search, Settings, FocusedPlayer, Encore and the overlays. `DesignLintTest` and `ShellRecompositionTest` pass.
+
+### Lane
+
+PASS_LOCAL: compile PASS, unit PASS 1,252 tests / 251 suites with zero failures/skips, provider-jvm PASS; source
+drift PASS. Two earlier runs failed one test each: `SilenceSettingsTest` (the taller Playback section pushed its last
+row below the 1000 px test scene; the scene is now 1600 px) and `CollectionGridTest.largeCollectionInventory…`, a
+README-named flake that passed alone, so the lane was rerun and passed.
+
+
 
 
 
