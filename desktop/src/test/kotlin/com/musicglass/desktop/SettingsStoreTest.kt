@@ -22,7 +22,7 @@ class SettingsStoreTest {
     private val preset = EQ_PRESETS.keys.first { it != "Flat" }
     private val changed = DesktopSettings(
         singEnabled=true,visualizerShown=true,djMode=com.musicglass.desktop.automix.DjMode.BuildUp,resumeOutput=true,pauseOnMute=true,
-        glassQuality = GlassQuality.Frost, reducedMotion = true, lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
+        glassQuality = GlassQuality.Frost, glassIntensity = 0.8f, frostedGlass = false, frostIntensity = 0.4f, accent = "violet", accentTint = false, reducedMotion = true, lyricsBlur=false, lyricsTranslation=true, closeToTray = true, globalShortcutsEnabled = true, sidebarWidthDp = 300f, inspectorWidthDp = 300f,
         outputDeviceId="{stable-endpoint}",alwaysOnTop = true, crossfadeEnabled = true,skipAllSilence=true,skipEndSilence=true,unmeteredQuality=StreamQuality.High,meteredQuality=StreamQuality.Low,dataSaver=true,cacheSizeBytes=512L*1024*1024,blendMode=com.musicglass.desktop.automix.BlendMode.Smart,blendLengthMs=9000,
         equalizer = EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = EQ_PRESETS.getValue(preset), preset = preset),
         eqPreset = preset, volumeBoost = true,boostPercent=250, normalizationEnabled = true, episodePlaybackRate = 1.5f,
@@ -33,7 +33,7 @@ class SettingsStoreTest {
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(35, fields.size, "a new setting needs a value here")
+        assertEquals(40, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -57,6 +57,10 @@ class SettingsStoreTest {
         val directory = folder.newFolder()
         hosts.create(directory).use { host ->
             host.dispatch(DesktopCommand.SetGlassQuality(GlassQuality.Frost))
+            host.dispatch(DesktopCommand.SetGlassIntensity(0.8f))
+            host.dispatch(DesktopCommand.SetFrostedGlass(false))
+            host.dispatch(DesktopCommand.SetFrostIntensity(0.4f))
+            host.dispatch(DesktopCommand.SetAccent("violet",false))
             host.dispatch(DesktopCommand.Sing(SingPanelAction.Enabled(true)))
             host.dispatch(DesktopCommand.SetVisualizerShown(true))
             host.dispatch(DesktopCommand.SetReducedMotion(true))
@@ -80,13 +84,25 @@ class SettingsStoreTest {
         }
         hosts.create(directory).use { host ->
             val s = host.state.value
-            assertEquals(GlassQuality.Frost, s.glassQuality); assertTrue(s.reducedMotion);assertTrue(s.visualizerShown);assertTrue(s.singEnabled); assertEquals(false,s.lyricsBlur); assertTrue(s.closeToTray); assertTrue(s.globalShortcutsEnabled)
+            assertEquals(GlassQuality.Frost, s.glassQuality); assertEquals(0.8f,s.glassIntensity); assertEquals(false,s.frostedGlass); assertEquals(0.4f,s.frostIntensity); assertEquals("violet",s.accent); assertEquals(false,s.accentTint); assertTrue(s.reducedMotion);assertTrue(s.visualizerShown);assertTrue(s.singEnabled); assertEquals(false,s.lyricsBlur); assertTrue(s.closeToTray); assertTrue(s.globalShortcutsEnabled)
             assertEquals(300f, s.sidebarWidthDp); assertEquals(300f, s.inspectorWidthDp); assertTrue(s.isAlwaysOnTop)
             assertTrue(s.crossfadeEnabled);assertEquals(com.musicglass.desktop.automix.BlendMode.Smart,s.blendMode);assertEquals(9000,s.blendLengthMs); assertEquals(preset, s.eqPreset); assertEquals(preset, s.equalizerConfig.preset)
             assertEquals(StreamQuality.High,s.unmeteredQuality);assertEquals(StreamQuality.Low,s.meteredQuality);assertTrue(s.dataSaver);assertEquals(512L*1024*1024,s.cacheSizeBytes);assertTrue(s.skipAllSilence);assertTrue(s.skipEndSilence);assertTrue(s.volumeBoost);assertEquals(250,s.boostPercent); assertTrue(s.normalizationEnabled)
             assertTrue(s.searchSuggestionsEnabled, "the fixture starts with suggestions off; the saved setting wins")
             assertEquals(false,s.moodFiltersEnabled);assertEquals(listOf("VLpin"),s.speedDialPins.map{it.browseId})
             assertEquals(null, s.notificationMessage)
+        }
+    }
+
+    @Test fun glassAndAccentValuesAreClampedAndUnknownAccentsAreRose() {
+        val directory = folder.newFolder()
+        hosts.create(directory).use { host ->
+            host.dispatch(DesktopCommand.SetGlassIntensity(99f))
+            host.dispatch(DesktopCommand.SetFrostIntensity(-2f))
+            host.dispatch(DesktopCommand.SetAccent("Hologram",true))
+            assertEquals(1.5f,host.snapshot.glassIntensity)
+            assertEquals(0f,host.snapshot.frostIntensity)
+            assertEquals("rose",host.snapshot.accent)
         }
     }
 

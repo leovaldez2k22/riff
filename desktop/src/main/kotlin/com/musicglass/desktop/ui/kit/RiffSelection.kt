@@ -137,7 +137,8 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
     val selection=LocalRowSelection.current?:return
     if(selection.selected.isEmpty())return
     val chosen=key in selection.selected
-    Box(Modifier.size(RiffDesktop.iconTarget).background(if(chosen)RiffColors.pink else RiffColors.raised,CircleShape)
+    val accent=LocalAccent.current
+    Box(Modifier.size(RiffDesktop.iconTarget).background(if(chosen)accent else RiffColors.raised,CircleShape)
         .semantics{selected=chosen}.riffClickable(role=Role.Checkbox,label=if(chosen)"Unselect song"else"Select song"){selection.toggle(key)},contentAlignment=Alignment.Center){
         if(chosen)RiffIcon(RiffIcons.Check)
     }
