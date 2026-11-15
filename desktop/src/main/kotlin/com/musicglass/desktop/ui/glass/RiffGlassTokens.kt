@@ -73,6 +73,14 @@ internal data class RiffGlassRoleSpec(
 internal object RiffGlassRoles {
     /** The pop-outs' frosted blur at 100 % Frost intensity (the phone's `RiffMenu.blur`, missing from the generated file). */
     val menuBlur = 22.dp
+    /** R4.3: a pop-up's distance from the window's edges (the phone's 12 dp), and the rest of its motion and padding. */
+    val popupMargin = 12.dp
+    /** The rounded footprint the unfold starts from (the phone's `UnfoldShape` radius). */
+    val unfoldFootprint = 20.dp
+    /** The pop-up's shadow at the end of the unfold (16 dp x progress). */
+    val popupShadow = 16.dp
+    /** The panel's own top and bottom padding (the phone's 8 dp). */
+    val menuPadding = 8.dp
     private val hairlineRim = Color.White.copy(alpha = .10f)
     private val fieldRim = Color.White.copy(alpha = .08f)
 

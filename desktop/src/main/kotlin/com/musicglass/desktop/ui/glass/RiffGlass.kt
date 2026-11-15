@@ -36,17 +36,19 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val style = LocalGlassStyle.current
     val spec = RiffGlassRoles.of(role)
     val backdrop = LocalRiffBackdrop.current
-    val layer = backdrop?.kyant
     val density = LocalDensity.current.density
+    // A pop-up bends the page under it, not the shell artwork: it reads the stage's layer when there is one.
+    val readsPage = role == RiffGlassRole.Popup && backdrop?.page != null
+    val layer = if (readsPage) backdrop!!.page else backdrop?.kyant
     if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
         val fill = tint ?: spec.solid
         return this.clip(shape).background(fill, shape)
             .border(spec.rimWidth, spec.rim, shape)
     }
-    DisposableEffect(backdrop) {
-        backdrop.kyantReaders++
-        onDispose { backdrop.kyantReaders-- }
+    DisposableEffect(backdrop, readsPage) {
+        if (readsPage) backdrop.pageReaders++ else backdrop.kyantReaders++
+        onDispose { if (readsPage) backdrop.pageReaders-- else backdrop.kyantReaders-- }
     }
     val lensSpec = glassLensFor(role, style)
     val blurDp = glassBlurFor(role, style)

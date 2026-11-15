@@ -165,4 +165,6 @@ internal object RiffOpacity {
     const val glassTintFloor=.12f
     const val storyRingFade=.12f
     const val storyRingFloor=.20f
+    /** R4.3: the veil behind a dialog. */
+    const val popupVeil=.50f
 }

@@ -110,7 +110,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 }
 
                 Box(modifier = stageModifier.fillMaxHeight()) {
-                    Column(Modifier.fillMaxSize()) {
+                    // R4.3: the stage records itself for glass pop-ups, only while one reads it.
+                    val shellBackdrop=LocalRiffBackdrop.current
+                    Column(Modifier.fillMaxSize().then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
