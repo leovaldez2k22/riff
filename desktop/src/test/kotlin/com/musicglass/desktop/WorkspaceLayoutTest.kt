@@ -8,53 +8,20 @@ class WorkspaceLayoutTest {
     internal val hosts = DesktopHostTestFixture()
 
     @Test
-    fun layoutProtectsMainStageMinimumWidth() {
-        // At 800 width, sidebar is compact rail (80dp).
-        // 800 - 80 - (360 + 8) = 352dp, which is < 480dp min main stage.
-        // Docked inspector collapses and narrow overlay activates!
-        val constraints800 = WorkspaceLayoutCalculator.calculate(
-            windowWidth = 800.dp,
-            windowHeight = 600.dp,
-            desiredInspectorTab = InspectorTab.Queue
-        )
-        assertTrue(constraints800.isCompactRail)
-        assertEquals(72.dp, constraints800.sidebarWidth)
-        assertFalse(constraints800.isInspectorVisible)
-        assertTrue(constraints800.isNarrowInspectorOverlay, "Narrow overlay must activate when docked inspector collapses")
-        assertEquals(0.dp, constraints800.inspectorWidth)
-        assertEquals(728.dp, constraints800.mainStageWidth)
-
-        // At 1280 width, sidebar is 224dp, sidebar divider is 8dp, inspector divider is 8dp.
-        // 1280 - 224 - 8 - 360 - 8 = 680dp, which is >= 480dp min stage, so docked inspector is shown.
-        val constraints1280 = WorkspaceLayoutCalculator.calculate(
-            windowWidth = 1280.dp,
-            windowHeight = 800.dp,
-            desiredInspectorTab = InspectorTab.Lyrics
-        )
-        assertFalse(constraints1280.isCompactRail)
-        assertEquals(224.dp, constraints1280.sidebarWidth)
-        assertTrue(constraints1280.isInspectorVisible)
-        assertFalse(constraints1280.isNarrowInspectorOverlay)
-        assertEquals(360.dp, constraints1280.inspectorWidth)
-        assertEquals(680.dp, constraints1280.mainStageWidth)
-
-        // At 1440 width, required main stage minimum is 640dp.
-        // 1440 - 224 - 8 - 360 - 8 = 840dp >= 640dp.
-        val constraints1440 = WorkspaceLayoutCalculator.calculate(
-            windowWidth = 1440.dp,
-            windowHeight = 900.dp,
-            desiredInspectorTab = InspectorTab.Lyrics
-        )
-        assertTrue(constraints1440.isInspectorVisible)
-        assertTrue(constraints1440.mainStageWidth >= 640.dp, "Stage must satisfy 640dp minimum on wide displays")
-
-        // At 1920 width, max content width is clamped to 1280dp
-        val constraints1920 = WorkspaceLayoutCalculator.calculate(
-            windowWidth = 1920.dp,
-            windowHeight = 1080.dp,
-            desiredInspectorTab = InspectorTab.None
-        )
-        assertEquals(1280.dp, constraints1920.mainContentMaxWidth)
+    fun layoutHasNoInspectorColumnAndTheStageKeepsTheWidth() {
+        // R4.9: the queue and the lyrics live in the full player; nothing docks beside the stage at any width.
+        for (width in listOf(800, 1280, 1440, 1920)) {
+            val constraints = WorkspaceLayoutCalculator.calculate(
+                windowWidth = width.dp, windowHeight = 900.dp, desiredInspectorTab = InspectorTab.Queue)
+            assertFalse(constraints.isInspectorVisible, "no docked inspector at $width")
+            assertFalse(constraints.isNarrowInspectorOverlay, "no narrow inspector overlay at $width")
+            assertEquals(androidx.compose.ui.unit.Dp(0f), constraints.inspectorWidth)
+            assertEquals(androidx.compose.ui.unit.Dp(0f), constraints.inspectorDividerWidth)
+        }
+        val wide = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, InspectorTab.Queue)
+        assertEquals(1440.dp - wide.sidebarWidth - wide.sidebarDividerWidth, wide.mainStageWidth,
+            "the stage takes every pixel the sidebar does not")
+        assertEquals(1280.dp, WorkspaceLayoutCalculator.calculate(1920.dp, 1080.dp, InspectorTab.None).mainContentMaxWidth)
     }
 
     @Test

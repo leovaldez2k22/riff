@@ -21,7 +21,7 @@ internal object BackgroundGallery {
         }}.toMutableList()
         val query:BackgroundQuery={_,_,_->SongBackground(BackgroundStatus.Found,song,artist)}
         for(size in listOf(IntSize(320,800),IntSize(600,1000)))files+=OffscreenGallery.renderScreen("Background-Inspector",size,1f,settled={"Open MusicBrainz" in it.renderedText()}) {
-            RiffTheme(true){InspectorPane(InspectorTab.Background,FixtureTracks.all.first().copy(title="Glass River",artist="The Fixtures"),emptyList(),position=remember{mutableStateOf(0L)},onSelectTab={},onClose={},onPlayTrack={},onSeek={},backgroundLookup=query)}
+            RiffTheme(true){Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)){SongBackgroundPanel(FixtureTracks.all.first().copy(title="Glass River",artist="The Fixtures"),query)}}
         }
         return files
     }

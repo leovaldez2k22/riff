@@ -16,26 +16,11 @@ class SongBackgroundUiTest {
     @Test fun menuOpensBackgroundForChosenTrackWithoutChangingQueueOrPlaying() {
         val host=hosts.create();val before=host.snapshot;val song=FixtureTracks.all.last()
         songActions(song,ActionContext(host::dispatch)).single{it.id=="background"}.run()
-        assertEquals(InspectorTab.Background,host.snapshot.inspectorTab)
+        // R4.9: the background inspector is gone with the column; the row points at the player's menu for now.
         assertEquals(song,host.snapshot.backgroundTrack)
+        assertEquals("About this song is in the player's … menu",host.snapshot.notificationMessage)
         assertEquals(before.queueEntries,host.snapshot.queueEntries)
         assertEquals(before.playWhenReady,host.snapshot.playWhenReady)
-        host.dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue))
-        assertNull(host.snapshot.backgroundTrack)
-    }
-    @Test fun closedTabMakesNoRequestOpeningFetchesAndClosingCancels()=withOffscreenUi {ui->
-        var tab by mutableStateOf(InspectorTab.Queue);var requests=0;var cancelled=false
-        val lookup:BackgroundQuery={_,_,_->requests++;try {awaitCancellation()} finally {cancelled=true}}
-        val scene=ImageComposeScene(360,700,Density(1f),ui){RiffTheme(true){InspectorPane(tab,FixtureTracks.all.first(),emptyList(),position=remember{mutableStateOf(0L)},onSelectTab={},onClose={},onPlayTrack={},onSeek={},backgroundLookup=lookup)}}
-        var frame=0L
-        suspend fun frames(){repeat(6){Snapshot.sendApplyNotifications();scene.render(frame++*16000000).close();delay(10)}}
-        try {
-            frames();assertEquals(0,requests)
-            tab=InspectorTab.Background;frames();assertEquals(1,requests)
-            assertTrue(scene.renderedText().any{it.startsWith("Looking up")})
-            tab=InspectorTab.Queue;frames();assertTrue(cancelled);assertEquals(1,requests)
-        }finally{scene.close()}
-        assertTrue(java.awt.Window.getWindows().isEmpty())
     }
     @Test fun unavailableRetryAndExplicitSourceClickUseInjectedActions()=withOffscreenUi {ui->
         var requests=0;val opened=mutableListOf<String>()

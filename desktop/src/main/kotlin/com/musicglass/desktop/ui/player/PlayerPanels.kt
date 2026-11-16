@@ -22,19 +22,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-/** Recovery R4.9: the slim strip's numbers (G13). */
-internal object RiffPlayerStrip {
-    val height = 56.dp
-    val icon = 36.dp
-    val glyph = 20.dp
-    val play = 36.dp
-    val seekHeight = 3.dp
-    val gap = 12.dp
-}
+
 
 /**
- * R4.9: the queue panel's frame inside the full player - the header with the source and time left, its … (DJ order and
- * the queue's actions) and ✕, then today's `QueueView` untouched so R3.15/R3.16 keep their behaviour.
+ * R4.9: the queue panel's frame inside the full player - the header with the source and time left, its ... (DJ order and
+ * the queue's actions) and x, then today's `QueueView` untouched so R3.15/R3.16 keep their behaviour.
  */
 @Composable
 internal fun PlayerQueuePanel(
@@ -90,7 +82,7 @@ internal fun PlayerQueuePanel(
     }
 }
 
-/** R4.9: the DJ order panel in place of the queue; its ✕ returns to the queue. */
+/** R4.9: the DJ order panel in place of the queue; its x returns to the queue. */
 @Composable
 internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit, modifier: Modifier = Modifier) {
     val host = LocalDesktopHost.current ?: return

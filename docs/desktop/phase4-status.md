@@ -764,3 +764,44 @@ captured deterministically; M23/M24 use the full motion.
 PASS_LOCAL: 1,361 tests / 270 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
 source-drift PASS.
 
+## Step 9 - R4.9 - The queue, lyrics and DJ order inside the full player
+
+**In progress 16 November 2026.** The panels, the slim strip and the inspector removal are built and their tests pass;
+the gallery and the lane are being finished.
+
+### The panels
+
+- `$D/ui/player/PlayerPanel.kt` (new) - `PlayerPanel { Controls, Queue, Lyrics, DjOrder }`; `HostSnapshot.playerPanel`,
+  `SetPlayerPanel` and `OpenPlayerPanel` (the bar's lyrics button opens the player at Lyrics).
+- `$D/ui/player/QueuePanel.kt` (new) - the queue moved out of `InspectorPane.kt` with `QueueView`, `QueueTimeLeftText` and
+  `ActionMiniIcon` unchanged, so R3.15's autoplay mark and Refresh and R3.16's time left keep their tests and behaviour.
+- `$D/ui/player/PlayerPanels.kt` (new) - the panel frame (Queue header with its … and ✕; the DJ order panel in place of
+  the queue with its ✕ back to the queue; Lyrics is the existing `LyricsView`), and the slim strip (G13, a 56 dp Chrome
+  pill: previous, play, next, a 3 dp seek with no times, Lyrics and Queue toggles with the active one pink, and ✕).
+- `$D/ui/screens/FullPlayer.kt` - the right column is an `AnimatedContent` on the panel (controls out with a drop, the
+  panel in with a rise, `screenMs`; panel to panel is a cross-fade; reduced snaps), with the strip below it rising in on
+  `sheetMs`. The artwork is outside the swap and never moves. The output row's Lyrics and Queue circles set the panel.
+- **The inspector column is gone:** `DesktopWorkspace` no longer draws the inspector divider, the docked pane or the
+  narrow overlay, and the DJ overlay is gone; `WorkspaceLayoutCalculator` keeps the inspector fields for old callers but
+  never docks it, so the stage takes every pixel the sidebar does not. `InspectorPane.kt` is deleted.
+- `ToggleInspector(Queue/Lyrics)` now opens the full player at that panel (the vision has no global queue panel);
+  `ToggleInspector(Background)` shows where About this song lives. `OpenSongBackground` still records the track and says
+  the row has no surface until Step 21's sheet.
+
+### Tests
+
+- `$T/ui/PlayerPanelsTest.kt` (new, five tests): Queue replaces the controls with the artwork's bounds unchanged; the
+  strip only exists with a panel; ✕ returns to the controls and DJ order's ✕ to the queue; the queue's … holds DJ order;
+  and the bar's lyrics button opens the player at Lyrics.
+- `WorkspaceLayoutTest`: no inspector at 800/1280/1440/1920 and the stage takes the rest.
+- `ShellRecompositionTest`: no inspector region; the old focused-player command opens the overlay without a page change.
+- `SongBackgroundUiTest` and `NavigationControllerTest` updated to the new homes.
+
+### Gallery
+
+Pending: `09-player-panels/` has not been rendered yet (the step's images are the queue, lyrics and DJ panels, the hover
+row, the M25 and M27 strips and `Frame-NoInspector`).
+
+### Lane
+
+PENDING (the run after the gallery).
