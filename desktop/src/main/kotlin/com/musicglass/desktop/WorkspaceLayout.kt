@@ -58,7 +58,9 @@ internal object WorkspaceLayoutCalculator {
         // Required main stage minimum depends on window scale (640dp on >=1440dp, 480dp otherwise)
         val requiredStageMin = if (widthPx >= 1440f) EXPANDED_MAIN_STAGE_MIN_WIDTH else MIN_MAIN_STAGE_WIDTH
 
-        val wantsInspector = desiredInspectorTab != InspectorTab.None
+        // R4.9: the queue and lyrics live in the full player; the inspector column is gone for good. The tab is kept in
+        // the snapshot only so old settings and saved sessions still load.
+        val wantsInspector = false
         val clampedInspectorWidth = userInspectorWidth.coerceIn(INSPECTOR_MIN_WIDTH.dp, INSPECTOR_MAX_WIDTH.dp)
 
         // Potential main stage width including divider allocations

@@ -187,42 +187,15 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
-                DjOrderStage(hostSnapshot.dj,hostSnapshot.djMode,host::dispatch)
                 BlendStage(hostSnapshot.blend,host::dispatch)
                 M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
                 SingOverlay(hostSnapshot.sing){host.dispatch(DesktopCommand.Sing(it,hostSnapshot.accountToken,hostSnapshot.sing.key))}
                 AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
 
-                // Floating glass overlay sheet for narrow widths when inspector cannot dock
-                if (resizedConstraints.isNarrowInspectorOverlay) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .width(RiffDesktop.inspectorOverlayWidth)
-                            .fillMaxHeight()
-                            .riffGlassPanel()
-                            .border(RiffDesktop.hairline, Color.White.copy(alpha = RiffOpacity.selectionWash))
-                    ) {
-                        InspectorPane(backgroundTrack = hostSnapshot.backgroundTrack, activeTab = hostSnapshot.inspectorTab, currentTrack = hostSnapshot.currentTrack, queue = hostSnapshot.queue, queueEntries = hostSnapshot.queueEntries, currentEntryId = hostSnapshot.currentEntryId, queueRevision = hostSnapshot.queueRevision, position = playbackPosition, lastRemovedItem = hostSnapshot.lastRemovedQueueItem, onSelectTab = { host.dispatch(DesktopCommand.ToggleInspector(it)) }, onClose = { host.dispatch(DesktopCommand.ToggleInspector(hostSnapshot.inspectorTab)) }, onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onPlayQueueEntry = { id,rev -> host.dispatch(DesktopCommand.PlayQueueEntry(id,rev)) }, onReorder = { from, to -> host.dispatch(DesktopCommand.ReorderQueue(from, to)) }, onReorderEntry = { id, up, rev -> host.dispatch(DesktopCommand.ReorderQueueByEntryId(id, up, rev)) }, onMoveEntryToPosition = { id, targetIdx, rev -> host.dispatch(DesktopCommand.MoveQueueEntryToPosition(id, targetIdx, rev)) }, onRemove = { host.dispatch(DesktopCommand.RemoveFromQueue(it)) }, onRemoveEntry = { host.dispatch(DesktopCommand.RemoveQueueEntry(it)) }, onUndoRemove = { host.dispatch(DesktopCommand.UndoQueueAction) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, modifier = Modifier.fillMaxSize())
-                    }
-                }
             }
 
-            // Draggable Inspector Divider & Docked Inspector Pane
-            if (resizedConstraints.isInspectorVisible) {
-                WorkspaceDivider(
-                    label = "Inspector",
-                    currentWidth = resizedConstraints.inspectorWidth,
-                    minWidth = WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH.dp,
-                    maxWidth = WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH.dp,
-                    defaultWidth = WorkspaceLayoutCalculator.INSPECTOR_DEFAULT_WIDTH.dp,
-                    isLeftAnchor = false,
-                    onWidthChange = { host.dispatch(DesktopCommand.SetInspectorWidth(it.value)) },onPreviewWidthChange={inspectorPreview=it}
-                )
-
-                InspectorPane(backgroundTrack = hostSnapshot.backgroundTrack, activeTab = hostSnapshot.inspectorTab, currentTrack = hostSnapshot.currentTrack, queue = hostSnapshot.queue, queueEntries = hostSnapshot.queueEntries, currentEntryId = hostSnapshot.currentEntryId, queueRevision = hostSnapshot.queueRevision, position = playbackPosition, lastRemovedItem = hostSnapshot.lastRemovedQueueItem, onSelectTab = { host.dispatch(DesktopCommand.ToggleInspector(it)) }, onClose = { host.dispatch(DesktopCommand.ToggleInspector(hostSnapshot.inspectorTab)) }, onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onPlayQueueEntry = { id,rev -> host.dispatch(DesktopCommand.PlayQueueEntry(id,rev)) }, onReorder = { from, to -> host.dispatch(DesktopCommand.ReorderQueue(from, to)) }, onReorderEntry = { id, up, rev -> host.dispatch(DesktopCommand.ReorderQueueByEntryId(id, up, rev)) }, onMoveEntryToPosition = { id, targetIdx, rev -> host.dispatch(DesktopCommand.MoveQueueEntryToPosition(id, targetIdx, rev)) }, onRemove = { host.dispatch(DesktopCommand.RemoveFromQueue(it)) }, onRemoveEntry = { host.dispatch(DesktopCommand.RemoveQueueEntry(it)) }, onUndoRemove = { host.dispatch(DesktopCommand.UndoQueueAction) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, modifier = Modifier.width(resizedConstraints.inspectorWidth))
+            // R4.9: no inspector column; the queue and the lyrics live in the full player.
             }
-        }
 
         // R4.7: the floating player bar, over the page, clear of the sidebar and the window's edges. A row of spacer,
         // weighted bar and spacer keeps the geometry explicit (padding on the bar itself measured twice in the shell).

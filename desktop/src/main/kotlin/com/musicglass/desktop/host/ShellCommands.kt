@@ -49,12 +49,22 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenPlayerPanel -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
                 is DesktopCommand.OpenSongBackground -> {
                     showMain()
+                    // R4.9: the background inspector is gone with the column; say where it lives until Step 21's sheet.
                     mutableState.value=snapshot.copy(inspectorTab=InspectorTab.Background,
-                        backgroundTrack=command.track.takeUnless { it.id==snapshot.asPresented().currentTrack.id && it.scope==snapshot.asPresented().currentTrack.scope })
+                        backgroundTrack=command.track.takeUnless { it.id==snapshot.asPresented().currentTrack.id && it.scope==snapshot.asPresented().currentTrack.scope },
+                        notificationMessage="About this song is in the player's \u2026 menu")
                 }
                 is DesktopCommand.ToggleInspector -> {
-                    mutableState.value = snapshot.copy(inspectorTab = if (snapshot.inspectorTab == command.tab) InspectorTab.None else command.tab, backgroundTrack=null)
-                    if (snapshot.inspectorTab == InspectorTab.Lyrics) loadLyrics()
+                    // R4.9: the inspector column is gone. Queue and Lyrics open the full player's own panels; the
+                    // background tab has no surface yet (its About this song row is the … menu's).
+                    when (command.tab) {
+                        InspectorTab.Queue -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue)
+                        InspectorTab.Lyrics -> {
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics)
+                            loadLyrics()
+                        }
+                        else -> mutableState.value = snapshot.copy(notificationMessage = "About this song is in the player's … menu")
+                    }
                 }
                 is DesktopCommand.SetLyricsBlur -> mutableState.value=snapshot.copy(lyricsBlur=command.enabled)
                 is DesktopCommand.SetVisualizerShown -> mutableState.value=snapshot.copy(visualizerShown=command.enabled)

@@ -1,50 +1,61 @@
 # Phase 4 questions for the owner
 
-## Morning report (16 November 2026, overnight run)
+## Morning report (16 November 2026)
 
-**Done and committed (local only):** Steps 1-5, except the one blocked item below: Step 5's page transitions, new title
-bar, black gradient, frames and strips are all built and their lane passes. Last commit:
-`f895055 Desktop: a transient page move, and Step 5 done apart from the plum`. Everything is on `desktop/foundation`;
-nothing was pushed, published or opened as a PR.
+**Done and committed (local only):** Phase 4 Steps 1-8 are done, each with its focused tests, gallery images checked and
+the desktop lane passing; Step 9 is implemented but its own gallery images are not rendered yet, and its lane was
+running when this report was written. **Nothing was pushed, published or opened as a PR.**
 
-**Steps:** R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
-(`b7c1963`, `9c19b5e`), R4.5 transitions, title bar and gallery (parts 1-3). R4.5's only remaining item is the plum page
-colour below. Steps 6-24 have not started. G1 (after Step 10) is not reached.
+- R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
+  (`b7c1963`, `9c19b5e`), R4.5 shell/title bar/transitions (`e5f8ef0`...`f895055`), the owner's answers (`95d76aa`),
+  R4.5b living glow (`3b95aed`), R4.6 sidebar (`15ff290`), R4.7 player bar and volume pill (`b20ea3b`),
+  R4.8 full player (`54a0e63`), R4.9 part 1 (`f30d8f3`), R4.9 part 2 (the inspector removal; the last commit on
+  `desktop/foundation`).
+- **Step 9 is not finished:** the panels (Queue with its ... and x, the DJ order panel, Lyrics), the 56 dp slim strip, the
+  bar's lyrics button opening the player at Lyrics, and the removal of the inspector column (`InspectorPane.kt` deleted,
+  the stage takes its width) are in place and their tests pass. The `09-player-panels/` gallery is **not rendered**, so
+  its "must show" list is unchecked and the step is still "in progress" in the status and the audit.
+- **G1 (after Step 10) is not reached.** Steps 10-24 have not started.
 
-**The one thing that blocks Step 5:** the vision says "Background: dark plum, from the owner's reference picture of
-Home", and the brief says to stop and ask rather than guess if the picture is not in the repository. It is not: the only
-images are `references/`' four phone references (R01â€“R04, 27 Sept) and `docs/desktop/baselines/`. **Question: send or
-name the Home reference so I can sample the plum, or confirm a colour.** Meanwhile the page keeps today's ink colour, and
-`RiffColors` has no plum yet.
+**Lanes:** the desktop lane passed after Steps 5, 5b, 6, 7 and 8 (last: 1,361 tests / 270 suites, zero failures, one
+deliberate skip `KyantSpikeTimingTest`, provider-jvm PASS, source-drift PASS). Step 9's lane was running when this
+report was written; if it fails, its output is in `artifacts/quality/lanes/`.
 
-**Gallery (best ten or so):**
+**Gallery (the ten or so that best show the work):**
 
-- `artifacts/desktop/gallery/phase4/01-motion/`: `M14-press-strip.png`, `M35-rise-strip.png`, `M2-deeper-strip.png`.
-- `artifacts/desktop/gallery/phase4/02-glass-kit/`: `Roles-Full-1440x900.png`, `Roles-Frost-1440x900.png`,
-  `Roles-Solid-1440x900.png`.
-- `artifacts/desktop/gallery/phase4/03-popup-host/`: `Spike-Popup.png`, `Popup-Menu-Dark.png`, `Popup-Dialog-Dark.png`,
-  `M46-unfold-strip.png`.
-- `artifacts/desktop/gallery/phase4/04-liquid-controls/`: `Controls-Full.png`, `M30-segmented-strip.png`,
-  `M12-lens-strip.png`, `Settings-today.png`.
-- `artifacts/desktop/gallery/phase4/05-shell/`: `Frame-Home-Dark-1440x900-1.0.png`,
-  `Frame-Home-Scrolled-1440x900-1.0.png`, `M2-deeper-strip.png`, `M3-back-strip.png`.
-
-**Lanes:** each step's focused tests pass, and the full desktop lane passed after Steps 1-5: 1,330 tests / 265 suites,
-zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS and source-drift PASS. (Step 4's lane hit
-the known `CollectionGridTest` flake once; it passed alone and the final run was clean.)
+- `artifacts/desktop/gallery/phase4/05b-glow/`: `Glow-Night-vs-reference.png` (the living glow beside your Home
+  reference), `Glow-Dawn-1440x900-1.0.png`, `Glow-Paused-1440x900-1.0.png`.
+- `artifacts/desktop/gallery/phase4/06-sidebar/`: `Sidebar-Wide-Dark-1440x900-1.0.png`,
+  `Sidebar-Narrow-880x720-1.0.png`.
+- `artifacts/desktop/gallery/phase4/07-player-bar/`: `Bar-Dark-1440x900-1.0.png`, `Volume-Open-Dark-960x640-1.0.png`.
+- `artifacts/desktop/gallery/phase4/08-full-player/`: `Player-Dark-1440x900-1.0.png`, `Player-Menu-1440x900-1.0.png`,
+  `Player-Stacked-960x900-1.0.png`.
 
 **Open questions, most important first:**
 
-1. ~~**The plum colour**~~ answered 16 November: see Step 5 below.
-2. ~~**Like button: star or heart**~~ heart (owner, 16 Nov). â€” still unanswered; the phone's star is kept, so the code uses a star.
-3. ~~**Menus' frost**~~ keep (owner, 16 Nov). reads lighter than dialogs' at the same 22 dp (Step 3); raise `RiffGlassRoles.menuBlur` if wanted.
-4. ~~**The switch thumb's drag**~~ make it draggable (owner, 16 Nov). is not wired (Step 4); the row's tap is.
-5. **The chip group's lens** sits behind the selected chip's white face, so it is only seen mid-glide (Step 4).
-6. **The tab lens needs its panel recorded** (Step 4 note; Step 6 will do the sidebar's own).
-7. **Step 2's two gallery adaptations** (the 440 dp Chrome sample, the fine proof lines) and the missing
-   `RiffMenu.blur` in the generated tokens.
+1. **About this song has no surface.** The background inspector went with the queue column (Step 9); the `...` menu row
+   exists but shows the notice "About this song is in the player's ... menu" and opens nothing until Step 21's sheets.
+   Options: leave it for Step 21, or wrap today's `SongBackgroundPanel` in a sheet now. I left it for Step 21.
+2. **The bar's seek lyric floats over the transport.** R3.17 draws it centred above the seek bar; in the 76 dp bar it can
+   touch the white play circle (image `07-player-bar/Bar-Seek-Lyric`). I kept R3.17 as the Step 7 brief says. The fixes
+   are to place it over the cursor or make the bar taller; both change a kept piece.
+3. **The volume pill stays open after the pointer leaves the speaker without ever touching the pill.** The pop-up takes
+   every pointer event while open, so the speaker's exit at opening cannot be told from a real leave. Once the pointer has
+   been on the pill, leaving it closes after 250 ms; any click elsewhere closes it at once. A stricter rule needs the bar
+   to track the pointer itself.
+4. **The close pill over bright artwork reads blue.** The `Pill` glass over the pink page picks up the lens's vibrancy;
+   the like and `...` circles over the darker half stay plum. Left as the catalogue's role rather than restyled.
+5. **No `SharedTransitionLayout`: the artwork's flight is a shared rect.** Wrapping the whole shell would put the caption
+   buttons and their native hit regions inside the shared layout. The bar publishes its artwork rect and the overlay
+   interpolates with the same `GlassMotion.player` timing; same bounds animation, testable, no double artwork.
+6. **Sidebar details (Step 6):** the playlist Sort offers Manual/Title/Title Z-A only (rows carry no dates or artists);
+   "playing" tracks `PlayPlaylist` only; a signed-in account shows its initial, not its picture.
+7. **Glow details (Step 5b):** the artwork mesh is at 0.42 so the glow reads like your reference; one phone palette failed
+   the 4.6:1 rule by 0.05 and is darkened only as far as needed.
+8. **Step 9's images:** not rendered, so the queue panel's header, the dimmed Autoplay section, the hover row, the M25/M27
+   strips and `Frame-NoInspector` are unverified visually. The code and the semantics tests are in place.
 
-Nothing was pushed. The tree is clean apart from this file, the status and the audit.
+Nothing was pushed. The tree is clean apart from the docs that record these notes.
 
 ---
 
@@ -208,5 +219,16 @@ So the "plum" is not a flat page colour: it is a glow across the top third of th
   scroll under the gradient and the bar as the vision asks.
 - **Search moved with no replacement field yet.** The title bar's search box is gone; Ctrl+K still routes to the Search
   page and focuses its field via the shortcut registry, and the sidebar keeps its Search link until Step 6 removes it.
-  Step 12 rebuilds Search's own field and suggestions; the suggestion logic is untouched.
+  Step 12 rebuilds Search's own field and suggestions; the suggestion logic is untouched.### Step 9 - where the old inspector went
 
+- **Queue:** the full player's Queue panel (moved `QueueView`, unchanged, to `ui/player/QueuePanel.kt`): the playing
+  song, Up next, the Autoplay section with Refresh, the time-left line, the undo notice and the drag reorder all keep
+  their behaviour. The panel's … holds DJ order, Refresh suggestions and Reshuffle.
+- **Lyrics:** the full player's Lyrics panel, the same `LyricsView` (`LyricsSurface.Player`).
+- **Background:** no surface. "About this song" now says "About this song is in the player's … menu" in a notice; the
+  player's menu row exists but has no sheet until Step 21. This is the one piece of the old inspector without a home in
+  today's vision beyond the menu entry; if the owner wants the old background panel back as a sheet sooner, it is a
+  small dialog around `SongBackgroundPanel`.
+- **Toggling the queue:** the shortcut/command that used to open the queue column now opens the full player at Queue (the
+  vision has no global queue panel); Lyrics does the same. The "Background" tab command shows the notice above.
+- **Settings:** `inspectorWidthDp` stays in the settings file and the snapshot so old files load; it is marked unused.
