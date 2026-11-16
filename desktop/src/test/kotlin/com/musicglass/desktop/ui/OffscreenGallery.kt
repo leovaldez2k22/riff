@@ -62,7 +62,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -85,6 +85,8 @@ internal object OffscreenGallery {
             files+=PhaseFourSearchGallery.render().also{renderTimes.putAll(PhaseFourSearchGallery.renderTimes)}
             files+=PhaseFourCatalogGallery.render().also{renderTimes.putAll(PhaseFourCatalogGallery.renderTimes)}
             files+=PhaseFourLibraryGallery.render().also{renderTimes.putAll(PhaseFourLibraryGallery.renderTimes)}
+            files+=PhaseFourCollectionGallery.render().also{renderTimes.putAll(PhaseFourCollectionGallery.renderTimes)}
+            files+=PhaseFourArtistGallery.render().also{renderTimes.putAll(PhaseFourArtistGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}

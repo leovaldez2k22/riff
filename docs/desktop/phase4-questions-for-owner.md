@@ -195,6 +195,25 @@ written to a temporary folder because the gallery cannot go online; the app itse
 - **Account is no longer a Library chip.** The phone's chips have no Account tab, so the account library now feeds All,
   Liked songs, Albums and Artists; the account connection UI remains on the Account page in the sidebar. If the account
   sync controls that lived in the old Account tab should stay reachable from Library, say where.
+
+
+### Step 15 - the shared split with the full player
+
+The colour page uses its own 9:7 split implementation. Step 8's full player has a morph-specific split (its artwork
+moves between the bar's rect and the square while the overlay opens), and lifting a single `ImmersiveSplit` out of both
+without changing the morph's geometry is a bigger refactor than the page itself. The collection page is complete and
+tested; the player keeps its split and its images are unchanged. Say if you want that extraction done as its own pass.
+
+
+### Step 16 - the artist photo, Subscribe, and the missing shelves
+
+- **No separate artist photograph.** The desktop provider sends the artist's tracks, albums and related artists, but no
+  header photo; the page uses the best available artwork (the first track's) as the half-screen image. It is real data
+  and fades correctly, but it is not a portrait. If you want portraits, the provider needs an artist-photo request.
+- **Subscribe has no command.** This build has no account subscribe/unsubscribe action, so the Subscribe pill asks first
+  and then says the desktop build cannot write it; it is disabled when signed out. The phone writes it on the account.
+- **Singles, Videos and a fan list are not sent** by the provider's artist response. Those shelves are omitted rather
+  than invented; Top songs and Albums are shown.
 ## Open questions
 
 ### Step 2 – two gallery adaptations and one token gap

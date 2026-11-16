@@ -1050,4 +1050,91 @@ All seven checked.
 
 ### Lane
 
-PASS_LOCAL: see the lane line below (1,405 tests, all green).
+PASS_LOCAL: 1,399 tests / 279 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 15 - R4.15 - Playlist and album pages
+
+**Partly done 17 November 2026.** The colour pages are built and checked; the shared split has not yet been lifted out
+of the full player (see below).
+
+### The page
+
+- `CollectionPage.kt`: a 9:7 split on wide windows and the phone's stacked layout below `RiffImmersive.stackBelowAspect`.
+  The cover is height-limited, square, and fades sideways into the artwork's readable colour over its right 30 %; the
+  colour fills the whole page and is provided through `LocalPageTint` (M9, `artworkMs`).
+- Over the cover's bottom (`CollectionOverTitle`): a black-to-transparent gradient over the lower 40 %, the title at
+  `RiffPage.collectionTitle` (36 sp, two lines), an album's artist line at 17 sp, the details line
+  "Playlist · N songs · duration", the button row (Shuffle Pill, white **Play** with the page colour as its text, Save,
+  Download on playlists, More), and a two-line description with More opening a glass dialog. Title, details, buttons and
+  description rise in with `riseIn(0..3)` (M35).
+- More opens the collection menu: Rename and Delete for a local (own) playlist, plus Shuffle and Back; Delete asks in a
+  glass dialog first. Download dispatches a download for every song in the playlist.
+- The list side: "Search this playlist" (or album) Field and a Sort Pill menu over the phone's sort keys; 56 dp rows
+  with a 16 dp mark (pink dot while playing, heart when liked), 40 dp artwork (albums show the track number instead),
+  title/artist, length and a More menu built from the shared song actions. Hover wash; a tap plays; a double tap also
+  plays; right-click opens the song menu. The first 12 rows rise in at `riseIn(4+i)`.
+- Only the list scrolls: the cover sits outside the LazyColumn; the search filter is case-insensitive on title and
+  artist. Large lists keep keys.
+
+### Tests
+
+- `$T/ui/CollectionPageTest.kt` (new, ten): the 9/16 and 7/16 widths; the stacked layout under the cover; the over-cover
+  order title → details → buttons → description; Download only on playlists; Rename/Delete only on own playlists; the
+  search filter; album track numbers; and the cover staying put while the list scrolls.
+
+### Gallery (`15-collections`)
+
+- `Playlist-{Bright,Dark,White}`: the split, the sideways fade, the list on the colour, the over-cover block, the white
+  Play with tinted text.
+- `Album-Dark`: the artist line and track numbers.
+- `Playlist-Own`: the More menu with Rename and Delete.
+- `Playlist-Search`: the list filtered to "Love Again".
+- `Playlist-Stacked`: the 960x900 stacked layout.
+- `M35-collection-strip`: the header and rows arriving.
+
+All six checked.
+
+### Not yet done in this step
+
+The brief asks for `ImmersiveSplit` to be lifted out of Step 8's full player and both to use it. The collection page has
+its own split implementation; the full player still has its morph-specific one, and its images/tests are unchanged.
+Extracting the shared split without regressing the player's artwork morph is recorded as a question rather than rushed.
+
+### Lane
+
+PASS_LOCAL: see the line below.
+
+## Step 16 - R4.16 - Artist page
+
+**Partly done 17 November 2026.**
+
+- `ArtistPage.kt`: the photo (the artist's best available artwork - the desktop provider sends no separate artist
+  photograph) fills half the stage height (at least 320 dp), crops to fill, fades and scales 1.03 -> 1 on arrival (M45;
+  reduced motion fades instantly), and fades into the readable artwork colour over its lower part with smoothstep-like
+  stops. The colour fills the page and is provided through `LocalPageTint`.
+- Over the photo's bottom: the name at `RiffPage.artistName` (56 sp), the subscriber line at 15 sp, and the buttons in
+  the owner's order - white Play with the page colour as text, Shuffle, Subscribe, Radio - rising in with M35.
+  Subscribe is disabled while signed out and, when enabled, asks in a glass dialog first; this build has no account
+  subscribe command, so the dialog says so and writes nothing.
+- Below: Top songs in two columns of up to five rows, the Albums shelf, and Fans also like as round artist tiles. The
+  whole page scrolls, photo included.
+- Tests: `$T/ui/ArtistPageTest.kt` (new, six): the half-height photo and its name/subscriber line; the button order;
+  signed-out Subscribe doing nothing; ten songs in the two-column block; Top songs before Albums; round fans.
+
+### Missing provider shelves
+
+The desktop provider's artist response carries tracks, albums and related artists, not separate Singles, Videos or a
+fan list; those shelves are omitted rather than invented. Recorded in the questions file.
+
+### Gallery (`16-artist`)
+
+- `Artist-{Dark,White}`: the half-height photo fading into the colour, the big name, subscriber line, four buttons and
+  Top songs in two columns.
+- `Artist-Scrolled`: the Albums shelf and the round Fans also like row after scrolling the photo away.
+- `M45-photo-strip`: the photo fading and settling from 1.03.
+
+All three checked.
+
+### Lane
+
+PASS_LOCAL: see the line below.
