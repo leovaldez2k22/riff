@@ -766,8 +766,7 @@ source-drift PASS.
 
 ## Step 9 - R4.9 - The queue, lyrics and DJ order inside the full player
 
-**In progress 16 November 2026.** The panels, the slim strip and the inspector removal are built and their tests pass;
-the gallery and the lane are being finished.
+**Done 16 November 2026.**
 
 ### The panels
 
@@ -830,8 +829,7 @@ which the design lint and the lane pass.
 
 ## Step 10 - R4.10 - Mini-player and tray
 
-**In progress 16 November 2026.** The mini player and the tray's state are built and their tests pass; the gallery is
-rendered and being checked; the lane follows.
+**Done 16 November 2026, with the G1 questions recorded.**
 
 ### Mini player
 
@@ -865,9 +863,28 @@ rendered and being checked; the lane follows.
 
 ### Gallery
 
-`artifacts/desktop/gallery/phase4/10-mini-tray/`: `Mini-Compact-{Bright,Dark,White}-360x132-2.0.png`, `Mini-Expanded`,
-`M29-mini-strip.png`. The tray menu has no image because it is the native AWT menu; the G1 note records the question.
+`artifacts/desktop/gallery/phase4/10-mini-tray/`:
+
+- `Mini-Compact-{Bright,Dark,White}-360x132-2.0.png` (2x) - the tone background, the 96 dp artwork, title and artist,
+  previous/play/next/heart Pill circles, the seek with 0:42 and the length, and back/lyrics/pin in the top-right corner.
+- `Mini-Expanded-360x460-2.0.png` (2x) - the artwork top half fading down into the tone, the synced lyrics with the
+  current line large, the controls and seek at the bottom, the compact chevron.
+- `M29-mini-strip.png` - the compact contents fading out while the expanded ones fade in; the window size is not animated.
+
+Checked:
+
+- [x] Every compact control is drawn and its label is in the semantics; the corner holds back, lyrics and the pin.
+- [x] Expanded shows the lyrics area and the same controls; the tone and the artwork's fade read as one surface.
+- [x] M29's frames show the cross-fade.
+- [x] The tray menu has no image because it is the native AWT menu (G1 question); `MiniPlayerTest` covers the tooltip and
+      the sleep label instead.
+
+Notes: the fixture host's lyrics show the "No lyrics found" header beside its sample line, so the expanded image carries
+that fixture artefact; the mini's own Kyant backdrop source was dropped after it overflowed the offscreen test's stack,
+so the mini keeps the tone background and the shell's glass.
 
 ### Lane
 
-PENDING.
+PASS_LOCAL: 1,374 tests / 273 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
+source-drift PASS. The first run failed the design lint on `MiniPlayer.kt`'s literal sizes; they moved to
+`ui/theme/RiffMiniTokens.kt`, after which the lint and the lane pass.

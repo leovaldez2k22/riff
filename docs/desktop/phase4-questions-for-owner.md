@@ -1,62 +1,47 @@
 # Phase 4 questions for the owner
 
-## Morning report (16 November 2026)
+## Morning report (16 November 2026, second run)
 
-**Done and committed (local only):** Phase 4 Steps 1-8 are done, each with its focused tests, gallery images checked and
-the desktop lane passing; Step 9 is implemented but its own gallery images are not rendered yet, and its lane was
-running when this report was written. **Nothing was pushed, published or opened as a PR.**
+**Done and committed (local only):** the owner's seven review fixes, Steps 1-9, and Step 10 with gate G1 written. Nothing
+was pushed, published or opened as a PR.
 
-- R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
-  (`b7c1963`, `9c19b5e`), R4.5 shell/title bar/transitions (`e5f8ef0`...`f895055`), the owner's answers (`95d76aa`),
-  R4.5b living glow (`3b95aed`), R4.6 sidebar (`15ff290`), R4.7 player bar and volume pill (`b20ea3b`),
-  R4.8 full player (`54a0e63`), R4.9 part 1 (`f30d8f3`), R4.9 part 2 (db577ac) and part 3 (the last commit on
-  desktop/foundation).
-- **Step 9 is nearly finished:** the panels (Queue with its ... and x, the DJ order panel, Lyrics), the 56 dp slim strip,
-  the bar's lyrics button opening the player at Lyrics and the inspector column's removal are in place, tested and the
-  lane passes (1,365 tests / 271 suites). Its queue, lyrics, DJ and no-inspector images are rendered and checked; the
-  row-hover image and the M25/M27 strips are **not rendered**, so the step stays "in progress" in the status and the
-  audit until they are.
-- **G1 (after Step 10) is not reached.** Steps 10-24 have not started.
-
-**Lanes:** the desktop lane passed after Steps 5, 5b, 6, 7 and 8 (last: 1,361 tests / 270 suites, zero failures, one
-deliberate skip `KyantSpikeTimingTest`, provider-jvm PASS, source-drift PASS). Step 9's lane was running when this
-report was written; if it fails, its output is in `artifacts/quality/lanes/`.
+- **Review fixes:** 1 glow (`e54eeb4`), 2 sidebar lens (`8bf327d`), 3 Sing icon (`295918f`), 4 player glass (`0628e19`),
+  5 seek lyric (`1912c06`), 6 cached account picture (`764d64d`), 7 volume pill centring (`8c83ae7`), notes (`58c4faa`).
+- **Steps:** 1-8 done earlier; 9 finished (`09b4146` adds the hover row, M25 and M27 strips; the queue rows now use
+  `animateItem` with the drag scale); 10 (`0adc0af`) rebuilt the mini player on the artwork tone and gave the tray its
+  rows. **G1 is written** in `phase4-questions-for-owner.md` and I continued, per the run's instruction; Steps 11-24 are
+  not started.
+- **Last commit:** `0adc0af`, plus the documentation commit that carries this report.
+- **Lanes:** the desktop lane passed after Steps 5, 5b, 6, 7, 8 and 9 (last: 1,365 tests / 271 suites). Step 10's lane passed after
+  its design-lint fix: 1,374 tests / 273 suites, zero failures, source-drift PASS.
 
 **Gallery (the ten or so that best show the work):**
 
-- `artifacts/desktop/gallery/phase4/05b-glow/`: `Glow-Night-vs-reference.png` (the living glow beside your Home
-  reference), `Glow-Dawn-1440x900-1.0.png`, `Glow-Paused-1440x900-1.0.png`.
-- `artifacts/desktop/gallery/phase4/06-sidebar/`: `Sidebar-Wide-Dark-1440x900-1.0.png`,
-  `Sidebar-Narrow-880x720-1.0.png`.
-- `artifacts/desktop/gallery/phase4/07-player-bar/`: `Bar-Dark-1440x900-1.0.png`, `Volume-Open-Dark-960x640-1.0.png`.
-- `artifacts/desktop/gallery/phase4/08-full-player/`: `Player-Dark-1440x900-1.0.png`, `Player-Menu-1440x900-1.0.png`,
-  `Player-Stacked-960x900-1.0.png`.
+- `phase4/05b-glow/Glow-Night-vs-reference.png` - the living glow beside your Home reference (now much stronger; the
+  sidebar stays glass-dark where the reference is a flat purple panel).
+- `phase4/06-sidebar/Sidebar-Wide-Dark-1440x900-1.0.png`, `phase4/06-sidebar/Sidebar-Narrow-880x720-1.0.png`.
+- `phase4/07-player-bar/Bar-Dark-1440x900-1.0.png`, `phase4/07-player-bar/Bar-Seek-Lyric-960x260-1.0.png`,
+  `phase4/07-player-bar/Volume-Open-Dark-960x640-1.0.png`.
+- `phase4/08-full-player/Player-Dark-1440x900-1.0.png`, `phase4/08-full-player/Player-Glass-Check-1440x900-1.0.png`.
+- `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`, `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`.
 
-**Open questions, most important first:**
+**Open questions, most important first (all in the questions file, G1 entry):**
 
-1. **About this song has no surface.** The background inspector went with the queue column (Step 9); the `...` menu row
-   exists but shows the notice "About this song is in the player's ... menu" and opens nothing until Step 21's sheets.
-   Options: leave it for Step 21, or wrap today's `SongBackgroundPanel` in a sheet now. I left it for Step 21.
-2. **The bar's seek lyric floats over the transport.** R3.17 draws it centred above the seek bar; in the 76 dp bar it can
-   touch the white play circle (image `07-player-bar/Bar-Seek-Lyric`). I kept R3.17 as the Step 7 brief says. The fixes
-   are to place it over the cursor or make the bar taller; both change a kept piece.
-3. **The volume pill stays open after the pointer leaves the speaker without ever touching the pill.** The pop-up takes
-   every pointer event while open, so the speaker's exit at opening cannot be told from a real leave. Once the pointer has
-   been on the pill, leaving it closes after 250 ms; any click elsewhere closes it at once. A stricter rule needs the bar
-   to track the pointer itself.
-4. **The close pill over bright artwork reads blue.** The `Pill` glass over the pink page picks up the lens's vibrancy;
-   the like and `...` circles over the darker half stay plum. Left as the catalogue's role rather than restyled.
-5. **No `SharedTransitionLayout`: the artwork's flight is a shared rect.** Wrapping the whole shell would put the caption
-   buttons and their native hit regions inside the shared layout. The bar publishes its artwork rect and the overlay
-   interpolates with the same `GlassMotion.player` timing; same bounds animation, testable, no double artwork.
-6. **Sidebar details (Step 6):** the playlist Sort offers Manual/Title/Title Z-A only (rows carry no dates or artists);
-   "playing" tracks `PlayPlaylist` only; a signed-in account shows its initial, not its picture.
-7. **Glow details (Step 5b):** the artwork mesh is at 0.42 so the glow reads like your reference; one phone palette failed
-   the 4.6:1 rule by 0.05 and is darkened only as far as needed.
-8. **Step 9's images:** not rendered, so the queue panel's header, the dimmed Autoplay section, the hover row, the M25/M27
-   strips and `Frame-NoInspector` are unverified visually. The code and the semantics tests are in place.
+1. **The tray menu is native (AWT), not the Compose glass menu.** The glass version needs an undecorated transparent
+   always-on-top window opened from the tray's thread; the native menu now has the brief's rows in order. Say if you want
+   the glass version built next.
+2. **The mini-player is the main window resized**, not a separate always-on-top window. A separate window is an
+   architectural change (its own scene sharing the host); it needs your word before I take it.
+3. **The mini's own Kyant backdrop source was dropped**: recording it inside the shell made the offscreen test process
+   overflow its stack. The mini keeps the tone background and the shell's glass; a separate mini window should retry it.
+4. **The glow's sidebar**: the top third and the tint now read like the reference, but our sidebar is glass over the page
+   while the reference's is a flat purple panel, so it stays darker. A sidebar tint is the next lever if you want it.
+5. **About this song still has no surface** (since Step 9); it will get Step 21's sheet.
+6. **The mini-expanded gallery carries a fixture artefact** ("No lyrics found" beside a sample line); the real view
+   renders the synced lines.
+7. **Sleep timer rows open Settings**, where today's timer tools live, until Step 21's sheets.
 
-Nothing was pushed. The tree is clean apart from the docs that record these notes.
+Nothing was pushed. The tree is clean apart from this report's own commit.
 
 ---
 
