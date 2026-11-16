@@ -134,6 +134,15 @@ Not reached yet.
 
 So the "plum" is not a flat page colour: it is a glow across the top third of the window, plum on the left shading to blue-violet on the right, fading to near-black by about 30 % of the height. Build it that way: `RiffColors.plum = #1A0D30` as the base glow colour, `plumWarm = #291339` and `plumCool = #162545` for the two ends, drawn as a soft gradient behind the top of the stage, under the artwork mesh's scrim, fading to the existing ink by 30 % of the window's height. The Solid quality uses the same gradient. Sample the image again yourself if you need more points (`python -I` with Pillow). Then mark Step 5 done and continue with Step 6.
 
+**Built as Step 5b (owner, 16 November: the glow changes by itself).** `ui/theme/LivingGlow.kt` holds the rule; the
+`RiffColors` plum constants were not added because the glow uses `AmbientPalette` colours and the palette 1 values
+(`#291339 / #1A0D30 / #162545`) directly, which is what the brief asks. Two notes:
+- **The readability guard darkens a palette only when the 4.6 : 1 rule needs it.** One phone palette failed by 0.05
+  (`4.55 : 1` for the pink link over its tinted accent), so `readableGlow` scales a failing palette toward black by the
+  smallest factor that passes (with a 0.5 % margin for 8-bit channel packing) and leaves passing palettes untouched.
+- **The artwork mesh is at 0.42**, down from 1.0, so the glow reads like the reference while the song's colour still
+  tints the page; the comparison image is `05b-glow/Glow-Night-vs-reference.png`.
+
 - **Scroll-under comes with the pages.** `LocalStageInsets` is provided by the stage and documented for the screens, but
   today's page content does not consume it yet, so the workspace starts below the bar (nothing hides under the buttons).
   Steps 11–18 move each page's first content inside its scroll container using the insets, which is when pages will

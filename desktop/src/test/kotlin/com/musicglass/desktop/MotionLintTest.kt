@@ -56,7 +56,7 @@ class MotionLintTest {
     private fun lineOf(source: String, line: Int) = source.lines().getOrNull(line - 1)?.trim().orEmpty()
 
     private fun exempt(line: String) =
-        line.contains("// motion: gesture") || line.contains("// motion: music-timed") || line.contains("// motion: loop")
+        line.contains("// motion: gesture") || line.contains("// motion: music-timed") || line.contains("// motion: loop") || line.contains("// motion: ambient drift")
 
     /** `path:line-text` offenders in one file. */
     private fun offenders(path: String, source: String): List<String> {

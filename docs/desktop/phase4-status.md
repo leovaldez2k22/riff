@@ -360,8 +360,9 @@ suites).
 
 ## Step 5 – R4.5 – Shell scene, title-bar gradient and page transitions
 
-**Done 16 November 2026, except the plum background (blocked: the owner's Home reference is not in the repository; the
-page keeps today's ink colour until it arrives).**
+**Done 16 November 2026.** The fixed plum became Step 5b's living glow, which replaced the ink page colour with the
+reference's plum glow (see Step 5b below); the title bar, gradient, transitions and frames are all built and the lane
+passes.
 
 ### Directional transitions (M1, M2, M3)
 
@@ -454,3 +455,73 @@ One commit, as the owner asked.
   callback and `RiffSwitchRow` passes its own, so every settings/sidebar switch is draggable without touching a screen.
   The travel and settle still come from `GlassMotion`, and reduced motion snaps. New test:
   `LiquidControlsTest.draggingTheSwitchThumbLandsOnTheNearerSide` (one decision, on, past half-way; none below the slop).
+
+## Step 5b - R4.5b - The living background glow
+
+**Done 16 November 2026.**
+
+### The rule
+
+- `$D/ui/theme/LivingGlow.kt` (new) - `glowFor(now, artworkTone, mood, pausedFor, quality): LivingGlow` is the whole rule, pure:
+  - **Bands:** 05-09 Dawn, 09-16 Day, 16-20 Evening, 20-00 Night, 00-05 Late night. Each band lists the owner's eight
+    palettes first (palette 1, Plum, sampled from the reference: `#291339` / `#1A0D30` / `#162545`), then the phone's
+    twelve where their hue fits, so every band has more than one choice. The day picks within the band with
+    `(dayOfYear x 5 + band) % size`, so an evening stays the same all evening but differs from the next day.
+  - **The song tints the accent** 35 % toward its artwork tone (`dominantColor`), mixed in sRGB channels and clamped to
+    the palette's own luminance (with a 0.5 % margin for 8-bit packing), so a bright cover never lifts the glow. With
+    nothing loaded there is no tint.
+  - **A Home mood replaces the family** by keyword (Relax/Chill/Calm/Sleep, Focus/Study/Work, Romance/Love,
+    Workout/Energ/Party/Feel good, Commute/Travel); an unmatched mood and "All" leave the time-of-day glow alone.
+  - **Paused for 2 minutes** dims the alpha to 60 %; 1 minute leaves it at 100 %.
+  - **Solid** is palette 1 with no factors at all.
+  - **The readability guard:** the top gradient and the radials are composited over black at their drawing alphas and
+    checked against the muted text and the pink link (the same 4.6 : 1 rule as `desktopBackdropScrim`); a palette that
+    fails is scaled down just enough to pass, and a palette that already passes is untouched.
+- `rememberLivingGlow(track, mood, pausedFor, quality, now = null)` re-checks every minute (`delay(60_000L)`,
+  `// motion: ambient drift`), animates a band change over ten minutes linearly (`tween(600_000, LinearEasing)`,
+  `// motion: ambient drift`) and every other change with `timed(ambientMs)`; reduced motion snaps them all.
+  `rememberPausedFor(playing)` supplies the pause duration with a 30-second coarse clock.
+- The motion lint's allowed markers gain `// motion: ambient drift`.
+
+### Drawing
+
+- `$D/ui/theme/ShellBackdrop.kt` - black, then the artwork mesh at `SHELL_MESH_ALPHA` (0.42, down from 1.0), then the
+  readability scrim, then the glow over the top third (the phone's `AmbientBackdrop` drawing: vertical gradient to 53 %,
+  three radials). Solid draws the palette-1 glow alone with no mesh. The glow is inside the recorded node, so Kyant's glass
+  bends it.
+- `$D/Main.kt` - `RiffShellSurface` receives `rememberLivingGlow(hostSnapshot.currentTrack, hostSnapshot.homeMood?.title,
+  rememberPausedFor(hostSnapshot.playWhenReady), hostSnapshot.glassQuality)`.
+- `RiffShellSurface`/`ShellBackdrop` take a `State<LivingGlow>?` (null keeps a gallery image stable).
+
+### Tests
+
+- `$T/ui/LivingGlowTest.kt` (new, eight tests): every band returns one of its own palettes and the same instant gives the
+  same one; the day of the year can change the choice; the tint moves the accent and never brightens it; the mood keywords
+  map and an unknown mood changes nothing; 2 minutes pause is 60 % and 1 minute is 100 %; Solid is palette 1 with no
+  factors; a deliberately bright palette is darkened only as far as the rule needs; and the contrast guard holds for every
+  owner and phone palette x every gallery cover tint.
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/05b-glow/`:
+
+- `Glow-Dawn`, `Glow-Day`, `Glow-Evening`, `Glow-Night`, `Glow-LateNight-1440x900-1.0.png` - Home at 1440x900, one per
+  band: teal-green at dawn, clear blue by day, warm rose/plum in the evening, deep plum at night, dim violet at late night.
+- `Glow-Mood-Relax-1440x900-1.0.png` - Night with the Relax mood: the violet-storm family.
+- `Glow-Paused-1440x900-1.0.png` - Night after 2 minutes paused: visibly dimmer than the Night image.
+- `Glow-Tinted-1440x900-1.0.png` - a red song tone on the right-hand glow, the left still plum.
+- `Glow-Night-vs-reference.png` - the Night render beside `references/home-reference-2026-11-16.webp`, both 800 px wide.
+
+Checked:
+
+- [x] Each band is visibly different, and the glow fades to near-black by about a third of the height.
+- [x] The Night render's left plum and right blue-violet read like the reference; the page is still today's Home (Step 11
+      rebuilds it) and the sidebar is not glass yet (Step 6).
+- [x] The mood and tint change the glow's family and right-hand radial; the paused image is dimmer.
+- [x] The mesh at 0.42 lets the glow read while the song's colour still tints the page; 0.42 is the chosen opacity.
+- [x] Nothing renders blank, and no AWT window existed while rendering.
+
+### Lane
+
+PASS_LOCAL: 1,339 tests / 266 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
+PASS, source-drift PASS.

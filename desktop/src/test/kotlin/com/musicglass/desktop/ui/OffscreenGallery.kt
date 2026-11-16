@@ -2,6 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsNode
@@ -58,7 +59,24 @@ internal object OffscreenGallery {
         output=File(args.first());output.mkdirs()
         require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4")))
         if(args.getOrNull(1)=="all-silence"){finish(AllSilenceGallery.render());return}
-        if(args.getOrNull(1)=="phase4"){val fixtures=DesktopHostTestFixture();fixtures.before();PhaseFourGallery.output=output;PhaseFourShellGallery.output=output;PhaseFourGlassGallery.output=output;finish(PhaseFourGallery.render().also{renderTimes.putAll(PhaseFourGallery.renderTimes)}+PhaseFourGlassGallery.renderRoles().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}+listOf(PhaseFourGlassGallery.renderPopupSpike()).also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}+PhaseFourGlassGallery.renderPopupImages().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}+PhaseFourGlassGallery.renderPopupStrips().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}+PhaseFourControlsGallery.renderControls().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}+PhaseFourControlsGallery.renderStrips().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}+listOf(PhaseFourControlsGallery.renderSettingsToday()).also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}+PhaseFourShellGallery.render(fixtures.create()).also{renderTimes.putAll(PhaseFourShellGallery.renderTimes)});fixtures.after();return}
+        if(args.getOrNull(1)=="phase4"){
+            val fixtures=DesktopHostTestFixture();fixtures.before()
+            PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output
+            val host=fixtures.create()
+            val files=mutableListOf<File>()
+            files+=PhaseFourGallery.render().also{renderTimes.putAll(PhaseFourGallery.renderTimes)}
+            files+=PhaseFourGlassGallery.renderRoles().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
+            files+=listOf(PhaseFourGlassGallery.renderPopupSpike()).also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
+            files+=PhaseFourGlassGallery.renderPopupImages().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
+            files+=PhaseFourGlassGallery.renderPopupStrips().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
+            files+=PhaseFourControlsGallery.renderControls().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
+            files+=PhaseFourControlsGallery.renderStrips().also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
+            files+=listOf(PhaseFourControlsGallery.renderSettingsToday()).also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
+            files+=PhaseFourShellGallery.render(host).also{renderTimes.putAll(PhaseFourShellGallery.renderTimes)}
+            files+=PhaseFourGlowGallery.render(host).also{renderTimes.putAll(PhaseFourGlowGallery.renderTimes)}
+            finish(files);fixtures.after();return
+        }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
         if(args.getOrNull(1)=="visualizer"){finish(VisualizerGallery.render());return}
         if(args.getOrNull(1)=="pitch"){finish(PitchGallery.render());return}
@@ -349,15 +367,21 @@ internal object OffscreenGallery {
         File(output,"manifest.json").writeText(manifest.toString())
         check(java.awt.Window.getWindows().isEmpty());println("GALLERY_PASS ${files.size} PNGs, zero windows")
     }
-    @Composable internal fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null) {
+    @Composable internal fun Shell(host:DesktopHost,snapshot:HostSnapshot,size:IntSize,loadedMs:State<Long?>?=null,position:State<Long>?=null,
+        glow:LivingGlow?=null) {
         CompositionLocalProvider(LocalDesktopHost provides host,LocalArtworkRepository provides host.artworkRepository,
             LocalDesktopCatalog provides galleryCatalog,LocalMotionPolicy provides MotionPolicy(true,1f),
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
-            RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
-            Column(Modifier.fillMaxSize()) {
-                TitleBar(TitleBarState(snapshot.windowMode!=WindowMode.Main,false),{})
-                DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
-            }
+            RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality,glow?.let{remember{mutableStateOf(it)}}) {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
+                    }
+                    // R4.5: the bar and its gradient float over the page, exactly as in Main.
+                    Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak))))
+                    TitleBar(TitleBarState(snapshot.windowMode!=WindowMode.Main,false,canGoBack=snapshot.canNavigateBack,canGoForward=snapshot.canNavigateForward),{})
+                }
             }
         }
     }
