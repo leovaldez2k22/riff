@@ -67,7 +67,8 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     searchQuery: String = "", onSearchQuery: (String) -> Unit = {}, onSubmitSearch: (String) -> Unit = {},
     searchFocus: FocusRequester = remember { FocusRequester() }, onWiden: () -> Unit = {},
     narrowProgress: Float = if (isCompactRail) 1f else 0f,
-    sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {}
+    sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {},
+    avatarKey: String? = null,
 ) {
     recompositionProbe("sidebar")
     // The labels fade out over the first 40 % of narrowing and in over the last 40 % of widening (M11).
@@ -76,7 +77,10 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     val destinations = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
     val selectedKey = sidebarSelection(currentRoute, LocalNavArgs.current, playlists)
     val sorted = remember(playlists, sort) { sortSidebarPlaylists(playlists, sort) }
+    // Owner fix 2: rows report window bounds (a lazy row's "parent" is its own slot, so every row used to read
+    // (0,0) and the lens stayed at the top). The lens translates them into this column's space.
     val bounds = remember { mutableStateMapOf<String, Rect>() }
+    var listOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val listState = remember { LazyListState() }
     var menuFor by remember { mutableStateOf<SidebarPlaylist?>(null) }
     var menuAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -108,8 +112,9 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 Spacer(Modifier.height(RiffDesktop.rowInset))
 
                 // 2-5: the four destinations, then the divider and every playlist. One lens spans both.
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    val target = bounds[selectedKey]
+                Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
+                    val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
+                    println("DEBUG map=${bounds.toMap()} origin=$listOrigin sel=$selectedKey")
                     if (target != null) {
                         // While the list scrolls the lens must stay on its row rather than glide after it.
                         RiffTabLens(listOf(target), 0, snap = listState.isScrollInProgress)
@@ -119,7 +124,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                         itemsIndexed(destinations, key = { _, route -> "route:${route.name}" }) { _, route ->
                             SidebarDestination(route, route == currentRoute || (route == WorkspaceRoute.Library && currentRoute in LIBRARY_PAGES),
                                 narrow, labelAlpha,
-                                Modifier.onGloballyPositioned { bounds["route:${route.name}"] = it.boundsInParent() },
+                                Modifier.onGloballyPositioned { bounds["route:${route.name}"] = it.boundsInWindow() },
                                 onClick = { onNavigate(route) })
                         }
                         item(key = "divider") {
@@ -140,7 +145,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                         }
                         itemsIndexed(sorted, key = { _, playlist -> "playlist:${playlist.id}" }) { _, playlist ->
                             SidebarPlaylistRow(playlist, narrow, labelAlpha, hovered == playlist.id,
-                                Modifier.onGloballyPositioned { bounds["playlist:${playlist.id}"] = it.boundsInParent() },
+                                Modifier.onGloballyPositioned { bounds["playlist:${playlist.id}"] = it.boundsInWindow() },
                                 onHover = { hovered = if (it) playlist.id else null },
                                 onClick = { onOpenPlaylist(playlist.id) },
                                 onMenu = { anchor ->
@@ -152,7 +157,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 }
 
                 // 8. The account picture and Settings, pinned.
-                SidebarFooter(account, accountName, accountColor, narrow, onNavigate)
+                SidebarFooter(account, accountName, accountColor, narrow, onNavigate, avatarKey)
             }
         }
     }
@@ -305,7 +310,7 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
 
 @Composable
 private fun SidebarFooter(account: AccountState, accountName: String?, accountColor: Color, narrow: Boolean,
-    onNavigate: (WorkspaceRoute) -> Unit) {
+    onNavigate: (WorkspaceRoute) -> Unit, avatarKey: String? = null) {
     Column(Modifier.fillMaxWidth().padding(top = RiffDesktop.compactGap)) {
         val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
         if (narrow) {
@@ -316,9 +321,16 @@ private fun SidebarFooter(account: AccountState, accountName: String?, accountCo
                 .riffClickable(role = Role.Button, label = "Account", onClick = { onNavigate(WorkspaceRoute.Account) })
                 .focusable().semantics { contentDescription = "Account" }
                 .padding(horizontal = RiffDesktop.compactGap), verticalAlignment = Alignment.CenterVertically) {
+                val repository = LocalArtworkRepository.current
+                val picture = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, avatarKey) {
+                    value = avatarKey?.let { key -> repository?.bitmap(key, 64) }
+                }.value
                 Box(Modifier.size(RiffSidebar.accountPicture).clip(CircleShape).background(accountColor),
                     contentAlignment = Alignment.Center) {
                     if (account == AccountState.SignedOut) RiffIcon(RiffIcons.Account, tint = RiffColors.white)
+                    else if (picture != null) androidx.compose.foundation.Image(picture, null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize())
                     else RiffText(label.take(1).uppercase(), style = RiffText.rowTitle, color = RiffColors.white)
                 }
                 Spacer(Modifier.width(RiffDesktop.rowInset))
