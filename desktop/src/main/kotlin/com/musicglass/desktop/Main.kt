@@ -307,35 +307,32 @@ fun main(rawArgs: Array<String>) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {
                     Box(Modifier.fillMaxSize()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-
-                    ) {
-                        TitleBar(TitleBarState(if(hostSnapshot.windowMode==WindowMode.Main)hostSnapshot.currentRoute.label else "Mini player",
-                            hostSnapshot.windowMode!=WindowMode.Main,windowState.placement==WindowPlacement.Maximized,hostSnapshot.searchQuery,
-                            canGoBack=hostSnapshot.canNavigateBack,canGoForward=hostSnapshot.canNavigateForward),
-                            onCaption={action->when(action) {
-                                CaptionAction.RestoreMain->host.dispatch(DesktopCommand.ShowMain)
-                                CaptionAction.Minimize->windowState.isMinimized=true
-                                CaptionAction.Maximize->windowState.placement=if(windowState.placement==WindowPlacement.Maximized)WindowPlacement.Floating else WindowPlacement.Maximized
-                                CaptionAction.Close->requestClose()
-                                CaptionAction.Search->{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));searchFocusGeneration++}
-                                CaptionAction.Back->host.dispatch(DesktopCommand.NavigateBack)
-                                CaptionAction.Forward->host.dispatch(DesktopCommand.NavigateForward)
-                            }},
-                            onCaptionBounds={rect->captionBounds.set(rect);nativeChrome?.captionBounds=rect},
-                            onMaximizeBounds={rect->maximizeBounds.set(rect);nativeChrome?.maximizeBounds=rect},
-                            onQuery={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SetSearchQuery(it))},onSubmit={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SubmitSearch(hostSnapshot.searchQuery))},
-                            suggestions=hostSnapshot.suggestions,onSearchQuery={if(host.snapshot.currentRoute!=WorkspaceRoute.Search)host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search));host.dispatch(DesktopCommand.SubmitSearch(it))},
-                            onSuggestion={card->if(card.videoId!=null)host.dispatch(DesktopCommand.PlayTrack(card.song()))else card.browseId?.let{host.dispatch(DesktopCommand.BrowseProvider(it))}},
-                            searchFocus=searchFocusRequester,dragArea={modifier,content->WindowDraggableArea(modifier,content)})
-                        if(showShortcuts)RiffShortcutHelp {showShortcuts=false}
-
-                        // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
-                        DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
-
-                    }
+                        // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
+                        Column(Modifier.fillMaxSize()) {
+                            // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
+                            DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                        }
+                        // G5: the always-black gradient at the top, over the page and under the bar's buttons.
+                        Box(
+                            Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak)))
+                        )
+                        TitleBar(
+                            TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
+                                windowState.placement == WindowPlacement.Maximized,
+                                canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward),
+                            onCaption = { action -> when (action) {
+                                CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
+                                CaptionAction.Minimize -> windowState.isMinimized = true
+                                CaptionAction.Maximize -> windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                                CaptionAction.Close -> requestClose()
+                                CaptionAction.Back -> host.dispatch(DesktopCommand.NavigateBack)
+                                CaptionAction.Forward -> host.dispatch(DesktopCommand.NavigateForward)
+                            } },
+                            onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
+                            onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
+                            dragArea = { modifier, content -> WindowDraggableArea(modifier, content) })
+                        if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         // Floating notification toast banner
                         hostSnapshot.notificationMessage?.let { msg ->
                             Box(

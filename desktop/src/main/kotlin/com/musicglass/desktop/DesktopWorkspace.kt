@@ -75,6 +75,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                // R4.5: everything starts below the title bar's buttons; the bar's gradient floats over the page.
+                .padding(top = RiffDesktop.titleBarHeight)
         ) {
             // Left Navigation Rail / Sidebar
             NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth),account=hostSnapshot.accountState,playlists=sidebarPlaylists,onOpenPlaylist={id->
