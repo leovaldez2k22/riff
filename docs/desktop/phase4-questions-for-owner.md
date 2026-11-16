@@ -110,6 +110,14 @@ Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these f
    width so its contents centre. `VolumePillTest` asserts the pill's centre equals the icon's and the slider's equals the
    pill's within 1 px; `Volume-Open-Dark` re-rendered.
 
+## Owner, 16 November (night): G1 deferred, fixes later
+
+The owner hasn't approved the frame yet, but wants the pages built first; all frame fixes come later, in one batch. **Don't stop at G1. Continue with Step 11.** Don't work on the items below now; they're recorded so they aren't lost.
+
+- **The glow's colour is off.** Brightness is now close to the reference, but the hue isn't: the top middle measures `#1D0F1F` (reference `#1A0D30`) and the top right `#22151E` (reference `#162545`). Ours stays warm maroon across; the reference turns cool blue-violet on the right. The pink test song's tint is the likely cause.
+- **The expanded mini-player is messy.** It shows "No lyrics found" and Retry together with a lyric line, the artwork area is a flat block, and there are two arrow buttons in different corners.
+- **The three G1 questions stay open:** the tray menu (native or glass), the mini-player (separate window or the main window resized), and the mini-player's buttons not being glass.
+
 ## Owner gate G1 (after Step 10)
 
 **Reached 16 November 2026, evening.** Steps 5b-10 are committed; the seven review fixes are above. Per the run's
