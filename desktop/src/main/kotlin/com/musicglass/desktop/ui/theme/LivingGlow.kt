@@ -32,7 +32,13 @@ import kotlinx.coroutines.delay
  * the left, blue-violet at the right, fading to near-black. The eight palettes are the ones the owner was shown; the
  * phone's twelve keep their own hues in the same bands.
  */
-internal data class LivingGlow(val palette: AmbientPalette, val alpha: Float)
+internal data class LivingGlow(
+    /** The colours actually drawn (darkened only where the contrast guard needs it). */
+    val palette: AmbientPalette,
+    val alpha: Float,
+    /** The palette chosen by the rules, before the guard: tests and the morph compare this. */
+    val source: AmbientPalette = palette,
+)
 
 internal enum class GlowBand { Dawn, Day, Evening, Night, LateNight }
 
@@ -121,23 +127,35 @@ private fun Color.scaled(factor: Float) = Color(red * factor, green * factor, bl
  * brightest radial and the top gradient are composited over black at their drawing alphas, then checked against the muted
  * text and the pink link colour. A combination that already passes is untouched.
  */
+/**
+ * R4.5b owner fix (16 November, evening): the glow's drawing alphas. The phone's 0.74 / 0.42 / 0.62 / 0.58 / 0.36 are
+ * the floor; the reference is stronger, so the top gradient starts at full and the radials sit near it.
+ */
+internal object GlowAlpha {
+    const val top = 1f
+    const val middle = .9f
+    const val accent = 1f
+    const val right = .95f
+    const val veil = .75f
+}
+
 internal fun readableGlow(palette: AmbientPalette, alpha: Float): LivingGlow {
     val texts = listOf(RiffColors.muted, RiffColors.pink)
     fun ratio(a: Float, b: Float) = (maxOf(a, b) + .05f) / (minOf(a, b) + .05f)
     fun passes(scale: Float): Boolean {
-        val top = palette.top.scaled(scale).copy(alpha = .74f * alpha).compositeOver(Color.Black)
-        val middle = palette.middle.scaled(scale).copy(alpha = .42f * alpha).compositeOver(Color.Black)
-        val accent = palette.accent.scaled(scale).copy(alpha = .62f * alpha).compositeOver(Color.Black)
+        val top = palette.top.scaled(scale).copy(alpha = GlowAlpha.top * alpha).compositeOver(Color.Black)
+        val middle = palette.middle.scaled(scale).copy(alpha = GlowAlpha.middle * alpha).compositeOver(Color.Black)
+        val accent = palette.accent.scaled(scale).copy(alpha = GlowAlpha.accent * alpha).compositeOver(Color.Black)
         return texts.all { text ->
             val fg = backdropLight(text.toArgb())
             listOf(top, middle, accent).all { bg -> ratio(fg, backdropLight(bg.toArgb())) >= 4.6f }
         }
     }
-    if (passes(1f)) return LivingGlow(palette, alpha)
+    if (passes(1f)) return LivingGlow(palette, alpha, palette)
     var low = 0f
     var high = 1f
     repeat(14) { val middle = (low + high) / 2; if (passes(middle)) low = middle else high = middle }
-    return LivingGlow(palette.scaled(low), alpha)
+    return LivingGlow(palette.scaled(low), alpha, palette)
 }
 
 /** The whole rule, pure: the band and day choose the palette, the mood can replace it, the song tints its accent, and a
