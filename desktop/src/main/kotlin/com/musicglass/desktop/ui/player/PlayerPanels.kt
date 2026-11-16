@@ -1,0 +1,199 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.musicglass.desktop
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** Recovery R4.9: the slim strip's numbers (G13). */
+internal object RiffPlayerStrip {
+    val height = 56.dp
+    val icon = 36.dp
+    val glyph = 20.dp
+    val play = 36.dp
+    val seekHeight = 3.dp
+    val gap = 12.dp
+}
+
+/**
+ * R4.9: the queue panel's frame inside the full player - the header with the source and time left, its … (DJ order and
+ * the queue's actions) and ✕, then today's `QueueView` untouched so R3.15/R3.16 keep their behaviour.
+ */
+@Composable
+internal fun PlayerQueuePanel(
+    state: FullPlayerState, position: State<Long>, dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val host = LocalDesktopHost.current ?: return
+    var menu by remember { mutableStateOf(false) }
+    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                RiffText("Queue", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                    color = RiffColors.white)
+                RiffText("Playing from the queue", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+            }
+            Box(Modifier.onGloballyPositioned {
+                anchor = it.boundsInWindow()
+            }) {
+                RiffIconButton(RiffIcons.More, "Queue options") { menu = true }
+            }
+            RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
+        }
+        Spacer(Modifier.height(RiffSpace.item))
+        Box(Modifier.weight(1f)) {
+            val snapshot by host.state.collectAsState()
+            QueueView(currentTrack = snapshot.currentTrack, queueEntries = snapshot.queueEntries,
+                queueRevision = snapshot.queueRevision, currentEntryId = snapshot.currentEntryId,
+                lastRemovedItem = snapshot.lastRemovedQueueItem, position = position,
+                onPlayQueueEntry = { id, rev -> dispatch(DesktopCommand.PlayQueueEntry(id, rev)) },
+                onReorder = { from, to -> dispatch(DesktopCommand.ReorderQueue(from, to)) },
+                onReorderEntry = { id, up, rev -> dispatch(DesktopCommand.ReorderQueueByEntryId(id, up, rev)) },
+                onMoveEntryToPosition = { id, index, rev -> dispatch(DesktopCommand.MoveQueueEntryToPosition(id, index, rev)) },
+                onRemoveEntry = { dispatch(DesktopCommand.RemoveQueueEntry(it)) },
+                onUndoRemove = { dispatch(DesktopCommand.UndoQueueAction) },
+                onOpenAlbum = { dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                onOpenArtist = { dispatch(DesktopCommand.OpenArtistDetail(it)) })
+        }
+    }
+    if (menu) {
+        RiffGlassPopup(expanded = true, onDismissRequest = { menu = false }, anchor = anchor,
+            placement = PopupPlacement.End, paneTitle = "Queue options") {
+            RiffGlassMenuRow("DJ order", null) {
+                menu = false
+                dispatch(DesktopCommand.Dj(DjAction.Open))
+                onPanel(PlayerPanel.DjOrder)
+            }
+            RiffGlassMenuRow("Refresh suggestions", RiffIcons.Refresh) {
+                menu = false; dispatch(DesktopCommand.RefreshSuggestions)
+            }
+            RiffGlassMenuRow("Reshuffle", RiffIcons.Shuffle) { menu = false; dispatch(DesktopCommand.ReshuffleQueue) }
+        }
+    }
+}
+
+/** R4.9: the DJ order panel in place of the queue; its ✕ returns to the queue. */
+@Composable
+internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit, modifier: Modifier = Modifier) {
+    val host = LocalDesktopHost.current ?: return
+    val snapshot by host.state.collectAsState()
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RiffText("DJ order", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                color = RiffColors.white, modifier = Modifier.weight(1f))
+            RiffIconButton(RiffIcons.Close, "Back to the queue") {
+                dispatch(DesktopCommand.Dj(DjAction.Close))
+                onPanel(PlayerPanel.Queue)
+            }
+        }
+        Box(Modifier.weight(1f)) { DjOrderPanel(snapshot.dj, snapshot.djMode, dispatch) }
+    }
+}
+
+/** R4.9 (G13): the slim strip at the column's bottom while a panel is open. */
+@Composable
+internal fun PlayerSlimStrip(
+    state: FullPlayerState, position: State<Long>, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
+    onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = LocalMotionPolicy.current
+    androidx.compose.animation.AnimatedVisibility(
+        visible = panel != PlayerPanel.Controls,
+        enter = androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.sheetMs, motion)) +
+            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.sheetMs, motion)) { it / 2 },
+        exit = androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.sheetMs, motion)),
+        modifier = modifier,
+    ) {
+        RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxWidth().height(RiffPlayerStrip.height),
+            RoundedCornerShape(50)) {
+            Row(Modifier.fillMaxSize().padding(horizontal = RiffDesktop.rowInset),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffPlayerStrip.gap)) {
+                StripButton(RiffIcons.Previous, "Previous", onPrevious)
+                Box(Modifier.size(RiffPlayerStrip.play).clip(CircleShape).background(RiffColors.white)
+                    .riffClickable(role = Role.Button, label = if (state.playing) "Pause" else "Play",
+                        hover = HoverKind.None, onClick = onTogglePlay)
+                    .semantics { contentDescription = if (state.playing) "Pause" else "Play" },
+                    contentAlignment = Alignment.Center) {
+                    RiffIcon(if (state.playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink,
+                        modifier = Modifier.size(RiffPlayerStrip.glyph))
+                }
+                StripButton(RiffIcons.Next, "Next", onNext)
+                SlimSeek(position, state.track.durationMs, onSeek, Modifier.weight(1f))
+                StripToggle(RiffIcons.Lyrics, "Lyrics", panel == PlayerPanel.Lyrics) { onPanel(PlayerPanel.Lyrics) }
+                StripToggle(RiffIcons.Queue, "Queue", panel == PlayerPanel.Queue) { onPanel(PlayerPanel.Queue) }
+                StripButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StripButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(RiffPlayerStrip.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffPlayerStrip.glyph))
+    }
+}
+
+@Composable
+private fun StripToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
+    onClick: () -> Unit) {
+    val motion = LocalMotionPolicy.current
+    val tint by androidx.compose.animation.animateColorAsState(if (on) RiffColors.pink else RiffColors.white,
+        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "strip $label")
+    Box(Modifier.size(RiffPlayerStrip.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = tint, modifier = Modifier.size(RiffPlayerStrip.glyph))
+    }
+}
+
+/** The strip's 3 dp seek bar, with no times: tap or drag anywhere along it. */
+@Composable
+private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val positionMs by position
+    val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    var dragging by remember { mutableStateOf(false) }
+    var dragged by remember { mutableFloatStateOf(fraction) }
+    val shown = if (dragging) dragged else fraction
+    Box(modifier.height(RiffPlayerStrip.seekHeight).semantics { contentDescription = "Seek" }
+        .pointerInput(durationMs) {
+            detectTapGestures { offset ->
+                onSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
+            }
+        }
+        .pointerInput(durationMs) {
+            detectHorizontalDragGestures(
+                onDragStart = { offset -> dragging = true; dragged = (offset.x / size.width).coerceIn(0f, 1f) },
+                onDragEnd = { dragging = false; onSeek((dragged * durationMs).toLong()) },
+                onDragCancel = { dragging = false },
+                onHorizontalDrag = { change, _ -> dragged = (change.position.x / size.width).coerceIn(0f, 1f) },
+            )
+        }) {
+        Canvas(Modifier.fillMaxSize()) {
+            val corner = CornerRadius(size.height / 2)
+            drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+            drawRoundRect(if (dragging) RiffColors.pink else RiffColors.white,
+                size = Size(size.width * shown, size.height), cornerRadius = corner)
+        }
+    }
+}

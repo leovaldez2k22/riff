@@ -153,6 +153,10 @@ internal sealed interface DesktopCommand {
     data object OpenFocusedPlayer : Shell
     /** R4.8: closes the full player without touching the page under it. */
     data object CloseFocusedPlayer : Shell
+    /** R4.9: shows one of the player's panels instead of its controls. */
+    data class SetPlayerPanel(val panel: PlayerPanel) : Shell
+    /** R4.9: opens the player straight at a panel (the bar's lyrics button). */
+    data class OpenPlayerPanel(val panel: PlayerPanel) : Shell
     /** PLAN.md Task 3.6: transport, the play commands and the sound settings; [PlaybackController] handles them. */
     sealed interface Playback : DesktopCommand
     /** PLAN.md Task 3.6: queue edits; [QueueCommands] handles them. */
@@ -181,6 +185,8 @@ internal data class HostSnapshot(
     val visualizerShown:Boolean=false,
     /** R4.8: the full player is an overlay over the workspace, not a route; Back and Escape close it. */
     val playerOpen:Boolean=false,
+    /** R4.9: which panel the full player shows (the artwork never changes). */
+    val playerPanel:PlayerPanel=PlayerPanel.Controls,
     val reducedMotion: Boolean = false,
     /** R4.1: the user's motion pace (`MotionPace.key`); reduce motion still wins. */
     val motionPace: String = "calm",
