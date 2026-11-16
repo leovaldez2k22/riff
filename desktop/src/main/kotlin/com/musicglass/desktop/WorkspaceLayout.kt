@@ -25,7 +25,9 @@ internal object WorkspaceLayoutCalculator {
     const val MIN_WINDOW_HEIGHT = 600
     const val MIN_MAIN_STAGE_WIDTH = 480
     const val EXPANDED_MAIN_STAGE_MIN_WIDTH = 640
-    const val RAIL_WIDTH = 80
+    /** R4.6 (M11): the narrow rail is 72 dp, and the sidebar narrows below 900 dp or a drag to the minimum. */
+    const val RAIL_WIDTH = 72
+    const val NARROW_BELOW = 900
     const val SIDEBAR_DEFAULT_WIDTH = 224
     const val SIDEBAR_MIN_WIDTH = 180
     const val SIDEBAR_MAX_WIDTH = 320
@@ -43,7 +45,7 @@ internal object WorkspaceLayoutCalculator {
         userInspectorWidth: Dp = INSPECTOR_DEFAULT_WIDTH.dp
     ): WorkspaceConstraints {
         val widthPx = windowWidth.value
-        val isCompactRail = widthPx < 1024f
+        val isCompactRail = widthPx < NARROW_BELOW || userSidebarWidth.value <= SIDEBAR_MIN_WIDTH
 
         val effectiveSidebarWidth = if (isCompactRail) {
             RAIL_WIDTH.dp

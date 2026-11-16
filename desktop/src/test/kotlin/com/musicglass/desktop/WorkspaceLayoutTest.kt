@@ -18,11 +18,11 @@ class WorkspaceLayoutTest {
             desiredInspectorTab = InspectorTab.Queue
         )
         assertTrue(constraints800.isCompactRail)
-        assertEquals(80.dp, constraints800.sidebarWidth)
+        assertEquals(72.dp, constraints800.sidebarWidth)
         assertFalse(constraints800.isInspectorVisible)
         assertTrue(constraints800.isNarrowInspectorOverlay, "Narrow overlay must activate when docked inspector collapses")
         assertEquals(0.dp, constraints800.inspectorWidth)
-        assertEquals(720.dp, constraints800.mainStageWidth)
+        assertEquals(728.dp, constraints800.mainStageWidth)
 
         // At 1280 width, sidebar is 224dp, sidebar divider is 8dp, inspector divider is 8dp.
         // 1280 - 224 - 8 - 360 - 8 = 680dp, which is >= 480dp min stage, so docked inspector is shown.

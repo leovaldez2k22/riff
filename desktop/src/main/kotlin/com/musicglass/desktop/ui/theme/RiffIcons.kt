@@ -59,6 +59,8 @@ internal object RiffIcons {
     /** Recovery R3.10: the title bar's history buttons (Material rounded arrow_back/forward). */
     val Forward:ImageVector by lazy { icon("Forward","M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z") }
     /** Owner, 16 November 2026: like is a heart everywhere, not the phone's star (the geometry lives in RiffHeartPaths.kt). */
+    /** Recovery R4.6: the sidebar's playlist sort control (Material rounded sort). */
+    val Sort:ImageVector by lazy { icon("Sort","M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z") }
     val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
     val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =

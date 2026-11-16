@@ -45,14 +45,15 @@ internal fun tabLensStep(progress: Float, from: Rect, to: Rect): TabLensStep {
  * Reduced motion puts the pill on the new item at once.
  */
 @Composable
-internal fun RiffTabLens(bounds: List<Rect>, selected: Int, modifier: Modifier = Modifier) {
+internal fun RiffTabLens(bounds: List<Rect>, selected: Int, modifier: Modifier = Modifier, snap: Boolean = false) {
     val target = bounds.getOrNull(selected) ?: return
     val motion = LocalMotionPolicy.current
     val density = LocalDensity.current
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
     val progress = remember { Animatable(1f) }
-    LaunchedEffect(selected, target, motion.reduced) {
+    LaunchedEffect(selected, target, motion.reduced, snap) {
+        if (snap) { from = target; to = target; progress.snapTo(1f); return@LaunchedEffect }
         if (target == to && progress.value >= 1f) return@LaunchedEffect
         from = tabLensStep(progress.value, from, to).rect
         to = target
