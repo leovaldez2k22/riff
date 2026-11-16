@@ -127,7 +127,32 @@ Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these f
 
 ## Owner gate G1 (after Step 10)
 
-Not reached yet.
+**Reached 16 November 2026, evening.** Steps 5b-10 are committed; the seven review fixes are above. Per the run's
+instruction I am not stopping here: Step 11 is next, and this entry is the gate the owner can review when they read it.
+
+- **Folders:** `artifacts/desktop/gallery/phase4/05-shell` to `phase4/10-mini-tray`.
+- **The five images that best show the frame:**
+  - `phase4/05-shell/Frame-Home-Dark-1440x900-1.0.png`
+  - `phase4/07-player-bar/Volume-Open-Dark-960x640-1.0.png`
+  - `phase4/08-full-player/Player-Dark-1440x900-1.0.png`
+  - `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
+  - `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`
+- **Also asked at this gate:**
+  - **Star or heart for like.** Answered 16 November: heart, now everywhere (`RiffIcons.like/likeFilled`, `RiffLikeIcon`).
+  - **The tray menu's path.** **Kept native (AWT `PopupMenu`).** The vision's Compose glass menu at the cursor needs an
+    undecorated transparent always-on-top window opened from a tray event on another thread; it was not built in this
+    run. The native menu now carries the same rows in the brief's order (song, Like, Previous, Play/Pause, Next, Repeat,
+    Open Riff, Mini-player, Sleep timer, Quit) with the tooltip "Riff · title — artist" cut to 127 characters. If you
+    want the glass menu, it is a self-contained follow-up (the tray's own blurred artwork backdrop, a small window at the
+    cursor, focus loss closes it).
+  - **Is the mini-player a separate window?** **No: it is the main window resized** (`WindowMode.MiniCompact/Expanded`),
+    its size and position remembered by the existing window-state manager. The vision asks for a separate always-on-top
+    window; that is a real architectural change (a second `Window` with its own scene, sharing the host) and I did not
+    take it without your answer. The mini's own Kyant backdrop source was also dropped after it made the offscreen test
+    process overflow its stack; the mini keeps the tone background and the shell's glass.
+  - **The sleep timer's sheet.** The tray's Sleep timer and the player's menu row open Settings, where today's
+    `SleepTimerTools` live; Step 21 restyles the sheets.
+
 
 ## Open questions
 

@@ -231,13 +231,25 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         }
     } else {
         // Mini-Player Mode
-        MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
+        MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop,
+            isSaved = hostSnapshot.isCurrentTrackSaved, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
                 val nextMode = if (hostSnapshot.windowMode == WindowMode.MiniExpanded) {
                     WindowMode.MiniCompact
                 } else {
                     WindowMode.MiniExpanded
                 }
                 host.dispatch(DesktopCommand.SetWindowMode(nextMode))
-            }, onRestoreMain = { host.dispatch(DesktopCommand.SetWindowMode(WindowMode.Main)) })
+            }, onRestoreMain = {
+                // The vision: back to full returns with the full player open.
+                host.dispatch(DesktopCommand.SetWindowMode(WindowMode.Main))
+                host.dispatch(DesktopCommand.OpenFocusedPlayer)
+            }, onToggleLike = {
+                val track = hostSnapshot.currentTrack
+                val token = hostSnapshot.accountToken
+                if (track.id.isNotBlank()) host.dispatch(
+                    if (canLikeOnAccount(track, hostSnapshot) && token != null)
+                        DesktopCommand.AccountWrite(AccountWriteAction.Like(track, !hostSnapshot.isCurrentTrackSaved, token))
+                    else DesktopCommand.ToggleSavedTrack(track))
+            })
     }
 }

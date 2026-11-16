@@ -10,18 +10,32 @@ enum class OSPlaybackStatus {
     PAUSED
 }
 
+/** R4.10: what the tray menu shows besides the transport. */
+data class TrayState(
+    val title: String = "", val artist: String = "", val playing: Boolean = false,
+    val liked: Boolean = false, val saved: Boolean = false, val repeatOne: Boolean = false,
+    val sleepLabel: String? = null,
+)
+
 interface TrayListener {
     fun onRestoreWindow()
     fun onTogglePlayPause()
     fun onNext()
     fun onPrevious()
     fun onQuit()
+    /** R4.10: the menu's own actions. The default keeps older adapters compiling. */
+    fun onToggleLike() {}
+    fun onToggleRepeat() {}
+    fun onOpenMiniPlayer() {}
+    fun onSleepTimer() {}
 }
 
 interface TrayAdapter : AutoCloseable {
     fun initTray(title: String, listener: TrayListener)
     fun updateTooltip(tooltip: String)
     fun updatePlaybackStatus(status: OSPlaybackStatus)
+    /** R4.10: the song row and the toggle labels of the tray menu. */
+    fun updateTrayState(state: TrayState) {}
     fun isSupported(): Boolean
     fun isReady(): Boolean = isSupported()
     fun removeTray()
