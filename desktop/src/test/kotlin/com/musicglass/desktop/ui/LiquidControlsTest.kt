@@ -12,8 +12,11 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
@@ -131,5 +134,60 @@ class LiquidControlsTest {
             scene.frames(4)
             assertEquals(0f, value.value, "the value clamps at the start")
         }
+    }
+
+    @Test fun aTapPicksTheSegmentUnderThePointer() {
+        val selected = mutableStateOf(0)
+        rig({ RiffSegmented(listOf("Low", "High", "Lossless"), selected.value, { selected.value = it }, "seg") }) { scene ->
+            scene.frames()
+            fun nodes() = scene.semanticsOwners.flatMap { owner ->
+                fun all(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> =
+                    listOf(node) + node.children.flatMap(::all)
+                all(owner.rootSemanticsNode)
+            }
+            fun third() = nodes().first { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == "seg_2" }
+            val at = third().boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = androidx.compose.ui.input.pointer.PointerButtons())
+            scene.frames()
+            assertEquals(2, selected.value, "the third option was chosen")
+            assertEquals(true, third().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Selected),
+                "the third option reports itself selected")
+        }
+    }
+
+    @Test fun theChipGroupReadsOneLensAndOneShaderPerChipAndSolidReadsNone() {
+        fun readers(quality: GlassQuality): Int {
+            var backdrop: RiffBackdrop? = null
+            val scene = ImageComposeScene(400, 120, Density(1f), kotlinx.coroutines.Dispatchers.Unconfined) {
+                RiffTheme(false) {
+                    val b = rememberRiffBackdrop()
+                    backdrop = b
+                    CompositionLocalProvider(LocalRiffBackdrop provides b, LocalGlassStyle provides desktopGlassStyle(quality)) {
+                        RiffChipGroup(listOf("All", "Chill", "Focus"), 0, {})
+                    }
+                }
+            }
+            return try {
+                repeat(6) { index -> Snapshot.sendApplyNotifications(); scene.render(index * 16_000_000L).close() }
+                backdrop!!.kyantReaders
+            } finally {
+                scene.close()
+            }
+        }
+        assertEquals(4, readers(GlassQuality.Full), "three chips and one lens")
+        assertEquals(0, readers(GlassQuality.Solid), "Solid captures nothing")
+    }
+
+    @Test fun theTabLensGlidesFromOneItemToTheNextAndStretchesMidway() {
+        val a = androidx.compose.ui.geometry.Rect(0f, 0f, 200f, 40f)
+        val b = androidx.compose.ui.geometry.Rect(0f, 160f, 200f, 200f)
+        assertEquals(a, tabLensStep(0f, a, b).rect)
+        assertEquals(b, tabLensStep(1f, a, b).rect)
+        val mid = tabLensStep(.5f, a, b)
+        assertEquals(80f, mid.rect.top, "halfway is the midpoint of the two items")
+        assertEquals(TAB_LENS_STRETCH, mid.stretchY, 1e-6f, "it is stretched most at the fastest point")
+        assertEquals(0f, tabLensStep(0f, a, b).stretchY)
+        assertEquals(0f, tabLensStep(1f, a, b).stretchY, "settled back at the end")
     }
 }

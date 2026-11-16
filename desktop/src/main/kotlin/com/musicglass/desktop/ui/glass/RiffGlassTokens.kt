@@ -31,8 +31,9 @@ internal object RiffLiquidSwitch {
     val trackColour = Color(0xFF787880).copy(alpha = .36f)
 }
 
-/** Kyant's pop-out tab selection, at the demo's sizes. */
+/** Kyant's pop-out tab selection, at the demo's sizes. A segmented control's fixed height is the phone's tab. */
 internal object RiffLiquidTabs {
+    val height = RiffEncore.tab
     val lensHeight = 10.dp
     val lensAmount = 14.dp
     val innerShadow = 8.dp
