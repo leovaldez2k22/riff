@@ -242,7 +242,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 onToggleShuffle = { host.dispatch(DesktopCommand.ToggleShuffle) },
                 onToggleRepeat = { host.dispatch(DesktopCommand.ToggleRepeat) },
                 onOpenFocusedPlayer = { host.dispatch(DesktopCommand.OpenFocusedPlayer) },
-                onLyrics = { host.dispatch(DesktopCommand.OpenFocusedPlayer) },
+                onLyrics = { host.dispatch(DesktopCommand.OpenPlayerPanel(PlayerPanel.Lyrics)) },
                 onSing = { host.dispatch(DesktopCommand.OpenSing) },
                 modifier = Modifier.weight(1f),
                 replay = replay, onReplayJump = { replay?.let { host.dispatch(DesktopCommand.JumpToReplayPeak(it)) } },

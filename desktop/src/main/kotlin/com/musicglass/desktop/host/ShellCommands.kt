@@ -45,6 +45,8 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false)
+                is DesktopCommand.SetPlayerPanel -> mutableState.value = snapshot.copy(playerPanel = command.panel)
+                is DesktopCommand.OpenPlayerPanel -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
                 is DesktopCommand.OpenSongBackground -> {
                     showMain()
                     mutableState.value=snapshot.copy(inspectorTab=InspectorTab.Background,

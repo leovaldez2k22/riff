@@ -2,6 +2,11 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
@@ -78,7 +83,7 @@ internal fun RiffFullPlayer(
     dispatch: HostCommandSink, onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, panel: PlayerPanel = PlayerPanel.Controls, onPanel: (PlayerPanel) -> Unit = {},
 ) {
     if (state.track.id.isBlank()) return
     val motion = LocalMotionPolicy.current
@@ -143,7 +148,8 @@ internal fun RiffFullPlayer(
                         verticalArrangement = Arrangement.Center) {
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
-                            { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true })
+                            { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
+                            panel = panel, onPanel = onPanel)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -152,7 +158,8 @@ internal fun RiffFullPlayer(
                             contentAlignment = Alignment.CenterStart) {
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
-                                { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true })
+                                { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
+                            panel = panel, onPanel = onPanel)
                         }
                     }
                 }
@@ -214,7 +221,7 @@ private fun PlayerColumn(
     dispatch: HostCommandSink, onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
-    onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit,
+    onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
@@ -223,7 +230,7 @@ private fun PlayerColumn(
         Box(Modifier.graphicsLayer { alpha = if (motion.reduced) 1f else shown
             translationY = if (motion.reduced) 0f else (1f - shown) * rise }) { content() }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap)) {
+    @Composable fun controlsGroups() { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap)) {
         group(0) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -297,11 +304,11 @@ private fun PlayerColumn(
                 Spacer(Modifier.width(RiffDesktop.compactGap))
                 PlayerPill("Cast", RiffIcons.Cast, onClick = { dispatch(DesktopCommand.OsCapabilityNotice("Cast is not available on this PC")) })
                 Spacer(Modifier.weight(1f))
-                PlayerCircle("Lyrics", RiffColors.white, onClick = onLyrics) { tint ->
+                PlayerCircle("Lyrics", RiffColors.white, onClick = { onPanel(PlayerPanel.Lyrics) }) { tint ->
                     RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
                 Spacer(Modifier.width(RiffDesktop.microInset))
-                PlayerCircle("Queue", RiffColors.white, onClick = onQueue) { tint ->
+                PlayerCircle("Queue", RiffColors.white, onClick = { onPanel(PlayerPanel.Queue) }) { tint ->
                     RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
                 Spacer(Modifier.width(RiffDesktop.microInset))
@@ -310,6 +317,37 @@ private fun PlayerColumn(
                 }
             }
         }
+    }
+    }
+    Column(Modifier.fillMaxWidth().fillMaxHeight()) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            androidx.compose.animation.AnimatedContent(panel,
+                transitionSpec = {
+                    when {
+                        motion.reduced -> androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                            androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                        initialState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
+                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { it / 3 }) togetherWith
+                            (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
+                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 6 })
+                        targetState == PlayerPanel.Controls -> (androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) +
+                            androidx.compose.animation.slideInVertically(GlassMotion.timed(GlassMotion.screenMs, motion)) { -it / 6 }) togetherWith
+                            (androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion)) +
+                                androidx.compose.animation.slideOutVertically(GlassMotion.exit(GlassMotion.screenMs, motion)) { it / 3 })
+                        else -> androidx.compose.animation.fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
+                            androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                    }
+                }, label = "player panel") { shown ->
+                when (shown) {
+                    PlayerPanel.Controls -> controlsGroups()
+                    PlayerPanel.Queue -> PlayerQueuePanel(state, position, dispatch, onPanel, Modifier.fillMaxSize())
+                    PlayerPanel.Lyrics -> LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player)
+                    PlayerPanel.DjOrder -> PlayerDjPanel(dispatch, onPanel, Modifier.fillMaxSize())
+                    else -> controlsGroups()
+                }
+            }
+        }
+        PlayerSlimStrip(state, position, panel, onPanel, onSeek, onTogglePlay, onNext, onPrevious)
     }
 }
 
@@ -431,10 +469,11 @@ internal fun RiffPlayerHost(
                             DesktopCommand.AccountWrite(AccountWriteAction.Like(track, !snapshot.isCurrentTrackSaved, token))
                         else DesktopCommand.ToggleSavedTrack(track))
                 },
-                onLyrics = { dispatch(DesktopCommand.ToggleInspector(InspectorTab.Lyrics)) },
-                onQueue = { dispatch(DesktopCommand.ToggleInspector(InspectorTab.Queue)) },
+                onLyrics = { dispatch(DesktopCommand.SetPlayerPanel(PlayerPanel.Lyrics)) },
+                onQueue = { dispatch(DesktopCommand.SetPlayerPanel(PlayerPanel.Queue)) },
                 onMiniPlayer = { dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact)) },
-                modifier = modifier)
+                modifier = modifier, panel = snapshot.playerPanel,
+                onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) })
         }
     }
 }
