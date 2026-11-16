@@ -3,8 +3,8 @@
 ## Morning report (16 November 2026, overnight run)
 
 **Done and committed (local only):** Steps 1-5, except the one blocked item below: Step 5's page transitions, new title
-bar, black gradient, frames and strips are all built and their lane passes. Last commit: `Desktop: the shell's frames and
-page-transition strips (recovery R4.5, part 3)` plus the Step 5 lane and notes. Everything is on `desktop/foundation`;
+bar, black gradient, frames and strips are all built and their lane passes. Last commit:
+`f895055 Desktop: a transient page move, and Step 5 done apart from the plum`. Everything is on `desktop/foundation`;
 nothing was pushed, published or opened as a PR.
 
 **Steps:** R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
