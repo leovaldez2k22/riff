@@ -1,5 +1,50 @@
 # Phase 4 questions for the owner
 
+## Morning report (16 November 2026, overnight run)
+
+**Done and committed (local only):** Steps 1–4 in full, and Step 5's page transitions and new title bar with its black
+gradient; the stage's insets provider is in place. Last commit: `Desktop: the vision's title bar and its black gradient
+(recovery R4.5, part 2)`. Everything is on `desktop/foundation`; nothing was pushed, published or opened as a PR.
+
+**Steps:** R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
+(`b7c1963`, `9c19b5e`), R4.5 transitions and title bar (part 1, part 2). R4.5's remaining work: the plum page colour,
+the gallery images and the lane for the whole of Step 5. Steps 6–24 have not started. G1 (after Step 10) is not reached.
+
+**The one thing that blocks Step 5:** the vision says "Background: dark plum, from the owner's reference picture of
+Home", and the brief says to stop and ask rather than guess if the picture is not in the repository. It is not: the only
+images are `references/`' four phone references (R01–R04, 27 Sept) and `docs/desktop/baselines/`. **Question: send or
+name the Home reference so I can sample the plum, or confirm a colour.** Meanwhile the page keeps today's ink colour, and
+`RiffColors` has no plum yet.
+
+**Gallery (best ten or so):**
+
+- `artifacts/desktop/gallery/phase4/01-motion/`: `M14-press-strip.png`, `M35-rise-strip.png`, `M2-deeper-strip.png`.
+- `artifacts/desktop/gallery/phase4/02-glass-kit/`: `Roles-Full-1440x900.png`, `Roles-Frost-1440x900.png`,
+  `Roles-Solid-1440x900.png`.
+- `artifacts/desktop/gallery/phase4/03-popup-host/`: `Spike-Popup.png`, `Popup-Menu-Dark.png`, `Popup-Dialog-Dark.png`,
+  `M46-unfold-strip.png`.
+- `artifacts/desktop/gallery/phase4/04-liquid-controls/`: `Controls-Full.png`, `M30-segmented-strip.png`,
+  `M12-lens-strip.png`, `Settings-today.png`.
+
+**Lanes:** each step's focused tests pass; the full desktop lane passed at Steps 1–4 (Step 4 one known flake,
+`CollectionGridTest`, which passes alone). Step 5's lane has not been run yet.
+
+**Open questions, most important first:**
+
+1. **The plum colour** (Step 5, blocker for the background only).
+2. **Like button: star or heart** — still unanswered; the phone's star is kept, so the code uses a star.
+3. **Menus' frost** reads lighter than dialogs' at the same 22 dp (Step 3); raise `RiffGlassRoles.menuBlur` if wanted.
+4. **The switch thumb's drag** is not wired (Step 4); the row's tap is.
+5. **The chip group's lens** sits behind the selected chip's white face, so it is only seen mid-glide (Step 4).
+6. **The tab lens needs its panel recorded** (Step 4 note; Step 6 will do the sidebar's own).
+7. **Step 2's two gallery adaptations** (the 440 dp Chrome sample, the fine proof lines) and the missing
+   `RiffMenu.blur` in the generated tokens.
+
+Nothing was pushed. The tree is clean apart from this file, the status and the audit.
+
+---
+
+
 The overnight run of 15–16 November 2026 builds Phase 4 while the owner sleeps. This file holds every decision the
 briefs leave open and every place a brief said "stop and ask". Each entry says the step, the question, what I found, the
 options and what I did meanwhile. Owner gate G1 after Step 10 and gate G2 after Step 24 are entries here too.
@@ -54,4 +99,18 @@ Not reached yet.
   plain tinted pill instead, that is a one-line change in `RiffTabLens`.
 - **`Controls-Reduced.png` is rendered too.** The brief names Full, Frost and Solid; the gallery also writes Reduced
   (the fourth quality) for completeness, as Step 2 did with its role images.
+
+### Step 5 – title bar, gradient and the plum (one blocker)
+
+- **The plum colour is missing.** The vision's background is "dark plum, from the owner's reference picture of Home"; that
+  picture is not in the repository (only `references/R01–R04` and `docs/desktop/baselines/`). The brief says to stop and
+  ask rather than guess a colour, so the page keeps `RiffColors.ink` and no `RiffColors.plum` was added. Question: send
+  the reference, or give the hex. Everything else in Step 5 is built.
+- **Scroll-under comes with the pages.** `LocalStageInsets` is provided by the stage and documented for the screens, but
+  today's page content does not consume it yet, so the workspace starts below the bar (nothing hides under the buttons).
+  Steps 11–18 move each page's first content inside its scroll container using the insets, which is when pages will
+  scroll under the gradient and the bar as the vision asks.
+- **Search moved with no replacement field yet.** The title bar's search box is gone; Ctrl+K still routes to the Search
+  page and focuses its field via the shortcut registry, and the sidebar keeps its Search link until Step 6 removes it.
+  Step 12 rebuilds Search's own field and suggestions; the suggestion logic is untouched.
 
