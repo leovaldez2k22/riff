@@ -34,6 +34,10 @@ internal object RiffPlayerBar {
     /** The right-hand group's least width, so the five icons keep their order when the window is thin. */
     val rightMin = 200.dp
     val volumeCloseDelayMs = 250
+    /** Owner fix 5: the drag lyric floats above the whole bar to clear the play circle. */
+    val lyricBubbleHeight = 30.dp
+    val lyricBubbleLift = 8.dp
+    val lyricBubbleMaxWidth = 360.dp
     /** One mouse-wheel notch over the icon or the pill. */
     const val WHEEL_STEP = .05f
 }

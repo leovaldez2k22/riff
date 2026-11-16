@@ -19,6 +19,9 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -28,9 +31,12 @@ import androidx.compose.ui.unit.dp
  * only this (PLAN.md Task 3.4). Recovery R4.7 keeps it unchanged from the 88 dp dock, including R3.17's faint loaded-ahead
  * layer and the lyric line floating above the cursor while dragging.
  */
+/** A drag on the seek bar, in window coordinates, so the bar can float its lyric above the cursor. */
+internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: Float)
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null) {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null) {
     recompositionProbe(probeName)
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
@@ -48,6 +54,11 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         var isDraggingSeek by remember { mutableStateOf(false) }
         var dragProgress by remember { mutableFloatStateOf(0f) }
         var isSeekFocused by remember { mutableStateOf(false) }
+        var seekWindow by remember { mutableStateOf(Rect.Zero) }
+        fun reportDrag() {
+            val ms = (dragProgress * durationMs).toLong()
+            onSeekDrag?.invoke(SeekDrag(ms, seekWindow.left + seekWindow.width * dragProgress, seekWindow.top))
+        }
 
         val progressFraction = if (isDraggingSeek) dragProgress
         else (positionMs.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
@@ -56,6 +67,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             modifier = Modifier
                 .weight(1f)
                 .height(RiffDesktop.screenVerticalInset)
+                .onGloballyPositioned { seekWindow = it.boundsInWindow() }
                 .onFocusChanged { isSeekFocused = it.isFocused }
                 .focusable()
                 .semantics {
@@ -104,15 +116,18 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                         onDragStart = { offset ->
                             isDraggingSeek = true
                             dragProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            reportDrag()
                         },
                         onDragEnd = {
                             isDraggingSeek = false
                             val targetMs = (dragProgress * durationMs).toLong()
                             onSeek(targetMs)
+                            onSeekDrag?.invoke(null)
                         },
-                        onDragCancel = { isDraggingSeek = false },
+                        onDragCancel = { isDraggingSeek = false; onSeekDrag?.invoke(null) },
                         onHorizontalDrag = { change, _ ->
                             dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                            reportDrag()
                         }
                     )
                 }
@@ -138,7 +153,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 val x=size.width*(peak.toDouble()/durationMs).toFloat()
                 drawLine(RiffColors.pink,Offset(x,size.height/2-RiffDesktop.microInset.toPx()),Offset(x,size.height/2+RiffDesktop.microInset.toPx()),strokeWidth=RiffDesktop.hairline.toPx())
             }
-            if(isDraggingSeek&&seekLyric!=null){
+            if(isDraggingSeek&&seekLyric!=null&&onSeekDrag==null){
                 val lyric=remember(dragProgress){seekLyric.invoke((dragProgress*durationMs).toLong())}
                 if(lyric!=null)RiffText(lyric,style=RiffText.subtitle,color=RiffColors.white,maxLines=1,
                     modifier=Modifier.align(Alignment.TopCenter).offset(y=-RiffDesktop.screenVerticalInset).testTag("seek_lyric"))
