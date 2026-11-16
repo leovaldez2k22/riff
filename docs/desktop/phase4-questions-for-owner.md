@@ -92,6 +92,8 @@ Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these f
 5. **The seek-bar lyric overlaps the play button** (your question 2): place the bubble above the cursor's position, clamped to the bar's ends, and high enough to clear the play circle. That's R3.17's intent ("floats above the cursor"). Re-render `07-player-bar/Bar-Seek-Lyric`.
 6. **The account shows its initial instead of the picture** (your question 6): use the signed-in picture when the account has one cached locally (no new request); keep the initial otherwise.
 
+7. **The volume pill is off-centre** (owner). Measured in `07-player-bar/Volume-Open-Dark-960x640-1.0.png`: the speaker icon's centre is at x ≈ 786, and the slider, thumb and "60 %" sit at x ≈ 782–785 (lined up with the icon). But the pill's glass body runs from about x 767 to 821 (centre ≈ 794), so the pill sits about 9 px to the right of its own contents and of the icon. There's also a shadow on the right edge only (to x 828). Fix it so the pill, the slider, the thumb and the percentage share one centre line straight above the speaker icon. The likely cause is the pop-up's placement adding an offset (the 12 dp margin clamp, or an anchor rect that includes the icon button's padding on one side), or the pill's content being start-aligned inside a wider box. Centre the shadow too. Add a test that the pill's centre x equals the speaker icon's centre x (±1 px) and the slider's centre x equals the pill's. Re-render the image.
+
 ## Owner gate G1 (after Step 10)
 
 Not reached yet.
