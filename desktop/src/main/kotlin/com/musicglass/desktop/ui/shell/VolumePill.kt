@@ -57,7 +57,7 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
     RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = anchor,
         placement = PopupPlacement.Above, width = RiffPlayerBar.volumeWidth,
         unfoldFrom = UnfoldOrigin.AnchorBottomEdge, clearPlayerBar = false, paneTitle = "Volume") {
-        Column(Modifier.hoverable(pillSource)
+        Column(Modifier.fillMaxWidth().hoverable(pillSource)
             .onPointerEvent(PointerEventType.Enter) { onHover(true) }
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f

@@ -101,6 +101,25 @@ class VolumePillTest {
         assertTrue("50 %" in r.scene.renderedText(), "the percentage is shown: ${r.scene.renderedText()}")
     }
 
+    @Test fun thePillItselfAndItsSliderShareTheSpeakerIconSCentreLine() = withPill { r ->
+        r.settle(8)
+        val icon = r.icon().boundsInRoot
+        r.openPill()
+        val pill = r.pill() ?: error("the pill opens on hover")
+        val pillCentre = pill.boundsInRoot.center.x
+        val iconCentre = icon.center.x
+        assertTrue(kotlin.math.abs(pillCentre - iconCentre) <= 1f,
+            "the pill's centre ($pillCentre) is the icon's ($iconCentre)")
+        // The seek bar also reports a range; the pill's slider is the one inside the pill's bounds.
+        val pillBounds = pill.boundsInRoot
+        val slider = r.nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null &&
+                it.boundsInRoot.left >= pillBounds.left - 1f && it.boundsInRoot.right <= pillBounds.right + 1f
+        } ?: error("the pill's slider node exists")
+        assertTrue(kotlin.math.abs(slider.boundsInRoot.center.x - pillCentre) <= 1f,
+            "the slider's centre (${slider.boundsInRoot.center.x}) is the pill's ($pillCentre)")
+    }
+
     @Test fun crossingTheGapIntoThePillKeepsItOpen() = withPill { r ->
         r.openPill()
         val pill = r.pill() ?: error("the pill opens on hover")
