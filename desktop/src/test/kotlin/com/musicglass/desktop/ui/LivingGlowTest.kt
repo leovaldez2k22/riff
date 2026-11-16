@@ -25,15 +25,15 @@ class LivingGlowTest {
         val bands = mapOf(GlowBand.Dawn to 6, GlowBand.Day to 12, GlowBand.Evening to 17,
             GlowBand.Night to 21, GlowBand.LateNight to 3)
         for ((band, hour) in bands) {
-            val chosen = glowAt(moment.withHour(hour)).palette
+            val chosen = glowAt(moment.withHour(hour)).source
             assertTrue(chosen in glowPalettes(band), "$hour:00 is in ${band}'s family")
-            assertEquals(chosen, glowAt(moment.withHour(hour)).palette, "the same instant gives the same palette")
+            assertEquals(chosen, glowAt(moment.withHour(hour)).source, "the same instant gives the same palette")
             assertTrue(glowPalettes(band).size >= 2, "$band has more than one choice")
         }
     }
 
     @Test fun theSameHourOnConsecutiveDaysCanDiffer() {
-        val week = (1..6).map { day -> glowAt(LocalDateTime.of(2026, 11, day, 7, 0)).palette }
+        val week = (1..6).map { day -> glowAt(LocalDateTime.of(2026, 11, day, 7, 0)).source }
         assertTrue(week.toSet().size > 1, "the day of the year moves the choice within a band")
     }
 
@@ -42,9 +42,9 @@ class LivingGlowTest {
         val tinted = tintedGlowAccent(base, Color(0xFFFF0000))
         assertNotEquals(base, tinted, "the accent moves toward the song")
         assertTrue(glowLuminance(tinted) <= glowLuminance(base) + 2e-3f, "never above the palette's luminance")
-        assertTrue(glowAt(tone = Color(0xFFFF0000)).palette.accent != glowAt(tone = null).palette.accent,
+        assertTrue(glowAt(tone = Color(0xFFFF0000)).source.accent != glowAt(tone = null).source.accent,
             "glowFor uses the tint")
-        assertEquals(glowAt(tone = null).palette.accent, glowAt(tone = null).palette.accent)
+        assertEquals(glowAt(tone = null).source.accent, glowAt(tone = null).source.accent)
     }
 
     @Test fun theGlowIsDarkenedOnlyWhenTheReadabilityRuleNeedsIt() {
@@ -52,7 +52,7 @@ class LivingGlowTest {
         val bright = AmbientPalette(Color(0xFF7A5A2A), Color(0xFF6E5A2C), Color(0xFF8A6A3A))
         assertTrue(glowLuminance(readableGlow(bright, 1f).palette.top) < glowLuminance(bright.top))
         val dark = AmbientPalette(Color(0xFF100818), Color(0xFF0C0612), Color(0xFF0E0A16))
-        assertEquals(dark, readableGlow(dark, 1f).palette)
+        assertEquals(dark, readableGlow(dark, 1f).source)
     }
 
     @Test fun moodsMapByKeywordAndUnknownLeavesTheBandAlone() {
@@ -62,9 +62,9 @@ class LivingGlowTest {
         assertEquals(aubergineEmberGlow, moodGlow("Feel good", moment))
         assertEquals(deepTealGlow, moodGlow("Commute", moment))
         assertEquals(glowPaletteFor(moment), moodGlow("K-pop", moment) ?: glowPaletteFor(moment))
-        assertEquals(glowPaletteFor(moment), glowAt(mood = "K-pop").palette, "an unknown mood changes nothing")
+        assertEquals(glowPaletteFor(moment), glowAt(mood = "K-pop").source, "an unknown mood changes nothing")
         val night = LocalDateTime.of(2026, 11, 16, 21, 0)
-        assertEquals(glowPaletteFor(night), glowAt(night, mood = "All").palette,
+        assertEquals(glowPaletteFor(night), glowAt(night, mood = "All").source,
             "\"All\" returns to the time-of-day family")
     }
 

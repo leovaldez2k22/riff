@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 /** How much of the artwork mesh remains under the living glow: enough for the song's colour, low enough to read the
  * glow as the owner's reference does (it was 100 % before Step 5b). */
-internal const val SHELL_MESH_ALPHA = .42f
+internal const val SHELL_MESH_ALPHA = .14f
 
 /**
  * The shell's backdrop: black, the song's artwork mesh at [SHELL_MESH_ALPHA], its readability scrim, then the living
@@ -50,15 +50,15 @@ private fun DrawScope.drawGlow(glow:LivingGlow) {
     val colours=glow.palette
     val a=glow.alpha
     drawRect(Brush.verticalGradient(
-        0f to colours.top.copy(alpha=RiffOpacity.lyricPast*a),
-        .18f to colours.middle.copy(alpha=RiffOpacity.lyricDim*a),
-        .53f to Color.Transparent,
+        0f to colours.top.copy(alpha=GlowAlpha.top*a),
+        .18f to colours.middle.copy(alpha=GlowAlpha.middle*a),
+        .68f to Color.Transparent,
     ))
-    drawRect(Brush.radialGradient(listOf(colours.accent.copy(alpha=RiffOpacity.lyricNext*a),
+    drawRect(Brush.radialGradient(listOf(colours.accent.copy(alpha=GlowAlpha.accent*a),
         Color.Transparent),center=Offset(size.width*.08f,size.height*.10f),radius=size.height*.36f))
-    drawRect(Brush.radialGradient(listOf(colours.middle.copy(alpha=RiffOpacity.lyricPrevious*a),
+    drawRect(Brush.radialGradient(listOf(colours.middle.copy(alpha=GlowAlpha.right*a),
         Color.Transparent),center=Offset(size.width*.92f,size.height*.03f),radius=size.height*.36f))
-    drawRect(Brush.radialGradient(listOf(colours.top.copy(alpha=RiffOpacity.artVeil*a),
+    drawRect(Brush.radialGradient(listOf(colours.top.copy(alpha=GlowAlpha.veil*a),
         Color.Transparent),center=Offset(size.width*.55f,size.height*.22f),radius=size.height*.31f))
 }
 
