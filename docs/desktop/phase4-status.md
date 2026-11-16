@@ -600,3 +600,86 @@ width animation and the lens glide themselves are the code under test (`animateD
 PASS_LOCAL: 1,339 tests / 266 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
 PASS, source-drift PASS. The first run caught `SidebarScrollTest` counting a row twice during the page transition; the check
 now compares the set of visible rows, which is what it is about, and both the test and the lane pass.
+
+## Step 7 - R4.7 - Player bar and the volume pill
+
+**In progress 16 November 2026.** The bar is built and its focused tests pass (5 player-bar, 5 volume-pill); the gallery
+and the lane are running.
+
+### The bar
+
+- `$D/ui/shell/PlayerBar.kt` (new) - the floating bar: a `Chrome` glass pill, `RiffPlayerBar.height` 76 dp tall, 12 dp
+  above the window and 12 dp from the sidebar and the right edge, over the page. In `DesktopWorkspace`, the pages now end
+  `height + float + sideGap` above the window's bottom, so no row hides behind the bar.
+  - **Left:** the artwork (context menu on right-click), the title rolling on a song change (M16, `AnimatedContent` with
+    `selectionMs` in and `exit` out, artwork crossfading on `artworkMs`), the artist line or the dock status, and the heart
+    (one shape everywhere, `RiffLikeIcon`, tinted pink and popping with `GlassMotion.pop` + `settle` when saved). Clicking
+    the artwork, the title or the artist opens the full player.
+  - **Middle:** Previous, the white play circle and Next, over the seek bar. On a failure the line turns pink and Play
+    becomes **Retry** (M17: the icon swaps with a fade and a 0.85 scale-in). The seek bar is the old `PlayerTimeline`,
+    unchanged: the faint loaded-ahead layer, the thickened pink drag, and the line's lyric with its time floating above the
+    cursor (R3.17), plus the replay peak pill when there is one.
+  - **Right, exactly in the owner's order:** Volume (opens the pill), Lyrics, Repeat (pink when on, One swaps its glyph),
+    Shuffle (pink when on) and Sing (pink when on; opens the Sing pop-up). Queue, Cast, the mini-player and every other
+    button are gone; the full player (Step 8) inherits them.
+- `$D/ui/shell/VolumePill.kt` (new) and `ui/theme/RiffPlayerBarTokens.kt` (new) - the volume pill: 52x196 dp, entirely
+  above the bar with a 10 dp gap (`PopupPlacement.Above` anchored at the bar's top edge less the gap), the percentage in
+  tabular figures, a vertical `LiquidSliderFace` at 60 % and its own focus on open. It opens on the speaker's first
+  pointer enter and hover, and stays open while the pointer is on it; leaving the pill closes it 250 ms later (a
+  frame-clock tween, so the timing is the same everywhere), and a click anywhere else or Escape closes it sooner. The
+  wheel over the pill moves the volume 5 % a notch (the bar's speaker does the same while the pill is closed), and the
+  arrow keys move it 5 %, Page keys 10 %.
+- `$D/ui/shell/PlayerTimeline.kt` (new: moved out of `DesktopDock.kt`, unchanged) - the seek bar, the only part that reads
+  the clock every tick. `DesktopDock.kt` and `DockIconButton` are deleted; `KyantSpikeTimingTest` and
+  `Replay-Dock-*` in `SharingReplayGallery` now draw `PlayerBar`.
+
+### Tests
+
+- `$T/PlayerBarTest.kt` (new, five tests): the five right-hand controls in the vision's order and on the right, with queue,
+  Cast, the mini-player, replay and any "more" button absent; the left block opens the player; a failure shows its message,
+  turns Play into Retry and keeps the same dispatch; Sing toggles; and the transport seeks, changes track and pauses.
+- `$T/VolumePillTest.kt` (new, six tests): hovering the speaker opens the pill entirely above the bar with the 10 dp gap,
+  a 52 dp width and a "50 %" label; crossing the gap onto the pill keeps it open; resting on the speaker with the real
+  motion on for half a second keeps it open while it unfolds; leaving the pill closes it after 250 ms of frame time but not
+  instantly; the wheel moves 5 % a notch (0.55, 0.60, 0.55) and the label follows; and the pill names its value without
+  the bar's other controls.
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/07-player-bar/`:
+
+- `Bar-Bright`, `Bar-Dark`, `Bar-White-1440x900-1.0.png` - Home at 1440x900 with the bar floating over the page: artwork,
+  title, artist, heart, transport, and the five right-hand controls.
+- `Bar-Failed-1440x900-1.0.png` - the failure line in pink and the white circle showing Retry.
+- `Bar-Seek-Drag-1440x900-1.0.png` - the seek bar thickened and pink under a drag.
+- `Bar-Solid-1440x900-1.0.png` - Solid glass, same layout.
+- `Volume-Open-Dark`, `Volume-Open-White-960x640-1.0.png` - the pill above the bar with "60 %" and its slider.
+- `Bar-Seek-Lyric-960x260-1.0.png` - a drag with a loaded line: the lyric floats above the seek bar (R3.17 unchanged; it
+  sits over the transport in the shorter bar, see the questions file).
+- `M21-volume-strip.png` - the pill unfolding from the speaker's edge.
+- `M16-song-strip.png` - the title rolling out and the next song's in.
+
+Checked:
+
+- [x] The bar floats 12 dp above the bottom and 12 dp clear of the sidebar and the right edge, with the page ending
+      above it, and the three covers change only the artwork.
+- [x] Left: artwork, title, artist and the heart; middle: previous, the white play circle, next and the seek bar with its
+      two times; right: volume, lyrics, repeat, shuffle and Sing, in that order, with nothing else.
+- [x] The failure image shows the message in pink and the white circle showing the retry arrow.
+- [x] The seek drag thickens the bar and turns it pink; `Bar-Seek-Lyric` also shows the floating line.
+- [x] The volume pill sits entirely above the bar with its gap, 52 dp wide, "60 %" and the slider at 60 %; on the white
+      page its glass still reads and the white thumb stays visible.
+- [x] M21's frames show the pill unfolding from the speaker's edge; M16's show the first song and the next one's title.
+- [x] Solid is opaque with the same layout.
+- [x] No image is blank or black, and no AWT window existed while rendering.
+
+Notes: the headless sampler advances the scene 16 ms a frame, so the pill needed a long frame budget to finish its unfold
+(the gallery waits for it), and M16's in-between frames are nearly identical because the title's slide is a sixth of the
+line's height; the timing itself is `selectionMs` in and `exit` out.
+
+### Lane
+
+PASS_LOCAL: 1,350 tests / 268 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
+and source-drift PASS once `docs/desktop/ported-files.json`'s replay entry pointed at `PlayerTimeline.kt` (the file that
+carries the ported replay pill and mark) instead of the deleted `DesktopDock.kt`.
+

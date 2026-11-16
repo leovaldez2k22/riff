@@ -1136,7 +1136,7 @@
       "note": "R2.15 Part 2: public WEB-next replay heatmap, current-song five-second gate, 64-song memory/ten-minute misses, player pill/mark and guarded desktop shortcut. JDK anonymous HTTP and desktop identity/clock adapters replace Android platform code."
     },
     {
-      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopDock.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/shell/PlayerTimeline.kt",
       "android": "app/src/plus/java/com/musicglass/personal/ReplayPeak.kt",
       "portedFrom": "60786c935060f8bc491a386bd250d20e6275f2fc",
       "note": "R2.15 Part 2: public WEB-next replay heatmap, current-song five-second gate, 64-song memory/ten-minute misses, player pill/mark and guarded desktop shortcut. JDK anonymous HTTP and desktop identity/clock adapters replace Android platform code."

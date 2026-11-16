@@ -92,11 +92,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         else if(narrow)1f else 0f
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
+        // R4.7: the player bar floats over the page inside this box, clear of the sidebar.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         // Workspace Middle Area (Sidebar + Divider + Stage + Divider + Inspector)
         Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 // R4.5: everything starts below the title bar's buttons; the bar's gradient floats over the page.
                 .padding(top = RiffDesktop.titleBarHeight)
         ) {
@@ -155,7 +156,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 Box(modifier = stageModifier.fillMaxHeight()) {
                     // R4.3: the stage records itself for glass pop-ups, only while one reads it.
                     val shellBackdrop=LocalRiffBackdrop.current
-                    Column(Modifier.fillMaxSize().then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
+                    // R4.7: the pages stop above the floating player bar, so its glass never sits over a row's text.
+                    Column(Modifier.fillMaxSize()
+                        .padding(bottom = RiffPlayerBar.height + RiffPlayerBar.float + RiffPlayerBar.sideGap)
+                        .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
@@ -220,9 +224,33 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             }
         }
 
-        // Bottom Playback Dock (88dp)
+        // R4.7: the floating player bar, over the page, clear of the sidebar and the window's edges. A row of spacer,
+        // weighted bar and spacer keeps the geometry explicit (padding on the bar itself measured twice in the shell).
         val replay=hostSnapshot.replayTarget()
-        DesktopDock(replay=replay,onReplayJump={replay?.let{host.dispatch(DesktopCommand.JumpToReplayPeak(it))}},seekLyric={ms->val s=host.state.value;seekLyricLine((s.lyricsState as? LyricsLoadState.Loaded)?.takeIf{s.lyricsTrackId==s.currentTrack.id},ms)},loadedMs=loadedMs,playbackFailure=hostSnapshot.playbackFailure,currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isShuffle = hostSnapshot.isShuffle, repeatMode = hostSnapshot.repeatMode, inspectorTab = hostSnapshot.inspectorTab, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleShuffle = { host.dispatch(DesktopCommand.ToggleShuffle) }, onToggleRepeat = { host.dispatch(DesktopCommand.ToggleRepeat) }, onToggleInspector = { host.dispatch(DesktopCommand.ToggleInspector(it)) }, onOpenMiniPlayer = { host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact)) }, onOpenFocusedPlayer = { host.dispatch(DesktopCommand.OpenFocusedPlayer) })
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = RiffPlayerBar.float),
+            verticalAlignment = Alignment.Bottom) {
+            Spacer(Modifier.width(sidebarWidth + RiffPlayerBar.sideGap))
+            PlayerBar(
+                currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady,
+                isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume,
+                isShuffle = hostSnapshot.isShuffle, repeatMode = hostSnapshot.repeatMode, isSing = hostSnapshot.singEnabled,
+                onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
+                onNext = { host.dispatch(DesktopCommand.NextTrack) },
+                onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) },
+                onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) },
+                onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) },
+                onToggleShuffle = { host.dispatch(DesktopCommand.ToggleShuffle) },
+                onToggleRepeat = { host.dispatch(DesktopCommand.ToggleRepeat) },
+                onOpenFocusedPlayer = { host.dispatch(DesktopCommand.OpenFocusedPlayer) },
+                onLyrics = { host.dispatch(DesktopCommand.OpenFocusedPlayer) },
+                onSing = { host.dispatch(DesktopCommand.OpenSing) },
+                modifier = Modifier.weight(1f),
+                replay = replay, onReplayJump = { replay?.let { host.dispatch(DesktopCommand.JumpToReplayPeak(it)) } },
+                seekLyric = { ms -> val s = host.state.value; seekLyricLine((s.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == s.currentTrack.id }, ms) },
+                loadedMs = loadedMs, playbackFailure = hostSnapshot.playbackFailure)
+            Spacer(Modifier.width(RiffPlayerBar.sideGap))
+        }
+        }
     } else {
         // Mini-Player Mode
         MiniPlayerContent(currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady, isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume, isExpanded = hostSnapshot.windowMode == WindowMode.MiniExpanded, isAlwaysOnTop = hostSnapshot.isAlwaysOnTop, onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) }, onNext = { host.dispatch(DesktopCommand.NextTrack) }, onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) }, onSeek = { host.dispatch(DesktopCommand.SeekTo(it)) }, onVolumeChange = { host.dispatch(DesktopCommand.SetVolume(it)) }, onToggleAlwaysOnTop = { host.dispatch(DesktopCommand.SetAlwaysOnTop(!hostSnapshot.isAlwaysOnTop)) }, onToggleExpand = {
