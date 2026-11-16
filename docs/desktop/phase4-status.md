@@ -358,3 +358,55 @@ found in RectList") that passes when run alone, and one deliberate skip (`KyantS
 source-drift PASS. Seven more suites than Step 3 (`LiquidControlsTest` and its seven tests; the rest are the updated
 suites).
 
+## Step 5 – R4.5 – Shell scene, title-bar gradient and page transitions
+
+**In progress 16 November 2026.** Done: the directional transitions and the new title bar with its gradient. Remaining:
+the plum page colour (blocked, see the questions file), the gallery, and the lane.
+
+### Directional transitions (M1, M2, M3)
+
+- `$D/host/NavigationController.kt` – `NavMove { Root, Deeper, Back }` on `NavEntry` (default `Root`, so every existing
+  constructor still compiles). `push` records `Root` for the brief's sidebar destinations (`ROOT_ROUTES`: Home, Podcasts,
+  Radio, Library, Settings, Account) and `Deeper` otherwise; `back()` copies the entry with `Back`; `forward()` with
+  `Deeper`; `reset` is a root.
+- `$D/ui/kit/RouteHost.kt` – the transition is `RiffTransitions.page(pageDirection(move), policy)`: 0 fades, 1 slides
+  from the end, −1 from the start, and none when reduced. `pageDirection` is the pure mapping.
+- `PopupAndMotionTest`'s old reduced-motion expectation is updated: with no transition, the mid-way frame equals the
+  final one (the brief's "Reduced gives none").
+
+### The title bar
+
+- `$D/ui/shell/TitleBar.kt` rewritten: the Riff mark, Back and Forward (dimmed to `RiffOpacity.disabledIcon` 38 % over
+  `pressMs`, M15), an empty drag area, and the window buttons. No breadcrumb, no search box, no glass, no border.
+  `TitleBarState(mini, maximized, canGoBack, canGoForward)`; `CaptionAction.Search` and the query/route fields are gone.
+- `$D/Main.kt` – the bar and the gradient float over the workspace in one `Box`; the search wiring moves out of the bar.
+  Ctrl+K still routes to Search and focuses its field through the existing shortcut registry.
+- `$D/ui/shell/StageInsets.kt` (new) – `LocalStageInsets(top, bottom)` and `ProvideStageInsets`, set once by the stage.
+  Screens will consume it as content padding so pages scroll under the gradient and the bar (Steps 11–18); until then
+  the workspace starts below the bar (`DesktopWorkspace`'s Row padding) so nothing hides under the buttons.
+- `$T/TitleBarTest.kt` (new) replaces `TitleBarSearchTest`: history buttons dim and send their actions, the drag area
+  starts after Forward, mini mode has no history, the bar has no text and paints no glass.
+
+### The black gradient (G5)
+
+- `$D/Main.kt` and the gallery's `Shell` draw a full-width black gradient from `RiffEdgeFade.topPeak` (0.72) to 0 over
+  the title bar's height plus `RiffEdgeFade.topExtra`, with `edgeFadeStops`; it is over the page and under the bar.
+
+### Background
+
+Blocked: the vision's plum is "from the owner's reference picture of Home", and that picture is not in the repository;
+the only images are the four phone references and the timing baselines. Until the owner sends it, the page keeps today's
+ink colour and no plum is added — the brief says not to guess a colour.
+
+### Tests
+
+- `$T/host/NavigationDirectionTest.kt` (new, six tests): sidebar → Root, detail → Deeper, back → Back, forward → Deeper,
+  back-then-sidebar → Root, and the root route set.
+- `$T/ui/RouteTransitionTest.kt` (new, two tests): `pageDirection` 0/1/−1, and `RouteHost` composes the new page for a
+  Deeper move with and without reduced motion (the slide's maths is `RiffMotionTest`'s).
+
+### Lane
+
+PENDING (the full run after the gallery).
+
+
