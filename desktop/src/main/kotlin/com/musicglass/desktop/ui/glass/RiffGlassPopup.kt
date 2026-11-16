@@ -129,6 +129,10 @@ internal fun RiffGlassPopup(
     unfoldFrom: UnfoldOrigin = UnfoldOrigin.AnchorCentre,
     clearPlayerBar: Boolean = true,
     paneTitle: String,
+    /** A search drop-down keeps the text field's focus, so it does not take it from the window. */
+    takeFocus: Boolean = true,
+    /** A drop-down's own keys (arrows, Enter) work even if the pop-up's layer receives them. */
+    keyHandler: ((KeyEvent) -> Boolean)? = null,
     returnFocus: FocusRequester? = null,
     parent: String? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -207,10 +211,11 @@ internal fun RiffGlassPopup(
                     shadowElevation = with(density) { RiffGlassRoles.popupShadow.toPx() } * p.coerceIn(0f, 1f)
                 }
                 .riffGlass(RiffGlassRole.Popup)
-                .focusRequester(focus)
-                .focusable()
+                .then(if (takeFocus) Modifier.focusRequester(focus).focusable() else Modifier)
                 .onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onDismissRequest(); true } else false
+                    if (keyHandler?.invoke(event) == true) true
+                    else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onDismissRequest(); true }
+                    else false
                 }
         ) {
             Column(
@@ -222,7 +227,7 @@ internal fun RiffGlassPopup(
                 content = content)
         }
     }
-    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+    Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = takeFocus)) {
         if (veil) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffOpacity.popupVeil * veilAlpha.value))
@@ -231,7 +236,7 @@ internal fun RiffGlassPopup(
             }
         } else panel(modifier)
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (takeFocus) focus.requestFocus() }
 }
 
 /** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall. Hover is the M13 wash. */

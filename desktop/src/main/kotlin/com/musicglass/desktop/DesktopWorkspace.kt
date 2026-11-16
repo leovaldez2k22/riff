@@ -129,7 +129,15 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     searchFocus = searchFocusRequester, onWiden = { forceWide = true },
                     narrowProgress = narrowProgress, sort = SidebarSort.of(hostSnapshot.sidebarPlaylistSort),
                     onSort = { host.dispatch(DesktopCommand.SetSidebarPlaylistSort(it.key)) },
-                    onCreatePlaylist = { host.dispatch(DesktopCommand.CreatePlaylist(it)) })
+                    onCreatePlaylist = { host.dispatch(DesktopCommand.CreatePlaylist(it)) },
+                    searchSuggestions = hostSnapshot.suggestions, searchTopResult = hostSnapshot.searchTopResult,
+                    recentSearches = hostSnapshot.recentSearches[host.accounts.token.value.scope].orEmpty(),
+                    onRemoveRecentSearch = { host.dispatch(DesktopCommand.RemoveRecentSearch(it)) },
+                    onOpenSearchResult = { card ->
+                        if (card.videoId != null) host.dispatch(DesktopCommand.PlayTrack(card.song()))
+                        else card.browseId?.let { host.dispatch(DesktopCommand.BrowseProvider(it)) }
+                    },
+                    onPlaySearchResult = { card -> host.dispatch(DesktopCommand.PlayTrack(card.song())) })
             }
 
             // Draggable Sidebar Divider (visible when not in compact rail mode)

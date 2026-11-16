@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -69,6 +70,9 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     narrowProgress: Float = if (isCompactRail) 1f else 0f,
     sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {},
     avatarKey: String? = null,
+    searchSuggestions: SearchSuggestions = SearchSuggestions(), searchTopResult: ProviderHomeCard? = null,
+    recentSearches: List<String> = emptyList(), onRemoveRecentSearch: (String) -> Unit = {},
+    onOpenSearchResult: (ProviderHomeCard) -> Unit = {}, onPlaySearchResult: (ProviderHomeCard) -> Unit = {},
 ) {
     recompositionProbe("sidebar")
     // The labels fade out over the first 40 % of narrowing and in over the last 40 % of widening (M11).
@@ -90,14 +94,59 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     var hovered by remember { mutableStateOf<String?>(null) }
     val narrow = narrowProgress > .5f
     val focus = LocalFocusManager.current
+    // R4.12: the drop-down opens while the box has focus; the field keeps focus (the pop-up does not take it).
+    var searchFocused by remember { mutableStateOf(false) }
+    var searchAnchor by remember { mutableStateOf<Rect?>(null) }
+    var searchHighlight by remember { mutableIntStateOf(-1) }
+    var searchDismissed by remember { mutableStateOf(false) }
+    val searchRows = remember(searchQuery, searchSuggestions, searchTopResult, recentSearches) {
+        searchRows(searchQuery, searchSuggestions, searchTopResult, recentSearches)
+    }
+    val searchOpen = !narrow && searchFocused && !searchDismissed && searchRows.isNotEmpty()
+    LaunchedEffect(searchQuery) { searchHighlight = -1; searchDismissed = false }
+    fun activateSearchRow(row: SearchRow) {
+        searchDismissed = true
+        when (row) {
+            is SearchRow.Top -> onOpenSearchResult(row.card)
+            is SearchRow.Suggestion -> onSubmitSearch(row.text)
+            is SearchRow.History -> onSubmitSearch(row.text)
+        }
+    }
+    fun moveSearchHighlight(delta: Int) {
+        if (searchRows.isEmpty()) return
+        searchHighlight = if (searchHighlight !in searchRows.indices) (if (delta > 0) 0 else searchRows.lastIndex)
+        else (searchHighlight + delta).mod(searchRows.size)
+    }
+    fun searchKey(event: KeyEvent): Boolean =
+        if (event.type != KeyEventType.KeyDown) false else when (event.key) {
+            Key.DirectionDown -> { moveSearchHighlight(1); true }
+            Key.DirectionUp -> { moveSearchHighlight(-1); true }
+            Key.Enter, Key.NumPadEnter -> {
+                val row = searchRows.getOrNull(searchHighlight)
+                if (row != null) activateSearchRow(row) else onSubmitSearch(searchQuery)
+                true
+            }
+            Key.Escape -> {
+                if (searchOpen) searchDismissed = true else onSearchQuery("")
+                true
+            }
+            else -> false
+        }
 
     Box(modifier.fillMaxSize().padding(start = RiffSidebar.panelInset, top = RiffSidebar.panelInset,
         bottom = RiffSidebar.panelInset)) {
+        SearchDropDown(expanded = searchOpen, anchor = searchAnchor, rows = searchRows, highlight = searchHighlight,
+            query = searchQuery, onDismiss = { searchDismissed = true }, onActivate = ::activateSearchRow,
+            onPlay = onPlaySearchResult, onFill = onSearchQuery, onRemoveHistory = onRemoveRecentSearch,
+            onKey = ::searchKey)
         RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
                 // 1. The search box (G2).
                 if (!narrow) {
                     SidebarSearch(searchQuery, onSearchQuery, onSubmitSearch, searchFocus,
+                        onFocusChanged = { focused -> searchFocused = focused; if (focused) searchDismissed = false },
+                        onBounds = { searchAnchor = it },
+                        onKey = ::searchKey,
                         Modifier.padding(top = RiffDesktop.rowInset))
                 } else {
                     Box(Modifier.fillMaxWidth().padding(top = RiffDesktop.rowInset), contentAlignment = Alignment.Center) {
@@ -114,7 +163,6 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 // 2-5: the four destinations, then the divider and every playlist. One lens spans both.
                 Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
                     val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
-                    println("DEBUG map=${bounds.toMap()} origin=$listOrigin sel=$selectedKey")
                     if (target != null) {
                         // While the list scrolls the lens must stay on its row rather than glide after it.
                         RiffTabLens(listOf(target), 0, snap = listState.isScrollInProgress)
@@ -209,8 +257,10 @@ internal val LocalNavArgs = androidx.compose.runtime.compositionLocalOf { RouteA
 
 @Composable
 private fun SidebarSearch(query: String, onQuery: (String) -> Unit, onSubmit: (String) -> Unit,
-    focus: FocusRequester, modifier: Modifier = Modifier) {
+    focus: FocusRequester, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
+    onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight).riffGlass(RiffGlassRole.Field, RoundedCornerShape(50))
+        .onGloballyPositioned { onBounds(it.boundsInWindow()) }
         .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSidebar.rowIcon))
@@ -223,13 +273,8 @@ private fun SidebarSearch(query: String, onQuery: (String) -> Unit, onSubmit: (S
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                                Key.Enter, Key.NumPadEnter -> { onSubmit(query); true }
-                                Key.Escape -> { onQuery(""); true }
-                                else -> false
-                            }
-                        })
+                        .onFocusChanged { onFocusChanged(it.isFocused) }
+                        .onPreviewKeyEvent(onKey))
             }
             if (query.isEmpty()) {
                 Box(Modifier.background(Color.White.copy(alpha = RiffOpacity.faint), RoundedCornerShape(RiffDesktop.microInset))

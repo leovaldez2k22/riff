@@ -4,6 +4,8 @@ package com.musicglass.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -78,6 +80,8 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                 else->false
             }
         }.focusable()) {
+        // R4.11/13: one row that scrolls when the chips outgrow the width, as the phone's does.
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
         RiffChipLens(bounds[chosen])
         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
             labels.forEachIndexed{index,label->
@@ -95,6 +99,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                     }
                 }
             }
+        }
         }
     }
 }

@@ -40,6 +40,12 @@ internal object RiffHome {
     /** The artist tile's round shape leaves no width at the very bottom, so its centred name sits a little higher. */
     val roundNamePad = 34.dp
     val shelfTitle = 20.sp
+    /** R4.13: the LIVE badge's corner, inset, padding and 10 sp bold text. */
+    val liveCorner = 6.dp
+    val liveGap = 8.dp
+    val livePadX = 6.dp
+    val livePadY = 2.dp
+    val liveSize = 10.sp
     /** The mood photo covers the top 60 % of the window and fades out by its bottom. */
     const val photoShare = .60f
 }

@@ -67,6 +67,14 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     // The phone's scrim: the lower 40 % under the one-line name.
                     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f-RiffHome.scrimStart)
                         .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=RiffHome.scrimLow),Color.Black.copy(alpha=RiffHome.scrimHigh)))))
+                    // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.
+                    if(card.kind==CatalogKind.Live)Box(Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap)
+                        .clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
+                        .padding(horizontal=RiffHome.livePadX,vertical=RiffHome.livePadY)
+                        .testTag("live_badge:${card.title}")) {
+                        RiffText("LIVE",style=RiffText.subtitle.copy(fontSize=RiffHome.liveSize,
+                            fontWeight=androidx.compose.ui.text.font.FontWeight.Bold),color=RiffColors.white)
+                    }
                     RiffText(card.title, style=RiffText.rowTitle.copy(fontSize=nameSize, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),
                         color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
