@@ -94,6 +94,37 @@ Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these f
 
 7. **The volume pill is off-centre** (owner). Measured in `07-player-bar/Volume-Open-Dark-960x640-1.0.png`: the speaker icon's centre is at x ≈ 786, and the slider, thumb and "60 %" sit at x ≈ 782–785 (lined up with the icon). But the pill's glass body runs from about x 767 to 821 (centre ≈ 794), so the pill sits about 9 px to the right of its own contents and of the icon. There's also a shadow on the right edge only (to x 828). Fix it so the pill, the slider, the thumb and the percentage share one centre line straight above the speaker icon. The likely cause is the pop-up's placement adding an offset (the 12 dp margin clamp, or an anchor rect that includes the icon button's padding on one side), or the pill's content being start-aligned inside a wider box. Centre the shadow too. Add a test that the pill's centre x equals the speaker icon's centre x (±1 px) and the slider's centre x equals the pill's. Re-render the image.
 
+
+**Done, 16 November 2026 (evening):**
+
+1. **Glow strength - done `e54eeb4`.** The drawing alphas are now `GlowAlpha` top 1.0 / middle 0.9 / accent 1.0 / right
+   0.95 / veil 0.75 (up from 0.74 / 0.42 / 0.62 / 0.58 / 0.36), the vertical glow reaches 68 % of the height, and the
+   artwork mesh fell from 0.42 to 0.14 so it no longer washes the colour out. The 4.6:1 guard uses the same alphas and
+   still darkens only the palettes that fail; `LivingGlow` keeps the chosen palette as `source` so the tests and the mood
+   rules compare the unguarded choice. `05b-glow` and the comparison are re-rendered: the top third is now plum-to-violet
+   and the sidebar carries the tint, though the reference's sidebar is a flat purple panel rather than glass, so ours
+   stays darker there by design.
+2. **Sidebar highlight - done `8bf327d`.** The real cause was `boundsInParent()` on rows inside the lazy list: each row's
+   parent is its own item slot, so every row reported a rect at the top and the lens always sat on Home. Rows now report
+   window bounds and the lens translates them into the list's own space. `SidebarTest.theLensIsOnLibrary...` asserts the
+   lens sits on the Library row for Library and for Downloads, Encore and Import.
+3. **Sing's icon - done `295918f`.** `RiffIcons.Sing` is Material rounded's microphone; the bar keeps volume, lyrics,
+   repeat, shuffle, Sing in that order.
+4. **The player's round buttons - done `0628e19`.** The overlay now records its own colour and artwork as a Kyant backdrop
+   source and re-provides the backdrop to its controls, so the `Pill` glass bends the player instead of the dark page
+   underneath (the close circle's navy was the page's blue showing through). `08-full-player/Player-Glass-Check.png`
+   renders the player over a warm-to-violet gradient: the circles are clear tinted glass and This PC/Cast too.
+5. **The seek lyric - done `1912c06`.** A drag reports the cursor's window position; the bar floats the line above the
+   bar itself, following the cursor and clamped to its ends, so it clears the play circle. The in-place line is used only
+   when no external reporter is given (the full player keeps it). `07-player-bar/Bar-Seek-Lyric` re-rendered.
+6. **The account picture - done `764d64d`.** `ArtworkRepository.cachedKeyForUrl` reads only the existing art-url reference
+   and metadata (no request); the sidebar draws that cached bitmap and the initial otherwise. `AccountAvatarTest` proves a
+   cached avatar is found and an uncached one makes no fetch.
+7. **The volume pill - done `8c83ae7`.** The anchor is now widened to the pill's 52 dp around the speaker icon's centre
+   (the pop-up aligns to the anchor's left, so a 36 dp anchor put the pill 8 px right). The pill's column also fills its
+   width so its contents centre. `VolumePillTest` asserts the pill's centre equals the icon's and the slider's equals the
+   pill's within 1 px; `Volume-Open-Dark` re-rendered.
+
 ## Owner gate G1 (after Step 10)
 
 Not reached yet.
