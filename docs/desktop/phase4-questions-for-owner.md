@@ -147,6 +147,54 @@ instruction I am not stopping here: Step 11 is next, and this entry is the gate 
     `SleepTimerTools` live; Step 21 restyles the sheets.
 
 
+
+
+### Step 12 - search chips, the missing top result, and the narrow box
+
+- **The provider's filter names.** The desktop provider parses search cards but no filter list, so the results page's
+  chips are the kinds the returned cards actually have (plus Lyrics, Riff's own mode), which follows the provider rather
+  than a fixed list. If you want the phone's exact filter row even when a kind has no results, the provider needs to
+  return its filter list; that is a provider change, not a UI one.
+- **No top result.** If YouTube sends no top result, the page omits the top card instead of promoting the first row, as
+  the brief's stop-and-ask asks. Say if the first result should stand in.
+- **The narrow sidebar's search icon** still widens the sidebar and focuses the same box, rather than opening a panel
+  with its own text field inside the rail. The behaviour is reachable; the panel-with-its-own-field variant is not built.
+- **The past-search close appears on hover.** The dropdown's rows rise once and never re-stagger (M52), and the highlight
+  is one wash that glides between rows; both are checked in the images.
+
+### Step 13 - Discover removal waits for the collection routes
+
+**Blocked part.** `WorkspaceRoute.Discover` and `CatalogBrowserStage.kt` cannot go yet: `DesktopCommand.BrowseProvider`
+is the only way to open a provider album, artist, playlist or podcast tile today, and it is used by Home's and
+CatalogPage's "See all", the sidebar's account playlists, and the collection tiles in Search. Removing the route now
+would break all of those. Steps 15 and 16 add AlbumDetail, ArtistDetail and PlaylistDetail routes; after they can take
+those cards, Discover and CatalogBrowserStage can be deleted and the saved-route test added. Meanwhile Step 13's pages
+are built and tested and the route still works as before.
+
+**Podcast chips have one feed.** The desktop public-feed controller sends a single personalised podcast feed; the
+category is part of the cache key but the provider does not use it, so choosing "Tech" reloads the same feed. The chips
+are drawn exactly as the phone lists them. If category filtering matters, the provider needs a category-aware podcast
+request (for example YouTube's browse filter), which is a provider change.
+
+### Step 11 - the images call the covers Bright, Dark and White
+
+The three Home images are named for the cover colour behind the shell, as the earlier galleries are; the glow now
+dominates at the owner's requested strength, so the three look close. The mood photo image uses a generated landscape
+written to a temporary folder because the gallery cannot go online; the app itself only reads the provider's photo.
+
+
+### Step 14 - Library's Encore time, Podcasts and History
+
+- **Encore's this-week time is not on the card.** The Library stage is handed the catalog, downloads and account library
+  but no Encore statistics, so the shortcut says "What you came back to" without "6 h 12 min". Wiring it means passing a
+  week total (or the Encore data source) into `LibraryScreenState`; I did not invent a number. Say if the card should
+  read the total itself.
+- **Podcasts and History tabs are empty** because the desktop account library has no Podcasts page and the local library
+  keeps no play-history list (history lives in Encore). Both say so instead of showing invented rows. The tabs exist
+  because the phone's chips list them.
+- **Account is no longer a Library chip.** The phone's chips have no Account tab, so the account library now feeds All,
+  Liked songs, Albums and Artists; the account connection UI remains on the Account page in the sidebar. If the account
+  sync controls that lived in the old Account tab should stay reachable from Library, say where.
 ## Open questions
 
 ### Step 2 – two gallery adaptations and one token gap

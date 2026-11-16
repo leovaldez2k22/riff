@@ -1,0 +1,25 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Recovery R4.14 (vision 2.5): the Library tables' shared numbers. */
+internal object RiffLibrary {
+    val row = 56.dp
+    val artwork = 40.dp
+    val playGlyph = 18.dp
+    val shortcutHeight = 120.dp
+    val shortcutArt = 26.dp
+    val collage = 56.dp
+    val shortcutGap = 4.dp
+    val shortcutTitle = 17.sp
+    val shortcutDetail = 13.sp
+    val pillCorner = 6.dp
+    val pillPadX = 8.dp
+    val pillPadY = 2.dp
+    const val pillWash = .12f
+    /** The header's glass strip once content scrolls under it. */
+    val stripHeight = 40.dp
+    val subtitle = 15.sp
+    val collageCount = 4
+}

@@ -105,7 +105,18 @@ import kotlinx.coroutines.*
                                     .riffSelectableSong(key){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                     .padding(horizontal=RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
                                     Box(Modifier.size(RiffDesktop.iconTarget),contentAlignment=Alignment.Center){SelectionCheckbox(key)}
-                                    Box(Modifier.size(RiffDesktop.tableArtwork).clip(RoundedCornerShape(RiffDesktop.microInset)).trackArtwork(song,requestPixels=96))
+                                    Box(Modifier.size(RiffDesktop.tableArtwork).clip(RoundedCornerShape(RiffDesktop.microInset))) {
+                                        Box(Modifier.matchParentSize().trackArtwork(song,requestPixels=96))
+                                        // R4.14: the artwork itself shows Play on hover, as the other tabs' rows do.
+                                        if(showing&&song.available)Box(Modifier.matchParentSize()
+                                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha=RiffOpacity.selected))
+                                            .riffClickable(role=Role.Button,label="Play ${song.title}",hover=HoverKind.None){
+                                                dispatch(DesktopCommand.PlayTrack(song))
+                                            },contentAlignment=Alignment.Center) {
+                                            RiffIcon(RiffIcons.Play,tint=RiffColors.white,
+                                                modifier=Modifier.size(RiffLibrary.playGlyph))
+                                        }
+                                    }
                                     RiffText(song.title,modifier=Modifier.weight(1f))
                                     if(artist)RiffText(song.artist,color=RiffColors.muted,modifier=Modifier.weight(1f))
                                     if(album)RiffText(song.album,color=RiffColors.muted,modifier=Modifier.weight(1f))
