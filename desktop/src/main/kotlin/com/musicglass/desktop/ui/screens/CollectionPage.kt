@@ -35,7 +35,7 @@ import com.musicglass.data.TrackSort
 internal data class CollectionPageModel(
     val kind: String, val title: String, val subtitle: String, val tracks: List<SongItem>,
     val description: String, val color: Color, val count: Long, val ownPlaylist: Boolean,
-    val playlistId: String? = null,
+    val playlistId: String? = null, val keys: List<String> = emptyList(),
 )
 
 /**
@@ -235,6 +235,10 @@ private fun CollectionList(model: CollectionPageModel, rows: List<SongItem>, sea
                 if (false) RiffMenuPopup(emptyList()) {}
             }
         }
+        val selection = LocalRowSelection.current
+        RiffText("${model.tracks.size} songs \u00b7 ${selection?.selected?.size ?: 0} selected",
+            style = RiffText.subtitle, color = RiffColors.muted,
+            modifier = Modifier.padding(horizontal = RiffCollection.overPad))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(rows, key = { it.scope + ":" + it.id + ":" + it.title }) { song ->
                 CollectionRow(song, model, index = model.tracks.indexOf(song), snapshot = snapshot,
@@ -265,10 +269,8 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
     RiffSongContextMenu(song) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).then(if(index in 0 until 12)Modifier.riseIn(4+index) else Modifier).hoverable(interaction)
             .background(if (hovered) RiffColors.white.copy(alpha = RiffOpacity.selectionWash) else Color.Transparent)
-            .pointerInput(song.id) {
-                detectTapGestures(
-                    onTap = { if (song.available) onPlay(song) },
-                    onDoubleTap = { if (song.available) onPlay(song) })
+            .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
+                if (song.available) onPlay(song)
             }
             .padding(horizontal = RiffCollection.overPad), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
