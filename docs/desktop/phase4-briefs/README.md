@@ -23,6 +23,7 @@ Each brief is handed to a model on its own, together with this page. They're wri
 | 4 | R4.4 | [Liquid controls: switch, slider, segmented, chips, tab lens](04-R4.4-liquid-controls.md) | Steps 1–2 | Hard |
 | **B. The frame** |||||
 | 5 | R4.5 | [Shell scene, title-bar gradient and page transitions](05-R4.5-shell-and-transitions.md) | Steps 1–2 | Hard |
+| 5b | R4.5b | [The living background glow (owner, 16 November)](05b-R4.5b-living-glow.md) | Step 5 | Medium |
 | 6 | R4.6 | [Sidebar](06-R4.6-sidebar.md) | Steps 4–5 | Medium |
 | 7 | R4.7 | [Player bar and the volume pill](07-R4.7-player-bar.md) | Steps 3–5 | Hard |
 | 8 | R4.8 | [Full player: layout, open and close, visualizer](08-R4.8-full-player.md) | Step 7 | Hard |
