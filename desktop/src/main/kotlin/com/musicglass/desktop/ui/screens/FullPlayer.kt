@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -52,6 +53,8 @@ internal data class FullPlayerState(
     val track: SongItem, val playing: Boolean, val buffering: Boolean, val volume: Float, val shuffle: Boolean,
     val repeatMode: RepeatMode, val sing: Boolean, val saved: Boolean, val accountLike: Boolean,
     val visualizerShown: Boolean, val sleepText: String?, val outputName: String, val lyricLine: String?,
+    /** A gallery-only stand-in for the artwork (a photo-like gradient), so the glass has something to bend. */
+    val artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -100,15 +103,17 @@ internal fun RiffFullPlayer(
     var sheet by remember { mutableStateOf<String?>(null) }
     var addingTo by remember { mutableStateOf(false) }
     val copyLink = rememberSongLinkCopy(dispatch)
+    // Owner fix 4: the player is its own backdrop source, so its Pill glass bends the player's colour and artwork.
+    val overlayBackdrop = rememberRiffBackdrop()
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     CompositionLocalProvider(LocalPageTint provides tone) {
         Box(modifier.fillMaxSize().onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
         }.focusRequester(focus).focusable()) {
-            // The colour: transparent at the bar, the artwork's tone when open.
-            Box(Modifier.fillMaxSize().background(tone.copy(alpha = if (motion.reduced) 1f else progress.coerceIn(0f, 1f))))
+            CompositionLocalProvider(LocalRiffBackdrop provides overlayBackdrop) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
+                val maxHeightDp = maxHeight
                 val stacked = playerStacks(maxWidth.value, maxHeight.value)
                 val squareSize = if (stacked) minOf(maxWidth - RiffImmersive.sidePad * 2, RiffImmersive.stackArtwork)
                     else maxHeight
@@ -119,6 +124,11 @@ internal fun RiffFullPlayer(
                 val shown = playerArtworkRect(from,
                     Rect(targetTopLeft, Size(with(density) { squareSize.toPx() }, with(density) { squareSize.toPx() })),
                     carry)
+                // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
+                // bends the player rather than the dark page underneath it.
+                Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
+                // The colour: transparent at the bar, the artwork's tone when open.
+                Box(Modifier.fillMaxSize().background(tone.copy(alpha = if (motion.reduced) 1f else progress.coerceIn(0f, 1f))))
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
                     .size(squareSize).onGloballyPositioned { square = it.boundsInWindow() })
@@ -126,11 +136,13 @@ internal fun RiffFullPlayer(
                         (shown.top - rootOrigin.y).roundToInt()) }
                     .size(with(density) { shown.width.toDp() }, with(density) { shown.height.toDp() })
                     .semantics { contentDescription = "Player artwork" }
-                    .trackArtwork(state.track, 2048))
+                    .then(if (state.artwork != null) Modifier.drawImageArtwork(state.artwork)
+                        else Modifier.trackArtwork(state.track, 2048)))
                 // The sideways fade from the artwork into the colour, no hard edge (smoothstep stops).
                 Box(Modifier.offset { IntOffset((max(shown.left, targetTopLeft.x) + shown.width * (1 - RiffImmersive.sideFade) - rootOrigin.x).roundToInt(), 0) }
-                    .size(with(density) { (shown.width * RiffImmersive.sideFade).toDp() }, maxHeight)
+                    .size(with(density) { (shown.width * RiffImmersive.sideFade).toDp() }, maxHeightDp)
                     .background(Brush.horizontalGradient(*sideFadeStops(tone))))
+                }
                 // The ⌄ close button, under the title-bar gradient. The glass is a child behind the glyph, so the face is
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
@@ -163,6 +175,7 @@ internal fun RiffFullPlayer(
                         }
                     }
                 }
+            }
             }
             if (menuOpen) {
                 val song = state.track
@@ -412,6 +425,10 @@ private fun RiffMenuGroupLabel(text: String) {
     RiffText(text, style = RiffText.subtitle, color = RiffColors.muted,
         modifier = Modifier.padding(start = RiffDesktop.rowInset, top = RiffDesktop.compactGap, bottom = RiffDesktop.microInset))
 }
+
+/** Draws a gallery-provided bitmap across the artwork's box, cropped like the real cover. */
+private fun Modifier.drawImageArtwork(bitmap: androidx.compose.ui.graphics.ImageBitmap): Modifier =
+    this.drawBehind { drawImage(bitmap, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) }
 
 private fun sideFadeStops(tone: Color): Array<Pair<Float, Color>> =
     Array(EDGE_FADE_STOPS) { index -> val x = index / (EDGE_FADE_STOPS - 1f)
