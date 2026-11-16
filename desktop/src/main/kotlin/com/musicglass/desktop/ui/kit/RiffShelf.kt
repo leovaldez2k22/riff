@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
     val reduced=LocalMotionPolicy.current.reduced
     Column(modifier) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(title,style=RiffText.sectionHeading,modifier=Modifier.weight(1f))
+            RiffText(title,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle,
+                fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),modifier=Modifier.weight(1f))
             trailing()
             val page={state.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)}
             fun paged(next:Boolean) {
