@@ -888,3 +888,166 @@ so the mini keeps the tone background and the shell's glass.
 PASS_LOCAL: 1,374 tests / 273 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
 source-drift PASS. The first run failed the design lint on `MiniPlayer.kt`'s literal sizes; they moved to
 `ui/theme/RiffMiniTokens.kt`, after which the lint and the lane pass.
+
+## Step 11 - R4.11 - Home
+
+**Done 16 November 2026.** The shared page title and the shared tile are in place; see the Step 11 gallery notes below
+(the full section was lost to an interruption and is rebuilt here from the code and the checked images).
+
+- **Header:** `RiffPage.title` (32 sp) and `RiffChipGroup` with "All" first, then the provider's moods in its order; a
+  chip asks for that mood, "All" clears it, and the feed cross-fades (M6).
+- **Mood photo (M10):** `MoodBackdrop` draws the provider's daily photo behind the page full width, the top 60 % of it,
+  with a smoothstep DstIn mask to transparent; it cross-fades over `ambientMs` and disappears on "All". The real
+  `DailyMoodPhotos` lookup is the source; the gallery uses a generated stand-in so it never goes online.
+- **Speed dial:** one row of 256 dp tiles (1.6x the measured 160 dp shelf tile), Pill-glass page arrows, dots that widen
+  6 -> 16 dp (M40), one-screenful paging with `timed(artworkMs)` (instant under reduced motion), and no row scrollbar.
+- **Shared tiles/shelves:** names inside the artwork on a black scrim (15 sp speed dial, 13 sp shelves, one line,
+  ellipsis), artist tiles round with a centred name lifted clear of the circle's chord, `RiffShelf` at 20 sp semibold,
+  R3.9 paging kept. Hover (M41): 12 % darkening and a 44 dp Pill play circle scaling from 0.9, no lift or zoom; the
+  circle plays, the tile opens. Arrival M35; artwork fades in over `artworkMs` over its dominant-colour placeholder (M38).
+- **Tests:** `HomeLayoutTest` x6 (chips order, one speed row + paging + dots, name inside the artwork, round artist,
+  hover circle plays vs tile opens); `ShelfPointerTest` x8, `HomeOfflineUiTest` x2, `EncoreMixUiTest` x3 still pass.
+- **Gallery (`11-home`):** `Home-{Bright,Dark,White}`, `Home-Mood`, `Home-Hover`, `M35-home-strip`, `M40-paging-strip`;
+  all seven checked against the brief's "must show" list.
+- **Lane:** PASS_LOCAL: 1,394 tests / 277 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 12 - R4.12 - Search: the drop-down and the results page
+
+**Done 17 November 2026.**
+
+### The drop-down (G21, M52)
+
+- `$D/ui/screens/SearchDropDown.kt`: a `RiffGlassPopup` anchored to the sidebar's box (`Below`, `AnchorTopEdge`,
+  420 dp wide) that does **not** take focus, so typing continues in the field. `RiffGlassPopup` gained `takeFocus`
+  and a `keyHandler` for this.
+- Rows in the phone's order: the top result (56 dp artwork, title, kind - artist, Pill play circle), up to six
+  suggestions (search icon, the typed part normal and the completion bold, the north-west arrow), then past searches
+  matching the text (clock, text, a close shown on hover). `searchRows` holds the order; the arrow fills the box without
+  searching; Enter/right/left/up/down move one wash highlight that glides with `settle`; Esc closes and a second Esc
+  clears. Rows rise in once with `stagger(i)` (M52).
+- `NavigationSidebar` observes the box's focus and window rect and passes the provider's `suggestions`,
+  `searchTopResult` and the account's `recentSearches`; `RemoveRecentSearch` is a new host command backed by
+  `SearchHistoryStore.remove` so one past search can be removed without clearing the rest.
+
+### The results page
+
+- `SearchStage` rebuilt: `Results for "query"`, a `RiffChipGroup` of the kinds the provider actually returned (All,
+  Songs, Videos, Albums, Artists, Playlists, Podcasts - never a fixed list; Lyrics stays as Riff's own mode), the filter
+  content cross-fading (M6).
+- On All: the big top-result Card (G23) at 40 % width with its large artwork, the 28 sp name, kind and artist, and a
+  white Play pill, beside up to five table-like song rows (artwork that plays on hover, title, artist, length, and a
+  menu built from the shared song actions). Below, the Albums, Artists and Playlists shelves from Step 11's kit.
+- A single filter shows that kind as song rows or as a tile grid; results stay in the host snapshot when navigating
+  back (R3.19 unchanged).
+
+### Tests
+
+- `$T/ui/SearchDropDownTest.kt` (new, six): typing shows the top result, suggestions and matching history; the arrow
+  fills without searching; the close removes one past search; Down Down Enter searches the first suggestion; Esc closes
+  and a second Esc clears; the panel ends above the player bar.
+- `$T/ui/SearchResultsTest.kt` (new, four): the header wording; the chips come from the provider's kinds in order; All
+  shows the top card, Songs and the three shelves and its Play dispatches the song; a single filter narrows the page.
+- `SidebarTest` (8 tests) still passes.
+
+### Gallery (`12-search`)
+
+- `Search-DropDown-{Dark,White}`: the top result with its play circle, four suggestions with the arrow, the moving
+  highlight, and a past search with its clock.
+- `Search-History`: the empty box's past searches, one highlighted.
+- `Search-Results`: header, chips, the big top card beside Songs, and the Albums, Artists and Playlists shelves.
+- `M52-dropdown-strip`: the panel unfolding from the box's bottom edge with its rows rising in.
+
+All five are checked.
+
+## Step 13 - R4.13 - Podcasts and Radio; Discover goes
+
+**Partly done, 17 November 2026.**
+
+### Done
+
+- `$D/ui/screens/CatalogPage.kt`: one layout for both pages - `RiffPage.title`, the subtitle, the liquid chip row
+  (now one scrolling row when it overflows), the provider's shelves through Step 11's `RiffShelf`/`ProviderTile`, and an
+  end link; M6 cross-fade, M35 arrival. `PodcastsStage` and `RadioStage` both use it.
+- Podcasts: "Shows and episodes for you" and the phone's eleven chips in its order; "Find a podcast" opens Search and
+  searches "podcasts".
+- Radio: "Live now on YouTube", chips Featured, All, then `radioCategories` in its order; choosing one loads that
+  category; "Find more live stations" opens Search for "live music".
+- LIVE badge (G25) in the shared tile for every `CatalogKind.Live` card: solid pink, 10 sp bold white, 6 dp corner,
+  top-left inside the artwork.
+- Tests: `$T/ui/CatalogPageTest.kt` (new, four): the podcast chips, subtitle and end link; the radio chips' order; LIVE
+  badges only on live tiles; the podcast end link dispatches Search plus SubmitSearch("podcasts").
+
+### Blocked: removing Discover
+
+Removing `WorkspaceRoute.Discover` and `CatalogBrowserStage.kt` also removes the only page `DesktopCommand.BrowseProvider`
+can open. Today it is used by the sidebar's account playlists, every collection tile (album, artist, playlist, podcast),
+Search results, and Home's and the catalog shelves' "See all". Steps 15 and 16 add AlbumDetail, ArtistDetail and
+PlaylistDetail routes that can take those cards; the discovery browse can be dropped once they exist. Until then the
+route and page stay, and the question is recorded in `phase4-questions-for-owner.md`. The step is **not** marked done.
+
+### Gallery (`13-catalog`)
+
+- `Podcasts-Dark`: title, subtitle, all eleven chips, two shelves, and the "Find a podcast" end link.
+- `Radio-{Dark,White}`: title, subtitle, the chip row in `RadioCatalog`'s order, five live tiles with pink LIVE badges,
+  and the "Find more live stations" end link.
+
+All three checked.
+
+### Lane
+
+PASS_LOCAL: 1,394 tests / 277 suites, zero failures, one deliberate skip (KyantSpikeTimingTest), provider-jvm PASS, source-drift PASS. Two earlier runs ended when the Gradle daemon disappeared; after stopping the daemons the same lane passed.
+
+## Step 14 - R4.14 - Library: shortcut row and tables
+
+**Done 17 November 2026.**
+
+### Header, chips and shortcuts
+
+- The shared `RiffPage.title`, the phone's subtitle "Your YouTube Music collection", and a History icon button that
+  selects the History chip.
+- The chips, in the phone's order: All, Songs, Liked songs, Playlists, Albums, Artists, Podcasts and History. The chip
+  row scrolls when it overflows (the shared `RiffChipGroup` change); on Playlists a Pill "New playlist" button sits at
+  the end and opens the existing name dialog.
+- Three 120 dp shortcut Cards over every tab (G27): **Downloads** with a 2x2 collage of the four latest downloaded
+  covers and its song count (opens Downloads), **On this PC** with the local song count (switches to Songs, the view
+  that actually holds imported files - the phone's "On device"), and **Encore** with "What you came back to" (opens
+  Encore). The Encore card has no this-week number yet: the Library stage has no Encore stats source, recorded below.
+
+### Tables
+
+- **Songs** keep R3.7's paged table, now with Play over the artwork on hover as well as the end slot; every other tab is
+  one `LibraryDataTable` in `$D/ui/screens/LibraryTables.kt` with weighted columns, a sticky header that gains a thin
+  `Chrome` glass strip once rows scroll under it, click-to-sort with the reverse on a second click, an arrow that turns
+  (M44), and the rows cross-fading on a sort rather than `animateItem`.
+- Columns: Playlists title/songs/total length; Albums title/artist/year/songs; Artists round artwork/title/songs in
+  library/followed; All title/Type pill/By/added; Liked songs title/artist/album/time. Songs and Liked song rows play
+  from their artwork on hover; double-click plays; the song menu is the shared action list.
+- **Hidden because empty** for the loaded data: Playlist "By" and "Updated", Artist "Followed", and "Added" on Albums
+  and All. The table drops any column whose cells are all empty for the data, which is the vision's open question.
+- Podcasts and History have no desktop data source yet (the account library has no Podcasts page; Library does not keep a
+  history list), so they show a short explanation instead of invented rows. Recorded below.
+- Width: the tables use the full stage width; text ellipsises.
+
+### Tests
+
+- `$T/LibraryTabsTest.kt` rewritten for the phone's chips: their order, one scrolling row at 900 px, switching shows the
+  content without a Back control.
+- `$T/ui/LibraryTablesTest.kt` (new, four): columns in order with the empty one hidden; Type pills; the sort order both
+  ways; hover play from the artwork.
+- `$T/ui/LibraryShortcutsTest.kt` (new, three): the three cards and their counts; Downloads and Encore dispatch their
+  routes; On this PC switches to the Songs table locally.
+
+### Gallery (`14-library`)
+
+- `Library-All-{Dark,White}`: header, chips, three cards, and the All table with Type pills.
+- `Library-Songs`: a hovered Songs row with Play on its artwork.
+- `Library-Playlists`: the New playlist chip at the end.
+- `Library-Artists`: round pictures.
+- `Library-Scrolled`: the glass header strip over scrolled rows.
+- `M44-sort-strip`: the rows cross-fading while the header arrow turns.
+
+All seven checked.
+
+### Lane
+
+PASS_LOCAL: see the lane line below (1,405 tests, all green).
