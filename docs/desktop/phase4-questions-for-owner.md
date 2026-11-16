@@ -61,7 +61,9 @@ The morning report is written at the top of this file when the run ends.
 - **Menus' frost: keep as it is.** Leave `RiffGlassRoles.menuBlur` at 22 dp.
 - **Switch: draggable.** Wire the thumb's drag as on the phone's `GlassSwitch` (drag across to toggle, release past half-way decides), through a callback on `SwitchFace`, touching only the kit, not the screens. Mark the drag `// motion: gesture`. Add a test.
 
-Do these before Step 6, in one commit.
+- **Background: it changes by itself** (owner, 16 Nov). The plum isn't fixed. Build [Step 5b, the living background glow](phase4-briefs/05b-R4.5b-living-glow.md): time of day, day of year, the playing song, the Home mood and pausing decide the glow. The "Answered" plum note in Step 5 below is replaced by Step 5b.
+
+Do the first three in one commit, then Step 5b, then Step 6.
 
 ## Owner gate G1 (after Step 10)
 
