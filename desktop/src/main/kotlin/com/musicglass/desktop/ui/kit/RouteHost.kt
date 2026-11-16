@@ -11,10 +11,18 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable internal fun RouteHost(entry:NavEntry,content:@Composable (NavEntry)->Unit) {
-    val reduced=LocalMotionPolicy.current.reduced
+    val policy=LocalMotionPolicy.current
     AnimatedContent(targetState=entry,contentKey={it.scrollKey},transitionSpec={
-        fadeIn(tween(if(reduced)80 else GlassMotion.screenMs)) togetherWith fadeOut(tween(if(reduced)80 else GlassMotion.exitMs(GlassMotion.screenMs)))
+        // R4.5: the phone's page transitions: a root change fades, a deeper page slides in from the end, Back mirrors it.
+        RiffTransitions.page(pageDirection(targetState.move), policy)
     },label="route") {shown->content(shown)}
+}
+
+/** The direction [RiffTransitions.page] takes: 0 fades, 1 arrives from the end, −1 from the start. */
+internal fun pageDirection(move: NavMove): Int = when (move) {
+    NavMove.Root -> 0
+    NavMove.Deeper -> 1
+    NavMove.Back -> -1
 }
 /** Android EdgeFade.kt's twelve-stop smoothstep ramp, without phone system-bar insets. */
 internal const val EDGE_FADE_STOPS=12

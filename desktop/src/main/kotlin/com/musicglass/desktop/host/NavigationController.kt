@@ -25,7 +25,17 @@ internal data class CatalogRouteState(
     val artwork:String?=null,val subtitle:String="",val sections:List<ProviderHomeSection> = emptyList()
 )
 
-internal data class NavEntry(val route: WorkspaceRoute, val args: RouteArgs, val scrollKey: String)
+/** How the page being shown was reached (R4.5): a sidebar destination, a push into a detail, or Back. */
+internal enum class NavMove { Root, Deeper, Back }
+
+internal data class NavEntry(val route: WorkspaceRoute, val args: RouteArgs, val scrollKey: String,
+    val move: NavMove = NavMove.Root)
+
+/** Sidebar destinations: a change between them is a root change and fades. Everything else is deeper. */
+internal val ROOT_ROUTES: Set<WorkspaceRoute> = setOf(
+    WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library,
+    WorkspaceRoute.Settings, WorkspaceRoute.Account,
+)
 
 /** Actor-owned history. Entries retain their own identity when traversed in either direction. */
 internal class NavigationController(
@@ -48,12 +58,14 @@ internal class NavigationController(
     val retainedKeys: Set<String> get() = (entries + beforeMini?.entries.orEmpty()).mapTo(linkedSetOf()) { it.scrollKey }
     val size: Int get() = entries.size
 
-    private fun entry(route: WorkspaceRoute, args: RouteArgs) = NavEntry(route, args, "nav-${nextKey++}")
+    private fun entry(route: WorkspaceRoute, args: RouteArgs, move: NavMove = NavMove.Root) = NavEntry(route, args, "nav-${nextKey++}", move)
 
     fun push(route: WorkspaceRoute, args: RouteArgs = RouteArgs()) {
         if (current.route == route && current.args == args) return
         entries.subList(index + 1, entries.size).clear()
-        entries.add(entry(route, args))
+        // R4.5: a sidebar destination fades in, a detail slides in from the end.
+        val move = if (route in ROOT_ROUTES) NavMove.Root else NavMove.Deeper
+        entries.add(entry(route, args, move))
         if (entries.size > maximumEntries) entries.removeAt(0)
         index = entries.lastIndex
     }
@@ -72,12 +84,14 @@ internal class NavigationController(
     fun back(): Boolean {
         if (!canBack) return false
         index--
+        entries[index] = entries[index].copy(move = NavMove.Back)
         return true
     }
 
     fun forward(): Boolean {
         if (!canForward) return false
         index++
+        entries[index] = entries[index].copy(move = NavMove.Deeper)
         return true
     }
 
