@@ -49,7 +49,7 @@ Each brief is handed to a model on its own, together with this page. They're wri
 | 24 | R4.24 | [Retire the old glass, tune, final lane](24-R4.24-retire-and-tune.md) | Step 23 | Hard |
 | **Owner gate G2:** the whole gallery and the Owner screen checks. Stop after Step 24. |||||
 
-**Difficulty** says how carefully to work. **Hard** steps touch rendering or shared state in ways a test can't fully check. Follow those briefs literally, and stop at their "Stop and ask" points rather than improvising.
+**Difficulty** says how carefully to work. **Hard** steps touch rendering or shared state in ways a test can't fully check. Follow those briefs literally. At their "Stop and ask" points, record the question and take the safest choice (see below) rather than improvising.
 
 **Steps that can run in either order** (for example 12 and 14) are listed in the order to do them anyway. Don't reorder.
 
@@ -58,14 +58,14 @@ Each brief is handed to a model on its own, together with this page. They're wri
 Your job is to finish every step in this list, one after another, without waiting to be told to continue.
 
 - **After a step's commit, go straight on to the next step.** Don't stop to summarise or ask whether to continue. Write the step's section in `docs/desktop/phase4-status.md` (rule 9) and move on.
-- **Stop only for these reasons:**
-  - a "Stop and ask" condition, from this page or the brief
-  - owner gate **G2** after Step 24 (G1 is deferred: record it and continue)
-  - a test that fails for a reason you can't fix within the brief
-  - the end of the list
-- **When you stop,** say which step you were on, what is committed and what isn't, and give the exact question. At a gate, list the gallery folders the owner should open, and say what each image shows.
+- **Stop only at owner gate G2, after Step 24, or at the end of the list.** Nothing else ends the run (owner, 16 November).
+- **"Stop and ask" now means "ask and carry on".** Every "Stop and ask" section, in this page, the Phase 3 README or a brief, and every "stop and ask" inside a brief, works like this:
+  - Write the question in `docs/desktop/phase4-questions-for-owner.md`: the step, what you found, the options, and what you did meanwhile.
+  - Take the safest choice the brief allows (usually the phone's behaviour, or leaving the part out; never invented data), mark it `// OWNER-QUESTION: <short text>`, and finish the rest of the step.
+  - If the question blocks the whole step, mark the step "Blocked" in `phase4-status.md`, commit what's safe, and go on to the next step that doesn't depend on it.
 - **A long step is not a reason to stop.** Commit each finished part and continue.
-- **Never mark a step done** if its tests or the desktop lane didn't pass. Record the failure and stop.
+- **Never mark a step done** if its tests or the desktop lane didn't pass. If a real failure resists about an hour, restore your own uncommitted changes for that step, record the output and the step as "Blocked", and go on to the next step that doesn't depend on it. Never weaken or delete a test to make it pass.
+- **At the end (G2 or the end of the list),** say which steps are done and blocked, what is committed, and every open question. List the gallery folders the owner should open, and say what each image shows.
 
 ## Where to work, building and testing
 
@@ -321,7 +321,7 @@ These add to Phase 3's rules 1–11.
 
 ## Owner gates
 
-- **G1, after Step 10 (deferred by the owner on 16 November: record it, don't stop):** the frame. Record it, and point the owner at `artifacts/desktop/gallery/phase4/05-*` to `10-*`. Ask: "Does the frame (sidebar, title bar, player bar, full player, queue and lyrics panels, mini-player, tray) look and move the way you designed it?" Carry on only after the owner answers. Apply what they ask before Step 11.
+- **G1, after Step 10 (deferred by the owner on 16 November: record it, don't stop):** the frame. It is recorded in the questions file. The owner reviews it, and the frame fixes are made, after Phase 4; don't wait for it and don't work on those fixes now.
 - **G2, after Step 24:** everything. List the folders, the Owner screen checks in `unfinished-acceptance.md`, and the open questions below.
 
 ## Open questions, and what to do until they're answered
