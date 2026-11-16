@@ -52,6 +52,9 @@ internal class NavigationController(
     init { require(maximumEntries >= 1) }
 
     val current: NavEntry get() = entries[index]
+    /** How the page now shown was reached; transient, so history entries keep the move they were created with. */
+    var lastMove: NavMove = NavMove.Root
+        private set
     val canBack: Boolean get() = index > 0
     val canForward: Boolean get() = index < entries.lastIndex
     val previousRoute: WorkspaceRoute? get() = entries.getOrNull(index - 1)?.route
@@ -66,6 +69,7 @@ internal class NavigationController(
         // R4.5: a sidebar destination fades in, a detail slides in from the end.
         val move = if (route in ROOT_ROUTES) NavMove.Root else NavMove.Deeper
         entries.add(entry(route, args, move))
+        lastMove = move
         if (entries.size > maximumEntries) entries.removeAt(0)
         index = entries.lastIndex
     }
@@ -75,6 +79,7 @@ internal class NavigationController(
         entries.clear()
         entries.add(entry(route, args))
         index = 0
+        lastMove = NavMove.Root
     }
 
     fun updateArgs(transform: (RouteArgs) -> RouteArgs) {
@@ -84,14 +89,14 @@ internal class NavigationController(
     fun back(): Boolean {
         if (!canBack) return false
         index--
-        entries[index] = entries[index].copy(move = NavMove.Back)
+        lastMove = NavMove.Back
         return true
     }
 
     fun forward(): Boolean {
         if (!canForward) return false
         index++
-        entries[index] = entries[index].copy(move = NavMove.Deeper)
+        lastMove = NavMove.Deeper
         return true
     }
 
@@ -105,6 +110,8 @@ internal class NavigationController(
         entries.addAll(saved.entries)
         index = saved.index
         beforeMini = null
+        // Coming back from mini shows the same page again; the snapshot's entry matches the stored one.
+        lastMove = entries[index].move
     }
 }
 
@@ -121,7 +128,7 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
     mutableState.value = snapshot.copy(
         currentRoute = entry.route,
         previousRoute = navigation.previousRoute,
-        navigationEntry = entry,
+        navigationEntry = entry.copy(move = navigation.lastMove),
         navigationKeys = navigation.retainedKeys,
         canNavigateBack = navigation.canBack,
         canNavigateForward = navigation.canForward,

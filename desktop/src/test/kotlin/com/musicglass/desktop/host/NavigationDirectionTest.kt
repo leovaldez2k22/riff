@@ -11,14 +11,14 @@ class NavigationDirectionTest {
     @Test fun aSidebarDestinationIsARootChange() {
         val navigation = NavigationController()
         navigation.push(WorkspaceRoute.Library)
-        assertEquals(NavMove.Root, navigation.current.move)
+        assertEquals(NavMove.Root, navigation.lastMove)
     }
 
     @Test fun aDetailFromLibraryIsDeeper() {
         val navigation = NavigationController()
         navigation.push(WorkspaceRoute.Library)
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-1"))
-        assertEquals(NavMove.Deeper, navigation.current.move)
+        assertEquals(NavMove.Deeper, navigation.lastMove)
     }
 
     @Test fun backIsBack() {
@@ -26,7 +26,7 @@ class NavigationDirectionTest {
         navigation.push(WorkspaceRoute.Library)
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-1"))
         navigation.back()
-        assertEquals(NavMove.Back, navigation.current.move, "going back arrives from the start")
+        assertEquals(NavMove.Back, navigation.lastMove, "going back arrives from the start")
         assertEquals(WorkspaceRoute.Library, navigation.current.route)
     }
 
@@ -36,7 +36,7 @@ class NavigationDirectionTest {
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-1"))
         navigation.back()
         navigation.forward()
-        assertEquals(NavMove.Deeper, navigation.current.move)
+        assertEquals(NavMove.Deeper, navigation.lastMove)
     }
 
     @Test fun backThenASidebarClickIsARootChangeAgain() {
@@ -45,7 +45,7 @@ class NavigationDirectionTest {
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album-1"))
         navigation.back()
         navigation.push(WorkspaceRoute.Radio)
-        assertEquals(NavMove.Root, navigation.current.move)
+        assertEquals(NavMove.Root, navigation.lastMove)
         assertEquals(WorkspaceRoute.Radio, navigation.current.route)
     }
 
