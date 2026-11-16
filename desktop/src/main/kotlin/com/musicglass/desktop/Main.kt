@@ -310,9 +310,12 @@ fun main(rawArgs: Array<String>) {
                             rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality)) {
                     Box(Modifier.fillMaxSize()) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
+                        // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
+                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                        }
                         }
                         // G5: the always-black gradient at the top, over the page and under the bar's buttons.
                         Box(

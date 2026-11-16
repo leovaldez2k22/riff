@@ -160,6 +160,29 @@ So the "plum" is not a flat page colour: it is a glow across the top third of th
   started from a playlist and then extended by "Add to queue" keeps the pink row, but one started from a song row does
   not mark a playlist. The phone's "Playing from" (Step 9) will decide the final rule.
 
+### Step 8 - the full player's notes
+
+- **No `SharedTransitionLayout`: the artwork's flight is a shared rect.** The brief's morph puts the bar and the overlay in
+  one `SharedTransitionLayout` with a shared `"player-artwork"` key. That layout would have to wrap the whole shell, which
+  also holds the title bar's caption buttons and their native hit regions and the pop-up layer, so the caption buttons
+  would sit inside the shared layout and the artwork could not be drawn above the gradient without also moving the
+  gradient. Instead the bar publishes its artwork rect (`LocalPlayerBarArtwork`) and the overlay interpolates from it to
+  the square with the same `GlassMotion.player` timing (`playerArtworkRect`), fading its own backdrop in and the bar's
+  artwork out (`LocalPlayerCover`). The result is the same bounds animation, it is testable (`PlayerMorphTest`), and it
+  avoids the flash the brief warns about because the bar's artwork is invisible while the overlay's copy is in flight.
+- **A click on the sidebar cannot close the player, because the sidebar is not visible.** The overlay covers the whole
+  workspace (the reference's full player does too), so the brief's "a click on the sidebar (if visible)" has no target;
+  Escape, ⌄, Back and any menu action that navigates all close it.
+- **Only the bar's artwork fades, not its whole content.** The brief asks for the bar's contents to fade with
+  `exit(selectionMs)`; the overlay's backdrop covers the bar within the first frames, so only the artwork is faded (to keep
+  the flight single). If the owner wants the title and controls to fade visibly, the backdrop's fade would have to be
+  slower, which would show the page under the player for longer.
+- **"Stats for nerds" opens today's Diagnostics page** (the only existing diagnostics surface) and closes the player;
+  Step 21 restyles the sheet.
+- **The ⌄ pill over a bright artwork reads slightly blue.** The `Pill` glass over the pink page picks up the lens's
+  vibrancy and reads cooler than the like and … circles over the darker half; the role and tint are the catalogue's, so
+  this is left as measured, not restyled by hand.
+
 ### Step 7 - the player bar's two notes
 
 - **The seek lyric floats at the bar's centre, not at the cursor.** The brief asks for R3.17's line to be kept, and

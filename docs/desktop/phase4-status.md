@@ -683,3 +683,84 @@ PASS_LOCAL: 1,350 tests / 268 suites, zero failures, one deliberate skip (`Kyant
 and source-drift PASS once `docs/desktop/ported-files.json`'s replay entry pointed at `PlayerTimeline.kt` (the file that
 carries the ported replay pill and mark) instead of the deleted `DesktopDock.kt`.
 
+## Step 8 - R4.8 - Full player: layout, open and close, visualizer
+
+**Done 16 November 2026.**
+
+### The overlay
+
+- `$D/ui/theme/ArtworkTone.kt` (new) - `Color.readableTone()` is the phone's 48 % artwork colour and
+  `rememberArtworkTone(track)` animates it over `artworkMs` (M9); `LocalPageTint` exposes it to the surfaces above the
+  player.
+- `$D/ui/theme/RiffImmersiveTokens.kt` (new) - nine parts of width for the artwork and seven for the controls, the 30 %
+  side fade, the stack threshold `stackBelowAspect` 1.25, the 48 dp side padding, the 44 dp circles, the 64 dp play
+  circle, the 40 dp visualizer and the rise distance.
+- `$D/ui/screens/FullPlayer.kt` (new) - `RiffFullPlayer` and its shell host `RiffPlayerHost`:
+  - **Not a route.** `HostSnapshot.playerOpen` drives it; `OpenFocusedPlayer` sets it (and a legacy
+    `SetRoute(FocusedPlayer)` does the same without changing the page), `CloseFocusedPlayer` clears it, and
+    `NavigateBack` closes the player before it would move the page, so opening adds no history entry.
+  - **Layout:** a 9 : 7 split - the square artwork at the window's height from the left edge, fading sideways over 30 %
+    of its width into the artwork's tone with the smoothstep stops, then the right column at 48 dp; below
+    `stackBelowAspect` the artwork sits centred on top and the controls below, as on the phone. The close ⌄ is a 40 dp
+    Pill circle at `RiffSpace.screenEdge`, under the title-bar gradient.
+  - **The right column in the phone's order:** title and artist (clicking the artist opens the artist page and closes the
+    player), the like and … as 44 dp Pill circles, the current lyric (cross-faded by its own change), the visualizer when
+    on, the seek bar (the bar's own `PlayerTimeline`), shuffle/previous/the 64 dp white play/next/repeat, the volume
+    slider with the speaker glyph, and the output row: "This PC" (opens the output device list) and Cast on the left,
+    lyrics, queue and mini-player circles on the right.
+  - **The … menu:** "Playback tools" (Sleep timer - showing its time left when running - Playback speed, Equalizer) and
+    "This song" (Add to playlist, View artist, View album, About this song, Share YouTube Music link, Stats for nerds) in
+    the phone's words. The tools open today's `SleepTimerTools`, `PlaybackSpeedControls` and `CanonicalEqualizerPanel`;
+    Add to playlist lists the eligible local/account playlists.
+  - **M23/M24:** the artwork flies between the bar's own rect (published by `LocalPlayerBarArtwork`) and the square,
+    interpolated by the open/close progress at `GlassMotion.player`, while the tone fades in and the column's six groups
+    rise in order. The bar fades its artwork out through `LocalPlayerCover` so the artwork is never in two places.
+    Reduced motion is a plain cross-fade with no bounds animation.
+
+### Tests
+
+- `$T/ui/FullPlayerTest.kt` (new, six tests): the column's order by semantics, the output row's two sides, the … menu's
+  two groups and eleven rows in order, Escape and ⌄ closing, the stack threshold at 900 x 900 and 1440 x 900, and the host
+  rule that opening adds no history entry while Back closes the player and leaves the page.
+- `$T/ui/PlayerMorphTest.kt` (new, five tests): `playerArtworkRect` at 0, 1, half way and clamped; the artwork's semantics
+  bounds at the bar's size at 0 and the square when open; reduced motion starting at the square; and closing taking the
+  overlay away while the bar's artwork stays.
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/08-full-player/`:
+
+- `Player-Bright`, `Player-Dark`, `Player-White-1440x900-1.0.png` - the overlay over Home: the square artwork at the
+  window's height fading sideways into the tone, the right column in order, the ⌄ at the top left under the gradient and
+  the output row with This PC and Cast on the left and the three circles on the right.
+- `Player-Visualizer-1440x900-1.0.png` - 24 bars above the seek bar (the still picture, as the gallery renders reduced).
+- `Player-Menu-1440x900-1.0.png` - the … menu: Playback tools (Sleep timer, Playback speed, Equalizer) and This song (Add
+  to playlist, View artist, View album, About this song, Share YouTube Music link, Stats for nerds).
+- `Player-Stacked-960x900-1.0.png` - the phone-like stack: the artwork centred on top, controls below.
+- `Player-Solid-1440x900-1.0.png` - Solid glass, same layout.
+- `M23-open-strip.png` - the artwork flying from the bar's rect and the column appearing.
+- `M24-close-strip.png` - the reverse; the last frames hand the artwork back to the bar.
+
+Checked:
+
+- [x] The split is nine parts of width for the artwork and seven for the controls; the artwork fades into the colour with
+      no visible seam, and the white text and the pink slider stay readable in Bright, Dark and White.
+- [x] The column reads title/artist, like and …, the seek bar, shuffle/previous/play/next/repeat, volume, then the output
+      row - the phone's order.
+- [x] ⌄ sits at the top left under the gradient, and the caption buttons above it stay drawn.
+- [x] The menu has both group headings and all eleven rows in the brief's words.
+- [x] The visualizer shows 24 bars above the seek bar; the stacked image has the artwork on top and the controls below.
+- [x] Solid keeps the same layout with opaque surfaces.
+- [x] The strips move the artwork between the bar's rect and the square; the headless sampler catches the ends and one
+      middle frame (M24's first frame is already near the bar), not every in-between.
+- [x] No image is blank or black, and no AWT window existed while rendering.
+
+Notes: the gallery's fixture track has no bitmap, so the artwork is its dominant colour as a flat block; the fade is the
+visible transition. The player images were rendered with reduced motion so the still picture and the final layout are
+captured deterministically; M23/M24 use the full motion.
+
+### Lane
+
+PASS_LOCAL: 1,361 tests / 270 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
+source-drift PASS.
+

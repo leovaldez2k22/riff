@@ -61,6 +61,8 @@ internal object RiffIcons {
     /** Owner, 16 November 2026: like is a heart everywhere, not the phone's star (the geometry lives in RiffHeartPaths.kt). */
     /** Recovery R4.6: the sidebar's playlist sort control (Material rounded sort). */
     val Sort:ImageVector by lazy { icon("Sort","M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z") }
+    /** R4.8: Cast, for the full player output row (Material rounded cast). */
+    val Cast:ImageVector by lazy { icon("Cast","M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z") }
     val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
     val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =

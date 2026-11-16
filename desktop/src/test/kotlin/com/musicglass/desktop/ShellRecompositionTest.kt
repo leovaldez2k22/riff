@@ -40,15 +40,19 @@ class ShellRecompositionTest {
         assertOnlyDockTimeRecomposes(WorkspaceRoute.Home, InspectorTab.Queue, setOf("shell", "sidebar", "stage", "inspector", "dock", "dock-time"))
 
     @Test fun focusedPlayerWithLyricsInspector_tickRecomposesOnlyTheDockTime() =
-        assertOnlyDockTimeRecomposes(WorkspaceRoute.FocusedPlayer, InspectorTab.Lyrics, setOf("shell", "sidebar", "stage", "inspector", "dock", "dock-time", "player-time"))
+        assertOnlyDockTimeRecomposes(WorkspaceRoute.FocusedPlayer, InspectorTab.Lyrics,
+            setOf("shell", "sidebar", "stage", "inspector", "dock", "dock-time"),
+            expectRoute = WorkspaceRoute.Home, overlay = true)
 
-    private fun assertOnlyDockTimeRecomposes(route: WorkspaceRoute, tab: InspectorTab, regions: Set<String>) = withOffscreenUi { ui ->
+    private fun assertOnlyDockTimeRecomposes(route: WorkspaceRoute, tab: InspectorTab, regions: Set<String>,
+        expectRoute: WorkspaceRoute = route, overlay: Boolean = false) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty(), "a window was open before the test")
         val host = hosts.create()
         host.dispatch(DesktopCommand.SetRoute(route))
         host.dispatch(DesktopCommand.ToggleInspector(tab))
         val snapshot = host.state.value
-        assertEquals(route, snapshot.currentRoute)
+        assertEquals(expectRoute, snapshot.currentRoute)
+        if (overlay) assertTrue(snapshot.playerOpen, "the command opens the overlay instead of changing the page")
         assertEquals(tab, snapshot.inspectorTab)
         val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, snapshot.inspectorTab)
         assertTrue(constraints.isInspectorVisible, "the inspector must be docked for this test")
