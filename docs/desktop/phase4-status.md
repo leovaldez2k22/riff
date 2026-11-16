@@ -799,9 +799,31 @@ the gallery and the lane are being finished.
 
 ### Gallery
 
-Pending: `09-player-panels/` has not been rendered yet (the step's images are the queue, lyrics and DJ panels, the hover
-row, the M25 and M27 strips and `Frame-NoInspector`).
+`artifacts/desktop/gallery/phase4/09-player-panels/`:
+
+- `Panel-Queue-Dark`, `Panel-Queue-White-1440x900-1.0.png` - the Queue panel below the caption bar: the header with
+  its ... and closing x, the DJ order button, "19 min left", the playing song with its pink mark, UP NEXT (4) with the
+  drag handles, up/down, song menu and remove, and the slim strip at the bottom; the artwork on the left is unchanged.
+- `Panel-Lyrics-1440x900-1.0.png` - the Lyrics panel: the fixture lyrics lines and the source/Retry header, the slim
+  strip below.
+- `Panel-DJ-1440x900-1.0.png` - DJ order in place of the queue: the explanation, the Build up/Steady/Wind down chips,
+  the analysis line and its own Close, with the strip.
+- `Frame-NoInspector-1440x900-1.0.png` - Library at 1440x900: the page runs to the window's edge, the bar floats below.
+
+Checked:
+
+- [x] The queue panel is the old queue's content with its time left, Up next and per-row controls; the artwork does not
+      move and the strip is at the column's bottom.
+- [x] The lyrics and DJ panels replace only the right column; the strip stays with the same seven controls.
+- [x] The frame has no inspector and no divider; Library uses the full width.
+
+Not rendered: `Panel-Queue-Hover` (the row's hover affordances), `M25-queue-strip` and `M27-reorder-strip`. The
+fixture queue has no autoplay rows, so the dimmed Autoplay section and its Refresh are not in the queue image either;
+R3.15's tests still cover them.
 
 ### Lane
 
-PENDING (the run after the gallery).
+PASS_LOCAL: 1,365 tests / 271 suites, zero failures, one deliberate skip (KyantSpikeTimingTest), provider-jvm PASS,
+source-drift PASS. The first run failed only DesignLintTest on the new ui/player/PlayerPanels.kt (six literal sizes and
+one non-ASCII mark); the strip's numbers moved to ui/theme/RiffPlayerStripTokens.kt and the comments are ASCII, after
+which the design lint and the lane pass.

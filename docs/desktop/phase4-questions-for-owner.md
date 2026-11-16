@@ -9,12 +9,13 @@ running when this report was written. **Nothing was pushed, published or opened 
 - R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
   (`b7c1963`, `9c19b5e`), R4.5 shell/title bar/transitions (`e5f8ef0`...`f895055`), the owner's answers (`95d76aa`),
   R4.5b living glow (`3b95aed`), R4.6 sidebar (`15ff290`), R4.7 player bar and volume pill (`b20ea3b`),
-  R4.8 full player (`54a0e63`), R4.9 part 1 (`f30d8f3`), R4.9 part 2 (the inspector removal; the last commit on
-  `desktop/foundation`).
-- **Step 9 is not finished:** the panels (Queue with its ... and x, the DJ order panel, Lyrics), the 56 dp slim strip, the
-  bar's lyrics button opening the player at Lyrics, and the removal of the inspector column (`InspectorPane.kt` deleted,
-  the stage takes its width) are in place and their tests pass. The `09-player-panels/` gallery is **not rendered**, so
-  its "must show" list is unchecked and the step is still "in progress" in the status and the audit.
+  R4.8 full player (`54a0e63`), R4.9 part 1 (`f30d8f3`), R4.9 part 2 (db577ac) and part 3 (the last commit on
+  desktop/foundation).
+- **Step 9 is nearly finished:** the panels (Queue with its ... and x, the DJ order panel, Lyrics), the 56 dp slim strip,
+  the bar's lyrics button opening the player at Lyrics and the inspector column's removal are in place, tested and the
+  lane passes (1,365 tests / 271 suites). Its queue, lyrics, DJ and no-inspector images are rendered and checked; the
+  row-hover image and the M25/M27 strips are **not rendered**, so the step stays "in progress" in the status and the
+  audit until they are.
 - **G1 (after Step 10) is not reached.** Steps 10-24 have not started.
 
 **Lanes:** the desktop lane passed after Steps 5, 5b, 6, 7 and 8 (last: 1,361 tests / 270 suites, zero failures, one
