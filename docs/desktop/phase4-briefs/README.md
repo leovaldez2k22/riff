@@ -29,17 +29,17 @@ Each brief is handed to a model on its own, together with this page. They're wri
 | 8 | R4.8 | [Full player: layout, open and close, visualizer](08-R4.8-full-player.md) | Step 7 | Hard |
 | 9 | R4.9 | [Queue, lyrics and DJ order inside the full player; the queue column goes](09-R4.9-player-panels.md) | Step 8 | Hard |
 | 10 | R4.10 | [Mini-player and tray](10-R4.10-mini-and-tray.md) | Step 8 | Medium |
-| **Owner gate G1:** the frame's gallery images. Stop and ask after Step 10. |||||
+| **Owner gate G1:** the frame's gallery images. **Deferred (owner, 16 November):** write the G1 entry after Step 10 and carry straight on; the owner reviews the frame and its fixes later. |||||
 | **C. Pages** |||||
-| 11 | R4.11 | [Home](11-R4.11-home.md) | G1 | Medium |
-| 12 | R4.12 | [Search: the drop-down and the results page](12-R4.12-search.md) | G1 | Medium |
+| 11 | R4.11 | [Home](11-R4.11-home.md) | Step 10 | Medium |
+| 12 | R4.12 | [Search: the drop-down and the results page](12-R4.12-search.md) | Step 10 | Medium |
 | 13 | R4.13 | [Podcasts and Radio; Discover goes](13-R4.13-podcasts-radio.md) | Step 11 | Easy |
-| 14 | R4.14 | [Library: shortcut row and tables](14-R4.14-library.md) | G1 | Medium |
-| 15 | R4.15 | [Playlist and album pages](15-R4.15-collections.md) | G1 | Hard |
+| 14 | R4.14 | [Library: shortcut row and tables](14-R4.14-library.md) | Step 10 | Medium |
+| 15 | R4.15 | [Playlist and album pages](15-R4.15-collections.md) | Step 10 | Hard |
 | 16 | R4.16 | [Artist page](16-R4.16-artist.md) | Step 15 | Medium |
 | 17 | R4.17 | [Downloads, Import and Blend](17-R4.17-downloads-import-blend.md) | Step 14 | Medium |
-| 18 | R4.18 | [Encore](18-R4.18-encore.md) | G1 | Medium |
-| 19 | R4.19 | [Account, Settings and Diagnostics](19-R4.19-account-settings.md) | G1 | Hard |
+| 18 | R4.18 | [Encore](18-R4.18-encore.md) | Step 10 | Medium |
+| 19 | R4.19 | [Account, Settings and Diagnostics](19-R4.19-account-settings.md) | Step 10 | Hard |
 | **D. Pop-ups** |||||
 | 20 | R4.20 | [Menus, tooltips and the shortcut panel](20-R4.20-menus-tooltips.md) | Step 3 | Medium |
 | 21 | R4.21 | [Dialogs, sheets, Sing, selection bar and notices](21-R4.21-dialogs-sheets.md) | Step 20 | Hard |
@@ -60,7 +60,7 @@ Your job is to finish every step in this list, one after another, without waitin
 - **After a step's commit, go straight on to the next step.** Don't stop to summarise or ask whether to continue. Write the step's section in `docs/desktop/phase4-status.md` (rule 9) and move on.
 - **Stop only for these reasons:**
   - a "Stop and ask" condition, from this page or the brief
-  - an owner gate: **G1** after Step 10, **G2** after Step 24
+  - owner gate **G2** after Step 24 (G1 is deferred: record it and continue)
   - a test that fails for a reason you can't fix within the brief
   - the end of the list
 - **When you stop,** say which step you were on, what is committed and what isn't, and give the exact question. At a gate, list the gallery folders the owner should open, and say what each image shows.
@@ -321,7 +321,7 @@ These add to Phase 3's rules 1–11.
 
 ## Owner gates
 
-- **G1, after Step 10:** the frame. Stop, and point the owner at `artifacts/desktop/gallery/phase4/05-*` to `10-*`. Ask: "Does the frame (sidebar, title bar, player bar, full player, queue and lyrics panels, mini-player, tray) look and move the way you designed it?" Carry on only after the owner answers. Apply what they ask before Step 11.
+- **G1, after Step 10 (deferred by the owner on 16 November: record it, don't stop):** the frame. Record it, and point the owner at `artifacts/desktop/gallery/phase4/05-*` to `10-*`. Ask: "Does the frame (sidebar, title bar, player bar, full player, queue and lyrics panels, mini-player, tray) look and move the way you designed it?" Carry on only after the owner answers. Apply what they ask before Step 11.
 - **G2, after Step 24:** everything. List the folders, the Owner screen checks in `unfinished-acceptance.md`, and the open questions below.
 
 ## Open questions, and what to do until they're answered
