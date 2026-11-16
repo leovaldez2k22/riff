@@ -43,6 +43,9 @@ class SidebarTest {
         fun node(description: String): SemanticsNode = nodes().first {
             it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { line -> line.toString() == description }
         }
+        fun lens(): SemanticsNode? = nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "sidebar_lens"
+        }
         fun selected(description: String): Boolean =
             node(description).config.getOrNull(SemanticsProperties.Selected) == true
         fun click(description: String) {
@@ -111,6 +114,21 @@ class SidebarTest {
         }
         assertEquals("", sidebarSelection(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "a"), emptyList()),
             "an album opened elsewhere selects nothing")
+    }
+
+    @Test fun theLensIsOnLibraryWhenLibraryOrItsSubPagesAreOpen() = withRig(320, 1000, emptyList(),
+        route = WorkspaceRoute.Library) { r ->
+        r.settle(12)
+        assertTrue(r.selected("Library"), "Library is selected when Library is open")
+        assertFalse(r.selected("Home"), "Home is not selected while Library is open")
+        val lens = r.lens() ?: error("the lens exists")
+        val libraryRow = r.node("Library").boundsInRoot
+        assertTrue(lens.boundsInRoot.top >= libraryRow.top - 1f && lens.boundsInRoot.bottom <= libraryRow.bottom + 1f,
+            "the lens sits on the Library row: lens ${lens.boundsInRoot}, row $libraryRow")
+        for (sub in listOf(WorkspaceRoute.Downloads, WorkspaceRoute.Encore, WorkspaceRoute.ImportPlaylist)) {
+            assertEquals("route:Library", sidebarSelection(sub, RouteArgs(), emptyList()), "$sub selects Library")
+        }
+        assertFalse(r.selected("Podcasts"))
     }
 
     @Test fun thePlayingPlaylistSaysSoAndHoveringOffersItsMenu() = withRig(320, 1000,

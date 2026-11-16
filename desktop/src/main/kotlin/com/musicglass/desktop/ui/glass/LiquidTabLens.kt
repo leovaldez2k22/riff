@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -67,7 +68,7 @@ internal fun RiffTabLens(bounds: List<Rect>, selected: Int, modifier: Modifier =
     val rect = frame.rect
     val capsule = RoundedCornerShape(50)
     Box(
-        modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+        modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }.testTag("sidebar_lens")
             .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() })
             .graphicsLayer {
                 scaleY = 1f + frame.stretchY
