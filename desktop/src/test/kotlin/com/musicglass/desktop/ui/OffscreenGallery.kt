@@ -271,7 +271,7 @@ internal object OffscreenGallery {
                 RiffTheme(true){CompositionLocalProvider(LocalDesktopHost provides host,LocalMotionPolicy provides MotionPolicy(true,1f),
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)){
                     RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){
-                        Box(Modifier.fillMaxSize()){TitleBar(TitleBarState("Library",false,false,canGoBack=true,canGoForward=false),{})}
+                        Box(Modifier.fillMaxSize()){TitleBar(TitleBarState(mini=false,maximized=false,canGoBack=true,canGoForward=false),{})}
                     }
                 }}
             }
@@ -355,7 +355,7 @@ internal object OffscreenGallery {
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality) {
             Column(Modifier.fillMaxSize()) {
-                TitleBar(TitleBarState(if(snapshot.windowMode==WindowMode.Main)snapshot.currentRoute.label else "Mini player",snapshot.windowMode!=WindowMode.Main,false),{})
+                TitleBar(TitleBarState(snapshot.windowMode!=WindowMode.Main,false),{})
                 DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
             }
             }

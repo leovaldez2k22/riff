@@ -63,7 +63,7 @@ class PopupAndMotionTest {
     }
     @Test fun captionCloseClickKeepsNativeMaximizeHitRegion() {
         val actions=mutableListOf<CaptionAction>();var maximize=java.awt.Rectangle()
-        val scene=ImageComposeScene(900,100,Density(1f),Dispatchers.Unconfined) {RiffTheme(true){TitleBar(TitleBarState("Home",false,false),{actions+=it},onMaximizeBounds={maximize=it})}}
+        val scene=ImageComposeScene(900,100,Density(1f),Dispatchers.Unconfined) {RiffTheme(true){TitleBar(TitleBarState(mini=false,maximized=false),{actions+=it},onMaximizeBounds={maximize=it})}}
         try {
             repeat(4){frame(scene,it*16_000_000L)}
             assertEquals(46,maximize.width);assertEquals(44,maximize.height)
@@ -83,7 +83,9 @@ class PopupAndMotionTest {
                 entry.value=NavEntry(WorkspaceRoute.Settings,RouteArgs(),"settings")
                 frame(scene,100_000_000L);val middle=frame(scene,140_000_000L)
                 val last=frame(scene,1_000_000_000L)
-                assertEquals(0xff0000ff.toInt(),last);assertNotEquals(last,middle,"reduced=$reduced")
+                assertEquals(0xff0000ff.toInt(),last)
+                // R4.5: reduced motion has no transition at all, so there is no special middle frame.
+                if(reduced)assertEquals(last,middle,"reduced motion swaps at once") else assertNotEquals(last,middle,"the transition is visible mid-way")
             }finally{scene.close()}
         }
     }
