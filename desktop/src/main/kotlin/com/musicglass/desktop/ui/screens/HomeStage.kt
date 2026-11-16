@@ -1,5 +1,9 @@
 package com.musicglass.desktop
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
@@ -9,39 +13,90 @@ import com.musicglass.data.PageState
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
     val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false)
 
+/**
+ * Recovery R4.11 (vision 2.1): Home as the owner's reference. The page title, the mood chips ("All" + the provider's
+ * moods, never a fixed list), the mood photo behind the top 60 % of the page (M10), one row of large speed-dial tiles
+ * (G19, M40), then the provider's own shelves with their names inside the artwork (G18, G20). The feed cross-fades when
+ * a chip changes (M6); each section rises in once per visit (M35).
+ */
 @Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
     recompositionProbe("stage")
     LaunchedEffect(state.mixOwner,state.initialized){if(state.initialized)dispatch(DesktopCommand.LoadEncoreMixes)}
     LaunchedEffect(Unit){if(state.feed==PageState.Empty)dispatch(DesktopCommand.LoadHome())}
+    val motion=LocalMotionPolicy.current
     val shelves=(state.feed as? PageState.Ready)?.items.orEmpty()
     val speed=withSpeedDialPins(state.pins,homeSpeedDialCandidates(emptyList(),shelves))
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-        item {Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            RiffText("Home",style=RiffText.largeTitle)
-            RiffButton("Refresh",{dispatch(DesktopCommand.LoadHome())})
-        }}
-        if(state.filters&&state.moods.isNotEmpty())item {HomeMoods(state.moods,state.mood,dispatch)}
-        if(state.filters&&state.mood!=null&&photos!=null)item {MoodPhotograph(state.mood.title,photos)}
-        when(val feed=state.feed) {
-            PageState.Loading->item{RiffText("Loading Home…",color=RiffColors.muted)}
-            is PageState.Ready->if(feed.cached)item{RiffText("Showing cached Home",color=RiffColors.muted)}
-            is PageState.Failed->item{Column {RiffText(feed.message,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(DesktopCommand.LoadHome())});if(offlineDownloadsShortcut(feed.message,state.offline))RiffLink("Go to Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})}}
-            is PageState.Unsupported->item{RiffText(feed.reason,color=RiffColors.muted,maxLines=3)}
-            PageState.Empty,PageState.NotFound->item{RiffText("No Home recommendations are available.",color=RiffColors.muted)}
-        }
-        if(speed.isNotEmpty())item{SpeedDial(speed,state.pins,dispatch,state.owner)}
-        if(state.mixes.isNotEmpty())item{EncoreMixShelf(state.mixes,dispatch)}
-        homeDiscoveryShelves(shelves).forEach {shelf->
-            item(key="shelf:${shelf.title}") {
-                RiffShelf(shelf.title,trailing={shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))})}}){
-                    items(shelf.cards,key={it.key()}){card->ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner)}
+    val labels=remember(state.moods){listOf("All")+state.moods.map{it.title}}
+    val selected=remember(state.moods,state.mood){
+        val index=state.moods.indexOfFirst{it==state.mood}
+        if(state.mood==null||index<0)0 else index+1
+    }
+    Box(modifier.fillMaxSize()) {
+        // M10: the picked mood's photo sits behind the page, over the artwork mesh and under the shell's glass.
+        if(state.filters&&state.mood!=null&&photos!=null)MoodBackdrop(state.mood,photos)
+        RiffLazyColumn(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
+            verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+            item(key="home-header") {
+                Column(Modifier.fillMaxWidth().riseIn(0),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                    RiffText("Home",style=RiffPage.title)
+                    if(state.filters)RiffChipGroup(labels,selected,onSelect={index->
+                        dispatch(DesktopCommand.SelectHomeMood(if(index==0)null else state.moods.getOrNull(index-1)))
+                    })
+                }
+            }
+            item(key="home-feed") {
+                // M6: the feed cross-fades when the chip changes; leaving is a quarter quicker than arriving.
+                AnimatedContent(targetState=state.mood?.title,label="home feed",
+                    transitionSpec={
+                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
+                    }) { _ ->
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+                        HomeFeedBody(state,shelves,speed,dispatch)
+                    }
                 }
             }
         }
-        if(state.localTracks.isNotEmpty()) {
-            item{RiffText("On this device",style=RiffText.sectionHeading)}
-            items(state.localTracks.take(12),key={songSelectionKey(it)}){song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
-        }else if(shelves.isEmpty())item{RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted)}
-        (state.feed as? PageState.Ready)?.cursor?.let{cursor->item{RiffButton("Load more",{dispatch(DesktopCommand.LoadHome(cursor))})}}
     }
+}
+
+/** The feed below the chips: speed dial, mixes, every provider shelf in its own order, the device's songs and the rest. */
+@Composable private fun HomeFeedBody(state:HomeScreenState,shelves:List<ProviderHomeSection>,
+    speed:List<ProviderHomeCard>,dispatch:HostCommandSink) {
+    when(val feed=state.feed) {
+        PageState.Loading->RiffText("Loading Home…",color=RiffColors.muted)
+        is PageState.Ready->if(feed.cached)RiffText("Showing cached Home",color=RiffColors.muted)
+        is PageState.Failed->Column(Modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            RiffText(feed.message,color=RiffColors.muted,maxLines=3)
+            RiffButton("Retry",{dispatch(DesktopCommand.LoadHome())})
+            if(offlineDownloadsShortcut(feed.message,state.offline))
+                RiffLink("Go to Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})
+        }
+        is PageState.Unsupported->RiffText(feed.reason,color=RiffColors.muted,maxLines=3)
+        PageState.Empty,PageState.NotFound->RiffText("No Home recommendations are available.",color=RiffColors.muted)
+    }
+    if(speed.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(1)){SpeedDial(speed,state.pins,dispatch,state.owner)}
+    if(state.mixes.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(2)){EncoreMixShelf(state.mixes,dispatch)}
+    homeDiscoveryShelves(shelves).forEachIndexed { index,shelf->
+        Box(Modifier.fillMaxWidth().riseIn(3+index)) {
+            RiffShelf(shelf.title,height=RiffDesktop.providerTileWidth,trailing={
+                shelf.more?.let{more->RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,
+                    params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))})}
+            }){
+                items(shelf.cards,key={it.key()}){card->
+                    ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner)
+                }
+            }
+        }
+    }
+    if(state.localTracks.isNotEmpty()) {
+        Column(Modifier.fillMaxWidth().riseIn(3+homeDiscoveryShelves(shelves).size),
+            verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            RiffText("On this device",style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
+            state.localTracks.take(12).forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
+        }
+    }else if(shelves.isEmpty()&&speed.isEmpty()){
+        RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted)
+    }
+    (state.feed as? PageState.Ready)?.cursor?.let{cursor->RiffButton("Load more",{dispatch(DesktopCommand.LoadHome(cursor))})}
 }

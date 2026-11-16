@@ -1,9 +1,13 @@
 package com.musicglass.desktop
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -11,15 +15,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+
+/** The tile's shape: artists are round, everything else is the artwork's rounded square (vision 2.1). */
+internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "circle" else "rounded"
 
 /**
- * Recovery R3.9: a hovered song tile shows a round Play button over its artwork's bottom-right; the rest of the tile
- * keeps its click. Collection tiles open their collection and get no button, because playing one would need a request.
- * [forcedHover] exists for the gallery, where no pointer moves.
+ * Recovery R4.11 (vision 2.1, G18-G20, M41): a tile with its name INSIDE the artwork on the phone's black gradient, the
+ * artist variant round, and on hover a 44 dp Pill play circle at the bottom right over artwork darkened by 12 % - no
+ * lift, no zoom. The circle plays; the rest of the tile opens. [size] and [nameSize] let the speed dial draw the same
+ * tile larger; [forcedHover] is the gallery's stand-in for a pointer.
  */
-@Composable internal fun ProviderTile(card:ProviderHomeCard,pinned:Boolean,dispatch:HostCommandSink,compact:Boolean=false,owner:String=com.musicglass.data.Scopes.GUEST,forcedHover:Boolean=false) {
+@Composable internal fun ProviderTile(card:ProviderHomeCard,pinned:Boolean,dispatch:HostCommandSink,compact:Boolean=false,owner:String=com.musicglass.data.Scopes.GUEST,forcedHover:Boolean=false,
+    size: Dp = RiffDesktop.providerTileWidth, nameSize: TextUnit = RiffHome.shelfName) {
     val extra=listOf(MenuAction("pin",if(pinned)"Unpin from speed dial"else"Pin to speed dial",RiffIcons.Add){dispatch(DesktopCommand.PinHomeCard(card,!pinned))})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
@@ -29,15 +46,50 @@ import androidx.compose.ui.semantics.semantics
         }else {
             val interaction=remember{MutableInteractionSource()}
             val hovered by interaction.collectIsHoveredAsState()
-            Column(Modifier.width(RiffDesktop.providerTileWidth).hoverable(interaction).riffClickable(label=card.title,onClick=action).padding(RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner))) {
-                    if((hovered||forcedHover)&&card.videoId!=null)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.tight)
-                        .semantics {contentDescription="Play ${card.title}"}) {
-                        RiffPrimaryPlayButton(playing=false){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
+            val shown=hovered||forcedHover
+            val motion=LocalMotionPolicy.current
+            val playAlpha by animateFloatAsState(if(shown&&card.videoId!=null)1f else 0f,
+                GlassMotion.timed(GlassMotion.selectionMs,motion),label="tile play alpha")
+            val playScale by animateFloatAsState(if(shown&&card.videoId!=null)1f else .9f,
+                GlassMotion.timed(GlassMotion.selectionMs,motion),label="tile play scale")
+            val round=card.kind==CatalogKind.Artist
+            val shape=if(round)CircleShape else RoundedCornerShape(RiffRadius.artwork)
+            Box(Modifier.width(size).hoverable(interaction)
+                .riffClickable(label=card.title,onClick=action)
+                .semantics{contentDescription=card.title}
+                .testTag("tile:${card.title}")) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+                    .semantics{contentDescription="artwork:${card.title}"}
+                    .testTag(if(round) "tile_artwork_round:${card.title}" else "tile_artwork:${card.title}")) {
+                    Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
+                    Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
+                    if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
+                    // The phone's scrim: the lower 40 % under the one-line name.
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f-RiffHome.scrimStart)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=RiffHome.scrimLow),Color.Black.copy(alpha=RiffHome.scrimHigh)))))
+                    RiffText(card.title, style=RiffText.rowTitle.copy(fontSize=nameSize, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
+                        modifier=Modifier.align(if(round)Alignment.BottomCenter else Alignment.BottomStart)
+                            .then(if(round)Modifier.fillMaxWidth().padding(start=RiffHome.namePad,end=RiffHome.namePad,
+                                bottom=RiffHome.roundNamePad) else Modifier.padding(RiffHome.namePad)))
+                    if(playAlpha>0f)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
+                        .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
+                        RiffTooltip("Play ${card.title}") {
+                            Box(Modifier.fillMaxSize().clip(CircleShape).riffGlass(RiffGlassRole.Pill,CircleShape)
+                                .riffClickable(role=Role.Button,label="Play ${card.title}",hover=HoverKind.None){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
+                                .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
+                                RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
+                            }
+                        }
                     }
                 }
-                RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)
             }
         }
     }
+}
+
+/** The play circle's fade and scale without touching the tile's geometry (M41: 0.9 -> 1, no lift). */
+private fun Modifier.grafics(alpha: Float, scale: Float) = this.graphicsLayer {
+    this.alpha = alpha; scaleX = scale; scaleY = scale
 }

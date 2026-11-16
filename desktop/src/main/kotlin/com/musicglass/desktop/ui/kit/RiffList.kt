@@ -68,11 +68,11 @@ import kotlinx.coroutines.flow.collect
 @Composable internal fun RiffLazyRow(
     modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,horizontalArrangement:Arrangement.Horizontal=Arrangement.Start,
-    verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,content:LazyListScope.()->Unit
+    verticalAlignment:Alignment.Vertical=Alignment.Top,userScrollEnabled:Boolean=true,scrollbar:Boolean=true,content:LazyListScope.()->Unit
 ) {
     Box(modifier) {
         LazyRow(Modifier.fillMaxSize(),state,contentPadding,reverseLayout,horizontalArrangement,verticalAlignment,userScrollEnabled=userScrollEnabled,content=content)
-        RiffScrollbar(state,true,Modifier.align(Alignment.BottomCenter).fillMaxWidth())
+        if(scrollbar)RiffScrollbar(state,true,Modifier.align(Alignment.BottomCenter).fillMaxWidth())
     }
 }
 
