@@ -46,6 +46,11 @@ internal class ProviderCommands(private val host: HostContext) {
                     mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches-accounts.token.value.scope)
                     persistPlaybackSnapshot()
                 }
+                is DesktopCommand.RemoveRecentSearch -> {
+                    mutableState.value=snapshot.copy(recentSearches=SearchHistoryStore.remove(snapshot.recentSearches,
+                        accounts.token.value.scope,command.query))
+                    persistPlaybackSnapshot()
+                }
                 is DesktopCommand.SetSearchQuery -> search(command.query)
                 is DesktopCommand.BrowseProvider -> browse(command)
                 DesktopCommand.SignIn,DesktopCommand.SignOut -> navigate(WorkspaceRoute.Account)

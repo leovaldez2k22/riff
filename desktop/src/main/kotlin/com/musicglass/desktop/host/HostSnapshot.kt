@@ -69,6 +69,8 @@ internal sealed interface DesktopCommand {
     data object LoadAccountLibrary:Provider
     data object RefreshAccountLibrary:Provider
     data object ClearSearchHistory:Provider
+    /** R4.12: one past search removed from the drop-down. */
+    data class RemoveRecentSearch(val query:String):Provider
     data class SetSearchQuery(val query: String) : Provider
     data class SetSearchMode(val mode:SearchMode):Provider
     data class SubmitSearch(val query:String): Provider
