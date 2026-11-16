@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -35,7 +36,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -74,6 +77,11 @@ internal fun PlayerBar(
     // the icon's exit is the pop-up's opening, not the user leaving. Once the pointer has been on the pill, its own exit
     // is the leave and closes the pill 250 ms later; a click anywhere else or Escape closes it sooner.
     var pillWasHovered by remember { mutableStateOf(false) }
+    // Owner fix 5: a drag reports its position so the line floats above the bar, clear of the play circle.
+    var seekDrag by remember { mutableStateOf<SeekDrag?>(null) }
+    var barOrigin by remember { mutableStateOf(Offset.Zero) }
+    var barWidth by remember { mutableFloatStateOf(0f) }
+    var bubbleWidth by remember { mutableFloatStateOf(0f) }
     val closeTimer = remember { androidx.compose.animation.core.Animatable(0f) }
     val hoverNow by androidx.compose.runtime.rememberUpdatedState(pillHovered)
     val iconSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -93,7 +101,9 @@ internal fun PlayerBar(
             if (!hoverNow) volumeOpen = false
         }
     }
-    RiffGlassSurface(RiffGlassRole.Chrome, modifier.fillMaxWidth().height(RiffPlayerBar.height), RoundedCornerShape(50)) {
+    Box(modifier.fillMaxWidth().height(RiffPlayerBar.height)
+        .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
+    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(50)) {
         Row(Modifier.fillMaxSize().onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {
             // Left: artwork, the rolling title and artist, and the heart.
@@ -163,7 +173,7 @@ internal fun PlayerBar(
                 Spacer(Modifier.height(RiffDesktop.microInset))
                 Box(Modifier.widthIn(max = RiffPlayerBar.seekMax).fillMaxWidth()) {
                     PlayerTimeline(position, currentTrack.durationMs, onSeek, target?.positionMs, onReplayJump,
-                        seekLyric = seekLyric, loadedMs = loadedMs)
+                        seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it })
                 }
             }
             // Right, in the vision's order.
@@ -191,18 +201,40 @@ internal fun PlayerBar(
                 ToggleBarIcon(RiffIcons.RepeatOne, "Repeat: $repeatMode", repeatMode != RepeatMode.Off, onToggleRepeat,
                     if (repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat)
                 ToggleBarIcon(RiffIcons.Shuffle, "Shuffle", isShuffle, onToggleShuffle, RiffIcons.Shuffle)
-                ToggleBarIcon(RiffIcons.Lyrics, "Sing", isSing, onSing, RiffIcons.Lyrics)
+                ToggleBarIcon(RiffIcons.Sing, "Sing", isSing, onSing, RiffIcons.Sing)
             }
         }
     }
+    // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
+    seekDrag?.let { drag ->
+        val line = seekLyric?.invoke(drag.positionMs)
+        if (line != null) {
+            val heightPx = with(density) { RiffPlayerBar.lyricBubbleHeight.toPx() }
+            val liftPx = with(density) { RiffPlayerBar.lyricBubbleLift.toPx() }
+            val x = ((drag.centreX - barOrigin.x).coerceIn(120f, (barWidth - 120f).coerceAtLeast(120f)))
+            Box(Modifier.offset { IntOffset((x - bubbleWidth / 2f).roundToInt(), (-heightPx - liftPx).roundToInt()) }
+                .height(RiffPlayerBar.lyricBubbleHeight).widthIn(max = RiffPlayerBar.lyricBubbleMaxWidth)
+                .onGloballyPositioned { bubbleWidth = it.size.width.toFloat() }
+                .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50))
+                .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.Center) {
+                RiffText(line, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1)
+            }
+        }
+    }
+
     // The volume pill, entirely above the bar with the gap.
     if (volumeOpen) {
         val gap = gapPx(density)
+        // Owner fix 7: the pill is 52 dp wide but the speaker's target is 36, so the anchor is widened around the
+        // icon's centre. A left-aligned anchor put the pill 8 px right of its own contents and the icon.
+        val half = with(density) { RiffPlayerBar.volumeWidth.toPx() / 2f }
+        val centreX = (volumeIcon.left + volumeIcon.right) / 2f
         val anchor = if (barBounds != Rect.Zero && volumeIcon != Rect.Zero)
-            Rect(volumeIcon.left, barBounds.top - gap, volumeIcon.right, barBounds.top - gap) else null
+            Rect(centreX - half, barBounds.top - gap, centreX + half, barBounds.top - gap) else null
         if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false },
             { pillHovered = it })
     }
+}
 }
 
 private fun Float.sign(): Float = if (this < 0f) -1f else 1f
