@@ -438,3 +438,19 @@ the real Home page.
 
 PASS_LOCAL: 1,330 tests / 265 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
 PASS, source-drift PASS. Two more suites than Step 4 (`NavigationDirectionTest` and `RouteTransitionTest`).
+## Owner's answers (16 November 2026, morning)
+
+One commit, as the owner asked.
+
+- **Like is a heart.** The heart geometry already existed in `$D/RiffHeartPaths.kt`; it now also provides
+  `RiffIcons.like` / `RiffIcons.likeFilled`, built from the same path data, so every surface shares one shape. The player
+  bar draws `RiffLikeIcon(saved, pink when saved, 20 dp)` instead of its own Canvas path. The full player, mini-player,
+  tray menu and song rows (Steps 8, 10, 14, 20) use the same two icons. The old star wording and its `RiffIcons` entry
+  never existed on this branch; the README's "star" line is now answered.
+- **Menus' frost stays at 22 dp.** No code change; `RiffGlassRoles.menuBlur` remains `RiffMenu.blur`'s 22 dp from Step 2.
+- **The switch thumb is draggable through the kit.** `RiffLiquidSwitch` gained an optional `onCheckedChange`: a horizontal
+  drag carries the thumb with the pointer (after the pointer slop, marked `// motion: gesture`), and letting go lands on
+  the nearer side, past half-way deciding; a drag below the slop stays the row's tap. `SwitchFace(checked)` forwards the
+  callback and `RiffSwitchRow` passes its own, so every settings/sidebar switch is draggable without touching a screen.
+  The travel and settle still come from `GlassMotion`, and reduced motion snaps. New test:
+  `LiquidControlsTest.draggingTheSwitchThumbLandsOnTheNearerSide` (one decision, on, past half-way; none below the slop).

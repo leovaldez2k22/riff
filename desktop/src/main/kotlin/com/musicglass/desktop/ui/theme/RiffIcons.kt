@@ -58,6 +58,9 @@ internal object RiffIcons {
     val ChevronRight:ImageVector by lazy { icon("ChevronRight","M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z") }
     /** Recovery R3.10: the title bar's history buttons (Material rounded arrow_back/forward). */
     val Forward:ImageVector by lazy { icon("Forward","M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z") }
+    /** Owner, 16 November 2026: like is a heart everywhere, not the phone's star (the geometry lives in RiffHeartPaths.kt). */
+    val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
+    val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =
         ImageVector.Builder(name,RiffSpace.icon,RiffSpace.icon,viewport,viewport)
             .addPath(pathData=PathParser().parsePathString(data).toNodes(),fill=SolidColor(Color.White)).build()

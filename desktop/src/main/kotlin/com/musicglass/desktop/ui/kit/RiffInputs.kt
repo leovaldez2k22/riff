@@ -32,7 +32,7 @@ import androidx.compose.ui.semantics.*
             description?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted,maxLines=2)}
         }
         Spacer(Modifier.width(RiffDesktop.cardInset))
-        SwitchFace(checked)
+        SwitchFace(checked) { onCheckedChange(it) }
     }
 }
 

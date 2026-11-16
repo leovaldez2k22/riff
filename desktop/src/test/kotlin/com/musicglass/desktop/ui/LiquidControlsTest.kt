@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -102,6 +103,32 @@ class LiquidControlsTest {
             assertTrue(shown != null, "the thumb is still drawn")
             assertEquals(22, shown!!.first, "on, it has travelled the 20 dp")
         }
+    }
+
+    @Test fun draggingTheSwitchThumbLandsOnTheNearerSide() {
+        fun drag(distancePx: Float): Pair<Int, Boolean> {
+            val changes = mutableListOf<Boolean>()
+            var answer = false
+            rig({ RiffLiquidSwitch(false, onCheckedChange = { changes += it; answer = it }) }) { scene ->
+                scene.frames()
+                scene.sendPointerEvent(PointerEventType.Press, Offset(20f, 24f),
+                    buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+                scene.frames(1)
+                var x = 20f
+                repeat(10) {
+                    x += distancePx / 10f
+                    scene.sendPointerEvent(PointerEventType.Move, Offset(x, 24f),
+                        buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+                    scene.frames(1)
+                }
+                scene.sendPointerEvent(PointerEventType.Release, Offset(x, 24f),
+                    buttons = androidx.compose.ui.input.pointer.PointerButtons())
+                scene.frames()
+            }
+            return changes.size to answer
+        }
+        assertEquals(1 to true, drag(40f), "dragged past half-way: one decision, on")
+        assertEquals(0 to false, drag(6f), "below the slop the thumb does not move; the row keeps the tap")
     }
 
     @Test fun spaceTogglesTheSwitchRow() {
