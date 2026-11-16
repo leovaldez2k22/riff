@@ -108,6 +108,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     modifier = Modifier.width(sidebarWidth), account = hostSnapshot.accountState,
                     accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
+                    avatarKey = remember(hostSnapshot.accountState) {
+                        val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                            ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                        url?.let { host.artworkRepository?.cachedKeyForUrl(it) }
+                    },
                     accountColor = RiffColors.pink, playlists = sidebarPlaylists,
                     onOpenPlaylist = { id ->
                         val playlist = sidebarPlaylists.firstOrNull { it.id == id }
