@@ -146,7 +146,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 
 
 
-@Composable internal fun SwitchFace(checked:Boolean)=RiffLiquidSwitch(checked)
+@Composable internal fun SwitchFace(checked:Boolean,onCheckedChange:((Boolean)->Unit)?=null)=RiffLiquidSwitch(checked,onCheckedChange=onCheckedChange)
 
 @Composable internal fun SliderFace(fraction:Float,held:Boolean)=LiquidSliderFace(fraction,held)
 
