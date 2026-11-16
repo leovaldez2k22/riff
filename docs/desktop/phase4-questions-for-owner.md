@@ -35,7 +35,7 @@ the known `CollectionGridTest` flake once; it passed alone and the final run was
 
 **Open questions, most important first:**
 
-1. **The plum colour** (Step 5, blocker for the background only).
+1. ~~**The plum colour**~~ answered 16 November: see Step 5 below.
 2. **Like button: star or heart** — still unanswered; the phone's star is kept, so the code uses a star.
 3. **Menus' frost** reads lighter than dialogs' at the same 22 dp (Step 3); raise `RiffGlassRoles.menuBlur` if wanted.
 4. **The switch thumb's drag** is not wired (Step 4); the row's tap is.
@@ -110,6 +110,20 @@ Not reached yet.
   picture is not in the repository (only `references/R01–R04` and `docs/desktop/baselines/`). The brief says to stop and
   ask rather than guess a colour, so the page keeps `RiffColors.ink` and no `RiffColors.plum` was added. Question: send
   the reference, or give the hex. Everything else in Step 5 is built.
+
+**Answered 16 November 2026 (owner).** The owner's Home reference is now in the repository:
+[references/home-reference-2026-11-16.webp](references/home-reference-2026-11-16.webp) (2000 × 1422). Sampled from it:
+
+| Where | Colour |
+|---|---|
+| Top left, behind "Home" | `#291339` |
+| Top middle | `#1A0D30` |
+| Top right (a cooler blue-violet) | `#162545` |
+| Below the speed dial, right edge | `#03060B` |
+| Bottom | `#000000` |
+
+So the "plum" is not a flat page colour: it is a glow across the top third of the window, plum on the left shading to blue-violet on the right, fading to near-black by about 30 % of the height. Build it that way: `RiffColors.plum = #1A0D30` as the base glow colour, `plumWarm = #291339` and `plumCool = #162545` for the two ends, drawn as a soft gradient behind the top of the stage, under the artwork mesh's scrim, fading to the existing ink by 30 % of the window's height. The Solid quality uses the same gradient. Sample the image again yourself if you need more points (`python -I` with Pillow). Then mark Step 5 done and continue with Step 6.
+
 - **Scroll-under comes with the pages.** `LocalStageInsets` is provided by the stage and documented for the screens, but
   today's page content does not consume it yet, so the workspace starts below the bar (nothing hides under the buttons).
   Steps 11–18 move each page's first content inside its scroll container using the insets, which is when pages will
