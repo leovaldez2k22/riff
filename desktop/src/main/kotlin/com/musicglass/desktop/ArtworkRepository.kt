@@ -80,6 +80,18 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             evictDisk(digest);result
         }finally{mutex.unlock()}
     }
+    /**
+     * Owner fix 6: the artwork key for an account avatar URL only if it is already cached (no request). The avatar is
+     * obtained through the same artwork cache when the account signs in; the sidebar never fetches.
+     */
+    fun cachedKeyForUrl(url: String): String? {
+        if (!url.startsWith("https://")) return null
+        val ref = File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$url") + ".ref")
+        if (!ref.isFile || ref.length() > 128) return null
+        val key = try { ref.readText().trim() } catch (_: Exception) { return null }
+        return key.takeIf { it.matches(Regex("[0-9a-f]{64}")) && metadata(it) != null }
+    }
+
     fun metadata(key:String):CachedArtwork? {
         require(key.matches(Regex("[0-9a-f]{64}")))
         val image=File(directory,"$key.png");val metadata=File(directory,"$key.json")
