@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
@@ -150,12 +151,22 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                 val isCurrentlyDragged = entry.queueId == draggingEntryId
                 var isRowFocused by remember { mutableStateOf(false) }
 
+                val rowMotion = LocalMotionPolicy.current
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // R4.9 (M27): a reordered row fades in, slides to its new place and fades out when removed.
+                        .animateItem(fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
+                            placementSpec = GlassMotion.settle(rowMotion),
+                            fadeOutSpec = GlassMotion.exit(GlassMotion.selectionMs, rowMotion))
                         .offset {
                             if (isCurrentlyDragged) IntOffset(0, dragOffsetPx.roundToInt())
                             else IntOffset.Zero
+                        }
+                        .graphicsLayer {
+                            val grow = if (isCurrentlyDragged) 1.02f else 1f
+                            scaleX = grow
+                            scaleY = grow
                         }
                         .zIndex(if (isCurrentlyDragged) 10f else 1f)
                         .clip(RoundedCornerShape(RiffDesktop.cardInset))
