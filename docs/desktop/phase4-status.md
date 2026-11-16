@@ -827,3 +827,47 @@ PASS_LOCAL: 1,365 tests / 271 suites, zero failures, one deliberate skip (KyantS
 source-drift PASS. The first run failed only DesignLintTest on the new ui/player/PlayerPanels.kt (six literal sizes and
 one non-ASCII mark); the strip's numbers moved to ui/theme/RiffPlayerStripTokens.kt and the comments are ASCII, after
 which the design lint and the lane pass.
+
+## Step 10 - R4.10 - Mini-player and tray
+
+**In progress 16 November 2026.** The mini player and the tray's state are built and their tests pass; the gallery is
+rendered and being checked; the lane follows.
+
+### Mini player
+
+- `$D/MiniPlayer.kt` rebuilt around the artwork's readable tone (`rememberArtworkTone`): a vertical tone gradient to near
+  black, the artwork fading into it, and the two layouts cross-fading (M29, `screenMs`):
+  - **Compact:** 96 dp artwork on the left, the title (rolling on a song change, M16) and artist, Pill-glass circles for
+    previous, play/pause, next and the heart, the seek bar with both times, and the top-right corner holding back to the
+    full window, lyrics and the pin.
+  - **Expanded:** the artwork across the top 40 % fading down into the tone, the synced lyrics (`LyricsView`, Mini
+    surface), the controls, the seek and a compact chevron; the same corner row.
+  - **Back to full** sets the main window and opens the full player (the vision's "returns with the full player open");
+    the pin toggles always-on-top through the existing setting; the window remains the main window resized (G1 asks
+    whether a second OS window is wanted).
+- `$D/DesktopWorkspace.kt` passes the saved state and the heart's action (account write when possible, local save
+  otherwise).
+
+### Tray
+
+- `$D/WindowsTray.kt` / `OSIntegrationContract.kt`: the tooltip is "Riff · title — artist" cut to 127 characters
+  (`trayTooltip`), and the native menu now holds the song row, Like, Previous, Play/Pause, Next, Repeat, a separator, Open
+  Riff, Mini-player and Sleep timer (with the time left while running), then Quit on its own. `TrayState` carries the
+  labels; the coordinator updates them and routes the new actions (like = the same save/account rule, repeat, mini
+  window, sleep = Settings where the timer's tools live).
+- The brief's Compose glass menu at the cursor is **not built**: the tray is an AWT `PopupMenu`. This is the G1 question.
+
+### Tests
+
+- `$T/MiniPlayerTest.kt` (new, five tests): compact has every listed control and each dispatches (previous, next, play,
+  like, pin, back, lyrics); expanded shows the lyrics and controls and its Compact returns; a saved song reads "Unlike";
+  the tray tooltip is cut to 127 with an ellipsis; the sleep label counts minutes, songs and queue ends.
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/10-mini-tray/`: `Mini-Compact-{Bright,Dark,White}-360x132-2.0.png`, `Mini-Expanded`,
+`M29-mini-strip.png`. The tray menu has no image because it is the native AWT menu; the G1 note records the question.
+
+### Lane
+
+PENDING.

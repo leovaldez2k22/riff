@@ -12,6 +12,10 @@ import com.sun.jna.WString
 internal class WindowsTrayAdapter : TrayAdapter {
     @Volatile private var icon:TrayIcon?=null
     private var playPause:MenuItem?=null
+    private var song:MenuItem?=null
+    private var like:MenuItem?=null
+    private var repeat:MenuItem?=null
+    private var sleep:MenuItem?=null
     private var broadcasts:WindowsMessageThread?=null
     private fun edt(block:()->Unit) { if(EventQueue.isDispatchThread())block() else EventQueue.invokeAndWait(block) }
     override fun isSupported()=runCatching { !GraphicsEnvironment.isHeadless()&&SystemTray.isSupported() }.getOrDefault(false)
@@ -22,9 +26,19 @@ internal class WindowsTrayAdapter : TrayAdapter {
             if(icon!=null)return@edt
             val popup=PopupMenu()
             fun item(label:String,action:()->Unit)=MenuItem(label).also { it.addActionListener { action() };popup.add(it) }
-            item("Restore Riff",listener::onRestoreWindow);popup.addSeparator()
+            // R4.10, owner's review: the song row, like/transport/repeat, then Open Riff, Mini-player and Sleep timer,
+            // then Quit on its own. The Compose glass menu at the cursor is the G1 question; this is the native path.
+            song=MenuItem("").also { it.isEnabled=false;popup.add(it) }
+            like=item("Like",listener::onToggleLike)
+            item("Previous track",listener::onPrevious)
             playPause=item("Play",listener::onTogglePlayPause)
-            item("Next track",listener::onNext);item("Previous track",listener::onPrevious);popup.addSeparator();item("Quit",listener::onQuit)
+            item("Next track",listener::onNext)
+            repeat=item("Repeat",listener::onToggleRepeat)
+            popup.addSeparator()
+            item("Open Riff",listener::onRestoreWindow)
+            item("Mini-player",listener::onOpenMiniPlayer)
+            sleep=item("Sleep timer",listener::onSleepTimer)
+            popup.addSeparator();item("Quit",listener::onQuit)
             val value=TrayIcon(launcherImage(),title,popup).apply {
                 isImageAutoSize=true
                 addMouseListener(object:MouseAdapter(){override fun mouseClicked(event:MouseEvent){if(event.button==MouseEvent.BUTTON1)listener.onRestoreWindow()}})
@@ -49,6 +63,12 @@ internal class WindowsTrayAdapter : TrayAdapter {
     }
     override fun updateTooltip(tooltip:String) { EventQueue.invokeLater {icon?.toolTip=tooltip.take(127)} }
     override fun updatePlaybackStatus(status:OSPlaybackStatus) { EventQueue.invokeLater {playPause?.label=if(status==OSPlaybackStatus.PLAYING)"Pause" else "Play"} }
+    override fun updateTrayState(state:TrayState) { EventQueue.invokeLater {
+        song?.label=if(state.title.isBlank())"Nothing playing" else "${state.title} \u2014 ${state.artist}".take(120)
+        like?.label=if(state.liked||state.saved)"Unlike" else "Like"
+        repeat?.label=if(state.repeatOne)"Repeat one" else "Repeat"
+        sleep?.label=state.sleepLabel?.let{"Sleep timer \u00b7 $it"} ?: "Sleep timer"
+    } }
     override fun removeTray() {edt {icon?.let {SystemTray.getSystemTray().remove(it)};icon=null;playPause=null};broadcasts?.close();broadcasts=null}
     override fun close()=removeTray()
     companion object {

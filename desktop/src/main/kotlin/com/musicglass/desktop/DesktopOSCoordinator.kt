@@ -33,6 +33,10 @@ internal class DesktopOSCoordinator(
             override fun onNext() { sink(DesktopCommand.NextTrack) }
             override fun onPrevious() { sink(DesktopCommand.PreviousTrack) }
             override fun onQuit()=onQuitRequested()
+            override fun onToggleLike()=sink(DesktopCommand.ToggleSavedTrack(state.value.currentTrack))
+            override fun onToggleRepeat()=sink(DesktopCommand.ToggleRepeat)
+            override fun onOpenMiniPlayer()=sink(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))
+            override fun onSleepTimer() { sink(DesktopCommand.ShowMain); sink(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) }
         })
         scope.launch(start=CoroutineStart.UNDISPATCHED) { session.requests.collect { commandRouter.accept(it) } }
         scope.launch(start=CoroutineStart.UNDISPATCHED) { state.collect { publish();configureShortcuts(it.globalShortcutsEnabled) } }
@@ -73,7 +77,10 @@ internal class DesktopOSCoordinator(
             value.isBuffering,hasTrack&&value.currentTrack.durationMs>0,value.queueEntries.size>1,value.queueEntries.size>1,gen)
         session.publish(snapshot)
         tray.updatePlaybackStatus(playback)
-        tray.updateTooltip(if(hasTrack)"Riff - ${snapshot.title} - ${snapshot.artist}" else "Riff")
+        tray.updateTooltip(trayTooltip(if(hasTrack) snapshot.title else "", snapshot.artist))
+        tray.updateTrayState(TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
+            playback == OSPlaybackStatus.PLAYING, value.isCurrentTrackSaved, value.isCurrentTrackSaved,
+            value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep)))
         if(lastPower!=audible) {
             lastPower=audible
             if(!power.requestPlaybackExecution(audible))sink(DesktopCommand.OsCapabilityNotice("Windows could not update the playback power request"))

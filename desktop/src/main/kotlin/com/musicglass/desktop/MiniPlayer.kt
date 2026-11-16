@@ -1,10 +1,12 @@
 package com.musicglass.desktop
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,273 +16,248 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * The mini player's own numbers (vision 1.5): compact 360x132, expanded 360x460, 96 dp artwork, 32 dp Pill circles and a
+ * 38 dp play circle. The small paddings live here so the screens carry no literal sizes.
+ */
+internal object RiffMini {
+    val artwork = 96.dp
+    val artworkCorner = 8.dp
+    val circle = 32.dp
+    val glyph = 18.dp
+    val smallGlyph = 14.dp
+    val playCircle = 38.dp
+    val iconButton = 28.dp
+    val pad = 12.dp
+    val topPad = 6.dp
+    val gap = 6.dp
+    val seekHeight = 3.dp
+    val seekTouch = 20.dp
+    val titleSize = 15.sp
+    val artistSize = 13.sp
+    const val expandedArtworkShare = .40f
+    const val sideFade = .55f
+    const val shelf = .70f
+}
+
+private val MiniInk = Color(0xFF120A16)
+private fun Color.darker(factor: Float) = Color(red * factor, green * factor, blue * factor)
+
+/**
+ * Recovery R4.10 (vision 1.5): the mini player. Its own colour backdrop (the artwork's readable tone, M9), the artwork
+ * fading into it, the compact row of Pill-glass controls with the seek bar and times, and the expanded lyrics view. The
+ * two contents cross-fade (M29); the title rolls on a song change (M16). The window itself is the main window resized -
+ * the G1 note records that.
+ */
 @Composable
-internal fun MiniPlayerContent(currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>, volume: Float, isExpanded: Boolean, isAlwaysOnTop: Boolean = false, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit = {}, onVolumeChange: (Float) -> Unit = {}, onToggleAlwaysOnTop: () -> Unit = {}, onToggleExpand: () -> Unit, onRestoreMain: () -> Unit, modifier: Modifier = Modifier) {
-    // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
+internal fun MiniPlayerContent(
+    currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>,
+    volume: Float, isExpanded: Boolean, isAlwaysOnTop: Boolean = false, isSaved: Boolean = false,
+    onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit = {},
+    onVolumeChange: (Float) -> Unit = {}, onToggleAlwaysOnTop: () -> Unit = {}, onToggleExpand: () -> Unit,
+    onRestoreMain: () -> Unit, onToggleLike: () -> Unit = {}, modifier: Modifier = Modifier,
+) {
     val positionMs by position
-
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .riffGlassPanel()
-            .padding(horizontal=RiffDesktop.compactInset,vertical=if(isExpanded)RiffDesktop.compactInset else RiffDesktop.cardInset),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        if (!isExpanded) {
-            // ==========================================
-            // COMPACT MODE (360x160)
-            // ==========================================
-            Row(
-                modifier = Modifier.fillMaxWidth().height(RiffDesktop.touchTarget),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RiffSongContextMenu(currentTrack) { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.transportCompact)
-                        .clip(RoundedCornerShape(RiffDesktop.cardInset))
-                        .trackArtwork(currentTrack)
-                ) }
-                Spacer(Modifier.width(RiffDesktop.cardInset))
-                Column(Modifier.weight(1f)) {
-                    androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=RiffDesktopType.control,color=RiffColors.white),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(RiffDesktop.detailGap))
-                    androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.body.copy(fontFamily = InterFamily,fontSize=RiffDesktopType.caption,color=RiffColors.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-
-                // Always on top toggle pin
-                RiffTooltip("Always on top") { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.iconTarget)
-                        .clip(CircleShape)
-                        .riffClickable(role = Role.Button, onClickLabel = "Always on top", onClick = onToggleAlwaysOnTop)
-                        .semantics { contentDescription = "Always on top" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(Modifier.size(RiffDesktop.cardInset)) {
-                        val color = if (isAlwaysOnTop) RiffColors.pink else RiffColors.muted
-                        drawCircle(color, radius = RiffDesktop.progressThickness.toPx())
-                        drawLine(color, Offset(size.width * 0.5f, size.height * 0.5f), Offset(size.width * 0.5f, size.height), strokeWidth = RiffDesktop.focusStroke.toPx())
-                    }
-                }
- }
-                Spacer(Modifier.width(RiffDesktop.microInset))
-
-                // Expand toggle
-                RiffTooltip("Expand Mini-Player") { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.iconTarget)
-                        .clip(CircleShape)
-                        .riffClickable(role = Role.Button, onClickLabel = "Expand Mini-Player", onClick = onToggleExpand)
-                        .semantics { contentDescription = "Expand Mini-Player" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(Modifier.size(RiffDesktop.cardInset)) {
-                        val stroke = RiffDesktop.transportStroke.toPx()
-                        drawLine(RiffColors.muted, Offset(0f, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
-                        drawLine(RiffColors.muted, Offset(size.width, size.height * 0.7f), Offset(size.width * 0.5f, size.height * 0.2f), strokeWidth = stroke)
-                    }
-                }
- }
-                Spacer(Modifier.width(RiffDesktop.microInset))
-
-                // Restore Main
-                RiffTooltip("Restore Main Workspace") { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.iconTarget)
-                        .clip(CircleShape)
-                        .riffClickable(role = Role.Button, onClickLabel = "Restore Main Workspace", onClick = onRestoreMain)
-                        .semantics { contentDescription = "Restore Main Workspace" },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(Modifier.size(RiffDesktop.cardInset)) {
-                        drawRect(RiffColors.muted, style = androidx.compose.ui.graphics.drawscope.Stroke(RiffDesktop.miniIconStroke.toPx()))
-                    }
-                }
- }            }
-
-            // Compact Transport row
-            Row(
-                modifier = Modifier.fillMaxWidth().height(RiffDesktop.touchTarget),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniTransportButton("Previous", onClick = onPrevious) {color->RiffIcon(RiffIcons.Previous,tint=color)}
-
-                // Play / Pause Circle
-                RiffTooltip("Play or pause") { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.transportCompact)
-                        .clip(CircleShape)
-                        .background(RiffColors.white)
-                        .riffClickable(role = Role.Button, onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center
-                ) {
-                    RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,if(isPlaying)"Pause"else"Play",tint=RiffColors.ink)
-                }
- }
-                MiniTransportButton("Next", onClick = onNext) {color->RiffIcon(RiffIcons.Next,tint=color)}
-            }
-        } else {
-            // ==========================================
-            // EXPANDED MODE (360x460)
-            // ==========================================
-            // Header bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(RiffDesktop.compactGap))
-                            .background(if (isAlwaysOnTop) RiffColors.pink.copy(alpha = RiffOpacity.frost) else Color.Transparent)
-                            .riffClickable(onClick = onToggleAlwaysOnTop)
-                            .padding(horizontal = RiffDesktop.compactGap, vertical = RiffDesktop.detailGap)
-                    ) {
-                        RiffText(if (isAlwaysOnTop) "Pinned" else "Pin", style=RiffText.subtitle, color=if (isAlwaysOnTop) RiffColors.pink else RiffColors.muted)
-                    }
-                    Spacer(Modifier.width(RiffDesktop.smallRadius))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(RiffDesktop.compactGap))
-                            .riffClickable(onClick = onToggleExpand)
-                            .padding(horizontal = RiffDesktop.compactGap, vertical = RiffDesktop.detailGap)
-                    ) {
-                        RiffText("Compact", style=RiffText.subtitle, color=RiffColors.muted)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(RiffDesktop.smallRadius))
-
-            // Bounded Album Art
-            RiffSongContextMenu(currentTrack) { Box(
-                modifier = Modifier
-                    .size(RiffDesktop.providerTileWidth)
-                    .clip(RoundedCornerShape(RiffDesktop.panelRadius))
-                    .trackArtwork(currentTrack)
-                    .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.selectionWash), RoundedCornerShape(RiffDesktop.panelRadius))
-            ) }
-
-            Spacer(Modifier.height(RiffDesktop.cardInset))
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.foundation.text.BasicText(currentTrack.title,style=RiffText.rowTitle.copy(fontFamily = InterFamily,color=RiffColors.white),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Spacer(Modifier.height(RiffDesktop.detailGap))
-                androidx.compose.foundation.text.BasicText(if(isBuffering)"Buffering..."else currentTrack.artist,style=RiffText.subtitle.copy(fontFamily = InterFamily,color=RiffColors.muted),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            }
-
-            Box(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight),contentAlignment=Alignment.Center){
-                LyricsView(currentTrack,position,{onSeek(it)},surface=LyricsSurface.Mini)
-            }
-
-            // Seek slider
-            val progressFraction = (positionMs.toFloat() / currentTrack.durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = RiffDesktop.rowInset),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffColors.muted)
-                Spacer(Modifier.width(RiffDesktop.smallRadius))
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(RiffDesktop.panelRadius)
-                        .pointerInput(currentTrack.durationMs) {
-                            detectTapGestures { offset ->
-                                val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                                onSeek((frac * currentTrack.durationMs).toLong())
-                            }
-                        },
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Canvas(Modifier.fillMaxWidth().height(RiffDesktop.microInset)) {
-                        val corner = CornerRadius(size.height / 2)
-                        drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
-                        drawRoundRect(RiffColors.white, size = Size(size.width * progressFraction, size.height), cornerRadius = corner)
-                    }
-                }
-                Spacer(Modifier.width(RiffDesktop.smallRadius))
-                RiffText(formatDuration(currentTrack.durationMs), style=RiffText.subtitle, color=RiffColors.muted)
-            }
-
-            // Transport row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                MiniTransportButton("Previous", onClick = onPrevious) {color->RiffIcon(RiffIcons.Previous,tint=color)}
-
-                RiffTooltip("Play or pause") { Box(
-                    modifier = Modifier
-                        .size(RiffDesktop.searchResultArtwork)
-                        .clip(CircleShape)
-                        .background(RiffColors.white)
-                        .riffClickable(role = Role.Button, onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center
-                ) {
-                    RiffIcon(if(isPlaying)RiffIcons.Pause else RiffIcons.Play,if(isPlaying)"Pause"else"Play",tint=RiffColors.ink)
-                }
- }
-                MiniTransportButton("Next", onClick = onNext) {color->RiffIcon(RiffIcons.Next,tint=color)}
-            }
-
-            // Restore Main button
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(RiffDesktop.smallRadius))
-                    .riffClickable(role = Role.Button, onClick = onRestoreMain)
-                    .padding(horizontal = RiffDesktop.compactInset, vertical = RiffDesktop.compactGap)
-            ) {
-                RiffText("Restore Main Workspace", style=RiffText.subtitle, color=RiffColors.pink)
-            }
+    val motion = LocalMotionPolicy.current
+    val tone by rememberArtworkTone(currentTrack)
+    Box(modifier.fillMaxSize().background(Brush.verticalGradient(
+        listOf(tone, tone.darker(RiffMini.shelf), MiniInk)))) {
+        AnimatedContent(targetState = isExpanded,
+            transitionSpec = {
+                fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
+                    fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+            }, label = "mini layout") { expanded ->
+            if (expanded) MiniExpanded(currentTrack, isPlaying, position, positionMs, tone, isAlwaysOnTop,
+                isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
+                onRestoreMain, onToggleLike)
+            else MiniCompact(currentTrack, isPlaying, positionMs, tone, isAlwaysOnTop, isSaved,
+                onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
+                onToggleLike)
         }
     }
 }
 
 @Composable
-private fun MiniTransportButton(
-    description: String,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit
+private fun MiniCompact(
+    currentTrack: SongItem, isPlaying: Boolean, positionMs: Long, tone: Color, pinned: Boolean, saved: Boolean,
+    onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
+    onTogglePin: () -> Unit, onToggleExpand: () -> Unit, onRestore: () -> Unit, onToggleLike: () -> Unit,
 ) {
-    RiffTooltip(description) {
-    Box(
-        modifier = Modifier
-            .size(RiffDesktop.compactArtwork)
-            .clip(CircleShape)
-            .riffClickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center
-    ) {
-        icon(RiffColors.white)
+    val motion = LocalMotionPolicy.current
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().padding(RiffMini.pad), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))) {
+                RiffSongContextMenu(currentTrack) {
+                    Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+                }
+                Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                    listOf(Color.Transparent, Color.Transparent, tone), startX = 0f)))
+            }
+            Spacer(Modifier.width(RiffMini.pad))
+            Column(Modifier.weight(1f)) {
+                AnimatedContent(targetState = currentTrack,
+                    transitionSpec = {
+                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                    }, label = "mini title") { song ->
+                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                        color = RiffColors.white, maxLines = 1)
+                }
+                RiffText(if (isPlaying) currentTrack.artist else "Paused",
+                    style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize),
+                    color = RiffColors.muted, maxLines = 1)
+                Spacer(Modifier.height(RiffMini.gap))
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    MiniCircle("Previous", RiffIcons.Previous, onPrevious)
+                    MiniPlay(isPlaying, onTogglePlay)
+                    MiniCircle("Next", RiffIcons.Next, onNext)
+                    MiniLike(saved, onToggleLike)
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
+            MiniIconButton("Lyrics", RiffIcons.Lyrics, onToggleExpand)
+            MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+        }
+        MiniSeekWithTimes(positionMs, currentTrack.durationMs, onSeek,
+            Modifier.align(Alignment.BottomCenter).padding(horizontal = RiffMini.pad, vertical = RiffMini.topPad))
     }
 }
+
+@Composable
+private fun MiniExpanded(
+    currentTrack: SongItem, isPlaying: Boolean, position: State<Long>, positionMs: Long,
+    tone: Color, pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
+    onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
+    onRestore: () -> Unit, onToggleLike: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().weight(RiffMini.expandedArtworkShare)) {
+            RiffSongContextMenu(currentTrack) {
+                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 1024))
+            }
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Transparent, tone), startY = 0f)))
+        }
+        Box(Modifier.fillMaxWidth().weight(1f - RiffMini.expandedArtworkShare - .25f).padding(horizontal = RiffMini.pad)) {
+            LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.Player)
+        }
+        Column(Modifier.fillMaxWidth().weight(.25f).padding(RiffMini.pad)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                MiniCircle("Previous", RiffIcons.Previous, onPrevious)
+                Spacer(Modifier.width(RiffSpace.block))
+                MiniPlay(isPlaying, onTogglePlay)
+                Spacer(Modifier.width(RiffSpace.block))
+                MiniCircle("Next", RiffIcons.Next, onNext)
+                Spacer(Modifier.width(RiffSpace.item))
+                MiniLike(saved, onToggleLike)
+            }
+            MiniSeekWithTimes(positionMs, currentTrack.durationMs, onSeek, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                MiniIconButton("Compact", RiffIcons.ArrowDown, onToggleExpand)
+            }
+        }
+    }
+    Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
+        MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+    }
+    }
+}
+
+@Composable
+private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(RiffMini.circle).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffMini.glyph))
+    }
+}
+
+@Composable
+private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(RiffMini.iconButton).clip(CircleShape)
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
+            modifier = Modifier.size(RiffMini.smallGlyph))
+    }
+}
+
+@Composable
+private fun MiniPlay(isPlaying: Boolean, onClick: () -> Unit) {
+    Box(Modifier.size(RiffMini.playCircle).clip(CircleShape).background(RiffColors.white)
+        .riffClickable(role = Role.Button, label = if (isPlaying) "Pause" else "Play", hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
+        RiffIcon(if (isPlaying) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink,
+            modifier = Modifier.size(RiffMini.glyph))
+    }
+}
+
+@Composable
+private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
+    val motion = LocalMotionPolicy.current
+    val tint by animateColorAsState(if (saved) RiffColors.pink else RiffColors.white,
+        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "mini like")
+    Box(Modifier.size(RiffMini.circle).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
+        .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.None, onClick = onClick)
+        .semantics { contentDescription = if (saved) "Unlike" else "Like" }, contentAlignment = Alignment.Center) {
+        RiffLikeIcon(saved, tint, Modifier.size(RiffMini.glyph))
+    }
+}
+
+/** The seek bar with both times; a tap seeks. */
+@Composable
+private fun MiniSeekWithTimes(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        RiffText(formatDuration(positionMs), style = RiffText.subtitle, color = RiffColors.muted)
+        Spacer(Modifier.width(RiffSpace.item))
+        Box(Modifier.weight(1f).height(RiffMini.seekTouch).pointerInput(durationMs) {
+            detectTapGestures { offset ->
+                onSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
+            }
+        }, contentAlignment = Alignment.CenterStart) {
+            Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
+                val corner = CornerRadius(size.height / 2)
+                drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+                drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+            }
+        }
+        Spacer(Modifier.width(RiffSpace.item))
+        RiffText(formatDuration(durationMs), style = RiffText.subtitle, color = RiffColors.muted)
+    }
 }
 
 /** Plain documents have no timed current line; respect the shared document offset and romanization. */
-internal fun miniLyricText(loaded:LyricsLoadState.Loaded?,presentedMs:Long,lines:List<LyricLine> = loaded?.document?.lines.orEmpty()):String? {
-    if(loaded?.document?.timed!=true)return null
-    val line=lines.getOrNull(activeLyricLine(lines,presentedMs+loaded.offsetMs))?:return null
-    if(line.gap)return "Instrumental"
-    val roman=line.romanized?.let{it+if(line.romanizedAuto)" · Auto"else""}
-    return when(loaded.romanMode){
-        LyricsRomanMode.Original->line.text
-        LyricsRomanMode.Romanized->roman?:line.text
-        LyricsRomanMode.Both->if(roman==null)line.text else line.text+"\n"+roman
+internal fun miniLyricText(loaded: LyricsLoadState.Loaded?, presentedMs: Long, lines: List<LyricLine> = loaded?.document?.lines.orEmpty()): String? {
+    if (loaded?.document?.timed != true) return null
+    val line = lines.getOrNull(activeLyricLine(lines, presentedMs + loaded.offsetMs)) ?: return null
+    if (line.gap) return "Instrumental"
+    val roman = line.romanized?.let { it + if (line.romanizedAuto) " \u00b7 Auto" else "" }
+    return when (loaded.romanMode) {
+        LyricsRomanMode.Original -> line.text
+        LyricsRomanMode.Romanized -> roman ?: line.text
+        LyricsRomanMode.Both -> if (roman == null) line.text else line.text + "\n" + roman
     }
+}
+
+/** The tray's tooltip, cut to Windows' 127-character limit with an ellipsis. */
+internal fun trayTooltip(title: String, artist: String): String {
+    val text = if (title.isBlank()) "Riff" else "Riff \u00b7 $title \u2014 $artist"
+    return if (text.length <= 127) text else text.take(126) + "\u2026"
 }
