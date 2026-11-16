@@ -70,6 +70,19 @@ internal object PhaseFourFullPlayerGallery {
         files += OffscreenGallery.renderScreen("08-full-player/Player-Visualizer", size, 1f, settled = waitFrames()) {
             OffscreenGallery.Shell(host, snapshot(host, 0xff151823.toInt(), visualizer = true), size, glow = glow)
         }
+        // Owner fix 4: the player over a photo-like gradient, so the Pill glass has something to bend.
+        files += OffscreenGallery.renderScreen("08-full-player/Player-Glass-Check", size, 1f, settled = waitFrames(20)) {
+            RiffTheme(false) {
+                Box(Modifier.fillMaxSize()) {
+                    RiffFullPlayer(
+                        state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true, false,
+                            false, null, "This PC", null, artwork = gradientArtwork()),
+                        position = remember { mutableStateOf(42_000L) }, progress = 1f, onClose = {}, dispatch = {},
+                        onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},
+                        onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = {}, onQueue = {}, onMiniPlayer = {})
+                }
+            }
+        }
         // The … menu, opened with a pointer on the overlay's … circle.
         var opened = false
         var menuFrames = 0
@@ -127,6 +140,15 @@ internal object PhaseFourFullPlayerGallery {
             }
         }
     }
+
+    /** A warm-to-violet gradient cover for the glass check, in the 36-cell mesh shape the artwork pipeline uses. */
+    private fun gradientArtwork() = opaqueArtworkBitmap(IntArray(36) { index ->
+        val x = index % 6 / 5f; val y = index / 6 / 5f
+        val r = (.25f + .65f * (1f - y) + .1f * x).coerceIn(0f, 1f)
+        val g = (.15f + .35f * x + .2f * (1f - y)).coerceIn(0f, 1f)
+        val b = (.30f + .55f * y + .1f * x).coerceIn(0f, 1f)
+        (0xFF shl 24) or ((r * 255).toInt() shl 16) or ((g * 255).toInt() shl 8) or (b * 255).toInt()
+    }, 6, 6)
 
     private fun coverMesh(rgb: Int): IntArray {
         val r = (rgb shr 16) and 0xff; val g = (rgb shr 8) and 0xff; val b = rgb and 0xff
