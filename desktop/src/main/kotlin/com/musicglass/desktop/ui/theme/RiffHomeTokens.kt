@@ -5,6 +5,12 @@ import androidx.compose.ui.unit.sp
 
 /** Recovery R4.11: a page's own title, shared by Home and every page that follows it. */
 internal object RiffPage {
+    val artistName = androidx.compose.ui.text.TextStyle(
+        fontFamily = InterDisplayFamily, fontSize = 56.sp, lineHeight = 60.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp)
+    val collectionTitle = androidx.compose.ui.text.TextStyle(
+        fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 42.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp)
     val title = androidx.compose.ui.text.TextStyle(
         fontFamily = InterDisplayFamily, fontSize = 32.sp, lineHeight = 38.sp,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

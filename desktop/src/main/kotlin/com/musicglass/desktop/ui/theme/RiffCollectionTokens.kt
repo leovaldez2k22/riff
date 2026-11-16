@@ -1,0 +1,33 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Recovery R4.15 (vision 2.6): the collection pages' split, cover overlay and list. */
+internal object RiffCollection {
+    /** The cover takes 9 of the 16 parts, the list 7. */
+    const val coverShare = 9f / 16f
+    val titlePad = 32.dp
+    val artistSize = 17.sp
+    val detailSize = 14.sp
+    val detailGap = 10.dp
+    val button = 20.dp
+    val buttonGap = 12.dp
+    val overPad = 32.dp
+    const val overGradientStart = .60f
+    val row = 56.dp
+    val artwork = 40.dp
+    val mark = 16.dp
+    val lengthWidth = 52.dp
+    val more = 30.dp
+    val coverCorner = 0.dp
+    /** The artist photo fades into the colour from this point down. */
+    const val fadeStart = .55f
+    val photoMin = 320.dp
+    val one = 1.dp
+    /** The cover fades into the colour over its right edge. */
+    const val sideFade = .30f
+    val searchWidth = 280.dp
+    /** The phone's exact stacked threshold. */
+    val stackAspect = RiffImmersive.stackBelowAspect
+}
