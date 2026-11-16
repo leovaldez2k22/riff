@@ -22,6 +22,8 @@ internal sealed interface DesktopCommand {
     data class SetReducedMotion(val enabled: Boolean) : Shell
     /** R4.1: the user's motion pace, `MotionPace.key`. */
     data class SetMotionPace(val pace: String) : Shell
+    /** R4.6: the sidebar's playlist order, `SidebarSort.key`. */
+    data class SetSidebarPlaylistSort(val sort: String) : Shell
     data class SetGlassQuality(val quality: GlassQuality) : Shell
     data class SetGlassIntensity(val value:Float):Shell
     data class SetFrostedGlass(val enabled:Boolean):Shell
@@ -178,6 +180,8 @@ internal data class HostSnapshot(
     val reducedMotion: Boolean = false,
     /** R4.1: the user's motion pace (`MotionPace.key`); reduce motion still wins. */
     val motionPace: String = "calm",
+    /** R4.6: the sidebar's playlist order (SidebarSort.key). */
+    val sidebarPlaylistSort: String = "original",
     val lyricsBlur:Boolean=true,
     val glassQuality: GlassQuality = GlassQuality.Full,
     /** R3.4: the phone's 0.30.0 defaults (AccessibilitySettings): glass 150 %, frosted on, frost 10 %. */
@@ -220,6 +224,8 @@ internal data class HostSnapshot(
     val queueEntries: List<QueueEntry> = emptyList(),
     val queueRevision: Long = 0L,
     val currentEntryId: String? = null,
+    /** R4.6: the playlist PlayPlaylist started, so the sidebar can mark it as playing; null for other sources. */
+    val queueSourcePlaylistId: String? = null,
     val secondaryEntryId: String? = null,
     val secondaryPositionMs: Long = 0L,
     val crossfadeEnabled: Boolean = false,

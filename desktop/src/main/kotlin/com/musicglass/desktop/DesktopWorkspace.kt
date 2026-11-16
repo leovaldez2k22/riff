@@ -2,6 +2,7 @@
 
 package com.musicglass.desktop
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,17 +58,38 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         constraints.windowWidth,constraints.windowHeight,hostSnapshot.inspectorTab,
         sidebarPreview?:hostSnapshot.sidebarWidthDp.dp,inspectorPreview?:hostSnapshot.inspectorWidthDp.dp) else constraints
     val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
-    // Recovery R3.5: local playlists first, then the account's Ready playlist page. No request is made here; the
-    // account rows appear once the account library has loaded. The sidebar shows 50 and links "See all" to Library.
+    // Recovery R4.6: the local playlists, then the account's Ready playlist page. No request is made here; the account
+    // rows appear once the account library has loaded. Every playlist is listed (the list is lazy), with the two facts
+    // the rows show: what it is and how many songs it holds, or the owner YouTube Music gives.
     val accountPlaylistPage=hostSnapshot.accountLibrary.pages[AccountLibraryKind.Playlists]
-    val sidebarPlaylists=remember(catalog.playlists,accountPlaylistPage){
+    val openPlaylistId=hostSnapshot.navigationEntry.args.playlistId
+        .takeIf{hostSnapshot.currentRoute==WorkspaceRoute.PlaylistDetail}
+    val sidebarPlaylists=remember(hostSnapshot.libraryPlaylists,accountPlaylistPage,hostSnapshot.queueSourcePlaylistId,
+        openPlaylistId){
+        fun songs(count:Long)=if(count==1L)"1 song" else "$count songs"
         buildList {
-            catalog.playlists.forEach{add(SidebarPlaylist(it.id,it.name,false))}
-            (accountPlaylistPage as? com.musicglass.data.PageState.Ready)?.items.orEmpty().forEach{card->
-                card.browseId?.let{add(SidebarPlaylist(it,card.title,true))}
+            hostSnapshot.libraryPlaylists.forEach{p->
+                add(SidebarPlaylist(p.id,p.name,p.scope!=com.musicglass.data.Scopes.LOCAL,
+                    "Playlist \u00b7 ${songs(p.trackCount)}",p.dominantColor,
+                    playing=p.id==hostSnapshot.queueSourcePlaylistId,open=p.id==openPlaylistId))
             }
-        }
+            (accountPlaylistPage as? com.musicglass.data.PageState.Ready)?.items.orEmpty().forEach{card->
+                card.browseId?.let{id->add(SidebarPlaylist(id,card.title,true,card.subtitle,RiffColors.raised,
+                    playing=id==hostSnapshot.queueSourcePlaylistId))}
+            }
+        }.distinctBy{it.id}
     }
+    // R4.6 (M11): the width animates between the wide panel and the 72 dp rail, and the labels fade with it.
+    val motionPolicy=LocalMotionPolicy.current
+    var forceWide by remember{mutableStateOf(false)}
+    val narrow=resizedConstraints.isCompactRail&&!forceWide
+    val wideSidebar=resizedConstraints.sidebarWidth
+    val targetSidebarWidth=if(narrow)RiffSidebar.narrowWidth else wideSidebar
+    val sidebarWidth by animateDpAsState(targetSidebarWidth,
+        GlassMotion.timed(GlassMotion.selectionMs,motionPolicy),label="sidebar width")
+    val narrowProgress=if(wideSidebar.value-RiffSidebar.narrowWidth.value>1f)
+        ((wideSidebar.value-sidebarWidth.value)/(wideSidebar.value-RiffSidebar.narrowWidth.value)).coerceIn(0f,1f)
+        else if(narrow)1f else 0f
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
         // Workspace Middle Area (Sidebar + Divider + Stage + Divider + Inspector)
@@ -79,11 +101,30 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 .padding(top = RiffDesktop.titleBarHeight)
         ) {
             // Left Navigation Rail / Sidebar
-            NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = resizedConstraints.isCompactRail, onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) }, modifier = Modifier.width(resizedConstraints.sidebarWidth),account=hostSnapshot.accountState,playlists=sidebarPlaylists,onOpenPlaylist={id->
-                val playlist=sidebarPlaylists.firstOrNull{it.id==id}
-                if(playlist?.account==true)host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=hostSnapshot.accountToken?.scope?:"guest"))
-                else host.dispatch(DesktopCommand.OpenPlaylistDetail(id))
-            })
+            CompositionLocalProvider(LocalNavArgs provides hostSnapshot.navigationEntry.args) {
+                NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = narrow,
+                    onNavigate = { route -> host.dispatch(DesktopCommand.SetRoute(route)) },
+                    modifier = Modifier.width(sidebarWidth), account = hostSnapshot.accountState,
+                    accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                        ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
+                    accountColor = RiffColors.pink, playlists = sidebarPlaylists,
+                    onOpenPlaylist = { id ->
+                        val playlist = sidebarPlaylists.firstOrNull { it.id == id }
+                        if (playlist?.account == true) host.dispatch(DesktopCommand.BrowseProvider(id,
+                            accountScope = hostSnapshot.accountToken?.scope ?: "guest"))
+                        else host.dispatch(DesktopCommand.OpenPlaylistDetail(id))
+                    },
+                    onPlayPlaylist = { host.dispatch(DesktopCommand.PlayPlaylist(it)) },
+                    searchQuery = hostSnapshot.searchQuery, onSearchQuery = { host.dispatch(DesktopCommand.SetSearchQuery(it)) },
+                    onSubmitSearch = { query ->
+                        host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
+                        if (query.isNotBlank()) host.dispatch(DesktopCommand.SubmitSearch(query))
+                    },
+                    searchFocus = searchFocusRequester, onWiden = { forceWide = true },
+                    narrowProgress = narrowProgress, sort = SidebarSort.of(hostSnapshot.sidebarPlaylistSort),
+                    onSort = { host.dispatch(DesktopCommand.SetSidebarPlaylistSort(it.key)) },
+                    onCreatePlaylist = { host.dispatch(DesktopCommand.CreatePlaylist(it)) })
+            }
 
             // Draggable Sidebar Divider (visible when not in compact rail mode)
             if (!resizedConstraints.isCompactRail) {

@@ -34,6 +34,9 @@ internal class PlaybackController(private val host: HostContext) {
                     require(count <= 5000) { "This playlist has $count entries; the queue supports 5,000. Play a loaded page or select a smaller collection." }
                     val tracks = data.playlists.entries(owner, storageId, 5000).map { data.song(it.track) }
                     handle(DesktopCommand.PlayCollection(tracks))
+                    // R4.6: remember the queue's source so the sidebar marks this playlist as playing.
+                    mutableState.value = snapshot.copy(queueSourcePlaylistId = command.id)
+                    persistPlaybackSnapshot()
                 }
                 is DesktopCommand.PlayQueueEntry -> if (command.expectedRevision == snapshot.queueRevision) {
                     snapshot.queueEntries.firstOrNull { it.queueId == command.entryId }?.let { entry -> select(entry,direct=true) }
@@ -53,7 +56,7 @@ internal class PlaybackController(private val host: HostContext) {
                     cancelLinkedResolution()
                     val entries = command.tracks.map { QueueEntry(song = it) }
                     val selected=entries[command.startIndex.coerceIn(entries.indices)].queueId
-                    mutableState.value=snapshot.copy(neverPlayOverride=selected)
+                    mutableState.value=snapshot.copy(neverPlayOverride=selected, queueSourcePlaylistId=null)
                     queueOrder.loaded(snapshot.isShuffle,entries.map{it.queueId}.takeIf{snapshot.isShuffle})
                     val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
                     mutableState.value=snapshot.copy(unshuffledOrder=entries.map{it.queueId})
