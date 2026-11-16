@@ -25,7 +25,7 @@ import java.io.File
 internal object PhaseFourShellGallery {
     var output = File("../artifacts/desktop/gallery/phase4")
     val renderTimes = linkedMapOf<String, Long>()
-    private val sections: List<ProviderHomeSection> = listOf(
+    internal val sections: List<ProviderHomeSection> = listOf(
         ProviderHomeSection("Listen again", FixtureTracks.all.mapIndexed { index, song ->
             ProviderHomeCard(song.title, song.artist, null, videoId = "fixture" + index.toString().padStart(4, '0'))
         }),
@@ -44,6 +44,9 @@ internal object PhaseFourShellGallery {
     fun render(host: DesktopHost): List<File> {
         val files = mutableListOf<File>()
         val size = IntSize(1440, 900)
+        // The frames are taken at Night, the reference picture's band; Step 5b pins the clock so the glow is repeatable.
+        val glow = glowFor(java.time.LocalDateTime.of(2026, 11, 16, 21, 30), null, null, java.time.Duration.ZERO,
+            GlassQuality.Full)
         fun snapshot(cover: Int, back: Boolean = false, forward: Boolean = false) = host.state.value.copy(
             homeFeed = com.musicglass.data.PageState.Ready(sections),
             currentTrack = host.state.value.currentTrack.copy(deckMesh = coverMesh(cover)),
@@ -57,11 +60,11 @@ internal object PhaseFourShellGallery {
         )
         for ((name, cover) in listOf("Bright" to 0xffd5a548.toInt(), "Dark" to 0xff151823.toInt(), "White" to 0xffffffff.toInt())) {
             val state = snapshot(cover, back = name != "Bright")
-            files += OffscreenGallery.renderScreen("05-shell/Frame-Home-$name", size, 1f) { OffscreenGallery.Shell(host, state, size) }
+            files += OffscreenGallery.renderScreen("05-shell/Frame-Home-$name", size, 1f) { OffscreenGallery.Shell(host, state, size, glow = glow) }
         }
         // The first page: Back and Forward dimmed (no history behind or ahead).
         files += OffscreenGallery.renderScreen("05-shell/Frame-Back-Disabled", size, 1f) {
-            OffscreenGallery.Shell(host, snapshot(0xff151823.toInt(), back = false, forward = false), size)
+            OffscreenGallery.Shell(host, snapshot(0xff151823.toInt(), back = false, forward = false), size, glow = glow)
         }
         // Home scrolled by 300 px: the shelves slide under the gradient.
         var scrolled = false
@@ -73,7 +76,7 @@ internal object PhaseFourShellGallery {
                 scrolled = true
                 false
             } else true
-        }) { OffscreenGallery.Shell(host, snapshot(0xff151823.toInt()), size) }
+        }) { OffscreenGallery.Shell(host, snapshot(0xff151823.toInt()), size, glow = glow) }
         files += renderTransitions()
         renderTimes.putAll(PhaseFourGallery.renderTimes)
         return files

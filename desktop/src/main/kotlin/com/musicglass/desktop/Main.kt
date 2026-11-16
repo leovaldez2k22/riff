@@ -305,7 +305,9 @@ fun main(rawArgs: Array<String>) {
                     LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui)
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
-                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality) {
+                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
+                        rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
+                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality)) {
                     Box(Modifier.fillMaxSize()) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         Column(Modifier.fillMaxSize()) {

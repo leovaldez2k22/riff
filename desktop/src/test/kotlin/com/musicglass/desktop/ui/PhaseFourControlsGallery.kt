@@ -62,7 +62,7 @@ internal object PhaseFourControlsGallery {
         CompositionLocalProvider(LocalRiffBackdrop provides backdrop) {
             Box(Modifier.fillMaxHeight().width(480.dp)) {
                 Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
-                    ShellBackdrop({ FixtureTracks.all.first().copy(deckMesh = coverMesh(rgb)) }, quality, Modifier.fillMaxSize())
+                    ShellBackdrop({ FixtureTracks.all.first().copy(deckMesh = coverMesh(rgb)) }, quality, modifier = Modifier.fillMaxSize())
                     Canvas(Modifier.fillMaxSize()) {
                         var y = 0f
                         while (y < size.height) {
