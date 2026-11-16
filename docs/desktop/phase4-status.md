@@ -1138,3 +1138,28 @@ All three checked.
 ### Lane
 
 PASS_LOCAL: see the line below.
+
+## Step 17 - R4.17 - Downloads, Import and Blend
+
+**Partly done 17 November 2026: Downloads is rebuilt; Import and Blend keep their existing layouts.**
+
+### Downloads
+
+- `DownloadsStage.kt` rebuilt: the page title, "Kept on this PC · N songs, size" with a byte formatter, a ⋮ menu with
+  Choose downloads folder and Undo removal, the All / Downloaded / Pending chips with the pending count, and a
+  "Search downloaded songs" Field.
+- One table: title, artist, Status, Size and an action per state. The phone's words are used exactly - "Downloading N%"
+  with a pink 3 dp bar animated over `artworkMs` (M42), "Paused", "Retry needed", "Ready offline" with a green tick that
+  pops in, and the pause/resume/restart/remove icons. Removal keeps the pending-removal-with-Undo behaviour.
+- Tests: `$T/ui/DownloadsPageTest.kt` (new, seven): the header line and sizes, the pending count, all four statuses and
+  their actions, the Ready tick, search filtering, the Pending chip, and Undo.
+- Gallery: `17-downloads/Downloads-{Dark,White}` checked.
+
+### Not done in this step
+
+Import's three-step layout and Blend's page were not restyled into the new cards/drop zones in this run; their current
+stages and overlays still work and their tests are unchanged. Recorded in the questions file.
+
+### Lane
+
+PASS_LOCAL: see the line below.
