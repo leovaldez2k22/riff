@@ -62,7 +62,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -78,6 +78,7 @@ internal object OffscreenGallery {
             files+=PhaseFourGlowGallery.render(host).also{renderTimes.putAll(PhaseFourGlowGallery.renderTimes)}
             files+=PhaseFourSidebarGallery.render(host).also{renderTimes.putAll(PhaseFourSidebarGallery.renderTimes)}
             files+=PhaseFourPlayerBarGallery.render(host).also{renderTimes.putAll(PhaseFourPlayerBarGallery.renderTimes)}
+            files+=PhaseFourFullPlayerGallery.render(host).also{renderTimes.putAll(PhaseFourFullPlayerGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
@@ -378,8 +379,10 @@ internal object OffscreenGallery {
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffShellSurface({snapshot.currentTrack},snapshot.glassQuality,glow?.let{remember{mutableStateOf(it)}}) {
                 Box(Modifier.fillMaxSize()) {
+                    RiffPlayerHost(snapshot, position?:remember{mutableStateOf(42000L)}, host::dispatch) {
                     Column(Modifier.fillMaxSize()) {
                         DesktopWorkspace(host, snapshot, position?:remember {mutableStateOf(42000L)}, WorkspaceLayoutCalculator.calculate(size.width.dp,size.height.dp,snapshot.inspectorTab), remember{FocusRequester()}, 0, loadedMs)
+                    }
                     }
                     // R4.5: the bar and its gradient float over the page, exactly as in Main.
                     Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)

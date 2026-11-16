@@ -101,9 +101,14 @@ internal fun PlayerBar(
                 .riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
                 verticalAlignment = Alignment.CenterVertically) {
                 RiffSongContextMenu(currentTrack) {
+                    val cover = LocalPlayerCover.current
+                    val barArtwork = LocalPlayerBarArtwork.current
                     Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
                         animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "bar artwork") {
-                        Box(Modifier.size(RiffPlayerBar.artwork).clip(RoundedCornerShape(RiffPlayerBar.artworkCorner))
+                        Box(Modifier.size(RiffPlayerBar.artwork).graphicsLayer { alpha = RiffOpacity.opaque - cover }
+                            .onGloballyPositioned { barArtwork.value = it.boundsInWindow() }
+                            .clip(RoundedCornerShape(RiffPlayerBar.artworkCorner))
+                            .semantics { contentDescription = "Bar artwork" }
                             .trackArtwork(currentTrack))
                     }
                 }
