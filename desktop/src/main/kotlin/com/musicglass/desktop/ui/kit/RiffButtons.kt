@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -65,23 +67,31 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 
 /** Several chips where exactly one is selected (radio semantics; arrow keys move while the group has focus). */
 @Composable internal fun RiffChipGroup(labels:List<String>,selected:Int,onSelect:(Int)->Unit,modifier:Modifier=Modifier) {
-    Row(modifier.onPreviewKeyEvent{event->
+    // R4.4: one Control lens glides behind the chips, carrying the selected chip's white face; the chips keep their own
+    // Chip glass, and the chosen one skips its face so the lens shows through it.
+    val bounds=remember{androidx.compose.runtime.mutableStateMapOf<Int,androidx.compose.ui.geometry.Rect>()}
+    val chosen=selected.coerceIn(0,labels.lastIndex.coerceAtLeast(0))
+    Box(modifier.onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown||labels.isEmpty())false else when(event.key){
                 Key.DirectionRight,Key.DirectionDown->{onSelect((selected+1)%labels.size);true}
                 Key.DirectionLeft,Key.DirectionUp->{onSelect((selected-1+labels.size)%labels.size);true}
                 else->false
             }
-        }.focusable(),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
-        labels.forEachIndexed{index,label->
-            val on=index==selected
-            Box(Modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
-                .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}.focusable()
-                .semantics{this.selected=on;role=Role.RadioButton}) {
-                ChipFace(on,hovered=false) {
-                    Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
-                        horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-                        if(on)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))
-                        RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
+        }.focusable()) {
+        RiffChipLens(bounds[chosen])
+        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
+            labels.forEachIndexed{index,label->
+                val on=index==chosen
+                Box(Modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
+                    .onGloballyPositioned{coords->bounds[index]=coords.boundsInParent()}
+                    .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}.focusable()
+                    .semantics{this.selected=on;role=Role.RadioButton}) {
+                    ChipFace(on,hovered=false) {
+                        Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
+                            if(on)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))
+                            RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
+                        }
                     }
                 }
             }
@@ -134,14 +144,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     }),contentAlignment=Alignment.Center){content()}
 }
 
-@Composable internal fun ChipFace(selected:Boolean,hovered:Boolean,content:@Composable ()->Unit) {
-    val accent=LocalAccent.current
-    Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(RiffRadius.pill)).background(when{
-        selected->accent
-        hovered->RiffColors.white.copy(alpha=RiffOpacity.activeRim)
-        else->RiffColors.white.copy(alpha=RiffOpacity.selectionWash)
-    }),contentAlignment=Alignment.Center){content()}
-}
+
 
 @Composable internal fun SwitchFace(checked:Boolean)=RiffLiquidSwitch(checked)
 
@@ -149,5 +152,5 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 
 @Composable internal fun SegmentedFace(labels:List<String>,selected:Int,onSelect:(Int)->Unit,tag:String,
     onLongPress:((Int)->Unit)?,tags:List<String>?,modifier:Modifier=Modifier) {
-    GlassSegmented(labels,selected,onSelect,tag,onLongPress,tags,modifier)
+    RiffSegmented(labels,selected,onSelect,tag,onLongPress,tags,modifier)
 }

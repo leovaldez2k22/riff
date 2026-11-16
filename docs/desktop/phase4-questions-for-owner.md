@@ -39,3 +39,19 @@ Not reached yet.
   can bend and blur. The two shelves are titled "Evening rotation" and "Made for you" and use `FixtureTracks` titles and
   artists, so no data is invented.
 
+### Step 4 – liquid controls: four notes
+
+- **The switch thumb's drag is not wired.** The phone's `GlassSwitch` can be dragged across when it gets an
+  `onCheckedChange` callback; the desktop kit's `SwitchFace(checked)` has none, and `RiffSwitchRow`'s `toggleable` owns
+  the tap. Adding a callback to `SwitchFace` would touch only `RiffInputs.kt`, not the screens. Question: wire the drag,
+  or keep the tap-only thumb the desktop has always had? I kept the tap.
+- **The chip group's lens is hidden at rest behind the selected chip's white face.** That is the phone's layering (the
+  face is drawn above the glass, rule 16), so the lens is only visible *between* chips during a glide. Options: keep, or
+  draw the face on the lens itself (which would put it under the chips' glass). I kept the phone's order.
+- **The tab lens reads its own recorded panel.** A clear `Control` lens over the shell's dark readability scrim bends
+  nothing and nearly disappears; the strip therefore records a rose-to-blue panel into a local `RiffBackdrop` and gives
+  the lens a light face. Step 6 will do the same for the sidebar. If the owner wants the sidebar's selection to be a
+  plain tinted pill instead, that is a one-line change in `RiffTabLens`.
+- **`Controls-Reduced.png` is rendered too.** The brief names Full, Frost and Solid; the gallery also writes Reduced
+  (the fourth quality) for completeness, as Step 2 did with its role images.
+

@@ -73,12 +73,14 @@ internal fun RiffLiquidSwitch(checked: Boolean, modifier: Modifier = Modifier) {
                 scaleX = grow
                 scaleY = grow
             }
-        if (solid) {
-            Box(thumb.background(RiffColors.white, capsule))
-        } else {
-            // At rest the thumb is a white pill; pressed, the white clears and the glass bends what is under it.
-            Box(thumb.riffGlass(RiffGlassRole.Control, capsule)
-                .background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule))
+        Box(thumb) {
+            if (solid) {
+                Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
+            } else {
+                // At rest the thumb is a white pill; pressed, the white clears and the glass bends what is under it.
+                Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Control, capsule))
+                Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule))
+            }
         }
     }
 }

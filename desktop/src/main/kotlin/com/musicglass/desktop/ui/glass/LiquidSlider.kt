@@ -53,39 +53,35 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
     val thumb = if (horizontal) RiffLiquidSlider.thumb else RiffLiquidSlider.thumb.flipped()
     val capsule = RoundedCornerShape(50)
     val density = LocalDensity.current
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+    BoxWithConstraints(modifier) {
         val trackLength: Dp = if (horizontal) maxWidth else maxHeight
         val thumbLength: Dp = if (horizontal) thumb.width else thumb.height
         val travel = liquidThumbOffset(fraction, with(density) { trackLength.toPx() }, with(density) { thumbLength.toPx() })
+        val f = fraction.coerceIn(0f, 1f)
         Box(
-            Modifier
+            Modifier.align(Alignment.Center)
                 .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)
                 else Modifier.fillMaxHeight().width(RiffLiquidSlider.track))
                 .background(RiffLiquidSlider.trackColour, capsule),
         )
         Box(
-            Modifier
-                .then(if (horizontal) Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(RiffLiquidSlider.track)
-                else Modifier.fillMaxHeight(fraction.coerceIn(0f, 1f)).width(RiffLiquidSlider.track))
+            Modifier.align(if (horizontal) Alignment.CenterStart else Alignment.BottomCenter)
+                .then(if (horizontal) Modifier.fillMaxWidth(f).height(RiffLiquidSlider.track)
+                else Modifier.fillMaxHeight(f).width(RiffLiquidSlider.track))
                 .background(accent, capsule),
         )
         val grow = 1f + (RiffLiquidSlider.PRESSED_SCALE - 1f) * press
-        val place = if (horizontal) Modifier.offset { IntOffset(travel.roundToInt(), 0) }
-        else Modifier.offset { IntOffset(0, travel.roundToInt()) }
-        Box(
-            place.size(thumb)
-                .graphicsLayer {
-                    scaleX = grow
-                    scaleY = grow
-                }
-                .then(
-                    if (solid) Modifier.background(RiffColors.white, capsule)
-                    else Modifier.riffGlass(RiffGlassRole.Control, capsule)
-                        .background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule)
-                ),
-        )
+        val place = if (horizontal) Modifier.align(Alignment.CenterStart).offset { IntOffset(travel.roundToInt(), 0) }
+        else Modifier.align(Alignment.TopCenter).offset { IntOffset(0, travel.roundToInt()) }
+        Box(place.size(thumb).graphicsLayer { scaleX = grow; scaleY = grow }) {
+            if (solid) {
+                Box(Modifier.matchParentSize().background(RiffColors.white, capsule))
+            } else {
+                Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Control, capsule))
+                Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.opaque - press), capsule))
+            }
+        }
     }
 }
-
 /** The same capsule, standing up: 40×24 becomes 24×40. */
 private fun DpSize.flipped() = DpSize(height, width)

@@ -254,3 +254,107 @@ full-window one; both call the phone's `blur(22 dp)` unchanged.
 PASS_LOCAL: 1,315 tests / 262 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS,
 source-drift PASS. One more suite than Step 2 (`RiffGlassPopupTest` and its eight tests).
 
+## Step 4 – R4.4 – Liquid controls: switch, slider, segmented, chips, tab lens
+
+**Done 16 November 2026**, in two commits (switch and slider; segmented, chips and lens).
+
+### The switch (M31)
+
+- `$D/ui/glass/LiquidSwitch.kt` (new) – `RiffLiquidSwitch(checked)` draws the track (the phone's `LIQUID_TRACK`, grey at
+  36 %) crossfading to the accent with `settle`, and a 40×24 `Control`-glass thumb 2 dp in, travelling
+  `RiffLiquidSwitch.travel` (20 dp). While pressed the thumb swells ×1.5 (`RiffLiquidSwitch.PRESSED_SCALE`); reduced
+  motion and Solid keep it at rest. At rest the thumb is a white pill; pressed, the white clears and the glass bends what
+  is under it.
+- The thumb's white face is a **child** of the glass node, not a `.background` after `riffGlass`: as a modifier it was
+  drawn under Kyant's surface and the track showed through the thumb's left half (found in the gallery, fixed).
+- `SwitchFace` now calls it. The tap and the semantics stay the row's (`RiffSwitchRow`'s `toggleable`); the phone's
+  thumb *drag* is not wired because `SwitchFace(checked)` has no change callback (logged).
+
+### The slider
+
+- `$D/ui/glass/LiquidSlider.kt` (new) – `LiquidSliderFace(fraction, held, orientation)`: a 6 dp track (grey, accent up
+  to the fraction) and a `Control`-glass thumb 40×24, or 24×40 when `LiquidSliderOrientation.Vertical`, growing ×1.5
+  while held. The vertical accent fills from the bottom; the thumb travels the track's full length minus its own.
+- `liquidThumbOffset(fraction, track, thumb)` is the pure mapping (0 → 0, 1 → `track − thumb`, clamped, 0 when the thumb
+  is wider than the track).
+- `SliderFace` now calls it. `RiffSlider` gains a **wheel** handler: one notch is one step, down for less; the value
+  clamps at both ends as before.
+
+### The segmented control (M30)
+
+- `$D/ui/glass/LiquidSegmented.kt` (new) – `RiffSegmented(labels, selected, onSelect, tag, onLongPress, tags, modifier)`:
+  a `Chip`-glass capsule at the fixed `RiffLiquidTabs.height` (the phone's 40 dp tab), a `Control`-glass pill that glides
+  with `settle` and grows to `RiffLiquidTabs.MAGNIFY` (1.2) mid-move, then settles back; a light face on the pill so it
+  reads. Labels above the glass: the chosen one full white, the others at 72 %. A tap anywhere on the bar picks the
+  segment under the pointer; each segment keeps the kit's tag, `Role.Tab`, `selected`, `onClick`, `onLongClick`, focus
+  and Enter/Space.
+- `SegmentedFace` now calls it; `RiffTabs` and every `RiffSegmentedRow` change at once.
+
+### Chips and the group lens (M30)
+
+- `$D/ui/glass/LiquidChip.kt` (new) – `ChipFace`: a `Chip`-glass capsule, with the selected chip's white face at 92 %
+  drawn **above** it (rule 16), and the hover wash for an unselected one. `RiffChipLens(bounds, selected)`: one
+  `Control`-glass pill gliding with `settle` to the selected chip's bounds.
+- `RiffChipGroup` tracks each chip's bounds, draws the lens behind the chips and keeps the kit's radio semantics and
+  arrow keys. The selected chip's white face is its own (drawn above its glass), so at rest the chip shows its face and
+  the lens is the liquid movement behind it.
+
+### The tab lens (M12)
+
+- `$D/ui/glass/LiquidTabLens.kt` (new) – `RiffTabLens(bounds, selected)`: a `Control`-glass pill gliding to the selected
+  item's bounds with `settle`, stretched 8 % along the vertical path at mid-glide and settled back (`TAB_LENS_STRETCH`),
+  with a light face. `tabLensStep(progress, from, to)` is the pure frame: at 0 it is `from`, at 1 `to`, peaking at
+  `TAB_LENS_STRETCH` at the halfway point. Reduced motion puts it on the new item at once.
+- Step 6 uses it; the old `TabLens.kt`/`NavigationLens.kt` stay until Step 24 (this one is the brief's simpler glide, not
+  the old lens's lift/squash/ghost).
+
+### Tests
+
+- `$T/ui/LiquidControlsTest.kt` (new, seven tests):
+  - the thumb offset maps 0 → 0 and 1 → `track − thumb`, clamps both ends, and never moves a thumb wider than its track.
+  - the switch's white thumb starts at 2 dp off and at 22 dp on, in pixels.
+  - Space toggles the switch row.
+  - one wheel notch is one step, either way, and the value clamps at the start.
+  - a tap picks the third segment, which then reports itself selected.
+  - the chip group registers one Kyant reader per chip and one for the lens (four) at Full and none at Solid.
+  - the tab lens's pure frames: A at 0, B at 1, the midpoint at half, stretched most at the fastest point, unstretched
+    at both ends.
+- `ControlKitTest` (6) and `SettingsRowsTest` (5) pass unchanged: the faces changed, the kit did not.
+- `DesignLintTest` gained `RiffOpacity.opaque` for the clearing thumb; no new literal, colour or scroll offenders.
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/04-liquid-controls/`:
+
+- `Controls-Full.png`, `Controls-Frost.png`, `Controls-Solid.png` and `Controls-Reduced.png` – three columns (the same
+  Bright, Dark and White covers with fine lines) carrying two switches (on and off), three horizontal sliders at 0, 40
+  and 100 %, a vertical one at 60 %, the three-option segmented control and the chip row with "All" selected.
+- `M31-switch-strip.png` – off → on: the thumb travels while the track crossfades.
+- `M30-segmented-strip.png` – Low → High → the pill between High and Lossless (magnified) → Lossless.
+- `M12-lens-strip.png` – the vertical lens moving from Home to Search, Library and Settings over a recorded panel, its
+  glass bending the panel's gradient.
+- `Settings-today.png` – today's Settings screen (Appearance) drawn with the liquid faces and no screen edit.
+
+Checked:
+
+- [x] Switches read on (accent) and off (grey), the thumb inside the track at both ends.
+- [x] Sliders map 0/40/100 % to the track and the vertical one fills from the bottom at 60 %.
+- [x] The segmented pill is visible and sits under the chosen option; it magnifies mid-glide.
+- [x] The chip row shows "All" selected in white with a check, the others as glass capsules.
+- [x] Faces are readable on the White cover in all qualities.
+- [x] Settings changed without an edit: its switches, sliders and quality control are the new faces.
+- [x] Nothing renders black or blank; no AWT window existed while rendering.
+
+Note: the tab lens reads the sidebar's **own** recorded panel (`kyantBackdropSource` on the panel, provided as
+`LocalRiffBackdrop`), not the shell: over the shell's dark readability scrim a clear lens has nothing to bend and all but
+disappears. The demo panel is a rose-to-blue gradient; Step 6 must do the same for the real sidebar. The light face on
+the lens is what makes the selection read when the panel behind it is dark.
+
+### Lane
+
+PASS_LOCAL with one known flake: 1,322 tests / 263 suites, one failure
+(`CollectionGridTest.largeCollectionInventoryDecodesOnlyVisiblePagesAndInvalidatesOnMetadataChange`, "LayoutNode not
+found in RectList") that passes when run alone, and one deliberate skip (`KyantSpikeTimingTest`); provider-jvm PASS,
+source-drift PASS. Seven more suites than Step 3 (`LiquidControlsTest` and its seven tests; the rest are the updated
+suites).
+
