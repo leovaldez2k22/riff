@@ -36,9 +36,9 @@ the known `CollectionGridTest` flake once; it passed alone and the final run was
 **Open questions, most important first:**
 
 1. ~~**The plum colour**~~ answered 16 November: see Step 5 below.
-2. **Like button: star or heart** — still unanswered; the phone's star is kept, so the code uses a star.
-3. **Menus' frost** reads lighter than dialogs' at the same 22 dp (Step 3); raise `RiffGlassRoles.menuBlur` if wanted.
-4. **The switch thumb's drag** is not wired (Step 4); the row's tap is.
+2. ~~**Like button: star or heart**~~ heart (owner, 16 Nov). — still unanswered; the phone's star is kept, so the code uses a star.
+3. ~~**Menus' frost**~~ keep (owner, 16 Nov). reads lighter than dialogs' at the same 22 dp (Step 3); raise `RiffGlassRoles.menuBlur` if wanted.
+4. ~~**The switch thumb's drag**~~ make it draggable (owner, 16 Nov). is not wired (Step 4); the row's tap is.
 5. **The chip group's lens** sits behind the selected chip's white face, so it is only seen mid-glide (Step 4).
 6. **The tab lens needs its panel recorded** (Step 4 note; Step 6 will do the sidebar's own).
 7. **Step 2's two gallery adaptations** (the 440 dp Chrome sample, the fine proof lines) and the missing
@@ -54,6 +54,14 @@ briefs leave open and every place a brief said "stop and ask". Each entry says t
 options and what I did meanwhile. Owner gate G1 after Step 10 and gate G2 after Step 24 are entries here too.
 
 The morning report is written at the top of this file when the run ends.
+
+## Owner's answers, 16 November 2026 (morning)
+
+- **Like: heart** (not the phone's star). Change `RiffIcons.like` / `likeFilled` to a heart everywhere: player bar, full player, mini-player, tray menu, song rows. `RiffHeartPaths.kt` already exists; use it.
+- **Menus' frost: keep as it is.** Leave `RiffGlassRoles.menuBlur` at 22 dp.
+- **Switch: draggable.** Wire the thumb's drag as on the phone's `GlassSwitch` (drag across to toggle, release past half-way decides), through a callback on `SwitchFace`, touching only the kit, not the screens. Mark the drag `// motion: gesture`. Add a test.
+
+Do these before Step 6, in one commit.
 
 ## Owner gate G1 (after Step 10)
 
