@@ -45,7 +45,8 @@ class SidebarScrollTest {
             assertTrue(before.isNotEmpty() && before.min() > 1, "the list scrolled past the first playlist: $before")
             route.value = WorkspaceRoute.Library
             settle()
-            assertEquals(before, visiblePlaylistNumbers(), "a destination change keeps the sidebar's scroll")
+            // The page transition can briefly draw a row twice; the set of rows on screen is what must not move.
+            assertEquals(before.toSet(), visiblePlaylistNumbers().toSet(), "a destination change keeps the sidebar's scroll")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

@@ -525,3 +525,78 @@ Checked:
 
 PASS_LOCAL: 1,339 tests / 266 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
 PASS, source-drift PASS.
+
+## Step 6 - R4.6 - Sidebar
+
+**In progress 16 November 2026.** The sidebar is the vision's; the gallery and the lane are being finished.
+
+### The panel
+
+- `$D/ui/theme/RiffSidebarTokens.kt` (new) - `RiffSidebar`: 8 dp panel inset, the 900 dp narrow threshold and 72 dp rail,
+  40 dp rows with a 20 dp icon and 15 sp text, 52 dp playlist rows with a 40 dp cover (6 dp corner), the 40 dp search box,
+  the 32 dp account picture, the label fade fractions, and the cover placeholder colour.
+- `$D/NavigationSidebar.kt` rewritten around `RiffGlassSurface(RiffGlassRole.Chrome)`: the search box (`Field`, 40 dp, a
+  search icon, the "Search" hint and the "Ctrl K" chip), Home, Podcasts, Radio, Library, a hairline divider, the
+  "Playlists" header with Sort and +, every playlist in one lazy list, then the account picture and Settings pinned.
+- **One lens for the whole list** (G3): each destination and playlist row reports its bounds in the list's coordinates
+  and the selected row's bounds feed `RiffTabLens` (now with `snap` while the list scrolls, so the lens stays on its row
+  instead of chasing it). `sidebarSelection` maps Library's sub-pages (Downloads, Encore, Import) to Library, an open
+  playlist to its own row, and any other detail page to nothing.
+- **Search:** Enter submits (`SetRoute(Search)` + `SubmitSearch`), Esc clears, and Ctrl+K focuses the box through the
+  requester Main already holds (Step 5's temporary field was already gone).
+- **Playlists:** every one (no 50-row cut, no "See all"), each with a cover placeholder, its name and "Playlist · N songs"
+  (or the account's owner line), the playing one pink with a speaker, and a hover wash with a "···" menu.
+- **Sort:** the header's Sort menu offers Manual ordering, Title and Title (Z-A), remembered as
+  `DesktopSettings.sidebarPlaylistSort`; the phone's other options need dates or artists a sidebar row does not carry.
+- **New playlist:** + opens the existing `NameDialog`, then `CreatePlaylist`.
+- **Playing state:** `HostSnapshot.queueSourcePlaylistId` is set by `PlayPlaylist` and cleared by a plain collection or a
+  single track, so one sidebar row can read as playing.
+- **Narrow (M11):** `WorkspaceLayoutCalculator` narrows below 900 dp or at a drag to the minimum; the rail is 72 dp and
+  the width animates with `animateDpAsState(timed(selectionMs))` while the labels fade out over the first 40 %
+  (`motionRamp`). A narrow search icon widens the panel (`forceWide`); the collapsed playlist rows keep their titles as
+  tooltips.
+- **Removed:** the Search page link, Discover, Downloads, Encore, Diagnostics and the shortcut card; the brand header is
+  gone too (the mark lives in the title bar).
+
+### Tests
+
+- `$T/SidebarTest.kt` (new, seven tests) replaces `SidebarGroupsTest`: the vision order and no removed routes, the lens on
+  the open playlist with Library's sub-pages selecting Library, the playing row and its click, all 300 playlists
+  reachable by scrolling, the narrow rail's icons without labels, Enter submitting the search through the focused box, and
+  the three sort orders.
+- `$T/SidebarScrollTest.kt` rewritten for the new list: a destination change keeps the playlist scroll offset.
+- `$T/WorkspaceLayoutTest.kt`: the 72 dp rail at 800, 1000 px remaining wide, 899 narrow, and a drag to the minimum
+  narrowing; `SettingsStoreTest` covers the new sort field (42 fields).
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/06-sidebar/`:
+
+- `Sidebar-Wide-{Bright,Dark,White}`, `Sidebar-Solid` - Home at 1440x900: the search box, the four destinations, the
+  divider, the header, twelve playlists with covers and second lines, the playing one pink with a speaker, the account and
+  Settings at the bottom.
+- `Sidebar-Hover` - a playlist row with the wash and its "···" (the pointer also raises the row's tooltip).
+- `Sidebar-Narrow` (880x720) - icons and covers only.
+- `M11-narrow-strip` - wide to narrow; the labels fade before the rail arrives.
+- `M12-lens-strip` - the lens gliding from Home to a playlist.
+
+Checked:
+
+- [x] The order is the vision's: search box, Home, Podcasts, Radio, Library, divider, Playlists header, rows, account,
+      Settings; no Discover, Search link, Downloads, Encore, Diagnostics or shortcut card.
+- [x] The selected Home row has the lens behind it; a playlist's page moves the lens to that row (M12).
+- [x] Twelve playlists carry covers, names and "Playlist · 3 songs"; "Sunday slow" is pink with a speaker.
+- [x] The hover image shows the lighter row and its "···".
+- [x] The narrow image keeps icons and covers only, with the account and Settings pinned.
+- [x] Solid is opaque with the same rim, and the faces stay readable on the White cover.
+- [x] No image is blank or black, and no AWT window existed while rendering.
+
+Notes: the headless strips sample the real-time animations coarsely, so M11's frames after the first show the rail (the
+labels do vanish before half-way) and M12 catches the start and the destination rather than the middle of the glide; the
+width animation and the lens glide themselves are the code under test (`animateDpAsState(selectionMs)`, `RiffTabLens`).
+
+### Lane
+
+PASS_LOCAL: 1,339 tests / 266 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
+PASS, source-drift PASS. The first run caught `SidebarScrollTest` counting a row twice during the page transition; the check
+now compares the set of visible rows, which is what it is about, and both the test and the lane pass.

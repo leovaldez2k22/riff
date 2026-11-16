@@ -143,6 +143,23 @@ So the "plum" is not a flat page colour: it is a glow across the top third of th
 - **The artwork mesh is at 0.42**, down from 1.0, so the glow reads like the reference while the song's colour still
   tints the page; the comparison image is `05b-glow/Glow-Night-vs-reference.png`.
 
+### Step 6 - the sidebar's four notes
+
+- **The playlist's "···" menu has Open and Play only.** The brief says it opens the playlist's existing menu; desktop has
+  no playlist menu yet (the song menu is for songs), and Rename/Delete are collection-page actions (Step 15) whose dialogs
+  are Step 21. I wired the two safe actions and left a note in the code; when Step 15/20 lands its playlist menu, replace
+  this pop-up with it.
+- **The Sort offers three of the phone's seven orders.** A sidebar row has a name and a owner/count line, no dates or
+  artists, so Newest first, Oldest first, Artist, Album and Top voted would have to fall back to the manual order and
+  pretend. Manual ordering, Title and Title (Z-A) are honest; the setting stores the key so the others can be added when
+  the rows carry the data.
+- **A signed-in account shows its initial, not its picture.** `AccountProfile.avatarUrl` exists but the sidebar does not
+  load artwork (no loader is wired outside the pages); the brief allows the initial. If the owner wants the real picture,
+  it is one `AsyncImage`-style call once Step 19/23 decides how account artwork is cached.
+- **"Playing" tracks `PlayPlaylist` only.** A single track or a page collection clears `queueSourcePlaylistId`, so a queue
+  started from a playlist and then extended by "Add to queue" keeps the pink row, but one started from a song row does
+  not mark a playlist. The phone's "Playing from" (Step 9) will decide the final rule.
+
 - **Scroll-under comes with the pages.** `LocalStageInsets` is provided by the stage and documented for the screens, but
   today's page content does not consume it yet, so the workspace starts below the bar (nothing hides under the buttons).
   Steps 11–18 move each page's first content inside its scroll container using the insets, which is when pages will

@@ -62,8 +62,9 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output
-            val host=fixtures.create()
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output
+            // R4.6: the data layer gives the sidebar real playlists to list.
+            val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
             files+=PhaseFourGallery.render().also{renderTimes.putAll(PhaseFourGallery.renderTimes)}
             files+=PhaseFourGlassGallery.renderRoles().also{renderTimes.putAll(PhaseFourGlassGallery.renderTimes)}
@@ -75,6 +76,7 @@ internal object OffscreenGallery {
             files+=listOf(PhaseFourControlsGallery.renderSettingsToday()).also{renderTimes.putAll(PhaseFourControlsGallery.renderTimes)}
             files+=PhaseFourShellGallery.render(host).also{renderTimes.putAll(PhaseFourShellGallery.renderTimes)}
             files+=PhaseFourGlowGallery.render(host).also{renderTimes.putAll(PhaseFourGlowGallery.renderTimes)}
+            files+=PhaseFourSidebarGallery.render(host).also{renderTimes.putAll(PhaseFourSidebarGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
@@ -102,7 +104,8 @@ internal object OffscreenGallery {
         val fixtures=DesktopHostTestFixture();fixtures.before()
         val files=mutableListOf<File>()
         try {
-            val host=fixtures.create();host.dispatch(DesktopCommand.SetReducedMotion(true))
+            // R4.6: the data layer gives the sidebar real playlists to list.
+            val host=fixtures.create(enableDataLayer=true);host.dispatch(DesktopCommand.SetReducedMotion(true))
             val sizes=listOf(IntSize(1280,800),IntSize(1920,1080),IntSize(800,600))
             for(route in WorkspaceRoute.entries)for(size in sizes)for(scale in listOf(1f,1.5f)) {
                 val base=host.state.value
