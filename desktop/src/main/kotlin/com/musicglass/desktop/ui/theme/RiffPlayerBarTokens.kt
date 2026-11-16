@@ -1,0 +1,39 @@
+package com.musicglass.desktop
+
+import androidx.compose.ui.unit.dp
+
+/**
+ * Recovery R4.7: the vision's floating player bar and its volume pill. The bar is slimmer than the old 88 dp dock (76 dp,
+ * checked against the reference's proportions), floats 12 dp above the window, keeps 12 dp from the sidebar and the right
+ * edge, and its seek bar stops at 560 dp.
+ */
+internal object RiffPlayerBar {
+    val height = 76.dp
+    /** Between the window's bottom edge and the bar. */
+    val float = 12.dp
+    /** From the sidebar's right edge (and the window's right edge) to the bar. */
+    val sideGap = 12.dp
+    /** The left block: artwork, title, artist, like. */
+    val leftWidth = 240.dp
+    val artwork = 52.dp
+    val artworkCorner = 8.dp
+    /** The seek bar's own limit. */
+    val seekMax = 560.dp
+    val icon = 36.dp
+    val iconSize = 20.dp
+    val play = 40.dp
+    /** The volume pill, entirely above the bar with this gap between the bar's top and the pill's bottom. */
+    val volumeGap = 10.dp
+    val volumeWidth = 52.dp
+    val volumeHeight = 196.dp
+    /** The vertical slider's own track: 24 dp wide, the rest of the pill's height after its label and padding. */
+    val volumeSliderWidth = 24.dp
+    /** The percentage line's height plus the pill's top and bottom padding, taken off the slider's track. */
+    val volumeChromeHeight = 60.dp
+    val volumeSliderMin = 40.dp
+    /** The right-hand group's least width, so the five icons keep their order when the window is thin. */
+    val rightMin = 200.dp
+    val volumeCloseDelayMs = 250
+    /** One mouse-wheel notch over the icon or the pill. */
+    const val WHEEL_STEP = .05f
+}

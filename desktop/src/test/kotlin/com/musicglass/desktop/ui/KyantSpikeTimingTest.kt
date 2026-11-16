@@ -33,11 +33,12 @@ class KyantSpikeTimingTest {
                     RiffShellSurface({ FixtureTracks.all.first() }, quality) {
                         Column(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f))
-                            DesktopDock(currentTrack = FixtureTracks.all.first(), isPlaying = false,
+                            PlayerBar(currentTrack = FixtureTracks.all.first(), isPlaying = false, isBuffering = false,
                                 position = remember { mutableStateOf(42_000L) }, volume = 1f, isShuffle = false,
-                                repeatMode = RepeatMode.Off, inspectorTab = InspectorTab.None,
+                                repeatMode = RepeatMode.Off,
                                 onTogglePlay = {}, onNext = {}, onPrevious = {}, onSeek = {}, onVolumeChange = {},
-                                onToggleShuffle = {}, onToggleRepeat = {}, onToggleInspector = {}, onOpenMiniPlayer = {})
+                                onToggleShuffle = {}, onToggleRepeat = {}, onOpenFocusedPlayer = {}, onLyrics = {},
+                                onSing = {})
                         }
                     }
                 }

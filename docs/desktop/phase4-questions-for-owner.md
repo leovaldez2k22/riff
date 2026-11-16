@@ -160,6 +160,25 @@ So the "plum" is not a flat page colour: it is a glow across the top third of th
   started from a playlist and then extended by "Add to queue" keeps the pink row, but one started from a song row does
   not mark a playlist. The phone's "Playing from" (Step 9) will decide the final rule.
 
+### Step 7 - the player bar's two notes
+
+- **The seek lyric floats at the bar's centre, not at the cursor.** The brief asks for R3.17's line to be kept, and
+  `PlayerTimeline` draws it centred above the seek bar (from the 88 dp dock). In the 76 dp bar it overlaps the white play
+  circle while a drag is in progress (image `07-player-bar/Bar-Seek-Lyric`). I kept R3.17 unchanged as the brief says.
+  The two honest fixes are to place the line over the cursor's x, or to raise the bar; both change a kept piece, so the
+  choice is yours. Meanwhile the line still names the moment being dragged to and nothing else moves.
+- **With the pill open, the wheel over the speaker does not move the volume; the pill itself does.** The pop-up layer
+  takes the pointer, so the bar's own wheel handler only sees it while the pill is closed. That is what the brief
+  describes ("the wheel over the pill (or, with the pill closed, the bar's speaker icon)"), so it is not a defect, only
+  worth knowing: two notches over the pill cover the case a user would expect.
+- **A pointer that never touches the pill leaves it open until a click.** The focusable pop-up takes every pointer event
+  while it is open (the bar itself sees none), so the speaker's "exit" at the moment the pill appears cannot be told from
+  the pointer actually leaving. The rule implemented is: the pill stays open while it is hovered and closes 250 ms after
+  the pointer leaves it; any click outside or Escape closes it at once. Hovering the speaker and then moving straight off
+  the bar leaves the pill open until the next click, which is the safe behaviour (no invented dismissal) but not exactly
+  "closes 250 ms after leaving both". If the owner wants the stricter rule, the bar would have to stop the pop-up taking
+  pointer input and track the pointer itself.
+
 - **Scroll-under comes with the pages.** `LocalStageInsets` is provided by the stage and documented for the screens, but
   today's page content does not consume it yet, so the workspace starts below the bar (nothing hides under the buttons).
   Steps 11–18 move each page's first content inside its scroll container using the insets, which is when pages will
