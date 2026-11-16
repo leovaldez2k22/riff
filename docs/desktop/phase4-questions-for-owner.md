@@ -77,6 +77,21 @@ The morning report is written at the top of this file when the run ends.
 
 Do the first three in one commit, then Step 5b, then Step 6.
 
+## Owner's review fixes, 16 November 2026 (evening)
+
+Claude reviewed the gallery images for Steps 5b–9 with the owner. **Do these first, before finishing Step 9 or starting Step 10.** One commit per item is fine. Re-render the named images and check them.
+
+1. **The glow is far too faint.** In `05b-glow/Glow-Night-vs-reference.png`, the reference has a strong plum-to-violet glow across the top third and a plum-tinted sidebar; ours is barely tinted. Raise the glow's strength until the Night render matches the reference side by side: the phone's `AmbientBackdrop` alphas (0.74 / 0.42 / 0.62 / 0.58 / 0.36) are the floor, not the ceiling. Lower the artwork mesh's opacity further if it's washing the glow out. Keep the 4.6:1 contrast guard, which raises the scrim only where text would fail. Re-render every `05b-glow` image and the comparison, and say in the notes what you changed.
+2. **The sidebar may highlight the wrong page.** In `09-player-panels/Frame-NoInspector-1440x900-1.0.png` the route is Library, but the lens and the highlight are on Home. Find out whether the sidebar reads the wrong route, whether the lens keeps its first position, or whether the gallery snapshot is the cause. Fix the real cause; if it's a real bug, add a test that the lens is on Library when Library is open (and on Library for Downloads, Encore and Import, per Step 6).
+3. **Sing and Lyrics share one icon** in the player bar's right group. Give Sing its own icon: the phone's Sing icon if it has one (search the phone's icon files on `kyant-phase6`), otherwise a microphone. Keep the order: volume, lyrics, repeat, shuffle, Sing.
+4. **The full player's round buttons read as solid black, not glass.** Like, …, This PC, Cast, and the lyrics, queue and mini-player circles look like opaque near-black discs, and the close circle is navy blue on the pink. They're the `Pill` role: over the player's colour, they should look like clear glass tinted by the page colour.
+   - Check that the role isn't adding a dark tint or falling back to Solid in the overlay (the overlay may not be reading the Kyant layer; see Step 2's null-backdrop fallback).
+   - Check that the lens's vibrancy isn't turning the close button blue.
+   - Render the full player over a real-looking artwork (a gradient or photo-like test image, not a flat colour, so the glass has something to bend), as `08-full-player/Player-Glass-Check.png`.
+   - If they still read as solid, write down what you found.
+5. **The seek-bar lyric overlaps the play button** (your question 2): place the bubble above the cursor's position, clamped to the bar's ends, and high enough to clear the play circle. That's R3.17's intent ("floats above the cursor"). Re-render `07-player-bar/Bar-Seek-Lyric`.
+6. **The account shows its initial instead of the picture** (your question 6): use the signed-in picture when the account has one cached locally (no new request); keep the initial otherwise.
+
 ## Owner gate G1 (after Step 10)
 
 Not reached yet.
