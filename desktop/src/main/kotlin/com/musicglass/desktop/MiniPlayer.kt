@@ -26,31 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * The mini player's own numbers (vision 1.5): compact 360x132, expanded 360x460, 96 dp artwork, 32 dp Pill circles and a
- * 38 dp play circle. The small paddings live here so the screens carry no literal sizes.
- */
-internal object RiffMini {
-    val artwork = 96.dp
-    val artworkCorner = 8.dp
-    val circle = 32.dp
-    val glyph = 18.dp
-    val smallGlyph = 14.dp
-    val playCircle = 38.dp
-    val iconButton = 28.dp
-    val pad = 12.dp
-    val topPad = 6.dp
-    val gap = 6.dp
-    val seekHeight = 3.dp
-    val seekTouch = 20.dp
-    val titleSize = 15.sp
-    val artistSize = 13.sp
-    const val expandedArtworkShare = .40f
-    const val sideFade = .55f
-    const val shelf = .70f
-}
-
-private val MiniInk = Color(0xFF120A16)
 private fun Color.darker(factor: Float) = Color(red * factor, green * factor, blue * factor)
 
 /**
@@ -71,7 +46,7 @@ internal fun MiniPlayerContent(
     val motion = LocalMotionPolicy.current
     val tone by rememberArtworkTone(currentTrack)
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(
-        listOf(tone, tone.darker(RiffMini.shelf), MiniInk)))) {
+        listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink)))) {
         AnimatedContent(targetState = isExpanded,
             transitionSpec = {
                 fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
@@ -126,7 +101,7 @@ private fun MiniCompact(
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
             MiniIconButton("Lyrics", RiffIcons.Lyrics, onToggleExpand)
             MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
@@ -172,7 +147,7 @@ private fun MiniExpanded(
             }
         }
     }
-    Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
         MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
         MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
     }
