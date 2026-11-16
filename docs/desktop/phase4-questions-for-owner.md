@@ -214,6 +214,14 @@ tested; the player keeps its split and its images are unchanged. Say if you want
   and then says the desktop build cannot write it; it is disabled when signed out. The phone writes it on the account.
 - **Singles, Videos and a fan list are not sent** by the provider's artist response. Those shelves are omitted rather
   than invented; Top songs and Albums are shown.
+
+
+### Step 17 - Import and Blend are still on their old layouts
+
+Downloads is rebuilt and checked. Import's explanation/drop zone/review/saved three-step layout and Blend's two-card
+page were not rebuilt in this run; their current `ImportStage`, `BlendPanel` and tests still work, and Blend still opens
+from Library's old header wiring rather than the new Playlists row. If those two need the new cards and drop zones
+before the release, they are self-contained follow-ups on top of the same `riffGlass` kit.
 ## Open questions
 
 ### Step 2 – two gallery adaptations and one token gap
