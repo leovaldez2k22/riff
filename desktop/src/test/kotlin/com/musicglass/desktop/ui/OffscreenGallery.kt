@@ -62,7 +62,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -79,6 +79,7 @@ internal object OffscreenGallery {
             files+=PhaseFourSidebarGallery.render(host).also{renderTimes.putAll(PhaseFourSidebarGallery.renderTimes)}
             files+=PhaseFourPlayerBarGallery.render(host).also{renderTimes.putAll(PhaseFourPlayerBarGallery.renderTimes)}
             files+=PhaseFourFullPlayerGallery.render(host).also{renderTimes.putAll(PhaseFourFullPlayerGallery.renderTimes)}
+            files+=PhaseFourPlayerPanelsGallery.render(host).also{renderTimes.putAll(PhaseFourPlayerPanelsGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}

@@ -154,7 +154,7 @@ internal fun RiffFullPlayer(
                 } else {
                     Row(Modifier.fillMaxSize()) {
                         Spacer(Modifier.weight(RiffImmersive.leftParts))
-                        Box(Modifier.weight(RiffImmersive.rightParts).fillMaxHeight().padding(horizontal = RiffImmersive.sidePad),
+                        Box(Modifier.weight(RiffImmersive.rightParts).fillMaxHeight().padding(horizontal = RiffImmersive.sidePad).padding(top = RiffDesktop.titleBarHeight),
                             contentAlignment = Alignment.CenterStart) {
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
