@@ -2,13 +2,14 @@
 
 ## Morning report (16 November 2026, overnight run)
 
-**Done and committed (local only):** Steps 1–4 in full, and Step 5's page transitions and new title bar with its black
-gradient; the stage's insets provider is in place. Last commit: `Desktop: the vision's title bar and its black gradient
-(recovery R4.5, part 2)`. Everything is on `desktop/foundation`; nothing was pushed, published or opened as a PR.
+**Done and committed (local only):** Steps 1-5, except the one blocked item below: Step 5's page transitions, new title
+bar, black gradient, frames and strips are all built and their lane passes. Last commit: `Desktop: the shell's frames and
+page-transition strips (recovery R4.5, part 3)` plus the Step 5 lane and notes. Everything is on `desktop/foundation`;
+nothing was pushed, published or opened as a PR.
 
 **Steps:** R4.1 motion kit (`58e68d0`), R4.2 glass kit (`4f429e6`), R4.3 pop-up host (`4203747`), R4.4 liquid controls
-(`b7c1963`, `9c19b5e`), R4.5 transitions and title bar (part 1, part 2). R4.5's remaining work: the plum page colour,
-the gallery images and the lane for the whole of Step 5. Steps 6–24 have not started. G1 (after Step 10) is not reached.
+(`b7c1963`, `9c19b5e`), R4.5 transitions, title bar and gallery (parts 1-3). R4.5's only remaining item is the plum page
+colour below. Steps 6-24 have not started. G1 (after Step 10) is not reached.
 
 **The one thing that blocks Step 5:** the vision says "Background: dark plum, from the owner's reference picture of
 Home", and the brief says to stop and ask rather than guess if the picture is not in the repository. It is not: the only
@@ -25,9 +26,12 @@ name the Home reference so I can sample the plum, or confirm a colour.** Meanwhi
   `M46-unfold-strip.png`.
 - `artifacts/desktop/gallery/phase4/04-liquid-controls/`: `Controls-Full.png`, `M30-segmented-strip.png`,
   `M12-lens-strip.png`, `Settings-today.png`.
+- `artifacts/desktop/gallery/phase4/05-shell/`: `Frame-Home-Dark-1440x900-1.0.png`,
+  `Frame-Home-Scrolled-1440x900-1.0.png`, `M2-deeper-strip.png`, `M3-back-strip.png`.
 
-**Lanes:** each step's focused tests pass; the full desktop lane passed at Steps 1–4 (Step 4 one known flake,
-`CollectionGridTest`, which passes alone). Step 5's lane has not been run yet.
+**Lanes:** each step's focused tests pass, and the full desktop lane passed after Steps 1-5: 1,330 tests / 265 suites,
+zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm PASS and source-drift PASS. (Step 4's lane hit
+the known `CollectionGridTest` flake once; it passed alone and the final run was clean.)
 
 **Open questions, most important first:**
 

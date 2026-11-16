@@ -360,8 +360,8 @@ suites).
 
 ## Step 5 – R4.5 – Shell scene, title-bar gradient and page transitions
 
-**In progress 16 November 2026.** Done: the directional transitions and the new title bar with its gradient. Remaining:
-the plum page colour (blocked, see the questions file), the gallery, and the lane.
+**Done 16 November 2026, except the plum background (blocked: the owner's Home reference is not in the repository; the
+page keeps today's ink colour until it arrives).**
 
 ### Directional transitions (M1, M2, M3)
 
@@ -404,9 +404,37 @@ ink colour and no plum is added — the brief says not to guess a colour.
   back-then-sidebar → Root, and the root route set.
 - `$T/ui/RouteTransitionTest.kt` (new, two tests): `pageDirection` 0/1/−1, and `RouteHost` composes the new page for a
   Deeper move with and without reduced motion (the slide's maths is `RiffMotionTest`'s).
+PENDING (the full run after the gallery).
+
+### Gallery
+
+`artifacts/desktop/gallery/phase4/05-shell/`:
+
+- `Frame-Home-Bright-1440x900-1.0.png`, `Frame-Home-Dark…`, `Frame-Home-White…` – the title bar as only the Riff mark,
+  Back and Forward and the window buttons; no breadcrumb, no search box; the black gradient at the top fading into the
+  page; Home's first row below the buttons; the shell's own covers behind.
+- `Frame-Back-Disabled-1440x900-1.0.png` – a first page: Back and Forward dimmed to 38 %.
+- `Frame-Home-Scrolled-1440x900-1.0.png` – Home scrolled by 300 px: the "Gallery collection" tile passes under the
+  gradient and fades into it; no strip, no border.
+- `M1-root-strip.png` – Library → Radio: a fade in place.
+- `M2-deeper-strip.png` – Library → an album: the album arrives from the end.
+- `M3-back-strip.png` – the album → Library: the arrival is mirrored, from the start.
+
+Checked:
+
+- [x] The bar is only the mark, history and window buttons; no text at all.
+- [x] The gradient darkens the top of the page and fades to nothing; pages scroll under it.
+- [x] Home's content starts below the buttons.
+- [x] Back and Forward are dimmed with no history and full when there is some.
+- [x] The transitions fade/slide as the phone does, and no frame is blank.
+- [x] Nothing renders black by mistake, and no AWT window existed while rendering.
+
+The background in these frames is still today's ink: the plum is the one blocked item (the owner's Home reference is not
+in the repository; see the questions file). The strips use two plain labelled pages rather than the real Library and
+Album screens, because a motion strip needs only the movement and the real screens carry live state; the frame images use
+the real Home page.
 
 ### Lane
 
-PENDING (the full run after the gallery).
-
-
+PASS_LOCAL: 1,330 tests / 265 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm
+PASS, source-drift PASS. Two more suites than Step 4 (`NavigationDirectionTest` and `RouteTransitionTest`).
