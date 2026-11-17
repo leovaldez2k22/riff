@@ -90,6 +90,10 @@ internal object PhaseFourDialogsGallery {
                     enabled = true, bytes = 120_000_000L), {})
             }
         },
+        )
+
+    /** The selection bar and ticked rows alone, for a quick re-render. */
+    fun renderSelection(): List<File> = listOf(
         OffscreenGallery.renderScreen("21-dialogs-sheets/Selection", IntSize(1440, 900), 1f, settled = waitFrames()) {
             SelectionDemo()
         })
