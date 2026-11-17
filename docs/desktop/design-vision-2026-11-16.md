@@ -1,5 +1,7 @@
 # Riff desktop design vision (owner, 16 November 2026)
 
+Built in Phase 4 (R4.1–R4.24); see phase4-status.md.
+
 The owner and Claude went through every part of the desktop app on 15–16 November, one mockup at a time. The owner approved every part below. This document records what was decided, so the app can be built from it.
 
 **Ground rule (owner):** anything not decided here carries over from the phone app (`kyant-phase6`). Wording, chip names, menu items and states come from the phone's code, with "phone" changed to "PC". Where this document names a phone file, read it before building that part.
