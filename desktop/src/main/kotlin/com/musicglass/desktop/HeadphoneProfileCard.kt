@@ -20,7 +20,7 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
     var preview by remember{mutableStateOf<ProfilePreview?>(null)};var notice by remember{mutableStateOf<String?>(null)}
     LaunchedEffect(query.isNotBlank()){if(query.isNotBlank()&&library==null)library=withContext(Dispatchers.IO){AutoEqLibrary.load()}}
     LaunchedEffect(query,library){val entries=library;matches=if(entries==null)emptyList()else withContext(Dispatchers.Default){AutoEqLibrary.search(entries,query)}}
-    Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSpace.item).testTag("headphone_profile"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item).testTag("headphone_profile"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffText("Headphone profile",style=RiffText.sectionHeading)
         applied?.let{RiffText("Applied: ${it.name} · %.1f dB error".format(java.util.Locale.ROOT,it.errorDb),color=RiffColors.muted,maxLines=3)}
         RiffText("Find your headphones or import an AutoEq ParametricEQ or GraphicEQ text file. Seven bands approximate the measured profile; the fit error is shown.",color=RiffColors.muted,maxLines=5)

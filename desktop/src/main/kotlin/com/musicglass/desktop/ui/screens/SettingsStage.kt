@@ -162,7 +162,7 @@ private fun accentName(preset:AccentPreset)=when(preset){
 }
 
 @Composable private fun SettingsCard(title:String,content:@Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {RiffText(title,style=RiffText.rowTitle);content()}
+    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {RiffText(title,style=RiffText.rowTitle);content()}
 }
 
 @Composable internal fun OutputDeviceControls(selected:String?,devices:OutputDeviceState,dispatch:HostCommandSink) {

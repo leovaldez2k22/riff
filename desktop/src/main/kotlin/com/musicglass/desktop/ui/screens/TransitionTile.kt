@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
             mode==BlendMode.Smart->"3 to 12 s, from each song"
             else->"From each song, on the beat where possible"
         },color=RiffColors.muted)
-        GlassSegmented(listOf("Crossfade","Smart","Automix (beta)"),mode.ordinal,{onChange(true,BlendMode.entries[it],lengthMs)},"transition-mode")
+        RiffTabs(listOf("Crossfade","Smart","Automix (beta)"),mode.ordinal,{onChange(true,BlendMode.entries[it],lengthMs)},"transition-mode")
         RiffText(when(mode) {
             BlendMode.Crossfade->"The same length of blend at the end of every song."
             BlendMode.Smart->"Blends over each song’s own ending, 3 to 12 seconds, and swaps the bass halfway. Reads local, downloaded and fully acquired audio."

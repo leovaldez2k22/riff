@@ -37,7 +37,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
             (anchorBounds.top+offset.y).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
     }}
     Popup(popupPositionProvider=position,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
-        Column(Modifier.widthIn(min=RiffDesktop.menuMinimumWidth,max=RiffDesktop.menuMaximumWidth).riffGlass(GlassRole.Menu,RiffRadius.card)
+        Column(Modifier.widthIn(min=RiffDesktop.menuMinimumWidth,max=RiffDesktop.menuMaximumWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
             .focusRequester(focus).focusable().onPreviewKeyEvent {event->
                 if(event.type!=KeyEventType.KeyDown)false else when(event.key) {
                     Key.DirectionDown->{selected=(selected+1)%available.size;true}

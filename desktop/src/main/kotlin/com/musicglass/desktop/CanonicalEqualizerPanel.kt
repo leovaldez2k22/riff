@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
             Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){GlassSwitch(checked=config.enabled)}
         }
         RiffText("Shapes the sound inside Riff, before it reaches the system", style=RiffText.subtitle, color=RiffColors.muted)
-        GlassSegmented(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
+        RiffTabs(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
         if(config.mode==EqMode.Dynamic){
             RiffText("TONE", style=RiffText.subtitle, color=RiffColors.muted)
             CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
