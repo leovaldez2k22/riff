@@ -17,7 +17,7 @@ internal sealed interface SingPanelAction {
 /** Prepare-ahead management, shared by Now Playing and Settings. */
 @Composable internal fun SingPanel(view:SingView,send:(SingPanelAction)->Unit){
  var clearing by remember{mutableStateOf(false)}
- Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().background(RiffColors.ink).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)){
+ Column(Modifier.width(RiffDesktop.inspectorOverlayWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)){
   RiffText("Sing",style=RiffText.sectionHeading)
   if(view.title.isNotBlank())RiffText(view.title,maxLines=2)
   RiffText("Remove vocals using an instrumental kept on this computer. You can switch back to the original song at the same position.",color=RiffColors.muted,maxLines=5)
