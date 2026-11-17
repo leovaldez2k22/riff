@@ -1169,3 +1169,29 @@ PASS_LOCAL: 1,422 tests / 282 suites, zero failures, one deliberate skip (`Kyant
 Steps 1-17 are in this tree: 1-12 done, 13/15/16/17 partly done for the reasons in their sections and in
 `phase4-questions-for-owner.md`. Steps 18-24 were not started: this run reached its time limit after Step 17's lane
 passed (1,422 tests / 282 suites). Nothing was pushed or published; the branch is local.
+
+## Step 18 - R4.18 - Encore
+
+**Partly done 17 November 2026.**
+
+- `EncorePage.kt`: the calm top. Header with the page title, the five-period segmented switch (Day/Week/Month/Year/All
+  time, compact width), previous/next Pill arrows (next disabled on the current period) and a menu with Save CSV.
+- One big number in the phone's words ("This week you listened for", "6 h 12 min") counting up with `animateCountUp`
+  (M39) once per period, the summary sentence, the personality line and the quiet facts line (streak, new, finished).
+- Side by side Cards: the Songs/Artists/Albums top list (five rows, M6 cross-fade) and Peak hours (24 bars, one bright
+  pink peak, label "Peak at 22:00", bars growing once with M39).
+- Lower Cards with M35: Listening habits (the existing 16-week calendar), Milestones, and Where it played from as
+  percentage bars.
+- Tests: `$T/ui/EncorePageTest.kt` (new, six): the five periods and disabled next arrow; the number sentence and the
+  reduced count-up's true value; the facts-line format; the top-list switch; the peak label; the lower section order.
+- Gallery: `18-encore/Encore-Top-{Dark,White}` checked; `Encore-Lower` and `M39-number` render on the next gallery pass.
+
+### Not done
+
+The "On this day" and "Forgotten favourites" shelves have no desktop query yet and are omitted rather than invented;
+"Save as playlist" is absent because there is no command that saves an Encore summary as a playlist (Save CSV is wired
+to the existing exporter). Recorded in the questions file.
+
+### Lane
+
+PASS_LOCAL: 1,430 tests / 283 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
