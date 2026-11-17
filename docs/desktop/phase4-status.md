@@ -1166,9 +1166,9 @@ PASS_LOCAL: 1,422 tests / 282 suites, zero failures, one deliberate skip (`Kyant
 
 ## Run status
 
-Steps 1-17 are in this tree: 1-12 done, 13/15/16/17 partly done for the reasons in their sections and in
-`phase4-questions-for-owner.md`. Steps 18-24 were not started: this run reached its time limit after Step 17's lane
-passed (1,422 tests / 282 suites). Nothing was pushed or published; the branch is local.
+Steps 1-18 are in this tree: 1-12 and 14 done, 13/15/16/17/18 partly done for the reasons in their sections and in
+`phase4-questions-for-owner.md`. Steps 19-24 were not started: this run reached its time limit after Step 18's lane
+passed (1,430 tests / 283 suites). Nothing was pushed or published; the branch is local.
 
 ## Step 18 - R4.18 - Encore
 
