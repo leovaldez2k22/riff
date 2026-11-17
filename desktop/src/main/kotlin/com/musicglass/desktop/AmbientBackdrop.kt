@@ -22,7 +22,7 @@ internal fun rememberAmbientPalette(motion: MotionPolicy): State<AmbientPalette>
     LaunchedEffect(Unit) {
         while (true) {
             // Recompute across time-zone changes and every two-hour color boundary.
-            delay(60_000L)
+            delay(RiffMotionTokens.ambientTickMs)
             index = paletteIndex(LocalDateTime.now())
         }
     }

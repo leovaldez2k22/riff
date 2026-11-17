@@ -1,5 +1,0 @@
-ui/screens/AccountStage.kt|item{Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
-ui/screens/AccountStage.kt|Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad)){
-ui/screens/NowPlayingStage.kt|BoxWithConstraints(modifier.fillMaxSize().riffGlassPanel().padding(RiffSpace.screenEdge)) {
-ui/screens/ScrobblingPanel.kt|Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSpace.item).testTag("scrobble_"+s.service.key),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-ui/screens/SettingsStage.kt|Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {RiffText(title,style=RiffText.rowTitle);content()}

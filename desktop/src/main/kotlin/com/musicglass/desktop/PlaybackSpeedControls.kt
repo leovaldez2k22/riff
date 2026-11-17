@@ -19,7 +19,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     var draft by remember(state.currentEntryId){mutableFloatStateOf(rate)}
     var sent by remember(state.currentEntryId){mutableFloatStateOf(rate)}
     LaunchedEffect(rate){if(draft==sent)draft=rate}
-    LaunchedEffect(draft,state.currentEntryId){delay(120);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,state.currentEntryId))}}
+    LaunchedEffect(draft,state.currentEntryId){delay(RiffMotionTokens.playbackDebounceMs);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,state.currentEntryId))}}
     if(state.currentTrack.durationMs>14400000L){
         RiffText("Playback speed · 1×", style=RiffText.rowTitle, color=RiffColors.white)
         RiffText("This recording exceeds the four-hour pitch-preserving limit. It plays at 1×.", style=RiffText.subtitle, color=RiffColors.muted)
