@@ -1343,4 +1343,4 @@ Library's Podcasts/History tab notes and the queue's empty state still use plain
 
 ## Final lane
 
-PENDING (filled by the final run).
+PASS_LOCAL: **1,430 tests / 288 suites**, zero failures, one deliberate skip (KyantSpikeTimingTest), provider-jvm PASS and source-drift PASS. The first run of the final lane failed two updated-word tests (HomeOfflineUiTest, SingUiTest); both now assert the brief's new words and the rerun is green.

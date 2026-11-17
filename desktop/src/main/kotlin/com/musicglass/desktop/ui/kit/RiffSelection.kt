@@ -111,7 +111,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 else->false
             }
         }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
-            Box(if(selection.selected.isEmpty())Modifier.fillMaxSize()else Modifier.fillMaxSize().padding(top=RiffDesktop.desktopRowHeight*4)){content()}
+            Box(Modifier.fillMaxSize()){content()}
             if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
                 SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(current?.accountState is AccountState.SignedIn)({act("account")})else null,
                     modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius))
