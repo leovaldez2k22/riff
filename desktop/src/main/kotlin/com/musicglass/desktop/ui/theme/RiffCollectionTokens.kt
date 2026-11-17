@@ -39,3 +39,26 @@ internal object RiffEncoreText {
     val calendarCell = 14.dp
     val calendarGap = 3.dp
 }
+
+/** Recovery R4.19: Settings' home rows and tiles. */
+internal object RiffSettingsHome {
+    val accountRow = 88.dp
+    val moodsRow = 52.dp
+    val tileMin = 112.dp
+    val tileGap = 14.dp
+    val tileTint = .08f
+    val icon = 28.dp
+    val searchWidth = 420.dp
+    val look = androidx.compose.ui.graphics.Color(0xFFFF5EAC)
+    val sound = androidx.compose.ui.graphics.Color(0xFF4F7CFF)
+    val lyrics = androidx.compose.ui.graphics.Color(0xFFB06CFF)
+    val downloads = androidx.compose.ui.graphics.Color(0xFF2FBFB0)
+    val library = androidx.compose.ui.graphics.Color(0xFF58B368)
+    val about = androidx.compose.ui.graphics.Color(0xFFD9A441)
+}
+
+/** Recovery R4.22: shared state placeholders. */
+internal object RiffStates {
+    val emptyMax = 420.dp
+    val chipHint = 90.dp
+}

@@ -20,7 +20,7 @@ import kotlin.math.roundToInt
 internal enum class SettingsSection(val label:String) { Appearance("Appearance"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer") }
 
 /** Recovery R3.2: a desktop settings page. Every row is a label and a kit control; nothing is a text toggle. */
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
     val reducedMotion=state.reducedMotion
@@ -131,7 +131,8 @@ internal enum class SettingsSection(val label:String) { Appearance("Appearance")
                 }
             }
         }
-        if(wide)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        if(embedded)Detail(Modifier.fillMaxSize())
+        else if(wide)Row(Modifier.fillMaxSize(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
             Column(Modifier.width(RiffDesktop.providerTileWidth),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){RiffText("Settings",style=RiffText.sectionHeading);SettingsSection.entries.forEach{SectionControl(it,Modifier.fillMaxWidth())}}
             Detail(Modifier.weight(1f).fillMaxHeight())
         }else Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {

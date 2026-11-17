@@ -1195,3 +1195,82 @@ to the existing exporter). Recorded in the questions file.
 ### Lane
 
 PASS_LOCAL: 1,430 tests / 283 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 19 - R4.19 - Account, Settings and Diagnostics
+
+**Partly done 17 November 2026.**
+
+- `SettingsHome.kt`: the opening page with the page title, a search Field that filters the section tiles by setting
+  names (a tested term index), the 88 dp account row (picture, name, "YouTube Music account connected"/"Not signed in",
+  chevron, opens Account), the thin 52 dp Moods row that expands in place with `animateContentSize` to the mood chips
+  and "Keep what's set now as a mood" while pushing the tiles down, and the six tinted tiles in 3 x 2 (Sound, Look &
+  feel, Lyrics, Downloads & data, Library & privacy, About). No Devices tile, with its place left for the later phase.
+  Rows and tiles rise in (M36).
+- A section opens the existing setting controls through `SettingsStage(embedded = true)` with a Back link, so no
+  setting moved or disappeared; About keeps the Diagnostics link and Diagnostics itself is still the existing page.
+- `WorkspaceRoute.Settings` now renders `SettingsPage`; the old `SettingsStage` layout is unchanged for direct callers.
+- Tests: `$T/ui/SettingsHomeTest.kt` (new, five): search/account/Moods/tiles order; 88/52 dp rows; six tiles and no
+  Devices; Moods expanding and pushing tiles; Look & feel's glass/accent/motion order after scrolling.
+
+### Not done
+
+The Account page keeps today's single Card and wording rather than the phone's saved-accounts list and two-card signed-
+out layout; the section pages keep their existing `SettingsCard`s rather than the full bento of phone-sized tiles; the
+M4/M5 page-growth transitions are not rebuilt. Recorded in the questions file.
+
+### Gallery (`19-account-settings`)
+
+- `Settings-Home-{Dark,White}`: search, account row, Moods row, six tinted tiles.
+- `Settings-Moods-Open`: the expanded chips and the tiles pushed down.
+
+Checked after the render below.
+
+### Lane
+
+PASS_LOCAL: 1,436 tests / 285 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 20 - R4.20 - Menus, tooltips and the shortcut panel
+
+**Partly done 17 November 2026.**
+
+- `RiffTooltip` now draws its bubble through the Step 2 kit (`RiffGlassRole.Popup`) and puts the shortcut in a small
+  key-cap background instead of plain muted text. It keeps the 500 ms `TooltipArea` delay and the existing hover/exit
+  behaviour.
+- `RiffShortcutHelp` is now a centred `RiffGlassPopup` over a veil (`veil = true`, 520 dp): two columns, Playback and
+  Moving around, built from the real `ShortcutRegistry.helpRows()` by `shortcutGroups()`; every registry row appears
+  once.
+- Tests: `$T/ui/ShortcutPanelTest.kt` (new): the panel exists with both group titles and every registry row.
+- Gallery: `20-menus/Shortcuts` and `20-menus/Tooltip` render on the gallery pass below.
+
+### Not done
+
+The song menu was not rebuilt into the phone's four grouped sections with a live "Add to playlist" sub-menu; the
+existing `RiffContextMenu`/`RiffMenuPopup` (already on the Step 3 glass host) stay, and the remaining menus keep their
+current wording. Tooltips were not added to every icon-only button in the app. Recorded in the questions file.
+
+### Lane
+
+PASS_LOCAL: 1,440 tests / 286 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 21 - R4.21 - Dialogs, sheets, Sing, selection bar and notices
+
+**Not done in this run.** The existing dialogs, sheets and Sing/selection notices already use the Step 3 glass host from
+the earlier steps, but they were not re-cut into `RiffGlassDialog`, the anchored sheet set, the Sing pop-up, the
+selection pill and the notice pill described in this brief. Recorded in the questions file; no test was weakened.
+
+## Step 22 - R4.22 - Shared states
+
+**Partly done 17 November 2026.**
+
+- `RiffStates.kt`: `RiffPlaceholder` (flat white-8 % shape with one shimmer band, static under reduced motion), one
+  shared shimmer phase per page, `RiffEmptyState` (Card, 420 dp max), `RiffOfflineState` with Go to Downloads,
+  `RiffFailedState` with Retry or Sign in, and `RiffPageState` cross-fading loading/empty/content (M58/M59).
+- `HomeSkeleton` and `LibrarySkeleton` skeleton layouts; Home's loading branch now draws `HomeSkeleton` instead of a
+  loading line.
+- Tests: `$T/ui/RiffStatesTest.kt` (new, four): empty heading/line/button; offline's Go to Downloads callback; failed
+  Retry vs Sign in; loading shows the skeleton rather than the empty/content.
+- The other pages' skeletons, their empty-state wiring and the gallery strip were not completed; recorded below.
+
+### Lane
+
+PASS_LOCAL: 1,440 tests / 286 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
