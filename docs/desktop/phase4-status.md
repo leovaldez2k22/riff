@@ -1102,7 +1102,7 @@ Extracting the shared split without regressing the player's artwork morph is rec
 
 ### Lane
 
-PASS_LOCAL: see the line below.
+PASS_LOCAL: 1,422 tests / 282 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm and source-drift PASS.
 
 ## Step 16 - R4.16 - Artist page
 
@@ -1137,7 +1137,7 @@ All three checked.
 
 ### Lane
 
-PASS_LOCAL: see the line below.
+PASS_LOCAL: 1,422 tests / 282 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm and source-drift PASS.
 
 ## Step 17 - R4.17 - Downloads, Import and Blend
 
@@ -1162,4 +1162,10 @@ stages and overlays still work and their tests are unchanged. Recorded in the qu
 
 ### Lane
 
-PASS_LOCAL: see the line below.
+PASS_LOCAL: 1,422 tests / 282 suites, zero failures, one deliberate skip (`KyantSpikeTimingTest`), provider-jvm and source-drift PASS.
+
+## Run status
+
+Steps 1-17 are in this tree: 1-12 done, 13/15/16/17 partly done for the reasons in their sections and in
+`phase4-questions-for-owner.md`. Steps 18-24 were not started: this run reached its time limit after Step 17's lane
+passed (1,422 tests / 282 suites). Nothing was pushed or published; the branch is local.

@@ -1,47 +1,74 @@
 # Phase 4 questions for the owner
 
-## Morning report (16 November 2026, second run)
+## Morning report (17 November 2026, third run)
 
-**Done and committed (local only):** the owner's seven review fixes, Steps 1-9, and Step 10 with gate G1 written. Nothing
-was pushed, published or opened as a PR.
+**Done and committed locally:** Phase 4 through Step 17, with Steps 13, 15, 16 and 17 partly done; Steps 18-24 are not
+started because the run reached its time limit. Nothing was pushed, published or opened as a PR.
 
-- **Review fixes:** 1 glow (`e54eeb4`), 2 sidebar lens (`8bf327d`), 3 Sing icon (`295918f`), 4 player glass (`0628e19`),
-  5 seek lyric (`1912c06`), 6 cached account picture (`764d64d`), 7 volume pill centring (`8c83ae7`), notes (`58c4faa`).
-- **Steps:** 1-8 done earlier; 9 finished (`09b4146` adds the hover row, M25 and M27 strips; the queue rows now use
-  `animateItem` with the drag scale); 10 (`0adc0af`) rebuilt the mini player on the artwork tone and gave the tray its
-  rows. **G1 is written** in `phase4-questions-for-owner.md` and I continued, per the run's instruction; Steps 11-24 are
-  not started.
-- **Last commit:** `0adc0af`, plus the documentation commit that carries this report.
-- **Lanes:** the desktop lane passed after Steps 5, 5b, 6, 7, 8 and 9 (last: 1,365 tests / 271 suites). Step 10's lane passed after
-  its design-lint fix: 1,374 tests / 273 suites, zero failures, source-drift PASS.
+### Steps
 
-**Gallery (the ten or so that best show the work):**
+- **1-10, 11, 12, 14:** done. Step 11 Home (speed dial, chips, mood photo, shared tiles/names-inside), Step 12 Search
+  (non-focus-taking drop-down, results page with provider-kind chips and top card) and Step 14 Library (eight chips,
+  three shortcut cards, one sortable table with empty columns hidden).
+- **13 Podcasts/Radio:** built on the shared `CatalogPage` with LIVE badges and checked. **Discover removal is blocked**
+  because `BrowseProvider`/See all and every collection tile still open `CatalogBrowserStage`; it waits on Steps 15-16's
+  routes (recorded below).
+- **15 Playlist/Album pages:** the 9:7 colour page, sideways cover fade, over-cover title/details/buttons/description,
+  search/sort rows, track numbers on albums, own-playlist Rename/Delete, stacked layout; all checked. **The shared
+  `ImmersiveSplit` extraction with Step 8's player is not done** (question below).
+- **16 Artist page:** half-stage photo (the best available artwork), M45 fade/scale, big name, four buttons, Top songs
+  in two columns, Albums and round fans, whole page scrolling. **Subscribe has no desktop command, and the provider
+  sends no separate artist photo or Singles/Videos/fan shelves** (question below).
+- **17 Downloads:** rebuilt with the phone's header, chips/Pending count, search, statuses, pink progress, Ready tick and
+  actions. **Import's three-step layout and Blend's page were not restyled** (question below).
 
-- `phase4/05b-glow/Glow-Night-vs-reference.png` - the living glow beside your Home reference (now much stronger; the
-  sidebar stays glass-dark where the reference is a flat purple panel).
-- `phase4/06-sidebar/Sidebar-Wide-Dark-1440x900-1.0.png`, `phase4/06-sidebar/Sidebar-Narrow-880x720-1.0.png`.
-- `phase4/07-player-bar/Bar-Dark-1440x900-1.0.png`, `phase4/07-player-bar/Bar-Seek-Lyric-960x260-1.0.png`,
-  `phase4/07-player-bar/Volume-Open-Dark-960x640-1.0.png`.
-- `phase4/08-full-player/Player-Dark-1440x900-1.0.png`, `phase4/08-full-player/Player-Glass-Check-1440x900-1.0.png`.
-- `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`, `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`.
+### Verification
 
-**Open questions, most important first (all in the questions file, G1 entry):**
+- **Last commit:** see `git log -1`; the work is on `desktop/foundation` only.
+- **Lane:** PASS_LOCAL after Step 17: **1,422 tests / 282 suites**, zero failures, one deliberate skip, provider-jvm and
+  source-drift PASS. Earlier runs twice lost the Gradle daemon mid-suite; rerunning passed.
+- **Nothing was pushed.**
 
-1. **The tray menu is native (AWT), not the Compose glass menu.** The glass version needs an undecorated transparent
-   always-on-top window opened from the tray's thread; the native menu now has the brief's rows in order. Say if you want
-   the glass version built next.
-2. **The mini-player is the main window resized**, not a separate always-on-top window. A separate window is an
-   architectural change (its own scene sharing the host); it needs your word before I take it.
-3. **The mini's own Kyant backdrop source was dropped**: recording it inside the shell made the offscreen test process
-   overflow its stack. The mini keeps the tone background and the shell's glass; a separate mini window should retry it.
-4. **The glow's sidebar**: the top third and the tint now read like the reference, but our sidebar is glass over the page
-   while the reference's is a flat purple panel, so it stays darker. A sidebar tint is the next lever if you want it.
-5. **About this song still has no surface** (since Step 9); it will get Step 21's sheet.
-6. **The mini-expanded gallery carries a fixture artefact** ("No lyrics found" beside a sample line); the real view
-   renders the synced lines.
-7. **Sleep timer rows open Settings**, where today's timer tools live, until Step 21's sheets.
+### Gallery (twelve images that show the work)
 
-Nothing was pushed. The tree is clean apart from this report's own commit.
+- `phase4/05b-glow/Glow-Night-vs-reference.png`
+- `phase4/07-player-bar/Bar-Dark-1440x900-1.0.png`
+- `phase4/08-full-player/Player-Dark-1440x900-1.0.png`
+- `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
+- `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`
+- `phase4/11-home/Home-Dark-1440x900-1.0.png`
+- `phase4/12-search/Search-DropDown-White-1000x720-1.0.png`
+- `phase4/12-search/Search-Results-1440x1200-1.0.png`
+- `phase4/13-catalog/Podcasts-Dark-1440x1400-1.0.png`
+- `phase4/14-library/Library-All-Dark-1440x950-1.0.png`
+- `phase4/15-collections/Playlist-Bright-1440x900-1.0.png`
+- `phase4/16-artist/Artist-White-1440x900-1.0.png`
+- `phase4/17-downloads/Downloads-Dark-1440x900-1.0.png`
+
+### Owner screen checks, in order
+
+1. Open Home: the chip row, the one large speed-dial row with arrows/dots, the moods photo (pick Chill) and the names
+   inside the tiles; hover a shelf tile for the play circle.
+2. Type in the sidebar search: the drop-down, arrow keys/Enter, Esc twice; press Enter and check the results page's top
+   card and shelves.
+3. Podcasts and Radio: the chips, the LIVE badges and the end links.
+4. Library: the eight chips, three shortcut cards, sortable table headers, the scrolled glass header, and each tab.
+5. Open a playlist, then an album and an artist from Library: the colour page split, over-cover buttons, search/sort,
+   track numbers, the stacked layout at a narrow window, and the artist's photo/buttons/shelves.
+6. Downloads: the header line, Pending chip, the four statuses and actions.
+
+### Open questions, most important first (all detailed below)
+
+1. **Steps 18-24 are not started.** Encore, Settings/Account, menus/tooltips, dialogs/sheets, shared states, the audit and
+   the retire/tune step remain.
+2. **`ImmersiveSplit` is not shared with the full player** (Step 15).
+3. **Discover cannot be removed yet** without breaking See all and collection tiles (Step 13).
+4. **Import and Blend still use their old layouts** (Step 17).
+5. **Artist Subscribe has no command; no artist photo; Singles/Videos/fan shelves absent** (Step 16).
+6. **Library has no Encore week time, Podcasts or History data** (Step 14).
+7. **Search's provider filters/top result and the narrow rail's search panel** (Step 12).
+8. **Podcast category chips share one provider feed** (Step 13).
+9. **The G1 tray/mini-player questions remain open** from the previous report.
 
 ---
 
