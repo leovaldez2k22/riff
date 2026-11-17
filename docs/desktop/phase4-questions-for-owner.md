@@ -1,32 +1,29 @@
 # Phase 4 questions for the owner
 
-## Morning report (17 November 2026, third run)
+## Morning report (17 November 2026, fourth run)
 
-**Done and committed locally:** Phase 4 through Step 17, with Steps 13, 15, 16 and 17 partly done; Steps 18-24 are not
-started because the run reached its time limit. Nothing was pushed, published or opened as a PR.
+**Done and committed locally:** Phase 4 through Step 18; Steps 13, 15, 16, 17 and 18 are partly done. Steps 19-24 are
+not started because the run reached its time limit. Nothing was pushed, published or opened as a PR.
 
 ### Steps
 
-- **1-10, 11, 12, 14:** done. Step 11 Home (speed dial, chips, mood photo, shared tiles/names-inside), Step 12 Search
-  (non-focus-taking drop-down, results page with provider-kind chips and top card) and Step 14 Library (eight chips,
-  three shortcut cards, one sortable table with empty columns hidden).
-- **13 Podcasts/Radio:** built on the shared `CatalogPage` with LIVE badges and checked. **Discover removal is blocked**
-  because `BrowseProvider`/See all and every collection tile still open `CatalogBrowserStage`; it waits on Steps 15-16's
-  routes (recorded below).
-- **15 Playlist/Album pages:** the 9:7 colour page, sideways cover fade, over-cover title/details/buttons/description,
-  search/sort rows, track numbers on albums, own-playlist Rename/Delete, stacked layout; all checked. **The shared
-  `ImmersiveSplit` extraction with Step 8's player is not done** (question below).
-- **16 Artist page:** half-stage photo (the best available artwork), M45 fade/scale, big name, four buttons, Top songs
-  in two columns, Albums and round fans, whole page scrolling. **Subscribe has no desktop command, and the provider
-  sends no separate artist photo or Singles/Videos/fan shelves** (question below).
-- **17 Downloads:** rebuilt with the phone's header, chips/Pending count, search, statuses, pink progress, Ready tick and
-  actions. **Import's three-step layout and Blend's page were not restyled** (question below).
+- **1-12, 14:** done (kits, shell, sidebar, player bar, full player, panels, mini/tray, Home, Search, Library).
+- **13 Podcasts/Radio:** built on `CatalogPage` with LIVE badges. **Discover removal is blocked** on `BrowseProvider` /
+  See all / collection tiles needing `CatalogBrowserStage` until the Step 15-16 routes can take them.
+- **15 Playlist/Album pages and 16 Artist page:** colour pages, over-cover blocks, search/sort rows, track numbers,
+  own-playlist menu, half-stage artist photo, buttons and shelves. **The shared `ImmersiveSplit` with Step 8, artist
+  photos, Subscribe and Singles/Videos/fan shelves** are the open parts.
+- **17 Downloads:** rebuilt with the phone's header, chips/Pending, search, statuses, progress, Ready tick and actions.
+  Import and Blend keep their old layouts.
+- **18 Encore:** new calm page with the five-period switch and arrows, Save CSV, big count-up number, summary/
+  personality/facts, side-by-side top list and peak-hours bars (one bright peak), and lower Listening habits/Milestones/
+  sources cards. **On this day/Forgotten favourites and Save as playlist** lack data/commands.
 
 ### Verification
 
-- **Last commit:** see `git log -1`; the work is on `desktop/foundation` only.
-- **Lane:** PASS_LOCAL after Step 17: **1,422 tests / 282 suites**, zero failures, one deliberate skip, provider-jvm and
-  source-drift PASS. Earlier runs twice lost the Gradle daemon mid-suite; rerunning passed.
+- **Last commit:** `9c492a3` (plus this report's commit).
+- **Lane:** PASS_LOCAL after Step 18: **1,430 tests / 283 suites**, zero failures, one deliberate skip, provider-jvm and
+  source-drift PASS.
 - **Nothing was pushed.**
 
 ### Gallery (twelve images that show the work)
@@ -37,45 +34,36 @@ started because the run reached its time limit. Nothing was pushed, published or
 - `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
 - `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`
 - `phase4/11-home/Home-Dark-1440x900-1.0.png`
-- `phase4/12-search/Search-DropDown-White-1000x720-1.0.png`
 - `phase4/12-search/Search-Results-1440x1200-1.0.png`
 - `phase4/13-catalog/Podcasts-Dark-1440x1400-1.0.png`
 - `phase4/14-library/Library-All-Dark-1440x950-1.0.png`
 - `phase4/15-collections/Playlist-Bright-1440x900-1.0.png`
 - `phase4/16-artist/Artist-White-1440x900-1.0.png`
 - `phase4/17-downloads/Downloads-Dark-1440x900-1.0.png`
+- `phase4/18-encore/Encore-Top-Dark-1440x1000-1.0.png`
 
 ### Owner screen checks, in order
 
-1. Open Home: the chip row, the one large speed-dial row with arrows/dots, the moods photo (pick Chill) and the names
-   inside the tiles; hover a shelf tile for the play circle.
-2. Type in the sidebar search: the drop-down, arrow keys/Enter, Esc twice; press Enter and check the results page's top
-   card and shelves.
-3. Podcasts and Radio: the chips, the LIVE badges and the end links.
-4. Library: the eight chips, three shortcut cards, sortable table headers, the scrolled glass header, and each tab.
-5. Open a playlist, then an album and an artist from Library: the colour page split, over-cover buttons, search/sort,
-   track numbers, the stacked layout at a narrow window, and the artist's photo/buttons/shelves.
-6. Downloads: the header line, Pending chip, the four statuses and actions.
+1. Home: chips, the one large speed-dial row, a mood photo, names inside tiles and the hover play circle.
+2. Sidebar search: the drop-down, arrows/Enter, Esc twice; the results page's top card and shelves.
+3. Podcasts and Radio: chips, LIVE badges, end links.
+4. Library: chips, shortcut cards, sort headers, scrolled glass header, every tab.
+5. Playlist/album/artist pages: colour split, over-cover block, search/sort, track numbers, stacked layout, artist page.
+6. Downloads: header, Pending, four statuses and actions.
+7. Encore: period switch and arrows, the counting number, the top list/peak charts, then the lower cards.
 
-#
+### Open questions, most important first (detailed below)
 
-### Step 18 - Encore's missing shelves and Save as playlist
-
-"On this day" and "Forgotten favourites" have no desktop query; the compact page omits those shelves instead of
-inventing rows. "Save as playlist" has no desktop command either (Save CSV uses the existing exporter). Say if those
-queries/commands should be added as a provider/host follow-up.
-## Open questions, most important first (all detailed below)
-
-1. **Steps 18-24 are not started.** Encore, Settings/Account, menus/tooltips, dialogs/sheets, shared states, the audit and
-   the retire/tune step remain.
+1. **Steps 19-24 are not started** (Account/Settings, menus/tooltips, dialogs/sheets, shared states, audit, retire/G2).
 2. **`ImmersiveSplit` is not shared with the full player** (Step 15).
-3. **Discover cannot be removed yet** without breaking See all and collection tiles (Step 13).
+3. **Discover cannot be removed yet** (Step 13).
 4. **Import and Blend still use their old layouts** (Step 17).
-5. **Artist Subscribe has no command; no artist photo; Singles/Videos/fan shelves absent** (Step 16).
-6. **Library has no Encore week time, Podcasts or History data** (Step 14).
-7. **Search's provider filters/top result and the narrow rail's search panel** (Step 12).
-8. **Podcast category chips share one provider feed** (Step 13).
-9. **The G1 tray/mini-player questions remain open** from the previous report.
+5. **Artist Subscribe/photo/Singles-Videos-fans are missing** (Step 16).
+6. **Encore's On this day/Forgotten favourites and Save as playlist** (Step 18).
+7. **Library has no Encore week time, Podcasts or History data** (Step 14).
+8. **Search provider filters/top result and the narrow rail panel** (Step 12).
+9. **Podcast category chips share one feed** (Step 13).
+10. **The G1 tray/mini-player questions remain open.**
 
 ---
 
