@@ -61,7 +61,7 @@ internal object PhaseFourControlsGallery {
         val backdrop = rememberRiffBackdrop()
         CompositionLocalProvider(LocalRiffBackdrop provides backdrop) {
             Box(Modifier.fillMaxHeight().width(480.dp)) {
-                Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
+                Box(Modifier.fillMaxSize().kyantBackdropSource(backdrop)) {
                     ShellBackdrop({ FixtureTracks.all.first().copy(deckMesh = coverMesh(rgb)) }, quality, modifier = Modifier.fillMaxSize())
                     Canvas(Modifier.fillMaxSize()) {
                         var y = 0f
@@ -162,7 +162,7 @@ internal object PhaseFourControlsGallery {
                 androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF7A3E5C), Color(0xFF2E4B73)))))
             CompositionLocalProvider(LocalRiffBackdrop provides panel) {
                 // The lens is behind the labels: the selection sits under its item, not over its words.
-                RiffTabLens(bounds, selected, Modifier.offset(x = 24.dp))
+                RiffSidebarLens(bounds, selected, Modifier.offset(x = 24.dp))
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     repeat(4) { index ->
                         Box(Modifier.width(200.dp).height(48.dp), contentAlignment = Alignment.CenterStart) {

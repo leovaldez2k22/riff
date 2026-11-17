@@ -264,7 +264,7 @@ internal object PhaseFourGlassGallery {
         CompositionLocalProvider(LocalRiffBackdrop provides backdrop, LocalGlassStyle provides desktopGlassStyle(quality)) {
             Box(Modifier.fillMaxHeight().width(480.dp)) {
                 // The shell's own backdrop plus fine lines, so a lens has something to bend (the phone's proof pattern).
-                Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
+                Box(Modifier.fillMaxSize().kyantBackdropSource(backdrop)) {
                     ShellBackdrop({ FixtureTracks.all.first().copy(deckMesh = coverMesh(rgb)) }, quality, modifier = Modifier.fillMaxSize())
                     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                         val step = 12f

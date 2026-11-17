@@ -165,7 +165,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                     val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
                     if (target != null) {
                         // While the list scrolls the lens must stay on its row rather than glide after it.
-                        RiffTabLens(listOf(target), 0, snap = listState.isScrollInProgress)
+                        RiffSidebarLens(listOf(target), 0, snap = listState.isScrollInProgress)
                     }
                     RiffLazyColumn(Modifier.fillMaxSize(), state = listState,
                         verticalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
