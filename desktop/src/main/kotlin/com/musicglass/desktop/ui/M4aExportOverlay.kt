@@ -26,6 +26,7 @@ import androidx.compose.ui.window.PopupProperties
 }
 @Composable internal fun M4aExportPanel(view:M4aView,dispatch:HostCommandSink){
     fun act(action:M4aAction){dispatch(DesktopCommand.M4aExport(action))}
+    var accepted by remember(view.operation){mutableStateOf(view.mode!=M4aMode.ConvertAac)}
     RiffLazyColumn(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffSpace.screenEdge).testTag("m4a_export"),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
         item{RiffText("Export as M4A",style=RiffText.sectionHeading,color=RiffColors.white);if(view.title.isNotBlank())RiffText(view.title,maxLines=2)}
         when(view.phase){
@@ -33,7 +34,8 @@ import androidx.compose.ui.window.PopupProperties
             M4aPhase.Asking->{
                 item{RiffText(when(view.mode){M4aMode.CopyAac->"AAC audio is copied sample for sample, without re-encoding. The download stays unchanged.";M4aMode.ConvertAac->"This download uses Opus or Vorbis. Exporting converts it to AAC-LC at 256 kbps. This extra conversion loses some quality. The download stays unchanged.";M4aMode.Unsupported->"This downloaded codec cannot be exported as M4A."},color=RiffColors.muted,maxLines=8)}
                 if(view.hasLyrics)item{RiffSwitchRow("Include plain lyrics",view.lyrics,{act(M4aAction.Lyrics(view.operation))})}
-                if(view.mode!=M4aMode.Unsupported)item{RiffButton(if(view.mode==M4aMode.ConvertAac)"Convert and choose destination…"else"Choose destination…",{act(M4aAction.Choose(view.operation))})}
+                if(view.mode==M4aMode.ConvertAac)item{RiffSwitchRow("I understand the conversion loses some quality",accepted,{accepted=it})}
+                if(view.mode!=M4aMode.Unsupported)item{RiffButton(if(view.mode==M4aMode.ConvertAac)"Convert and choose destination…"else"Choose destination…",{act(M4aAction.Choose(view.operation))},enabled=accepted)}
             }
             M4aPhase.Replace->{
                 item{RiffText("Replace ${view.destination?.file?.name}? The existing file is kept until the new export is complete.",maxLines=4)}
