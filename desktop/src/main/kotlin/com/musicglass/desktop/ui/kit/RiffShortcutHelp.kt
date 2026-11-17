@@ -1,8 +1,10 @@
 ﻿package com.musicglass.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 
 /** The two groups the shortcut panel shows, from the real registry. */
 internal fun shortcutGroups(): Pair<List<Pair<String,String>>,List<Pair<String,String>>> {
@@ -31,8 +33,12 @@ internal fun shortcutGroups(): Pair<List<Pair<String,String>>,List<Pair<String,S
         RiffText(title,style=RiffText.rowTitle)
         rows.forEach{(label,keys)->
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                RiffText(label,style=RiffText.subtitle,color=RiffColors.muted,modifier=Modifier.weight(1f))
-                RiffText(keys,style=RiffText.subtitle)
+                RiffText(label,style=RiffText.subtitle,color=RiffColors.muted,modifier=Modifier.weight(1f),maxLines=2)
+                Box(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffSettingsHome.keycapCorner))
+                    .background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash))
+                    .padding(horizontal=RiffSpace.tight,vertical=RiffDesktop.hairline)) {
+                    RiffText(keys,style=RiffText.subtitle.copy(fontSize=RiffSettingsHome.keycapText))
+                }
             }
         }
     }

@@ -169,18 +169,20 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
 
 @Composable
 private fun SettingsTileCard(tile: SettingsTile, onOpen: (SettingsSection) -> Unit) {
-    Column(Modifier.fillMaxWidth().height(RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
+    Box(Modifier.fillMaxWidth().height(RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
         .clip(RoundedCornerShape(RiffRadius.card))
-        .background(tile.color.copy(alpha = RiffSettingsHome.tileTint))
         .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
-        .riffClickable(role = Role.Button, label = tile.label) { onOpen(tile.section) }
-        .padding(RiffSpace.block), verticalArrangement = Arrangement.SpaceBetween) {
-        RiffIcon(if (tile == SettingsTile.Sound) RiffIcons.Volume else if (tile == SettingsTile.About) RiffIcons.Settings
-        else if (tile == SettingsTile.Downloads) RiffIcons.Download else RiffIcons.Library, tint = tile.color,
-            modifier = Modifier.size(RiffSettingsHome.icon))
-        Column {
-            RiffText(tile.label, style = RiffText.rowTitle)
-            RiffText(tile.summary, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+        .riffClickable(role = Role.Button, label = tile.label) { onOpen(tile.section) }) {
+        // The tint sits above the glass surface; icon and words sit above the tint.
+        Box(Modifier.matchParentSize().background(tile.color.copy(alpha = RiffSettingsHome.tileTint)))
+        Column(Modifier.fillMaxSize().padding(RiffSpace.block), verticalArrangement = Arrangement.SpaceBetween) {
+            RiffIcon(if (tile == SettingsTile.Sound) RiffIcons.Volume else if (tile == SettingsTile.About) RiffIcons.Settings
+            else if (tile == SettingsTile.Downloads) RiffIcons.Download else RiffIcons.Library, tint = tile.color,
+                modifier = Modifier.size(RiffSettingsHome.icon))
+            Column {
+                RiffText(tile.label, style = RiffText.rowTitle)
+                RiffText(tile.summary, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+            }
         }
     }
 }

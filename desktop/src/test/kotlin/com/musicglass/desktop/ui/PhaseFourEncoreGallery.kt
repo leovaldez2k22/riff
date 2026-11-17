@@ -37,11 +37,24 @@ internal object PhaseFourEncoreGallery {
     }
 
     @androidx.compose.runtime.Composable
-    private fun EncoreDemo(cover: Int = 0xFF151823.toInt(), reduced: Boolean = true) {
+    private fun EncoreDemo(cover: Int = 0xFF151823.toInt(), reduced: Boolean = true, shell: Boolean = true) {
         CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
             LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
             RiffTheme(reduced) {
-                Box(Modifier.fillMaxSize().background(RiffColors.ink)) {
+                if (shell) {
+                    val glow = androidx.compose.runtime.remember {
+                        glowFor(java.time.LocalDateTime.of(2026, 11, 16, 21, 30), null, null,
+                            java.time.Duration.ZERO, GlassQuality.Full)
+                    }
+                    RiffShellSurface({ FixtureTracks.all.first().copy(deckMesh = IntArray(36) { cover }) },
+                        GlassQuality.Full, androidx.compose.runtime.remember {
+                            androidx.compose.runtime.mutableStateOf(glow)
+                        }) {
+                        Box(Modifier.fillMaxSize()) {
+                            EncorePage(summary, EncoreRange.Week, {}, "9 Nov \u2013 15 Nov", {}, null, {})
+                        }
+                    }
+                } else Box(Modifier.fillMaxSize().background(RiffColors.ink)) {
                     EncorePage(summary, EncoreRange.Week, {}, "9 Nov \u2013 15 Nov", {}, null, {})
                 }
             }
@@ -56,7 +69,7 @@ internal object PhaseFourEncoreGallery {
             EncoreDemo(0xFFFFFFFF.toInt())
         },
         OffscreenGallery.renderScreen("18-encore/Encore-Lower", IntSize(1440, 1400), 1f, settled = waitFrames()) {
-            EncoreDemo()
+            EncoreDemo(shell = false)
         },
         PhaseFourGallery.renderMotionStrip("M39-number", IntSize(900, 700), frames = listOf(0f, .2f, .5f, 1f),
             durationMs = 1400, folder = "18-encore") { trigger -> if (trigger) EncoreDemo(reduced = false) }

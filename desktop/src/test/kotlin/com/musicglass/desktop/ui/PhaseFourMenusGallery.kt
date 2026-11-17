@@ -43,7 +43,9 @@ internal object PhaseFourMenusGallery {
     private fun PanelDemo() {
         CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
             RiffTheme(true) {
-                Box(Modifier.fillMaxSize().background(RiffColors.ink)) { RiffShortcutHelp {} }
+                Box(Modifier.fillMaxSize()) {
+                    RiffShellSurface({ FixtureTracks.all.first() }, GlassQuality.Full) { RiffShortcutHelp {} }
+                }
             }
         }
     }
@@ -52,8 +54,10 @@ internal object PhaseFourMenusGallery {
     private fun TooltipDemo() {
         CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
             RiffTheme(true) {
-                Box(Modifier.fillMaxSize().background(RiffColors.ink)) {
-                    RiffTooltip("Shuffle", "S") { RiffButton("Shuffle", {}) }
+                Box(Modifier.fillMaxSize()) {
+                    RiffShellSurface({ FixtureTracks.all.first() }, GlassQuality.Full) {
+                        Box(Modifier.fillMaxSize()) { RiffTooltip("Shuffle", "S") { RiffButton("Shuffle", {}) } }
+                    }
                 }
             }
         }

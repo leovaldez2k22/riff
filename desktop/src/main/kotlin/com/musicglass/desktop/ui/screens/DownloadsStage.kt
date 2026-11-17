@@ -122,8 +122,10 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
         }
         if (visible.isEmpty()) {
             Box(Modifier.weight(1f)) {
-                RiffText(if (rows.isEmpty()) "No downloads yet. Save a song offline from its menu." else "Nothing matches.",
-                    color = RiffColors.muted, maxLines = 3)
+                if (rows.isEmpty()) RiffEmptyState(RiffIcons.Download, "No downloads yet",
+                    "Save a song offline from its menu, or import a folder in Library.", "Open Library",
+                    { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) })
+                else RiffText("Nothing matches.", color = RiffColors.muted, maxLines = 3)
             }
         } else RiffLazyColumn(Modifier.weight(1f)) {
             items(visible, key = { it.job.scope + ":" + it.job.trackId }) { item ->

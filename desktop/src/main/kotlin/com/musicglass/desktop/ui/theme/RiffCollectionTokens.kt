@@ -49,6 +49,8 @@ internal object RiffSettingsHome {
     val tileTint = .08f
     val icon = 28.dp
     val searchWidth = 420.dp
+    val keycapText = 12.sp
+    val keycapCorner = 4.dp
     val look = androidx.compose.ui.graphics.Color(0xFFFF5EAC)
     val sound = androidx.compose.ui.graphics.Color(0xFF4F7CFF)
     val lyrics = androidx.compose.ui.graphics.Color(0xFFB06CFF)
@@ -62,3 +64,15 @@ internal object RiffStates {
     val emptyMax = 420.dp
     val chipHint = 90.dp
 }
+
+/** Recovery R4.21: the shared dialog's numbers. */
+internal object RiffDialog {
+    val width = 440.dp
+    val pad = 28.dp
+    val titleSize = 20.sp
+    val bodySize = 15.sp
+    val destructive = androidx.compose.ui.graphics.Color(0xFFB3261E)
+}
+
+/** Recovery R4.19: the Account page's reading width. */
+internal object RiffAccount { val maxWidth = 720.dp }

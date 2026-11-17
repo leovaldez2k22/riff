@@ -105,7 +105,7 @@ internal object RiffDesktop {
     val listArtworkGap=14.dp
     val menuMinimumWidth=220.dp
     val menuMaximumWidth=360.dp
-    val shortcutHelpWidth=520.dp
+    val shortcutHelpWidth=760.dp
     val shortcutHelpMaxHeight=620.dp
     val dropTargetMaximumWidth=280.dp
     val scrollbarMinimumLength=24.dp
