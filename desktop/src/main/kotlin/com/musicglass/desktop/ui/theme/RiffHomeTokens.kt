@@ -5,6 +5,9 @@ import androidx.compose.ui.unit.sp
 
 /** Recovery R4.11: a page's own title, shared by Home and every page that follows it. */
 internal object RiffPage {
+    val encoreNumber = androidx.compose.ui.text.TextStyle(
+        fontFamily = InterDisplayFamily, fontSize = 64.sp, lineHeight = 68.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-2).sp)
     val artistName = androidx.compose.ui.text.TextStyle(
         fontFamily = InterDisplayFamily, fontSize = 56.sp, lineHeight = 60.sp,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-1).sp)

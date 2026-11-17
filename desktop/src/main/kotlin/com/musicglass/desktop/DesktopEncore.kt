@@ -251,7 +251,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         chosen?.let{(r,h)->RiffText("${first.plus(r.toLong())}, %02d:00 · %s".format(h,encoreTime(rows[r][h])), style=RiffText.subtitle, color=RiffColors.muted)}
     }
 }
-@Composable private fun DesktopEncoreCalendar(days:Map<LocalDate, Long>, onOpen:(EncorePeriod)->Unit){
+@Composable internal fun DesktopEncoreCalendar(days:Map<LocalDate, Long>, onOpen:(EncorePeriod)->Unit){
     val first=days.keys.minOrNull()?:return;val last=days.keys.maxOrNull()?:return
     val top=days.values.maxOrNull()?.coerceAtLeast(1)?.toFloat()?:1f
     var chosen by remember{mutableStateOf<LocalDate?>(null)}

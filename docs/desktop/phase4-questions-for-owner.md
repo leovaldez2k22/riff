@@ -57,7 +57,14 @@ started because the run reached its time limit. Nothing was pushed, published or
    track numbers, the stacked layout at a narrow window, and the artist's photo/buttons/shelves.
 6. Downloads: the header line, Pending chip, the four statuses and actions.
 
-### Open questions, most important first (all detailed below)
+#
+
+### Step 18 - Encore's missing shelves and Save as playlist
+
+"On this day" and "Forgotten favourites" have no desktop query; the compact page omits those shelves instead of
+inventing rows. "Save as playlist" has no desktop command either (Save CSV uses the existing exporter). Say if those
+queries/commands should be added as a provider/host follow-up.
+## Open questions, most important first (all detailed below)
 
 1. **Steps 18-24 are not started.** Encore, Settings/Account, menus/tooltips, dialogs/sheets, shared states, the audit and
    the retire/tune step remain.

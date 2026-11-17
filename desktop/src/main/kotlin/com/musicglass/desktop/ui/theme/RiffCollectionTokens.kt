@@ -31,3 +31,11 @@ internal object RiffCollection {
     /** The phone's exact stacked threshold. */
     val stackAspect = RiffImmersive.stackBelowAspect
 }
+
+/** Recovery R4.18: Encore's two sentence sizes. */
+internal object RiffEncoreText {
+    val sentence = 17.sp
+    val facts = 14.sp
+    val calendarCell = 14.dp
+    val calendarGap = 3.dp
+}
