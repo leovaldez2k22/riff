@@ -41,7 +41,6 @@ internal fun SpeedDialCard(track: SongItem, onClick: () -> Unit) {
             .height(RiffDesktop.shelfRowHeight)
             .clip(RoundedCornerShape(RiffRadius.card))
             .background(RiffColors.white.copy(alpha = RiffOpacity.card))
-            .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.hover), RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
             .padding(RiffSpace.item),
         verticalAlignment = Alignment.CenterVertically

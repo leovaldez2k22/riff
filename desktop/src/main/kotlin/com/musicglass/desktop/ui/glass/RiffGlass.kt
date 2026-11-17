@@ -1,7 +1,6 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +43,6 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
         val fill = tint ?: spec.solid
         return this.clip(shape).background(fill, shape)
-            .border(spec.rimWidth, spec.rim, shape)
     }
     DisposableEffect(backdrop, readsPage) {
         if (readsPage) backdrop.pageReaders++ else backdrop.kyantReaders++
@@ -62,7 +60,7 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
         }
     })
     val tinted = if (overlay != null) glass.background(overlay, shape) else glass
-    return this.clip(shape).then(tinted).border(spec.rimWidth, spec.rim, shape)
+    return this.clip(shape).then(tinted)
 }
 
 /**

@@ -50,7 +50,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),
                 (anchorBounds.top-popupContentSize.height-8).coerceIn(8,(windowSize.height-popupContentSize.height-8).coerceAtLeast(8)))
         }},onDismissRequest={open=false},properties=PopupProperties(focusable=true)){
-            Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.white.copy(alpha=RiffOpacity.selectionWash),RoundedCornerShape(RiffDesktop.panelRadius)).onPreviewKeyEvent{if(it.type==KeyEventType.KeyDown&&it.key==Key.Escape){open=false;true}else false}.padding(RiffDesktop.largeArtworkRadius)){
+            Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).onPreviewKeyEvent{if(it.type==KeyEventType.KeyDown&&it.key==Key.Escape){open=false;true}else false}.padding(RiffDesktop.largeArtworkRadius)){
                 PlaybackSpeedControls()
             }
         }

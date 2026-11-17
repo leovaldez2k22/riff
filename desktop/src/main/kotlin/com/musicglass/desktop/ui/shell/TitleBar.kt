@@ -42,6 +42,12 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             val bounds = at.boundsInWindow()
             onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
         }) { Box(Modifier.fillMaxSize()) }
+        if (!state.mini) Row(Modifier.padding(horizontal = RiffSpace.item),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
+            RiffIcon(RiffIcons.Logo, tint = RiffColors.white, modifier = Modifier.size(RiffSidebar.rowIcon))
+            RiffText("Riff", style = RiffText.sectionHeading, color = RiffColors.white)
+        }
         if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
         CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
         if (!state.mini) CaptionButton(if (state.maximized) "Restore" else "Maximize",

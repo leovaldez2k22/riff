@@ -156,8 +156,8 @@ private fun MiniExpanded(
 
 @Composable
 private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(RiffMini.circle).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+    Box(Modifier.size(RiffMini.circle)
+        .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffMini.glyph))
     }
@@ -188,8 +188,8 @@ private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
     val motion = LocalMotionPolicy.current
     val tint by animateColorAsState(if (saved) RiffColors.pink else RiffColors.white,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "mini like")
-    Box(Modifier.size(RiffMini.circle).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.None, onClick = onClick)
+    Box(Modifier.size(RiffMini.circle)
+        .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = if (saved) "Unlike" else "Like" }, contentAlignment = Alignment.Center) {
         RiffLikeIcon(saved, tint, Modifier.size(RiffMini.glyph))
     }

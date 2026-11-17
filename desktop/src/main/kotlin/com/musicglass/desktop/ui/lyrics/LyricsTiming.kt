@@ -23,7 +23,7 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
     Popup(alignment=Alignment.Center,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)){
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown)false else if(event.key==Key.Escape){onDismiss();true}else lyricsOffsetKey(event.key,event.isAltPressed)?.let{onNudge(it);true}?:false
-        }.focusRequester(focus).focusable().clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.muted,RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        }.focusRequester(focus).focusable().clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             RiffText("Lyrics timing",style=RiffText.sectionHeading)
             RiffText(loaded.document.source,color=RiffColors.muted)
             RiffText(lyricsSyncLevel(loaded.document),color=RiffColors.muted)

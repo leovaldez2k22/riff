@@ -90,7 +90,7 @@ class TitleBarTest {
         }
         try {
             repeat(6) { Snapshot.sendApplyNotifications(); scene.render(it * 16_000_000L).close() }
-            assertTrue(scene.renderedText().isEmpty(), "no breadcrumb or search text: ${scene.renderedText()}")
+            assertEquals(listOf("Riff"), scene.renderedText(), "only the Riff wordmark, no breadcrumb or search text")
             assertFalse(has(scene, "Search"), "the title bar has no search control")
             assertTrue(has(scene, "Minimize") && has(scene, "Maximize") && has(scene, "Close"),
                 "the window buttons are still there")

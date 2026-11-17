@@ -57,7 +57,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
                 Key.Escape->{onDismiss();true}
                 else->false
             }
-        }.clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.white.copy(alpha=RiffOpacity.selectionWash),RoundedCornerShape(RiffDesktop.panelRadius)).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.panelRadius)){
+        }.clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.panelRadius)){
             RiffText(title, style=RiffText.sectionHeading, color=RiffColors.white)
             BasicTextField(text, {text=it.take(300)}, singleLine=true, textStyle=TextStyle(color=RiffColors.white,fontFamily = InterFamily,fontSize=RiffDesktopType.body), cursorBrush=SolidColor(RiffColors.pink), modifier = (Modifier.fillMaxWidth().focusRequester(focus).background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffDesktop.rowInset)).riffTypingField())
             Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){RiffButton("Cancel",onDismiss,emphasis=ButtonEmphasis.Quiet);if(text.isNotBlank())RiffButton("Save",{onSave(text.trim())},emphasis=ButtonEmphasis.Primary)}

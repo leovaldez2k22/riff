@@ -75,8 +75,8 @@ internal fun RiffSidebarLens(bounds: List<Rect>, selected: Int, modifier: Modifi
                 scaleX = 1f - frame.stretchY / 4f
             },
     ) {
-        // The lens's glass, then a light face so the selection reads even over a dark page (rule 16).
-        Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Control, capsule))
-        Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Color.White.copy(alpha = RiffOpacity.glassTintFloor), capsule))
+        // A flat translucent selection: the owner wants no rim or glass edge in the sidebar.
+        Box(Modifier.matchParentSize().background(
+            androidx.compose.ui.graphics.Color.White.copy(alpha = RiffOpacity.selectionWash), capsule))
     }
 }

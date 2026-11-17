@@ -147,10 +147,9 @@ internal fun RiffFullPlayer(
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
                         with(density) { (RiffDesktop.titleBarHeight + RiffSpace.item).toPx() }.roundToInt()) }
-                    .size(RiffImmersive.closeSize).clip(CircleShape)
+                    .size(RiffImmersive.closeSize)
                     .riffClickable(role = Role.Button, label = "Close the player", onClick = onClose)
                     .semantics { contentDescription = "Close the player" }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.matchParentSize().riffGlass(RiffGlassRole.Pill, CircleShape))
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
                         modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
@@ -243,26 +242,29 @@ private fun PlayerColumn(
         Box(Modifier.graphicsLayer { alpha = if (motion.reduced) 1f else shown
             translationY = if (motion.reduced) 0f else (1f - shown) * rise }) { content() }
     }
-    @Composable fun controlsGroups() { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap)) {
+    @Composable fun controlsGroups() { Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap)) {
         group(0) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
-                        color = RiffColors.white, maxLines = 2,
-                        modifier = Modifier.semantics { contentDescription = "Player title" })
-                    RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
-                        color = RiffColors.muted,
-                        modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
-                            dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
-                        }.semantics { contentDescription = "Player artist" })
-                }
-                PlayerCircle("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white,
-                    onClick = onLike) { tint -> RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(RiffDesktop.largeArtworkRadius)) }
-                Spacer(Modifier.width(RiffDesktop.compactGap))
-                var anchor by remember { mutableStateOf(Rect.Zero) }
-                PlayerCircle("More song options", RiffColors.white, onClick = { onMore(anchor) },
-                    modifier = Modifier.onGloballyPositioned { anchor = it.boundsInWindow() }) { tint ->
-                    RiffIcon(RiffIcons.More, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
+                RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                    color = RiffColors.white, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.semantics { contentDescription = "Player title" })
+                RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
+                    color = RiffColors.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
+                        dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
+                    }.semantics { contentDescription = "Player artist" })
+                Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block), verticalAlignment = Alignment.CenterVertically) {
+                    PlayerFlatIcon("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white,
+                        onClick = onLike) { tint ->
+                        RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(RiffDesktop.largeArtworkRadius))
+                    }
+                    var anchor by remember { mutableStateOf(Rect.Zero) }
+                    PlayerFlatIcon("More song options", RiffColors.white, onClick = { onMore(anchor) },
+                        modifier = Modifier.onGloballyPositioned { anchor = it.boundsInWindow() }) { tint ->
+                        RiffIcon(RiffIcons.More, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                    }
                 }
             }
         }
@@ -284,7 +286,7 @@ private fun PlayerColumn(
                     seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) })
         }
         group(4) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.block),
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
                 PlayerIconToggle(RiffIcons.Shuffle, if (state.shuffle) "Shuffle on" else "Shuffle", state.shuffle, onToggleShuffle)
                 PlayerIconToggle(RiffIcons.Previous, "Previous", false, onPrevious)
@@ -303,29 +305,29 @@ private fun PlayerColumn(
             }
         }
         group(5) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                RiffIcon(RiffIcons.Volume, tint = RiffColors.muted, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
-                Box(Modifier.weight(1f)) {
-                    RiffSlider("Volume", state.volume, 0f..1f, onVolume, valueText = { "${(it * 100).toInt()} %" })
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth(.72f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
+                    RiffIcon(RiffIcons.Volume, tint = RiffColors.muted, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                    Box(Modifier.weight(1f)) {
+                        RiffSlider("Volume", state.volume, 0f..1f, onVolume, valueText = { "${(it * 100).toInt()} %" })
+                    }
                 }
             }
         }
         group(6) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                PlayerPill("This PC", RiffIcons.Volume, onClick = { dispatch(DesktopCommand.RefreshOutputDevices) })
-                Spacer(Modifier.width(RiffDesktop.compactGap))
-                PlayerPill("Cast", RiffIcons.Cast, onClick = { dispatch(DesktopCommand.OsCapabilityNotice("Cast is not available on this PC")) })
-                Spacer(Modifier.weight(1f))
-                PlayerCircle("Lyrics", RiffColors.white, onClick = { onPanel(PlayerPanel.Lyrics) }) { tint ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center) {
+                PlayerFlatLabel("This PC", RiffIcons.Volume, onClick = { dispatch(DesktopCommand.RefreshOutputDevices) })
+                PlayerFlatLabel("Cast", RiffIcons.Cast, onClick = { dispatch(DesktopCommand.OsCapabilityNotice("Cast is not available on this PC")) })
+                Spacer(Modifier.width(RiffSpace.block))
+                PlayerFlatIcon("Lyrics", RiffColors.white, onClick = { onPanel(PlayerPanel.Lyrics) }) { tint ->
                     RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
-                Spacer(Modifier.width(RiffDesktop.microInset))
-                PlayerCircle("Queue", RiffColors.white, onClick = { onPanel(PlayerPanel.Queue) }) { tint ->
+                PlayerFlatIcon("Queue", RiffColors.white, onClick = { onPanel(PlayerPanel.Queue) }) { tint ->
                     RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
-                Spacer(Modifier.width(RiffDesktop.microInset))
-                PlayerCircle("Mini-player", RiffColors.white, onClick = onMiniPlayer) { tint ->
+                PlayerFlatIcon("Mini-player", RiffColors.white, onClick = onMiniPlayer) { tint ->
                     RiffIcon(RiffIcons.Mini, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
             }
@@ -333,7 +335,7 @@ private fun PlayerColumn(
     }
     }
     Column(Modifier.fillMaxWidth().fillMaxHeight()) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             androidx.compose.animation.AnimatedContent(panel,
                 transitionSpec = {
                     when {
@@ -373,19 +375,18 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
 }
 
 @Composable
-private fun PlayerCircle(label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit,
+private fun PlayerFlatIcon(label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit,
     content: @Composable (Color) -> Unit) {
-    Box(modifier.size(RiffImmersive.circle).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+    Box(modifier.size(RiffImmersive.circle).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content(tint) }
 }
 
 @Composable
-private fun PlayerPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun PlayerFlatLabel(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     RiffTooltip(label) {
-        Row(Modifier.height(RiffImmersive.pillHeight).clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Pill, RoundedCornerShape(50))
-            .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
-            .semantics { contentDescription = label }.padding(horizontal = RiffDesktop.rowInset),
+        Row(Modifier.height(RiffImmersive.pillHeight)
+            .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+            .semantics { contentDescription = label }.padding(horizontal = RiffSpace.item),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
             RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffDesktop.rowInset))
             RiffText(label, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1)
