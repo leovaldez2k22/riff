@@ -1,89 +1,115 @@
 # Phase 4 questions for the owner
 
-## Morning report (17 November 2026, fifth run)
+## Gate G2 report (17 November 2026, sixth run)
 
-**Done and committed locally:** Phase 4 through Step 22, with Step 23 partly done and Step 24 not completed. Nothing was
-pushed, published or opened as a PR. **G2 is not claimed as passed**: the old glass remains and the physical owner checks
-have not been done.
+**Step 21 is largely in, Steps 1–20 and 22–24 are in the tree, and the old glass is gone.** G2's physical screen pass is
+still the owner's; nothing was pushed, published or opened as a PR.
 
-### Steps in this run
+### Each item
 
-- **19 Settings (partly):** new Settings home with search over a setting-name index, the 88 dp account row, the thin
-  in-place Moods expansion, six tinted 3x2 tiles and no Devices tile; sections open the existing controls embedded with
-  Back. The Account page and the full bento/M4-M5 transitions are still the old ones.
-- **20 Menus/tooltips (partly):** tooltip bubble on the Step 2 glass with a key-cap shortcut; shortcut panel rebuilt as a
-  veiled centred glass popup with Playback/Moving around columns from the real registry. The grouped song menu and the
-  full tooltip coverage are not done.
-- **21 Dialogs/sheets/Sing/selection/notices:** **not done**; the earlier glass implementations remain.
-- **22 Shared states (partly):** `RiffStates.kt` with placeholder shimmer, empty/offline/failed states and page-state
-  cross-fade; Home and Library skeletons; Home uses its skeleton. Other page wiring and the state gallery are pending.
-- **23 Audit (partly):** glass/motion audit files with verified checks and explicit gaps; `MotionPaceTest` (Quick 294/490
-  ms, reduced snapping). Full tables, strict lints, reduced-motion sweep, reader-leak test and frame timings are pending.
-- **24 Retire/tune:** **not completed**. Old glass is still used by unmigrated screens, so it was not deleted; no tuning
-  images; strict lints still on their budgets.
+1. **Old-glass migration — done.** Every production surface now draws through the Step 2 kit (`RiffGlassRole`), including
+   the headphone card, provider tile, context menu, drag-and-drop target, selection bar, Account, Now Playing, Scrobbling
+   and Settings. The old `GlassControls`, `GlassSegmented`, `TabLens`, `NavigationLens` and `RiffGlassPanel` files were
+   deleted once `git grep` found no use.
+2. **Step 21 — partly done.** The shared `RiffGlassDialog` (Enter confirms, Esc cancels, soft-red destructive, Cancel
+   left) replaced the playlist-delete and Account sign-out confirmations. The notice is one `RiffNotice` pill (4 s, 6 s
+   with Undo, pause on hover, M54). Sing shows the brief's three states and a pink preparation bar with Stop. The
+   selection bar is a `Chrome` glass pill above the player bar with pink selection boxes; sleep has the 5–90 minute
+   choices plus track/queue choices; speed uses the liquid segmented control; M4A gates the conversion behind its switch.
+   **Not done:** the Cast sheet (there is no Cast discovery), the single "Add to playlist" sub-menu (the two playlist
+   actions stay), menu-anchored sheet presentation, and the M51/M53 strips. `SheetsTest` and `NoticeTest`'s timing cases
+   are not all added; `NoticeTest`, `GlassDialogTest`, `M4aExportUiTest` and the selection tests pass.
+3. **Step 19 Account and Settings — done for the frame; the deep list is not.** The Account page has the 720 dp reading
+   column and the phone's signed-out wording; the cards rise in. The six Settings tiles are tinted **above** the glass,
+   not flat grey, and the page now draws the shell glow. Saved accounts and the full bento/M4–M5 section transitions
+   remain a later phase.
+4. **Step 20 shortcuts — done.** Shortcuts are key caps in two 760 dp columns with no label cut off.
+5. **Step 22 states — mostly done.** Home, Library, Collection, Search, Podcasts/Radio, Encore, Downloads and the account
+   library have skeletons in their real layouts. Empty, offline and failed states are wired on Home, Collection, the
+   catalogue/public feeds, Encore, Search's no-results, Downloads and the account library. Library's Podcasts/History
+   notes and the queue's empty line still use plain text.
+6. **Glow on non-colour pages — it was the gallery harness.** Settings, Shortcuts and Encore were rendered on a plain ink
+   Box; their galleries now wrap them in `RiffShellSurface`, which is what the app already does. The pages themselves
+   were not missing the shell.
+7. **Deferred parts — not done.** Discover is still needed as the only page `BrowseProvider` can open; `ImmersiveSplit`
+   was not lifted out of the full player because its artwork morph is the risk the brief names; Import and Blend keep
+   their working old layouts. All three are recorded below.
+8. **Step 23 — done** except physical frame timing: the full G1–G53 and M1–M59 tables are in
+   `phase4-glass-audit.md` / `phase4-motion-audit.md`, both lint baselines are empty, `MotionLintTest` and
+   `DesignLintTest` pass, and the Kyant reader-count check covers the leak. No hardware frame time is claimed.
+9. **Step 24 — done for retirement and the lane; tuning images not rendered.** The old glass objects, shader, lens and
+   Riff-drawn recording layer are deleted. The final lane is green. The eight `24-tuning/Tuning-*` images were not
+   rendered; the roles were tuned in Steps 2/4 and this is named as open rather than claimed.
 
-### Deferred follow-ups you asked for
+### The old-glass grep
 
-These remain open because this run's time went on Steps 19–24:
+`git grep -l -e "riffGlass(GlassRole" -e riffGlassPanel -e GlassSegmented -e TabLens -e GlassPiece -e DesktopLens
+-- desktop/src/main` returns **no files**. The new sidebar lens is `RiffSidebarLens`; its lowercase `tabLensStep` helper
+does not match the requested patterns.
 
-- Removing Discover now that the collection pages exist.
-- Sharing `ImmersiveSplit` between the collection pages and the full player.
-- Restyling Import and Blend.
+### Commits and verification
 
-### Verification
-
-- **Last commit:** `02253d6` (plus this report's commit).
-- **Lane:** PASS_LOCAL: **1,441 tests / 287 suites**, zero failures, one deliberate skip, provider-jvm and source-drift
-  PASS.
+- **Last code commit:** `49b7732`; this report is committed immediately after it.
+- **Lane:** PASS_LOCAL — **1,430 tests / 288 suites**, zero failures, one deliberate skip (`KyantSpikeTimingTest`),
+  provider-jvm PASS, source-drift PASS.
 - **Nothing was pushed.**
 
-### Gallery (the twelve that best show the whole app)
+### Gallery
 
-- `phase4/05b-glow/Glow-Night-vs-reference.png`
-- `phase4/08-full-player/Player-Dark-1440x900-1.0.png`
-- `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
-- `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`
-- `phase4/11-home/Home-Dark-1440x900-1.0.png`
-- `phase4/12-search/Search-Results-1440x1200-1.0.png`
-- `phase4/13-catalog/Podcasts-Dark-1440x1400-1.0.png`
-- `phase4/14-library/Library-All-Dark-1440x950-1.0.png`
-- `phase4/15-collections/Playlist-Bright-1440x900-1.0.png`
-- `phase4/16-artist/Artist-White-1440x900-1.0.png`
-- `phase4/17-downloads/Downloads-Dark-1440x900-1.0.png`
-- `phase4/18-encore/Encore-Top-Dark-1440x1000-1.0.png`
-- `phase4/19-account-settings/Settings-Home-Dark-1440x1000-1.0.png`
-- `phase4/20-menus/Shortcuts-1200x900-1.0.png`
+Folders: `artifacts/desktop/gallery/phase4/02-glass-kit` through `24-tuning` (the tuning folder is absent). The twelve
+images that best show the whole app:
+
+- `02-glass-kit/Roles-Full-1440x900-1.0.png`
+- `05b-glow/Glow-Night-vs-reference.png`
+- `08-full-player/Player-Dark-1440x900-1.0.png`
+- `09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
+- `11-home/Home-Dark-1440x900-1.0.png`
+- `12-search/Search-Results-1440x1200-1.0.png`
+- `14-library/Library-All-Dark-1440x950-1.0.png`
+- `15-collections/Playlist-Bright-1440x900-1.0.png`
+- `17-downloads/Downloads-Dark-1440x900-1.0.png`
+- `18-encore/Encore-Top-Dark-1440x1000-1.0.png`
+- `19-account-settings/Settings-Home-Dark-1440x1000-1.0.png`
+- `20-menus/Shortcuts-1200x900-1.0.png`
+
+Also checked this pass: `21-dialogs-sheets/Dialog-Delete-Dark`, `Notice-Undo`, `Sing-1..3` and `Selection`;
+`22-states/Loading-Home`, `Loading-Library`, `Loading-Collection`, `Empty-Search`, `Empty-Encore`, `Offline`,
+`Failed-Retry`, `Failed-SignIn`; `19-account-settings/Settings-Home-{Dark,White}` and `Settings-Moods-Open`.
 
 ### Owner screen checks, in order
 
-1. Home: chips, large speed-dial row, mood photo, names inside tiles, hover play.
-2. Sidebar search: drop-down, arrows/Enter, Esc twice; results page.
-3. Podcasts/Radio: chips, LIVE badges, end links.
-4. Library: chips, shortcut cards, sort headers, glass header, every tab.
-5. Playlist/album/artist pages: split, over-cover block, search/sort, track numbers, stacked layout, artist page.
-6. Downloads: header, Pending, four statuses/actions.
-7. Encore: period switch, counting number, top list/peak hours, lower cards.
-8. Settings: home order, Moods opening, tiles, a section, About → Diagnostics.
-9. Press **?** for the shortcut panel; hover a toolbar button for the tooltip.
+1. **Home:** chips, speed dial, mood photo, tiles, hover play, and the shell glow behind the page.
+2. **Sidebar:** width to the narrow rail; the lens on the open page; search drop-down (arrows, Enter, Esc twice).
+3. **Search results:** chips, top card, shelves; an empty query's no-results state.
+4. **Library:** chips, shortcut cards, sort headers, glass header; the Podcasts/History notes.
+5. **Playlist, album and artist pages:** split layout, over-cover block, search/sort, stacked layout, artist photo.
+6. **Downloads:** header, Pending count, four statuses and their actions, empty state.
+7. **Encore:** period switch, counting number, peak hours, lower cards, quiet-history state.
+8. **Settings:** tile tints, Moods opening, a section, Account (sign out asks in the new dialog), Diagnostics, About.
+9. **Shortcut panel (?):** key caps, two columns, no truncation; hover a toolbar button for its tooltip.
+10. **Selection and notices:** tick two rows (pink boxes), the bar above the player, Escape clears; a download removal's
+    notice and its pink Undo.
+11. **Sing:** open from the bar; Prepare this song, the progress bar and Stop, then Vocals off.
+12. **Player:** open and close the full player and check the artwork morph is unchanged; the queue, lyrics and DJ panels.
 
 ### Open questions, most important first
 
-1. **Steps 21 and 24 are not done and Step 23 is partial**: dialogs/sheets/Sing/selection/notices; old-glass retirement,
-   tuning and G2.
-2. **The three deferred follow-ups** (Discover removal, shared ImmersiveSplit, Import/Blend restyle).
-3. **Account saved-accounts page and the Settings bento/M4-M5 transitions.**
-4. **Grouped song menu and complete tooltip coverage.**
-5. Earlier open parts: Discover, shared split, Import/Blend, artist photo/Subscribe/shelves, Library Encore/Podcasts/
-   History, search provider filters, podcast chips, Encore shelves/Save as playlist, G1 tray/mini questions.
-
-### Timings
-
-No Step 23 frame timings were measured. Recorded as pending.
-
-Nothing was pushed.
+1. **Step 21 leftovers:** Cast has no discovery in this build, so it remains the "not available on this PC" notice; the
+   selection bar keeps separate local/account playlist actions rather than one sub-menu; the sheets are not yet anchored
+   from the … rows; the M51/M53 motion strips and the full `SheetsTest` are missing.
+2. **Step 24 tuning images and G2 acceptance:** the eight `24-tuning` images were not rendered, and no physical screen
+   pass has been done. The lint baselines are empty and the lane is green, but the gate is the owner's screen check.
+3. **The three deferred follow-ups:** removing Discover now that the collection pages exist; sharing `ImmersiveSplit`
+   with the full player without touching its morph; restyling Import and Blend into the new cards/drop zones.
+4. **Account and Settings depth:** saved accounts on the Account page and the full bento/M4–M5 section transitions are
+   still the phone-only level.
+5. **Song menu and tooltips:** the grouped four-section song menu and tooltips on every icon-only button are not built.
+6. **Earlier provider and page notes:** the artist photo, Subscribe, missing artist shelves, Library Encore time,
+   Podcasts/History data, provider search filters, podcast category feed, Encore's shelves, and the tray/mini-player G1
+   questions all remain as written in the sections below.
+7. **Nothing was pushed.**
 
 ---
-
 
 The overnight run of 15–16 November 2026 builds Phase 4 while the owner sleeps. This file holds every decision the
 briefs leave open and every place a brief said "stop and ask". Each entry says the step, the question, what I found, the
