@@ -62,7 +62,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -91,6 +91,7 @@ internal object OffscreenGallery {
             files+=PhaseFourEncoreGallery.render().also{renderTimes.putAll(PhaseFourEncoreGallery.renderTimes)}
             files+=PhaseFourSettingsGallery.render().also{renderTimes.putAll(PhaseFourSettingsGallery.renderTimes)}
             files+=PhaseFourMenusGallery.render().also{renderTimes.putAll(PhaseFourMenusGallery.renderTimes)}
+            files+=PhaseFourDialogsGallery.render().also{renderTimes.putAll(PhaseFourDialogsGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
@@ -350,13 +351,12 @@ internal object OffscreenGallery {
                     inspectorTab=InspectorTab.None,reducedMotion=true)
                 Shell(host,snapshot,size)
             }
-            for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {                val backdrop=rememberRiffBackdrop()
-                CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalGlassStyle provides desktopGlassStyle(quality)) {
+            for(quality in GlassQuality.entries)files+=renderScreen("Glass-${quality.name}",IntSize(480,240),1f) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(quality)) {
                     Box(Modifier.fillMaxSize()) {
-                        Box(Modifier.fillMaxSize().riffBackdropSource(backdrop)) {
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {drawRect(Color(0xff214b83));drawCircle(Color(0xffed7eaa),100f)}
-                        }
-                        Box(Modifier.padding(40.dp).size(300.dp,120.dp).riffGlass(GlassRole.Card,14.dp))
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {drawRect(Color(0xff214b83));drawCircle(Color(0xffed7eaa),100f)}
+                        Box(Modifier.padding(40.dp).size(300.dp,120.dp)
+                            .riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
                     }
                 }
             }

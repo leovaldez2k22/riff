@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
             RiffText("Equalizer", style=RiffText.rowTitle, color=RiffColors.white)
-            Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){GlassSwitch(checked=config.enabled)}
+            Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){RiffLiquidSwitch(checked=config.enabled)}
         }
         RiffText("Shapes the sound inside Riff, before it reaches the system", style=RiffText.subtitle, color=RiffColors.muted)
         RiffTabs(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
