@@ -105,7 +105,7 @@ class AccountScreenTest {
         fun nodes():List<SemanticsNode>{fun walk(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::walk)
             return scene.semanticsOwners.flatMap{walk(it.rootSemanticsNode)}}
         suspend fun click(label:String){val n=nodes().first{label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
-        try{frames();assertTrue(scene.renderedText().contains("Signed out"));click("Sign in");assertIs<DesktopCommand.BeginMusicSignIn>(commands.single());commands.clear()
+        try{frames();assertTrue(scene.renderedText().contains("Signed out"));click("Sign in with Google");assertIs<DesktopCommand.BeginMusicSignIn>(commands.single());commands.clear()
             account.value=AccountState.Restoring;frames();assertTrue(scene.renderedText().contains("Checking the saved session…"))
             account.value=AccountState.SignedIn(fakeMusicProfile);frames();assertTrue(scene.renderedText().contains(fakeMusicProfile.name));click("Sign out");assertTrue(commands.isEmpty());assertTrue(scene.renderedText().any{it.contains("history stay")});click("Keep signed in");assertTrue(commands.isEmpty())
             click("Sign out");click("Confirm sign out");assertEquals(DesktopCommand.ConfirmSignOut(token),commands.single());commands.clear()

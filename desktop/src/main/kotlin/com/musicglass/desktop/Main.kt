@@ -377,6 +377,5 @@ fun main(rawArgs: Array<String>) {
         }
     } finally {
         instance.close()
-        GlassShaderProgram.close()
     }
 }

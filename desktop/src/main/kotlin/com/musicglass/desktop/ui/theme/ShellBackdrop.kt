@@ -67,7 +67,7 @@ private fun DrawScope.drawGlow(glow:LivingGlow) {
     val drag=remember {SongDragState()}
     CompositionLocalProvider(LocalRiffBackdrop provides backdrop,LocalPageBackdrop provides backdrop,LocalSongDrag provides drag) {
         Box(Modifier.fillMaxSize()) {
-            ShellBackdrop(track,quality,glow,Modifier.fillMaxSize().riffBackdropSource(backdrop).kyantBackdropSource(backdrop))
+            ShellBackdrop(track,quality,glow,Modifier.fillMaxSize().kyantBackdropSource(backdrop))
             content()
             SongDragPreview(drag)
         }
