@@ -133,13 +133,12 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
             else -> false
         }
 
-    Box(modifier.fillMaxSize().padding(start = RiffSidebar.panelInset, top = RiffSidebar.panelInset,
-        bottom = RiffSidebar.panelInset)) {
+    Box(modifier.fillMaxSize()) {
         SearchDropDown(expanded = searchOpen, anchor = searchAnchor, rows = searchRows, highlight = searchHighlight,
             query = searchQuery, onDismiss = { searchDismissed = true }, onActivate = ::activateSearchRow,
             onPlay = onPlaySearchResult, onFill = onSearchQuery, onRemoveHistory = onRemoveRecentSearch,
             onKey = ::searchKey)
-        RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
                 // 1. The search box (G2).
                 if (!narrow) {
@@ -259,7 +258,8 @@ internal val LocalNavArgs = androidx.compose.runtime.compositionLocalOf { RouteA
 private fun SidebarSearch(query: String, onQuery: (String) -> Unit, onSubmit: (String) -> Unit,
     focus: FocusRequester, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
     onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight).riffGlass(RiffGlassRole.Field, RoundedCornerShape(50))
+    Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight)
+        .background(RiffColors.white.copy(alpha = RiffOpacity.card), RoundedCornerShape(50))
         .onGloballyPositioned { onBounds(it.boundsInWindow()) }
         .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {

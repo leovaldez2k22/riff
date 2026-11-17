@@ -115,7 +115,7 @@ internal fun WorkspaceDivider(
                 .background(
                     when {
                         isFocused -> RiffColors.pink
-                        else -> Color.White.copy(alpha = RiffOpacity.border)
+                        else -> Color.Transparent
                     }
                 )
         )

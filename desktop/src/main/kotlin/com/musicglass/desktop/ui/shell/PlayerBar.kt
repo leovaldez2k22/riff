@@ -103,7 +103,7 @@ internal fun PlayerBar(
     }
     Box(modifier.fillMaxWidth().height(RiffPlayerBar.height)
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
-    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(50)) {
+    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), androidx.compose.foundation.shape.RoundedCornerShape(0)) {
         Row(Modifier.fillMaxSize().onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {
             // Left: artwork, the rolling title and artist, and the heart.

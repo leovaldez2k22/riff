@@ -171,7 +171,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     val shellBackdrop=LocalRiffBackdrop.current
                     // R4.7: the pages stop above the floating player bar, so its glass never sits over a row's text.
                     Column(Modifier.fillMaxSize()
-                        .padding(bottom = RiffPlayerBar.height + RiffPlayerBar.float + RiffPlayerBar.sideGap)
+                        .padding(bottom = RiffPlayerBar.height)
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
@@ -216,9 +216,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         // R4.7: the floating player bar, over the page, clear of the sidebar and the window's edges. A row of spacer,
         // weighted bar and spacer keeps the geometry explicit (padding on the bar itself measured twice in the shell).
         val replay=hostSnapshot.replayTarget()
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = RiffPlayerBar.float),
-            verticalAlignment = Alignment.Bottom) {
-            Spacer(Modifier.width(sidebarWidth + RiffPlayerBar.sideGap))
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady,
                 isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume,
@@ -237,7 +235,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 replay = replay, onReplayJump = { replay?.let { host.dispatch(DesktopCommand.JumpToReplayPeak(it)) } },
                 seekLyric = { ms -> val s = host.state.value; seekLyricLine((s.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == s.currentTrack.id }, ms) },
                 loadedMs = loadedMs, playbackFailure = hostSnapshot.playbackFailure)
-            Spacer(Modifier.width(RiffPlayerBar.sideGap))
         }
         }
     } else {

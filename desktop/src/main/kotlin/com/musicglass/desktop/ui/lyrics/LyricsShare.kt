@@ -98,7 +98,7 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
         status=if(!success)"Save cancelled"else if(copy)"Image copied"else "Image saved"
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){status=if(error is IllegalArgumentException)"Choose up to five lines with no more than 300 characters each."else if(error.message?.contains("already exists")==true)"That file exists. Choose a new filename."else if(copy)"Could not copy image. Try again."else "Could not save image. Choose another location."}finally{busy=false}}}
     Popup(alignment=Alignment.Center,onDismissRequest={if(!busy)onDismiss()},properties=PopupProperties(focusable=true)){
-        Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).clip(RoundedCornerShape(RiffLyrics.cardCorner)).background(RiffColors.ink).border(RiffDesktop.hairline,RiffColors.muted,RoundedCornerShape(RiffLyrics.cardCorner)).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffLyrics.sheetGap)){
+        Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).clip(RoundedCornerShape(RiffLyrics.cardCorner)).background(RiffColors.ink).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffLyrics.sheetGap)){
             RiffText("Share lyrics",style=RiffText.sectionHeading)
             preview?.let{Image(it,"Lyric card preview",Modifier.fillMaxWidth().height(RiffLyricCard.previewHeight),contentScale=ContentScale.Fit)}
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){LyricCardLook.entries.forEach{value->RiffChip(value.name,value==look,{if(!busy)look=value})}}
