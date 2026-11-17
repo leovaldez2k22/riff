@@ -29,12 +29,10 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         RiffText("Playback speed · ${speedLabel(draft)}", style=RiffText.rowTitle, color=RiffColors.white)
         CanonicalEqAxis(draft,.5f,2f,false,"Playback speed",{(it*20).roundToInt()/20f}){draft=it}
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-            val speeds=listOf(.75f,1f,1.25f,1.5f,2f)
-            RiffChipGroup(speeds.map(::speedLabel),speeds.indexOfFirst{it==draft},{index->
-                val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))
-            })
-        }
+        val speeds=listOf(.75f,1f,1.25f,1.5f,2f)
+        RiffSegmented(speeds.map(::speedLabel), speeds.indexOfFirst{it==draft}.coerceAtLeast(0), {index->
+            val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))
+        }, "playback-speed")
         RiffText(if(state.currentTrack.isEpisode)"Episodes share their remembered speed."else"Music returns to 1× when Riff restarts.", style=RiffText.subtitle, color=RiffColors.muted)
         RiffText("Speed changes preserve pitch. Recordings longer than four hours use 1×.", style=RiffText.subtitle, color=RiffColors.muted)
         PitchControls(state.currentTrack,effectivePitchSteps(state)){host.dispatch(DesktopCommand.SetPitch(it,state.currentEntryId))}

@@ -136,7 +136,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 model.playlistId?.let { dispatch(DesktopCommand.RenamePlaylist(it, newName)) }
                 renaming = false
             }
-            if (deleting) DeletePlaylistDialog(model.title) {
+            if (deleting) DeletePlaylistDialog(model.title, { deleting = false }) {
                 deleting = false
                 model.playlistId?.let { dispatch(DesktopCommand.DeletePlaylist(it)); dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }
             }
@@ -303,12 +303,7 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
 }
 
 @Composable
-private fun DeletePlaylistDialog(title: String, onConfirm: () -> Unit) {
-    RiffGlassPopup(true, {}, anchor = null, veil = true, paneTitle = "Delete playlist") {
-        RiffGlassMenuTitle("Delete \"$title\"?")
-        Box(Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item)) {
-            RiffText("The playlist leaves this PC; the songs stay in your library.", color = RiffColors.muted, maxLines = 3)
-        }
-        RiffGlassMenuRow("Delete playlist", RiffIcons.Close, onClick = onConfirm)
-    }
+private fun DeletePlaylistDialog(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    RiffGlassDialog("Delete \"$title\"?", "The playlist leaves this PC; the songs stay in your library.",
+        "Delete", style = DialogStyle.Destructive, onConfirm = onConfirm, onDismiss = onDismiss)
 }

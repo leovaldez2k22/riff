@@ -43,10 +43,11 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
             if(signIn.signingOut)RiffText("Signing out…")
             signIn.message?.let{RiffText(it,maxLines=5)}
             if(confirm&&!signIn.signingOut){
-                RiffText("Sign out on this PC?",style=RiffText.sectionHeading)
-                RiffText("The YouTube Music session and sign-in browser data will be removed. Your local library, files and listening history stay on this PC.",maxLines=6)
-                RiffButton("Confirm sign out",{confirm=false;dispatch(DesktopCommand.ConfirmSignOut(token))})
-                RiffButton("Keep signed in",{confirm=false})
+                RiffGlassDialog("Sign out on this PC?",
+                    "The YouTube Music session and sign-in browser data will be removed. Your local library, files and listening history stay on this PC.",
+                    "Confirm sign out", dismiss="Keep signed in",
+                    onConfirm={confirm=false;dispatch(DesktopCommand.ConfirmSignOut(token))},
+                    onDismiss={confirm=false})
             }
         }}
     }

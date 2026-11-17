@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.composed
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.input.key.*
@@ -111,8 +112,9 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
             }
         }.onFocusChanged{rootFocused=it.isFocused}.focusable()){
             Box(if(selection.selected.isEmpty())Modifier.fillMaxSize()else Modifier.fillMaxSize().padding(top=RiffDesktop.desktopRowHeight*4)){content()}
-            if(selection.selected.isNotEmpty())Popup(alignment=Alignment.TopCenter,properties=PopupProperties(focusable=false)){
-                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(current?.accountState is AccountState.SignedIn)({act("account")})else null)
+            if(selection.selected.isNotEmpty())Popup(alignment=Alignment.BottomCenter,properties=PopupProperties(focusable=false)){
+                SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(current?.accountState is AccountState.SignedIn)({act("account")})else null,
+                    modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius))
                 if(choosing){
                     if(playlists.isEmpty())RiffMenuPopup(listOf(MenuAction("none","Create a local playlist in Library first"){choosing=false})){choosing=false}
                     else RiffMenuPopup(playlists.map{playlist->MenuAction(playlist.id,playlist.name){act("playlist",playlist.id)}}){choosing=false}
@@ -121,16 +123,22 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         }
     }
 }
-@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null){
-    Column(Modifier.widthIn(max=RiffDesktop.historyWidth).fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite});RiffButton("Clear",onClear,emphasis=ButtonEmphasis.Quiet)}
+@Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null,modifier:Modifier=Modifier){
+    // R4.21 (G50): a Chrome glass pill above the player bar. Count first, the actions below, and a clear x.
+    Column(modifier.widthIn(max=RiffDesktop.selectionBarWidth).riffGlass(RiffGlassRole.Chrome,
+        androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill)).padding(horizontal=RiffSpace.block,vertical=RiffSpace.tight),
+        verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+            RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite})
+            RiffIconButton(RiffIcons.Close,"Clear selection",onClick=onClear)
+        }
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
         else if(!busy)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             RiffButton("Play next",onNext);RiffButton("Add to queue",onQueue);RiffButton("Download",onDownload);RiffButton("Add to local playlist",onPlaylist)
+            onAccountPlaylist?.let{account->RiffButton("Add to playlist (account)",account)}
+            RiffButton("Never play · Ctrl+Shift+B",onNever)
         }else RiffText("Reading selected songs…")
-        if(!busy&&count<=5000)onAccountPlaylist?.let{account->RiffButton("Add to playlist (account)",account)}
-        if(!busy&&count<=5000)RiffButton("Never play · Ctrl+Shift+B",onNever)
-        RiffText(message?:"Ctrl+Enter: next · Ctrl+Shift+Enter: queue · Ctrl+D: download · Ctrl+P: local playlist · Escape: clear",color=RiffColors.muted,maxLines=3)
+        message?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
     }
 }
 @Composable internal fun SelectionCheckbox(key:String){
@@ -138,9 +146,14 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
     if(selection.selected.isEmpty())return
     val chosen=key in selection.selected
     val accent=LocalAccent.current
-    Box(Modifier.size(RiffDesktop.iconTarget).background(if(chosen)accent else RiffColors.raised,CircleShape)
+    val policy=LocalMotionPolicy.current
+    val scale by androidx.compose.animation.core.animateFloatAsState(if(chosen)1f else .82f,
+        GlassMotion.pop(policy),label="selection tick")
+    // R4.21 (G50, M33): a pink filled box, the white tick popping in.
+    Box(Modifier.size(RiffDesktop.iconTarget).background(if(chosen)accent else RiffColors.raised,
+        androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
         .semantics{selected=chosen}.riffClickable(role=Role.Checkbox,label=if(chosen)"Unselect song"else"Select song"){selection.toggle(key)},contentAlignment=Alignment.Center){
-        if(chosen)RiffIcon(RiffIcons.Check)
+        if(chosen)RiffIcon(RiffIcons.Check,modifier=Modifier.graphicsLayer{scaleX=scale;scaleY=scale})
     }
 }
 internal fun Modifier.riffSelectableSong(key:String,onActivate:()->Unit):Modifier=composed {

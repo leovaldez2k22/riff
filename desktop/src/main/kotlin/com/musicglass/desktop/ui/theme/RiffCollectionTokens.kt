@@ -76,3 +76,16 @@ internal object RiffDialog {
 
 /** Recovery R4.19: the Account page's reading width. */
 internal object RiffAccount { val maxWidth = 720.dp }
+
+/** Recovery R4.21: the notice pill's own numbers. */
+internal object RiffNoticeTokens {
+    val height = 48.dp
+    val messageWidth = 520.dp
+}
+
+/** Recovery R4.21: the Sing pop-up's geometry. */
+internal object SingPanelTokens {
+    val width = 360.dp
+    val barHeight = 3.dp
+    val barCorner = 2.dp
+}

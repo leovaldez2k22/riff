@@ -338,37 +338,14 @@ fun main(rawArgs: Array<String>) {
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
                             dragArea = { modifier, content -> WindowDraggableArea(modifier, content) })
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
-                        // Floating notification toast banner
-                        hostSnapshot.notificationMessage?.let { msg ->
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(start=RiffDesktop.screenVerticalInset,end=RiffDesktop.screenVerticalInset,bottom=dockHeightForReplay(hostSnapshot.replayTarget()?.positionMs.takeIf{hostSnapshot.windowMode==WindowMode.Main})+RiffDesktop.rowInset),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(RiffDesktop.cardInset))
-                                        .background(RiffSurfaceColors.storyMist.copy(alpha = RiffOpacity.scrim))
-                                        .border(RiffDesktop.hairline, RiffColors.pink.copy(alpha = RiffOpacity.secondary), RoundedCornerShape(RiffDesktop.cardInset))
-                                        .padding(horizontal = RiffDesktop.panelRadius, vertical = RiffDesktop.smallRadius),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.rowInset)
-                                ) {
-                                    RiffText(msg, modifier=Modifier.weight(1f).semantics{liveRegion=LiveRegionMode.Polite}, style=RiffText.subtitle, color=RiffColors.white, maxLines=3)
-                                    UndoNotices(hostSnapshot.playlistUndoAvailable,hostSnapshot.pendingDownloadRemoval!=null,host::dispatch,hostSnapshot.djUndoAvailable)
-                                    RiffTooltip("Dismiss notification","Esc") { Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .riffClickable { host.dispatch(DesktopCommand.DismissNotification()) }
-                                            .padding(RiffDesktop.detailGap)
-                                    ) {
-                                        RiffIcon(RiffIcons.Close,"Close",tint=RiffColors.muted)
-                                    } }
-                                }
-                            }
-                        }
+                        // R4.21: one glass notice pill above the player bar, with Undo when one is available.
+                        RiffNotice(hostSnapshot.notificationMessage,
+                            undoLabel = if (hostSnapshot.djUndoAvailable || hostSnapshot.playlistUndoAvailable || hostSnapshot.pendingDownloadRemoval != null) "Undo" else null,
+                            onUndo = noticeUndo(hostSnapshot.djUndoAvailable, hostSnapshot.playlistUndoAvailable,
+                                hostSnapshot.pendingDownloadRemoval != null, host::dispatch),
+                            onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(
+                                bottom = dockHeightForReplay(hostSnapshot.replayTarget()?.positionMs.takeIf { hostSnapshot.windowMode == WindowMode.Main }) + RiffDesktop.rowInset))
                     }
                     }
                     }

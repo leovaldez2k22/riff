@@ -43,7 +43,9 @@ internal object PhaseFourDialogsGallery {
         },
         OffscreenGallery.renderScreen("21-dialogs-sheets/Notice-Undo", IntSize(900, 500), 1f,
             settled = waitFrames()) {
-            Shell { UndoNotices(playlist = false, download = true, dispatch = {}) }
+            Shell {
+                RiffNotice("Download removed", undoLabel = "Undo", onUndo = {}, onDismiss = {})
+            }
         },
         OffscreenGallery.renderScreen("21-dialogs-sheets/Sing-1", IntSize(760, 560), 1f, settled = waitFrames()) {
             Shell {

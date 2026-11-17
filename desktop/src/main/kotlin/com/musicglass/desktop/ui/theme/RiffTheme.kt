@@ -89,6 +89,7 @@ internal object RiffDesktop {
     val desktopRowHeight=40.dp
     // Compact selection marker fits beside the text inside a full click target.
     val selectionIcon=16.dp
+    val selectionBarWidth=760.dp
     val iconTarget=32.dp
     val titleBarHeight=44.dp
     val dockHeight=88.dp
