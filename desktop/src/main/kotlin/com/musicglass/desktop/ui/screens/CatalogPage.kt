@@ -41,17 +41,12 @@ import com.musicglass.data.PageState
                 }) { _ ->
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
                     when(val state=feed) {
-                        PageState.Loading->RiffText("Loading...",color=RiffColors.muted)
-                        PageState.Empty->RiffText("Nothing is available yet.",color=RiffColors.muted,maxLines=2)
-                        PageState.NotFound->RiffText("This feed is unavailable.",color=RiffColors.muted,maxLines=2)
-                        is PageState.Failed->Column(Modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffText(state.message,color=RiffColors.muted,maxLines=3)
-                            RiffButton("Retry",{dispatch(retry)})
-                        }
-                        is PageState.Unsupported->Column(Modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                            RiffText(state.reason,color=RiffColors.muted,maxLines=3)
-                            RiffButton("Retry",{dispatch(retry)})
-                        }
+                        PageState.Loading->CatalogSkeleton()
+                        PageState.Empty->RiffEmptyState(RiffIcons.Search,"Nothing here yet",
+                            "Try another mood or refresh the page.","Refresh",{dispatch(retry)})
+                        PageState.NotFound->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+                        is PageState.Failed->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+                        is PageState.Unsupported->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
                         is PageState.Ready->{
                             if(state.cached)RiffText("Showing cached results",color=RiffColors.muted)
                             state.items.forEachIndexed{index,shelf->

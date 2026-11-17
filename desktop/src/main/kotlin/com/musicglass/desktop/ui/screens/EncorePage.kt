@@ -24,7 +24,8 @@ import java.time.LocalDate
 @Composable
 internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (EncoreRange) -> Unit,
     periodLabel: String, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onExportCsv: () -> Unit,
-    extra: @Composable (EncoreSummary) -> Unit = {}, modifier: Modifier = Modifier) {
+    extra: @Composable (EncoreSummary) -> Unit = {}, modifier: Modifier = Modifier,
+    onOpenHome: () -> Unit = {}) {
     val motion = LocalMotionPolicy.current
     var kind by remember { mutableStateOf("song") }
     var menu by remember { mutableStateOf(false) }
@@ -56,11 +57,12 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
             }
         }
         if (summary == null) {
-            item { RiffText("Reading listening history\u2026", color = RiffColors.muted) }
+            item { EncoreSkeleton() }
             return@RiffLazyColumn
         }
         if (summary.empty) {
-            item { RiffText("Play music to build your Encore. Episodes are not included.", color = RiffColors.muted, maxLines = 3) }
+            item { RiffEmptyState(RiffIcons.Encore, "Your Encore is quiet",
+                "Play music to build your Encore. Episodes are not included.", "Open Home", onOpenHome) }
             return@RiffLazyColumn
         }
         item(key = "encore-number") {

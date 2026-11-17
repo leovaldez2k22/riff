@@ -10,11 +10,11 @@ import com.musicglass.data.PageState
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item{RiffText(title,style=RiffText.largeTitle);header()}
         when(state) {
-            PageState.Loading->item{RiffText("Loading…",color=RiffColors.muted)}
-            PageState.Empty->item{RiffText("No items are available yet",color=RiffColors.muted);RiffButton("Refresh",{dispatch(retry)})}
-            PageState.NotFound->item{RiffText("This feed is unavailable",color=RiffColors.muted)}
-            is PageState.Failed->item{RiffText(state.message,color=RiffColors.muted);RiffButton("Retry",{dispatch(retry)})}
-            is PageState.Unsupported->item{RiffText(state.reason,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(retry)})}
+            PageState.Loading->item{CatalogSkeleton()}
+            PageState.Empty->item{RiffEmptyState(RiffIcons.Search,"Nothing here yet","Try again in a moment.","Refresh",{dispatch(retry)})}
+            PageState.NotFound->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+            is PageState.Failed->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+            is PageState.Unsupported->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
             is PageState.Ready->{
                 if(state.cached)item{RiffText("Showing cached feed",color=RiffColors.muted)}
                 state.items.forEach{shelf->

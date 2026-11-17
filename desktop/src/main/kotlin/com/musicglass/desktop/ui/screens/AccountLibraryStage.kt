@@ -16,10 +16,11 @@ import com.musicglass.data.PageState
             if(state.refreshing)item{RiffText("Refreshing account library…",color=RiffColors.muted)}
             state.message?.let{item{RiffText(it,color=RiffColors.muted,maxLines=4)}}
             when(val page=state.pages[kind]?:PageState.Loading){
-                PageState.Loading->item{RiffText("Loading ${kind.label.lowercase()}…")}
-                PageState.Empty,PageState.NotFound->item{RiffText("No ${kind.label.lowercase()} on this account.")}
-                is PageState.Failed->item{RiffText(page.message);RiffButton("Retry account library",{dispatch(DesktopCommand.RefreshAccountLibrary)})}
-                is PageState.Unsupported->item{RiffText(page.reason)}
+                PageState.Loading->item{LibrarySkeleton()}
+                PageState.Empty,PageState.NotFound->item{RiffEmptyState(RiffIcons.Library,"No ${kind.label.lowercase()} yet",
+                    "Items you save on YouTube Music appear here.","Account",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+                is PageState.Failed->item{RiffFailedState("your account library",true,{dispatch(DesktopCommand.RefreshAccountLibrary)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+                is PageState.Unsupported->item{RiffFailedState("your account library",true,{dispatch(DesktopCommand.RefreshAccountLibrary)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
                 is PageState.Ready->{
                     if(page.cached)item{RiffText("Showing saved account library",color=RiffColors.muted)}
                     itemsIndexed(page.items,key={_,card->card.key()}){_,card->

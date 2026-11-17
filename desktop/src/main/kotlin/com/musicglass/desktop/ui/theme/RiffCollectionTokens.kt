@@ -63,6 +63,7 @@ internal object RiffSettingsHome {
 internal object RiffStates {
     val emptyMax = 420.dp
     val chipHint = 90.dp
+    val headingHint = 72.dp
 }
 
 /** Recovery R4.21: the shared dialog's numbers. */

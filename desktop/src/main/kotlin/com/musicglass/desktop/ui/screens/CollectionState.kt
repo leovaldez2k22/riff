@@ -14,10 +14,11 @@ internal fun collectionScreenState(snapshot:HostSnapshot,catalog:DesktopCatalog,
 }
 @androidx.compose.runtime.Composable internal fun CollectionStatus(state:CollectionScreenState,dispatch:HostCommandSink):Boolean {
     when(val page=state.page) {
-        PageState.Loading->{StageStateView("Loading collection…","Reading local tracks");return true}
-        PageState.NotFound,PageState.Empty->{StageStateView("Collection unavailable","This collection is no longer in the local library.");return true}
-        is PageState.Failed->{androidx.compose.foundation.layout.Column{RiffText(page.message,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(DesktopCommand.LocalCollectionPage(state.offset))})};return true}
-        is PageState.Unsupported->{StageStateView("Collection unavailable",page.reason);return true}
+        PageState.Loading->{CollectionSkeleton();return true}
+        PageState.NotFound,PageState.Empty->{RiffEmptyState(RiffIcons.Library,"This collection is empty",
+            "Songs added to it appear here.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))});return true}
+        is PageState.Failed->{RiffFailedState("this collection",false,{dispatch(DesktopCommand.LocalCollectionPage(state.offset))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))});return true}
+        is PageState.Unsupported->{RiffFailedState("this collection",false,{dispatch(DesktopCommand.LocalCollectionPage(state.offset))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))});return true}
         is PageState.Ready->return false
     }
 }

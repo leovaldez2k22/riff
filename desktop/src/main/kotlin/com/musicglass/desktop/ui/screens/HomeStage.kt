@@ -64,16 +64,13 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
 @Composable private fun HomeFeedBody(state:HomeScreenState,shelves:List<ProviderHomeSection>,
     speed:List<ProviderHomeCard>,dispatch:HostCommandSink) {
     when(val feed=state.feed) {
-        PageState.Loading->RiffText("Loading Home…",color=RiffColors.muted)
+        PageState.Loading->HomeSkeleton()
         is PageState.Ready->if(feed.cached)RiffText("Showing cached Home",color=RiffColors.muted)
-        is PageState.Failed->Column(Modifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(feed.message,color=RiffColors.muted,maxLines=3)
-            RiffButton("Retry",{dispatch(DesktopCommand.LoadHome())})
-            if(offlineDownloadsShortcut(feed.message,state.offline))
-                RiffLink("Go to Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})
-        }
-        is PageState.Unsupported->RiffText(feed.reason,color=RiffColors.muted,maxLines=3)
-        PageState.Empty,PageState.NotFound->RiffText("No Home recommendations are available.",color=RiffColors.muted)
+        is PageState.Failed->if(state.offline) RiffOfflineState({dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})
+            else RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+        is PageState.Unsupported->RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+        PageState.Empty,PageState.NotFound->RiffEmptyState(RiffIcons.Home,"Nothing here yet",
+            "Import audio or search YouTube Music to fill Home.","Search",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))})
     }
     if(speed.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(1)){SpeedDial(speed,state.pins,dispatch,state.owner)}
     if(state.mixes.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(2)){EncoreMixShelf(state.mixes,dispatch)}
