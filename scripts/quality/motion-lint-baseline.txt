@@ -1,2 +1,0 @@
-AmbientBackdrop.kt|delay(60_000L)
-PlaybackSpeedControls.kt|LaunchedEffect(draft,state.currentEntryId){delay(120);if(draft!=rate){sent=draft;host.dispatch(DesktopCommand.SetPlaybackSpeed(draft,state.currentEntryId))}}

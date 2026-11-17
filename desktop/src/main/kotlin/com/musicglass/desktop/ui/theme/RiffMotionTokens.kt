@@ -26,6 +26,10 @@ internal object RiffMotionTokens {
     const val tooltipDelayMs = 500
     /** M22: the volume pill waits this long after the pointer leaves both the icon and the pill. */
     const val volumeCloseDelayMs = 250
+    /** R4.1: the living glow rechecks its band every minute. */
+    const val ambientTickMs = 60_000L
+    /** R4.21: typing the playback speed settles before one command is sent. */
+    const val playbackDebounceMs = 120L
     const val noticeMs = 4000
     const val noticeUndoMs = 6000
     /** M58: the placeholder shimmer sweeps every 1600 ms. */
