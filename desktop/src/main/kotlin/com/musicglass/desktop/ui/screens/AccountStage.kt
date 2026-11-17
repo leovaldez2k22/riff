@@ -2,7 +2,9 @@ package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.testTag
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -24,15 +26,16 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
 }
 @Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier){
     var confirm by remember(token){mutableStateOf(false)}
-    RiffLazyColumn(modifier.fillMaxSize().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    RiffLazyColumn(Modifier.widthIn(max = RiffAccount.maxWidth).fillMaxHeight().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
         item{RiffButton("Back",{dispatch(DesktopCommand.NavigateBack)})}
-        item{RiffText("Account",style=RiffText.largeTitle)}
+        item{RiffText("Account",style=RiffPage.title)}
         item{Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             RiffText(accountSummary(account),style=RiffText.sectionHeading,modifier=Modifier.testTag("account_state"))
             when(account){
-                AccountState.SignedOut->{RiffText("Connect YouTube Music to use your account in Riff. Your local music remains available without signing in.",maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in",dispatch)}
+                AccountState.SignedOut->{RiffText("Connect YouTube Music",style=RiffText.rowTitle);RiffText("Sign-in happens on Google's own page in a separate window. Your local music remains available without signing in.",maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in with Google",dispatch)}
                 AccountState.Restoring->RiffText("Checking the saved session…")
-                is AccountState.SignedIn->{RiffIcon(RiffIcons.Account,modifier=Modifier.size(RiffSignIn.avatar));account.profile.handle?.let{RiffText(it)};if(!signIn.signingOut){AccountSignInAction("Change account",dispatch);RiffButton("Sign out",{confirm=true})}}
+                is AccountState.SignedIn->{RiffText("YouTube Music account connected",style=RiffText.rowTitle);RiffIcon(RiffIcons.Account,modifier=Modifier.size(RiffSignIn.avatar));account.profile.handle?.let{RiffText(it)};if(!signIn.signingOut){AccountSignInAction("Change account",dispatch);RiffButton("Sign out",{confirm=true})}}
                 is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch);if(!signIn.signingOut)RiffButton("Sign out",{confirm=true})}
             }
             if(!signIn.available)RiffText("WebView2 sign-in is unavailable. The installed WebView2 Runtime and Riff’s sign-in integration are required.",color=RiffColors.muted,maxLines=5)
@@ -46,6 +49,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                 RiffButton("Keep signed in",{confirm=false})
             }
         }}
+    }
     }
 }
 @Composable internal fun SessionExpiredBanner(reason:SessionProblem,dispatch:HostCommandSink){

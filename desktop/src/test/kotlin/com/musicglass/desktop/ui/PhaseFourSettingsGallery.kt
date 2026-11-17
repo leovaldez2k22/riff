@@ -49,9 +49,18 @@ internal object PhaseFourSettingsGallery {
         CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
             LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
             RiffTheme(true) {
-                Box(Modifier.fillMaxSize().background(RiffColors.ink)) {
-                    SettingsPage(DesktopSettings(), {}, AccountState.SignedOut, moods, moods.first(),
-                        Modifier.fillMaxSize())
+                val glow = androidx.compose.runtime.remember {
+                    glowFor(java.time.LocalDateTime.of(2026, 11, 16, 21, 30), null, null,
+                        java.time.Duration.ZERO, GlassQuality.Full)
+                }
+                RiffShellSurface({ FixtureTracks.all.first().copy(deckMesh = IntArray(36) { 0xFF151823.toInt() }) },
+                    GlassQuality.Full, androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(glow)
+                    }) {
+                    Box(Modifier.fillMaxSize()) {
+                        SettingsPage(DesktopSettings(), {}, AccountState.SignedOut, moods, moods.first(),
+                            Modifier.fillMaxSize())
+                    }
                 }
             }
         }
