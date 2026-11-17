@@ -88,14 +88,14 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                         "All" -> SearchAllResults(top,songCards,cards,dispatch)
                         "Songs" -> Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
                             RiffText("Songs",style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
-                            if(songCards.isEmpty())EmptySearchResults() else songCards.forEach{songCard->
+                            if(songCards.isEmpty())EmptySearchResults(dispatch) else songCards.forEach{songCard->
                                 SearchSongRow(songCard,dispatch)
                             }
                         }
                         else -> {
                             val label=selected
                             val filtered=cards.filter{kindLabel(it.kind)==label}
-                            if(filtered.isEmpty())EmptySearchResults() else Column(Modifier.fillMaxWidth()) {
+                            if(filtered.isEmpty())EmptySearchResults(dispatch) else Column(Modifier.fillMaxWidth()) {
                                 RiffText(label,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
                                 Spacer(Modifier.height(RiffSpace.item))
                                 SearchResultGrid(filtered,dispatch)
@@ -129,7 +129,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                 items(shelf,key={it.key()}){card->ProviderTile(card,false,dispatch)}
             }
         }
-        if(top==null&&songs.isEmpty()&&cards.isEmpty())EmptySearchResults()
+        if(top==null&&songs.isEmpty()&&cards.isEmpty())EmptySearchResults(dispatch)
     }
 }
 
@@ -225,8 +225,9 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     }
 }
 
-@Composable private fun EmptySearchResults() {
-    RiffText("No results found. Try a different search.",color=RiffColors.muted,maxLines=2)
+@Composable private fun EmptySearchResults(dispatch:HostCommandSink) {
+    RiffEmptyState(RiffIcons.Search, "No results", "Try a different search or another filter.",
+        "Open Library", { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) })
 }
 
 /** The provider's kinds as the chips name them. */

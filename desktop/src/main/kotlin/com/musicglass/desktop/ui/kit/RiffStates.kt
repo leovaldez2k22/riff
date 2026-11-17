@@ -132,3 +132,83 @@ internal fun LibrarySkeleton(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** R4.22: a collection page's cover square and rows, in the real split. */
+@Composable
+internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
+        label = "collection shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Row(modifier.fillMaxSize().padding(RiffSpace.screenEdge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+            RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.weight(.58f).fillMaxHeight())
+            Column(Modifier.weight(.42f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.fillMaxWidth().height(RiffStates.headingHint))
+                repeat(8) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
+            }
+        }
+    }
+}
+
+/** R4.22: search results' top card and four rows. */
+@Composable
+internal fun SearchSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
+        label = "search shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+                RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.width(RiffSearch.topCardArtwork).height(RiffSearch.topCardArtwork))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    repeat(4) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
+                }
+            }
+        }
+    }
+}
+
+/** R4.22: a catalogue page's chips and two shelves. */
+@Composable
+internal fun CatalogSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
+        label = "catalog shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                repeat(5) { RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint).height(RiffDesktop.iconTarget)) }
+            }
+            repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffDesktop.providerTileWidth)) }
+        }
+    }
+}
+
+/** R4.22: Encore's number block and two cards. */
+@Composable
+internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
+        label = "encore shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+            RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.fillMaxWidth().height(RiffStates.headingHint))
+            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffHome.speedTile)) }
+            }
+        }
+    }
+}
+
+/** R4.22: a downloads table's eight rows. */
+@Composable
+internal fun DownloadsSkeleton(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
+        label = "downloads shimmer")
+    CompositionLocalProvider(LocalShimmer provides phase) {
+        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            repeat(8) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
+        }
+    }
+}

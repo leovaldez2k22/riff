@@ -62,7 +62,7 @@ internal object OffscreenGallery {
         if(args.getOrNull(1)=="phase4"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
             PhaseFourGallery.output=output;PhaseFourGlassGallery.output=output;PhaseFourControlsGallery.output=output
-            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output
+            PhaseFourShellGallery.output=output;PhaseFourGlowGallery.output=output;PhaseFourSidebarGallery.output=output;PhaseFourPlayerBarGallery.output=output;PhaseFourFullPlayerGallery.output=output;PhaseFourPlayerPanelsGallery.output=output;PhaseFourMiniGallery.output=output;PhaseFourHomeGallery.output=output;PhaseFourSearchGallery.output=output;PhaseFourCatalogGallery.output=output;PhaseFourLibraryGallery.output=output;PhaseFourCollectionGallery.output=output;PhaseFourArtistGallery.output=output;PhaseFourDownloadsGallery.output=output;PhaseFourEncoreGallery.output=output;PhaseFourSettingsGallery.output=output;PhaseFourMenusGallery.output=output;PhaseFourDialogsGallery.output=output;PhaseFourStatesGallery.output=output
             // R4.6: the data layer gives the sidebar real playlists to list.
             val host=fixtures.create(enableDataLayer=true)
             val files=mutableListOf<File>()
@@ -92,6 +92,7 @@ internal object OffscreenGallery {
             files+=PhaseFourSettingsGallery.render().also{renderTimes.putAll(PhaseFourSettingsGallery.renderTimes)}
             files+=PhaseFourMenusGallery.render().also{renderTimes.putAll(PhaseFourMenusGallery.renderTimes)}
             files+=PhaseFourDialogsGallery.render().also{renderTimes.putAll(PhaseFourDialogsGallery.renderTimes)}
+            files+=PhaseFourStatesGallery.render().also{renderTimes.putAll(PhaseFourStatesGallery.renderTimes)}
             finish(files);fixtures.after();return
         }
         if(args.getOrNull(1)=="sing"){finish(SingGallery.render());return}
