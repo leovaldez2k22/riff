@@ -18,15 +18,15 @@ class SingUiTest {
   }
   suspend fun click(label:String){val n=nodes().first{it.config.getOrNull(SemanticsProperties.Text).orEmpty().any{t->t.text==label}||it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(label)};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
   try{
-   frames();click("Remove vocals");assertEquals(SingPanelAction.Enabled(true),sent.last());click("Prepare instrumental");assertEquals(SingPanelAction.Prepare,sent.last())
-   view=view.copy(job=SingJob("song",.4f));frames();assertTrue("Preparing instrumental: 40%" in scene.renderedText());click("Stop preparation");assertEquals(SingPanelAction.Stop,sent.last())
-   view=view.copy(job=null,status=SingSongStatus.Ready);frames();val before=sent.size;click("Clear Sing instrumentals");assertEquals(before,sent.size);click("Clear instrumentals");assertEquals(SingPanelAction.Clear,sent.last());click("Done");assertEquals(SingPanelAction.Close,sent.last())
+   frames();click("Prepare this song");assertEquals(SingPanelAction.Prepare,sent.last())
+   view=view.copy(job=SingJob("song",.4f));frames();assertTrue("Separating the vocals… 40%" in scene.renderedText());click("Stop");assertEquals(SingPanelAction.Stop,sent.last())
+   view=view.copy(job=null,status=SingSongStatus.Ready);frames();click("Vocals off");assertEquals(SingPanelAction.Enabled(true),sent.last());val before=sent.size;click("Clear Sing instrumentals");assertEquals(before,sent.size);click("Clear instrumentals");assertEquals(SingPanelAction.Clear,sent.last());click("Done");assertEquals(SingPanelAction.Close,sent.last())
   }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
  @Test fun loadingUnsupportedMissingModelAndOtherJobDoNotOfferPreparation():Unit=withOffscreenUi{ui->
   for(view in listOf(SingView(status=SingSongStatus.Loading),SingView(status=SingSongStatus.Unavailable),SingView(status=SingSongStatus.NoModel),SingView("current",status=SingSongStatus.CanPrepare,job=SingJob("another",.1f)))){
    val scene=ImageComposeScene(800,700,Density(1f),ui){RiffTheme(true){SingPanel(view){error("No action expected")}}}
-   try{repeat(4){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)};assertFalse("Prepare instrumental" in scene.renderedText())}finally{scene.close()}
+   try{repeat(4){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)};assertFalse("Prepare this song" in scene.renderedText())}finally{scene.close()}
   }
  }
 }

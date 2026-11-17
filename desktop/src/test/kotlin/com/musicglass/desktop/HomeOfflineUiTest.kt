@@ -18,7 +18,7 @@ class HomeOfflineUiTest {
             suspend fun frames(){repeat(10){Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close();delay(10)}}
             frames()
             assertTrue("Go to Downloads" in scene.renderedText(),"the offline error offers Downloads")
-            assertTrue("Retry" in scene.renderedText())
+            assertTrue("You're offline" in scene.renderedText())
         } finally {scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
