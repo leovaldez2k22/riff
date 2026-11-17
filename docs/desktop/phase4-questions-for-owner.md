@@ -1,35 +1,45 @@
 # Phase 4 questions for the owner
 
-## Morning report (17 November 2026, fourth run)
+## Morning report (17 November 2026, fifth run)
 
-**Done and committed locally:** Phase 4 through Step 18; Steps 13, 15, 16, 17 and 18 are partly done. Steps 19-24 are
-not started because the run reached its time limit. Nothing was pushed, published or opened as a PR.
+**Done and committed locally:** Phase 4 through Step 22, with Step 23 partly done and Step 24 not completed. Nothing was
+pushed, published or opened as a PR. **G2 is not claimed as passed**: the old glass remains and the physical owner checks
+have not been done.
 
-### Steps
+### Steps in this run
 
-- **1-12, 14:** done (kits, shell, sidebar, player bar, full player, panels, mini/tray, Home, Search, Library).
-- **13 Podcasts/Radio:** built on `CatalogPage` with LIVE badges. **Discover removal is blocked** on `BrowseProvider` /
-  See all / collection tiles needing `CatalogBrowserStage` until the Step 15-16 routes can take them.
-- **15 Playlist/Album pages and 16 Artist page:** colour pages, over-cover blocks, search/sort rows, track numbers,
-  own-playlist menu, half-stage artist photo, buttons and shelves. **The shared `ImmersiveSplit` with Step 8, artist
-  photos, Subscribe and Singles/Videos/fan shelves** are the open parts.
-- **17 Downloads:** rebuilt with the phone's header, chips/Pending, search, statuses, progress, Ready tick and actions.
-  Import and Blend keep their old layouts.
-- **18 Encore:** new calm page with the five-period switch and arrows, Save CSV, big count-up number, summary/
-  personality/facts, side-by-side top list and peak-hours bars (one bright peak), and lower Listening habits/Milestones/
-  sources cards. **On this day/Forgotten favourites and Save as playlist** lack data/commands.
+- **19 Settings (partly):** new Settings home with search over a setting-name index, the 88 dp account row, the thin
+  in-place Moods expansion, six tinted 3x2 tiles and no Devices tile; sections open the existing controls embedded with
+  Back. The Account page and the full bento/M4-M5 transitions are still the old ones.
+- **20 Menus/tooltips (partly):** tooltip bubble on the Step 2 glass with a key-cap shortcut; shortcut panel rebuilt as a
+  veiled centred glass popup with Playback/Moving around columns from the real registry. The grouped song menu and the
+  full tooltip coverage are not done.
+- **21 Dialogs/sheets/Sing/selection/notices:** **not done**; the earlier glass implementations remain.
+- **22 Shared states (partly):** `RiffStates.kt` with placeholder shimmer, empty/offline/failed states and page-state
+  cross-fade; Home and Library skeletons; Home uses its skeleton. Other page wiring and the state gallery are pending.
+- **23 Audit (partly):** glass/motion audit files with verified checks and explicit gaps; `MotionPaceTest` (Quick 294/490
+  ms, reduced snapping). Full tables, strict lints, reduced-motion sweep, reader-leak test and frame timings are pending.
+- **24 Retire/tune:** **not completed**. Old glass is still used by unmigrated screens, so it was not deleted; no tuning
+  images; strict lints still on their budgets.
+
+### Deferred follow-ups you asked for
+
+These remain open because this run's time went on Steps 19–24:
+
+- Removing Discover now that the collection pages exist.
+- Sharing `ImmersiveSplit` between the collection pages and the full player.
+- Restyling Import and Blend.
 
 ### Verification
 
-- **Last commit:** `9c492a3` (plus this report's commit).
-- **Lane:** PASS_LOCAL after Step 18: **1,430 tests / 283 suites**, zero failures, one deliberate skip, provider-jvm and
-  source-drift PASS.
+- **Last commit:** `02253d6` (plus this report's commit).
+- **Lane:** PASS_LOCAL: **1,441 tests / 287 suites**, zero failures, one deliberate skip, provider-jvm and source-drift
+  PASS.
 - **Nothing was pushed.**
 
-### Gallery (twelve images that show the work)
+### Gallery (the twelve that best show the whole app)
 
 - `phase4/05b-glow/Glow-Night-vs-reference.png`
-- `phase4/07-player-bar/Bar-Dark-1440x900-1.0.png`
 - `phase4/08-full-player/Player-Dark-1440x900-1.0.png`
 - `phase4/09-player-panels/Panel-Queue-Dark-1440x900-1.0.png`
 - `phase4/10-mini-tray/Mini-Compact-Dark-360x132-2.0.png`
@@ -41,51 +51,36 @@ not started because the run reached its time limit. Nothing was pushed, publishe
 - `phase4/16-artist/Artist-White-1440x900-1.0.png`
 - `phase4/17-downloads/Downloads-Dark-1440x900-1.0.png`
 - `phase4/18-encore/Encore-Top-Dark-1440x1000-1.0.png`
+- `phase4/19-account-settings/Settings-Home-Dark-1440x1000-1.0.png`
+- `phase4/20-menus/Shortcuts-1200x900-1.0.png`
 
 ### Owner screen checks, in order
 
-1. Home: chips, the one large speed-dial row, a mood photo, names inside tiles and the hover play circle.
-2. Sidebar search: the drop-down, arrows/Enter, Esc twice; the results page's top card and shelves.
-3. Podcasts and Radio: chips, LIVE badges, end links.
-4. Library: chips, shortcut cards, sort headers, scrolled glass header, every tab.
-5. Playlist/album/artist pages: colour split, over-cover block, search/sort, track numbers, stacked layout, artist page.
-6. Downloads: header, Pending, four statuses and actions.
-7. Encore: period switch and arrows, the counting number, the top list/peak charts, then the lower cards.
+1. Home: chips, large speed-dial row, mood photo, names inside tiles, hover play.
+2. Sidebar search: drop-down, arrows/Enter, Esc twice; results page.
+3. Podcasts/Radio: chips, LIVE badges, end links.
+4. Library: chips, shortcut cards, sort headers, glass header, every tab.
+5. Playlist/album/artist pages: split, over-cover block, search/sort, track numbers, stacked layout, artist page.
+6. Downloads: header, Pending, four statuses/actions.
+7. Encore: period switch, counting number, top list/peak hours, lower cards.
+8. Settings: home order, Moods opening, tiles, a section, About → Diagnostics.
+9. Press **?** for the shortcut panel; hover a toolbar button for the tooltip.
 
-#
+### Open questions, most important first
 
-### Step 19 - Account and the section bento are still the old ones
+1. **Steps 21 and 24 are not done and Step 23 is partial**: dialogs/sheets/Sing/selection/notices; old-glass retirement,
+   tuning and G2.
+2. **The three deferred follow-ups** (Discover removal, shared ImmersiveSplit, Import/Blend restyle).
+3. **Account saved-accounts page and the Settings bento/M4-M5 transitions.**
+4. **Grouped song menu and complete tooltip coverage.**
+5. Earlier open parts: Discover, shared split, Import/Blend, artist photo/Subscribe/shelves, Library Encore/Podcasts/
+   History, search provider filters, podcast chips, Encore shelves/Save as playlist, G1 tray/mini questions.
 
-Settings' opening page is rebuilt. The Account page still shows today's single profile Card and sign-out confirmation
-rather than the phone's saved-accounts rows and the two-card signed-out layout; the section pages open the existing
-`SettingsCard` stack rather than the phone's bento of mixed-size tiles, and the M4/M5 page-growth transitions are not
-rebuilt. Every setting remains reachable. Say if the Account saved-accounts work and the bento should follow.
+### Timings
 
+No Step 23 frame timings were measured. Recorded as pending.
 
-### Step 20 - the song menu sub-menu and complete tooltip coverage
-
-The tooltip bubble and the shortcut panel are rebuilt. The song menu was not re-cut into the phone's four groups with a
-live "Add to playlist" sub-menu; it stays on the existing glass context menu, and only the tooltips already present are
-styled. Say if the grouped song menu and the missing icon-button tooltips should be the next pass.
-
-
-### Steps 21-22 - dialogs/sheets and the remaining state wiring
-
-Step 21 was not re-cut in this run: the dialogs, sheets, Sing pop-up, selection bar and notices keep their earlier glass
-implementations. Step 22's kit and Home/Library skeletons are in place; the other pages' skeletons and empty-state
-wiring, and the state gallery, are not. Say if these two should be the next pass before the release audit.
-## Open questions, most important first (detailed below)
-
-1. **Steps 19-24 are not started** (Account/Settings, menus/tooltips, dialogs/sheets, shared states, audit, retire/G2).
-2. **`ImmersiveSplit` is not shared with the full player** (Step 15).
-3. **Discover cannot be removed yet** (Step 13).
-4. **Import and Blend still use their old layouts** (Step 17).
-5. **Artist Subscribe/photo/Singles-Videos-fans are missing** (Step 16).
-6. **Encore's On this day/Forgotten favourites and Save as playlist** (Step 18).
-7. **Library has no Encore week time, Podcasts or History data** (Step 14).
-8. **Search provider filters/top result and the narrow rail panel** (Step 12).
-9. **Podcast category chips share one feed** (Step 13).
-10. **The G1 tray/mini-player questions remain open.**
+Nothing was pushed.
 
 ---
 
