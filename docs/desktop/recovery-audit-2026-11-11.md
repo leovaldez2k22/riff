@@ -325,8 +325,8 @@ The shared core (`PLAN.md` Phase 10, decision D10) is left out of the numbered l
 | R4.20 | **Partly done 17 November 2026.** Tooltip bubble on the Step 2 glass with a key-cap shortcut; shortcut panel rebuilt as a veiled centred glass popup with Playback/Moving around columns from the real registry. `ShortcutPanelTest`; `20-menus` images. Song-menu grouping/sub-menu and complete tooltip coverage pending. | [20](phase4-briefs/20-R4.20-menus-tooltips.md) | Tests, images, lane |
 | R4.21 | **Not done in this run.** Existing glass dialogs/sheets/notices were not re-cut into the brief's shared dialog, sheets, Sing pop-up and selection/notice pills. | [21](phase4-briefs/21-R4.21-dialogs-sheets.md) | Tests, images, lane |
 | R4.22 | **Partly done 17 November 2026.** `RiffPlaceholder` with one shared shimmer, `RiffEmptyState`, `RiffOfflineState`, `RiffFailedState` (Retry/Sign in) and `RiffPageState`; Home/Library skeletons; Home wired to the skeleton. `RiffStatesTest` x4. Other page skeletons/wiring and gallery pending. | [22](phase4-briefs/22-R4.22-shared-states.md) | Tests, images, lane |
-| R4.23 | Glass and motion audit, reduced-motion sweep, frame time | [23](phase4-briefs/23-R4.23-audit.md) | Both audits complete, strict lints, lane |
-| R4.24 | Retire the old glass, tune, final lane (then owner gate G2) | [24](phase4-briefs/24-R4.24-retire-and-tune.md) | Full lane, documents, owner's look |
+| R4.23 | **Partly done 17 November 2026.** Partial glass/motion audit docs; `MotionPaceTest` verifies Quick 294/490 ms and reduced snapping. Full tables, strict lints, reduced sweep, reader leak and timings remain. | [23](phase4-briefs/23-R4.23-audit.md) | Both audits complete, strict lints, lane |
+| R4.24 | **Not completed.** Old glass remains because unmigrated screens still use it; no tuning images; G2 not claimed. Full lane and handover report present. | [24](phase4-briefs/24-R4.24-retire-and-tune.md) | Full lane, documents, owner's look |
 
 ## Owner decisions, 11 November 2026
 

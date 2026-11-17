@@ -1274,3 +1274,24 @@ selection pill and the notice pill described in this brief. Recorded in the ques
 ### Lane
 
 PASS_LOCAL: 1,440 tests / 286 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+
+## Step 23 - R4.23 - Glass and motion audit, reduced motion, frame time
+
+**Partly done 17 November 2026.**
+
+- Added `docs/desktop/phase4-glass-audit.md` and `docs/desktop/phase4-motion-audit.md` with the verified checks and the
+  explicit not-yet-done list.
+- `$T/ui/MotionPaceTest.kt` (new): Quick makes `timed(screenMs)` 294 ms and the player open 490 ms; reduced snaps.
+- The strict empty-baseline lints, the full G1–G53/M1–M59 row-by-row tables, the reduced-motion sweep, the Kyant reader
+  leak test and the 120-frame timings were not completed. Recorded as the open work.
+
+## Step 24 - R4.24 - Retire the old glass, tune, final lane
+
+**Not completed.** The old glass (`riffGlassPanel`/`GlassRole` callers, old controls) is still used by screens not
+migrated in this run, so deleting it would break the build; no tuning images were rendered and the strict lints remain on
+their budgets. The full desktop lane is run below and the G2 handover message is in
+`phase4-questions-for-owner.md`. G2 is therefore **not** claimed as passed.
+
+## Final lane
+
+PASS_LOCAL: 1,441 tests / 287 suites, zero failures, one deliberate skip (KyantSpikeTimingTest), provider-jvm and source-drift PASS. The run stopped after Step 23/24's partial work; the deferred Discover removal, shared ImmersiveSplit, Import/Blend restyle and G2 physical acceptance remain.
