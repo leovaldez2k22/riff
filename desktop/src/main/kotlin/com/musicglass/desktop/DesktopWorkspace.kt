@@ -192,7 +192,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.ImportPlaylist -> ImportStage(hostSnapshot.playlistImport,host::dispatch)
                             WorkspaceRoute.Account -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch)
                             WorkspaceRoute.SignIn -> SignInStage(hostSnapshot.musicSignIn,host::dispatch)
-                            WorkspaceRoute.Settings -> SettingsStage(DesktopSettings.from(hostSnapshot),host::dispatch,outputDevices=hostSnapshot.outputDevices,transfer=hostSnapshot.dataTransfer,neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling)
+                            WorkspaceRoute.Settings -> SettingsPage(DesktopSettings.from(hostSnapshot),host::dispatch,
+                                account=hostSnapshot.accountState,moods=hostSnapshot.homeMoods,mood=hostSnapshot.homeMood,
+                                outputDevices=hostSnapshot.outputDevices,transfer=hostSnapshot.dataTransfer,
+                                neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
                     }

@@ -52,7 +52,29 @@ not started because the run reached its time limit. Nothing was pushed, publishe
 6. Downloads: header, Pending, four statuses and actions.
 7. Encore: period switch and arrows, the counting number, the top list/peak charts, then the lower cards.
 
-### Open questions, most important first (detailed below)
+#
+
+### Step 19 - Account and the section bento are still the old ones
+
+Settings' opening page is rebuilt. The Account page still shows today's single profile Card and sign-out confirmation
+rather than the phone's saved-accounts rows and the two-card signed-out layout; the section pages open the existing
+`SettingsCard` stack rather than the phone's bento of mixed-size tiles, and the M4/M5 page-growth transitions are not
+rebuilt. Every setting remains reachable. Say if the Account saved-accounts work and the bento should follow.
+
+
+### Step 20 - the song menu sub-menu and complete tooltip coverage
+
+The tooltip bubble and the shortcut panel are rebuilt. The song menu was not re-cut into the phone's four groups with a
+live "Add to playlist" sub-menu; it stays on the existing glass context menu, and only the tooltips already present are
+styled. Say if the grouped song menu and the missing icon-button tooltips should be the next pass.
+
+
+### Steps 21-22 - dialogs/sheets and the remaining state wiring
+
+Step 21 was not re-cut in this run: the dialogs, sheets, Sing pop-up, selection bar and notices keep their earlier glass
+implementations. Step 22's kit and Home/Library skeletons are in place; the other pages' skeletons and empty-state
+wiring, and the state gallery, are not. Say if these two should be the next pass before the release audit.
+## Open questions, most important first (detailed below)
 
 1. **Steps 19-24 are not started** (Account/Settings, menus/tooltips, dialogs/sheets, shared states, audit, retire/G2).
 2. **`ImmersiveSplit` is not shared with the full player** (Step 15).

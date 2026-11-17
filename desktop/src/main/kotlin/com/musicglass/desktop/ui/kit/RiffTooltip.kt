@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.musicglass.desktop
 import androidx.compose.foundation.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,10 +23,10 @@ import androidx.compose.ui.Alignment
     }
     val chord=shortcut?:ShortcutRegistry.all.firstOrNull{it.id==id||it.label.equals(text,true)}?.let(ShortcutRegistry::describe)
     TooltipArea(delayMillis=RiffDesktop.tooltipDelayMs,tooltip={
-        Box(Modifier.riffGlass(GlassRole.Menu,RiffRadius.card).padding(horizontal=RiffSpace.rowGap,vertical=RiffSpace.item)) {
+        Box(Modifier.riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(horizontal=RiffSpace.rowGap,vertical=RiffSpace.item)) {
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.rowGap),verticalAlignment=Alignment.CenterVertically){
                 RiffText(text,style=RiffText.subtitle)
-                chord?.let {RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
+                chord?.let {key->Box(Modifier.background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash),androidx.compose.foundation.shape.RoundedCornerShape(RiffDesktop.microInset)).padding(horizontal=RiffSpace.tight,vertical=RiffDesktop.hairline)){RiffText(key,style=RiffText.subtitle,color=RiffColors.muted)}}
             }
         }
     },content=content)
