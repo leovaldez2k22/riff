@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -59,6 +61,7 @@ internal fun MiniPlayerContent(
                 onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
                 onToggleLike)
         }
+        MiniTopSeek(positionMs, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -101,13 +104,11 @@ private fun MiniCompact(
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
             MiniIconButton("Lyrics", RiffIcons.Lyrics, onToggleExpand)
             MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
         }
-        MiniSeekWithTimes(positionMs, currentTrack.durationMs, onSeek,
-            Modifier.align(Alignment.BottomCenter).padding(horizontal = RiffMini.pad, vertical = RiffMini.topPad))
     }
 }
 
@@ -141,13 +142,12 @@ private fun MiniExpanded(
                 Spacer(Modifier.width(RiffSpace.item))
                 MiniLike(saved, onToggleLike)
             }
-            MiniSeekWithTimes(positionMs, currentTrack.durationMs, onSeek, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 MiniIconButton("Compact", RiffIcons.ArrowDown, onToggleExpand)
             }
         }
     }
-    Row(Modifier.align(Alignment.TopEnd).padding(RiffMini.topPad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
         MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
         MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
     }
@@ -195,26 +195,34 @@ private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** The seek bar with both times; a tap seeks. */
+/** The whole top edge is the seek target: tap or drag anywhere on it. */
 @Composable
-private fun MiniSeekWithTimes(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+private fun MiniTopSeek(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        RiffText(formatDuration(positionMs), style = RiffText.subtitle, color = RiffColors.muted)
-        Spacer(Modifier.width(RiffSpace.item))
-        Box(Modifier.weight(1f).height(RiffMini.seekTouch).pointerInput(durationMs) {
-            detectTapGestures { offset ->
-                onSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
+    Box(modifier.fillMaxWidth().height(RiffMini.topSeekTouch)
+        .pointerInput(durationMs) {
+            fun seekAt(x: Float) {
+                onSeek((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
             }
-        }, contentAlignment = Alignment.CenterStart) {
-            Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
-                val corner = CornerRadius(size.height / 2)
-                drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
-                drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                seekAt(down.position.x)
+                down.consume()
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    seekAt(change.position.x)
+                    change.consume()
+                }
             }
         }
-        Spacer(Modifier.width(RiffSpace.item))
-        RiffText(formatDuration(durationMs), style = RiffText.subtitle, color = RiffColors.muted)
+        .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.TopCenter) {
+        Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
+            val corner = CornerRadius(size.height / 2)
+            drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+            drawRoundRect(RiffColors.white, size = Size(size.width * fraction, size.height), cornerRadius = corner)
+        }
     }
 }
 

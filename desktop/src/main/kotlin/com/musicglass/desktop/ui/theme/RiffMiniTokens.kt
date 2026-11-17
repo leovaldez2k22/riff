@@ -19,6 +19,7 @@ internal object RiffMini {
     val cornerGap = 2.dp
     val seekHeight = 3.dp
     val seekTouch = 20.dp
+    val topSeekTouch = 14.dp
     val titleSize = 15.sp
     val artistSize = 13.sp
     const val expandedArtworkShare = .40f

@@ -223,6 +223,9 @@ fun main(rawArgs: Array<String>) {
                 }
 
                 LaunchedEffect(nativeChrome) { withFrameNanos { }; nativeChrome?.refreshChildren() }
+                LaunchedEffect(nativeChrome, hostSnapshot.windowMode) {
+                    nativeChrome?.setRounded(hostSnapshot.windowMode == WindowMode.Main)
+                }
 
                 // Playback clock is authoritatively driven by DesktopAudioBridge and DesktopDualDeckMixer,
                 // completely decoupled from the Compose UI frame loop.
@@ -317,7 +320,9 @@ fun main(rawArgs: Array<String>) {
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
-                        // G5: the always-black gradient at the top, over the page and under the bar's buttons.
+                        // G5: the always-black gradient and title bar belong to the main window only; the mini-player
+                        // fills its own window with the song's tone, so no black band or caption bar sits over it.
+                        if (hostSnapshot.windowMode == WindowMode.Main) {
                         Box(
                             Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
                                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak)))
@@ -337,6 +342,7 @@ fun main(rawArgs: Array<String>) {
                             onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
                             dragArea = { modifier, content -> WindowDraggableArea(modifier, content) })
+                        }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
                         RiffNotice(hostSnapshot.notificationMessage,
