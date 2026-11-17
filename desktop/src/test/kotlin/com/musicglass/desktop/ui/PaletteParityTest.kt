@@ -33,7 +33,7 @@ class PaletteParityTest {
             val file=OffscreenGallery.renderScreen("$cover-${quality.name}",IntSize(320,160),1f) {
                 CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(true,1f),LocalGlassStyle provides desktopGlassStyle(quality)) {
                     RiffShellSurface({song},quality){
-                        Box(Modifier.padding(20.dp).size(140.dp,120.dp).riffGlassPanel(quality))
+                        Box(Modifier.padding(20.dp).size(140.dp,120.dp).riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)))
                         Box(Modifier.padding(start=180.dp,top=20.dp).size(120.dp,120.dp).background(Color.White.copy(alpha=.1f)))
                     }
                 }

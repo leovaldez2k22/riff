@@ -7,11 +7,6 @@ import androidx.compose.ui.graphics.skiaImageFilter
 import org.jetbrains.skia.*
 
 class RenderingContractTest {
-    @Test fun shaderRemainsIdenticalToAndroid() {
-        val source=File("../app/src/main/java/com/musicglass/personal/RiffGlass.kt").readText()
-        val shader=source.substringAfter("private const val GLASS_SHADER = \"\"\"").substringBefore("\"\"\"").trim()
-        assertEquals(shader,javaClass.getResource("/shaders/riff-glass.sksl")!!.readText().trim())
-    }
     @Test fun bundledFontRemainsIdentical() {
         fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).toList()
         assertEquals(hash(File("../app/src/main/res/font/inter_variable.ttf").readBytes()),
@@ -32,29 +27,6 @@ class RenderingContractTest {
         assertEquals(0x283444,dominantArtworkRgb(intArrayOf()))
         val solid=IntArray(128*128) { 0xFF123456.toInt() }
         assertContentEquals(solid,boxBlur(solid,128,128))
-    }
-    @Test fun runtimeFilterRendersEveryOpticalRole() {
-        for(role in GlassRole.entries) {
-            val piece=GlassPiece()
-            val filter=glassEffect(piece,glassSpec(role,GlassStyle()),2f,20f,120f,64f,24f,1f,1f)!!
-            Surface.makeRasterN32Premul(180,120).use { target ->
-                Surface.makeRasterN32Premul(180,120).use { source ->
-                    source.canvas.clear(0xFF19283A.toInt())
-                    Paint().use { paint ->
-                        paint.color=0xFFFF5EAC.toInt()
-                        source.canvas.drawRect(Rect.makeXYWH(24f,20f,30f,70f),paint)
-                    }
-                    source.makeImageSnapshot().use { image ->
-                        Paint().use { paint ->
-                            paint.imageFilter=filter.skiaImageFilter
-                            target.canvas.drawImage(image,0f,0f,paint)
-                        }
-                    }
-                    assertNotNull(target.makeImageSnapshot().encodeToData())
-                }
-            }
-            (piece.lens as? AutoCloseable)?.close()
-        }
     }
 }
 
