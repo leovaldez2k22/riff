@@ -25,6 +25,8 @@ internal object RiffPlayerBar {
     /** The volume pill, entirely above the bar with this gap between the bar's top and the pill's bottom. */
     val volumeGap = 10.dp
     val volumeWidth = 52.dp
+    /** The volume pill hides this long after the last wheel notch. */
+    const val volumePillHoldMs = 1200
     val volumeHeight = 196.dp
     /** The vertical slider's own track: 24 dp wide, the rest of the pill's height after its label and padding. */
     val volumeSliderWidth = 24.dp

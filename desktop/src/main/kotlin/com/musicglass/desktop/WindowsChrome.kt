@@ -74,9 +74,14 @@ internal class WindowsChrome(private val window: Window, private val onAppComman
         check(Native.POINTER_SIZE==8) { "Riff requires 64-bit Windows" }
         api.SetWindowLongPtrW(hwnd,-16,Pointer.createConstant(Pointer.nativeValue(oldStyle) or 0x00CF0000L))
         api.SetWindowLongPtrW(hwnd,-4,proc)
-        runCatching { Native.load("dwmapi",Dwm::class.java).DwmSetWindowAttribute(hwnd,33,IntByReference(2),4) }
+        setRounded(true)
         api.SetWindowPos(hwnd,null,0,0,0,0,0x0037)
         refreshChildren()
+    }
+    /** The main window keeps Windows' rounded corners; the mini-player turns them off so no black corner shows. */
+    @Synchronized fun setRounded(rounded:Boolean) {
+        runCatching { Native.load("dwmapi",Dwm::class.java)
+            .DwmSetWindowAttribute(hwnd,33,IntByReference(if(rounded)2 else 1),4) }
     }
     @Synchronized fun refreshChildren() {
         if(closed) return

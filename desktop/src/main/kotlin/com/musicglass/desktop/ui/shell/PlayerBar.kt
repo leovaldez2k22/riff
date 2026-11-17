@@ -70,35 +70,17 @@ internal fun PlayerBar(
     var barBounds by remember { mutableStateOf(Rect.Zero) }
     var volumeIcon by remember { mutableStateOf(Rect.Zero) }
     var volumeOpen by remember { mutableStateOf(false) }
-    var iconHovered by remember { mutableStateOf(false) }
-    var pillHovered by remember { mutableStateOf(false) }
-    // The speaker's hover comes from the kit's interaction source, not raw Enter/Exit alone: opening a focusable pop-up
-    // delivers an Exit while the pointer is still on the icon (the pop-up takes every pointer event while it is open), so
-    // the icon's exit is the pop-up's opening, not the user leaving. Once the pointer has been on the pill, its own exit
-    // is the leave and closes the pill 250 ms later; a click anywhere else or Escape closes it sooner.
-    var pillWasHovered by remember { mutableStateOf(false) }
-    // Owner fix 5: a drag reports its position so the line floats above the bar, clear of the play circle.
+    var volumeActivity by remember { mutableIntStateOf(0) }
     var seekDrag by remember { mutableStateOf<SeekDrag?>(null) }
     var barOrigin by remember { mutableStateOf(Offset.Zero) }
     var barWidth by remember { mutableFloatStateOf(0f) }
     var bubbleWidth by remember { mutableFloatStateOf(0f) }
-    val closeTimer = remember { androidx.compose.animation.core.Animatable(0f) }
-    val hoverNow by androidx.compose.runtime.rememberUpdatedState(pillHovered)
     val iconSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val iconHover by iconSource.collectIsHoveredAsState()
-    LaunchedEffect(iconHover) { iconHovered = iconHover }
-    LaunchedEffect(pillHovered, volumeOpen) {
-        if (pillHovered) {
-            pillWasHovered = true
-            closeTimer.snapTo(0f)
-            return@LaunchedEffect
-        }
-        if (pillWasHovered && volumeOpen) {
-            // The delay is an animation, so it follows the frame clock on every machine (a suspended coroutine's
-            // delay does not resume inside the offscreen tests, and the same code runs in the app).
-            closeTimer.snapTo(0f)
-            closeTimer.animateTo(1f, androidx.compose.animation.core.tween(RiffPlayerBar.volumeCloseDelayMs))
-            if (!hoverNow) volumeOpen = false
+    // Owner: the pill is not a hover panel. It appears when the wheel moves the volume and hides itself shortly after.
+    LaunchedEffect(volumeActivity) {
+        if (volumeActivity > 0) {
+            kotlinx.coroutines.delay(RiffPlayerBar.volumePillHoldMs.toLong())
+            volumeOpen = false
         }
     }
     Box(modifier.fillMaxWidth().height(RiffPlayerBar.height)
@@ -180,10 +162,11 @@ internal fun PlayerBar(
             Row(Modifier.widthIn(min = RiffPlayerBar.rightMin), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.onGloballyPositioned { volumeIcon = it.boundsInWindow() }
                     .hoverable(iconSource)
-                    .onPointerEvent(PointerEventType.Enter) { iconHovered = true; volumeOpen = true }
                     .onPointerEvent(PointerEventType.Scroll) { event ->
                         val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                         if (delta != 0f) {
+                            volumeOpen = true
+                            volumeActivity++
                             onVolumeChange((volume - delta.sign() * RiffPlayerBar.WHEEL_STEP).coerceIn(0f, 1f))
                             event.changes.forEach { it.consume() }
                         }
@@ -231,8 +214,7 @@ internal fun PlayerBar(
         val centreX = (volumeIcon.left + volumeIcon.right) / 2f
         val anchor = if (barBounds != Rect.Zero && volumeIcon != Rect.Zero)
             Rect(centreX - half, barBounds.top - gap, centreX + half, barBounds.top - gap) else null
-        if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false },
-            { pillHovered = it })
+        if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false }, {})
     }
 }
 }

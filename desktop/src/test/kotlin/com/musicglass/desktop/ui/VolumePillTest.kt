@@ -24,9 +24,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.7 (G8, M21, M22): the volume pill. It opens on hover, sits entirely above the bar with the 10 dp gap, stays
- * open while the pointer crosses the gap, closes 250 ms after the pointer leaves both, shows the percentage and moves 5 %
- * a wheel notch. Offscreen; no window.
+ * Recovery R4.7 (G8, M21, M22), revised 17 November: the volume pill opens only when the wheel moves the speaker, sits
+ * entirely above the bar with the 10 dp gap, hides shortly after the last notch, shows the percentage and moves 5 % a
+ * wheel notch. Offscreen; no window.
  */
 class VolumePillTest {
     private class Rig(val scene: ImageComposeScene, val volumes: MutableList<Float>, val barTopPx: Float) {
@@ -57,6 +57,7 @@ class VolumePillTest {
         suspend fun openPill() {
             settle(2)
             moveInto(icon())
+            pointer(PointerEventType.Scroll, icon().boundsInRoot.center, scroll = -1f)
             settle()
         }
     }
@@ -85,7 +86,7 @@ class VolumePillTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun hoveringTheSpeakerOpensThePillEntirelyAboveTheBarWithTheGap() = withPill { r ->
+    @Test fun scrollingTheSpeakerOpensThePillEntirelyAboveTheBarWithTheGap() = withPill { r ->
         r.settle()
         assertTrue(r.pill() == null, "the pill starts closed")
         r.openPill()
@@ -98,7 +99,7 @@ class VolumePillTest {
         assertTrue(bounds.top >= 0f, "the pill fits in the window")
         assertEquals(RiffPlayerBar.volumeWidth.value, bounds.width, 1f, "the pill is 52 dp wide")
         assertTrue(bounds.height in 170f..220f, "the pill is about its 196 dp: ${bounds.height}")
-        assertTrue("50 %" in r.scene.renderedText(), "the percentage is shown: ${r.scene.renderedText()}")
+        assertTrue("55 %" in r.scene.renderedText(), "the percentage is shown: ${r.scene.renderedText()}")
     }
 
     @Test fun thePillItselfAndItsSliderShareTheSpeakerIconSCentreLine() = withPill { r ->
@@ -120,59 +121,48 @@ class VolumePillTest {
             "the slider's centre (${slider.boundsInRoot.center.x}) is the pill's ($pillCentre)")
     }
 
-    @Test fun crossingTheGapIntoThePillKeepsItOpen() = withPill { r ->
+    @Test fun thePillStaysOpenWhileTheWheelKeepsMoving() = withPill { r ->
         r.openPill()
-        val pill = r.pill() ?: error("the pill opens on hover")
-        // From the icon, through the gap, onto the pill: the icon's exit must not schedule the close.
-        r.pointer(PointerEventType.Move, Offset(pill.boundsInRoot.center.x, r.barTopPx - 2f))
-        r.settle(2)
-        r.moveInto(pill)
-        Thread.sleep(RiffPlayerBar.volumeCloseDelayMs + 150L)
-        r.settle(2)
-        assertTrue(r.pill() != null, "the pointer is on the pill, so it stays open past the close delay")
+        val pill = r.pill() ?: error("the pill opens on wheel")
+        val at = pill.boundsInRoot.center
+        repeat(3) { r.pointer(PointerEventType.Scroll, at, scroll = -1f); r.settle(2) }
+        assertTrue(r.pill() != null, "the pill stays visible while the wheel is moving")
     }
 
-    @Test fun thePillStaysOpenWhileThePointerRestsOnTheSpeaker() = withPill(reduced = false) { r ->
-        r.openPill()
-        // Real time passes between frames, exactly as in the app; an Enter/Exit flap would close it here.
+    @Test fun restingOnTheSpeakerWithoutScrollingLeavesItClosed() = withPill(reduced = false) { r ->
+        r.settle()
+        r.moveInto(r.icon())
         repeat(6) { Thread.sleep(90L); r.settle(2) }
-        assertTrue(r.pill() != null,
-            "resting on the speaker keeps the pill open, unfolding over its own motion")
+        assertTrue(r.pill() == null, "hovering does not open the volume pill")
     }
 
-    @Test fun leavingThePillClosesItAfterTheQuarterSecond() = withPill { r ->
+    @Test fun thePillHidesShortlyAfterTheLastNotch() = withPill { r ->
         r.openPill()
-        val pill = r.pill() ?: error("the pill opens on hover")
-        r.moveInto(pill)
-        r.settle(2)
-        r.pointer(PointerEventType.Move, Offset(20f, 20f))
-        r.settle(2)
-        assertTrue(r.pill() != null, "it does not vanish the instant the pointer leaves")
-        r.settle(25)
-        assertTrue(r.pill() == null, "250 ms after leaving, the pill closes")
+        assertTrue(r.pill() != null)
+        Thread.sleep(RiffPlayerBar.volumePillHoldMs + 200L)
+        r.settle(4)
+        assertTrue(r.pill() == null, "the pill hides after the wheel stops")
     }
 
     @Test fun theWheelMovesFivePercentANotch() = withPill { r ->
         r.openPill()
-        val pill = r.pill() ?: error("the pill opens on hover")
-        r.moveInto(pill)
-        r.settle(2)
+        val pill = r.pill() ?: error("the pill opens on wheel")
         val at = pill.boundsInRoot.center
         r.pointer(PointerEventType.Scroll, at, scroll = -1f)
         r.settle(2)
         r.pointer(PointerEventType.Scroll, at, scroll = -1f)
         r.settle(2)
-        assertEquals(listOf(.55f, .6f), r.volumes.map { Math.round(it * 100f) / 100f }, "two notches up is 10 %")
-        assertTrue("60 %" in r.scene.renderedText(), "the pill follows: ${r.scene.renderedText()}")
+        assertEquals(listOf(.55f, .6f, .65f), r.volumes.map { Math.round(it * 100f) / 100f }, "three notches up is 15 %")
+        assertTrue("65 %" in r.scene.renderedText(), "the pill follows: ${r.scene.renderedText()}")
         r.pointer(PointerEventType.Scroll, at, scroll = 1f)
         r.settle(2)
-        assertEquals(.55f, Math.round(r.volumes.last() * 100f) / 100f, "one notch down")
+        assertEquals(.6f, Math.round(r.volumes.last() * 100f) / 100f, "one notch down")
     }
 
     @Test fun thePillIsVolumeOnlyWithoutTheBarsOtherControls() = withPill { r ->
         r.openPill()
         assertTrue(r.pill() != null)
-        assertFalse("Queue" in r.descriptions() || "Volume 50 percent" !in r.descriptions(),
+        assertFalse("Queue" in r.descriptions() || "Volume 55 percent" !in r.descriptions(),
             "the pill names its value and has no queue: ${r.descriptions()}")
         assertTrue(r.scene.renderedText().any { it.endsWith(" %") }, "a percentage, not a bare number")
     }
