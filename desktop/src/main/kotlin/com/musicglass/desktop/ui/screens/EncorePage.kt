@@ -47,7 +47,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
         item(key = "encore-period") {
             Row(Modifier.fillMaxWidth().riseIn(1), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                GlassSegmented(listOf("Day", "Week", "Month", "Year", "All time"), range.ordinal,
+                RiffTabs(listOf("Day", "Week", "Month", "Year", "All time"), range.ordinal,
                     { onRange(EncoreRange.entries[it]) }, "encore-range",
                     modifier = Modifier.widthIn(max = RiffDesktop.dialogWidth))
                 RiffIconButton(RiffIcons.ChevronLeft, "Previous period", enabled = onPrevious != null) { onPrevious?.invoke() }
@@ -84,7 +84,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
                     .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block)) {
                     Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        GlassSegmented(listOf("Songs", "Artists", "Albums"),
+                        RiffTabs(listOf("Songs", "Artists", "Albums"),
                             listOf("song", "artist", "album").indexOf(kind), { kind = listOf("song", "artist", "album")[it] },
                             "encore-top-kind")
                         AnimatedContent(targetState = kind, label = "encore top",

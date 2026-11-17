@@ -92,7 +92,7 @@ import kotlinx.coroutines.flow.*
     RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.largeArtworkRadius)){
         if(host.selectionHistoryAvailable)item{RiffButton("Listening history",{selectingHistory=true})}
         item{RiffText("Encore", style=RiffText.largeTitle, color=RiffColors.white);RiffText("Your listening, kept on this computer", style=RiffText.body, color=RiffColors.muted)}
-        item{GlassSegmented(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
+        item{RiffTabs(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
             val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
             if(prior!=null)RiffButton("‹ Previous",{open(prior)})else Spacer(Modifier.width(RiffDesktop.encoreArtwork))
@@ -140,7 +140,7 @@ import kotlinx.coroutines.flow.*
                 }
                 val genreItems=current.top("genre",sort)
                 val kinds=if(state.historyPrivacy.genreLookup&&genreItems.isNotEmpty())listOf("song","album","artist","genre")else listOf("song","album","artist")
-                item{GlassSegmented(if(kinds.size==4)listOf("Songs","Albums","Artists","Genres")else listOf("Songs","Albums","Artists"),kinds.indexOf(kind).coerceAtLeast(0),{kind=kinds[it]},"encore-top-kind")}
+                item{RiffTabs(if(kinds.size==4)listOf("Songs","Albums","Artists","Genres")else listOf("Songs","Albums","Artists"),kinds.indexOf(kind).coerceAtLeast(0),{kind=kinds[it]},"encore-top-kind")}
                 if(state.historyPrivacy.genreLookup)item{RiffText(when(val status=genreState){GenreLookupState.Idle->"Genres will be checked in the background";GenreLookupState.Off->"No eligible artists to look up";GenreLookupState.WaitingForUnmetered->"Genre lookup waits for an unmetered connection";is GenreLookupState.Updating->"MusicBrainz: ${status.checked} checked";is GenreLookupState.Ready->"Cached MusicBrainz genres · ambiguous names stay unassigned";is GenreLookupState.Failed->status.message}, style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)}
                 if(kind=="genre"&&genreItems.isNotEmpty())item{DesktopEncoreGenreChart(genreItems){selectedGenre=it}}
                 if(kind=="genre"&&selectedGenre!=null)item{

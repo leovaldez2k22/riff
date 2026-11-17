@@ -27,7 +27,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
         item{RiffButton("Back",{dispatch(DesktopCommand.NavigateBack)})}
         item{RiffText("Account",style=RiffText.largeTitle)}
-        item{Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
+        item{Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             RiffText(accountSummary(account),style=RiffText.sectionHeading,modifier=Modifier.testTag("account_state"))
             when(account){
                 AccountState.SignedOut->{RiffText("Connect YouTube Music to use your account in Riff. Your local music remains available without signing in.",maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in",dispatch)}
@@ -49,7 +49,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     }
 }
 @Composable internal fun SessionExpiredBanner(reason:SessionProblem,dispatch:HostCommandSink){
-    Column(Modifier.fillMaxWidth().riffGlassPanel().padding(RiffSignIn.cardPad)){
+    Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad)){
         RiffText(sessionProblemText(reason),maxLines=4)
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             RiffButton("Review account",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})

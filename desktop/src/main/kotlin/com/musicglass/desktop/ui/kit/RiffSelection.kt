@@ -122,7 +122,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
     }
 }
 @Composable internal fun SelectionActionBar(count:Int,busy:Boolean=false,message:String?=null,onClear:()->Unit,onNext:()->Unit,onQueue:()->Unit,onDownload:()->Unit,onPlaylist:()->Unit,onNever:()->Unit={},onAccountPlaylist:(()->Unit)?=null){
-    Column(Modifier.widthIn(max=RiffDesktop.historyWidth).fillMaxWidth().riffGlassPanel().padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+    Column(Modifier.widthIn(max=RiffDesktop.historyWidth).fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){RiffText("$count selected",modifier=Modifier.semantics{liveRegion=LiveRegionMode.Polite});RiffButton("Clear",onClear,emphasis=ButtonEmphasis.Quiet)}
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
         else if(!busy)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){

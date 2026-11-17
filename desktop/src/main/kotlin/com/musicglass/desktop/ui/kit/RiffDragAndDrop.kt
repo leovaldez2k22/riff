@@ -54,7 +54,7 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
 @Composable internal fun SongDragPreview(state:SongDragState) {
     val song=state.song?:return
     Row(Modifier.offset {IntOffset(state.position.x.roundToInt()+12,state.position.y.roundToInt()+12)}
-        .widthIn(max=RiffDesktop.dropTargetMaximumWidth).riffGlass(GlassRole.Menu,RiffRadius.card).padding(RiffSpace.rowPad),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        .widthIn(max=RiffDesktop.dropTargetMaximumWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.rowPad),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffIcon(RiffIcons.Queue);RiffText(song.title,style=RiffText.subtitle)
     }
 }

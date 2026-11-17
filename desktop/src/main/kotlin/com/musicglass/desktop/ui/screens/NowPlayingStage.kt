@@ -24,7 +24,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
     recompositionProbe("stage")
     if(state.track.id.isBlank()){StageStateView("Nothing playing","Choose music from Home, Search or your library.");return}
     RiffSongContextMenu(state.track,extraActions=listOf(singAction,visualizerAction)) {
-        BoxWithConstraints(modifier.fillMaxSize().riffGlassPanel().padding(RiffSpace.screenEdge)) {
+        BoxWithConstraints(modifier.fillMaxSize().riffGlass(RiffGlassRole.Chrome).padding(RiffSpace.screenEdge)) {
             val wide=maxWidth>=RiffDesktop.playerWideThreshold
             val controlArea=RiffDesktop.playerControlArea+(if(visualizerShown)RiffVisualizer.height+RiffSpace.rowGap else RiffDesktop.zero)+if(state.replay==null)RiffDesktop.screenVerticalInset else RiffDesktop.screenVerticalInset+RiffDesktop.desktopRowHeight
             val art=minOf(if(wide)(maxWidth-RiffSpace.block)/2 else maxWidth,maxHeight-controlArea).coerceAtLeast(RiffDesktop.collectionArtworkCompact)
