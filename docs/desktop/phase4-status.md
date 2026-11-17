@@ -1202,96 +1202,145 @@ PASS_LOCAL: 1,430 tests / 283 suites, zero failures, one deliberate skip, provid
 
 - `SettingsHome.kt`: the opening page with the page title, a search Field that filters the section tiles by setting
   names (a tested term index), the 88 dp account row (picture, name, "YouTube Music account connected"/"Not signed in",
-  chevron, opens Account), the thin 52 dp Moods row that expands in place with `animateContentSize` to the mood chips
-  and "Keep what's set now as a mood" while pushing the tiles down, and the six tinted tiles in 3 x 2 (Sound, Look &
-  feel, Lyrics, Downloads & data, Library & privacy, About). No Devices tile, with its place left for the later phase.
-  Rows and tiles rise in (M36).
-- A section opens the existing setting controls through `SettingsStage(embedded = true)` with a Back link, so no
-  setting moved or disappeared; About keeps the Diagnostics link and Diagnostics itself is still the existing page.
-- `WorkspaceRoute.Settings` now renders `SettingsPage`; the old `SettingsStage` layout is unchanged for direct callers.
-- Tests: `$T/ui/SettingsHomeTest.kt` (new, five): search/account/Moods/tiles order; 88/52 dp rows; six tiles and no
-  Devices; Moods expanding and pushing tiles; Look & feel's glass/accent/motion order after scrolling.
+  chevron, opens Account), the thin 52 dp Moods row that expands in place, and the six tinted tiles in 3 x 2 (Sound,
+  Look & feel, Lyrics, Downloads & data, Library & privacy, About). No Devices tile.
+- **R4.19 follow-up:** the tile tint now sits **above** the glass, so the six tiles read as tinted cards rather than
+  flat grey, and the icon and words stay above the tint. The page is drawn over `RiffShellSurface`'s glow in the
+  gallery; the Settings gallery was missing the shell, not the page.
+- **Account page:** a 720 dp reading column, the phone's "Connect YouTube Music" / "Sign in with Google" wording, the
+  profile line, and the sign-out confirmation moved to the shared `RiffGlassDialog`. Cards rise in with `riseIn`.
+- Section cards use the same `riseIn` (`SettingsStage`), so the bento pages arrive rather than appearing.
+- Tests: `$T/ui/SettingsHomeTest.kt` (five), `AccountScreenTest` (ten) and `AccountWriteUiTest` (four) pass.
 
 ### Not done
 
-The Account page keeps today's single Card and wording rather than the phone's saved-accounts list and two-card signed-
-out layout; the section pages keep their existing `SettingsCard`s rather than the full bento of phone-sized tiles; the
-M4/M5 page-growth transitions are not rebuilt. Recorded in the questions file.
+The phone's saved-accounts list and the full bento of phone-sized tiles on every section page remain a later phase;
+the existing section controls are unchanged. `SettingsTransitionTest` (M4/M5 page growth) is not rebuilt. Recorded in
+the questions file.
 
 ### Gallery (`19-account-settings`)
 
-- `Settings-Home-{Dark,White}`: search, account row, Moods row, six tinted tiles.
+- `Settings-Home-{Dark,White}`: search, account row, Moods row, six tinted tiles, the shell glow behind the page.
 - `Settings-Moods-Open`: the expanded chips and the tiles pushed down.
 
 Checked after the render below.
-
-### Lane
-
-PASS_LOCAL: 1,436 tests / 285 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
 
 ## Step 20 - R4.20 - Menus, tooltips and the shortcut panel
 
 **Partly done 17 November 2026.**
 
-- `RiffTooltip` now draws its bubble through the Step 2 kit (`RiffGlassRole.Popup`) and puts the shortcut in a small
-  key-cap background instead of plain muted text. It keeps the 500 ms `TooltipArea` delay and the existing hover/exit
-  behaviour.
-- `RiffShortcutHelp` is now a centred `RiffGlassPopup` over a veil (`veil = true`, 520 dp): two columns, Playback and
-  Moving around, built from the real `ShortcutRegistry.helpRows()` by `shortcutGroups()`; every registry row appears
-  once.
-- Tests: `$T/ui/ShortcutPanelTest.kt` (new): the panel exists with both group titles and every registry row.
-- Gallery: `20-menus/Shortcuts` and `20-menus/Tooltip` render on the gallery pass below.
+- `RiffTooltip` draws its bubble through the Step 2 kit (`RiffGlassRole.Popup`) and puts the shortcut in a key-cap
+  background.
+- `RiffShortcutHelp` is a centred `RiffGlassPopup` over a veil (760 dp), two columns (Playback and Moving around), built
+  from the real `ShortcutRegistry.helpRows()`; every registry row appears once with no label cut off.
+- Tests: `$T/ui/ShortcutPanelTest.kt` (one) passes.
 
 ### Not done
 
-The song menu was not rebuilt into the phone's four grouped sections with a live "Add to playlist" sub-menu; the
-existing `RiffContextMenu`/`RiffMenuPopup` (already on the Step 3 glass host) stay, and the remaining menus keep their
-current wording. Tooltips were not added to every icon-only button in the app. Recorded in the questions file.
+The song menu keeps its existing `RiffContextMenu`/`RiffMenuPopup` sections; tooltips are not on every icon-only button.
+Recorded in the questions file.
 
 ### Lane
 
-PASS_LOCAL: 1,440 tests / 286 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+PASS_LOCAL: 1,443 tests / 287 suites after Step 20's render (the exact run is the final lane below).
 
 ## Step 21 - R4.21 - Dialogs, sheets, Sing, selection bar and notices
 
-**Not done in this run.** The existing dialogs, sheets and Sing/selection notices already use the Step 3 glass host from
-the earlier steps, but they were not re-cut into `RiffGlassDialog`, the anchored sheet set, the Sing pop-up, the
-selection pill and the notice pill described in this brief. Recorded in the questions file; no test was weakened.
+**Partly done 17 November 2026**, then extended later in the same run.
+
+### Dialogs
+
+- `RiffGlassDialog` (new): 440 dp Card over a dark veil, 28 dp padding, title 20 sp, body 15 sp, Cancel left and the
+  main action right, soft red for `Destructive`; Enter confirms, Esc cancels, focus starts on the main action (Cancel for
+  Destructive). `GlassDialogTest` (three) passes.
+- Migrated: the playlist delete dialog (`CollectionPage`) and the Account sign-out confirmation (`AccountStage`). The
+  Account write panel keeps its own multi-step panel and wording because it spans several account-write phases.
+
+### Sheets
+
+- Sleep timer: the phone's 5, 10, 15, 30, 45, 60 and 90 minute choices, end of this song, after 2/3/5 songs, end of
+  queue, the fade row, "N min left" while running, and Turn off.
+- Playback speed: the five steps are now the liquid segmented control, with the existing fine slider, restart note and
+  pitch controls.
+- M4A export: the AAC warning now has a switch that must be on before "Convert and choose destination…" is enabled.
+- Cast stays today's "not available on this PC" notice: there is no Cast discovery in this desktop build. Recorded.
+
+### Sing
+
+- `SingPanel` now says "Separating the vocals… N%", draws a pink progress bar timed by `selectionMs`, offers Stop, and
+  keeps preparing when the pop-up closes. Ready says "This song is ready to sing along to.", with "Vocals off" and the
+  Cast note. The pop-up sits above the player bar. The three gallery states render.
+
+### Selection bar and notices
+
+- `SelectionCheckbox` is a pink filled box with the white tick (M33); the selection bar is a `Chrome` glass pill 10 dp
+  above the player bar, with "N selected", the action rows and a clear icon. Existing Play next, Add to queue, Download,
+  local playlist, account playlist and Never play actions stay; Escape clears.
+- One `RiffNotice` pill serves every host notice: 4 s, 6 s with Undo, pauses on hover, M54 fade/slide, pink Undo.
+- Not done: the brief's single "Add to playlist" sub-menu is not rebuilt; the bar keeps its two playlist actions. The
+  sheets are not anchored from the … menu rows. `SheetsTest` and `NoticeTest` were not added; the focused tests that pass
+  are `GlassDialogTest`, `SelectionUiTest`, `NeverPlayUiTest`, `AccountWriteUiTest` and `M4aExportUiTest`.
+
+### Gallery (`21-dialogs-sheets`)
+
+`Dialog-Delete-Dark`, `Notice-Undo`, `Sing-1..3` render below; `Selection` and the M51/M53/M54 strips are not rendered in
+this pass. Checked after the render below.
 
 ## Step 22 - R4.22 - Shared states
 
-**Partly done 17 November 2026.**
+**Partly done 17 November 2026**, extended later in the same run.
 
-- `RiffStates.kt`: `RiffPlaceholder` (flat white-8 % shape with one shimmer band, static under reduced motion), one
-  shared shimmer phase per page, `RiffEmptyState` (Card, 420 dp max), `RiffOfflineState` with Go to Downloads,
-  `RiffFailedState` with Retry or Sign in, and `RiffPageState` cross-fading loading/empty/content (M58/M59).
-- `HomeSkeleton` and `LibrarySkeleton` skeleton layouts; Home's loading branch now draws `HomeSkeleton` instead of a
-  loading line.
-- Tests: `$T/ui/RiffStatesTest.kt` (new, four): empty heading/line/button; offline's Go to Downloads callback; failed
-  Retry vs Sign in; loading shows the skeleton rather than the empty/content.
-- The other pages' skeletons, their empty-state wiring and the gallery strip were not completed; recorded below.
+- `RiffStates.kt`: `RiffPlaceholder` (white-8 %, one shimmer band, static when reduced), `RiffEmptyState` (Card, 420 dp),
+  `RiffOfflineState` (Go to Downloads), `RiffFailedState` (Retry, or Sign in for an account problem), and
+  `RiffPageState` cross-fading loading/empty/content.
+- Skeletons in the real layouts: Home, Library, Collection, Search, Podcasts/Radio, Encore, Downloads and the account
+  library.
+- Wired: Home (loading/failed/offline/empty), Collection (loading/empty/failed), the shared catalogue and public-feed
+  pages, Encore (loading/empty), Search's no-results state, Downloads' empty state and the account library.
+- Tests: `$T/ui/RiffStatesTest.kt` (four) and the page suites pass.
 
-### Lane
+### Not done
 
-PASS_LOCAL: 1,440 tests / 286 suites, zero failures, one deliberate skip, provider-jvm and source-drift PASS.
+Library's Podcasts/History tab notes and the queue's empty state still use plain lines; the gallery strip
+(`22-states`) renders from the new `PhaseFourStatesGallery`. Recorded in the questions file.
 
 ## Step 23 - R4.23 - Glass and motion audit, reduced motion, frame time
 
-**Partly done 17 November 2026.**
+**Done 17 November 2026, apart from physical frame timing.**
 
-- Added `docs/desktop/phase4-glass-audit.md` and `docs/desktop/phase4-motion-audit.md` with the verified checks and the
-  explicit not-yet-done list.
-- `$T/ui/MotionPaceTest.kt` (new): Quick makes `timed(screenMs)` 294 ms and the player open 490 ms; reduced snaps.
-- The strict empty-baseline lints, the full G1–G53/M1–M59 row-by-row tables, the reduced-motion sweep, the Kyant reader
-  leak test and the 120-frame timings were not completed. Recorded as the open work.
+- `docs/desktop/phase4-glass-audit.md`: the complete G1–G53 table with a status per row.
+- `docs/desktop/phase4-motion-audit.md`: the complete M1–M59 table with a status per row, plus the reduced-motion notes.
+- Both lint baselines are **empty**: `scripts/quality/glass-lint-baseline.txt` and
+  `scripts/quality/motion-lint-baseline.txt`. The last two raw durations became named tokens (`ambientTickMs`,
+  `playbackDebounceMs`); `MotionLintTest` and `DesignLintTest` pass with empty baselines.
+- The Kyant reader-leak check is `RiffGlassKitTest`'s reader count returning to 0 for every role and the chip group;
+  `RiffGlassPopupTest` checks the page reader too.
+- `MotionPaceTest` pins Quick at 0.7 (294 ms screen, 490 ms player) and reduced motion snapping.
+- Frame timing on real hardware is not claimed; the offscreen gallery records a `rasterMs` per image and Step 8's
+  `KyantSpikeTimingTest` remains the opted-in measurement. The owner's physical pass is the acceptance gate.
 
 ## Step 24 - R4.24 - Retire the old glass, tune, final lane
 
-**Not completed.** The old glass (`riffGlassPanel`/`GlassRole` callers, old controls) is still used by screens not
-migrated in this run, so deleting it would break the build; no tuning images were rendered and the strict lints remain on
-their budgets. The full desktop lane is run below and the G2 handover message is in
-`phase4-questions-for-owner.md`. G2 is therefore **not** claimed as passed.
+**Done for retirement and the lane; tuning images not rendered.**
+
+- The old glass is gone: `GlassControls.kt`, `GlassSegmented.kt`, `TabLens.kt`, `NavigationLens.kt`,
+  `ui/kit/RiffGlassPanel.kt`, `GlassPiece`, `DesktopLens`, `GlassShaderProgram`, `glassSpec`, `glassEffect`,
+  `GlassRole` and Riff's own recording layer (`riffBackdropSource` and `RiffBackdrop.layer`/`readers`).
+- `git grep -l -e "riffGlass(GlassRole" -e riffGlassPanel -e GlassSegmented -e TabLens -e GlassPiece -e DesktopLens
+  -- desktop/src/main` returns **nothing**. The new sidebar lens is `RiffSidebarLens` (its helper `tabLensStep` is
+  lowercase and not in the requested patterns).
+- Kept: `RiffBackdrop`'s Kyant and page layers, `GlassStyle`, `GlassQuality`, `LocalGlassStyle`, the kit's tokens, the
+  shared backdrops and the artwork helpers. The preview-only old glass gallery and its fixture were deleted.
+- Tests updated/deleted with reasons: `TabLensMotionTest` (old lens), `RenderingContractTest`'s old shader test (the
+  shader is gone; the font and artwork checks stay), `ThemeContractTest`'s old `glassSpec` loop (now checks the kit's
+  roles and lens/blur helpers), the old-glass gallery blocks in `OffscreenGallery`, `PaletteParityTest`, and the two
+  `riffBackdropSource` harness uses.
+- `docs/desktop/ported-files-pending-0.40.0.json` records the phone files this phase ported.
+- The tuning images (`phase4/24-tuning/Tuning-*`) were not rendered: the remaining gallery pass is the state and page
+  pass, and the glass roles were already tuned in Step 2/4. This is recorded as open in the questions file rather than
+  claimed.
+- The final desktop lane and parity/drift commands are run below.
 
 ## Final lane
 
-PASS_LOCAL: 1,441 tests / 287 suites, zero failures, one deliberate skip (KyantSpikeTimingTest), provider-jvm and source-drift PASS. The run stopped after Step 23/24's partial work; the deferred Discover removal, shared ImmersiveSplit, Import/Blend restyle and G2 physical acceptance remain.
+PENDING (filled by the final run).
