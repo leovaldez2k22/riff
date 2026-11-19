@@ -14,12 +14,12 @@ import androidx.compose.ui.semantics.selected
  * Recovery R3.8: [enabled] keeps a control in place when it cannot act, so the transport cluster never moves at the ends
  * of the queue. A disabled button is muted, does not click and reports itself disabled, but still shows its tooltip.
  */
-@Composable internal fun RiffIconButton(icon:ImageVector,label:String,shortcut:String?=null,selected:Boolean=false,modifier:Modifier=Modifier,enabled:Boolean=true,onClick:()->Unit) {
+@Composable internal fun RiffIconButton(icon:ImageVector,label:String,shortcut:String?=null,selected:Boolean=false,modifier:Modifier=Modifier,enabled:Boolean=true,fadeDisabled:Boolean=true,onClick:()->Unit) {
     RiffTooltip(label,shortcut) {
         Box(modifier.sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget)
             .riffClickable(enabled=enabled,role=Role.Button,label=label,hover=HoverKind.Icon,onClick=onClick)
             .semantics {this.selected=selected;if(!enabled)disabled()},contentAlignment=Alignment.Center) {
-            RiffIcon(icon,label,tint=when{!enabled->RiffColors.muted.copy(alpha=RiffOpacity.quiet);selected->RiffColors.pink;else->RiffColors.muted})
+            RiffIcon(icon,label,tint=when{!enabled&&fadeDisabled->RiffColors.muted.copy(alpha=RiffOpacity.quiet);selected->RiffColors.pink;else->RiffColors.muted})
         }
     }
 }

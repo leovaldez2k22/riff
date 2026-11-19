@@ -49,10 +49,12 @@ internal object RiffIcons {
     val Restore:ImageVector by lazy { icon("Restore","M6 16h2v2c0 .55.45 1 1 1s1-.45 1-1v-3c0-.55-.45-1-1-1H6c-.55 0-1 .45-1 1s.45 1 1 1zm2-8H6c-.55 0-1 .45-1 1s.45 1 1 1h3c.55 0 1-.45 1-1V6c0-.55-.45-1-1-1s-1 .45-1 1v2zm7 11c.55 0 1-.45 1-1v-2h2c.55 0 1-.45 1-1s-.45-1-1-1h-3c-.55 0-1 .45-1 1v3c0 .55.45 1 1 1zm1-11V6c0-.55-.45-1-1-1s-1 .45-1 1v3c0 .55.45 1 1 1h3c.55 0 1-.45 1-1s-.45-1-1-1h-2z") }
     val Refresh:ImageVector by lazy {icon("Refresh","M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-8 8s3.57 8 8 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z")}
     val Account:ImageVector by lazy {icon("Account","M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z")}
-    val Logo:ImageVector by lazy { icon("RiffLogo","M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z",108f) }
+    val Logo:ImageVector by lazy { icon("RiffLogo",LogoData,108f) }
+    private const val LogoData="M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"
     val Podcasts:ImageVector by lazy { icon("Podcasts","M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z") }
     val Mini:ImageVector by lazy { icon("Mini","M18 11h-6c-.55 0-1 .45-1 1v4c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-4c0-.55-.45-1-1-1zm5 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-3 .02H4c-.55 0-1-.45-1-1V5.97c0-.55.45-1 1-1h16c.55 0 1 .45 1 1v12.05c0 .55-.45 1-1 1z") }
-    val Minimize:ImageVector by lazy { icon("Minimize","M7 19h10c.55 0 1 .45 1 1s-.45 1-1 1H7c-.55 0-1-.45-1-1s.45-1 1-1z") }
+    /** Audit T1: the dash is centred on y = 12, the middle of the 24-unit box, like Maximize and Close. */
+    val Minimize:ImageVector by lazy { icon("Minimize","M7 11h10c.55 0 1 .45 1 1s-.45 1-1 1H7c-.55 0-1-.45-1-1s.45-1 1-1z") }
     val Check:ImageVector by lazy { icon("Check","M9 16.17L5.53 12.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41l4.18 4.18c.39.39 1.02.39 1.41 0L20.29 7.71c.39-.39.39-1.02 0-1.41-.39-.39-1.02-.39-1.41 0L9 16.17z") }
     /** The Songs table's sort direction markers (Material rounded arrow_drop_up/down). */
     val ArrowUp:ImageVector by lazy { icon("ArrowUp","M7 14l5-5 5 5z") }
@@ -66,7 +68,8 @@ internal object RiffIcons {
     val ChevronLeft:ImageVector by lazy { icon("ChevronLeft","M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z") }
     val ChevronRight:ImageVector by lazy { icon("ChevronRight","M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z") }
     /** Recovery R3.10: the title bar's history buttons (Material rounded arrow_back/forward). */
-    val Forward:ImageVector by lazy { icon("Forward","M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z") }
+    /** Audit T2: Back's rounded arrow mirrored across x = 12, so the pair are one shape. */
+    val Forward:ImageVector by lazy { icon("Forward","M5 11H16.17l-4.88-4.88c-.39-.39-.39-1.03 0-1.42.39-.39 1.02-.39 1.41 0l6.59 6.59c.39.39.39 1.02 0 1.41l-6.59 6.59c-.39.39-1.02.39-1.41 0-.39-.39-.39-1.02 0-1.41L16.17 13H5c-.55 0-1-.45-1-1s.45-1 1-1z") }
     /** Owner, 16 November 2026: like is a heart everywhere, not the phone's star (the geometry lives in RiffHeartPaths.kt). */
     /** Recovery R4.6: the sidebar's playlist sort control (Material rounded sort). */
     val Sort:ImageVector by lazy { icon("Sort","M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z") }
@@ -79,6 +82,16 @@ internal object RiffIcons {
     val Cast:ImageVector by lazy { icon("Cast","M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z") }
     val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
     val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }
+    /** Audit T3: the launcher ribbon cropped to its drawn square (x = 27..81 of 108), for the title bar. */
+    val LogoMark:ImageVector by lazy {
+        ImageVector.Builder("RiffLogoMark",RiffSpace.icon,RiffSpace.icon,LogoCrop,LogoCrop)
+            .addGroup(translationX=-LogoLeft,translationY=-LogoTop)
+            .addPath(pathData=PathParser().parsePathString(LogoData).toNodes(),fill=SolidColor(Color.White))
+            .clearGroup().build()
+    }
+    private const val LogoLeft=27f
+    private const val LogoTop=26f
+    private const val LogoCrop=54f
     private fun icon(name:String,data:String,viewport:Float=24f):ImageVector =
         ImageVector.Builder(name,RiffSpace.icon,RiffSpace.icon,viewport,viewport)
             .addPath(pathData=PathParser().parsePathString(data).toNodes(),fill=SolidColor(Color.White)).build()

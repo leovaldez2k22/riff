@@ -90,7 +90,12 @@ private fun Modifier.riffScroll(state:ScrollState,horizontal:Boolean):Modifier=c
             awaitEachGesture {
                 val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
                 val edge=if(horizontal)down.position.y>=size.height-8*density else down.position.x>=size.width-8*density
-                if(!edge||state.maxValue<=0)return@awaitEachGesture
+                // Audit A12: only a press on the drawn, visible thumb is the scrollbar's; anywhere else in the edge
+                // strip goes to the control underneath.
+                val extentNow=(if(horizontal)size.width else size.height).toFloat()
+                val along=if(horizontal)down.position.x else down.position.y
+                if(!edge||state.maxValue<=0||opacity<=0f||
+                    !scrollThumbHit(along,extentNow,state.maxValue,state.value,24*density))return@awaitEachGesture
                 down.consume();var target=state.value.toFloat();var previous=down.position
                 do {
                     val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -108,8 +113,7 @@ private fun Modifier.riffScroll(state:ScrollState,horizontal:Boolean):Modifier=c
             drawContent()
             if(state.maxValue>0) {
                 val extent=if(horizontal)size.width else size.height
-                val length=(extent*extent/(extent+state.maxValue)).coerceIn(minOf(24*density,extent),extent)
-                val offset=(extent-length)*state.value/state.maxValue
+                val (offset,length)=scrollThumbSpan(extent,state.maxValue,state.value,24*density)
                 val thickness=(if(hovered)RiffDesktop.scrollbarWidth else RiffDesktop.scrollbarThumb).toPx()
                 val inset=thickness/2
                 val start=if(horizontal)Offset(offset,size.height-inset) else Offset(size.width-inset,offset)
@@ -119,4 +123,16 @@ private fun Modifier.riffScroll(state:ScrollState,horizontal:Boolean):Modifier=c
         }
     val decorated=this.then(decor)
     if(horizontal)decorated.horizontalScroll(state)else decorated.verticalScroll(state)
+}
+
+/** The thumb's start and length along a [extent]-long track, used for both drawing and hit-testing (audit A12). */
+internal fun scrollThumbSpan(extent:Float,maxValue:Int,value:Int,minLength:Float):Pair<Float,Float> {
+    if(maxValue<=0)return 0f to extent
+    val length=(extent*extent/(extent+maxValue)).coerceIn(minOf(minLength,extent),extent)
+    return (extent-length)*value.coerceIn(0,maxValue)/maxValue to length
+}
+
+internal fun scrollThumbHit(at:Float,extent:Float,maxValue:Int,value:Int,minLength:Float):Boolean {
+    val (start,length)=scrollThumbSpan(extent,maxValue,value,minLength)
+    return at>=start&&at<=start+length
 }

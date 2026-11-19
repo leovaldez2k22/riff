@@ -77,6 +77,8 @@ fun main(rawArgs: Array<String>) {
             var savedMainWindowPosition by remember { mutableStateOf(initialPosition) }
             var savedMainWindowPlacement by remember { mutableStateOf(if(restoredState.isMaximized)WindowPlacement.Maximized else WindowPlacement.Floating) }
             var appliedWindowMode by remember { mutableStateOf<WindowMode?>(null) }
+            // Audit F4: the mini-player's last place and each mini mode's last size, kept apart from the main window's.
+            var miniGeometry by remember { mutableStateOf(restoredState) }
 
             val windowState = rememberWindowState(
                 placement = if (restoredState.isMaximized) WindowPlacement.Maximized else WindowPlacement.Floating,
@@ -90,8 +92,12 @@ fun main(rawArgs: Array<String>) {
                 val x = if (pos is WindowPosition.Absolute) pos.x.value else null
                 val y = if (pos is WindowPosition.Absolute) pos.y.value else null
                 val isMax = (if(hostSnapshot.windowMode==WindowMode.Main)windowState.placement else savedMainWindowPlacement) == WindowPlacement.Maximized
+                val mini = if (hostSnapshot.windowMode != WindowMode.Main) {
+                    val at = windowState.position as? WindowPosition.Absolute
+                    miniGeometry.withMini(hostSnapshot.windowMode, at?.x?.value, at?.y?.value, size.width.value, size.height.value)
+                } else miniGeometry
                 windowStateManager.saveState(
-                    WindowGeometryRecord(
+                    mini.copy(
                         mainWidth = if (hostSnapshot.windowMode == WindowMode.Main) size.width.value else savedMainWindowSize.width.value,
                         mainHeight = if (hostSnapshot.windowMode == WindowMode.Main) size.height.value else savedMainWindowSize.height.value,
                         mainX = x,
@@ -167,6 +173,11 @@ fun main(rawArgs: Array<String>) {
                 }
                 LaunchedEffect(hostSnapshot.windowMode) {
                     val mode=hostSnapshot.windowMode
+                    val leaving=appliedWindowMode
+                    if(leaving!=null&&leaving!=WindowMode.Main&&leaving!=mode){
+                        val at=windowState.position as? WindowPosition.Absolute
+                        miniGeometry=miniGeometry.withMini(leaving,at?.x?.value,at?.y?.value,windowState.size.width.value,windowState.size.height.value)
+                    }
                     if(appliedWindowMode==WindowMode.Main && mode!=WindowMode.Main){
                         savedMainWindowSize=windowState.size
                         savedMainWindowPosition=windowState.position
@@ -189,7 +200,14 @@ fun main(rawArgs: Array<String>) {
                     }else{
                         windowState.placement=WindowPlacement.Floating
                         withFrameNanos { }
-                        windowState.size=if(mode==WindowMode.MiniCompact)DpSize(RiffDesktop.inspectorOverlayWidth,RiffDesktop.providerTileWidth)else DpSize(RiffDesktop.inspectorOverlayWidth,RiffDesktop.miniExpandedHeight)
+                        val (miniWidth,miniHeight)=miniSizeFor(miniGeometry,mode)!!
+                        windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
+                        // Coming from the main window, the mini-player returns to where it was last left, kept on screen.
+                        val miniX=miniGeometry.miniX;val miniY=miniGeometry.miniY
+                        if((leaving==WindowMode.Main||leaving==null)&&miniX!=null&&miniY!=null){
+                            val place=windowStateManager.clampToScreenWorkArea(miniX.toInt(),miniY.toInt(),miniWidth.toInt(),miniHeight.toInt())
+                            windowState.position=WindowPosition(place.x.dp,place.y.dp)
+                        }
                     }
                     appliedWindowMode=mode
                 }
@@ -383,7 +401,7 @@ fun main(rawArgs: Array<String>) {
                                 hostSnapshot.pendingDownloadRemoval != null, host::dispatch),
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
-                                bottom = dockHeightForReplay(hostSnapshot.replayTarget()?.positionMs.takeIf { hostSnapshot.windowMode == WindowMode.Main }) + RiffDesktop.rowInset))
+                                bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
                     }
                     }
                     }

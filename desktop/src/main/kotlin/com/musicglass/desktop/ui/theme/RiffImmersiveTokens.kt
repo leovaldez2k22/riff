@@ -17,6 +17,12 @@ internal object RiffImmersive {
     const val stackBelowAspect = 1.25f
     val closeSize = 40.dp
     val sidePad = 48.dp
+    /**
+     * Audit A3 (owner, 20 November): the split's controls side is never narrower than this, pads included (about 365 dp
+     * of controls), and the cover beside it never narrower than [minSplitCover]; otherwise the player stacks.
+     */
+    val minPlayerWidth = 456.dp
+    val minSplitCover = 400.dp
     val columnGap = 20.dp
     val groupGap = 18.dp
     val titleSize = 26.sp

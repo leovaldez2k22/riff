@@ -46,8 +46,17 @@ import androidx.compose.ui.unit.round
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-internal fun playerStacks(width: Float, height: Float): Boolean =
-    width / height.coerceAtLeast(1f) < RiffImmersive.stackBelowAspect
+internal fun playerStacks(width: Float, height: Float): Boolean = playerCoverWidth(width, height) == null
+
+/**
+ * Audit A3 (owner, 20 November): the split's cover width, in dp, or null when the player stacks. The cover is as tall
+ * as the player and at most as wide, and always leaves [RiffImmersive.minPlayerWidth] for the controls.
+ */
+internal fun playerCoverWidth(width: Float, height: Float): Float? {
+    if (width / height.coerceAtLeast(1f) < RiffImmersive.stackBelowAspect) return null
+    val cover = minOf(height, width - RiffImmersive.minPlayerWidth.value)
+    return cover.takeIf { it >= RiffImmersive.minSplitCover.value }
+}
 
 /** The player bar's artwork rect in window coordinates, written by the bar and read by the overlay's morph. */
 internal val LocalPlayerBarArtwork = androidx.compose.runtime.compositionLocalOf { mutableStateOf<Rect?>(null) }
@@ -132,18 +141,23 @@ internal fun RiffFullPlayer(
         }.focusRequester(focus).focusable()) {
             CompositionLocalProvider(LocalRiffBackdrop provides overlayBackdrop) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
-                val stacked = playerStacks(maxWidth.value, maxHeight.value)
-                val playerWidth = if (stacked) maxWidth else maxWidth - maxHeight
+                val coverWidth = playerCoverWidth(maxWidth.value, maxHeight.value)?.let { androidx.compose.ui.unit.Dp(it) }
+                val stacked = coverWidth == null
+                val playerWidth = if (coverWidth == null) maxWidth else maxWidth - coverWidth
                 val sidePad = (playerWidth * RiffImmersive.sidePadShare).coerceAtMost(RiffImmersive.sidePad)
                 val controlsWidth = playerWidth - sidePad * 2
-                val squareSize = if (stacked) minOf(controlsWidth, RiffImmersive.stackArtwork)
-                    else maxHeight
-                val from = barArtwork ?: square
+                val squareSize = if (coverWidth == null) minOf(controlsWidth, RiffImmersive.stackArtwork)
+                    else coverWidth
+                // Split, the cover fills its side top to bottom (cropped to fit); stacked, it is a square.
+                val coverHeight = if (stacked) squareSize else maxHeight
+                // Audit A11: the bar's rectangle is in window coordinates; it moves into the overlay's own before the
+                // flight, so the start and the local destination share one space.
+                val from = (barArtwork ?: square).translate(-rootOrigin)
                 val squarePx = with(density) { squareSize.toPx() }
                 val targetTopLeft = if (stacked) Offset((with(density) { maxWidth.toPx() } - squarePx) / 2f,
                     with(density) { RiffImmersive.sidePad.toPx() }) else Offset.Zero
                 val shown = playerArtworkRect(from,
-                    Rect(targetTopLeft, Size(with(density) { squareSize.toPx() }, with(density) { squareSize.toPx() })),
+                    Rect(targetTopLeft, Size(squarePx, with(density) { coverHeight.toPx() })),
                     carry)
                 // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
                 // bends the player rather than the dark page underneath it.
@@ -155,9 +169,8 @@ internal fun RiffFullPlayer(
                  }
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
-                    .size(squareSize).onGloballyPositioned { square = it.boundsInWindow() })
-                Box(Modifier.offset { IntOffset((shown.left - rootOrigin.x).roundToInt(),
-                        (shown.top - rootOrigin.y).roundToInt()) }
+                    .size(squareSize, coverHeight).onGloballyPositioned { square = it.boundsInWindow() })
+                Box(Modifier.offset { IntOffset(shown.left.roundToInt(), shown.top.roundToInt()) }
                     .size(with(density) { shown.width.toDp() }, with(density) { shown.height.toDp() })
                     .semantics { contentDescription = "Player artwork" }
                      .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade())
@@ -169,7 +182,7 @@ internal fun RiffFullPlayer(
                         with(density) { (RiffDesktop.titleBarHeight + RiffSpace.item).toPx() }.roundToInt()) }
                     .size(RiffImmersive.closeSize).clip(CircleShape)
                     .background(RiffColors.white.copy(alpha = RiffHome.softFill))
-                    .riffClickable(role = Role.Button, label = "Close the player", onClick = onClose)
+                    .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
                     .semantics { contentDescription = "Close the player" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
                         modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
@@ -381,6 +394,9 @@ private fun PlayerColumn(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 var outputs by remember { mutableStateOf(false) }
                 var outputAnchor by remember { mutableStateOf(Rect.Zero) }
+                // Audit A4 (owner, 20 November): the output takes what the three actions leave, and its name shortens
+                // with an ellipsis; the actions keep their full targets.
+                Box(Modifier.weight(1f)) {
                 Row(Modifier.heightIn(min = target).clip(RoundedCornerShape(RiffRadius.pill))
                     .onGloballyPositioned { outputAnchor = it.boundsInWindow() }
                     .riffClickable(role = Role.Button, label = state.outputName,
@@ -392,10 +408,10 @@ private fun PlayerColumn(
                     Spacer(Modifier.width(RiffDesktop.compactGap))
                     RiffText(state.outputName, style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = outputSlot))
+                        modifier = Modifier.weight(1f, fill = false).widthIn(max = outputSlot))
+                }
                 }
                 if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
-                Spacer(Modifier.weight(1f))
                 PlayerFlatIcon("Lyrics", RiffColors.white, target, onClick = onLyrics) { tint ->
                     RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(accessory))
                 }
@@ -454,7 +470,7 @@ private fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: ()
             onDismiss(); dispatch(DesktopCommand.SetOutputDevice(null))
         }
         snapshot?.outputDevices?.endpoints.orEmpty().forEach { endpoint ->
-            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId) RiffIcons.Check else null) {
+            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId) RiffIcons.Check else null, reserveIcon = true) {
                 onDismiss(); dispatch(DesktopCommand.SetOutputDevice(endpoint.id))
             }
         }

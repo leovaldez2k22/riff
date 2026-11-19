@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -53,10 +54,26 @@ internal fun Modifier.riffSongDragSource(song:SongItem):Modifier=composed {
 }
 @Composable internal fun SongDragPreview(state:SongDragState) {
     val song=state.song?:return
-    Row(Modifier.offset {IntOffset(state.position.x.roundToInt()+12,state.position.y.roundToInt()+12)}
+    // Audit F17: the preview is measured and kept inside the shell, flipping to the pointer's other side near an edge.
+    var shell by remember {mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)}
+    var preview by remember {mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)}
+    Box(Modifier.fillMaxSize().onSizeChanged {shell=it}) {
+    Row(Modifier.offset {dragPreviewOrigin(state.position,preview,shell,RiffDesktop.rowInset.roundToPx())}
+        .onSizeChanged {preview=it}
         .widthIn(max=RiffDesktop.dropTargetMaximumWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.rowPad),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffIcon(RiffIcons.Queue);RiffText(song.title,style=RiffText.subtitle)
     }
+    }
+}
+
+/** Audit F17: the preview's top-left, [gap] past the pointer, on its other side when there is no room, inside [shell]. */
+internal fun dragPreviewOrigin(pointer:Offset,preview:androidx.compose.ui.unit.IntSize,shell:androidx.compose.ui.unit.IntSize,gap:Int):IntOffset {
+    fun axis(at:Float,length:Int,room:Int):Int {
+        val after=at.roundToInt()+gap
+        val start=if(after+length<=room||room<=0) after else at.roundToInt()-gap-length
+        return if(room<=0) start else start.coerceIn(0,(room-length).coerceAtLeast(0))
+    }
+    return IntOffset(axis(pointer.x,preview.width,shell.width),axis(pointer.y,preview.height,shell.height))
 }
 
 /** OS drops route playlist files into the same preview as the explicit picker; no file URL is opened. */

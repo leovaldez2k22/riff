@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
  */
 internal object RiffPlayerBar {
     val height = 72.dp
+    /** Audit A6/S2 (owner, 20 November): scroll space after a page's last item, so it scrolls clear of the bar. */
+    val clearance = 84.dp
     /** Between the window's bottom edge and the bar. */
     val float = 12.dp
     /** From the sidebar's right edge (and the window's right edge) to the bar. */
@@ -49,6 +51,8 @@ internal object RiffPlayerBar {
     val lyricBubbleHeight = 30.dp
     val lyricBubbleLift = 8.dp
     val lyricBubbleMaxWidth = 360.dp
+    /** Audit A2: the replay pill floats above the seek line on its own, so the line never moves. */
+    val replayLift = 44.dp
     /** One mouse-wheel notch over the icon or the pill. */
     const val WHEEL_STEP = .05f
 }

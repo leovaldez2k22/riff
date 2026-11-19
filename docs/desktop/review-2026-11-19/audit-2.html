@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit Batches Two–Four</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:32px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+td:first-child{white-space:nowrap;font-weight:600}
+tr:last-child td{border-bottom:0}
+code{font-size:13px}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:16px 0}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body><main>
+<h1>UI audit, batches 2–4: the other 46 findings</h1>
+<p class="lead">You asked for all the remaining batches at once, with one full test run at the end. Every finding in the audit is now fixed in the source; the numbered list is in <code>docs/desktop/ui-audit-2026-11-19.md</code>. Nothing was opened on screen and nothing played (screen and listening holds), so the fixes are checked by tests that measure the layout, not by eye.</p>
+
+<h2>Batch 2: things hidden behind the player bar, and menus opening in the wrong place</h2>
+<div class="wrap"><table>
+<tr><th>ID</th><th>What you'd have seen</th><th>Now</th></tr>
+<tr><td>A6, S2</td><td>The last song, search result, download or "Load more" stayed under the player bar.</td><td>Library, Home, Search, Downloads and Artist pages scroll 84 dp further, so their end clears the bar.</td></tr>
+<tr><td>A2</td><td>A replay peak pushed the bar's seek strip down onto the controls.</td><td>The replay pill floats above the bar; the seek strip stays put.</td></tr>
+<tr><td>S3</td><td>The undo/notice pill used the old 88 dp bar height, and the mini-player got the same gap.</td><td>It sits 12 dp above the real 72 dp bar, above the replay pill when one shows, and at the bottom in the mini-player.</td></tr>
+<tr><td>S6</td><td>A long menu could run into the bar.</td><td>Menus are measured and placed in the same space above the bar, and scroll inside it.</td></tr>
+<tr><td>S7, S8, F7</td><td>The bar's ⋮ menu, a playlist's Sort and More, and the queue's menu opened away from what you clicked.</td><td>Each opens at its button (below it, or above when there's no room). Right-click still opens at the pointer; Shift+F10 at the row.</td></tr>
+</table></div>
+
+<h2>Batch 3: sliders, the slim player strip and the mini-player</h2>
+<div class="wrap"><table>
+<tr><th>ID</th><th>What you'd have seen</th><th>Now</th></tr>
+<tr><td>A1</td><td>The volume thumb moved the opposite way from its fill.</td><td>Thumb and fill move together.</td></tr>
+<tr><td>S15, S16</td><td>Settings sliders sat 4 dp high in their hit area, and the thumb could be 20 dp from the pointer.</td><td>The rail is centred, and the thumb's centre sits under the pointer along the whole track. Clicks past either end pick that end.</td></tr>
+<tr><td>F12</td><td>EQ, lyrics-timing and crossfade knobs hung half off their track at the ends.</td><td>The knob stays inside, and the ends are still easy to hit.</td></tr>
+<tr><td>F11</td><td>A volume pill opened with the wheel could close while you were dragging it.</td><td>It stays open while you hover or drag it, and closes after you leave it.</td></tr>
+<tr><td>S1, F8</td><td>A narrow Queue/Lyrics strip could lose its seek bar, and the seek bar was only 3 dp tall to hit.</td><td>The seek bar gets its own row when narrow, and a full 32 dp hit area.</td></tr>
+<tr><td>A3, A4</td><td>At 1000×800 the full player's controls were squeezed to 160 dp; a long output-device name pushed Lyrics/Queue/Mini off.</td><td>The cover shrinks so the controls keep at least 456 dp; the device name is cut short instead.</td></tr>
+<tr><td>A5</td><td>The lyric bubble while dragging the seek bar was cut off at the window edges.</td><td>It stays inside the bar.</td></tr>
+<tr><td>A11</td><td>Opening the full player could land the artwork a little off its final spot.</td><td>It now lands exactly on it.</td></tr>
+<tr><td>F3, A10</td><td>The mini-player's seek line sat in the window's resize edge, and long titles ran under the corner buttons.</td><td>The seek line is below the resize edge, and titles stop before the buttons.</td></tr>
+</table></div>
+
+<h2>Batch 4: the visible grid</h2>
+<div class="wrap"><table>
+<tr><th>ID</th><th>What you'd have seen</th><th>Now</th></tr>
+<tr><td>T1</td><td>Minimize's dash sat 8 dp low.</td><td>It's centred like Maximize and Close.</td></tr>
+<tr><td>T2</td><td>Back and Forward were different shapes.</td><td>Forward is Back's rounded arrow, mirrored.</td></tr>
+<tr><td>T3</td><td>The logo had 10 dp of empty space round it, so the gaps were uneven.</td><td>A cropped logo, 20 dp, its edge on the 20 dp screen edge, 8 dp to "Riff", 8 dp to Back.</td></tr>
+<tr><td>T4</td><td>A greyed-out Back/Forward was faded twice (about 15 %).</td><td>One fade, 38 %, as intended.</td></tr>
+<tr><td>S9</td><td>On wide windows the search box drifted left.</td><td>It stays centred between the arrows and your picture.</td></tr>
+<tr><td>A7, A8, A9, S10, S11</td><td>Table headings sat right of their values; the album/artist tables used a smaller artwork column in the header; hovering a song squeezed Play/More; "Loading…" jumped when songs arrived; the Downloads Size heading was 2 dp off.</td><td>Headings line up with their values, header and rows share one grid, and a loading row is laid out like a loaded one.</td></tr>
+<tr><td>F13</td><td>The playlist Sort button was a flattened 52×32 oval.</td><td>A round 32 dp button, level with the search field.</td></tr>
+<tr><td>S12, S13</td><td>Short artist names sat left under round pictures; compact result rows were top-aligned.</td><td>Centred names; rows centred against their artwork.</td></tr>
+<tr><td>S14, F14</td><td>Selecting a filter chip shifted its neighbours; the selected option in a sort menu was indented.</td><td>Every chip and option keeps the check mark's space, so nothing moves.</td></tr>
+<tr><td>S4, S5</td><td>Sidebar labels vanished before the sidebar finished narrowing; the rail's tools button was 6 dp off centre.</td><td>Width and labels animate together; the button is centred.</td></tr>
+<tr><td>S17</td><td>Keyboard focus showed broken square corners on round buttons.</td><td>The outline follows the button's shape.</td></tr>
+<tr><td>A12</td><td>The outer 8 dp of a scrolling page acted like the scrollbar even when it was hidden.</td><td>Only the visible thumb takes a press; the rest goes to the control underneath.</td></tr>
+<tr><td>F15</td><td>Arrow keys could select a search suggestion below the visible list.</td><td>The list scrolls to show it.</td></tr>
+<tr><td>F16</td><td>Home showed a second row of chips while loading, and the placeholder covers used other gaps.</td><td>Placeholders are only the shelves, on the loaded shelves' 200 dp tiles and 28 dp gaps.</td></tr>
+<tr><td>F17</td><td>A dragged song's preview could run off the right or bottom edge.</td><td>It flips to the other side of the pointer and stays in the window.</td></tr>
+<tr><td>F10</td><td>A finished instrumental gap left a blank row in the lyrics.</td><td>It closes completely.</td></tr>
+<tr><td>F9</td><td>The expanded mini-player's lyrics were crowded out by Refresh, timing and source controls.</td><td>Those are one ⋯ menu there, and the lyrics get at least 200 dp; the artwork takes what's left.</td></tr>
+<tr><td>F4</td><td>The mini-player always came back at the default size and place.</td><td>Its last place and each mode's size are saved and restored, kept on screen. The main window's own size and place are kept separately.</td></tr>
+</table></div>
+
+<div class="note"><b>Not tried on screen.</b> Because of the screen hold, nobody has looked at these yet. The audit suggests checking three things by eye later: a 1000×800 player with Queue open, a long list scrolled to its end, and the title bar and sliders at 100 %, 125 % and 150 % display scaling. Dragging and resizing the mini-player also needs a real window.<br><br>
+<b>Tests:</b> 12 new geometry tests in <code>AuditBatchTwoToFourTest</code>. The full desktop suite result is in my message.</div>
+</main></body></html>

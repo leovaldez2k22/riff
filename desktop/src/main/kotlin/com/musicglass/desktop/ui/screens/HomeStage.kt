@@ -39,7 +39,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         // M10: the picked mood's photo sits behind the page, over the artwork mesh and under the shell's glass.
         if(state.filters&&state.mood!=null&&photos!=null)MoodBackdrop(state.mood,photos)
         RiffLazyColumn(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
-            contentPadding=PaddingValues(end=RiffHome.pageEnd),
+            contentPadding=PaddingValues(end=RiffHome.pageEnd,bottom=RiffPlayerBar.clearance),
             verticalArrangement=Arrangement.spacedBy(RiffHome.shelfGap)) {
             // Owner's Home picture (19 November): no page title; the chips lead, and the account's picture and name sit
             // above the first shelf instead of a big greeting.

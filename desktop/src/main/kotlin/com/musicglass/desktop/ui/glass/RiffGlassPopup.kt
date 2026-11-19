@@ -174,7 +174,8 @@ internal fun RiffGlassPopup(
     }
     if (!expanded && !visible) return
     val margin = with(density) { RiffGlassRoles.popupMargin.roundToPx() }
-    val bottomInset = if (clearPlayerBar) with(density) { (RiffDesktop.dockHeight + RiffDesktop.panelRadius).roundToPx() } else 0
+    // Audit S6 (owner, 20 November): one usable height, from the visible 72 dp bar, both to place the panel and to cap it.
+    val bottomInset = if (clearPlayerBar) with(density) { (RiffPlayerBar.height + RiffDesktop.panelRadius).roundToPx() } else 0
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val position = remember(anchor, placement, window, clearPlayerBar, veil, unfoldFrom, margin, bottomInset) {
         object : androidx.compose.ui.window.PopupPositionProvider {
@@ -200,7 +201,7 @@ internal fun RiffGlassPopup(
             panelModifier
                 .width(width ?: RiffMenu.maxWidth)
                 .widthIn(min = if (width == null) RiffMenu.minWidth else Dp(0f))
-                .then(if (window.height > 0) Modifier.heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(1).toDp() }) else Modifier)
+                .then(if (window.height > 0) Modifier.heightIn(max = with(density) { (window.height - 2 * margin - if (veil) 0 else bottomInset).coerceAtLeast(1).toDp() }) else Modifier)
                 .onGloballyPositioned { panelSize = it.size }
                 .semantics { this.paneTitle = paneTitle }
                 .graphicsLayer {
@@ -242,7 +243,7 @@ internal fun RiffGlassPopup(
 /** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall. Hover is the M13 wash. */
 @Composable
 internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    detail: String? = null, enabled: Boolean = true, reserveIcon: Boolean = false, onClick: () -> Unit) {
     val wash = remember { MutableInteractionSource() }
     val alpha by rememberHoverWash(wash)
     Row(Modifier.fillMaxWidth().height(RiffMenu.row).hoverWash({ alpha }, RoundedCornerShape(RiffDesktop.controlRadius))
@@ -253,6 +254,8 @@ internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.
         horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
         if (icon != null) RiffIcon(icon, tint = if (enabled) RiffColors.white else RiffColors.muted,
             modifier = Modifier.size(RiffMenu.icon))
+        // Audit F14: single-choice menus keep the check's slot on every row, so the words never move.
+        else if (reserveIcon) Spacer(Modifier.size(RiffMenu.icon))
         Column(Modifier.weight(1f)) {
             androidx.compose.foundation.text.BasicText(label,
                 style = RiffMenu.text.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1)

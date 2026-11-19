@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -105,15 +106,23 @@ internal fun HomeSkeleton(modifier: Modifier = Modifier) {
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
         label = "home shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                repeat(4) { RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint).height(RiffDesktop.iconTarget)) }
+        // Audit F16: only the feed is a placeholder. Home's own chips stay above it, and the page already supplies the
+        // edges, so the shelves sit on the loaded shelves' grid: 200 dp tiles, 28 dp apart, overflowing to the right
+        // rather than squeezing.
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffHome.shelfGap)) {
+            repeat(2) {
+                Column(verticalArrangement = Arrangement.spacedBy(RiffHome.headerGap)) {
+                    RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint * 2).height(RiffDesktop.iconTarget))
+                    Row(Modifier.fillMaxWidth().clipToBounds().wrapContentWidth(Alignment.Start, unbounded = true),
+                        horizontalArrangement = Arrangement.spacedBy(RiffHome.tileGap)) {
+                        repeat(RiffStates.skeletonTiles) {
+                            Box(Modifier.width(RiffHome.tile).height(RiffHome.tile + RiffHome.tileLabelBlockLarge)) {
+                                RiffPlaceholder(modifier = Modifier.size(RiffHome.tile))
+                            }
+                        }
+                    }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                repeat(4) { RiffPlaceholder(modifier = Modifier.size(RiffHome.speedTile)) }
-            }
-            RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffDesktop.providerTileWidth))
-            RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffDesktop.providerTileWidth))
         }
     }
 }

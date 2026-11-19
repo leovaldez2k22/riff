@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +69,8 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val dropHost=LocalDesktopHost.current
     var selectedQueueIds by remember { mutableStateOf(setOf<String>()) }
     var contextMenuEntry by remember { mutableStateOf<QueueEntry?>(null) }
+    // Audit F7 (owner, 20 November): the menu opens where it was asked for: the pointer, the ⋮ button or the row.
+    var contextMenuAnchor by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var draggingEntryId by remember { mutableStateOf<String?>(null) }
     var dragOffsetPx by remember { mutableStateOf(0f) }
     val listState = rememberLazyListState()
@@ -151,11 +155,14 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                 val isSelected = entry.queueId in selectedQueueIds
                 val isCurrentlyDragged = entry.queueId == draggingEntryId
                 var isRowFocused by remember { mutableStateOf(false) }
+                var rowBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+                var moreBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
 
                 val rowMotion = LocalMotionPolicy.current
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onGloballyPositioned { rowBounds = it.boundsInWindow() }
                         // R4.9 (M27): a reordered row fades in, slides to its new place and fades out when removed.
                         .animateItem(fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
                             placementSpec = GlassMotion.settle(rowMotion),
@@ -208,6 +215,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                     }
                                     // Shift+F10 context menu
                                     (keyEvent.isShiftPressed && keyEvent.key == Key.F10) || keyEvent.key==Key.Menu -> {
+                                        contextMenuAnchor = rowBounds
                                         contextMenuEntry = entry
                                         true
                                     }
@@ -236,6 +244,9 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                     if(event.type==PointerEventType.Press){clickControl=event.keyboardModifiers.isCtrlPressed;clickShift=event.keyboardModifiers.isShiftPressed}
                                     if (event.type == PointerEventType.Press &&
                                         event.button == PointerButton.Secondary) {
+                                        val at = event.changes.firstOrNull()?.position
+                                        contextMenuAnchor = at?.let { p -> rowBounds.topLeft + p }
+                                            ?.let { p -> androidx.compose.ui.geometry.Rect(p, p) } ?: rowBounds
                                         contextMenuEntry = entry
                                     }
                                 }
@@ -335,7 +346,9 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                         }
 
                         // Overflow / Context Menu Action Button
-                        ActionMiniIcon("More Actions", onClick = { contextMenuEntry = entry })
+                        Box(Modifier.onGloballyPositioned { moreBounds = it.boundsInWindow() }) {
+                            ActionMiniIcon("More Actions", onClick = { contextMenuAnchor = moreBounds; contextMenuEntry = entry })
+                        }
 
                         // Remove Action
                         ActionMiniIcon("Remove from queue", onClick = { onRemoveEntry(entry.queueId) })
@@ -352,7 +365,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                 MenuAction("album","Go to album",RiffIcons.Library,enabled=track.album.isNotBlank()){onOpenAlbum(track.albumId?:"album:${track.album}:${track.artist}")},
                 MenuAction("artist","Go to artist",RiffIcons.Podcasts,enabled=track.artist.isNotBlank()){onOpenArtist(track.artistId?:"artist:${track.artist}")},
                 MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){onRemoveEntry(entry.queueId)}
-            )+if(selectedQueueIds.size>1)listOf(MenuAction("remove-selected","Remove selected (${selectedQueueIds.size})",RiffIcons.Close){selectedQueueIds.forEach(onRemoveEntry);selectedQueueIds=emptySet()})else emptyList()) {contextMenuEntry=null}
+            )+if(selectedQueueIds.size>1)listOf(MenuAction("remove-selected","Remove selected (${selectedQueueIds.size})",RiffIcons.Close){selectedQueueIds.forEach(onRemoveEntry);selectedQueueIds=emptySet()})else emptyList(), buttonAnchor = contextMenuAnchor) {contextMenuEntry=null}
 
         }
     }

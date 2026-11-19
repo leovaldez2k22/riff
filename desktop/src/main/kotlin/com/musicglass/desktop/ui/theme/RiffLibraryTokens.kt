@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.sp
 
 /** Recovery R4.14 (vision 2.5): the Library tables' shared numbers. */
 internal object RiffLibrary {
+    /** Audit A7: the hover Play and More pair, two targets and the gap between them, in the header and every row. */
+    val actionColumn get() = RiffDesktop.iconTarget * 2 + RiffDesktop.microInset
     val row = 56.dp
     val artwork = 40.dp
     val playGlyph = 18.dp

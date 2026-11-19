@@ -31,7 +31,9 @@ import androidx.compose.ui.window.PopupProperties
 
 internal data class MenuAction(val id:String,val label:String,val icon:ImageVector?=null,val shortcut:String?=null,val enabled:Boolean=true,val run:()->Unit)
 
-@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,anchor:Rect?=null,onDismiss:()->Unit) {
+@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,anchor:Rect?=null,
+    /** Audit S7/S8/F7: a button's whole rectangle, so the menu opens below it (or above when it does not fit). */
+    buttonAnchor:Rect?=null,onDismiss:()->Unit) {
     val available=actions.filter{it.enabled};if(available.isEmpty())return
     var selected by remember{mutableIntStateOf(0)}
     fun group(action:MenuAction)=when {
@@ -40,7 +42,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
         action.id in setOf("artist","album","background","history","credits")->1
         else->0
     }
-    val target=anchor?.let{Rect(it.left+offset.x,it.top+offset.y,it.left+offset.x,it.top+offset.y)}
+    val target=buttonAnchor?:anchor?.let{Rect(it.left+offset.x,it.top+offset.y,it.left+offset.x,it.top+offset.y)}
     RiffGlassPopup(true,onDismiss,anchor=target,paneTitle="Actions",keyHandler={event->
         if(event.type!=KeyEventType.KeyDown)false else when(event.key){
             Key.DirectionDown->{selected=(selected+1)%available.size;true}
@@ -75,19 +77,22 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
 private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
 private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=RiffOpacity.hover))}
 
-@Composable internal fun RiffContextMenu(actions:List<MenuAction>,openRequests:Int=0,content:@Composable ()->Unit) {
+@Composable internal fun RiffContextMenu(actions:List<MenuAction>,openRequests:Int=0,requestAnchor:Rect?=null,content:@Composable ()->Unit) {
     var expanded by remember {mutableStateOf(false)}
     var offset by remember {mutableStateOf(IntOffset.Zero)}
     var anchor by remember {mutableStateOf<Rect?>(null)}
-    // A ⋮ button opens the same menu with a left click: each new request opens it at the button.
-    LaunchedEffect(openRequests){if(openRequests>0&&actions.any{it.enabled}){offset=IntOffset.Zero;expanded=true}}
+    var button by remember {mutableStateOf<Rect?>(null)}
+    val latestRequestAnchor by rememberUpdatedState(requestAnchor)
+    // A ⋮ button opens the same menu with a left click: each new request opens it at the button (audit S7), whose
+    // rectangle the caller passes; a right click keeps the pointer's place.
+    LaunchedEffect(openRequests){if(openRequests>0&&actions.any{it.enabled}){offset=IntOffset.Zero;button=latestRequestAnchor;expanded=true}}
     Box(Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.onPointerEvent(PointerEventType.Press){event->
-        if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
+        if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {button=null;event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
     }.onPreviewKeyEvent {event->
-        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;expanded=true;true}else false
+        if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;button=anchor;expanded=true;true}else false
     }) {
         content()
-        if(expanded)RiffMenuPopup(actions,offset,anchor=anchor){expanded=false}
+        if(expanded)RiffMenuPopup(actions,offset,anchor=anchor,buttonAnchor=button){expanded=false}
     }
 }
 

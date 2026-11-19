@@ -5,6 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.*
@@ -21,7 +25,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-internal enum class LyricsSurface{Inspector,Player,Mini}
+/** [MiniExpanded] (audit F9): the expanded mini-player keeps the lines and folds every tool into one menu. */
+internal enum class LyricsSurface{Inspector,Player,Mini,MiniExpanded}
 /** Recovery R3.8: the timing tool's tooltip, e.g. "Lyrics timing: +0.2 s". */
 internal fun lyricsTimingLabel(offsetMs:Long):String {
     val seconds=offsetMs/1000f
@@ -105,6 +110,19 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
                 status.candidates.forEach{candidate->RiffButton("${candidate.title} · ${candidate.artist} · ${formatDuration(candidate.durationMs)}",{candidateDispatch?.invoke(candidate.id)},emphasis=ButtonEmphasis.Quiet)}}}
             else->Unit
         }
+        if(surface==LyricsSurface.MiniExpanded) {
+            // Audit F9: one tools button, so the small window's height goes to the lyrics.
+            var tools by remember(key){mutableStateOf(false)};var toolsAnchor by remember{mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)}
+            Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd) {
+                Box(Modifier.onGloballyPositioned{toolsAnchor=it.boundsInWindow()}) {
+                    RiffIconButton(RiffIcons.More,"Lyrics tools"){tools=true}
+                }
+                if(tools)RiffMenuPopup(miniLyricsTools(loaded!=null,languages.isNotEmpty(),language!=null,
+                    onTiming={timing=true},
+                    onTranslation={val next=nextLyricsTranslation(languages,language);translation=next;localTranslation=next!=null;onTranslationEnabled?.invoke(next!=null)},
+                    onRefresh=onRetry),buttonAnchor=toolsAnchor){tools=false}
+            }
+        } else {
         if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))RiffButton(if(loaded==null)"Retry lyrics"else "Refresh lyrics",onRetry,icon=RiffIcons.Refresh)
         if(loaded!=null){
             if(onChooseSource==null)RiffText(loaded.document.source+if(loaded.cached)" · cached"else "",style=RiffText.subtitle,color=RiffColors.muted)
@@ -121,7 +139,9 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
         }
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
             LyricsSourceControl(track,document?.source,sourceSelection,onChooseSource,document?.sourceUrl)
-        RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=padding),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        }
+        RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=padding)){
+            // Audit F10: each sung line carries its own gap below, so a collapsed instrumental gap takes no room at all.
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val selectedIndex=shareableIndices.indexOf(index);val chosen=sharing&&selection?.contains(selectedIndex)==true
                 LyricsPanelLine(line,index,index in activeIndices,scrollIndex,blur,sharing,chosen,loaded?.romanMode?:LyricsRomanMode.Original,latestPosition,motion,onLineComposition,language){
@@ -142,7 +162,14 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
     val latestClock by rememberUpdatedState(position)
     val backingActive by remember(line){derivedStateOf{line.backing?.let{latestClock() in it.startMs..it.endMs}==true}}
     val radius=lyricLineBlur(index,focus,active,blur)
-    Column(Modifier.fillMaxWidth().semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
+    if(line.gap) {
+        // Audit F10: a gap has no 32 dp click floor; its tap surface is its animated height, which closes to nothing.
+        Box(Modifier.fillMaxWidth().semantics{selected=active}
+            .then(if(!sharing&&line.startMs>=0)Modifier.clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},
+                indication=null,onClick=onTap) else Modifier)) {LyricGapRow(line,active,position,motion)}
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom=RiffSpace.item).semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
         .background(if(chosen)RiffColors.pink.copy(alpha=RiffLyricCard.chosenAlpha)else Color.Transparent,androidx.compose.foundation.shape.RoundedCornerShape(RiffLyrics.chosenCorner))
         .then(if(radius.value>0)Modifier.blur(radius,BlurredEdgeTreatment.Unbounded)else Modifier)
         .riffClickable(enabled=sharing||line.startMs>=0,onClick=onTap)){
@@ -200,3 +227,11 @@ internal fun lyricsSourceMenu(track:SongItem,selection:LyricsSourceSelection,ope
         MenuAction("source:"+(source?:"automatic"),source?:"Automatic",shortcut=when {missed->"No match";source==selection.source->"Selected";else->null},enabled=!missed){onChoose(source)}
     } + listOfNotNull(openPage?.let {MenuAction("source-page","Open source page",RiffIcons.Open,run=it)})
 internal fun lyricsSourcePage(url:String):Boolean=runCatching {val u=java.net.URI(url);u.scheme=="https" && u.userInfo==null && u.port==-1 && u.host in setOf("betterlyrics.org","lrclib.net","lrc.red","music.163.com","music.youtube.com","lyrics.ovh")}.getOrDefault(false)
+
+/** Audit F9: the expanded mini-player's lyric tools, in one menu. */
+internal fun miniLyricsTools(loaded:Boolean,translatable:Boolean,translating:Boolean,onTiming:()->Unit,onTranslation:()->Unit,
+    onRefresh:()->Unit):List<MenuAction> = buildList {
+    if(loaded)add(MenuAction("timing","Lyrics timing",RiffIcons.Timer,run=onTiming))
+    if(loaded&&translatable)add(MenuAction("translation",if(translating)"Hide translation" else "Show translation",RiffIcons.Translate,run=onTranslation))
+    add(MenuAction("refresh",if(loaded)"Refresh lyrics" else "Retry lyrics",RiffIcons.Refresh,run=onRefresh))
+}

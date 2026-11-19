@@ -107,16 +107,19 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                                 if (!narrow) Row(Modifier.weight(1f).height(RiffSidebar.newPlaylistHeight)
                                     .clip(RoundedCornerShape(RiffRadius.pill))
                                     .background(Color.White.copy(alpha = RiffMotionTokens.hoverWash * 2f))
-                                    .riffClickable(role = Role.Button, label = "New playlist", onClick = { creating = true })
+                                    .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "New playlist", onClick = { creating = true })
                                     .graphicsLayer { alpha = labelAlpha },
                                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                     RiffIcon(RiffIcons.Add, tint = RiffColors.white, modifier = Modifier.size(RiffSidebar.rowIcon))
                                     Spacer(Modifier.width(RiffDesktop.compactGap))
                                     RiffText("New playlist", style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle), color = RiffColors.white)
-                                } else Spacer(Modifier.weight(1f))
-                                Box(Modifier.onGloballyPositioned { sortAnchor = it.boundsInWindow() }) {
-                                    RiffIconButton(if(narrow)RiffIcons.More else RiffIcons.Sort,
-                                        if(narrow)"Playlist tools"else "Sort playlists") { sortMenu = true }
+                                }
+                                // Audit S5: on the rail the tools button is centred under the destination icons.
+                                Box(if (narrow) Modifier.weight(1f) else Modifier, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.onGloballyPositioned { sortAnchor = it.boundsInWindow() }) {
+                                        RiffIconButton(if(narrow)RiffIcons.More else RiffIcons.Sort,
+                                            if(narrow)"Playlist tools"else "Sort playlists") { sortMenu = true }
+                                    }
                                 }
                             }
                         }
@@ -154,7 +157,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 RiffGlassMenuDivider()
             }
             SidebarSort.entries.forEach { option ->
-                RiffGlassMenuRow(option.label, if (option == sort) RiffIcons.Check else null,
+                RiffGlassMenuRow(option.label, if (option == sort) RiffIcons.Check else null, reserveIcon = true,
                     onClick = { sortMenu = false; onSort(option) })
             }
         }

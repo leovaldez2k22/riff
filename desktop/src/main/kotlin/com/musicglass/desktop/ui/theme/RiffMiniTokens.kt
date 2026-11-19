@@ -19,10 +19,21 @@ internal object RiffMini {
     val cornerGap = 2.dp
     val seekHeight = 3.dp
     val seekTouch = 20.dp
-    val topSeekTouch = 14.dp
+    /**
+     * Audit F3 (owner, 20 November): Windows keeps the top 8 dp for resizing the floating window, so the seek strip
+     * starts below it: a 24 dp input strip with the 3 dp bar on its centre line.
+     */
+    val resizeEdge = 8.dp
+    val topSeekTouch = 24.dp
+    /** Audit A10: the corner buttons' width past the text column's 12 dp edge, kept clear on the title and artist lines. */
+    val cornerReserve = 76.dp
     val titleSize = 15.sp
     val artistSize = 13.sp
     const val expandedArtworkShare = .40f
+    /** Audit F9: the transport and Compact rows' fixed block, and the lyrics' smallest viewport. */
+    val expandedControls = 112.dp
+    val lyricsMin = 200.dp
+    val none = 0.dp
     const val shelf = .70f
     val ink = Color(0xFF120A16)
 }

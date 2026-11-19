@@ -71,7 +71,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                     "Songs" -> {
                         val pages=state.pages
                         if(pages!=null)LibraryTable(pages,dispatch,Modifier.fillMaxSize())
-                        else RiffLazyColumn(Modifier.fillMaxSize()){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
+                        else RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
                     }
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack)
                     // Owner review, 19 November: the collection tabs are tiles, like Home; artists are round.

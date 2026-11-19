@@ -34,7 +34,7 @@ internal object PhaseEightGallery {
                                 when(surface){
                                     LyricsSurface.Inspector->Box(Modifier.fillMaxSize().padding(RiffSpace.screenEdge)){LyricsView(track,position,{},surface=surface)}
                                     LyricsSurface.Player->NowPlayingStage(nowPlayingState(host.snapshot),position,{})
-                                    LyricsSurface.Mini->MiniPlayerContent(track,false,position=position,volume=1f,isExpanded=true,onTogglePlay={},onNext={},onPrevious={},onToggleExpand={},onRestoreMain={})
+                                    LyricsSurface.Mini,LyricsSurface.MiniExpanded->MiniPlayerContent(track,false,position=position,volume=1f,isExpanded=true,onTogglePlay={},onNext={},onPrevious={},onToggleExpand={},onRestoreMain={})
                                 }
                             }}
                         }

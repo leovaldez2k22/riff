@@ -15,6 +15,11 @@ internal data class WindowGeometryRecord(
     val isMaximized: Boolean = false,
     val miniX: Float? = null,
     val miniY: Float? = null,
+    /** Audit F4: each mini mode's last size, so a resized mini-player comes back as the user left it. */
+    val miniCompactWidth: Float? = null,
+    val miniCompactHeight: Float? = null,
+    val miniExpandedWidth: Float? = null,
+    val miniExpandedHeight: Float? = null,
     val isAlwaysOnTop: Boolean = false,
     val lastMode: WindowMode = WindowMode.Main,
     val sidebarWidthDp: Float = 224f,
@@ -65,6 +70,10 @@ internal class DesktopWindowStateManager(
                 isMaximized = map["isMaximized"] == "true",
                 miniX = map["miniX"]?.toDoubleOrNull()?.toFloat(),
                 miniY = map["miniY"]?.toDoubleOrNull()?.toFloat(),
+                miniCompactWidth = map["miniCompactWidth"]?.toDoubleOrNull()?.toFloat(),
+                miniCompactHeight = map["miniCompactHeight"]?.toDoubleOrNull()?.toFloat(),
+                miniExpandedWidth = map["miniExpandedWidth"]?.toDoubleOrNull()?.toFloat(),
+                miniExpandedHeight = map["miniExpandedHeight"]?.toDoubleOrNull()?.toFloat(),
                 isAlwaysOnTop = map["isAlwaysOnTop"] == "true",
                 lastMode = mode,
                 sidebarWidthDp = (map["sidebarWidthDp"]?.toDoubleOrNull() ?: 224.0).toFloat(),
@@ -86,6 +95,10 @@ internal class DesktopWindowStateManager(
             sb.append("  \"isMaximized\": ${record.isMaximized},\n")
             record.miniX?.let { sb.append("  \"miniX\": $it,\n") }
             record.miniY?.let { sb.append("  \"miniY\": $it,\n") }
+            record.miniCompactWidth?.let { sb.append("  \"miniCompactWidth\": $it,\n") }
+            record.miniCompactHeight?.let { sb.append("  \"miniCompactHeight\": $it,\n") }
+            record.miniExpandedWidth?.let { sb.append("  \"miniExpandedWidth\": $it,\n") }
+            record.miniExpandedHeight?.let { sb.append("  \"miniExpandedHeight\": $it,\n") }
             sb.append("  \"isAlwaysOnTop\": ${record.isAlwaysOnTop},\n")
             sb.append("  \"lastMode\": \"${record.lastMode.name}\",\n")
             sb.append("  \"sidebarWidthDp\": ${record.sidebarWidthDp},\n")
@@ -113,6 +126,27 @@ internal class DesktopWindowStateManager(
     }
 
 }
+
+/** Audit F4: the first-use sizes of the two mini modes, also their smallest. */
+internal fun miniDefaultSize(mode: WindowMode): Pair<Float, Float> =
+    if (mode == WindowMode.MiniExpanded) 360f to 460f else 360f to 160f
+
+/** The size a mini mode opens at: its last saved size, never below the mode's default. Main has none. */
+internal fun miniSizeFor(record: WindowGeometryRecord, mode: WindowMode): Pair<Float, Float>? {
+    if (mode == WindowMode.Main) return null
+    val (w, h) = miniDefaultSize(mode)
+    val saved = if (mode == WindowMode.MiniCompact) record.miniCompactWidth to record.miniCompactHeight
+        else record.miniExpandedWidth to record.miniExpandedHeight
+    return (saved.first ?: w).coerceAtLeast(w) to (saved.second ?: h).coerceAtLeast(h)
+}
+
+/** The record with [mode]'s current size and the mini window's place written in. */
+internal fun WindowGeometryRecord.withMini(mode: WindowMode, x: Float?, y: Float?, width: Float, height: Float): WindowGeometryRecord =
+    when (mode) {
+        WindowMode.Main -> this
+        WindowMode.MiniCompact -> copy(miniX = x ?: miniX, miniY = y ?: miniY, miniCompactWidth = width, miniCompactHeight = height)
+        WindowMode.MiniExpanded -> copy(miniX = x ?: miniX, miniY = y ?: miniY, miniExpandedWidth = width, miniExpandedHeight = height)
+    }
 
 internal fun parseSimpleJson(json: String): Map<String, String> {
     val result = mutableMapOf<String, String>()

@@ -71,14 +71,17 @@ internal fun PlayerBar(
     var volumeIcon by remember { mutableStateOf(Rect.Zero) }
     var volumeOpen by remember { mutableStateOf(false) }
     var volumeActivity by remember { mutableIntStateOf(0) }
+    // Audit F11 (owner, 20 November): only a wheel-opened pill closes itself, and never while it is hovered or dragged.
+    var volumeByWheel by remember { mutableStateOf(false) }
+    var volumeHeld by remember { mutableStateOf(false) }
     var seekDrag by remember { mutableStateOf<SeekDrag?>(null) }
     var barOrigin by remember { mutableStateOf(Offset.Zero) }
     var barWidth by remember { mutableFloatStateOf(0f) }
     var bubbleWidth by remember { mutableFloatStateOf(0f) }
     val iconSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     // Owner: the pill is not a hover panel. It appears when the wheel moves the volume and hides itself shortly after.
-    LaunchedEffect(volumeActivity) {
-        if (volumeActivity > 0) {
+    LaunchedEffect(volumeActivity, volumeHeld, volumeByWheel) {
+        if (volumeActivity > 0 && volumeByWheel && !volumeHeld) {
             kotlinx.coroutines.delay(RiffPlayerBar.volumePillHoldMs.toLong())
             volumeOpen = false
         }
@@ -86,6 +89,7 @@ internal fun PlayerBar(
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height)
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
     var menuRequests by remember { mutableIntStateOf(0) }
+    var moreButton by remember { mutableStateOf<Rect?>(null) }
     // Owner, 19 November 2026 (Home picture): one full-width strip along the window's bottom, frosted over the page.
     RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(RiffPlayerBar.corner), readPage = true) {
         // A dark veil inside the glass, so the page behind reads as colour, not as words under the bar's own text.
@@ -99,7 +103,7 @@ internal fun PlayerBar(
                 val retry = status?.retry == true
                 RiffTooltip(if (retry) "Retry" else if (isPlaying) "Pause" else "Play", "Space") {
                     Box(Modifier.size(RiffPlayerBar.play).clip(CircleShape).background(RiffColors.white)
-                        .riffClickable(role = Role.Button,
+                        .riffClickable(focusShape=CircleShape,role = Role.Button,
                             onClickLabel = if (retry) "Retry" else if (isPlaying) "Pause" else "Play", hover = HoverKind.None,
                             onClick = onTogglePlay)
                         .semantics { contentDescription = if (retry) "Retry" else if (isPlaying) "Pause" else "Play" },
@@ -122,7 +126,7 @@ internal fun PlayerBar(
             // Middle: artwork, title, "artist · album", like and the song's menu, centred in the space left.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Row(Modifier.widthIn(max = RiffPlayerBar.middleMax), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f, fill = false)) { RiffSongContextMenu(currentTrack, openRequests = menuRequests) {
+                    Box(Modifier.weight(1f, fill = false)) { RiffSongContextMenu(currentTrack, openRequests = menuRequests, requestAnchor = moreButton) {
                         Row(Modifier.riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
                             verticalAlignment = Alignment.CenterVertically) {
                             val cover = LocalPlayerCover.current
@@ -160,7 +164,9 @@ internal fun PlayerBar(
                     } }
                     Spacer(Modifier.width(RiffDesktop.compactGap))
                     BarLikeButton(currentTrack)
-                    BarIcon(RiffIcons.More, "More for this song") { menuRequests++ }
+                    Box(Modifier.onGloballyPositioned { moreButton = it.boundsInWindow() }) {
+                        BarIcon(RiffIcons.More, "More for this song") { menuRequests++ }
+                    }
                 }
             }
             // Right: lyrics and Sing (Riff's own), then volume, repeat, shuffle and the arrow that opens the full player.
@@ -172,6 +178,7 @@ internal fun PlayerBar(
                     .onPointerEvent(PointerEventType.Scroll) { event ->
                         val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
                         if (delta != 0f) {
+                            if (!volumeOpen) volumeByWheel = true
                             volumeOpen = true
                             volumeActivity++
                             onVolumeChange((volume - delta.sign() * RiffPlayerBar.WHEEL_STEP).coerceIn(0f, 1f))
@@ -180,12 +187,12 @@ internal fun PlayerBar(
                     }
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-                            Key.Enter, Key.NumPadEnter, Key.Spacebar -> { volumeOpen = true; true }
+                            Key.Enter, Key.NumPadEnter, Key.Spacebar -> { volumeByWheel = false; volumeOpen = true; true }
                             else -> false
                         }
                     }
                     .focusable()) {
-                    BarIcon(RiffIcons.Volume, "Volume", { volumeOpen = !volumeOpen })
+                    BarIcon(RiffIcons.Volume, "Volume", { volumeByWheel = false; volumeOpen = !volumeOpen })
                 }
                 ToggleBarIcon(RiffIcons.RepeatOne, "Repeat: $repeatMode", repeatMode != RepeatMode.Off, onToggleRepeat,
                     if (repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat)
@@ -196,8 +203,14 @@ internal fun PlayerBar(
     }
     // The seek bar along the bar's top edge, full width, as in the picture; its lyric still floats above while dragging.
     Box(Modifier.align(Alignment.TopStart).fillMaxWidth().offset(y = -RiffPlayerBar.seekOverhang)) {
-        PlayerTimeline(position, currentTrack.durationMs, onSeek, target?.positionMs, onReplayJump,
+        PlayerTimeline(position, currentTrack.durationMs, onSeek, null, null,
             seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false)
+    }
+    // Audit A2 (owner, 20 November): the replay pill sits above the bar on its own, so the seek line keeps its place on
+    // the bar's top edge whether or not a song has a most-replayed part.
+    if (target != null && onReplayJump != null) Box(Modifier.align(Alignment.TopEnd)
+        .offset(y = -RiffPlayerBar.replayLift).padding(end = RiffDesktop.rowInset)) {
+        ReplayPeakPill(target.positionMs, onReplayJump)
     }
     // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
     seekDrag?.let { drag ->
@@ -205,8 +218,10 @@ internal fun PlayerBar(
         if (line != null) {
             val heightPx = with(density) { RiffPlayerBar.lyricBubbleHeight.toPx() }
             val liftPx = with(density) { RiffPlayerBar.lyricBubbleLift.toPx() }
-            val x = ((drag.centreX - barOrigin.x).coerceIn(120f, (barWidth - 120f).coerceAtLeast(120f)))
-            Box(Modifier.offset { IntOffset((x - bubbleWidth / 2f).roundToInt(), (-heightPx - liftPx).roundToInt()) }
+            // Audit A5: the bubble's own left edge is clamped with its measured width, so it never leaves the bar.
+            val left = lyricBubbleLeft(drag.centreX - barOrigin.x, bubbleWidth, barWidth)
+            Box(Modifier.offset { IntOffset(left.roundToInt(), (-heightPx - liftPx).roundToInt()) }
+                .graphicsLayer { alpha = if (bubbleWidth > 0f) RiffOpacity.opaque else 0f }
                 .height(RiffPlayerBar.lyricBubbleHeight).widthIn(max = RiffPlayerBar.lyricBubbleMaxWidth)
                 .onGloballyPositioned { bubbleWidth = it.size.width.toFloat() }
                 .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50))
@@ -225,7 +240,8 @@ internal fun PlayerBar(
         val centreX = (volumeIcon.left + volumeIcon.right) / 2f
         val anchor = if (barBounds != Rect.Zero && volumeIcon != Rect.Zero)
             Rect(centreX - half, barOrigin.y - gap, centreX + half, barOrigin.y - gap) else null
-        if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false }, {})
+        if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false; volumeHeld = false },
+            { volumeHeld = it })
     }
 }
 }
@@ -305,3 +321,7 @@ private fun ToggleBarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector,
         }
     }
 }
+
+/** Audit A5: the drag lyric's left edge, centred on the pointer and kept inside the bar. */
+internal fun lyricBubbleLeft(pointerX: Float, bubbleWidth: Float, barWidth: Float): Float =
+    (pointerX - bubbleWidth / 2f).coerceIn(0f, (barWidth - bubbleWidth).coerceAtLeast(0f))

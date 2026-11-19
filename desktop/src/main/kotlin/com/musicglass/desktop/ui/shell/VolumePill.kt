@@ -53,7 +53,9 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
     // really left both the speaker and the pill.
     val pillSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by pillSource.collectIsHoveredAsState()
-    LaunchedEffect(hovered) { onHover(hovered) }
+    var held by remember { mutableStateOf(false) }
+    // Audit F11: a drag holds the pill open as hovering does, even when the pointer slips off it.
+    LaunchedEffect(hovered, held) { onHover(hovered || held) }
     RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = anchor,
         placement = PopupPlacement.Above, width = RiffPlayerBar.volumeWidth,
         unfoldFrom = UnfoldOrigin.AnchorBottomEdge, clearPlayerBar = false, paneTitle = "Volume") {
@@ -73,7 +75,6 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
             Spacer(Modifier.height(RiffDesktop.rowInset))
             val sliderHeight = (RiffPlayerBar.volumeHeight - RiffPlayerBar.volumeChromeHeight)
                 .coerceAtLeast(RiffPlayerBar.volumeSliderMin)
-            var held by remember { mutableStateOf(false) }
             val focus = remember { androidx.compose.ui.focus.FocusRequester() }
             androidx.compose.runtime.LaunchedEffect(Unit) { focus.requestFocus() }
             Box(Modifier.width(RiffPlayerBar.volumeSliderWidth).height(sliderHeight).focusRequester(focus)
@@ -89,7 +90,9 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
                 .focusable()
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f) }
                 .pointerInput(Unit) {
-                    fun at(y: Float) = (1f - (y / size.height.toFloat())).coerceIn(0f, 1f)
+                    // Audit A1/S16: up is louder, and the pointer meets the thumb's centre.
+                    val thumbPx = RiffLiquidSlider.thumb.width.toPx()
+                    fun at(y: Float) = 1f - liquidFractionAt(y, size.height.toFloat(), thumbPx)
                     detectVerticalDragGestures(
                         onDragStart = { held = true; set(at(it.y)) },
                         onDragEnd = { held = false },

@@ -68,12 +68,15 @@ import androidx.compose.ui.semantics.*
             }
             .pointerInput(range,step){awaitEachGesture{
             val down=awaitFirstDown();down.consume();held=true
-            fun send(point:androidx.compose.ui.geometry.Offset){set(range.start+(point.x/size.width).coerceIn(0f,1f)*span)}
+            // Audit S16: the pointer and the thumb's centre share one travel.
+            val thumbPx=RiffLiquidSlider.thumb.width.toPx()
+            fun send(point:androidx.compose.ui.geometry.Offset){set(range.start+liquidFractionAt(point.x,size.width.toFloat(),thumbPx)*span)}
             send(down.position);var pressed=true
             while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
             held=false
-        }}) {
-            SliderFace(fraction,held)
+        // Audit S15: the face fills the 32 dp target, so its rail sits on the target's centre line.
+        }},contentAlignment=Alignment.Center) {
+            SliderFace(fraction,held,Modifier.matchParentSize())
         }
     }
 }
