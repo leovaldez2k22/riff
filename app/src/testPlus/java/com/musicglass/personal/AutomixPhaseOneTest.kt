@@ -205,4 +205,15 @@ class AutomixPhaseOneTest {
         assertTrue(keysClash(c, KeyGuess(2, false, .8f)).not()) // two fifths
         assertTrue(keysClash(c, KeyGuess(9, false, .8f))) // three
     }
+
+    /** Automix plan 3.3, owner's blind listens (19 Nov): Riff+ plays the plain blend where it would have swept. */
+    @Test fun clashingKeysAreNotSweptAway() {
+        fun TrackEnvelope.keyed(key: KeyGuess?) = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, beats, kDb, key)
+        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10).keyed(KeyGuess(0, false, .8f))
+        val head = envelope(0, 180_000, -30f to 120, -10f to 180).keyed(KeyGuess(6, false, .8f))
+        assertTrue("the renderer can still ask for it", planSmartTransition(tail, head, shelved = true, sweeps = true)!!.sweep)
+        val played = planSmartTransition(tail, head, shelved = true)!!
+        assertFalse(played.sweep)
+        assertTrue(played.why != PlanWhy.SWEEP)
+    }
 }

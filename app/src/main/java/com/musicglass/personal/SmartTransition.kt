@@ -224,11 +224,12 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     /** Report 1.6: each song's normalization gain, so the predicted levels are the ones heard. */
     outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f,
     /** Automix plan 1.2: Riff+'s shelved law plays the blend, so the trim is predicted with its gains. */
-    shelved: Boolean = false, outgoingSong: SongStructure? = null, incomingSong: SongStructure? = null): SmartPlan? {
+    shelved: Boolean = false, outgoingSong: SongStructure? = null, incomingSong: SongStructure? = null,
+    /** Automix plan 3.3: Riff+ may choose the filter sweep; off ([SWEEPS_PLAYED]), on only to render it. */ sweeps: Boolean = SWEEPS_PLAYED): SmartPlan? {
     // Automix plan 1.11 and owner, section 9 Q8: two songs that run into each other get a 3 s blend; on the same
     // album the coordinator plays them without one.
     val stage = (if (outgoing != null && incoming != null && gaplessJoin(outgoing, incoming)) gaplessPlan(outgoing) else null)
-        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals, outgoingSong, incomingSong, shelved) ?: return null
+        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals, outgoingSong, incomingSong, shelved && sweeps) ?: return null
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
     val peaks = blendPeaks(stage, outgoing, head, outgoingGainDb, incomingGainDb)
     if (stage.echo != null) return stage.copy(peaks = peaks)
@@ -302,6 +303,9 @@ internal object PlanWhy {
     /** Automix plan 3.3: keys that clash or beats that cannot be used: the outgoing song is filtered away. */
     const val SWEEP = "sweep"
 }
+
+/** Automix plan 3.3: no filter sweep is played; the owner's blind listens (19 Nov) preferred the plain blend. */
+internal const val SWEEPS_PLAYED = false
 
 private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallbackMs: Long, incomingIsMusic: Boolean, onBeat: Boolean,
     outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?, outgoingSong: SongStructure?, incomingSong: SongStructure?,
