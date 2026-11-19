@@ -86,9 +86,14 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
         value = avatarKey?.let { key -> repository?.bitmap(key, 64) }
     }.value
     val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
-    Box(Modifier.size(RiffSidebar.accountPicture).clip(CircleShape).background(accountColor)
-        .riffClickable(role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings",
-            onClick = onClick), contentAlignment = Alignment.Center) {
+    AccountPicture(account, label, accountColor, picture, Modifier.size(RiffSidebar.accountPicture).clip(CircleShape)
+        .riffClickable(role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings", onClick = onClick))
+}
+
+/** The account's round picture, or its initial on [color] when there is none. Shared by the top bar and Home. */
+@Composable internal fun AccountPicture(account: AccountState, label: String, color: Color,
+    picture: androidx.compose.ui.graphics.ImageBitmap?, modifier: Modifier) {
+    Box(modifier.clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
         if (account == AccountState.SignedOut) RiffIcon(RiffIcons.Account, tint = RiffColors.white)
         else if (picture != null) Image(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else RiffText(label.take(1).uppercase(), style = RiffText.subtitle, color = RiffColors.white)

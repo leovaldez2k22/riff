@@ -1,7 +1,13 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,14 +25,22 @@ import kotlinx.coroutines.launch
  * disappear when the row fits. [state] and [height] have defaults so a test can read the row's index.
  */
 @Composable internal fun RiffShelf(title:String, modifier:Modifier=Modifier, state:LazyListState=rememberLazyListState(),
-    height:Dp=RiffDesktop.homeShelfHeight, trailing:@Composable RowScope.() -> Unit = {}, content:LazyListScope.() -> Unit) {
+    height:Dp=RiffDesktop.homeShelfHeight, large:Boolean=false, picture:(@Composable () -> Unit)?=null, overline:String?=null, more:(() -> Unit)?=null,
+    trailing:@Composable RowScope.() -> Unit = {}, content:LazyListScope.() -> Unit) {
     val scope=rememberCoroutineScope()
     val reduced=LocalMotionPolicy.current.reduced
-    Column(modifier) {
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(if(large)RiffHome.headerGap else RiffDesktop.zero)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            RiffText(title,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle,
-                fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),modifier=Modifier.weight(1f))
+            Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffHome.eyebrowGap)) {
+                picture?.let{Box{it()}}
+                Column {
+                    overline?.let{RiffText(it.uppercase(),style=RiffHome.eyebrowName,color=RiffColors.muted)}
+                    RiffText(title,style=if(large)RiffHome.shelfHeading else RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold))
+                }
+            }
             trailing()
+            more?.let{RiffMorePill(title,it)}
             val page={state.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)}
             fun paged(next:Boolean) {
                 scope.launch {
@@ -36,17 +50,41 @@ import kotlinx.coroutines.launch
                 }
             }
             if(state.canScrollBackward||state.canScrollForward){
-                RiffIconButton(RiffIcons.ChevronLeft,"Previous page of $title",enabled=state.canScrollBackward){paged(false)}
-                RiffIconButton(RiffIcons.ChevronRight,"Next page of $title",enabled=state.canScrollForward){paged(true)}
+                ShelfArrow(RiffIcons.ChevronLeft,"Previous page of $title",state.canScrollBackward){paged(false)}
+                ShelfArrow(RiffIcons.ChevronRight,"Next page of $title",state.canScrollForward){paged(true)}
             }
         }
-        RiffLazyRow(Modifier.fillMaxWidth().height(height + RiffHome.tileLabelBlock).onPointerEvent(PointerEventType.Scroll){event->
+        RiffLazyRow(Modifier.fillMaxWidth().height(height + if(large)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock).onPointerEvent(PointerEventType.Scroll){event->
             // Shift + wheel scrolls the shelf; a plain vertical wheel still scrolls the page.
             val scroll=event.changes.firstOrNull()?.scrollDelta?:return@onPointerEvent
             val step=if(scroll.y!=0f)scroll.y else scroll.x
             if(step!=0f&&event.keyboardModifiers.isShiftPressed){
                 event.changes.forEach{it.consume()};scope.launch{state.scrollBy(step)}
             }
-        },state=state,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block),content=content)
+        },state=state,horizontalArrangement=Arrangement.spacedBy(if(large)RiffHome.tileGap else RiffSpace.block),
+            scrollbar=false,content=content)
+    }
+}
+
+/** Owner's Home picture (19 November): a soft filled "More" pill beside a shelf's arrows. */
+@Composable internal fun RiffMorePill(title:String,onClick:() -> Unit) {
+    Box(Modifier.height(RiffHome.arrow).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill))
+        .background(RiffColors.white.copy(alpha=RiffHome.softFill))
+        .riffClickable(role=androidx.compose.ui.semantics.Role.Button,label="More $title",onClick=onClick)
+        .semantics{contentDescription="More $title"}
+        .padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {
+        RiffText("More",style=RiffText.subtitle.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=RiffColors.white)
+    }
+}
+
+/** A round, softly filled page arrow, dimmed at the shelf's end, as in the owner's Home picture. */
+@Composable private fun ShelfArrow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,enabled:Boolean,onClick:() -> Unit) {
+    RiffTooltip(label) {
+        Box(Modifier.size(RiffHome.arrow).clip(CircleShape)
+            .background(RiffColors.white.copy(alpha=if(enabled)RiffHome.softFill else RiffHome.softFillOff))
+            .riffClickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
+            .semantics{if(!enabled)disabled()},contentAlignment=Alignment.Center) {
+            RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))
+        }
     }
 }
