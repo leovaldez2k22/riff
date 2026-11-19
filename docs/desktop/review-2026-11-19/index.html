@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop Review</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--accent:#c2185b;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--accent:#ff6fa3;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--accent:#ff6fa3;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:22px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 16px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}
+nav a{background:var(--chip);color:var(--fg);text-decoration:none;padding:4px 10px;border-radius:999px;font-size:13px}
+.pair{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start}
+@media (max-width:820px){.pair{grid-template-columns:1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+figure img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.guides{display:flex;gap:8px;flex-wrap:wrap}.guides figure{flex:1 1 140px}
+ol.diff{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 40px;margin:12px 0 0}
+ol.diff li{margin:4px 0}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:0 7px;border-radius:999px;margin-right:6px;vertical-align:1px}
+.bug{background:#ffd9d9;color:#8a1010}.look{background:#e3e0ff;color:#2d2380}.ask{background:#fff0c2;color:#6b4c00}.ok{background:#d6f5df;color:#0f5a2a}.chk{background:#e0eef8;color:#164a6e}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:600}
+.wrap{overflow-x:auto}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:12px 0}
+</style>
+</head>
+<body><main>
+<h1>Desktop review, 19 November</h1>
+<p class="lead">Each desktop screen (rendered off-screen at 1440×900 with made-up songs and covers, no window opened) next to its guide: your Home picture first, then the phone app. The numbered list says what differs. Tags: <span class="tag bug">bug</span> broken <span class="tag look">look</span> differs from the guide <span class="tag ask">ask</span> needs your call <span class="tag chk">check</span> seen in the render, cause not yet confirmed <span class="tag ok">ok</span> already matches.</p>
+<div class="note">Podcasts, Radio, Downloads and Encore show their empty pages because the review data has no feed or history for them yet. I'll add sample data for those before their turn comes, so they are judged full, not empty.</div>
+<nav><a href="#home">Home</a><a href="#narrow">Home, narrow</a><a href="#player">Full player</a><a href="#playlist">Playlist</a><a href="#library">Library</a><a href="#search">Search</a><a href="#settings">Settings</a><a href="#account">Account</a><a href="#others">Podcasts · Radio · Downloads · Encore · Import</a><a href="#behaviour">Behaviour</a><a href="#order">Fix order</a></nav>
+
+<h2 id="home">1. Home</h2>
+<div class="pair">
+<figure><img src="img/01-Home-1440x900-1.0.jpg" alt="Desktop Home now"><figcaption>Desktop now</figcaption></figure>
+<div class="guides"><figure><img src="img/owner-home.webp" alt="Owner's Home picture"><figcaption>Guide: your picture</figcaption></figure><figure><img src="img/phone-home.jpg" alt="Phone Home"><figcaption>Phone</figcaption></figure></div>
+</div>
+<ol class="diff">
+<li><span class="tag look">look</span>The background is flat black. The guide has one blurred artwork wash across the whole window. The Settings → Look &amp; feel switch between the wash and the darker glow does not exist yet.</li>
+<li><span class="tag look">look</span>Search is a sidebar tab. The guide has a wide search field in the top bar, with Cast and the account picture on the right. Cast is not in the top bar at all.</li>
+<li><span class="tag look">look</span>The sidebar sits in a bordered panel. The guide's sidebar is flat on the wash, with no "New playlist" pill.</li>
+<li><span class="tag ask">ask</span>The sidebar lists Home, Search, Podcasts, Radio and Library. Your picture has Home, Explore and Library. Podcasts and Radio are tabs on the phone. Do they stay in the sidebar, or move into Explore?</li>
+<li><span class="tag chk">check</span>The sidebar shows no playlists, while Library lists the same two. This may be the review data only, but it's worth confirming.</li>
+<li><span class="tag look">look</span>The page opens with a big "Hello, Alex". In the guide, a small avatar and name sit above the first shelf heading.</li>
+<li><span class="tag look">look</span>The chips are "All" and "Speed dial". The guide and the phone have mood chips (Relax, Sleep, Energize…) as soft, filled pills.</li>
+<li><span class="tag chk">check</span>The feed's first shelf, "Listen again", is not shown: Speed dial takes its place.</li>
+<li><span class="tag look">look</span>Shelf headings are about 22 px; the guide's are about 40 px. There's no "More" pill. Speed dial uses page dots and one floating arrow, while the other shelves use small arrows, so the shelves don't match each other.</li>
+<li><span class="tag look">look</span>Tiles are about 176 px; the guide's are about 200 px. <span class="tag ok">ok</span>Titles sit below the artwork.</li>
+<li><span class="tag bug">bug</span>A horizontal scrollbar shows under "Albums for you".</li>
+<li><span class="tag look">look</span>The player bar is a floating pill with a border, and the Artists row disappears behind it. The guide's bar is full width on the wash, laid out as controls and time on the left; art, title, "artist · album · year", like, dislike and ⋮ in the middle; volume, repeat, shuffle and expand on the right. The desktop bar has a like button but no dislike or ⋮.</li>
+</ol>
+
+<h2 id="narrow">2. Home in a small window (960×720)</h2>
+<div class="pair"><figure><img src="img/02-Home-Narrow-960x720-1.0.jpg" alt="Desktop Home narrow"><figcaption>Desktop now</figcaption></figure><div></div></div>
+<ol class="diff">
+<li><span class="tag bug">bug</span>The player bar is see-through: shelf titles ("Northern lights", "Velvet hour") read through it, over the song title.</li>
+<li><span class="tag look">look</span>Only about 3½ tiles fit, and the floating arrow covers the fourth.</li>
+</ol>
+
+<h2 id="player">3. Full player</h2>
+<div class="pair">
+<figure><img src="img/12-Full-Player-1440x900-1.0.jpg" alt="Desktop full player"><figcaption>Desktop now</figcaption></figure>
+<div class="guides"><figure><img src="img/phone-player.jpg" alt="Phone player"><figcaption>Phone player</figcaption></figure><figure><img src="img/phone-queue.jpg" alt="Phone queue"><figcaption>Phone queue</figcaption></figure></div>
+</div>
+<ol class="diff">
+<li><span class="tag look">look</span>The artwork is blown up over 60% of the window and looks soft. The plan is the photo-real turntable (your approved mockup) in that space, with the controls column on the right.</li>
+<li><span class="tag bug">bug</span>The output button says "This phone" on a PC. It should say "This PC" or the device's name.</li>
+<li><span class="tag chk">check</span>The button shows Play while the song is playing.</li>
+<li><span class="tag look">look</span>There's no "Most replayed" marker on the seek bar. The right-hand time is the length (3:38), where the phone counts down (−2:51).</li>
+<li><span class="tag look">look</span>The controls are small. The phone's are large, with the play button the strongest. Like is a star here and a heart in the player bar; the phone uses a star in both.</li>
+<li><span class="tag bug">bug</span>A lone ▾ arrow with no label sits at the top left.</li>
+<li><span class="tag look">look</span>The phone shows the current lyric line under the title; desktop has a "No lyrics" row. This needs checking again with a song that has lyrics.</li>
+<li><span class="tag look">look</span>The queue (phone): "Continue playing", "About 4 min left", remove and drag handles, and four mode buttons at the top. Desktop's queue panel isn't open in this picture; it gets its own picture in the full-player round.</li>
+</ol>
+
+<h2 id="playlist">4. Playlist</h2>
+<div class="pair"><figure><img src="img/05-Playlist-1440x900-1.0.jpg" alt="Desktop playlist"><figcaption>Desktop now</figcaption></figure><div></div></div>
+<ol class="diff">
+<li><span class="tag look">look</span>The cover fills the left half and looks soft. The title, Play and the action buttons hang off its bottom edge, half cut off.</li>
+<li><span class="tag look">look</span>The "Play" pill is small next to the round buttons. On the phone, Play is the biggest button.</li>
+<li><span class="tag ok">ok</span>Song rows, durations and the "Search this playlist" field read well.</li>
+</ol>
+
+<h2 id="library">5. Library</h2>
+<div class="pair"><figure><img src="img/04-Library-1440x900-1.0.jpg" alt="Desktop library"><figcaption>Desktop now</figcaption></figure><div></div></div>
+<ol class="diff">
+<li><span class="tag look">look</span>The Downloads card shows a grid of grey circles when it has no songs. It should show an icon, like "On this PC".</li>
+<li><span class="tag ask">ask</span>Playlists show as a table (Title, Songs, Total length). Tiles with covers, like Home, would match the phone. Table or tiles?</li>
+<li><span class="tag look">look</span>"+ New playlist" here and a "+" in the sidebar do the same thing. The guide has one "New playlist" pill in the sidebar.</li>
+</ol>
+
+<h2 id="search">6. Search</h2>
+<div class="pair"><figure><img src="img/03-Search-1440x900-1.0.jpg" alt="Desktop search"><figcaption>Desktop now</figcaption></figure><div></div></div>
+<ol class="diff">
+<li><span class="tag look">look</span>With search moving to the top bar, this page becomes the results page only. Before you type, it's a large empty black page with one hint line. Recent searches or browse moods would fill it.</li>
+</ol>
+
+<h2 id="settings">7. Settings</h2>
+<div class="pair">
+<figure><img src="img/10-Settings-1440x900-1.0.jpg" alt="Desktop settings"><figcaption>Desktop now</figcaption></figure>
+<div class="guides"><figure><img src="img/phone-settings.jpg" alt="Phone settings"><figcaption>Phone</figcaption></figure><figure><img src="img/phone-look.jpg" alt="Phone Look and feel"><figcaption>Phone Look &amp; feel</figcaption></figure></div>
+</div>
+<ol class="diff">
+<li><span class="tag look">look</span>The phone's Quick row (Automix, Boost, Saver, Haptics as bright toggles) is missing. Haptics has no PC meaning, so it would be three buttons.</li>
+<li><span class="tag look">look</span>Tiles are near-black with a faint tint. The phone's are glass over the colour wash, with the icon in a coloured circle.</li>
+<li><span class="tag look">look</span>"Downloads &amp; data" says "256.0 MB cache". That fixed cap is behaviour item B2 below.</li>
+</ol>
+
+<h2 id="account">8. Account</h2>
+<div class="pair"><figure><img src="img/11-Account-1440x900-1.0.jpg" alt="Desktop account"><figcaption>Desktop now</figcaption></figure><div></div></div>
+<ol class="diff">
+<li><span class="tag bug">bug</span>"WebView2 sign-in is unavailable…" shows even while signed in. It should only appear when you try to sign in and can't.</li>
+<li><span class="tag look">look</span>A "Back" chip floats above the title, and the page is one small card in a big empty space.</li>
+</ol>
+
+<h2 id="others">9. Podcasts, Radio, Downloads, Encore, Import</h2>
+<div class="pair"><figure><img src="img/06-Podcasts-1440x900-1.0.jpg" alt="Podcasts"><figcaption>Podcasts (empty review data)</figcaption></figure><figure><img src="img/09-Encore-1440x900-1.0.jpg" alt="Encore"><figcaption>Encore (empty review data)</figcaption></figure></div>
+<div class="pair" style="margin-top:14px"><figure><img src="img/07-Radio-1440x900-1.0.jpg" alt="Radio"><figcaption>Radio (empty review data)</figcaption></figure><figure><img src="img/13-Import-1440x900-1.0.jpg" alt="Import"><figcaption>Import playlist</figcaption></figure></div>
+<ol class="diff">
+<li><span class="tag look">look</span>The empty pages use a small boxed card floating near the top. The phone centres a softer empty state on the wash.</li>
+<li><span class="tag look">look</span>Radio's mood chips run off the right edge with no arrows or fade.</li>
+<li><span class="tag look">look</span>Import: the "Back to Library" link is tiny pink text, where the other pages use a "Back" chip. The two should match.</li>
+<li><span class="tag chk">check</span>The pages with content get judged once the review data fills them.</li>
+</ol>
+
+<h2 id="behaviour">10. Behaviour: phone vs desktop</h2>
+<p class="lead">Found by reading both apps' code, not by playing anything (the screen and listening holds stay on). "Confirmed" means the code shows it; "to test" means the feature exists on both but hasn't been tried side by side.</p>
+<div class="wrap"><table>
+<tr><th>#</th><th>Area</th><th>Phone</th><th>Desktop</th><th>Status</th></tr>
+<tr><td>B1</td><td>Song loading</td><td>After a song starts, the rest of it loads in the background (up to 15 minutes ahead; that limit goes in 0.40.0). Seeks are instant and a dropped connection doesn't stop the song.</td><td>It fetches 256 KB pieces only as playback reaches them; nothing loads ahead. A seek waits for the network, and the song stops if the connection drops.</td><td><span class="tag bug">confirmed</span>fix first</td></tr>
+<tr><td>B2</td><td>Cache size</td><td>Follows free space on the phone.</td><td>A fixed 256 MiB cap (<code>DesktopAudioCache.kt:52</code>).</td><td><span class="tag bug">confirmed</span>fix with B1</td></tr>
+<tr><td>B3</td><td>Automix</td><td>Analyses the whole song once it has loaded.</td><td>Analysis waits for the whole song ("WaitingForAcquiredAudio"). Because of B1 the whole song may never arrive, so blends may quietly fall back to a plain crossfade.</td><td><span class="tag chk">likely</span>test after B1</td></tr>
+<tr><td>B4</td><td>Output label</td><td>"This phone"</td><td>Also "This phone"</td><td><span class="tag bug">confirmed</span></td></tr>
+<tr><td>B5</td><td>Like icon</td><td>A star everywhere</td><td>A star in the player, a heart in the bar</td><td><span class="tag look">confirmed</span></td></tr>
+<tr><td>B6</td><td>Sign-in notice</td><td>Shown only when signing in fails</td><td>Shown on Account always when WebView2 is missing</td><td><span class="tag bug">confirmed</span></td></tr>
+<tr><td>B7</td><td>Seek, queue edits, likes sync, lyrics timing, offline, data saver, keyboard and media keys, volume, sleep timer, skip silence and normalising</td><td colspan="2">Present on both. Each is checked against the phone's code as its screen comes up, and in the app once you allow the Preview window (muted, not signed in).</td><td><span class="tag chk">to test</span></td></tr>
+</table></div>
+
+<h2 id="order">11. Fix order</h2>
+<ol class="diff">
+<li><b>Frame:</b> the top-bar search with Cast and the account picture; the full-width player bar laid out like your picture; the flat sidebar with "New playlist"; the background wash, with the Settings switch to the darker glow. Fixes Home 1–3, 6, 12 and Narrow 1.</li>
+<li><b>Song loading:</b> B1 and B2 (whole song in the background, giving way to seeks, respecting Data saver, the free-space rule instead of 256 MiB), then B3.</li>
+<li><b>Pages, one at a time:</b> Home shelves, then the full player with the turntable, then Playlist, Library, Settings, Search, Account and the rest.</li>
+</ol>
+<p class="lead">Each step comes back to you as guide / before / after, and is committed only after your OK.</p>
+</main></body></html>
