@@ -65,6 +65,11 @@ class CrossfadeDeviceTest {
         var outLane:BlendLanes?=null
         var inLane:BlendLanes?=null
         fun heard(player:ExoPlayer?,lane:BlendLanes?)=player?.let {it.volume*(lane?.gainAt(it.currentPosition*1_000.0)?:1f)}?:0f
+        // How far through its own lane a player's song is: the law is checked there, not on the clock, which 3.4
+        // starts early by the seek's usual delay.
+        fun along(player:ExoPlayer?,lane:BlendLanes?)=if(player==null || lane==null) 1f
+            else ((player.currentPosition*1_000.0-lane.startUs)/(lane.endUs-lane.startUs).coerceAtLeast(1)).toFloat().coerceIn(0f,1f)
+        val laneProgress=mutableListOf<Pair<Float,Float>>()
         var crossfader:Crossfader?=null
         var tailReleased=false
         var visual:SongCrossfade?=null
@@ -125,6 +130,7 @@ class CrossfadeDeviceTest {
                         scope.launch {
                             while(visual===blend) {
                                 samples+=Triple(blend.progress,heard(player,inLane),heard(tail,outLane))
+                                laneProgress+=along(tail,outLane) to along(player,inLane)
                                 retiredSamples+=tailStoppedDuringBlend
                                 sampleTimes+=android.os.SystemClock.elapsedRealtime()
                                 delay(8)
@@ -232,17 +238,18 @@ class CrossfadeDeviceTest {
                             assertTrue("Selected fade became too short: ${handoffDuration}ms for $expected ms; $events; clocks=$clocks",handoffDuration>=expected-250)
                         }
                         samples+=Triple(1f,.8f,0f)
+                        laneProgress+=1f to 1f
                         retiredSamples+=true
                         sampleTimes+=android.os.SystemClock.elapsedRealtime()
                         assertTrue("Sample the entire audio ramp",samples.size>50)
                         for((index,sample) in samples.withIndex()) {
-                            val (progress,incoming,outgoing)=sample
-                            val expected=crossfadeGains(progress)
-                            // 3.1: the lanes follow each song's position, the progress the clock; they agree within a
-                            // few tens of milliseconds of the curve.
-                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expected.first,outgoing,.04f)
-                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expected.first-outgoing)<.04f)
-                            assertEquals(.8f*expected.second,incoming,.04f)
+                            val (_,incoming,outgoing)=sample
+                            // 3.1: each player's level is the law at its own song's place in its lane.
+                            val (outAlong,inAlong)=laneProgress[index]
+                            val expectedOut=crossfadeGains(outAlong).first; val expectedIn=crossfadeGains(inAlong).second
+                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expectedOut,outgoing,.01f)
+                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expectedOut-outgoing)<.01f)
+                            assertEquals(.8f*expectedIn,incoming,.01f)
                         }
                         samples.zipWithNext().forEachIndexed {index,(before,after)->
                             // A slow device reads less often. Between two reads a gain may move by what the curve allows
