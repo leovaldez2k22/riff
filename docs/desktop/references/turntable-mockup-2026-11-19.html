@@ -1,0 +1,149 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Riff turntable mockup</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>body{margin:0;background:#120a0e;font-family:system-ui,Segoe UI,sans-serif;color:#f6eef2}main{max-width:720px;margin:24px auto;padding:0 16px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}button{background:transparent;border:.5px solid rgba(255,255,255,.25);border-radius:8px;cursor:pointer;font:inherit}input[type=range]{accent-color:#ff6fb5}</style></head><body><main><h2 class="sr-only">Interactive mockup of Riff's full player with a spinning record: the tonearm shows progress and seeks, the record scrubs and flicks to skip, section rings jump, and an Automix blend shows two decks.</h2>
+<style>
+.fp{background:#1b0d14;border-radius:16px;padding:16px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:18px;color:#f6eef2}
+.fp .m{color:#c7aab8;font-size:12px}
+.fp button{color:#f6eef2;border-color:rgba(255,255,255,.25)}
+.ib{width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;padding:0;font-size:18px}
+.pop{position:absolute;pointer-events:none;color:#ff6fb5;font-size:46px;transform:translate(-50%,-50%) scale(.3);opacity:0}
+.pop.go{animation:pp .8s ease-out}
+@keyframes pp{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1;transform:translate(-50%,-90%) scale(1.15)}100%{opacity:0;transform:translate(-50%,-160%) scale(1)}}
+.sw{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#c7aab8;cursor:pointer}
+.sw input{accent-color:#ff6fb5}
+</style>
+<div class="fp">
+ <div>
+  <div id="art" style="width:230px;height:230px;border-radius:14px;position:relative;overflow:hidden;background:#8e2b4a">
+   <div id="art2" style="position:absolute;width:150px;height:150px;border-radius:50%;left:40px;top:40px;background:#f2a65a;opacity:.8"></div>
+  </div>
+  <p id="ti" style="font-size:20px;font-weight:500;margin:14px 0 2px">Night drive</p>
+  <p id="ar" class="m" style="font-size:14px;margin:0">Riff Soundscapes</p>
+  <p class="m" style="margin:14px 0 0;line-height:1.6">Drag the record to scrub. Flick it sideways to skip. Drag the tonearm to seek. Click the label to pause, double-click to like. Click a ring to jump to that section.</p>
+ </div>
+ <div>
+  <div style="position:relative">
+   <svg id="tt" viewBox="0 0 330 250" style="width:100%;display:block;touch-action:none;user-select:none">
+    <rect x="6" y="6" width="318" height="238" rx="18" fill="rgba(255,255,255,0.05)" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>
+    <circle cx="140" cy="125" r="109" fill="#0c0709"/>
+    <g id="deck2" style="opacity:0"></g>
+    <g id="deck"></g>
+    <g id="rings"></g>
+    <g id="arm"></g>
+    <text id="hint" x="18" y="236" style="font-size:11px;fill:#c7aab8"></text>
+    <text id="rpm" x="312" y="236" text-anchor="end" style="font-size:11px;fill:#c7aab8"></text>
+   </svg>
+   <i id="pop" class="ti ti-heart pop" aria-hidden="true" style="left:42.4%;top:50%"></i>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
+   <span id="cur" class="m" style="min-width:34px">0:00</span>
+   <input id="seek" type="range" min="0" max="214" step="1" value="0" style="flex:1" aria-label="Seek">
+   <span id="dur" class="m" style="min-width:34px;text-align:right">3:34</span>
+  </div>
+  <div style="display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px">
+   <button class="ib" id="like" aria-label="Like"><i class="ti ti-heart"></i></button>
+   <button class="ib" id="prev" aria-label="Previous"><i class="ti ti-player-skip-back"></i></button>
+   <button class="ib" id="play" aria-label="Play or pause" style="width:52px;height:52px;background:#f6eef2;color:#1b0d14;font-size:22px"><i id="pi" class="ti ti-player-pause"></i></button>
+   <button class="ib" id="next" aria-label="Next"><i class="ti ti-player-skip-forward"></i></button>
+   <button class="ib" id="mix" aria-label="Preview an Automix blend"><i class="ti ti-arrows-shuffle-2"></i></button>
+  </div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px">
+   <label class="sw"><input type="checkbox" id="crk"> Vinyl sound</label>
+   <span id="crkn" class="m"></span>
+   <button id="mixb" style="font-size:12px;padding:4px 10px">Preview an Automix blend</button>
+  </div>
+ </div>
+</div>
+<script>
+(function(){
+const S=[
+ {t:'Night drive',a:'Riff Soundscapes',d:214,bpm:92,c1:'#8e2b4a',c2:'#f2a65a',s:[[0,'Intro'],[18,'Verse'],[52,'Chorus'],[84,'Verse'],[118,'Chorus'],[152,'Bridge'],[176,'Chorus'],[204,'Outro']]},
+ {t:'Glass harbour',a:'The Synth Collective',d:187,bpm:128,c1:'#1f5f7a',c2:'#7fd3c4',s:[[0,'Intro'],[12,'Verse'],[40,'Chorus'],[70,'Verse'],[98,'Chorus'],[126,'Drop'],[160,'Outro']]},
+ {t:'Slow bloom',a:'Amber Lane',d:241,bpm:74,c1:'#5a3b8c',c2:'#e7a3d8',s:[[0,'Intro'],[24,'Verse'],[66,'Chorus'],[104,'Verse'],[146,'Chorus'],[190,'Bridge'],[220,'Outro']]}];
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id),svg=$('tt');
+const C={x:140,y:125},P={x:300,y:30},L=172,RO=100,RI=46;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let i=0,t=0,playing=true,vel=0,ang=0,ang2=0,liked=new Set(),slide=0,anim=null,blend=null,drag=null,seekHeld=false;
+const song=()=>S[i],nx=()=>(i+1)%S.length;
+const rOf=(tt,d)=>RO-(tt/d)*(RO-RI);
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function el(n,a){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e}
+function buildDeck(g,sg,id){
+ g.innerHTML='';
+ g.appendChild(el('circle',{cx:140,cy:125,r:104,fill:'#121014',class:'rec'}));
+ for(let k=0;k<20;k++){const r=RI+3+k*2.75;const loud=.04+.07*Math.abs(Math.sin(k*.9+sg.bpm*.03));g.appendChild(el('circle',{cx:140,cy:125,r:r,fill:'none',stroke:'rgba(255,255,255,'+loud.toFixed(3)+')','stroke-width':1.6}))}
+ g.appendChild(el('circle',{cx:140,cy:125,r:38,fill:sg.c1,class:'lab'}));
+ g.appendChild(el('circle',{cx:140,cy:125,r:22,fill:sg.c2,opacity:.75,class:'lab'}));
+ const p=el('path',{id:'lp'+id,d:'M 140 125 m -30 0 a 30 30 0 1 1 60 0 a 30 30 0 1 1 -60 0',fill:'none'});g.appendChild(p);
+ const tx=el('text',{style:'font-size:7px;fill:#fff;letter-spacing:.5px'});const tp=el('textPath',{href:'#lp'+id});tp.textContent=sg.t+'  \u00b7  '+sg.a+'  \u00b7';tx.appendChild(tp);g.appendChild(tx);
+ g.appendChild(el('circle',{cx:140,cy:125,r:3,fill:'#d8cfd4'}));
+}
+function buildRings(){
+ const g=$('rings');g.innerHTML='';const sg=song();
+ sg.s.forEach((x,k)=>{const r=rOf(x[0],sg.d);
+  const vis=el('circle',{cx:140,cy:125,r:r,fill:'none',stroke:'rgba(255,111,181,0.35)','stroke-width':k?1:0,'data-k':k,class:'rv'});
+  const hit=el('circle',{cx:140,cy:125,r:r,fill:'none',stroke:'transparent','stroke-width':6,style:'cursor:pointer'});
+  hit.addEventListener('pointerenter',()=>hover=k);hit.addEventListener('pointerleave',()=>hover=null);
+  hit.addEventListener('pointerdown',e=>{e.stopPropagation()});
+  hit.addEventListener('click',e=>{e.stopPropagation();t=x[0]});
+  if(k){g.appendChild(vis);g.appendChild(hit)}});
+}
+let hover=null;
+function load(k){i=k;t=0;const sg=song();$('ti').textContent=sg.t;$('ar').textContent=sg.a;$('art').style.background=sg.c1;$('art2').style.background=sg.c2;
+ $('seek').max=sg.d;$('dur').textContent=fmt(sg.d);buildDeck($('deck'),sg,'a');buildRings();setLike()}
+function setLike(){const on=liked.has(i);$('like').style.color=on?'#ff6fb5':'#f6eef2';$('like').style.borderColor=on?'#ff6fb5':'rgba(255,255,255,.25)'}
+function needle(r){const dx=C.x-P.x,dy=C.y-P.y,d=Math.hypot(dx,dy),a=(L*L-r*r+d*d)/(2*d),h=Math.sqrt(Math.max(0,L*L-a*a));const bx=P.x+a*dx/d,by=P.y+a*dy/d;return{x:bx+h*dy/d,y:by-h*dx/d}}
+function drawArm(){const g=$('arm');const r=drag&&drag.k==='arm'?drag.r:rOf(t,song().d);const n=needle(r);const lift=drag&&drag.k==='arm'?-4:0;
+ g.innerHTML='';g.appendChild(el('circle',{cx:P.x,cy:P.y,r:13,fill:'#2a2226',stroke:'rgba(255,255,255,.2)'}));
+ g.appendChild(el('line',{x1:P.x,y1:P.y,x2:n.x,y2:n.y+lift,stroke:'#cfc6cb','stroke-width':3.2,'stroke-linecap':'round'}));
+ g.appendChild(el('circle',{cx:n.x,cy:n.y+lift,r:6,fill:'#ff6fb5'}));
+ const h=el('circle',{cx:n.x,cy:n.y+lift,r:14,fill:'transparent',style:'cursor:grab'});h.addEventListener('pointerdown',armDown);g.appendChild(h)}
+function pt(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+function armDown(e){e.stopPropagation();svg.setPointerCapture(e.pointerId);drag={k:'arm',r:rOf(t,song().d)}}
+function recDown(e){const p=pt(e);const dist=Math.hypot(p.x-C.x,p.y-C.y);if(dist>106)return;
+ if(dist<38){labelClick();return}
+ svg.setPointerCapture(e.pointerId);drag={k:'rec',a:Math.atan2(p.y-C.y,p.x-C.x),x0:e.clientX,t0:performance.now(),tt:t}}
+let clickT=null;
+function labelClick(){if(clickT){clearTimeout(clickT);clickT=null;liked.add(i);setLike();const pp=$('pop');pp.classList.remove('go');void pp.offsetWidth;pp.classList.add('go');return}
+ clickT=setTimeout(()=>{clickT=null;toggle()},260)}
+svg.addEventListener('pointerdown',recDown);
+svg.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(e);
+ if(drag.k==='arm'){drag.r=Math.min(RO,Math.max(RI,Math.hypot(p.x-C.x,p.y-C.y)))}
+ else{const a=Math.atan2(p.y-C.y,p.x-C.x);let da=(a-drag.a)*180/Math.PI;if(da>180)da-=360;if(da<-180)da+=360;drag.a=a;ang+=da;t=Math.min(song().d,Math.max(0,t+da/360*8))}});
+svg.addEventListener('pointerup',e=>{if(!drag)return;
+ if(drag.k==='arm'){const sg=song();t=(RO-drag.r)/(RO-RI)*sg.d}
+ else{const dx=e.clientX-drag.x0,dt=performance.now()-drag.t0;if(Math.abs(dx)>70&&dt<450){t=drag.tt;flick(dx<0?1:-1)}}
+ drag=null});
+function flick(dir){if(anim)return;anim={p:0,dir:dir,swapped:false}}
+function toggle(){playing=!playing;$('pi').className='ti '+(playing?'ti-player-pause':'ti-player-play')}
+$('play').onclick=toggle;$('next').onclick=()=>flick(1);$('prev').onclick=()=>flick(-1);
+$('like').onclick=()=>{liked.has(i)?liked.delete(i):liked.add(i);setLike()};
+const seek=$('seek');seek.addEventListener('pointerdown',()=>seekHeld=true);seek.addEventListener('pointerup',()=>seekHeld=false);seek.addEventListener('input',()=>t=+seek.value);
+$('crk').onchange=e=>{$('crkn').textContent=e.target.checked?'Soft crackle and warmth (new audio work)':''};
+function startBlend(){if(blend||anim)return;buildDeck($('deck2'),S[nx()],'b');blend={p:0}}
+$('mix').onclick=startBlend;$('mixb').onclick=startBlend;
+let last=performance.now();
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;const sg=song();
+ const base=reduce?0:200*(sg.bpm/110);const target=playing&&!(drag&&drag.k)?base:0;
+ vel+=(target-vel)*Math.min(1,dt*(playing?2:1.4));ang+=vel*dt;
+ if(!drag&&!anim){const speed=reduce?(playing?1:0):(base?vel/base:0);t+=dt*speed;if(t>=sg.d)flick(1)}
+ if(anim){anim.p+=dt/0.32;if(!anim.swapped&&anim.p>=1){anim.swapped=true;load((i+anim.dir+S.length)%S.length);anim.p=1}
+  if(!anim.swapped)slide=-anim.dir*360*anim.p*anim.p;else{const q=Math.max(0,2-anim.p);slide=anim.dir*360*q*q;if(anim.p>=2){anim=null;slide=0}}}
+ const d2=$('deck2');
+ if(blend){blend.p+=dt/6;const e=Math.min(1,blend.p*3);ang2+=base*dt;d2.style.opacity=Math.min(1,blend.p*4);
+  d2.setAttribute('transform','translate('+(250-150*e).toFixed(1)+' 0) scale(1)');
+  d2.firstElementChild&&d2.querySelectorAll('*').forEach(()=>{});
+  d2.setAttribute('transform','translate('+(250-140*e).toFixed(1)+' 0) rotate('+ang2.toFixed(1)+' 140 125)');
+  $('deck').style.opacity=(1-Math.max(0,blend.p-.3)/0.7).toFixed(2);
+  if(blend.p>=1){blend=null;d2.style.opacity=0;$('deck').style.opacity=1;load(nx())}}
+ $('deck').setAttribute('transform','translate('+slide.toFixed(1)+' 0) rotate('+(ang%360).toFixed(1)+' 140 125)');
+ $('rings').setAttribute('transform','translate('+slide.toFixed(1)+' 0)');
+ const cs=sg.s.filter(x=>x[0]<=t).pop();
+ document.querySelectorAll('#rings .rv').forEach(c=>{const k=+c.getAttribute('data-k');c.setAttribute('stroke',k===hover?'#ff6fb5':(sg.s[k]===cs?'rgba(255,111,181,0.75)':'rgba(255,111,181,0.3)'));c.setAttribute('stroke-width',k===hover?2.2:1)});
+ $('hint').textContent=blend?'Automix: blending into '+S[nx()].t+'  \u2022  '+Math.round(blend.p*100)+'%':(hover!=null?'Jump to '+sg.s[hover][1]+' at '+fmt(sg.s[hover][0]):'Now: '+(cs?cs[1]:'')+(playing?'':'  \u2022  paused'));
+ $('rpm').textContent=sg.bpm+' BPM \u00b7 spin follows tempo';
+ drawArm();$('cur').textContent=fmt(t);if(!seekHeld)seek.value=Math.round(t);
+ requestAnimationFrame(frame)}
+load(0);requestAnimationFrame(frame);
+})();
+</script></main></body></html>

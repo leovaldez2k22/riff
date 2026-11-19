@@ -451,3 +451,25 @@ Answers about the picture:
 2. **Player bar: full width, as pictured.** Along the bottom edge on the same colour wash, not a floating pill. Left: previous, play, next and the time. Middle: artwork, title, "artist · album · year", like and the menu. Right: volume, repeat, shuffle and the arrow that opens the full player.
 3. **Background: a setting.** The artwork wash (the whole window takes a blurred wash of the playing song's artwork) and the darker time-of-day glow are both kept; Settings → Look & feel gets a choice between them.
 4. **Tile titles: below the artwork.** Already so in `ProviderTile` (title in white, grey second line); only its doc comment still says "inside", to correct. Change any tile that still prints its name inside the artwork.
+
+### The full player's turntable (owner, 19 November)
+
+The empty space above the full player's controls gets a spinning record. Approved picks (mockup: [references/turntable-mockup-2026-11-19.html](references/turntable-mockup-2026-11-19.html)):
+
+1. **Tonearm as progress and seek.** The needle moves from the outer edge inward as the song plays; drag the arm and drop it anywhere on the record to jump there. Lifting it off the record pauses.
+2. **Drag the record to scrub**, forwards or backwards (about 8 s per turn), with a **DJ scratch sound**: the song is heard at the dragged speed and direction while held.
+3. **Flick sideways to skip:** the record slides out and the next (or previous) song's record slides in. The skip buttons use the same slide.
+4. **The label plays and pauses.** On pause the record slows to a stop, and on play it spins back up; the sound slows and speeds up with it.
+6. **Grooves show the song's sections** as rings (intro, verse, chorus, bridge, outro), from Riff+'s whole-song structure where it has one, otherwise from the analysis that exists; click a ring to jump there. Louder parts look denser.
+7. **The song's artwork is the label**, with the title and artist printed round it.
+8. **Spin speed follows the tempo** (the BPM Automix measures), so a slow song turns slower.
+10. **Two decks during an Automix blend:** the next song's record comes in beside the first and they cross-fade.
+11. **Double-click the label to like**, with a heart popping out of the record.
+12. **Vinyl sound:** an optional soft crackle and warmth (a Look & feel or Sound setting, off by default).
+
+Also decided:
+
+- **When the queue or lyrics open, the record goes away too**; it comes back when they close.
+- **Reduced motion:** the record does not spin; the tonearm, rings, label and buttons still work.
+- **Not picked:** a 33 / 45 speed switch (5) and record sleeves for the queue (9).
+- **New audio work:** the DJ scratch (2, 4) and vinyl sound (12) need new audio processing on the desktop engine. They are built only once the owner lifts the listening hold, and checked by ear by the owner. The rest is UI over existing commands.
