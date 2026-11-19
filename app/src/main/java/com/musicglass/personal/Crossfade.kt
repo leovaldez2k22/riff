@@ -174,6 +174,42 @@ internal class SeekToSound(private val seekAtMs: Long, private val targetMs: Lon
     }
 }
 
+/** Automix plan 3.4: the seek delay assumed for a source with no blends yet (0.1's lines on the owner's phone). */
+internal const val SEEK_LEAD_SEED_MS = 120L
+/** 3.4: how many of a source's last delays the median is taken over. */
+internal const val SEEK_LEAD_KEEP = 10
+/** 3.4: no lead is longer than this, whatever a stalled network once took. */
+internal const val SEEK_LEAD_MAX_MS = 1_000L
+
+/**
+ * Automix plan 3.4 (AM-27): the usual delay from a blend's seek to its incoming song's sound, per source kind (file,
+ * cache, network): the median of the last [SEEK_LEAD_KEEP], or [SEEK_LEAD_SEED_MS] before there are any. In memory.
+ */
+internal class SeekLead {
+    private val recent = HashMap<String, ArrayDeque<Long>>()
+    @Synchronized fun note(source: String, delayMs: Long) {
+        val delays = recent.getOrPut(source) { ArrayDeque() }
+        delays.addLast(delayMs.coerceIn(0, SEEK_LEAD_MAX_MS))
+        while (delays.size > SEEK_LEAD_KEEP) delays.removeFirst()
+    }
+    @Synchronized fun leadMs(source: String): Long {
+        val sorted = recent[source]?.sorted()?.takeIf { it.isNotEmpty() } ?: return SEEK_LEAD_SEED_MS
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[middle] else (sorted[middle - 1] + sorted[middle]) / 2
+    }
+}
+
+/** 3.4: how long the handover takes on the clock before its seek ([HANDOFF_STEPS] levels, a step apart). */
+internal const val HANDOFF_MS = (HANDOFF_STEPS - 1) * HANDOFF_STEP_MS
+
+/**
+ * 3.4: whether the handover is due, [remainingMs] of song before the blend's end: [fadeMs] before it, and earlier by
+ * [leadMs] of the clock (the seek's usual delay and the handover's own steps), in song time at [speed], so the incoming
+ * song is heard when its blend is planned to start and not that much later.
+ */
+internal fun handoverDue(remainingMs: Long, fadeMs: Long, leadMs: Long, speed: Float): Boolean =
+    remainingMs <= fadeMs + (leadMs * (if (speed.isFinite() && speed > 0f) speed else 1f)).toLong()
+
 /**
  * Automix plan 0.1: one line per blend. [handoverDeltaMs]: main minus tail position when the handover began;
  * [seekToSoundMs]: [SeekToSound], null when the blend ended first; [source]: where the incoming song's start came from.
@@ -324,6 +360,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     private var activeTail:ExoPlayer?=null
     private var expectedTransition:String?=null
     private var expectedSeek:String?=null
+    /** Automix plan 3.4: each source's usual seek delay, from this service's blends. */
+    internal val seekLead=SeekLead()
     private val preferenceListener=android.content.SharedPreferences.OnSharedPreferenceChangeListener {_,key->
         if(key=="enabled" && !prefs.getBoolean("enabled",false)) cancel()
         // Duration may change after the outgoing decoder has already been prepared.
@@ -468,6 +506,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 log("crossfade_skipped reason=tail_seek_not_ready ahead=${target-main.currentPosition} tailState=${tail.playbackState} mainState=${main.playbackState}");return
             }
             tail.play()
+            // 3.4: where the incoming song will come from decides how early the handover starts.
+            val leadKind=runCatching { source(main.getMediaItemAt(main.nextMediaItemIndex)) }.getOrDefault("unknown")
+            val leadMs=seekLead.leadMs(leadKind)+HANDOFF_MS
             // READY/isPlaying may initially use the software clock before AudioTrack timestamps
             // settle. Warm up muted before checking alignment against the playing decoder.
             val clockStarted=clock()
@@ -512,7 +553,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                         val desired=if(correction==1f) parameters
                             else PlaybackParameters(parameters.speed*correction,parameters.pitch)
                         if(tail.playbackParameters!=desired) tail.playbackParameters=desired
-                        if(endMs-main.currentPosition<=fadeMs && synchronizer.ready(now))
+                        if(handoverDue(endMs-main.currentPosition,fadeMs,leadMs,main.playbackParameters.speed) && synchronizer.ready(now))
                             return@withTimeoutOrNull true
                         wait(10)
                     }
@@ -536,7 +577,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             val echoOut=plan?.echo
             val echoCut=echoOut?.let {((it.cutMs-(endMs-overlap)).toFloat()/overlap).coerceIn(0f,1f)}
             // 1.3: the overlap is song time; the blend's clock is real time. The echo's cut is a share of either.
-            val clockMs=blendClockMs(overlap,main.playbackParameters.speed)
+            // 3.4: the handover starts early by the lead; the blend's clock covers it, so its end is the songs' end.
+            val earlyMs=(endMs-main.currentPosition-overlap).coerceAtLeast(0)
+            val clockMs=blendClockMs(overlap+earlyMs,main.playbackParameters.speed)
             val held=owner.take(item.mediaId,incomingId,clockMs,main.volume,clock(),echoCut)
             if(held==null) {log("crossfade_skipped reason=level_owned");return}
             grant=held
@@ -578,7 +621,11 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                     if(stalledSince==null) stalledSince=now
                     if(now-stalledSince>=15_000) {log("crossfade_cancelled reason=incoming_stalled");break}
                 }
-                sound.observe(now,main.isPlaying,main.currentPosition)?.let { log(crossfadeTimingLine(handoverDelta,it,sourceKind)) }
+                sound.observe(now,main.isPlaying,main.currentPosition)?.let {
+                    log(crossfadeTimingLine(handoverDelta,it,sourceKind))
+                    // 3.4: the next blend from this source starts by what this one took.
+                    seekLead.note(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,it)
+                }
                 // Someone else ended the blend and has the level back: write nothing more.
                 val levels=owner.levels(held,clock(),main.isPlaying,tail.isPlaying)?:break
                 // 3.1: the levels are the lanes' now; the clock keeps only the visuals and the end. An outgoing song
