@@ -29,6 +29,7 @@ internal sealed interface DesktopCommand {
     data class SetFrostedGlass(val enabled:Boolean):Shell
     data class SetFrostIntensity(val value:Float):Shell
     data class SetAccent(val key:String,val tint:Boolean=true):Shell
+    data class SetShellBackground(val key:String):Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data object NavigateBack : Shell
     data object NavigateForward : Shell
@@ -208,6 +209,7 @@ internal data class HostSnapshot(
     /** R3.4 accent preset key and whether it tints the app (PLAN 12.19); artwork backgrounds never change. */
     val accent: String = "rose",
     val accentTint: Boolean = true,
+    val shellBackground: String = ShellBackground.Wash.key,
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,
     val accountToken:AccountToken?=null,

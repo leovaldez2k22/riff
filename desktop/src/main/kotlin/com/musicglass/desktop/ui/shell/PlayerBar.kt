@@ -43,11 +43,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Recovery R4.7 (vision 1.3): the player bar as a floating `Chrome` pill, 76 dp tall, 12 dp above the window and clear of
- * the sidebar. Left: artwork, title and artist rolling on a song change (M16), and the heart. Middle: previous, the white
- * play circle (Retry on failure, M17) and next, over the seek bar (its lyric while dragging, R3.17). Right, in order:
- * volume (opens the volume pill, G8/M21/M22), lyrics, repeat, shuffle and Sing, plus a temporary "more" button holding
- * the controls the full player inherits (R4.8 removes it).
+ * The player bar, laid out as the owner's Home picture (19 November 2026): a full-width frosted strip along the window's
+ * bottom with the seek bar on its top edge. Left: previous, the white play circle (Retry on failure, M17), next and
+ * "position / length". Middle: artwork, title and "artist · album" rolling on a song change (M16), the heart and the song's
+ * menu. Right: lyrics, Sing, volume (the wheel opens the volume pill, G8/M21/M22), repeat, shuffle and the arrow that
+ * opens the full player.
  */
 @Composable
 internal fun PlayerBar(
@@ -85,82 +85,88 @@ internal fun PlayerBar(
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height)
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
-    val leftBlockWidth=minOf(RiffPlayerBar.leftWidth,maxWidth*.30f)
-    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(RiffRadius.pill), readPage = true) {
-        Row(Modifier.fillMaxSize().onGloballyPositioned { barBounds = it.boundsInWindow() }
+    var menuRequests by remember { mutableIntStateOf(0) }
+    // Owner, 19 November 2026 (Home picture): one full-width strip along the window's bottom, frosted over the page.
+    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(RiffPlayerBar.corner), readPage = true) {
+        // A dark veil inside the glass, so the page behind reads as colour, not as words under the bar's own text.
+        Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = RiffPlayerBar.veil))
+            .onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {
-            // Left: artwork, the rolling title and artist, and the heart.
-            Row(Modifier.width(leftBlockWidth).height(RiffPlayerBar.height)
-                .riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
-                verticalAlignment = Alignment.CenterVertically) {
-                RiffSongContextMenu(currentTrack) {
-                    val cover = LocalPlayerCover.current
-                    val barArtwork = LocalPlayerBarArtwork.current
-                    Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
-                        animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "bar artwork") {
-                        Box(Modifier.size(RiffPlayerBar.artwork).graphicsLayer { alpha = RiffOpacity.opaque - cover }
-                            .onGloballyPositioned { barArtwork.value = it.boundsInWindow() }
-                            .clip(RoundedCornerShape(RiffPlayerBar.artworkCorner))
-                            .semantics { contentDescription = "Bar artwork" }
-                            .trackArtwork(currentTrack))
-                    }
-                }
-                Spacer(Modifier.width(RiffDesktop.cardInset))
-                Column(Modifier.weight(1f)) {
-                    AnimatedContent(targetState = currentTrack,
-                        transitionSpec = {
-                            (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) +
-                                slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) { it / 6 }) togetherWith
-                                (fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) +
-                                    slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { -it / 6 })
-                        }, label = "bar title") { song ->
-                        RiffText(song.title, style = RiffText.rowTitle, color = RiffColors.white)
-                    }
-                    AnimatedContent(targetState = status?.text ?: currentTrack.artist,
-                        transitionSpec = {
-                            fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
-                                fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                        }, label = "bar status") { line ->
-                        RiffText(line, style = RiffText.subtitle,
-                            color = if (status?.failed == true) RiffColors.pink else RiffColors.muted,
-                            modifier = Modifier.semantics { contentDescription = "Playback status" })
-                    }
-                }
-                BarLikeButton(currentTrack)
-            }
-            // Middle: transport and the seek bar.
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffDesktop.rowInset)) {
-                    BarIcon(RiffIcons.Previous, "Previous", onPrevious)
-                    val retry = status?.retry == true
-                    RiffTooltip(if (retry) "Retry" else if (isPlaying) "Pause" else "Play", "Space") {
-                        Box(Modifier.size(RiffPlayerBar.play).clip(CircleShape).background(RiffColors.white)
-                            .riffClickable(role = Role.Button,
-                                onClickLabel = if (retry) "Retry" else if (isPlaying) "Pause" else "Play", hover = HoverKind.None,
-                                onClick = onTogglePlay)
-                            .semantics { contentDescription = if (retry) "Retry" else if (isPlaying) "Pause" else "Play" },
-                            contentAlignment = Alignment.Center) {
-                            AnimatedContent(targetState = if (retry) "retry" else if (isPlaying) "pause" else "play",
-                                transitionSpec = {
-                                    (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) + androidx.compose.animation.scaleIn(
-                                        GlassMotion.timed(GlassMotion.selectionMs, motion), initialScale = .85f)) togetherWith
-                                        fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                                }, label = "play icon") { kind ->
-                                RiffIcon(if (kind == "retry") RiffIcons.Refresh else if (kind == "pause") RiffIcons.Pause else RiffIcons.Play,
-                                    tint = RiffColors.ink, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
-                            }
+            // Left: previous, the play circle, next, then "position / length".
+            Row(Modifier.width(RiffPlayerBar.leftWidth), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
+                BarIcon(RiffIcons.Previous, "Previous", onPrevious)
+                val retry = status?.retry == true
+                RiffTooltip(if (retry) "Retry" else if (isPlaying) "Pause" else "Play", "Space") {
+                    Box(Modifier.size(RiffPlayerBar.play).clip(CircleShape).background(RiffColors.white)
+                        .riffClickable(role = Role.Button,
+                            onClickLabel = if (retry) "Retry" else if (isPlaying) "Pause" else "Play", hover = HoverKind.None,
+                            onClick = onTogglePlay)
+                        .semantics { contentDescription = if (retry) "Retry" else if (isPlaying) "Pause" else "Play" },
+                        contentAlignment = Alignment.Center) {
+                        AnimatedContent(targetState = if (retry) "retry" else if (isPlaying) "pause" else "play",
+                            transitionSpec = {
+                                (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) + androidx.compose.animation.scaleIn(
+                                    GlassMotion.timed(GlassMotion.selectionMs, motion), initialScale = .85f)) togetherWith
+                                    fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                            }, label = "play icon") { kind ->
+                            RiffIcon(if (kind == "retry") RiffIcons.Refresh else if (kind == "pause") RiffIcons.Pause else RiffIcons.Play,
+                                tint = RiffColors.ink, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                         }
                     }
-                    BarIcon(RiffIcons.Next, "Next", onNext)
                 }
-                Spacer(Modifier.height(RiffDesktop.microInset))
-                Box(Modifier.widthIn(max = RiffPlayerBar.seekMax).fillMaxWidth()) {
-                    PlayerTimeline(position, currentTrack.durationMs, onSeek, target?.positionMs, onReplayJump,
-                        seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it })
+                BarIcon(RiffIcons.Next, "Next", onNext)
+                Spacer(Modifier.width(RiffDesktop.compactGap))
+                BarTime(position, currentTrack.durationMs)
+            }
+            // Middle: artwork, title, "artist · album", like and the song's menu, centred in the space left.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Row(Modifier.widthIn(max = RiffPlayerBar.middleMax), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f, fill = false)) { RiffSongContextMenu(currentTrack, openRequests = menuRequests) {
+                        Row(Modifier.riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            val cover = LocalPlayerCover.current
+                            val barArtwork = LocalPlayerBarArtwork.current
+                            Crossfade(targetState = currentTrack.artworkKey ?: currentTrack.id,
+                                animationSpec = GlassMotion.timed(GlassMotion.artworkMs, motion), label = "bar artwork") {
+                                Box(Modifier.size(RiffPlayerBar.artwork).graphicsLayer { alpha = RiffOpacity.opaque - cover }
+                                    .onGloballyPositioned { barArtwork.value = it.boundsInWindow() }
+                                    .clip(RoundedCornerShape(RiffPlayerBar.artworkCorner))
+                                    .semantics { contentDescription = "Bar artwork" }
+                                    .trackArtwork(currentTrack))
+                            }
+                            Spacer(Modifier.width(RiffDesktop.cardInset))
+                            Column(Modifier.weight(1f, fill = false).widthIn(max = RiffPlayerBar.textMax)) {
+                                AnimatedContent(targetState = currentTrack,
+                                    transitionSpec = {
+                                        (fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) +
+                                            slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, motion)) { it / 6 }) togetherWith
+                                            (fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) +
+                                                slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { -it / 6 })
+                                    }, label = "bar title") { song ->
+                                    RiffText(song.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
+                                }
+                                AnimatedContent(targetState = status?.text ?: barSubtitle(currentTrack),
+                                    transitionSpec = {
+                                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                                    }, label = "bar status") { line ->
+                                    RiffText(line, style = RiffText.subtitle,
+                                        color = if (status?.failed == true) RiffColors.pink else RiffColors.muted, maxLines = 1,
+                                        modifier = Modifier.semantics { contentDescription = "Playback status" })
+                                }
+                            }
+                        }
+                    } }
+                    Spacer(Modifier.width(RiffDesktop.compactGap))
+                    BarLikeButton(currentTrack)
+                    BarIcon(RiffIcons.More, "More for this song") { menuRequests++ }
                 }
             }
-            // Right, in the vision's order.
+            // Right: lyrics and Sing (Riff's own), then volume, repeat, shuffle and the arrow that opens the full player.
             Row(Modifier.widthIn(min = RiffPlayerBar.rightMin), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                BarIcon(RiffIcons.Lyrics, "Lyrics", onLyrics)
+                ToggleBarIcon(RiffIcons.Sing, "Sing", isSing, onSing, RiffIcons.Sing)
                 Box(Modifier.onGloballyPositioned { volumeIcon = it.boundsInWindow() }
                     .hoverable(iconSource)
                     .onPointerEvent(PointerEventType.Scroll) { event ->
@@ -181,13 +187,17 @@ internal fun PlayerBar(
                     .focusable()) {
                     BarIcon(RiffIcons.Volume, "Volume", { volumeOpen = !volumeOpen })
                 }
-                BarIcon(RiffIcons.Lyrics, "Lyrics", onLyrics)
                 ToggleBarIcon(RiffIcons.RepeatOne, "Repeat: $repeatMode", repeatMode != RepeatMode.Off, onToggleRepeat,
                     if (repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat)
                 ToggleBarIcon(RiffIcons.Shuffle, "Shuffle", isShuffle, onToggleShuffle, RiffIcons.Shuffle)
-                ToggleBarIcon(RiffIcons.Sing, "Sing", isSing, onSing, RiffIcons.Sing)
+                BarIcon(RiffIcons.ExpandUp, "Expand the player", onOpenFocusedPlayer)
             }
         }
+    }
+    // The seek bar along the bar's top edge, full width, as in the picture; its lyric still floats above while dragging.
+    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().offset(y = -RiffPlayerBar.seekOverhang)) {
+        PlayerTimeline(position, currentTrack.durationMs, onSeek, target?.positionMs, onReplayJump,
+            seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false)
     }
     // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
     seekDrag?.let { drag ->
@@ -214,11 +224,23 @@ internal fun PlayerBar(
         val half = with(density) { RiffPlayerBar.volumeWidth.toPx() / 2f }
         val centreX = (volumeIcon.left + volumeIcon.right) / 2f
         val anchor = if (barBounds != Rect.Zero && volumeIcon != Rect.Zero)
-            Rect(centreX - half, barBounds.top - gap, centreX + half, barBounds.top - gap) else null
+            Rect(centreX - half, barOrigin.y - gap, centreX + half, barOrigin.y - gap) else null
         if (anchor != null) RiffVolumePill(true, volume, onVolumeChange, anchor, { volumeOpen = false }, {})
     }
 }
 }
+
+/** "position / length", the only part of the left block that reads the clock. */
+@Composable
+private fun BarTime(position: State<Long>, durationMs: Long) {
+    recompositionProbe("dock-clock")
+    val ms by position
+    RiffText("${formatDuration(ms)} / ${formatDuration(durationMs)}", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+}
+
+/** The picture's second line: artist, then album when there is one. */
+internal fun barSubtitle(song: SongItem): String =
+    listOf(song.artist, song.album).filter { it.isNotBlank() }.distinct().joinToString(" \u00b7 ")
 
 private fun Float.sign(): Float = if (this < 0f) -1f else 1f
 

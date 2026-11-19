@@ -36,11 +36,24 @@ internal object ReviewGallery {
         "Paper moons" to "Ivy Hale", "Northern lights" to "Kite Season", "Velvet hour" to "Mara Quinn",
         "Satellite heart" to "The Lowlands", "Golden static" to "Echo Park Radio", "Tidal" to "Noa & the Waves",
         "Afterglow" to "Juniper Row", "Small hours" to "Felix Gray", "Coastline" to "Harbour Lights")
+    /** The cover's 6×6 colour grid, as the app derives it from real artwork, so the window's wash matches the cover. */
+    private val meshes = HashMap<Int, IntArray>()
+    private fun mesh(index: Int): IntArray = meshes.getOrPut(index) {
+        val image = ReviewGallery::class.java.getResourceAsStream("/review-covers/cover-%02d.jpg".format(index))!!.use { javax.imageio.ImageIO.read(it) }
+        val small = java.awt.image.BufferedImage(6, 6, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        small.createGraphics().apply {
+            setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY)
+            drawImage(image.getScaledInstance(6, 6, java.awt.Image.SCALE_AREA_AVERAGING), 0, 0, null); dispose()
+        }
+        IntArray(36) { small.getRGB(it % 6, it / 6) or (0xFF shl 24) }
+    }
     private fun song(index: Int): SongItem {
         val base = FixtureTracks.all[index % FixtureTracks.all.size]
         val (title, artist) = songs[index % songs.size]
         return base.copy(id = "review-$index", title = title, artist = artist, album = "$title (Deluxe)",
-            artworkUrl = coverUrl(index), artworkKey = null)
+            artworkUrl = coverUrl(index), artworkKey = null, deckMesh = mesh(index % COVERS),
+            dominantColor = Color(mesh(index % COVERS)[14]))
     }
     private val tracks = List(12) { song(it) }
     private val catalog = DesktopCatalog(tracks, tracks, listOf(
@@ -64,7 +77,9 @@ internal object ReviewGallery {
         CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
             LocalDesktopCatalog provides catalog, LocalMotionPolicy provides MotionPolicy(true, 1f),
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
-            RiffShellSurface({ snapshot.currentTrack }, snapshot.glassQuality, null) {
+            RiffShellSurface({ snapshot.currentTrack }, snapshot.glassQuality,
+                rememberLivingGlow(snapshot.currentTrack, snapshot.homeMood?.title, rememberPausedFor(snapshot.playWhenReady), snapshot.glassQuality),
+                ShellBackground.of(snapshot.shellBackground)) {
                 Box(Modifier.fillMaxSize()) {
                     val position = remember { mutableStateOf(74_000L) }
                     RiffPlayerHost(snapshot, position, host::dispatch) {
@@ -76,7 +91,9 @@ internal object ReviewGallery {
                     Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak))))
                     TitleBar(TitleBarState(snapshot.windowMode != WindowMode.Main, false, canGoBack = snapshot.canNavigateBack,
-                        canGoForward = snapshot.canNavigateForward), {})
+                        canGoForward = snapshot.canNavigateForward), {}, account = snapshot.accountState, accountName = "Alex",
+                        search = { m -> TopBarSearch(searchScreenState(host, snapshot, catalog), snapshot.currentRoute, host::dispatch,
+                            remember { FocusRequester() }, 0, m) })
                 }
             }
         }
@@ -92,7 +109,7 @@ internal object ReviewGallery {
         }
         val base = host.state.value.copy(reducedMotion = true, accountState = AccountState.SignedIn(AccountProfile("Alex")),
             homeFeed = com.musicglass.data.PageState.Ready(home), currentTrack = tracks.first(), isPlaying = true,
-            queueEntries = tracks.map { QueueEntry(song = it) })
+            queueEntries = tracks.map { QueueEntry(song = it) }, libraryPlaylists = catalog.playlists)
         fun at(route: WorkspaceRoute, args: RouteArgs = RouteArgs()) =
             base.copy(currentRoute = route, navigationEntry = base.navigationEntry.copy(route = route, args = args))
         screen("01-Home", at(WorkspaceRoute.Home))
@@ -108,6 +125,8 @@ internal object ReviewGallery {
         screen("11-Account", at(WorkspaceRoute.Account))
         screen("12-Full-Player", at(WorkspaceRoute.Home).copy(playerOpen = true))
         screen("13-Import", at(WorkspaceRoute.ImportPlaylist))
+        screen("14-Home-Glow", at(WorkspaceRoute.Home).copy(shellBackground = ShellBackground.Glow.key))
+        screen("15-Search-Typed", at(WorkspaceRoute.Search).copy(searchQuery = "night"))
         return files
     }
 }

@@ -38,11 +38,11 @@ class ShellRecompositionTest {
     @After fun clearProbe() { RecompositionProbes.listener = null }
 
     @Test fun homeWithQueueInspector_tickRecomposesOnlyTheDockTime() =
-        assertOnlyDockTimeRecomposes(WorkspaceRoute.Home, InspectorTab.Queue, setOf("shell", "sidebar", "stage", "dock", "dock-time"))
+        assertOnlyDockTimeRecomposes(WorkspaceRoute.Home, InspectorTab.Queue, setOf("shell", "sidebar", "stage", "dock", "dock-time", "dock-clock"))
 
     @Test fun focusedPlayerWithLyricsInspector_tickRecomposesOnlyTheDockTime() =
         assertOnlyDockTimeRecomposes(WorkspaceRoute.FocusedPlayer, InspectorTab.Lyrics,
-            setOf("shell", "sidebar", "stage", "dock", "dock-time"),
+            setOf("shell", "sidebar", "stage", "dock", "dock-time", "dock-clock"),
             expectRoute = WorkspaceRoute.Home, overlay = true)
 
     private fun assertOnlyDockTimeRecomposes(route: WorkspaceRoute, tab: InspectorTab, regions: Set<String>,
@@ -90,7 +90,7 @@ class ShellRecompositionTest {
             val extra = regions.associateWith { (counts[it] ?: 0) - (before[it] ?: 0) }
             assertEquals(100, extra.getValue("dock-time"), "the dock time shows every tick: $extra")
             if("player-time" in regions)assertEquals(100,extra.getValue("player-time"))
-            assertEquals(emptyMap(), extra.filterKeys { it !in setOf("dock-time","player-time") }.filterValues { it != 0 }, "extra recompositions: $extra")
+            assertEquals(emptyMap(), extra.filterKeys { it !in setOf("dock-time","dock-clock","player-time") }.filterValues { it != 0 }, "extra recompositions: $extra")
         } finally {
             scene.close()
         }

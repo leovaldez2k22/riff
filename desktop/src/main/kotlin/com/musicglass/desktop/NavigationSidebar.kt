@@ -45,8 +45,9 @@ internal enum class SidebarSort(val key: String, val label: String) {
 }
 
 /**
- * Recovery R4.6 (vision 1.1): the sidebar as a `Chrome` glass panel: Home, Search, Podcasts, Radio, Library, a
- * divider, every playlist with its header (Sort and New), then the account picture and Settings pinned at the bottom.
+ * Recovery R4.6, revised by the owner's Home picture (19 November 2026): a flat sidebar on the window's wash with Home,
+ * Podcasts, Radio and Library (search is in the top bar), a "New playlist" pill with Sort, then every playlist as two
+ * lines of text.
  * The selection is one `Control` lens gliding over both the destinations and the playlist rows (M12). Narrow (M11) keeps
  * icons and covers only, with the labels fading with the width.
  */
@@ -63,7 +64,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     // The labels fade out over the first 40 % of narrowing and in over the last 40 % of widening (M11).
     val labelAlpha = if (narrowProgress < .5f) motionRamp(1f - narrowProgress, RiffSidebar.LABEL_FADE_IN, 1f)
     else 1f - motionRamp(narrowProgress, 0f, RiffSidebar.LABEL_FADE_OUT)
-    val destinations = listOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
+    val destinations = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
     val selectedKey = sidebarSelection(currentRoute, LocalNavArgs.current, playlists)
     val sorted = remember(playlists, sort) { sortSidebarPlaylists(playlists, sort) }
     // Owner fix 2: rows report window bounds (a lazy row's "parent" is its own slot, so every row used to read
@@ -78,8 +79,8 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     var sortAnchor by remember { mutableStateOf<Rect?>(null) }
     var hovered by remember { mutableStateOf<String?>(null) }
     val narrow = narrowProgress > .5f
-    Box(modifier.fillMaxSize().padding(RiffSidebar.panelInset)
-        .riffGlass(RiffGlassRole.Chrome,RoundedCornerShape(RiffRadius.card))) {
+    // Owner, 19 November 2026 (Home picture): the sidebar is flat on the window's wash, with no panel behind it.
+    Box(modifier.fillMaxSize().padding(RiffSidebar.panelInset)) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
                 Spacer(Modifier.height(RiffDesktop.rowInset))
@@ -99,21 +100,24 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                                 Modifier.onGloballyPositioned { bounds["route:${route.name}"] = it.boundsInWindow() },
                                 onClick = { onNavigate(route) })
                         }
-                        item(key = "divider") {
-                            Box(Modifier.fillMaxWidth().padding(horizontal = RiffSidebar.dividerInset,
-                                vertical = RiffDesktop.compactGap).height(RiffDesktop.hairline)
-                                .background(Color.White.copy(alpha = RiffOpacity.border)))
-                        }
+                        // The "New playlist" pill, with Sort beside it (narrow: one tools button).
                         item(key = "playlists-header") {
-                            Row(Modifier.fillMaxWidth().height(RiffSidebar.row), verticalAlignment = Alignment.CenterVertically) {
-                                if (!narrow) RiffText("Playlists", style = RiffText.subtitle.copy(fontSize = RiffSidebar.headerText),
-                                    color = RiffColors.muted, modifier = Modifier.weight(1f).graphicsLayer { alpha = labelAlpha })
-                                else Spacer(Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth().padding(top = RiffDesktop.rowInset, bottom = RiffDesktop.compactGap),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (!narrow) Row(Modifier.weight(1f).height(RiffSidebar.newPlaylistHeight)
+                                    .clip(RoundedCornerShape(RiffRadius.pill))
+                                    .background(Color.White.copy(alpha = RiffMotionTokens.hoverWash * 2f))
+                                    .riffClickable(role = Role.Button, label = "New playlist", onClick = { creating = true })
+                                    .graphicsLayer { alpha = labelAlpha },
+                                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                                    RiffIcon(RiffIcons.Add, tint = RiffColors.white, modifier = Modifier.size(RiffSidebar.rowIcon))
+                                    Spacer(Modifier.width(RiffDesktop.compactGap))
+                                    RiffText("New playlist", style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle), color = RiffColors.white)
+                                } else Spacer(Modifier.weight(1f))
                                 Box(Modifier.onGloballyPositioned { sortAnchor = it.boundsInWindow() }) {
                                     RiffIconButton(if(narrow)RiffIcons.More else RiffIcons.Sort,
                                         if(narrow)"Playlist tools"else "Sort playlists") { sortMenu = true }
                                 }
-                                if(!narrow)RiffIconButton(RiffIcons.Add, "New playlist", onClick = { creating = true })
                             }
                         }
                         itemsIndexed(sorted, key = { _, playlist -> "playlist:${playlist.id}" }) { _, playlist ->
@@ -163,7 +167,6 @@ private val LIBRARY_PAGES = setOf(WorkspaceRoute.Library, WorkspaceRoute.Downloa
 
 internal fun sidebarSelection(route: WorkspaceRoute, args: RouteArgs, playlists: List<SidebarPlaylist>): String = when {
     route == WorkspaceRoute.Home -> "route:Home"
-    route == WorkspaceRoute.Search -> "route:Search"
     route == WorkspaceRoute.Podcasts -> "route:Podcasts"
     route == WorkspaceRoute.Radio -> "route:Radio"
     route in LIBRARY_PAGES -> "route:Library"
@@ -226,12 +229,13 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
             .padding(horizontal = if (narrow) androidx.compose.ui.unit.Dp(0f) else RiffDesktop.compactGap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.Start) {
-            Box(Modifier.size(RiffSidebar.cover).clip(RoundedCornerShape(RiffSidebar.coverCorner)).background(playlist.cover),
+            // Owner, 19 November 2026 (Home picture): wide rows are two lines of text with no cover; the narrow rail
+            // keeps the coloured initial so each playlist still has something to click.
+            if (narrow) Box(Modifier.size(RiffSidebar.cover).clip(RoundedCornerShape(RiffSidebar.coverCorner)).background(playlist.cover),
                 contentAlignment = Alignment.Center) {
                 RiffText(playlist.title.take(1).uppercase(), style = RiffText.rowTitle, color = RiffColors.white)
             }
             if (!narrow) {
-                Spacer(Modifier.width(RiffDesktop.rowInset))
                 Column(Modifier.weight(1f).graphicsLayer { alpha = labelAlpha }) {
                     RiffText(playlist.title, style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle),
                         color = if (playlist.playing) RiffColors.pink else RiffColors.white)

@@ -318,7 +318,8 @@ fun main(rawArgs: Array<String>) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
-                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality)) {
+                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
+                        ShellBackground.of(hostSnapshot.shellBackground)) {
                     Box(Modifier.fillMaxSize()) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
@@ -359,7 +360,9 @@ fun main(rawArgs: Array<String>) {
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
                                 url?.let { host.artworkRepository?.cachedKeyForUrl(it) }
                             },
-                            onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) })
+                            onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
+                            search = { modifier -> TopBarSearch(searchScreenState(host, hostSnapshot, desktopCatalog),
+                                hostSnapshot.currentRoute, host::dispatch, searchFocusRequester, searchFocusGeneration, modifier) })
                         }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.

@@ -85,14 +85,16 @@ class SidebarTest {
         r.settle()
         val text = r.scene.renderedText()
         assertEquals("Home", text.firstOrNull { it == "Home" }, "Home remains first")
-        val order = listOf("Home", "Search", "Podcasts", "Radio", "Library", "Playlists")
+        // Owner, 19 November 2026: search is in the top bar; the "New playlist" pill follows the destinations.
+        val order = listOf("Home", "Podcasts", "Radio", "Library", "New playlist")
         val positions = order.map { text.indexOf(it) }
         assertTrue(positions.all { it >= 0 } && positions == positions.sorted(), "the destinations keep the vision order: $text")
         val descriptions = r.descriptions()
-        listOf("Home", "Search", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
+        listOf("Home", "Podcasts", "Radio", "Library").forEach {
             assertTrue(it in descriptions, "missing $it: $descriptions")
         }
-        listOf("Discover", "Downloads", "Encore", "Diagnostics").forEach {
+        // The account picture (and through it Settings) is in the top bar, not the sidebar.
+        listOf("Search", "Account", "Settings", "Discover", "Downloads", "Encore", "Diagnostics").forEach {
             assertFalse(it in descriptions, "$it left the sidebar: $descriptions")
         }
         assertFalse("Search shortcut" in text, "the shortcut card is gone: $text")
@@ -156,23 +158,19 @@ class SidebarTest {
     @Test fun theNarrowRailKeepsIconsAndCoversWithoutLabels() = withRig(120, 900, playlists(2), compact = true) { r ->
         r.settle()
         val descriptions = r.descriptions()
-        listOf("Home", "Search", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
+        listOf("Home", "Podcasts", "Radio", "Library").forEach {
             assertTrue(it in descriptions, "missing rail icon $it: $descriptions")
         }
         val text = r.scene.renderedText()
         assertFalse("Home" in text || "Playlists" in text, "no labels in the rail: $text")
     }
 
-    @Test fun searchIsANavigationTabInBothSidebarWidths() {
+    /** Owner, 19 November 2026: search is a field in the top bar, so the sidebar has no Search tab in either width. */
+    @Test fun searchIsNotASidebarTabInEitherWidth() {
         for(compact in listOf(false,true))withRig(if(compact)120 else 320,900,emptyList(),compact=compact) { r->
             r.settle()
-            r.click("Search")
-            r.settle()
-            assertEquals(WorkspaceRoute.Search,r.route.value)
-            assertTrue(r.selected("Search"))
-            assertFalse(r.selected("Home"))
-            assertEquals("route:Search",sidebarSelection(WorkspaceRoute.Search,RouteArgs(),emptyList()))
-            assertFalse(r.descriptions().contains("Search music"),"entry is on the Search page")
+            assertFalse("Search" in r.descriptions(),"no Search tab: ${r.descriptions()}")
+            assertEquals("",sidebarSelection(WorkspaceRoute.Search,RouteArgs(),emptyList()))
         }
     }
 
@@ -183,14 +181,14 @@ class SidebarTest {
         var query by mutableStateOf("")
         val scene = ImageComposeScene(320, 700, Density(1f), ui) {
             RiffTheme(true) {
-                SearchPage(SearchScreenState(query,DesktopCatalog(emptyList(),emptyList(),emptyList()),
-                    SearchSuggestions(),emptyList(),null,null,emptyList()),{command->
+                TopBarSearch(SearchScreenState(query,DesktopCatalog(emptyList(),emptyList(),emptyList()),
+                    SearchSuggestions(),emptyList(),null,null,emptyList()),WorkspaceRoute.Search,{command->
                         when(command) {
                             is DesktopCommand.SetSearchQuery->query=command.query
                             is DesktopCommand.SubmitSearch->submitted+=command.query
                             else->Unit
                         }
-                    },searchFocus=focus)
+                    },focus,0)
             }
         }
         try {

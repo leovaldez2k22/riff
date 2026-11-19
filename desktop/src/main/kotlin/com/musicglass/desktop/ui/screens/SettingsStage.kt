@@ -49,6 +49,12 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
                     SettingsSection.Appearance->{
+                        item{SettingsCard("Background") {
+                            RiffSegmentedRow("Background",ShellBackground.entries.map{it.label},
+                                ShellBackground.of(state.shellBackground).ordinal,
+                                {dispatch(DesktopCommand.SetShellBackground(ShellBackground.entries[it].key))},"settings_shell_background",
+                                description="The artwork wash spreads the song's colours over the whole window. The dark glow keeps it darker.")
+                        }}
                         item{RiffBentoPair({ m->SettingsCard("Glass",m) {
                             RiffText("How much the glass bends what's behind it.",color=RiffColors.muted,maxLines=2)
                             RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},

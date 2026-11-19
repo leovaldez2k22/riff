@@ -81,8 +81,8 @@ class VolumePillTest {
                 }
             }
         }
-        // The bar is 76 dp at the bottom of a 420 px window, and 1 dp is 1 px at Density(1f).
-        try { block(Rig(scene, volumes, 420f - 76f)) } finally { scene.close() }
+        // The bar is RiffPlayerBar.height at the bottom of a 420 px window, and 1 dp is 1 px at Density(1f).
+        try { block(Rig(scene, volumes, 420f - RiffPlayerBar.height.value)) } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 

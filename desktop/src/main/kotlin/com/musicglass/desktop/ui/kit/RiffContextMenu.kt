@@ -75,10 +75,12 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
 private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
 private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.White.copy(alpha=RiffOpacity.hover))}
 
-@Composable internal fun RiffContextMenu(actions:List<MenuAction>,content:@Composable ()->Unit) {
+@Composable internal fun RiffContextMenu(actions:List<MenuAction>,openRequests:Int=0,content:@Composable ()->Unit) {
     var expanded by remember {mutableStateOf(false)}
     var offset by remember {mutableStateOf(IntOffset.Zero)}
     var anchor by remember {mutableStateOf<Rect?>(null)}
+    // A ⋮ button opens the same menu with a left click: each new request opens it at the button.
+    LaunchedEffect(openRequests){if(openRequests>0&&actions.any{it.enabled}){offset=IntOffset.Zero;expanded=true}}
     Box(Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.onPointerEvent(PointerEventType.Press){event->
         if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
     }.onPreviewKeyEvent {event->

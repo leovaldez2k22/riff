@@ -36,7 +36,7 @@ internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: 
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null) {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true) {
     recompositionProbe(probeName)
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
@@ -45,11 +45,13 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
     if(peak!=null && onReplayJump!=null)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){ReplayPeakPill(peak,onReplayJump)}
     val positionMs by position
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = RiffDesktop.smallRadius),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if(showTimes) RiffDesktop.smallRadius else RiffDesktop.zero),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if(showTimes){
         RiffText(formatDuration(positionMs), style=RiffText.subtitle, color=RiffColors.muted)
         Spacer(Modifier.width(RiffDesktop.cardInset))
+        }
 
         var isDraggingSeek by remember { mutableStateOf(false) }
         var dragProgress by remember { mutableFloatStateOf(0f) }
@@ -160,8 +162,10 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             }
         }
 
+        if(showTimes){
         Spacer(Modifier.width(RiffDesktop.cardInset))
         RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffColors.muted)
+        }
     }
 }
 }

@@ -45,28 +45,40 @@ import androidx.compose.ui.unit.sp
 
 internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false)
 /** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
-@Composable internal fun SearchPage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
-    searchFocus:FocusRequester=remember{FocusRequester()},focusGeneration:Int=0) {
-    LaunchedEffect(focusGeneration) { withFrameNanos{}; searchFocus.requestFocus() }
+/**
+ * The Search page. Owner, 19 November 2026: the field lives in the top bar ([TopBarSearch]); this page shows what it
+ * finds, or, before anything is typed, the Catalog / Lyrics choice.
+ */
+@Composable internal fun SearchPage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     Column(modifier.fillMaxSize().padding(top=RiffSpace.screenEdge),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        RiffText("Search",style=RiffPage.title,modifier=Modifier.padding(horizontal=RiffSpace.screenEdge))
-        SearchInput(state.query,{dispatch(DesktopCommand.SetSearchQuery(it))},
-            {query->if(query.isNotBlank())dispatch(DesktopCommand.SubmitSearch(query))},
-            Modifier.fillMaxWidth().padding(horizontal=RiffSpace.screenEdge),searchFocus,
-            state.suggestions,state.top,state.recent,
-            onRemoveRecentSearch={dispatch(DesktopCommand.RemoveRecentSearch(it))},
-            onOpenSearchResult={card->
-                if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
-                else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}
-            },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song()))})
         if(state.query.isBlank()&&state.mode==SearchMode.Catalog) {
+            RiffText("Search",style=RiffPage.title,modifier=Modifier.padding(horizontal=RiffSpace.screenEdge))
             Column(Modifier.padding(horizontal=RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                 RiffChipGroup(listOf("Catalog","Lyrics"),0,{index->if(index==1)dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
-                RiffText("Find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
+                RiffText("Type in the search field at the top to find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
             }
         } else SearchStage(state,dispatch,Modifier.weight(1f).fillMaxWidth())
     }
+}
+
+/**
+ * The top bar's search field (owner, 19 November 2026). Typing opens the Search page; Ctrl+K ([focusGeneration])
+ * focuses it. The suggestions drop-down is the one the Search page used to carry.
+ */
+@Composable internal fun TopBarSearch(state:SearchScreenState,route:WorkspaceRoute,dispatch:HostCommandSink,
+    focus:FocusRequester,focusGeneration:Int,modifier:Modifier=Modifier) {
+    LaunchedEffect(focusGeneration) { if(focusGeneration>0){ withFrameNanos{}; focus.requestFocus() } }
+    fun showPage(){ if(route!=WorkspaceRoute.Search)dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search)) }
+    SearchInput(state.query,{dispatch(DesktopCommand.SetSearchQuery(it));if(it.isNotBlank())showPage()},
+        {query->if(query.isNotBlank()){dispatch(DesktopCommand.SubmitSearch(query));showPage()}},
+        modifier,focus,state.suggestions,state.top,state.recent,
+        onRemoveRecentSearch={dispatch(DesktopCommand.RemoveRecentSearch(it))},
+        onOpenSearchResult={card->
+            if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
+            else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}
+        },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song()))},
+        placeholder="Search songs, albums, artists, podcasts")
 }
 
 @Composable internal fun SearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {

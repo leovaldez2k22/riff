@@ -8,13 +8,22 @@ import androidx.compose.ui.unit.dp
  * edge, and its seek bar stops at 560 dp.
  */
 internal object RiffPlayerBar {
-    val height = 76.dp
+    val height = 72.dp
     /** Between the window's bottom edge and the bar. */
     val float = 12.dp
     /** From the sidebar's right edge (and the window's right edge) to the bar. */
     val sideGap = 12.dp
-    /** The left block: artwork, title, artist, like. */
-    val leftWidth = 240.dp
+    /** The left block: previous, play, next and the time. */
+    val leftWidth = 250.dp
+    /** The middle block (artwork, two lines, like, menu) and its text column. */
+    val middleMax = 560.dp
+    val textMax = 360.dp
+    /** The seek bar's touch strip is centred on the bar's top edge. */
+    val seekOverhang = 12.dp
+    /** Square: the bar runs edge to edge (Kyant's lens needs a rounded shape, so a zero radius). */
+    val corner = 0.dp
+    /** The black veil inside the bar's glass. */
+    const val veil = .58f
     val artwork = 52.dp
     val artworkCorner = 8.dp
     /** The seek bar's own limit. */
@@ -34,7 +43,7 @@ internal object RiffPlayerBar {
     val volumeChromeHeight = 60.dp
     val volumeSliderMin = 40.dp
     /** The right-hand group's least width, so the five icons keep their order when the window is thin. */
-    val rightMin = 200.dp
+    val rightMin = 216.dp
     val volumeCloseDelayMs = 250
     /** Owner fix 5: the drag lyric floats above the whole bar to clear the play circle. */
     val lyricBubbleHeight = 30.dp
