@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.*
 
 class StreamingSettingsTest {
-    @Test fun actualPlaybackButtonsDispatchNetworkQualityDataSaverAndCacheBudget()=withOffscreenUi{ui->
+    @Test fun actualPlaybackButtonsDispatchNetworkQualityAndDataSaver()=withOffscreenUi{ui->
         var state by mutableStateOf(DesktopSettings());val sent=mutableListOf<DesktopCommand>()
         val scene=ImageComposeScene(1200,1200,Density(1f),ui){RiffTheme(true){RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){SettingsStage(state,{command->
             sent+=command
@@ -29,18 +29,15 @@ class StreamingSettingsTest {
         fun clickTag(tag:String){val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.TestTag)==tag}
             scene.sendPointerEvent(PointerEventType.Press,node.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,node.boundsInRoot.center,buttons=PointerButtons())}
-        fun setProgress(label:String,value:Float){
-            val node=scene.semanticsOwners.flatMap{nodes(it.rootSemanticsNode)}.first{it.config.getOrNull(SemanticsProperties.ContentDescription)?.any{line->line.toString()==label}==true}
-            node.config[SemanticsActions.SetProgress].action!!.invoke(value)
-        }
         try{
             frames();click("Playback");frames()
             clickTag("settings_unmetered_2");frames();clickTag("settings_unmetered_0");frames()
             clickTag("settings_metered_2");frames();click("Data saver");frames()
-            setProgress("Stream cache",3f);frames()
+            // Owner, 19 November 2026: no cache-size slider; the cache leaves 2 GB free instead.
             val last=assertIs<DesktopCommand.SetStreamingPolicy>(sent.last()).policy
-            assertEquals(DesktopStreamingPolicy(StreamQuality.High,StreamQuality.Low,true,512L*1024*1024),last)
-            assertTrue(scene.renderedText().contains("512 MB"))
+            assertEquals(DesktopStreamingPolicy(StreamQuality.High,StreamQuality.Low,true,DesktopSettings().cacheSizeBytes),last)
+            assertTrue(scene.renderedText().none{"Stream cache" in it})
+            assertTrue(scene.renderedText().any{"leaves 2 GB free" in it})
             val file=File("../artifacts/desktop/phase7-streaming/settings.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
         }finally{

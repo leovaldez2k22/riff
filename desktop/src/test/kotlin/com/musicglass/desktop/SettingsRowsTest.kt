@@ -55,11 +55,13 @@ class SettingsRowsTest {
         assertTrue(DesktopCommand.SetFrostedGlass(false) in r.sent)
     }
 
-    @Test fun theCacheSliderAtIndexThreeDispatches512MB()=withRig(SettingsSection.Playback){r->
+    /** Owner, 19 November 2026: the phone's rules, so no cache-size slider; the page says what happens instead. */
+    @Test fun streamingExplainsWholeSongLoadingAndTheFreeSpaceRule()=withRig(SettingsSection.Playback){r->
         r.frames()
-        r.setProgress("Stream cache",3f);r.frames()
-        val policy=assertIs<DesktopCommand.SetStreamingPolicy>(r.sent.last()).policy
-        assertEquals(512L*1024*1024,policy.cacheSizeBytes)
+        val text=r.scene.renderedText().joinToString(" ")
+        assertFalse("Stream cache" in text,"no cache-size slider: $text")
+        assertTrue("load whole in the background" in text,"whole-song loading is explained: $text")
+        assertTrue("leaves 2 GB free" in text,"the free-space rule is explained: $text")
     }
 
     @Test fun glassIntensityAtTheEndDispatchesOneHundredAndFiftyPercent()=withRig(SettingsSection.Appearance){r->

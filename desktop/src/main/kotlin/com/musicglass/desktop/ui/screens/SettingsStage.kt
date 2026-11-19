@@ -190,7 +190,6 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
     }
 }
 
-private fun cacheSizeText(megabytes:Long)=if(megabytes>=1024)"${megabytes/1024} GB" else "$megabytes MB"
 
 /** The phone's eight presets by name; the swatches are settings-only, so they live here rather than in the kit. */
 private fun accentName(preset:AccentPreset)=when(preset){
@@ -258,12 +257,10 @@ private fun accentName(preset:AccentPreset)=when(preset){
                             RiffSegmentedRow("Metered networks",StreamQuality.entries.map{it.name},state.meteredQuality.ordinal,
                                 {change(metered=StreamQuality.entries[it])},"settings_metered")
                             RiffSwitchRow("Data saver",state.dataSaver,{change(saver=it)})
-                            val sizes=listOf(64L,128L,256L,512L,1024L,2048L)
-                            val index=sizes.indexOfFirst{it*1024*1024>=state.cacheSizeBytes}.takeIf{it>=0}?:sizes.lastIndex
-                            RiffSlider("Stream cache",index.toFloat(),0f..(sizes.lastIndex).toFloat(),
-                                {change(cache=sizes[it.roundToInt().coerceIn(sizes.indices)]*1024*1024)},
-                                Modifier.width(RiffDesktop.sliderWidth),step=1f,valueText={cacheSizeText(sizes[it.roundToInt().coerceIn(sizes.indices)])})
-                            RiffText("Data saver uses Low. Downloads keep High. Unknown network cost uses the metered choice. Quality changes apply when a song opens; playing cache files stay pinned.",color=RiffColors.muted,maxLines=5)
+                            // Owner, 19 November 2026: the phone's rules. A playing song loads whole in the background (Data saver:
+                            // one minute ahead), and the cache has no size limit but always leaves 2 GB free on the drive.
+                            RiffText("Songs load whole in the background once they start, so seeking never waits. Data saver loads one minute ahead instead and uses Low quality. Downloads keep High. Unknown network cost uses the metered choice.",color=RiffColors.muted,maxLines=5)
+                            RiffText("The music cache has no size limit: it always leaves 2 GB free on this drive, removing the songs played longest ago first.",color=RiffColors.muted,maxLines=4)
 
     }
 }
