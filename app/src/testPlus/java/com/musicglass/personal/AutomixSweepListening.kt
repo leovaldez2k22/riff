@@ -52,7 +52,7 @@ class AutomixSweepListening {
             val tail = BlendRenderer.Pcm(a.third, read(File(folder, "${a.first}.tail.pcm")))
             val head = BlendRenderer.Pcm(0, read(File(folder, "${b.first}.head.pcm")))
             val tailEnv = envelope(tail, a.second, grids["${a.first}.tail"]); val headEnv = envelope(head, b.second, grids["${b.first}.head"])
-            val plan = planSmartTransition(tailEnv, headEnv, onBeat = true, shelved = true)
+            val plan = planSmartTransition(tailEnv, headEnv, onBeat = true, shelved = true, sweeps = true)
             val clash = keysClash(tailEnv.key, headEnv.key)
             considered += "${a.first}→${b.first}: ${plan?.why ?: "no plan"}${if (clash) " (keys clash)" else ""}"
             if (plan?.sweep != true) continue
