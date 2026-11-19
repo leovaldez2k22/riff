@@ -186,4 +186,24 @@ class SingTest {
         assertTrue("sung from 2 s: ${levels[12]}", (10 until 30).all { levels[it] > -20f })
         assertTrue("silent elsewhere: ${levels[5]}, ${levels[40]}", (0 until 10).all { levels[it] < -100f } && (30 until 50).all { levels[it] < -100f })
     }
+
+    @Test fun aWindowStatedAMillisecondLateStillLeavesNoInstrumental() {
+        // As the phone's Opus decoder does after a seek (20 Nov): the window says 1001 ms, its first sample is at 1000 ms.
+        val rate = 48_000; val seconds = 6
+        val instrumental = ShortArray(rate * 2 * seconds) { i -> (kotlin.math.sin(i / 2 * .02) * 8_000 + kotlin.math.sin(i / 2 * .0031) * 4_000).toInt().toShort() }
+        val track = SingTrack("yt:late", rate, 2, (rate * seconds).toLong(), java.nio.ShortBuffer.wrap(instrumental))
+        val song = ShortArray(instrumental.size) { i ->
+            val f = i / 2; val voice = if (f in rate * 2 until rate * 4) kotlin.math.sin(2 * Math.PI * 440 * f / rate) * 6_000 else .0
+            (instrumental[i] + voice).toInt().toShort()
+        }
+        val late = StemVocalReader(track, 1_001)
+        song.copyOfRange(rate * 2, song.size).toList().chunked(3_000).forEach { piece -> late.add(piece.toShortArray(), piece.size) }
+        val levels = late.levelsDb()
+        assertTrue("sung from 2 s: ${levels[12]}", (11 until 29).all { levels[it] > -20f })
+        assertTrue("no instrumental left: ${levels[5]}, ${levels[40]}", (0 until 9).all { levels[it] < -60f } && (31 until levels.size).all { levels[it] < -60f })
+        // A window shorter than the held second (half a second of stereo) is read at its end.
+        val short = StemVocalReader(track, 1_001)
+        song.copyOfRange(rate * 2, rate * 2 + rate).let { short.add(it, it.size) }
+        assertTrue("short window: ${short.levelsDb().toList()}", short.levelsDb().size == 5 && short.levelsDb().all { it < -60f })
+    }
 }
