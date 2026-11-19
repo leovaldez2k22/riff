@@ -52,6 +52,8 @@ internal fun ChipFace(selected: Boolean, hovered: Boolean,
         when {
             selected -> Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.nearOpaque), capsule))
             hovered -> Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffOpacity.hover), capsule))
+            // Owner's Home picture (19 November): resting chips are soft filled pills, not outlines.
+            else -> Box(Modifier.matchParentSize().background(Color.White.copy(alpha = RiffHome.softFill), capsule))
         }
         Box(Modifier.fillMaxHeight(), contentAlignment = androidx.compose.ui.Alignment.Center) { content() }
     }

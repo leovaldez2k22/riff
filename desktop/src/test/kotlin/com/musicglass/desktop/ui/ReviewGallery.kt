@@ -109,7 +109,9 @@ internal object ReviewGallery {
         }
         val base = host.state.value.copy(reducedMotion = true, accountState = AccountState.SignedIn(AccountProfile("Alex")),
             homeFeed = com.musicglass.data.PageState.Ready(home), currentTrack = tracks.first(), isPlaying = true,
-            queueEntries = tracks.map { QueueEntry(song = it) }, libraryPlaylists = catalog.playlists)
+            queueEntries = tracks.map { QueueEntry(song = it) }, libraryPlaylists = catalog.playlists,
+            homeMoods = listOf("Romance", "Feel good", "Party", "Relax", "Energise", "Commute", "Work out", "Sad", "Focus", "Sleep")
+                .map { HomeMood(it, "FEmusic_review_${it.lowercase().replace(' ', '_')}", null) })
         fun at(route: WorkspaceRoute, args: RouteArgs = RouteArgs()) =
             base.copy(currentRoute = route, navigationEntry = base.navigationEntry.copy(route = route, args = args))
         screen("01-Home", at(WorkspaceRoute.Home))

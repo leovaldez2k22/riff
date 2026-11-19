@@ -25,7 +25,7 @@ internal object RiffHome {
     /** The page title (32 sp) every page uses from Step 11 on. */
     val titleSize = 32.sp
     /** Owner review: compact enough to show more speed-dial choices without dominating Home. */
-    val speedTile = 176.dp
+    val speedTile = 200.dp
     val speedName = 15.sp
     val namePad = 12.dp
     /** The black gradient behind a speed-dial name: the lower 40 % of the tile. */
@@ -52,6 +52,27 @@ internal object RiffHome {
     /** The artist tile's round shape leaves no width at the very bottom, so its centred name sits a little higher. */
     val roundNamePad = 34.dp
     val shelfTitle = 20.sp
+    /** Owner's Home picture (19 November): Home's shelves have big headings, 200 dp tiles and wide gaps between them. */
+    val shelfHeading = androidx.compose.ui.text.TextStyle(
+        fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 42.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.8).sp)
+    val tile = 200.dp
+    val tileName = 16.sp
+    val tileGap = 28.dp
+    val tileLabelBlockLarge = 52.dp
+    val headerGap = 16.dp
+    val shelfGap = 56.dp
+    /** The account picture and name above the first shelf's heading. */
+    val eyebrowPicture = 64.dp
+    val eyebrowGap = 16.dp
+    val eyebrowName = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, lineHeight = 18.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.sp)
+    /** The soft white fill of the More pill, the shelf arrows and the mood chips; dimmer when an arrow cannot move. */
+    const val softFill = .14f
+    const val softFillOff = .06f
+    val morePad = 18.dp
+    /** Room between the shelves' right-hand arrows and the page's scrollbar; the rows end there, as in the picture. */
+    val pageEnd = 24.dp
     /** R4.13: the LIVE badge's corner, inset, padding and 10 sp bold text. */
     val liveCorner = 6.dp
     val liveGap = 8.dp

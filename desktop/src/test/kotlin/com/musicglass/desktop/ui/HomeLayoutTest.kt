@@ -90,15 +90,18 @@ class HomeLayoutTest {
         pins: List<ProviderHomeCard> = emptyList(), mood: HomeMood? = null) =
         HomeScreenState(PageState.Ready(shelves), moods, mood, pins, filters, emptyList())
 
-    @Test fun homeGreetsTheConnectedUserAndUsesAPlainHelloWithoutAName() {
-        withHome(home().copy(accountName="Alex")) { r->
+    // Owner's Home picture (19 November): no big greeting; the account's picture and name sit above Speed dial.
+    @Test fun theAccountsNameSitsAboveSpeedDialInsteadOfAGreeting() {
+        val pins=listOf(ProviderHomeCard("Pin 1","Artist",null,videoId="pin-1"))
+        withHome(home(pins=pins).copy(accountName="Alex")) { r->
             r.settle()
-            assertTrue("Hello, Alex" in r.scene.renderedText())
+            assertTrue("ALEX" in r.scene.renderedText(),"the name above the heading: ${r.scene.renderedText()}")
+            assertFalse(r.scene.renderedText().any{it.startsWith("Hello")},"no greeting title")
         }
-        withHome(home()) { r->
+        withHome(home(pins=pins)) { r->
             r.settle()
-            assertTrue("Hello" in r.scene.renderedText())
-            assertFalse(r.scene.renderedText().any{it.contains("guest",ignoreCase=true)})
+            assertFalse(r.scene.renderedText().any{it.startsWith("Hello")||it.contains("guest",ignoreCase=true)})
+            assertTrue("Speed dial" in r.scene.renderedText())
         }
     }
 
@@ -149,7 +152,7 @@ class HomeLayoutTest {
         assertTrue("mood:All" in r.calls, "All clears the mood: ${r.calls}")
     }
 
-    @Test fun theSpeedDialIsOneRowOfCompactTilesWithPagingAndDots() = withHome(
+    @Test fun theSpeedDialIsAShelfLikeTheOthersAndMoreOpensTheWholeGrid() = withHome(
         home(pins = (1..10).map { ProviderHomeCard("Pin $it", "Artist", null, videoId = "pin-$it") }),
         width = 1000) { r ->
         r.settle()
@@ -163,20 +166,21 @@ class HomeLayoutTest {
             assertTrue(abs(tile.boundsInRoot.top - rowTop) <= 1f, "one row: ${tile.boundsInRoot}")
         }
         // A tile at the row's edge is clipped by the viewport, so the widest visible tile carries the size check.
-        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 175f..177f,
-            "compact tiles (176 dp): ${tiles.map { it.boundsInRoot }}")
+        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 196f..201f,
+            "the picture's 200 dp tiles: ${tiles.map { it.boundsInRoot }}")
         val firstBefore = tiles.minOf { it.boundsInRoot.left }
         val lastBefore = tiles.maxOf { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
-        assertTrue(r.described("Next speed dial page") != null, "the next arrow appears when the row overflows")
-        r.click(r.described("Next speed dial page")!!)
+        assertTrue(r.described("Next page of Speed dial") != null, "the round arrows sit in the heading row")
+        r.click(r.described("Next page of Speed dial")!!)
         r.settle()
-        assertTrue(r.described("Previous speed dial page") != null, "after paging the previous arrow shows")
         val after = visible().map { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
         assertTrue(after.any { it > lastBefore }, "paging brought later tiles in: $lastBefore -> $after")
-        val movedLeft = visible().minOf { it.boundsInRoot.left }
-        assertTrue(movedLeft <= firstBefore, "the row moved: $firstBefore -> $movedLeft")
-        // M40's dots: one per page, the active one wider than the rest.
-        assertTrue((r.tagged("speed_dot_row") != null), "the dot row is drawn")
+        assertTrue(visible().minOf { it.boundsInRoot.left } <= firstBefore, "the row moved")
+        assertTrue(r.tagged("speed_dot_row") == null, "no page dots any more")
+        r.click(r.described("More Speed dial")!!)
+        r.settle(50)
+        assertTrue(r.tagged("speed_dial_grid") != null, "More opens every speed-dial choice")
+        assertEquals(10, visible().size, "all ten at once")
     }
 
     @Test fun aTileDrawsItsNameAndArtistBelowTheArtworkAndEllipsisesTheName() = withHome(
