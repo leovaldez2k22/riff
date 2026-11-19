@@ -73,15 +73,35 @@ internal object ReviewGallery {
         ProviderHomeSection("Artists you may like", List(6) { card(16 + it, CatalogKind.Artist, songs[(it + 5) % songs.size].second, "2.4M subscribers") }),
         ProviderHomeSection("Quick picks", List(8) { card(it * 3 + 1, CatalogKind.Song, songs[it].first, "Song · " + songs[it].second) }))
 
-    @Composable private fun Shell(host: DesktopHost, snapshot: HostSnapshot, size: IntSize) {
+    /**
+     * A made-up pop song's shape for each review song (owner, 19 November, part 2): quiet intro, verses, louder choruses,
+     * a quiet bridge and an outro, at its own tempo. The parts and their names come from the real section finder.
+     */
+    private fun reviewShape(song: SongItem): com.musicglass.desktop.automix.SongShape {
+        val index = song.id.substringAfter("review-").toIntOrNull() ?: 0
+        val seconds = (song.durationMs / 1000).toInt().coerceAtLeast(60)
+        val plan = listOf(.08f to -30f, .17f to -20f, .14f to -13f, .16f to -20f, .14f to -13f, .1f to -25f, .14f to -13f, .07f to -30f)
+        val db = FloatArray(seconds)
+        var at = 0
+        plan.forEachIndexed { k, (share, level) ->
+            val end = if (k == plan.lastIndex) seconds else (at + seconds * share).toInt()
+            for (s in at until end.coerceAtMost(seconds)) db[s] = level + ((s * 7 + index) % 5) * .3f
+            at = end
+        }
+        return com.musicglass.desktop.automix.SongShape(song.durationMs, 92.0 + index * 9, db,
+            com.musicglass.desktop.automix.songSections(db, song.durationMs))
+    }
+
+    @Composable private fun Shell(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long = 74_000L) {
         CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
+            LocalSongShapes provides { song -> reviewShape(song) },
             LocalDesktopCatalog provides catalog, LocalMotionPolicy provides MotionPolicy(true, 1f),
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality)) {
             RiffShellSurface({ snapshot.currentTrack }, snapshot.glassQuality,
                 rememberLivingGlow(snapshot.currentTrack, snapshot.homeMood?.title, rememberPausedFor(snapshot.playWhenReady), snapshot.glassQuality),
                 ShellBackground.of(snapshot.shellBackground)) {
                 Box(Modifier.fillMaxSize()) {
-                    val position = remember { mutableStateOf(74_000L) }
+                    val position = remember { mutableStateOf(positionMs) }
                     RiffPlayerHost(snapshot, position, host::dispatch) {
                         Column(Modifier.fillMaxSize()) {
                             DesktopWorkspace(host, snapshot, position, WorkspaceLayoutCalculator.calculate(size.width.dp, size.height.dp, snapshot.inspectorTab),
@@ -103,9 +123,9 @@ internal object ReviewGallery {
         seedCovers(checkNotNull(host.artworkRepository) { "the review gallery needs the data layer's artwork store" })
         val files = mutableListOf<File>()
         var settledFrames = 0
-        fun screen(name: String, snapshot: HostSnapshot, size: IntSize = IntSize(1440, 900)) {
+        fun screen(name: String, snapshot: HostSnapshot, size: IntSize = IntSize(1440, 900), positionMs: Long = 74_000L) {
             settledFrames = 0
-            files += OffscreenGallery.renderScreen(name, size, 1f, settled = { settledFrames++ >= 45 }) { Shell(host, snapshot, size) }
+            files += OffscreenGallery.renderScreen(name, size, 1f, settled = { settledFrames++ >= 45 }) { Shell(host, snapshot, size, positionMs) }
         }
         val base = host.state.value.copy(reducedMotion = true, accountState = AccountState.SignedIn(AccountProfile("Alex")),
             homeFeed = com.musicglass.data.PageState.Ready(home), currentTrack = tracks.first(), isPlaying = true, playWhenReady = true,
@@ -131,6 +151,33 @@ internal object ReviewGallery {
         screen("15-Search-Typed", at(WorkspaceRoute.Search).copy(searchQuery = "night"))
         screen("16-Full-Player-1920", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(1920, 1080))
         screen("17-Full-Player-Narrow", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(960, 720))
+        // Part 2: an Automix blend half-way through its six seconds, the next song coming in on the right.
+        val queue = base.queueEntries
+        screen("18-Full-Player-Blend", at(WorkspaceRoute.Home).copy(playerOpen = true, currentEntryId = queue[0].queueId,
+            secondaryEntryId = queue[1].queueId, secondaryPositionMs = 3_000, blendMode = com.musicglass.desktop.automix.BlendMode.Automix, blendLengthMs = 6_000),
+            positionMs = tracks[0].durationMs - 3_000)
+        // Part 2: a close-up of the record with the pointer over the chorus's ring, which names it.
+        val shape = reviewShape(tracks[0])
+        val chorus = shape.sections.first { it.name == "Chorus" }
+        var hoverFrames = 0
+        files += OffscreenGallery.renderScreen("19-Record-Rings", IntSize(900, 900), 1f, settled = { scene ->
+            if (hoverFrames == 3) {
+                val deck = DeckGeometry.of(androidx.compose.ui.geometry.Size(900f, 900f))
+                val share = RiffTurntable.needleStart + (RiffTurntable.needleEnd - RiffTurntable.needleStart) * chorus.startMs / tracks[0].durationMs
+                scene.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move,
+                    deck.centre - androidx.compose.ui.geometry.Offset(deck.radius * share, 0f))
+            }
+            hoverFrames++ >= 20
+        }) {
+            CompositionLocalProvider(LocalArtworkRepository provides host.artworkRepository, LocalMotionPolicy provides MotionPolicy(true, 1f)) {
+                RiffTheme(true) {
+                    Box(Modifier.fillMaxSize().background(RiffTurntable.mat)) {
+                        Turntable(tracks[0], null, true, false, remember { mutableStateOf(74_000L) }, {}, {}, {}, {}, {},
+                            Modifier.fillMaxSize(), shape = shape)
+                    }
+                }
+            }
+        }
         return files
     }
 }

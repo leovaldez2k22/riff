@@ -63,6 +63,10 @@ internal data class FullPlayerState(
     /** A gallery-only stand-in for the artwork (a photo-like gradient), so the glass has something to bend. */
     val artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
     val replay: ReplayPeakState? = null,
+    /** The song's measured shape (section rings, loudness grooves, tempo), once the worker has measured it. */
+    val shape: com.musicglass.desktop.automix.SongShape? = null,
+    /** The other song heard while Automix blends, shown as a second record. */
+    val partner: BlendPartner? = null,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -96,6 +100,7 @@ internal fun RiffFullPlayer(
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     modifier: Modifier = Modifier, panel: PlayerPanel = PlayerPanel.Controls, onPanel: (PlayerPanel) -> Unit = {},
+    partnerPosition: State<Long> = remember { mutableStateOf(0L) },
 ) {
     if (state.track.id.isBlank()) return
     val motion = LocalMotionPolicy.current
@@ -176,7 +181,7 @@ internal fun RiffFullPlayer(
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -186,7 +191,7 @@ internal fun RiffFullPlayer(
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork)
+                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition)
                         }
                     }
                 }
@@ -258,6 +263,7 @@ private fun PlayerColumn(
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
+    partnerPosition: State<Long> = remember { mutableStateOf(0L) },
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
     val scale = (controlsWidth / RiffImmersive.controlReferenceWidth)
@@ -281,8 +287,9 @@ private fun PlayerColumn(
     @Composable fun controlsGroups() { Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
             alpha = if (motion.reduced) 1f else motionRamp(carry, RiffTurntable.riseStart, 1f) }) {
-            Turntable(state.track, artwork, state.playing, state.saved || state.accountLike, position,
-                onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
+            val partner = state.partner?.let { it.copy(artwork = it.artwork ?: rememberTrackArtworkBitmap(it.song)) }
+            TurntableStage(state.track, artwork, state.shape, state.playing, state.saved || state.accountLike, position,
+                partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
         }
         Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
@@ -613,8 +620,21 @@ internal fun RiffPlayerHost(
         LocalPlayerCover provides if (present) progress.value else 0f) {
         content()
         if (present) {
+            // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
+            val shape = rememberSongShape(snapshot.currentTrack)
+            val entries = snapshot.queueEntries
+            val partnerEntry = snapshot.secondaryEntryId?.takeIf { it != snapshot.currentEntryId }
+                ?.let { id -> entries.firstOrNull { it.queueId == id } }
+            val partnerShape = rememberSongShape(partnerEntry?.song)
+            val partner = partnerEntry?.let { entry ->
+                BlendPartner(entry.song, entries.indexOf(entry) > entries.indexOfFirst { it.queueId == snapshot.currentEntryId },
+                    partnerShape, blendLengthMs = snapshot.blendLengthMs.toLong())
+            }
+            val clock = LocalDesktopHost.current?.clock?.collectAsState()
+            val partnerPosition = remember(clock) { derivedStateOf { clock?.value?.secondaryPositionMs ?: 0L } }
             RiffFullPlayer(
-                state = fullPlayerState(snapshot, null), position = position, progress = progress.value,
+                state = fullPlayerState(snapshot, null).copy(shape = shape, partner = partner), position = position,
+                partnerPosition = partnerPosition, progress = progress.value,
                 onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) }, dispatch = dispatch,
                 onSeek = { dispatch(DesktopCommand.SeekTo(it)) },
                 onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },

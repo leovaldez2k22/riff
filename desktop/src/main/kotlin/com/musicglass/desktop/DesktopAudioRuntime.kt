@@ -15,7 +15,8 @@ internal class DesktopAudioRuntime(
     private val deviceOutputFactory:((String?)->PcmOutput)?=null,
     private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
     private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")}),
-    pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)}
+    pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
+    songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null
 ) : AutoCloseable {
     private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
@@ -44,7 +45,7 @@ internal class DesktopAudioRuntime(
     @Volatile private var outputDeviceId:String?=null
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder})
+        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null

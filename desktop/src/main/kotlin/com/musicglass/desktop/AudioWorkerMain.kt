@@ -36,6 +36,7 @@ internal object AudioWorkerMain {
         try {
             val streamingPolicy=DesktopStreamingPolicyState()
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
+            com.musicglass.desktop.automix.SongShapeRecorder(File(DesktopPaths.root,"song-shapes")).use { shapes ->
             WorkerMusicSessions({ secret ->
                 val privateProvider=DesktopProvider(File(DesktopPaths.root,"provider/"+musicScopeFor(secret.syncId)),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection,musicSession=secret)
                 object:WorkerMusicSessions.AccountAudioClient {
@@ -52,7 +53,7 @@ internal object AudioWorkerMain {
                 if(account!=null) FfmpegPcmDecoder(sessions.open(account.first,account.second))
                 else if(source.startsWith("youtube:")) FfmpegPcmDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
-            },streamingPolicy=streamingPolicy,musicSessions=sessions).use { runtime ->
+            },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes).use { runtime ->
                 try {
                 val input = DataInputStream(BufferedInputStream(System.`in`))
                 var handshake = false
@@ -87,6 +88,7 @@ internal object AudioWorkerMain {
                     if (command is AudioCommand.Shutdown) break
                 }
                 } finally {configuration.shutdownNow();configuration.awaitTermination(3,java.util.concurrent.TimeUnit.SECONDS)}
+            }
             }
             }
             }

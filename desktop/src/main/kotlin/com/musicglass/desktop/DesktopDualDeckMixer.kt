@@ -40,7 +40,9 @@ internal class DesktopDualDeckMixer(
     private val silenceCachedDecoderFactory:(CachedTailByteSource)->PcmDecoder={FfmpegPcmDecoder(it)},
     private val pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
     private val singDecoder:(String,PcmDecoder)->PcmDecoder={_,decoder->decoder},
-    private val blendAnalysisFactory:(java.io.File)->DesktopAutomixAnalysis={DesktopAutomixAnalysis(it)}
+    private val blendAnalysisFactory:(java.io.File)->DesktopAutomixAnalysis={DesktopAutomixAnalysis(it)},
+    /** The full player's song shapes (owner, 19 November): measured in the background once a song has loaded. */
+    private val songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null
 ) : AutoCloseable {
     val visualizerTap=DesktopVisualizerTap()
     private var skipAllSilence=false
@@ -122,6 +124,7 @@ internal class DesktopDualDeckMixer(
             playbackDecoder(decoded,rate,pitch,(transitionHints[entry]?:TransitionHints()).isMusic,pitchProcessor)
         }){deck->try{retained?.close()}finally{synchronized(ownedDeckGuard){ownedDecks.remove(deck)}}}}catch(error:Throwable){retained?.close();throw error}
         ownedDecks.add(deck);if(deck.isTerminated)ownedDecks.remove(deck)
+        songShapes?.watch(deck,sources[entry]?:entry)
         deckRates[deck]=rate;deckPitches[deck]=pitch
         deck
     }
