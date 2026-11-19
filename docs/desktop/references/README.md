@@ -14,6 +14,7 @@ A reference shows a look and a layout to aim for. Never copy another product's n
 |---|---|---|
 | `home-reference-2026-11-16.webp` | 16 Nov | The plum background glow (Step 5b). |
 | `home-owner-reference-2026-11-19.webp` | 19 Nov | **Home, the whole window** (owner: "this is how the homepage should look like"). See below. |
+| `turntable-mockup-2026-11-19.html` | 19 Nov | **The full player's turntable** (approved picks; DJ scratch on; the record hides while the queue or lyrics are open). |
 
 ## Home, 19 November
 
