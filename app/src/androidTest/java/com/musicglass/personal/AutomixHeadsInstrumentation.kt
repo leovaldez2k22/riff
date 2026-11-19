@@ -24,17 +24,29 @@ import kotlinx.coroutines.withTimeoutOrNull
  *   adb shell am instrument -w [-e songs 12] [-e queries "a|b"] [-e fresh false] com.musicglass.personal.debug.test/com.musicglass.personal.AutomixHeadsInstrumentation
  * Plan 3.4's acceptance uses it too, with `fresh false` (songs heard before are welcome) and up to 60 songs: each blend's
  * `crossfade_timing` line, gathered as the run goes since the event log keeps only its last 200 lines.
+ * Plan 0.1's per-source runs and 1.11's album: `-e mode automix|smart|crossfade`, `-e left 40000` (how long before
+ * each song's end it is sought to; short leaves the next song no time to load ahead, so it plays from the network),
+ * `-e download true` (the songs are downloaded into this debug build first, so they play from files) and
+ * `-e album "query"` (the first album found, in its order, instead of the searched songs).
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 class AutomixHeadsInstrumentation : Instrumentation() {
     private var songs = 12
     private var fresh = true
     private var queries = listOf("bossa nova classics", "synthwave", "funk 70s", "indie folk", "city pop", "afrobeats")
+    private var modeWire: String? = null
+    private var leftMs = 40_000L
+    private var download = false
+    private var album: String? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         arguments?.getString("songs")?.toIntOrNull()?.let { songs = it.coerceIn(3, 60) }
         arguments?.getString("fresh")?.let { fresh = it != "false" }
         arguments?.getString("queries")?.split('|')?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.let { queries = it }
+        modeWire = arguments?.getString("mode")
+        arguments?.getString("left")?.toLongOrNull()?.let { leftMs = it.coerceIn(5_000L, 120_000L) }
+        download = arguments?.getString("download") == "true"
+        album = arguments?.getString("album")?.takeIf { it.isNotBlank() }
         start()
     }
 
@@ -51,14 +63,21 @@ class AutomixHeadsInstrumentation : Instrumentation() {
             // The phone freezes an app with nothing on screen, so the app stays in front, with its screen kept on.
             val activity = startActivitySync(android.content.Intent(context, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             runOnMainSync { activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-            val mode = if (Edition.plus) BlendMode.Automix else BlendMode.Smart
+            val mode = BlendMode.entries.firstOrNull { it.wire == modeWire } ?: if (Edition.plus) BlendMode.Automix else BlendMode.Smart
             check(crossfade.edit().putBoolean("enabled", true).putString(BLEND_MODE_KEY, mode.wire).commit())
             runOnMainSync { CrossfadeSettings.get(context).reload() }
             val provider = YouTubeMusicProvider.shared(context)
             val heads = AnalysisStore.get(context)
             runBlocking {
                 val found = LinkedHashMap<String, ProviderTrack>()
-                for (q in queries) {
+                album?.let { q ->
+                    val card = provider.discover(q, "Albums").getOrThrow().cards.first { it.browseId != null }
+                    val page = provider.browseCatalog(card.browseId!!).getOrThrow()
+                    // As the album screen plays it (ImmersiveCollection): each song carries the album's id and title.
+                    page.albumTracks.mapNotNull { it.track()?.copy(albumId = card.browseId, album = page.title) }.forEach { found.putIfAbsent(it.videoId, it) }
+                    status("album", "${card.title} / ${card.subtitle}: ${found.size} songs")
+                }
+                if (album == null) for (q in queries) {
                     val answer = provider.search(q)
                     val tracks = answer.getOrNull().orEmpty()
                     status("search", "${tracks.size} results, ${tracks.count { it.isMusic && !it.isLive }} songs, ${tracks.count { it.durationMs != null }} with a length${answer.exceptionOrNull()?.let { " error=" + it::class.java.simpleName } ?: ""}")
@@ -68,7 +87,17 @@ class AutomixHeadsInstrumentation : Instrumentation() {
                 }
                 val queue = found.values.take(songs)
                 check(queue.size >= 3) { "too few first-time songs found: ${queue.size}" }
-                status("queue", "${queue.size} songs, mode=${mode.wire}")
+                status("queue", "${queue.size} songs, mode=${mode.wire}, left=${leftMs}")
+                if (download) {
+                    val store = OfflineMusicStore.get(context)
+                    check(store.canSave) { "this build cannot save downloads" }
+                    store.enqueueSongs(queue)
+                    DownloadCoordinator.start(context)
+                    val done = withTimeoutOrNull(20 * 60_000L) {
+                        while (queue.any { store.audio(store.currentScope, it.videoId) == null }) delay(2_000)
+                    }
+                    status("download", "${queue.count { store.audio(store.currentScope, it.videoId) != null }} of ${queue.size}${if (done == null) " (timed out)" else ""}")
+                }
                 val gateway = withContext(Dispatchers.Main) { MusicPlaybackGateway(context) }
                 withTimeout(15_000) { while (!withContext(Dispatchers.Main) { gateway.state.ready }) delay(50) }
                 val controller = withContext(Dispatchers.IO) {
@@ -79,7 +108,7 @@ class AutomixHeadsInstrumentation : Instrumentation() {
                     val started = System.currentTimeMillis()
                     val kept = LinkedHashSet<String>()
                     fun gather() = PlaybackEventLog(context).recent().filter { line -> line.substringBefore(' ').toLongOrNull()?.let { it >= started } == true &&
-                        line.substringAfter(' ').let { it.startsWith("automix_plan") || it.startsWith("automix_analysis part=head") || it.startsWith("crossfade_timing") } }.forEach { kept += it }
+                        line.substringAfter(' ').let { it.startsWith("automix_plan") || it.startsWith("automix_analysis part=head") || it.startsWith("crossfade_timing") || it.startsWith("crossfade_skipped") } }.forEach { kept += it }
                     withContext(Dispatchers.Main) { gateway.playCollection(queue, 0, "Automix 2.1 check", false) }
                     for (i in queue.indices) {
                         val id = "yt:${queue[i].videoId}"
@@ -98,7 +127,7 @@ class AutomixHeadsInstrumentation : Instrumentation() {
                         if (i == queue.lastIndex) break
                         // A listener's full song lets the next one preload longer; 40 s before the end is the short case.
                         delay(5_000)
-                        withContext(Dispatchers.Main) { controller.seekTo(controller.duration - 40_000) }
+                        withContext(Dispatchers.Main) { if (controller.duration > leftMs + 10_000) controller.seekTo(controller.duration - leftMs) }
                         val next = "yt:${queue[i + 1].videoId}"
                         withTimeoutOrNull(90_000) { while (withContext(Dispatchers.Main) { controller.currentMediaItem?.mediaId } != next) delay(250) }
                     }
@@ -110,6 +139,7 @@ class AutomixHeadsInstrumentation : Instrumentation() {
                     plans.forEachIndexed { n, p -> status("plan$n", p.take(300)) }
                     lines.filter { it.startsWith("automix_analysis part=head") }.forEachIndexed { n, p -> status("head$n", p.take(200)) }
                     lines.filter { it.startsWith("crossfade_timing") }.forEachIndexed { n, p -> status("timing$n", p.take(300)) }
+                    lines.filter { it.startsWith("crossfade_skipped") }.forEachIndexed { n, p -> status("skipped$n", p.take(200)) }
                     status("blends", "${plans.size}, with a head ${withHead}")
                     result.putString("blends", "${plans.size}"); result.putString("withHead", "$withHead")
                 } finally {

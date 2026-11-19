@@ -304,8 +304,7 @@ internal object PlanWhy {
     const val SWEEP = "sweep"
 }
 
-/** Automix plan 3.3: no filter sweep is played; the owner's blind listens (19 Nov) preferred the plain blend. */
-internal const val SWEEPS_PLAYED = false
+/** Automix plan 3.3: no filter sweep is played; the owner's blind listens (19 Nov) preferred the plain blend. */ internal const val SWEEPS_PLAYED = false
 
 private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallbackMs: Long, incomingIsMusic: Boolean, onBeat: Boolean,
     outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?, outgoingSong: SongStructure?, incomingSong: SongStructure?,
