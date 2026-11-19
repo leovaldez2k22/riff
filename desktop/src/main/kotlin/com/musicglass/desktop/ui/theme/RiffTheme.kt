@@ -5,6 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 /** Android RiffApp.kt semantic colors; source parity is checked by ThemeContractTest. */
 internal object RiffColors {
@@ -12,12 +15,18 @@ internal object RiffColors {
     val raised=Color(0xFF181A22)
     val muted=Color(0xFFADB0BF)
     val pink=Color(0xFFFF5EAC)
+    /** Original launcher ribbon colour; branding does not follow the selected control accent. */
+    val brandRose=Color(0xFFF45B9A)
     val white=Color(0xFFF9F8FC)
     val captionClose=Color(0xffc42b1c)
 }
 
 /** Desktop interaction geometry only. Android spacing/type/shape values remain in CanonicalTokens. */
 internal object RiffDesktop {
+    /** Owner's desktop readability adjustment, applied on top of the host's accessibility font scale. */
+    const val textScale=1.12f
+    val brandIcon=40.dp
+    val brandName=26.sp
     val zero=0.dp
     val lyricStrokeThin=1.2.dp
     val miniIconStroke=1.4.dp
@@ -117,7 +126,12 @@ internal object RiffDesktop {
 }
 
 @Composable internal fun RiffTheme(reducedMotion:Boolean,motionPace:MotionPace=MotionPace.Calm,content:@Composable ()->Unit) {
-    CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reducedMotion,motionPace.factor),content=content)
+    val density=LocalDensity.current
+    val desktopDensity=androidx.compose.runtime.remember(density.density,density.fontScale) {
+        Density(density.density,density.fontScale*RiffDesktop.textScale)
+    }
+    CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(reducedMotion,motionPace.factor),
+        LocalDensity provides desktopDensity,content=content)
 }
 
 internal fun desktopGlassStyle(quality:GlassQuality,intensity:Float=1.5f,frosted:Boolean=true,frost:Float=.10f)=

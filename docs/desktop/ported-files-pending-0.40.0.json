@@ -156,6 +156,12 @@
             "android": "app/src/main/java/com/musicglass/personal/SongSelection.kt",
             "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
             "note": "The pink selection tick, the count wording and the action order."
+        },
+        {
+            "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/DesktopSoundMood.kt",
+            "android": "app/src/main/java/com/musicglass/personal/Moods.kt",
+            "portedFrom": "840fe5dfe7e922f7c1800eddc75c2022620f8e4c",
+            "note": "Party, Focus, Commute and Night sound preset values. Desktop persistence and host commands use existing audio controls; Home provider categories stay separate."
         }
     ]
 }

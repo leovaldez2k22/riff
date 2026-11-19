@@ -9,6 +9,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
@@ -28,41 +31,45 @@ import androidx.compose.ui.window.PopupProperties
 
 internal data class MenuAction(val id:String,val label:String,val icon:ImageVector?=null,val shortcut:String?=null,val enabled:Boolean=true,val run:()->Unit)
 
-@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,onDismiss:()->Unit) {
-    val available=actions.filter {it.enabled};if(available.isEmpty())return
-    var selected by remember {mutableIntStateOf(0)};val focus=remember {FocusRequester()}
-    val position=remember(offset) {object:PopupPositionProvider {
-        override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize)=IntOffset(
-            (anchorBounds.left+offset.x).coerceIn(0,(windowSize.width-popupContentSize.width).coerceAtLeast(0)),
-            (anchorBounds.top+offset.y).coerceIn(0,(windowSize.height-popupContentSize.height).coerceAtLeast(0)))
-    }}
-    Popup(popupPositionProvider=position,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)) {
-        Column(Modifier.widthIn(min=RiffDesktop.menuMinimumWidth,max=RiffDesktop.menuMaximumWidth).riffGlass(RiffGlassRole.Popup, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
-            .focusRequester(focus).focusable().onPreviewKeyEvent {event->
-                if(event.type!=KeyEventType.KeyDown)false else when(event.key) {
-                    Key.DirectionDown->{selected=(selected+1)%available.size;true}
-                    Key.DirectionUp->{selected=(selected+available.size-1)%available.size;true}
-                    Key.MoveHome->{selected=0;true}
-                    Key.MoveEnd->{selected=available.lastIndex;true}
-                    Key.Enter,Key.Spacebar->{available[selected.coerceIn(available.indices)].run();onDismiss();true}
-                    Key.Escape,Key.Tab->{onDismiss();true}
-                    else->true
-                }
-            }.padding(RiffSpace.chipGap).semantics {contentDescription="Actions"}) {
-            (if(showDisabled)actions else available).forEach {action->
+@Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,anchor:Rect?=null,onDismiss:()->Unit) {
+    val available=actions.filter{it.enabled};if(available.isEmpty())return
+    var selected by remember{mutableIntStateOf(0)}
+    fun group(action:MenuAction)=when {
+        action.id.startsWith("never-")||action.id in setOf("delete","remove","remove-download","remove-playlist")->3
+        action.id in setOf("song-share","song-link","select")->2
+        action.id in setOf("artist","album","background","history","credits")->1
+        else->0
+    }
+    val target=anchor?.let{Rect(it.left+offset.x,it.top+offset.y,it.left+offset.x,it.top+offset.y)}
+    RiffGlassPopup(true,onDismiss,anchor=target,paneTitle="Actions",keyHandler={event->
+        if(event.type!=KeyEventType.KeyDown)false else when(event.key){
+            Key.DirectionDown->{selected=(selected+1)%available.size;true}
+            Key.DirectionUp->{selected=(selected+available.size-1)%available.size;true}
+            Key.MoveHome->{selected=0;true}
+            Key.MoveEnd->{selected=available.lastIndex;true}
+            Key.Enter,Key.Spacebar->{available[selected.coerceIn(available.indices)].run();onDismiss();true}
+            Key.Escape,Key.Tab->{onDismiss();true}
+            else->false
+        }
+    }) {
+        Column(Modifier.fillMaxWidth().semantics{contentDescription="Actions"}) {
+            val shown=if(showDisabled)actions else available
+            shown.forEachIndexed { position,action->
+                if(position>0&&group(shown[position-1])!=group(action))RiffGlassMenuDivider()
                 val index=available.indexOf(action)
-                Row(Modifier.fillMaxWidth().heightIn(min=RiffDesktop.desktopRowHeight)
+                val color=if(group(action)==3)RiffRevamp.destructiveText else if(action.enabled)RiffColors.white else RiffColors.muted
+                Row(Modifier.fillMaxWidth().heightIn(min=RiffMenu.row)
                     .riffClickable(enabled=action.enabled,role=Role.Button,label=action.label){action.run();onDismiss()}
-                    .then(if(index==selected)Modifier.riffSelectedMenuItem() else Modifier)
-                    .padding(horizontal=RiffSpace.rowPad,vertical=RiffSpace.chipGap),verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(RiffSpace.rowPad)) {
-                    action.icon?.let {RiffIcon(it)}
-                    RiffText(action.label,style=RiffMenu.text,color=if(action.enabled)RiffColors.white else RiffColors.muted,modifier=Modifier.weight(1f))
+                    .then(if(index==selected)Modifier.riffSelectedMenuItem()else Modifier)
+                    .padding(horizontal=RiffMenu.edge,vertical=RiffSpace.chipGap),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(RiffMenu.iconGap)) {
+                    action.icon?.let{RiffIcon(it,tint=color)}
+                    RiffText(action.label,style=RiffMenu.text,color=color,modifier=Modifier.weight(1f))
+                    if(action.id in setOf("playlist","account-playlist"))RiffIcon(RiffIcons.ChevronRight,tint=RiffColors.muted)
                     action.shortcut?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
                 }
             }
         }
-        LaunchedEffect(Unit){focus.requestFocus()}
     }
 }
 private fun Modifier.riffSelectedMenuItem()=this.then(Modifier.menuSelectionBackground())
@@ -71,13 +78,14 @@ private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.W
 @Composable internal fun RiffContextMenu(actions:List<MenuAction>,content:@Composable ()->Unit) {
     var expanded by remember {mutableStateOf(false)}
     var offset by remember {mutableStateOf(IntOffset.Zero)}
-    Box(Modifier.onPointerEvent(PointerEventType.Press){event->
+    var anchor by remember {mutableStateOf<Rect?>(null)}
+    Box(Modifier.onGloballyPositioned{anchor=it.boundsInWindow()}.onPointerEvent(PointerEventType.Press){event->
         if(event.buttons.isSecondaryPressed && actions.any{it.enabled}) {event.changes.firstOrNull()?.position?.let{offset=IntOffset(it.x.roundToInt(),it.y.roundToInt())};expanded=true;event.changes.forEach{it.consume()}}
     }.onPreviewKeyEvent {event->
         if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;expanded=true;true}else false
     }) {
         content()
-        if(expanded)RiffMenuPopup(actions,offset){expanded=false}
+        if(expanded)RiffMenuPopup(actions,offset,anchor=anchor){expanded=false}
     }
 }
 

@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
@@ -16,16 +17,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -55,6 +62,7 @@ internal data class FullPlayerState(
     val visualizerShown: Boolean, val sleepText: String?, val outputName: String, val lyricLine: String?,
     /** A gallery-only stand-in for the artwork (a photo-like gradient), so the glass has something to bend. */
     val artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
+    val replay: ReplayPeakState? = null,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -63,6 +71,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
     sing = snapshot.singEnabled, saved = snapshot.isCurrentTrackSaved,
     accountLike = canLikeOnAccount(snapshot.currentTrack, snapshot), visualizerShown = snapshot.visualizerShown,
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
+    replay = snapshot.replayTarget(),
 )
 
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
@@ -90,7 +99,12 @@ internal fun RiffFullPlayer(
 ) {
     if (state.track.id.isBlank()) return
     val motion = LocalMotionPolicy.current
-    val tone by rememberArtworkTone(state.track)
+    val artwork = state.artwork ?: rememberTrackArtworkBitmap(state.track)
+    val coverOpacity = rememberTrackArtworkOpacity(artwork)
+    val tone by animateColorAsState(
+        state.track.dominantColor.readableTone(),
+        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "player tone",
+    )
     val barArtwork = LocalPlayerBarArtwork.current.value
     val density = LocalDensity.current
     val focus = remember { FocusRequester() }
@@ -113,9 +127,11 @@ internal fun RiffFullPlayer(
         }.focusRequester(focus).focusable()) {
             CompositionLocalProvider(LocalRiffBackdrop provides overlayBackdrop) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
-                val maxHeightDp = maxHeight
                 val stacked = playerStacks(maxWidth.value, maxHeight.value)
-                val squareSize = if (stacked) minOf(maxWidth - RiffImmersive.sidePad * 2, RiffImmersive.stackArtwork)
+                val playerWidth = if (stacked) maxWidth else maxWidth - maxHeight
+                val sidePad = (playerWidth * RiffImmersive.sidePadShare).coerceAtMost(RiffImmersive.sidePad)
+                val controlsWidth = playerWidth - sidePad * 2
+                val squareSize = if (stacked) minOf(controlsWidth, RiffImmersive.stackArtwork)
                     else maxHeight
                 val from = barArtwork ?: square
                 val squarePx = with(density) { squareSize.toPx() }
@@ -126,9 +142,12 @@ internal fun RiffFullPlayer(
                     carry)
                 // Owner fix 4: the colour and the artwork are the player's own recorded backdrop, so the Pill glass above
                 // bends the player rather than the dark page underneath it.
-                Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
-                // The colour: transparent at the bar, the artwork's tone when open.
-                Box(Modifier.fillMaxSize().background(tone.copy(alpha = if (motion.reduced) 1f else progress.coerceIn(0f, 1f))))
+                 Box(Modifier.matchParentSize().kyantBackdropSource(overlayBackdrop)) {
+                 val splitPx = squarePx.takeUnless { stacked }
+                 Box(Modifier.matchParentSize().graphicsLayer { alpha = carry }.background(tone)) {
+                     Box(Modifier.matchParentSize().playerArtworkBackdrop(artwork, coverOpacity, splitPx))
+                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity))
+                 }
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
                     .size(squareSize).onGloballyPositioned { square = it.boundsInWindow() })
@@ -136,12 +155,8 @@ internal fun RiffFullPlayer(
                         (shown.top - rootOrigin.y).roundToInt()) }
                     .size(with(density) { shown.width.toDp() }, with(density) { shown.height.toDp() })
                     .semantics { contentDescription = "Player artwork" }
-                    .then(if (state.artwork != null) Modifier.drawImageArtwork(state.artwork)
-                        else Modifier.trackArtwork(state.track, 2048)))
-                // The sideways fade from the artwork into the colour, no hard edge (smoothstep stops).
-                Box(Modifier.offset { IntOffset((max(shown.left, targetTopLeft.x) + shown.width * (1 - RiffImmersive.sideFade) - rootOrigin.x).roundToInt(), 0) }
-                    .size(with(density) { (shown.width * RiffImmersive.sideFade).toDp() }, maxHeightDp)
-                    .background(Brush.horizontalGradient(*sideFadeStops(tone))))
+                     .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade())
+                     .paintTrackArtwork(artwork, coverOpacity, tone))
                 }
                 // The ⌄ close button, under the title-bar gradient. The glass is a child behind the glyph, so the face is
                 // never inside the layer the lens bends.
@@ -154,23 +169,23 @@ internal fun RiffFullPlayer(
                         modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
                 if (stacked) {
-                    Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad * 2, start = RiffImmersive.sidePad,
-                        end = RiffImmersive.sidePad, bottom = RiffImmersive.sidePad),
+                    Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad * 2, start = sidePad,
+                        end = sidePad, bottom = sidePad),
                         verticalArrangement = Arrangement.Center) {
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
-                        Spacer(Modifier.weight(RiffImmersive.leftParts))
-                        Box(Modifier.weight(RiffImmersive.rightParts).fillMaxHeight().padding(horizontal = RiffImmersive.sidePad).padding(top = RiffDesktop.titleBarHeight),
+                        Spacer(Modifier.width(squareSize))
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad).padding(top = RiffDesktop.titleBarHeight),
                             contentAlignment = Alignment.CenterStart) {
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel)
+                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth)
                         }
                     }
                 }
@@ -196,7 +211,7 @@ internal fun RiffFullPlayer(
                         dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
                     }
                     RiffGlassMenuRow("About this song", RiffIcons.Open) {
-                        menuOpen = false; onClose(); dispatch(DesktopCommand.OpenSongBackground(song))
+                        menuOpen = false; sheet = "about"
                     }
                     RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
                         enabled = publicSongId(song) != null) {
@@ -206,19 +221,26 @@ internal fun RiffFullPlayer(
                         }
                     }
                     RiffGlassMenuRow("Stats for nerds", null) {
-                        menuOpen = false; onClose(); dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))
+                        menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
                     }
                 }
             }
             if (addingTo) PlaylistChooser(state.track, onDismiss = { addingTo = false }, dispatch = dispatch)
             sheet?.let { which ->
-                val title = when (which) { "sleep" -> "Sleep timer"; "speed" -> "Playback speed"; "eq" -> "Equalizer"; else -> "Player" }
+                val title = when (which) { "sleep" -> "Sleep timer"; "speed" -> "Playback speed"; "eq" -> "Equalizer"; "about" -> "About this song"; "stats" -> "Stats for nerds"; else -> "Player" }
                 RiffGlassPopup(expanded = true, onDismissRequest = { sheet = null }, anchor = null, veil = true,
                     paneTitle = title) {
                     when (which) {
                         "sleep" -> SleepTimerTools()
                         "speed" -> PlaybackSpeedControls()
                         "eq" -> CanonicalEqualizerPanel()
+                        "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)){SongBackgroundPanel(state.track)}
+                        "stats" -> {
+                            val current=LocalDesktopHost.current?.state?.collectAsState()?.value
+                            if(current!=null)Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)){
+                                DiagnosticsStage(current.diagnostics,current.diagnosticsStatus,dispatch)
+                            }
+                        }
                     }
                 }
             }
@@ -234,8 +256,19 @@ private fun PlayerColumn(
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
+    controlsWidth: Dp,
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
+    val scale = (controlsWidth / RiffImmersive.controlReferenceWidth)
+        .coerceIn(RiffImmersive.minControlScale, RiffImmersive.maxControlScale)
+    val target = RiffImmersive.circle * scale
+    val accessory = RiffImmersive.accessoryGlyph * scale
+    val transportSlot = (controlsWidth / 5).coerceAtMost(RiffImmersive.transportSlot * scale)
+    val transportGlyph = (RiffImmersive.transportGlyph * scale)
+        .coerceAtMost(transportSlot * RiffImmersive.transportGlyphShare)
+    val playGlyph = (RiffImmersive.playGlyph * scale).coerceAtMost(transportSlot * RiffImmersive.playGlyphShare)
+    val outputSlot = (controlsWidth / 3)
+        .coerceAtMost(RiffImmersive.transportSlot * scale * RiffImmersive.outputSlotMultiplier)
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
         val start = .12f + index * .1f
         val shown = motionRamp(carry, start, (start + .45f).coerceAtMost(1f))
@@ -243,36 +276,44 @@ private fun PlayerColumn(
             translationY = if (motion.reduced) 0f else (1f - shown) * rise }) { content() }
     }
     @Composable fun controlsGroups() { Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap)) {
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
-                    color = RiffColors.white, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.semantics { contentDescription = "Player title" })
-                RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
-                    color = RiffColors.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
-                        dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
-                    }.semantics { contentDescription = "Player artist" })
-                Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block), verticalAlignment = Alignment.CenterVertically) {
-                    PlayerFlatIcon("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white,
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
+                RiffText(if (state.track.sourcePath != null) "Local file · Stereo" else "YouTube Music · Stereo",
+                    style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f), maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Audio format" })
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                            color = RiffColors.white, maxLines = 2,
+                            modifier = Modifier.semantics { contentDescription = "Player title" })
+                        RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
+                            color = RiffColors.muted,
+                            modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
+                                dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
+                            }.semantics { contentDescription = "Player artist" })
+                    }
+                     PlayerFlatIcon("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white, target,
                         onClick = onLike) { tint ->
-                        RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(RiffDesktop.largeArtworkRadius))
+                        RiffIcon(if (state.saved || state.accountLike) RiffIcons.StarFilled else RiffIcons.Star,
+                             tint = tint, modifier = Modifier.size(accessory))
                     }
                     var anchor by remember { mutableStateOf(Rect.Zero) }
-                    PlayerFlatIcon("More song options", RiffColors.white, onClick = { onMore(anchor) },
+                     PlayerFlatIcon("More song options", RiffColors.white, target, onClick = { onMore(anchor) },
                         modifier = Modifier.onGloballyPositioned { anchor = it.boundsInWindow() }) { tint ->
-                        RiffIcon(RiffIcons.More, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                         RiffIcon(RiffIcons.More, tint = tint, modifier = Modifier.size(accessory))
                     }
                 }
+                Row(Modifier.fillMaxWidth().riffClickable(role = Role.Button, label = "Lyrics", hover = HoverKind.None,
+                    onClick = onLyrics), verticalAlignment = Alignment.CenterVertically) {
+                    RiffText(currentLyricLine(state.track.id, position) ?: state.lyricLine ?: "No lyrics",
+                        style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
+                        color = RiffColors.white.copy(alpha = RiffImmersive.lyricAlpha), maxLines = 1,
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "Current lyric" })
+                    RiffText("›", style = RiffText.body, color = RiffColors.muted)
+                }
             }
-        }
-        val lyric = currentLyricLine(state.track.id, position) ?: state.lyricLine
-        if (lyric != null) group(1) {
-            RiffText(lyric, style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
-                color = RiffColors.white.copy(alpha = RiffImmersive.lyricAlpha), maxLines = 1,
-                modifier = Modifier.semantics { contentDescription = "Current lyric" })
         }
         if (state.visualizerShown) group(2) {
             CompositionLocalProvider(LocalLyricsVisible provides true) {
@@ -281,54 +322,57 @@ private fun PlayerColumn(
         }
         val lyricHost = LocalDesktopHost.current
         group(3) {
-            PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time",
-                seekLyric = { ms -> val s = lyricHost?.state?.value
-                    seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) })
+            Column(Modifier.fillMaxWidth()) {
+                PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time",
+                    peakMs = state.replay?.positionMs,
+                    onReplayJump = state.replay?.let { peak -> { dispatch(DesktopCommand.JumpToReplayPeak(peak)) } },
+                    seekLyric = { ms -> val s = lyricHost?.state?.value
+                        seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RiffIcon(RiffIcons.Headphones, tint = RiffColors.white.copy(alpha = .72f),
+                         modifier = Modifier.size(accessory))
+                    Spacer(Modifier.width(RiffDesktop.compactGap))
+                    RiffText("High quality", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f))
+                }
+            }
         }
         group(4) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
-                PlayerIconToggle(RiffIcons.Shuffle, if (state.shuffle) "Shuffle on" else "Shuffle", state.shuffle, onToggleShuffle)
-                PlayerIconToggle(RiffIcons.Previous, "Previous", false, onPrevious)
-                Box(Modifier.size(RiffImmersive.playCircle).clip(CircleShape).background(RiffColors.white)
+                val slot = Modifier.width(transportSlot).height(target)
+                PlayerIconToggle(RiffIcons.Shuffle, if (state.shuffle) "Shuffle on" else "Shuffle", state.shuffle,
+                    slot, transportGlyph, onToggleShuffle)
+                PlayerIconToggle(RiffIcons.Previous, "Previous", false, slot, transportGlyph, onPrevious)
+                Box(slot
                     .riffClickable(role = Role.Button, label = if (state.playing) "Pause" else "Play",
                         hover = HoverKind.None, onClick = onTogglePlay)
                     .semantics { contentDescription = if (state.playing) "Pause" else "Play" },
                     contentAlignment = Alignment.Center) {
-                    RiffIcon(if (state.playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink,
-                        modifier = Modifier.size(RiffImmersive.transportGlyph))
+                    RiffIcon(if (state.playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.white,
+                        modifier = Modifier.size(playGlyph))
                 }
-                PlayerIconToggle(RiffIcons.Next, "Next", false, onNext)
+                PlayerIconToggle(RiffIcons.Next, "Next", false, slot, transportGlyph, onNext)
                 PlayerIconToggle(if (state.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
                     if (state.repeatMode == RepeatMode.Off) "Repeat" else "Repeat on", state.repeatMode != RepeatMode.Off,
-                    onToggleRepeat)
+                    slot, transportGlyph, onToggleRepeat)
             }
         }
-        group(5) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Row(Modifier.fillMaxWidth(.72f), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                    RiffIcon(RiffIcons.Volume, tint = RiffColors.muted, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
-                    Box(Modifier.weight(1f)) {
-                        RiffSlider("Volume", state.volume, 0f..1f, onVolume, valueText = { "${(it * 100).toInt()} %" })
-                    }
-                }
-            }
-        }
+        group(5) { MobileVolumeRow(state.volume, accessory, target, RiffDesktop.compactGap * scale, onVolume) }
         group(6) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center) {
-                PlayerFlatLabel("This PC", RiffIcons.Volume, onClick = { dispatch(DesktopCommand.RefreshOutputDevices) })
-                PlayerFlatLabel("Cast", RiffIcons.Cast, onClick = { dispatch(DesktopCommand.OsCapabilityNotice("Cast is not available on this PC")) })
-                Spacer(Modifier.width(RiffSpace.block))
-                PlayerFlatIcon("Lyrics", RiffColors.white, onClick = { onPanel(PlayerPanel.Lyrics) }) { tint ->
-                    RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                PlayerFlatIcon("Lyrics", RiffColors.white, target, Modifier.width(outputSlot), onClick = onLyrics) { tint ->
+                    RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(accessory))
                 }
-                PlayerFlatIcon("Queue", RiffColors.white, onClick = { onPanel(PlayerPanel.Queue) }) { tint ->
-                    RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                Column(Modifier.width(outputSlot).heightIn(min = target).riffClickable(role = Role.Button, label = "This phone",
+                     onClick = { dispatch(DesktopCommand.RefreshOutputDevices) }),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    RiffIcon(RiffIcons.Phone, tint = RiffColors.white, modifier = Modifier.size(accessory))
+                    RiffText("This phone", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f), maxLines = 1)
                 }
-                PlayerFlatIcon("Mini-player", RiffColors.white, onClick = onMiniPlayer) { tint ->
-                    RiffIcon(RiffIcons.Mini, tint = tint, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                PlayerFlatIcon("Queue", RiffColors.white, target, Modifier.width(outputSlot), onClick = onQueue) { tint ->
+                    RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(accessory))
                 }
             }
         }
@@ -375,9 +419,44 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
 }
 
 @Composable
-private fun PlayerFlatIcon(label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit,
+private fun MobileVolumeRow(value: Float, glyph: Dp, target: Dp, gap: Dp, onChange: (Float) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.section),
+        verticalAlignment = Alignment.CenterVertically) {
+        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = .72f),
+            modifier = Modifier.size(glyph))
+        Spacer(Modifier.width(gap))
+        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(target)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun set(x: Float) = onChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    set(down.position.x); down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        set(change.position.x); change.consume()
+                    }
+                }
+            }.semantics { contentDescription = "Volume" }) {
+            val centre = size.height / 2f
+            drawLine(RiffColors.white.copy(alpha = .30f), androidx.compose.ui.geometry.Offset(0f, centre),
+                androidx.compose.ui.geometry.Offset(size.width, centre), RiffImmersive.volumeTrack.toPx())
+            drawLine(RiffColors.white, androidx.compose.ui.geometry.Offset(0f, centre),
+                androidx.compose.ui.geometry.Offset(size.width * value, centre), RiffImmersive.volumeTrack.toPx())
+            drawCircle(RiffColors.white, RiffImmersive.volumeThumb.toPx() / 2f,
+                androidx.compose.ui.geometry.Offset(size.width * value, centre))
+        }
+        Spacer(Modifier.width(gap))
+        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = .72f),
+            modifier = Modifier.size(glyph))
+    }
+}
+
+@Composable
+private fun PlayerFlatIcon(label: String, tint: Color, target: Dp, modifier: Modifier = Modifier, onClick: () -> Unit,
     content: @Composable (Color) -> Unit) {
-    Box(modifier.size(RiffImmersive.circle).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
+    Box(modifier.size(target).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content(tint) }
 }
 
@@ -396,26 +475,39 @@ private fun PlayerFlatLabel(label: String, icon: androidx.compose.ui.graphics.ve
 
 @Composable
 private fun PlayerIconToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
-    onClick: () -> Unit) {
+     modifier: Modifier, glyph: Dp, onClick: () -> Unit) {
     val motion = LocalMotionPolicy.current
     val tint by androidx.compose.animation.animateColorAsState(if (on) RiffColors.pink else RiffColors.white,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "$label colour")
-    Box(Modifier.size(RiffImmersive.transportIcon).riffClickable(role = Role.Button, label = label,
+    Box(modifier.riffClickable(role = Role.Button, label = label,
         hover = HoverKind.Icon, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = tint, modifier = Modifier.size(RiffImmersive.transportGlyph))
+        RiffIcon(icon, tint = tint, modifier = Modifier.size(glyph))
     }
 }
 
 @Composable
-private fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: HostCommandSink) {
-    val host = LocalDesktopHost.current ?: return
+internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: HostCommandSink) {
+    val host=LocalDesktopHost.current?:return
     val snapshot by host.state.collectAsState()
-    val eligible = snapshot.libraryPlaylists.filter { !song.scope.startsWith("account_") || it.scope == song.scope }
-    RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true, paneTitle = "Add to playlist") {
-        if (eligible.isEmpty()) RiffGlassMenuRow("No playlists yet", null, enabled = false) {}
-        eligible.forEach { playlist ->
-            RiffGlassMenuRow(playlist.name, RiffIcons.Library) {
-                dispatch(DesktopCommand.AddToPlaylist(playlist.id, song)); onDismiss()
+    val eligible=snapshot.libraryPlaylists.filter{!song.scope.startsWith("account_")||it.scope==song.scope}
+    var creating by remember{mutableStateOf(false)}
+    if(creating) {
+        NameDialog("New playlist","",{creating=false;onDismiss()}) { title->
+            dispatch(DesktopCommand.CreatePlaylistFromTracks(title,listOf(song),snapshot.accountToken));creating=false;onDismiss()
+        }
+    }else RiffGlassPopup(true,onDismiss,anchor=null,veil=true,paneTitle="Add to playlist") {
+        RiffGlassMenuTitle("Add to playlist")
+        if(canLikeOnAccount(song,snapshot))RiffGlassMenuRow("Add to playlist (account)",RiffIcons.Account){
+            snapshot.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),it)))};onDismiss()
+        }
+        if(song.scope in setOf("local","guest")&&song.playbackSource.startsWith("youtube:"))RiffGlassMenuRow("Save offline",RiffIcons.Download){
+            dispatch(DesktopCommand.DownloadTrack(song));onDismiss()
+        }
+        RiffGlassMenuRow("New playlist",RiffIcons.Add){creating=true}
+        if(eligible.isNotEmpty())RiffGlassMenuDivider()
+        eligible.forEach { playlist->
+            RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail="${playlist.trackCount} songs") {
+                dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));onDismiss()
             }
         }
     }
@@ -427,13 +519,21 @@ private fun RiffMenuGroupLabel(text: String) {
         modifier = Modifier.padding(start = RiffDesktop.rowInset, top = RiffDesktop.compactGap, bottom = RiffDesktop.microInset))
 }
 
-/** Draws a gallery-provided bitmap across the artwork's box, cropped like the real cover. */
-private fun Modifier.drawImageArtwork(bitmap: androidx.compose.ui.graphics.ImageBitmap): Modifier =
-    this.drawBehind { drawImage(bitmap, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())) }
-
-private fun sideFadeStops(tone: Color): Array<Pair<Float, Color>> =
-    Array(EDGE_FADE_STOPS) { index -> val x = index / (EDGE_FADE_STOPS - 1f)
-        x to tone.copy(alpha = x * x * (3f - 2f * x)) }
+/** Feather only the sharp cover; the blurred artwork stays continuous underneath it. */
+internal fun Modifier.playerArtworkEdgeFade(): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val stops = Array(EDGE_FADE_STOPS) { index ->
+                val x = index / (EDGE_FADE_STOPS - 1f)
+                x to Color.Black.copy(alpha = 1f - x * x * (3f - 2f * x))
+            }
+            val mask = Brush.horizontalGradient(*stops,
+                startX = size.width * (1f - RiffImmersive.sideFade), endX = size.width)
+            onDrawWithContent {
+                drawContent()
+                drawRect(mask, blendMode = BlendMode.DstIn)
+            }
+        }
 
 /** The artwork rect at [progress]: the bar's on 0, the player's square on 1, interpolated between (M23). */
 internal fun playerArtworkRect(from: Rect, to: Rect, progress: Float): Rect {

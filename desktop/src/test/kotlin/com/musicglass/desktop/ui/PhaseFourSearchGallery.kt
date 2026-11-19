@@ -65,7 +65,7 @@ internal object PhaseFourSearchGallery {
     }
 
     @Composable
-    private fun SearchSidebar(query: String, historyRows: List<String>, focus: FocusRequester,
+    private fun SearchInputDemo(query: String, historyRows: List<String>, focus: FocusRequester,
         cover: Int = 0xFF151823.toInt(), hour: Int = 21) {
         CompositionLocalProvider(LocalArtworkRepository provides null,
             LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
@@ -76,8 +76,7 @@ internal object PhaseFourSearchGallery {
                 RiffShellSurface({ FixtureTracks.all.first().copy(deckMesh = IntArray(36) { cover }) },
                     GlassQuality.Full, remember { mutableStateOf(glow) }) {
                     Box(Modifier.fillMaxSize()) {
-                        NavigationSidebar(WorkspaceRoute.Home, false, {},
-                            Modifier.width(300.dp).fillMaxHeight(),
+                        SearchInput(modifier=Modifier.width(680.dp).padding(20.dp),
                             searchQuery = query, onSearchQuery = {}, onSubmitSearch = {}, searchFocus = focus,
                             searchSuggestions = suggestions, searchTopResult = top, recentSearches = historyRows)
                     }
@@ -98,15 +97,19 @@ internal object PhaseFourSearchGallery {
                     scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
                     scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
                     scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
-                }) { SearchSidebar("dua", history, focus, cover, if (name == "White") 13 else 21) }
+                }) { SearchInputDemo("dua", history, focus, cover, if (name == "White") 13 else 21) }
         }
         val historyFocus = FocusRequester()
         files += OffscreenGallery.renderScreen("12-search/Search-History", size, 1f,
             settled = waitAction(12) { scene ->
                 scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyDown))
                 scene.sendKeyEvent(KeyEvent(Key.DirectionDown, KeyEventType.KeyUp))
-            }) { SearchSidebar("", history, historyFocus) }
-        files += OffscreenGallery.renderScreen("12-search/Search-Results", IntSize(1440, 1200), 1f) {
+            }) { SearchInputDemo("", history, historyFocus) }
+        files += OffscreenGallery.renderScreen("12-search/Search-Results", IntSize(1440, 1200), 1f,
+            settled = waitAction(12) { scene ->
+                scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown))
+                scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
+            }) {
             CompositionLocalProvider(LocalArtworkRepository provides null,
                 LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
                 RiffTheme(true) {
@@ -117,7 +120,7 @@ internal object PhaseFourSearchGallery {
                         GlassQuality.Full, remember { mutableStateOf(glow) }) {
                         val state = SearchScreenState("dua", DesktopCatalog(emptyList(), emptyList(), emptyList()),
                             SearchSuggestions(), history, null, resultsTop, resultSongs + listOf(album, artist, playlist))
-                        SearchStage(state, {})
+                        SearchPage(state, {})
                     }
                 }
             }

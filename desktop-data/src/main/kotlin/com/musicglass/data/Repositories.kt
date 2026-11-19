@@ -34,6 +34,16 @@ class PlaylistRepository(private val store:SqliteLibraryRepository) {
         require(title.isNotBlank()&&title.length<=300);val id=UUID.randomUUID().toString()
         execute("INSERT INTO playlist VALUES(?,?,?,?,?,NULL)",Scopes.validate(scope),id,title,description,System.currentTimeMillis());id
     }
+    /** Save a complete collection atomically; repeated recordings remain separate ordered occurrences. */
+    fun createFromTracks(scope:String,title:String,tracks:List<TrackRecord>):String=store.transaction(durable=true){
+        require(tracks.size in 1..5000)
+        val id=create(scope,title)
+        tracks.forEachIndexed { ordinal,track->
+            if(get(scope,track.id)==null)upsert(track.copy(scope=scope))
+            execute("INSERT INTO playlist_entry VALUES(?,?,?,?,?)",scope,id,UUID.randomUUID().toString(),ordinal,track.id)
+        }
+        id
+    }
     fun list(scope:String):List<PlaylistRecord> = store.query("SELECT * FROM playlist WHERE scope=? ORDER BY updated_ms DESC,id",Scopes.validate(scope)){PlaylistRecord(it.getString("scope"),it.getString("id"),it.getString("title"),it.getString("description"),it.getLong("updated_ms"),it.getString("remote_id"))}
     fun entries(scope:String,playlist:String,limit:Int=500,offset:Long=0):List<PlaylistEntry> {require(limit in 1..5000&&offset>=0);return store.query("SELECT e.entry_id,e.ordinal,t.* FROM playlist_entry e JOIN track t ON t.scope=e.scope AND t.id=e.track_id WHERE e.scope=? AND e.playlist_id=? ORDER BY e.ordinal LIMIT ? OFFSET ?",Scopes.validate(scope),playlist,limit,offset){PlaylistEntry(it.getString("entry_id"),it.getLong("ordinal"),SqliteLibraryRepository.track(it))}}
     fun add(scope:String,playlist:String,track:TrackRecord):String=store.transaction(durable=true){

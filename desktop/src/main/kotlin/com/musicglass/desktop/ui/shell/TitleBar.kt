@@ -2,7 +2,10 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -11,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import java.awt.Rectangle
@@ -28,13 +33,21 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
 @Composable internal fun TitleBar(
     state: TitleBarState, onCaption: (CaptionAction) -> Unit,
     onCaptionBounds: (Rectangle) -> Unit = {}, onMaximizeBounds: (Rectangle) -> Unit = {},
-    dragArea: @Composable (Modifier, @Composable () -> Unit) -> Unit = { modifier, body -> Box(modifier){ body() } }
+    dragArea: @Composable (Modifier, @Composable () -> Unit) -> Unit = { modifier, body -> Box(modifier){ body() } },
+    account: AccountState = AccountState.SignedOut, accountName: String? = null,
+    accountColor: Color = RiffColors.pink, avatarKey: String? = null, onAccount: () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight), verticalAlignment = Alignment.CenterVertically) {
         if (!state.mini) {
             // The mark, then history: both outside the drag area, so a click never starts a drag (R3.10).
-            RiffIcon(RiffIcons.Logo, tint = RiffColors.white,
-                modifier = Modifier.padding(start = RiffSpace.screenEdge, end = RiffSpace.item).size(RiffDesktop.rowInset))
+            // The launcher ribbon's original rose is brand colour, independent of the control accent.
+            Row(Modifier.padding(start = RiffSpace.screenEdge, end = RiffSpace.item),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
+                RiffIcon(RiffIcons.Logo, tint = RiffColors.brandRose,
+                    modifier = Modifier.size(RiffDesktop.brandIcon))
+                RiffText("Riff", style = RiffText.sectionHeading.copy(fontSize = RiffDesktop.brandName), color = RiffColors.brandRose)
+            }
             HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
             HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
         }
@@ -42,11 +55,8 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             val bounds = at.boundsInWindow()
             onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
         }) { Box(Modifier.fillMaxSize()) }
-        if (!state.mini) Row(Modifier.padding(horizontal = RiffSpace.item),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-            RiffIcon(RiffIcons.Logo, tint = RiffColors.white, modifier = Modifier.size(RiffSidebar.rowIcon))
-            RiffText("Riff", style = RiffText.sectionHeading, color = RiffColors.white)
+        if (!state.mini) Box(Modifier.padding(horizontal = RiffSpace.item)) {
+            AccountButton(account, accountName, accountColor, avatarKey, onAccount)
         }
         if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
         CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
@@ -57,6 +67,23 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
                 onMaximizeBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
             }) { onCaption(CaptionAction.Maximize) }
         CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
+    }
+}
+
+/** The top-right account picture: pressing it opens Settings, whose account row opens the Account page. */
+@Composable private fun AccountButton(account: AccountState, accountName: String?, accountColor: Color,
+    avatarKey: String?, onClick: () -> Unit) {
+    val repository = LocalArtworkRepository.current
+    val picture = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, avatarKey) {
+        value = avatarKey?.let { key -> repository?.bitmap(key, 64) }
+    }.value
+    val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
+    Box(Modifier.size(RiffSidebar.accountPicture).clip(CircleShape).background(accountColor)
+        .riffClickable(role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings",
+            onClick = onClick), contentAlignment = Alignment.Center) {
+        if (account == AccountState.SignedOut) RiffIcon(RiffIcons.Account, tint = RiffColors.white)
+        else if (picture != null) Image(picture, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else RiffText(label.take(1).uppercase(), style = RiffText.subtitle, color = RiffColors.white)
     }
 }
 

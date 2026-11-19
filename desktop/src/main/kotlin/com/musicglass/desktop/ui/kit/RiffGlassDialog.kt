@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.key.*
@@ -21,12 +22,15 @@ internal fun RiffGlassDialog(title: String, body: String, confirm: String,
     onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val focus = remember { FocusRequester() }
     val confirmFirst = style == DialogStyle.Normal
+    var confirmHasFocus by remember{mutableStateOf(false)}
     val mainFocus = remember { FocusRequester() }
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = null, veil = true,
         width = RiffDialog.width, paneTitle = title, keyHandler = { event ->
             if (event.type != KeyEventType.KeyDown) false
             else when (event.key) {
-                Key.Enter, Key.NumPadEnter -> { onConfirm(); true }
+                Key.Enter, Key.NumPadEnter -> {
+                    if(style==DialogStyle.Destructive&&!confirmHasFocus)onDismiss()else onConfirm();true
+                }
                 Key.Escape -> { onDismiss(); true }
                 else -> false
             }
@@ -39,10 +43,11 @@ internal fun RiffGlassDialog(title: String, body: String, confirm: String,
                 Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 RiffButton(dismiss, onDismiss, emphasis = ButtonEmphasis.Quiet,
                     modifier = if (!confirmFirst) Modifier.focusRequester(mainFocus) else Modifier)
-                DialogMain(confirm, style, if (confirmFirst) Modifier.focusRequester(mainFocus) else Modifier, onConfirm)
+                DialogMain(confirm, style, (if (confirmFirst) Modifier.focusRequester(mainFocus) else Modifier)
+                    .onFocusChanged{confirmHasFocus=it.hasFocus}, onConfirm)
             }
         }
-        LaunchedEffect(Unit) { focus.requestFocus(); mainFocus.requestFocus() }
+        LaunchedEffect(Unit) { withFrameNanos{}; mainFocus.requestFocus() }
     }
 }
 

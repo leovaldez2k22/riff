@@ -24,8 +24,8 @@ internal object RiffPage {
 internal object RiffHome {
     /** The page title (32 sp) every page uses from Step 11 on. */
     val titleSize = 32.sp
-    /** The speed-dial tile: 1.6 x the 160 dp reference tile. */
-    val speedTile = 256.dp
+    /** Owner review: compact enough to show more speed-dial choices without dominating Home. */
+    val speedTile = 176.dp
     val speedName = 15.sp
     val namePad = 12.dp
     /** The black gradient behind a speed-dial name: the lower 40 % of the tile. */
@@ -41,8 +41,11 @@ internal object RiffHome {
     val dotActive = 16.dp
     val dotGap = 6.dp
     val dotRow = 12.dp
-    /** Shelf tiles keep their 160 dp; the name sits inside at 13 sp. */
+    /** Shelf tiles keep their 160 dp; names sit below the artwork at 13 sp. */
     val shelfName = 13.sp
+    val shelfArtist = 12.sp
+    /** The title and artist block below every tile. */
+    val tileLabelBlock = 46.dp
     val hoverPlay = 44.dp
     const val hoverDarken = .12f
     const val placeholder = .08f

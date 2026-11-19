@@ -28,6 +28,8 @@ interface TrayListener {
     fun onToggleRepeat() {}
     fun onOpenMiniPlayer() {}
     fun onSleepTimer() {}
+    fun usesCustomMenu():Boolean=false
+    fun onShowMenu(x:Int,y:Int) {}
 }
 
 interface TrayAdapter : AutoCloseable {

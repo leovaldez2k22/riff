@@ -28,6 +28,39 @@ class HomeParityTest {
         assertEquals(HomeMood("Focus","FEmusic_moods_and_genres","focus"),page.moods.single())
         assertEquals(page.sections,mergeHomeSections(page.sections,page.sections))
     }
+    @Test fun homeKeepsEveryNavigableProviderCategoryInProviderOrder() {
+        val labels=listOf("All","Music","Videos","Podcasts","Focus","New releases")
+        val root=buildJsonObject {
+            put("contents",buildJsonArray {
+                labels.forEachIndexed { index,label->add(buildJsonObject {
+                    put("chipCloudChipRenderer",buildJsonObject {
+                        put("text",buildJsonObject{put("simpleText",label)})
+                        put("navigationEndpoint",buildJsonObject {
+                            put("browseEndpoint",buildJsonObject{put("browseId","FEmusic_home");put("params","category-$index")})
+                        })
+                    })
+                }) }
+            })
+        }
+        val categories=parseHomeMoods(root)
+        assertEquals(labels.drop(1),categories.map{it.title})
+        assertEquals(listOf("category-1","category-2","category-3","category-4","category-5"),categories.map{it.params})
+    }
+
+    @Test fun aFilteredResponseDoesNotRemoveOtherHomeCategories() {
+        val categories=listOf(HomeMood("Music","FEmusic_home","music"),HomeMood("Podcasts","FEmusic_home","podcasts"))
+        val original=parseDesktopCatalogPage(Json.parseToJsonElement(payload))
+        val host=hosts.create(catalogGateway={command->
+            original.copy(moods=if(command.params==null)categories else listOf(categories[1]))
+        },enableDataLayer=true)
+        host.dispatch(DesktopCommand.LoadHome())
+        waitFor{host.state.value.homeFeed is PageState.Ready}
+        assertEquals(categories,host.state.value.homeMoods)
+        host.dispatch(DesktopCommand.SelectHomeMood(categories[1]))
+        waitFor{host.state.value.homeMood==categories[1]&&host.state.value.homeFeed is PageState.Ready}
+        assertEquals(categories,host.state.value.homeMoods)
+    }
+
     @Test fun speedDialExcludesPodcastsPreservesPinsAndDropsSensitiveFields() {
         val song=ProviderHomeCard("Song","Artist",null,videoId="aaaaaaaaaaa",notInterestedToken="private",setVideoId="account-entry")
         val podcast=song.copy(title="Podcast",videoId="bbbbbbbbbbb",kind=CatalogKind.Episode)

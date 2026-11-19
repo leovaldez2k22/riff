@@ -31,13 +31,14 @@ import com.kyant.backdrop.highlight.Highlight
  * is inside the layer the lens bends (the phone's chip rule, ae82ee2).
  */
 @Composable
-internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role), tint: Color? = null): Modifier {
+internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRoles.shape(role), tint: Color? = null,
+    readPage: Boolean = false): Modifier {
     val style = LocalGlassStyle.current
     val spec = RiffGlassRoles.of(role)
     val backdrop = LocalRiffBackdrop.current
     val density = LocalDensity.current.density
     // A pop-up bends the page under it, not the shell artwork: it reads the stage's layer when there is one.
-    val readsPage = role == RiffGlassRole.Popup && backdrop?.page != null
+    val readsPage = (role == RiffGlassRole.Popup || readPage) && backdrop?.page != null
     val layer = if (readsPage) backdrop!!.page else backdrop?.kyant
     if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
@@ -51,7 +52,8 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val lensSpec = glassLensFor(role, style)
     val blurDp = glassBlurFor(role, style)
     val overlay = tint ?: spec.tint?.copy(alpha = spec.tintAlpha)
-    val glass = drawBackdrop(layer, shape = { shape }, highlight = { Highlight.Default }, effects = {
+    // Start a fresh drawing modifier: using the extension receiver here repeats its padding/size chain.
+    val glass = Modifier.drawBackdrop(layer, shape = { shape }, highlight = { Highlight.Default }, effects = {
         vibrancy()
         blur(blurDp * density)
         lensSpec?.let { (height, amount) ->
@@ -69,8 +71,8 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
  */
 @Composable
 internal fun RiffGlassSurface(role: RiffGlassRole, modifier: Modifier = Modifier, shape: Shape = RiffGlassRoles.shape(role),
-    tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.riffGlass(role, shape, tint), content = content)
+    tint: Color? = null, readPage: Boolean = false, content: @Composable BoxScope.() -> Unit) {
+    Box(modifier.riffGlass(role, shape, tint, readPage), content = content)
 }
 
 /** A full-size glass surface, for a pop-up host that covers the window. */

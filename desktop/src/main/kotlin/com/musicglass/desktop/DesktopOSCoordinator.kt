@@ -16,7 +16,8 @@ internal class DesktopOSCoordinator(
     private val artwork: ArtworkRepository? = null,
     private val onRestoreRequested: () -> Unit = {},
     private val onQuitRequested: () -> Unit = { sink(DesktopCommand.Quit) },
-    dispatcher: CoroutineDispatcher = Dispatchers.Default
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val onTrayMenuRequested:((Int,Int)->Unit)?=null
 ) : AutoCloseable {
     private val scope=CoroutineScope(SupervisorJob()+dispatcher)
     private val generation=AtomicLong()
@@ -28,6 +29,8 @@ internal class DesktopOSCoordinator(
     val commandRouter=MediaCommandRouter(::route)
     init {
         tray.initTray(DesktopBuildIdentity.displayName,object : TrayListener {
+            override fun usesCustomMenu()=onTrayMenuRequested!=null
+            override fun onShowMenu(x:Int,y:Int){onTrayMenuRequested?.invoke(x,y)}
             override fun onRestoreWindow()=onRestoreRequested()
             override fun onTogglePlayPause() { sink(DesktopCommand.TogglePlayPause) }
             override fun onNext() { sink(DesktopCommand.NextTrack) }

@@ -1,4 +1,12 @@
 pluginManagement {
+    resolutionStrategy {
+        eachPlugin {
+            // The plugin marker for this version is not reliably cached offline; the implementation jar is.
+            if (requested.id.id == "androidx.baselineprofile") {
+                useModule("androidx.benchmark:benchmark-baseline-profile-gradle-plugin:${requested.version}")
+            }
+        }
+    }
     repositories {
         google()
         mavenCentral()

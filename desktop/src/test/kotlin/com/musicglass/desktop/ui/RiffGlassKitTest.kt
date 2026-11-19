@@ -1,6 +1,7 @@
 package com.musicglass.desktop
 
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
@@ -39,6 +40,25 @@ class RiffGlassKitTest {
         assertEquals(0, backdrop!!.kyantReaders, "the shell reader count returns to 0 after the surface leaves")
         assertEquals(0, backdrop!!.pageReaders, "the page reader count returns to 0 after the surface leaves")
         return during
+    }
+
+    @Test fun glassKeepsTheSameContentSizeAcrossQualitiesAndAppliesCallerPaddingOnce() {
+        for(quality in GlassQuality.entries) {
+            var measured:androidx.compose.ui.unit.IntSize?=null
+            val scene=ImageComposeScene(200,200,Density(1f),Dispatchers.Unconfined) {
+                RiffTheme(true) {
+                    val backdrop=rememberRiffBackdrop()
+                    CompositionLocalProvider(LocalRiffBackdrop provides backdrop,
+                        LocalGlassStyle provides desktopGlassStyle(quality)) {
+                        Box(Modifier.size(100.dp).padding(10.dp).riffGlass(RiffGlassRole.Chrome)) {
+                            Box(Modifier.fillMaxSize().onGloballyPositioned{measured=it.size})
+                        }
+                    }
+                }
+            }
+            try { scene.render(0L).close();assertEquals(androidx.compose.ui.unit.IntSize(80,80),measured,"$quality") }
+            finally { scene.close() }
+        }
     }
 
     @Test fun everyRoleRegistersExactlyOneReaderAtFullAndNoneAtSolid() {

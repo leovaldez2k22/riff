@@ -36,6 +36,7 @@ internal data class CollectionPageModel(
     val kind: String, val title: String, val subtitle: String, val tracks: List<SongItem>,
     val description: String, val color: Color, val count: Long, val ownPlaylist: Boolean,
     val playlistId: String? = null, val keys: List<String> = emptyList(),
+    val artwork:SongItem?=null,val onLoadMore:(()->Unit)?=null,
 )
 
 /**
@@ -48,9 +49,8 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     onPlay: (SongItem) -> Unit, onPlayCollection: (List<SongItem>, Int) -> Unit,
     onBack: () -> Unit = {}, modifier: Modifier = Modifier, initialSearch: String = "") {
     val motion = LocalMotionPolicy.current
-    val tone by androidx.compose.animation.animateColorAsState(
-        (model.tracks.firstOrNull()?.dominantColor ?: model.color).readableTone(),
-        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "collection tone")
+    val cover=model.artwork?:model.tracks.firstOrNull()?:EmptyDesktopTrack.copy(dominantColor=model.color)
+    val tone by rememberArtworkTone(cover)
     val host = LocalDesktopHost.current
     val snapshot = host?.state?.collectAsState()?.value
     var search by remember(model.kind, model.title) { mutableStateOf(initialSearch) }
@@ -59,18 +59,18 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(TrackSort.TITLE) }
+    var sort by remember { mutableStateOf(TrackSort.DATE_ADDED) }
     var descending by remember { mutableStateOf(false) }
     val filtered = remember(model.tracks, search, sort, descending) {
         val query = search.trim()
-        val matching = if (query.isBlank()) model.tracks else model.tracks.filter {
-            it.title.contains(query, true) || it.artist.contains(query, true)
+        val matching = if (query.isBlank()) model.tracks.withIndex().toList() else model.tracks.withIndex().filter {
+            it.value.title.contains(query, true) || it.value.artist.contains(query, true)
         }
         val ordered = when (sort) {
-            TrackSort.TITLE -> matching.sortedBy { it.title.lowercase() }
-            TrackSort.ARTIST -> matching.sortedBy { it.artist.lowercase() }
-            TrackSort.ALBUM -> matching.sortedBy { it.album.lowercase() }
-            TrackSort.DURATION -> matching.sortedBy { it.durationMs }
+            TrackSort.TITLE -> matching.sortedBy { it.value.title.lowercase() }
+            TrackSort.ARTIST -> matching.sortedBy { it.value.artist.lowercase() }
+            TrackSort.ALBUM -> matching.sortedBy { it.value.album.lowercase() }
+            TrackSort.DURATION -> matching.sortedBy { it.value.durationMs }
             TrackSort.DATE_ADDED -> matching
         }
         if (descending) ordered.reversed() else ordered
@@ -119,7 +119,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
             }
             if (more) RiffMenuPopup(actions, onDismiss = { more = false })
             if (sorting) RiffMenuPopup(TrackSort.entries.map { value ->
-                MenuAction(value.name, value.name.lowercase().replace('_', ' ')) {
+                MenuAction(value.name, if(value==TrackSort.DATE_ADDED)"Original order"else value.name.lowercase().replace('_', ' ')) {
                     if (sort == value) descending = !descending else { sort = value; descending = false }
                     sorting = false
                 }
@@ -147,7 +147,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
 
 @Composable
 private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, square: Boolean = true) {
-    val track = model.tracks.firstOrNull()
+    val track = model.artwork?:model.tracks.firstOrNull()
     // The square is height-limited, as Step 8's player square is; stacked, the cover fills the band instead.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = if (square) minOf(maxWidth, maxHeight) else maxOf(maxWidth, maxHeight)
@@ -168,6 +168,12 @@ private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, sq
 private fun CollectionOverTitle(model: CollectionPageModel, details: String, saved: Boolean,
     actions: List<MenuAction>, onMore: () -> Unit, onDescription: () -> Unit,
     onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier) {
+    var saving by remember{mutableStateOf(false)}
+    val snapshot=LocalDesktopHost.current?.state?.collectAsState()?.value
+    val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
+    if(saving)NameDialog(if(partial)"Save ${model.tracks.size} loaded songs on this PC"else"Save as a playlist on this PC",model.title,{saving=false}) { name->
+        dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,snapshot?.accountToken));saving=false
+    }
     Column(modifier.fillMaxWidth().padding(RiffCollection.overPad),
         verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap, Alignment.Bottom)) {
         RiffText(model.title, style = RiffPage.collectionTitle, maxLines = 2, modifier = Modifier.riseIn(0))
@@ -179,9 +185,8 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
             horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
             CollectionPill("Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) }
             PlayPill(model, onPlayCollection)
-            CollectionPill(if (saved) "Saved" else "Save", if (saved) RiffIcons.likeFilled else RiffIcons.like) {
-                model.tracks.firstOrNull()?.let { dispatch(DesktopCommand.ToggleSavedTrack(it)) }
-            }
+            CollectionPill(if(model.ownPlaylist)"Saved"else if(partial)"Save loaded songs"else"Save",if(model.ownPlaylist)RiffIcons.likeFilled else RiffIcons.like,
+                enabled=!model.ownPlaylist&&model.tracks.isNotEmpty()) {saving=true}
             if (model.kind == "playlist") CollectionPill("Download", RiffIcons.Download) {
                 model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) }
             }
@@ -205,17 +210,17 @@ private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongIte
 }
 
 @Composable
-private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,enabled:Boolean=true,
     onClick: () -> Unit) {
     Box(Modifier.size(RiffLibrary.row).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .riffClickable(role = Role.Button, label = label, enabled=enabled, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
     }
 }
 
 @Composable
-private fun CollectionList(model: CollectionPageModel, rows: List<SongItem>, search: String,
+private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlay: (SongItem) -> Unit,
     dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier) {
     Column(modifier.fillMaxSize()) {
@@ -231,8 +236,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<SongItem>, sea
                     modifier = Modifier.fillMaxWidth())
             }
             Box {
-                CollectionPill("Sort", RiffIcons.Sort, onSort)
-                if (false) RiffMenuPopup(emptyList()) {}
+                CollectionPill("Sort", RiffIcons.Sort, onClick=onSort)
             }
         }
         val selection = LocalRowSelection.current
@@ -240,10 +244,11 @@ private fun CollectionList(model: CollectionPageModel, rows: List<SongItem>, sea
             style = RiffText.subtitle, color = RiffColors.muted,
             modifier = Modifier.padding(horizontal = RiffCollection.overPad))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(rows, key = { it.scope + ":" + it.id + ":" + it.title }) { song ->
-                CollectionRow(song, model, index = model.tracks.indexOf(song), snapshot = snapshot,
+            items(rows, key = { model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { row ->
+                CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
                     onPlay = onPlay, dispatch = dispatch)
             }
+            model.onLoadMore?.let{load->item{RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
         }
     }
 }

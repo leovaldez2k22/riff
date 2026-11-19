@@ -63,6 +63,12 @@ class GlassDialogTest {
         assertEquals(listOf("dismiss"), r.calls)
     }
 
+    @Test fun destructiveDialogsHonorTheInitiallyFocusedCancelButton()=withDialog(DialogStyle.Destructive) { r->
+        r.settle()
+        r.key(Key.Enter)
+        assertEquals(listOf("dismiss"),r.calls)
+    }
+
     @Test fun theDestructiveDialogStillShowsItsAction() = withDialog(DialogStyle.Destructive) { r ->
         r.settle()
         assertTrue(r.text("Delete") != null, "the destructive action is a button")

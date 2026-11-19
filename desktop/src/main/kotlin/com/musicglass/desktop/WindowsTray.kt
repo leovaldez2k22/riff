@@ -39,9 +39,14 @@ internal class WindowsTrayAdapter : TrayAdapter {
             item("Mini-player",listener::onOpenMiniPlayer)
             sleep=item("Sleep timer",listener::onSleepTimer)
             popup.addSeparator();item("Quit",listener::onQuit)
-            val value=TrayIcon(launcherImage(),title,popup).apply {
+            val value=TrayIcon(launcherImage(),title,if(listener.usesCustomMenu())null else popup).apply {
                 isImageAutoSize=true
-                addMouseListener(object:MouseAdapter(){override fun mouseClicked(event:MouseEvent){if(event.button==MouseEvent.BUTTON1)listener.onRestoreWindow()}})
+                addMouseListener(object:MouseAdapter(){
+                    override fun mouseClicked(event:MouseEvent){if(event.button==MouseEvent.BUTTON1)listener.onRestoreWindow()}
+                    override fun mouseReleased(event:MouseEvent){
+                        if(listener.usesCustomMenu()&&(event.isPopupTrigger||event.button==MouseEvent.BUTTON3))listener.onShowMenu(event.xOnScreen,event.yOnScreen)
+                    }
+                })
             }
             try {SystemTray.getSystemTray().add(value);icon=value}
             catch(error:AWTException){System.err.println("Riff tray unavailable: ${error.message}");return@edt}

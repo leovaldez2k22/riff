@@ -16,11 +16,21 @@ class SongBackgroundUiTest {
     @Test fun menuOpensBackgroundForChosenTrackWithoutChangingQueueOrPlaying() {
         val host=hosts.create();val before=host.snapshot;val song=FixtureTracks.all.last()
         songActions(song,ActionContext(host::dispatch)).single{it.id=="background"}.run()
-        // R4.9: the background inspector is gone with the column; the row points at the player's menu for now.
+        // The chosen track opens in its own sheet without replacing playback.
         assertEquals(song,host.snapshot.backgroundTrack)
-        assertEquals("About this song is in the player's … menu",host.snapshot.notificationMessage)
+        assertTrue(host.snapshot.backgroundPanelOpen)
+        host.dispatch(DesktopCommand.CloseSongBackground)
+        assertFalse(host.snapshot.backgroundPanelOpen)
         assertEquals(before.queueEntries,host.snapshot.queueEntries)
         assertEquals(before.playWhenReady,host.snapshot.playWhenReady)
+    }
+    @Test fun changingProfileClosesAndClearsTheChosenTrackSheet()=runBlocking {
+        val host=hosts.create()
+        host.dispatch(DesktopCommand.OpenSongBackground(FixtureTracks.all.last()))
+        assertTrue(host.snapshot.backgroundPanelOpen)
+        host.accounts.transitionVerified("UC"+"a".repeat(22))
+        withTimeout(10000){while(host.snapshot.backgroundPanelOpen)delay(10)}
+        assertNull(host.snapshot.backgroundTrack)
     }
     @Test fun unavailableRetryAndExplicitSourceClickUseInjectedActions()=withOffscreenUi {ui->
         var requests=0;val opened=mutableListOf<String>()

@@ -18,6 +18,33 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val owner=state.request.accountScope?:Scopes.GUEST
+    if(state.page is PageState.Ready) {
+        val page=state.page
+        val kind=providerDetailKind(state.request)
+        val all=if(kind in setOf("album","playlist")) {
+            page.items.filter{it.videoId!=null}.ifEmpty{state.sections.flatMap{it.cards}.filter{it.videoId!=null}}
+        }else (page.items+state.sections.flatMap{it.cards}).distinctBy{it.key()}
+        val tracks=all.filter{it.videoId!=null}.map{it.song(owner)}
+        val artwork=EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=state.artwork,scope=owner)
+        val more=page.cursor?.let{cursor->{dispatch(state.request.copy(cursor=cursor))}}
+        // Podcast channels can also use UC IDs; episode-only pages keep their podcast browser.
+        if(kind=="artist"&&!(tracks.isNotEmpty()&&tracks.all{it.isEpisode})) {
+            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle,tracks,
+                PageState.Ready(tracks),0,tracks.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
+            return
+        }
+        if(kind in setOf("album","playlist")&&tracks.isNotEmpty()) {
+            val keys=tracks.mapIndexed{index,song->songSelectionKey(song)+":"+index}
+            RiffTrackSelectionScope(keys,keys.zip(tracks).toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
+                CollectionPage(CollectionPageModel(kind!!,state.title,state.subtitle,tracks,"",artwork.dominantColor,
+                    tracks.size.toLong(),false,keys=keys,artwork=artwork,onLoadMore=more),dispatch,
+                    onPlay={dispatch(DesktopCommand.PlayTrack(it))},
+                    onPlayCollection={songs,index->dispatch(DesktopCommand.PlayCollection(songs,index))},
+                    onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
+            }
+            return
+        }
+    }
     val songCards=if(state.sections.isEmpty())(state.page as? PageState.Ready)?.items.orEmpty()else emptyList()
     val keys=songCards.mapIndexed{index,card->card.key()+":"+index}
     val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song(owner) else null}}
@@ -37,10 +64,10 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         }
         when(val page=state.page) {
             PageState.Loading->item{RiffText("Loading catalog…",color=RiffColors.muted)}
-            PageState.Empty->item{RiffText("The provider returned no items.",color=RiffColors.muted);RiffLink("Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
-            PageState.NotFound->item{RiffText("This collection is unavailable.",color=RiffColors.muted)}
+            PageState.Empty->item{RiffEmptyState(RiffIcons.Library,"Nothing here yet","The provider returned no items.","Explore public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
+            PageState.NotFound->item{RiffEmptyState(RiffIcons.Library,"This collection is unavailable","It may have been removed or made private.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})}
             is PageState.Unsupported->item{RiffText(page.reason,color=RiffColors.muted,maxLines=3);RiffLink("Search public music",{dispatch(DesktopCommand.BrowseProvider(query="music"))})}
-            is PageState.Failed->item{RiffText(page.message,color=RiffColors.muted,maxLines=3);RiffButton("Retry",{dispatch(state.request)})}
+            is PageState.Failed->item{RiffEmptyState(RiffIcons.Refresh,"Could not load this collection",page.message,"Retry",{dispatch(state.request)})}
             is PageState.Ready->{
                 if(page.cached)item{RiffText("Showing cached collection",color=RiffColors.muted)}
                 if(state.sections.isNotEmpty())state.sections.forEachIndexed{section,shelf->
@@ -57,3 +84,12 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
 }
 }
 internal fun ProviderHomeCard.song(owner:String=Scopes.GUEST)=SongItem(videoId?.let{"youtube:$it"}?:browseId.orEmpty(),title,subtitle,album,durationMs?:0,RiffColors.raised,IntArray(36){0xFF181A22.toInt()},emptyList(),scope=owner,albumId=albumId,artistId=artistId,artworkUrl=artworkUrl,isEpisode=kind==CatalogKind.Episode,isLive=kind==CatalogKind.Live,isVideo=musicVideo,trackNumber=trackNumber)
+
+/** Only known collection endpoints get detail layouts. Moods, charts and paged search stay browse pages. */
+internal fun providerDetailKind(request:DesktopCommand.BrowseProvider):String?=when {
+    request.query!=null||request.radioVideoId!=null->null
+    request.id.startsWith("MPRE")->"album"
+    request.id.startsWith("VL")->"playlist"
+    request.id.startsWith("UC")->"artist"
+    else->null
+}

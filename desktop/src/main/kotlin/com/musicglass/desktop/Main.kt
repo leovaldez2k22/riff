@@ -120,12 +120,14 @@ fun main(rawArgs: Array<String>) {
             }
 
             var windowVisible by remember { mutableStateOf(true) }
+            var trayMenuPoint by remember { mutableStateOf<java.awt.Point?>(null) }
             var restoreGeneration by remember { mutableIntStateOf(0) }
             val currentQuit by rememberUpdatedState(quit)
             val osCoordinator = remember {
                 DesktopOSCoordinator(host::dispatch, host.state, host.clock, artwork=host.artworkRepository,
                     onRestoreRequested={ java.awt.EventQueue.invokeLater { windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain) } },
-                    onQuitRequested={ java.awt.EventQueue.invokeLater { currentQuit() } })
+                    onQuitRequested={ java.awt.EventQueue.invokeLater { currentQuit() } },
+                    onTrayMenuRequested={x,y->java.awt.EventQueue.invokeLater{trayMenuPoint=java.awt.Point(x,y)}})
             }
             DisposableEffect(Unit) { onDispose { osCoordinator.close() } }
             LaunchedEffect(host) {
@@ -138,6 +140,13 @@ fun main(rawArgs: Array<String>) {
                     acceptLaunch(values)
                     windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)
                 }
+            }
+
+            trayMenuPoint?.let{point->
+                RiffTrayWindow(host,hostSnapshot,point,{trayMenuPoint=null},
+                    onOpen={trayMenuPoint=null;windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.ShowMain)},
+                    onMini={trayMenuPoint=null;windowVisible=true;restoreGeneration++;windowState.isMinimized=false;host.dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact))},
+                    onQuit={trayMenuPoint=null;currentQuit()})
             }
 
             val requestClose:()->Unit={
@@ -232,7 +241,6 @@ fun main(rawArgs: Array<String>) {
 
                 val searchFocusRequester = remember { FocusRequester() }
                 var searchFocusGeneration by remember { mutableIntStateOf(0) }
-                LaunchedEffect(searchFocusGeneration){if(searchFocusGeneration>0){withFrameNanos{};searchFocusRequester.requestFocus()}}
                 val typing=remember {TypingState()}
                 var showShortcuts by remember {mutableStateOf(false)}
                 var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
@@ -341,7 +349,17 @@ fun main(rawArgs: Array<String>) {
                             } },
                             onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
-                            dragArea = { modifier, content -> WindowDraggableArea(modifier, content) })
+                            dragArea = { modifier, content -> WindowDraggableArea(modifier, content) },
+                            account = hostSnapshot.accountState,
+                            accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
+                                ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
+                            accountColor = RiffColors.pink,
+                            avatarKey = remember(hostSnapshot.accountState) {
+                                val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
+                                    ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
+                                url?.let { host.artworkRepository?.cachedKeyForUrl(it) }
+                            },
+                            onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) })
                         }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.

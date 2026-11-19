@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 /**
  * Recovery R4.11 (vision 2.1): Home's layout. The chips are "All" plus the provider's moods in order, the speed dial is
- * one row of larger tiles with paging when it overflows, every tile's name sits inside its artwork, artists are round,
+ * one row of larger tiles with paging when it overflows, every tile's name and artist sit below the artwork, artists are round,
  * and tile hover shows the play circle while the tile itself opens. Offscreen; no window.
  */
 class HomeLayoutTest {
@@ -90,20 +90,52 @@ class HomeLayoutTest {
         pins: List<ProviderHomeCard> = emptyList(), mood: HomeMood? = null) =
         HomeScreenState(PageState.Ready(shelves), moods, mood, pins, filters, emptyList())
 
+    @Test fun homeGreetsTheConnectedUserAndUsesAPlainHelloWithoutAName() {
+        withHome(home().copy(accountName="Alex")) { r->
+            r.settle()
+            assertTrue("Hello, Alex" in r.scene.renderedText())
+        }
+        withHome(home()) { r->
+            r.settle()
+            assertTrue("Hello" in r.scene.renderedText())
+            assertFalse(r.scene.renderedText().any{it.contains("guest",ignoreCase=true)})
+        }
+    }
+
+    @Test fun speedDialCategoryHidesOtherShelvesAndAllRestoresThemWithoutFetching() = withHome(
+        home(shelves=listOf(ProviderHomeSection("Quick picks",listOf(song,otherSong))))) { r->
+        r.settle()
+        assertTrue("Quick picks" in r.scene.renderedText())
+        r.click(r.textNodes("Speed dial").first())
+        r.settle(50)
+        assertFalse("Quick picks" in r.scene.renderedText())
+        assertTrue("Cinnamon Girl" in r.scene.renderedText())
+        assertFalse(r.calls.any{it.startsWith("mood:")},"local speed dial doesn't refetch an already unfiltered Home")
+        r.click(r.textNodes("All").first())
+        r.settle(50)
+        assertTrue("Quick picks" in r.scene.renderedText())
+    }
+
+    @Test fun speedDialAndProviderCategoriesStayAvailableWithMoodPhotographsOff() = withHome(home(filters=false)) { r->
+        r.settle()
+        assertTrue(r.textNodes("Speed dial").isNotEmpty())
+        assertTrue(r.textNodes("Chill").isNotEmpty())
+    }
+
     @Test fun theChipsAreAllPlusTheProvidersMoodsInOrder() = withHome(home()) { r ->
         r.settle()
         val all = r.textNodes("All").firstOrNull() ?: error("All chip: ${r.scene.renderedText()}")
-        val positions = listOf("All" to all) + moods.map { mood ->
+        val positions = listOf("All" to all, "Speed dial" to (r.textNodes("Speed dial").firstOrNull() ?: error("Speed dial chip"))) + moods.map { mood ->
             mood.title to (r.textNodes(mood.title).firstOrNull() ?: error("missing ${mood.title}"))
         }
-        assertEquals(listOf("All", "Chill", "Energy", "Feel good"), positions.map { it.first })
+        assertEquals(listOf("All", "Speed dial", "Chill", "Energy", "Feel good"), positions.map { it.first })
         positions.zipWithNext().forEach { (a, b) ->
             assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left,
                 "${a.first} comes before ${b.first}: ${a.second.boundsInRoot} / ${b.second.boundsInRoot}")
             assertTrue(abs(a.second.boundsInRoot.top - b.second.boundsInRoot.top) <= 1f,
                 "${a.first} and ${b.first} share the single chip row")
         }
-        // No fixed list: a provider with no moods leaves only "All".
+        // No fixed list: a provider with no categories leaves "All" and "Speed dial".
         assertTrue(r.described("All") != null || r.textNodes("All").isNotEmpty())
     }
 
@@ -117,7 +149,7 @@ class HomeLayoutTest {
         assertTrue("mood:All" in r.calls, "All clears the mood: ${r.calls}")
     }
 
-    @Test fun theSpeedDialIsOneRowOfLargeTilesWithPagingAndDots() = withHome(
+    @Test fun theSpeedDialIsOneRowOfCompactTilesWithPagingAndDots() = withHome(
         home(pins = (1..10).map { ProviderHomeCard("Pin $it", "Artist", null, videoId = "pin-$it") }),
         width = 1000) { r ->
         r.settle()
@@ -131,8 +163,8 @@ class HomeLayoutTest {
             assertTrue(abs(tile.boundsInRoot.top - rowTop) <= 1f, "one row: ${tile.boundsInRoot}")
         }
         // A tile at the row's edge is clipped by the viewport, so the widest visible tile carries the size check.
-        assertTrue(tiles.maxOf { it.boundsInRoot.width } >= 255f,
-            "large tiles (256 dp): ${tiles.map { it.boundsInRoot }}")
+        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 175f..177f,
+            "compact tiles (176 dp): ${tiles.map { it.boundsInRoot }}")
         val firstBefore = tiles.minOf { it.boundsInRoot.left }
         val lastBefore = tiles.maxOf { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
         assertTrue(r.described("Next speed dial page") != null, "the next arrow appears when the row overflows")
@@ -147,7 +179,7 @@ class HomeLayoutTest {
         assertTrue((r.tagged("speed_dot_row") != null), "the dot row is drawn")
     }
 
-    @Test fun aTileDrawsItsNameInsideTheArtworkAndEllipsisesIt() = withHome(
+    @Test fun aTileDrawsItsNameAndArtistBelowTheArtworkAndEllipsisesTheName() = withHome(
         home(shelves = listOf(ProviderHomeSection("Listen again",
             listOf(song.copy(title = "A very long song title that must be cut with an ellipsis because it will not fit")))))) { r ->
         r.settle()
@@ -157,11 +189,11 @@ class HomeLayoutTest {
             ?: error("the artwork exists")
         val name = r.textNodes("A very long song title that must be cut with an ellipsis because it will not fit")
             .firstOrNull() ?: error("the name is drawn")
-        val inside = name.boundsInRoot.left >= artwork.boundsInRoot.left - 1f &&
-            name.boundsInRoot.right <= artwork.boundsInRoot.right + 1f &&
-            name.boundsInRoot.top >= artwork.boundsInRoot.top - 1f &&
-            name.boundsInRoot.bottom <= artwork.boundsInRoot.bottom + 1f
-        assertTrue(inside, "the name sits inside the artwork: name ${name.boundsInRoot}, artwork ${artwork.boundsInRoot}")
+        assertTrue(name.boundsInRoot.top >= artwork.boundsInRoot.bottom - 1f,
+            "the name sits below the artwork: name ${name.boundsInRoot}, artwork ${artwork.boundsInRoot}")
+        val artist = r.textNodes(song.subtitle).firstOrNull() ?: error("the artist is drawn")
+        assertTrue(artist.boundsInRoot.top >= artwork.boundsInRoot.bottom - 1f,
+            "the artist sits below the artwork too")
         assertEquals(1, name.config.getOrNull(SemanticsProperties.Text).orEmpty().size, "the name is one line")
         assertTrue(long.boundsInRoot.width > 0f)
     }

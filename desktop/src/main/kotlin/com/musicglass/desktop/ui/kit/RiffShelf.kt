@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
                 RiffIconButton(RiffIcons.ChevronRight,"Next page of $title",enabled=state.canScrollForward){paged(true)}
             }
         }
-        RiffLazyRow(Modifier.fillMaxWidth().height(height).onPointerEvent(PointerEventType.Scroll){event->
+        RiffLazyRow(Modifier.fillMaxWidth().height(height + RiffHome.tileLabelBlock).onPointerEvent(PointerEventType.Scroll){event->
             // Shift + wheel scrolls the shelf; a plain vertical wheel still scrolls the page.
             val scroll=event.changes.firstOrNull()?.scrollDelta?:return@onPointerEvent
             val step=if(scroll.y!=0f)scroll.y else scroll.x
