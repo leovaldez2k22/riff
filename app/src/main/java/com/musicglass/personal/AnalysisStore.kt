@@ -16,17 +16,18 @@ import java.security.MessageDigest
  * not each time it plays. One small file per part (about 4 KB for a tail), in Riff's own files, never backed up or
  * sent anywhere. Raise [ANALYSIS_VERSION] when the analysis changes, and the old files are read as missing.
  */
-internal const val ANALYSIS_VERSION = 2
+internal const val ANALYSIS_VERSION = 5
 /** Automix plan 2.1: the key suffix of a head read from part of a stream, kept in memory only. */
 internal const val PARTIAL_KEY_SUFFIX = ":partial"
 /**
  * Automix stage 4: a build with the beat model keeps its analyses apart, so stage 2's beats are not read as the model's.
  * The model runs only for Automix (owner, 31 Oct): Smart and the silence skip write [ANALYSIS_VERSION] files even then.
  */
-internal const val ANALYSIS_VERSION_MODEL = 4
+internal const val ANALYSIS_VERSION_MODEL = 6
 /**
  * Earlier versions, read as missing: 1, light analyses without the K-weighted lane (Automix plan 1.2); 2, the model's
- * beats on whole frames with the tempo from the median gap (plan 1.1); 3, the model's without the K-weighted lane.
+ * beats on whole frames with the tempo from the median gap (plan 1.1); 3, the model's without the K-weighted lane;
+ * 2 (light) and 4 (the model's), without the peak lane (plan 3.2). Each song is analysed again once.
  */
 internal const val ANALYSIS_VERSION_MODEL_FRAMES = 2
 /** The most parts kept; past it the least recently used go. About 12 MB. */
@@ -62,7 +63,7 @@ internal class AnalysisStore(private val dir: File, private val keep: Int = ANAL
         val light = { decodeEnvelope(bytes, key, ANALYSIS_VERSION, keys) }
         val learned = { decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL, keys) }
         val envelope = decodeEnvelope(bytes, key, version, keys) ?:
-            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, kDb = it.kDb, key = it.key, vocalDb = it.vocalDb) } else null) ?:
+            (if (!beatModel && version == ANALYSIS_VERSION) learned()?.let { TrackEnvelope(it.startMs, it.loudnessDb, it.lowDb, it.durationMs, kDb = it.kDb, key = it.key, vocalDb = it.vocalDb, peakDb = it.peakDb) } else null) ?:
             (if (beatModel) null else light()) ?: run {
             // Keep valid analyses from either edition. A light reader must not discard the model's cached beats.
             if (decodeEnvelope(bytes, key, ANALYSIS_VERSION) == null && decodeEnvelope(bytes, key, ANALYSIS_VERSION_MODEL) == null) f.delete()
@@ -135,6 +136,9 @@ internal fun encodeEnvelope(e: TrackEnvelope, key: String, version: Int = ANALYS
         }
         val k = e.kDb?.takeIf { it.size == e.loudnessDb.size }
         out.writeBoolean(k != null); k?.forEach(out::writeFloat)
+        // Automix plan 3.2: the peak lane, in half decibels from -120 dB (0 to 255).
+        val p = e.peakDb?.takeIf { it.size == e.loudnessDb.size }
+        out.writeBoolean(p != null); p?.forEach { out.writeByte(Math.round((it + 120f) * 2).coerceIn(0, 255)) }
         // Automix plan 2.5: the key block, where the edition reads keys: 0, read and none sure; 1, then the key.
         if (keys) e.key.let { g ->
             out.writeByte(if (g == null) 0 else 1)
@@ -162,6 +166,7 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
             BeatGrid(bpm, beatsMs, LongArray(d) { input.readLong() }, confidence, downbeat)
         } else null
         val k = if (input.readBoolean()) FloatArray(n) { input.readFloat() } else null
+        val peak = if (input.readBoolean()) FloatArray(n) { input.readUnsignedByte() / 2f - 120f } else null
         val musicalKey = when (input.read()) {
             1 -> KeyGuess(input.readByte().toInt().takeIf { it in 0..11 } ?: return null, input.readBoolean(), input.readFloat())
             0 -> null
@@ -169,6 +174,6 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
         }
         // 2.6: the vocal lane, after the key block; missing in a file from before it.
         val vocal = if (input.read() == 1) FloatArray(n) { input.readUnsignedByte() / 2f - 120f } else null
-        TrackEnvelope(start, loudness, low, duration, beats, k, musicalKey, vocal)
+        TrackEnvelope(start, loudness, low, duration, beats, k, musicalKey, vocal, peak)
     }
 } catch (_: IOException) { null }
