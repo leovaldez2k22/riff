@@ -466,21 +466,62 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
 /**
  * Automix plan 2.6: a window's vocals as the song less its kept instrumental ([track], at the song's own rate and
  * channels), from [startMs] of the song, as the window is decoded: the mono mix's power per 100 ms block, in dB.
- * Past the instrumental's end there are no blocks.
+ * Past the instrumental's end there are no blocks. A window's stated start can be off by a little: after a seek, the
+ * phone's Opus decoder labels the WebM blocks 1 ms past the samples Sing counted from the song's start (measured 20 Nov,
+ * `SingVocalAlignmentDeviceTest`), and 1 ms left the instrumental in the lane. So the first second is held, and the
+ * instrumental is read from the place within [VOCAL_ALIGN_REACH_MS] that leaves the least of it.
  */
 internal class StemVocalReader(private val track: SingTrack, startMs: Long) : VocalReader {
-    private var frame = startMs * track.rate / 1_000
+    private val start = startMs * track.rate / 1_000
+    private var frame = start
     private val blockFrames = (track.rate * ENVELOPE_BLOCK_MS / 1_000).toInt().coerceAtLeast(1)
     private var inBlock = 0; private var sum = 0.0
     private val levels = ArrayList<Float>()
+    private val held = ShortArray(track.rate * track.channels)
+    private var holding = 0 // samples held for the alignment; -1 once aligned
 
     override fun add(samples: ShortArray, count: Int) {
+        if (holding < 0) return read(samples, count)
+        val take = minOf(count, held.size - holding)
+        System.arraycopy(samples, 0, held, holding, take); holding += take
+        if (holding < held.size) return
+        align()
+        if (take < count) read(samples.copyOfRange(take, count), count - take)
+    }
+
+    override fun levelsDb(): FloatArray { if (holding > 0) align(); return levels.toFloatArray() }
+
+    /** The instrumental's mono sample at [f], silence outside it. */
+    private fun instrumental(f: Long): Double {
+        if (f < 0 || f >= track.frames) return .0
+        var v = .0
+        for (c in 0 until track.channels) v += track.samples.get((f * track.channels + c).toInt()) / 32768.0
+        return v / track.channels
+    }
+
+    private fun align() {
+        val channels = track.channels; val n = holding / channels
+        val song = DoubleArray(n) { f -> var v = .0; for (c in 0 until channels) v += held[f * channels + c] / 32768.0; v / channels }
+        val reach = (track.rate * VOCAL_ALIGN_REACH_MS / 1_000).toInt()
+        val inst = DoubleArray(n + 2 * reach) { instrumental(start - reach + it) }
+        fun leftover(s: Int): Double { var e = .0; for (f in 0 until n) { val d = song[f] - inst[f + reach + s]; e += d * d }; return e }
+        val atZero = leftover(0)
+        var best = 0; var bestE = atZero
+        for (s in -reach..reach) { val e = leftover(s); if (e < bestE) { bestE = e; best = s } }
+        // Nothing to go by (silence, or a sound that repeats): the stated place.
+        if (bestE > atZero * .5) best = 0
+        frame = start + best
+        val count = holding; holding = -1
+        read(held, count)
+    }
+
+    private fun read(samples: ShortArray, count: Int) {
         val channels = track.channels
         var i = 0
         while (i + channels <= count) {
             if (frame >= track.frames) return
             var v = 0.0
-            for (c in 0 until channels) v += (samples[i + c] - track.samples.get((frame * channels + c).toInt())) / 32768.0
+            for (c in 0 until channels) v += (samples[i + c] - (if (frame < 0) 0 else track.samples.get((frame * channels + c).toInt()))) / 32768.0
             v /= channels; sum += v * v
             i += channels; frame++
             if (++inBlock == blockFrames) {
@@ -489,6 +530,7 @@ internal class StemVocalReader(private val track: SingTrack, startMs: Long) : Vo
             }
         }
     }
-
-    override fun levelsDb(): FloatArray = levels.toFloatArray()
 }
+
+/** 2.6: how far a window's stated start may be from the instrumental's frames, either way. */
+internal const val VOCAL_ALIGN_REACH_MS = 3

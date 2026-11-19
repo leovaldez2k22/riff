@@ -27,7 +27,7 @@ import kotlin.math.log10
 @RunWith(AndroidJUnit4::class)
 class SingVocalAlignmentDeviceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private fun log(line: String) { Log.i("VocalAlign", line); println(line) }
+    private fun log(line: String) { Log.i("VocalAlign", line); println(line); File(context.filesDir, "vocal-align.txt").appendText(line + "\n") }
 
     @Test
     fun theVocalLaneIsTheSongLessItsInstrumentalInStep() {
@@ -53,10 +53,14 @@ class SingVocalAlignmentDeviceTest {
                 if (failure != null) continue
             }
             val sing = SingStore.get(context).open(id) ?: continue
+            // Where the offset comes from: the same measure from the song's very start (no seek) and further in, and the
+            // decoder's first timestamps, in microseconds, from the start and after a seek.
+            val along = listOf(0.0, 0.2, 0.7, 0.95).joinToString(" ") { share -> bestShift(file, sing, share).let { "$share:${it.frames}/${"%.1f".format(it.atStatedDb)}/reader${"%.2f".format(it.readerDb)}" } }
+            log("$id shifts_by_share=$along first_pts_us=${firstTimes(file, 0)} after_seek_pts_us=${firstTimes(file, 60_000_000)}")
             val shift = bestShift(file, sing)
-            log("$id rate=${sing.rate} channels=${sing.channels} best_shift_frames=${shift.first} at_zero_db=${"%.1f".format(shift.second)} leftover_db=${"%.1f".format(shift.third)}")
-            // In step: the least leftover within 8 frames of where the reader reads, and the reader's own place within 3 dB of it.
-            if (abs(shift.first) <= 8 && shift.second < 3.0) aligned++
+            log("$id rate=${sing.rate} channels=${sing.channels} best_shift_frames=${shift.frames} at_stated_db=${"%.1f".format(shift.atStatedDb)} leftover_db=${"%.1f".format(shift.leftoverDb)} reader_db=${"%.2f".format(shift.readerDb)}")
+            // In step: what StemVocalReader leaves of the instrumental is within 1 dB of the least that any place leaves.
+            if (shift.readerDb < 1.0) aligned++
             val platform = TrackAnalysis.envelope(context, Uri.fromFile(file), -60_000, 60_000, beatModel = false, beats = false, mediaId = id)
             val media3 = TrackAnalysis.envelope(context, CachedTail(FileSource(file), 60_000), null, beatModel = false, beats = false, mediaId = id)
             val a = platform?.vocalDb; val b = media3?.vocalDb
@@ -78,13 +82,39 @@ class SingVocalAlignmentDeviceTest {
         assertTrue("Media3's lane disagrees with the platform's", agreeing == songs.size)
     }
 
-    /** The shift (in frames) of the instrumental against the song with the least leftover, the leftover at no shift
-     *  against that (dB), and the least leftover against the song itself (dB): mono, as [StemVocalReader] reads it. */
-    private fun bestShift(file: File, sing: SingTrack): Triple<Int, Double, Double> {
+    /** The first few output buffers' times and frame counts, decoding from [seekUs]. */
+    private fun firstTimes(file: File, seekUs: Long): String {
+        val extractor = android.media.MediaExtractor().apply { setDataSource(file.path) }
+        val track = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)!!.startsWith("audio/") }
+        extractor.selectTrack(track); extractor.seekTo(seekUs, android.media.MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val format = extractor.getTrackFormat(track)
+        val codec = android.media.MediaCodec.createDecoderByType(format.getString(android.media.MediaFormat.KEY_MIME)!!).apply { configure(format, null, null, 0); start() }
+        val info = android.media.MediaCodec.BufferInfo(); val seen = ArrayList<String>()
+        val inputs = ArrayList<Long>()
+        try {
+            var guard = 0
+            while (seen.size < 4 && guard++ < 2_000) {
+                val i = codec.dequeueInputBuffer(5_000)
+                if (i >= 0) { val n = extractor.readSampleData(codec.getInputBuffer(i)!!, 0); if (n < 0) break; if (inputs.size < 3) inputs += extractor.sampleTime; codec.queueInputBuffer(i, 0, n, extractor.sampleTime, 0); extractor.advance() }
+                val o = codec.dequeueOutputBuffer(info, 5_000)
+                if (o >= 0) { if (info.size > 0) seen += "${info.presentationTimeUs}+${info.size / 4}"; codec.releaseOutputBuffer(o, false) }
+            }
+        } finally { codec.stop(); codec.release(); extractor.release() }
+        return "${format.getString(android.media.MediaFormat.KEY_MIME)} in=${inputs.joinToString(",")} out=${seen.joinToString(",")}"
+    }
+
+    /** [frames]: the shift of the instrumental against the window's stated start that leaves the least of it;
+     *  [atStatedDb]: the leftover at the stated start against that; [leftoverDb]: the least against the song itself;
+     *  [readerDb]: what [StemVocalReader] itself leaves against the least. Mono, as the reader reads it. */
+    private class Shift(val frames: Int, val atStatedDb: Double, val leftoverDb: Double, val readerDb: Double)
+
+    private fun bestShift(file: File, sing: SingTrack, share: Double = 0.4): Shift {
         val song = ArrayList<Float>(); var start = 0L
-        TrackAnalysis.window(context, Uri.fromFile(file), 0.4, 6_000) { _, _, at ->
+        var reader: StemVocalReader? = null
+        TrackAnalysis.window(context, Uri.fromFile(file), share, 6_000) { _, _, at ->
             start = at
-            PcmSink { samples, n -> var i = 0; while (i + sing.channels <= n) { var v = 0f; for (c in 0 until sing.channels) v += samples[i + c] / 32768f; song += v / sing.channels; i += sing.channels } }
+            val r = StemVocalReader(sing, at).also { reader = it }
+            PcmSink { samples, n -> r.add(samples, n); var i = 0; while (i + sing.channels <= n) { var v = 0f; for (c in 0 until sing.channels) v += samples[i + c] / 32768f; song += v / sing.channels; i += sing.channels } }
         }
         val mono = song.toFloatArray()
         val base = start * sing.rate / 1_000
@@ -96,7 +126,14 @@ class SingVocalAlignmentDeviceTest {
         for (s in -reach..reach step 8) { val e = leftover(s); if (e < bestE) { bestE = e; best = s } }
         for (s in best - 8..best + 8) if (s in -reach..reach) { val e = leftover(s); if (e < bestE) { bestE = e; best = s } }
         val songE = mono.sumOf { (it * it).toDouble() }.coerceAtLeast(1e-12)
-        return Triple(best, 10 * log10(leftover(0) / bestE.coerceAtLeast(1e-12)), 10 * log10(bestE.coerceAtLeast(1e-12) / songE))
+        // The reader's blocks are each block's mean power: back to a sum over the frames it covered, and the least over the same frames.
+        val blockFrames = (sing.rate * ENVELOPE_BLOCK_MS / 1_000).toInt()
+        val levels = reader?.levelsDb() ?: FloatArray(0)
+        val readerE = levels.sumOf { Math.pow(10.0, it / 10.0) * blockFrames }
+        val covered = minOf(mono.size, levels.size * blockFrames)
+        var leastE = 0.0; for (f in 0 until covered) { val d = mono[f] - inst[f + reach + best]; leastE += d * d }
+        return Shift(best, 10 * log10(leftover(0) / bestE.coerceAtLeast(1e-12)), 10 * log10(bestE.coerceAtLeast(1e-12) / songE),
+            10 * log10(readerE.coerceAtLeast(1e-12) / leastE.coerceAtLeast(1e-12)))
     }
 
     private class FileSource(file: File) : MediaDataSource() {
