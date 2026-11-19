@@ -65,10 +65,14 @@ class CrossfadeDeviceTest {
         var outLane:BlendLanes?=null
         var inLane:BlendLanes?=null
         fun heard(player:ExoPlayer?,lane:BlendLanes?)=player?.let {it.volume*(lane?.gainAt(it.currentPosition*1_000.0)?:1f)}?:0f
-        // How far through its own lane a player's song is: the law is checked there, not on the clock, which 3.4
-        // starts early by the seek's usual delay.
-        fun along(player:ExoPlayer?,lane:BlendLanes?)=if(player==null || lane==null) 1f
-            else ((player.currentPosition*1_000.0-lane.startUs)/(lane.endUs-lane.startUs).coerceAtLeast(1)).toFloat().coerceIn(0f,1f)
+        // A player's level and how far through its own lane its song is, from one read of its position: the law is
+        // checked there, not on the clock, which 3.4 starts early by the seek's usual delay.
+        fun levelAlong(player:ExoPlayer?,lane:BlendLanes?):Pair<Float,Float> {
+            player ?: return 0f to 1f
+            val us=player.currentPosition*1_000.0
+            val along=if(lane==null) 1f else ((us-lane.startUs)/(lane.endUs-lane.startUs).coerceAtLeast(1)).toFloat().coerceIn(0f,1f)
+            return player.volume*(lane?.gainAt(us)?:1f) to along
+        }
         val laneProgress=mutableListOf<Pair<Float,Float>>()
         var crossfader:Crossfader?=null
         var tailReleased=false
@@ -129,8 +133,10 @@ class CrossfadeDeviceTest {
                         tailStoppedDuringBlend=false
                         scope.launch {
                             while(visual===blend) {
-                                samples+=Triple(blend.progress,heard(player,inLane),heard(tail,outLane))
-                                laneProgress+=along(tail,outLane) to along(player,inLane)
+                                val (inLevel,inAlong)=levelAlong(player,inLane); val (outLevel,outAlong)=levelAlong(tail,outLane)
+                                samples+=Triple(blend.progress,inLevel,outLevel)
+                                // Until its seek the incoming player is still at the old song (and at 0): not yet in its lane.
+                                laneProgress+=outAlong to (if(player.volume==0f) 0f else inAlong)
                                 retiredSamples+=tailStoppedDuringBlend
                                 sampleTimes+=android.os.SystemClock.elapsedRealtime()
                                 delay(8)
@@ -184,8 +190,12 @@ class CrossfadeDeviceTest {
             withContext(Dispatchers.Main) {
                 assertTrue("Outgoing decoder must still play during handoff",tail!!.isPlaying)
                 assertEquals("Outgoing song must hand off before its end",Player.STATE_READY,tail!!.playbackState)
-                val power=heard(main,inLane).let {it*it}+heard(tail,outLane).let {it*it}
-                assertEquals("Equal-power blend",.64f,power,.04f)
+                // The sum is equal-power only where both songs stand at the same place in their lanes, so this also
+                // checks the handover's timing (3.4); the offset between their reported places is in the message.
+                val (inLevel,inAlong)=levelAlong(main,inLane); val (outLevel,outAlong)=levelAlong(tail,outLane)
+                val offsetMs=(inAlong-outAlong)*(outLane?.let {(it.endUs-it.startUs)/1_000.0}?:0.0)
+                val power=inLevel*inLevel+outLevel*outLevel
+                assertEquals("Equal-power blend (incoming ahead by $offsetMs ms)",.64f,power,.04f)
                 assertTrue(events.any {it.startsWith("crossfade_start")})
                 assertNotNull("Visual fade must originate in the audio handoff",visual)
                 assertEquals("local:incoming",visual!!.incomingId)
