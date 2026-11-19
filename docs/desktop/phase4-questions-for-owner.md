@@ -482,3 +482,7 @@ Also decided:
   - **Optional dust:** a few faint specks that turn with the record, only when Vinyl sound is on.
   - Checked against close-up renders the owner approves before it ships.
 - **The tonearm is straight (owner, 19 November)**, not S-shaped: a thin polished metal tube with a highlight along its top and a darker underside, a pivot with a bearing housing and screws, a knurled counterweight behind it, a tapered headshell with a finger lift, a black cartridge with a stylus, an arm rest and a cueing lever. Approved as "much better" than the first flat arm; the reference is the third turntable preview of 19 November.
+
+### Review answer, 19 November
+
+- **Sidebar categories:** keep them as they are (Home, Podcasts, Radio, Library; owner: "dont change the categories, leave them as they are"). Search leaves the sidebar only because it moves to the top bar; no Explore item is added.
