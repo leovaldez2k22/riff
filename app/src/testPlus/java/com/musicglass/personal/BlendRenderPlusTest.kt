@@ -9,11 +9,11 @@ class BlendRenderPlusTest {
     private val rate = 48_000
     private val renderer = BlendRenderer(rate, 2)
 
-    /** The app's equalizer, flat, with only Automix's two cuts set at each step. */
+    /** The app's equalizer, flat, with only Automix's two cuts, from the blend's lane. */
     private class EqDeck : BlendRenderer.Deck() {
         val eq = PcmEqualizer()
-        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels)
-        override fun shelves(shelves: Shelves) { eq.bassCutDb = shelves.lowCutDb; eq.aboveBassCutDb = shelves.aboveCutDb }
+        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels, songUs)
+        override fun lanes(lanes: BlendLanes) { eq.lane = lanes }
         override fun process(pcm: ShortArray) = runShorts(pcm) { input, output -> eq.process(input, output) }
     }
 
@@ -47,18 +47,16 @@ class BlendRenderPlusTest {
     /**
      * Found by this renderer, 13 November 2026, and not by the arithmetic: a hard swap (both downbeats sure) leaves a
      * hole in the low end. Its two shelves glide over 30 ms in opposite directions (0 to -26 dB and back), crossing near
-     * -13 dB each, so for about 50 ms the bass is some 6 to 7 dB down (50 ms windows). Fix 3.1 (the blend's lanes in the processors,
-     * placed to the sample) must bring this inside 3 dB; until then this test holds the hole to what it is today, so it
-     * cannot grow unnoticed.
+     * -13 dB each, so for about 50 ms the bass is some 6 to 7 dB down (50 ms windows). Fixed by 3.1 (19 November 2026):
+     * the lanes set both shelves on the swap's millisecond, without the glide, and the hole is gone (0 ms below -3 dB,
+     * at worst -0.3 dB).
      */
-    @Test fun theHardSwapLeavesAShortHoleInTheLowEnd() {
+    @Test fun theHardSwapLeavesNoHoleInTheLowEnd() {
         // 50 ms windows: three cycles of the bass line, steady to about 0.3 dB away from the swap.
         val low = lowEnd(0, 50)
-        val holeMs = low.count { it < -3.0 } * 50
         val deepest = low.minOrNull()!!
-        val summary = "${holeMs} ms below -3 dB, at worst ${"%.1f".format(deepest)} dB; windows below -1 dB: ${low.count { it < -1.0 }}"
-        assertTrue("the hole today: $summary", holeMs in 50..100 && deepest >= -10.0)
-        assertTrue("and only there: $summary", low.count { it < -1.0 } <= holeMs / 50 + 1)
+        val summary = "${low.count { it < -3.0 } * 50} ms below -3 dB, at worst ${"%.1f".format(deepest)} dB; windows below -1 dB: ${low.count { it < -1.0 }}"
+        assertTrue("the low end through a hard swap: $summary", deepest >= -3.0)
     }
 
     @Test fun anEchoOutCutsOnTheSample() {

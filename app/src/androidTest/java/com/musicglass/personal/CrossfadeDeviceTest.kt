@@ -61,6 +61,10 @@ class CrossfadeDeviceTest {
         val clocks=ArrayDeque<String>()
         var main:ExoPlayer?=null
         var tail:ExoPlayer?=null
+        // Automix plan 3.1: a blend's levels are its lanes, read in each song's time; the volumes stay at the level.
+        var outLane:BlendLanes?=null
+        var inLane:BlendLanes?=null
+        fun heard(player:ExoPlayer?,lane:BlendLanes?)=player?.let {it.volume*(lane?.gainAt(it.currentPosition*1_000.0)?:1f)}?:0f
         var crossfader:Crossfader?=null
         var tailReleased=false
         var visual:SongCrossfade?=null
@@ -120,14 +124,14 @@ class CrossfadeDeviceTest {
                         tailStoppedDuringBlend=false
                         scope.launch {
                             while(visual===blend) {
-                                samples+=Triple(blend.progress,player.volume,tail!!.volume)
+                                samples+=Triple(blend.progress,heard(player,inLane),heard(tail,outLane))
                                 retiredSamples+=tailStoppedDuringBlend
                                 sampleTimes+=android.os.SystemClock.elapsedRealtime()
                                 delay(8)
                             }
                         }
                     }
-                },log={events+=it}).also {it.start(player)}
+                },lanes={o,i->outLane=o;inLane=i},log={events+=it}).also {it.start(player)}
                 player.prepare();player.play()
                 if(scenario=="short-fade") scope.launch {
                     while(isActive) {
@@ -170,11 +174,11 @@ class CrossfadeDeviceTest {
                 }
                 return@runBlocking
             }
-            await("audible handoff",if(scenario=="buffer-before") 40_000 else if(scenario in setOf("short-one","short-two","short-fade")) 30_000 else 15_000) {main!!.currentMediaItemIndex==1 && main!!.isPlaying && main!!.volume in .02f.. .78f}
+            await("audible handoff",if(scenario=="buffer-before") 40_000 else if(scenario in setOf("short-one","short-two","short-fade")) 30_000 else 15_000) {main!!.currentMediaItemIndex==1 && main!!.isPlaying && heard(main,inLane) in .02f.. .78f}
             withContext(Dispatchers.Main) {
                 assertTrue("Outgoing decoder must still play during handoff",tail!!.isPlaying)
                 assertEquals("Outgoing song must hand off before its end",Player.STATE_READY,tail!!.playbackState)
-                val power=main!!.volume*main!!.volume+tail!!.volume*tail!!.volume
+                val power=heard(main,inLane).let {it*it}+heard(tail,outLane).let {it*it}
                 assertEquals("Equal-power blend",.64f,power,.04f)
                 assertTrue(events.any {it.startsWith("crossfade_start")})
                 assertNotNull("Visual fade must originate in the audio handoff",visual)
@@ -205,7 +209,7 @@ class CrossfadeDeviceTest {
                 await {tail!!.playbackState==Player.STATE_ENDED}
                 withContext(Dispatchers.Main) {
                     assertNotNull("Incoming fade continues after an early outgoing end",visual)
-                    assertTrue("No sudden full-volume restoration",main!!.volume<.78f)
+                    assertTrue("No sudden full-volume restoration",heard(main,inLane)<.78f)
                 }
             }
             await("tail release") {tailReleased}
@@ -234,18 +238,20 @@ class CrossfadeDeviceTest {
                         for((index,sample) in samples.withIndex()) {
                             val (progress,incoming,outgoing)=sample
                             val expected=crossfadeGains(progress)
-                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expected.first,outgoing,.001f)
-                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expected.first-outgoing)<.001f)
-                            assertEquals(.8f*expected.second,incoming,.001f)
+                            // 3.1: the lanes follow each song's position, the progress the clock; they agree within a
+                            // few tens of milliseconds of the curve.
+                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expected.first,outgoing,.04f)
+                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expected.first-outgoing)<.04f)
+                            assertEquals(.8f*expected.second,incoming,.04f)
                         }
                         samples.zipWithNext().forEachIndexed {index,(before,after)->
                             // A slow device reads less often. Between two reads a gain may move by what the curve allows
                             // for the time that passed (plus one 50 ms tick), never by more.
                             val elapsed=sampleTimes[index+1]-sampleTimes[index]
                             val allowed=maxOf(.08f,.8f*(kotlin.math.PI/2).toFloat()*(elapsed+50)/handoffDuration+.01f)
-                            assertTrue("Incoming gain must rise smoothly: ${after.second-before.second} in $elapsed ms",after.second-before.second in -.001f..allowed)
+                            assertTrue("Incoming gain must rise smoothly: ${after.second-before.second} in $elapsed ms",after.second-before.second in -.02f..allowed)
                             // A copy that has played to its end has no more audio; its level going to zero is not a step in sound.
-                            if(scenario!="tail-end" && !retiredSamples[index+1]) assertTrue("Outgoing gain must fall smoothly: ${before.third-after.third} in $elapsed ms",before.third-after.third in -.001f..allowed)
+                            if(scenario!="tail-end" && !retiredSamples[index+1]) assertTrue("Outgoing gain must fall smoothly: ${before.third-after.third} in $elapsed ms",before.third-after.third in -.02f..allowed)
                             else assertTrue("An ended outgoing decoder must never regain volume",after.third<=before.third+.001f)
                         }
                     }

@@ -30,11 +30,11 @@ class AutomixBlendEvaluation {
     private val rate = 48_000
     private val renderer = BlendRenderer(rate, 2)
 
-    /** The app's equalizer, flat, with only Automix's two cuts set at each step (as in `BlendRenderPlusTest`). */
+    /** The app's equalizer, flat, with only Automix's two cuts, from the blend's lane (as in `BlendRenderPlusTest`). */
     private class Shelved : BlendRenderer.Deck() {
         val eq = PcmEqualizer()
-        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels)
-        override fun shelves(shelves: Shelves) { eq.bassCutDb = shelves.lowCutDb; eq.aboveBassCutDb = shelves.aboveCutDb }
+        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels, songUs)
+        override fun lanes(lanes: BlendLanes) { eq.lane = lanes }
         override fun process(pcm: ShortArray) = runShorts(pcm) { input, output -> eq.process(input, output) }
     }
 

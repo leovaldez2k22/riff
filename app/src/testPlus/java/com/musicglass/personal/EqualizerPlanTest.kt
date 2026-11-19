@@ -53,6 +53,16 @@ class EqualizerPlanTest {
         { a, b -> a.bassCutDb = 0f; b.bassCutDb = 0f; a.aboveBassCutDb = 0f; b.aboveBassCutDb = 0f },
     ))
 
+    // Automix plan 3.1: a lane's cuts are the setters' at once (as after a reset), and taken away they glide back alike.
+    @Test fun aBlendLaneGivesTheSettersSamples() = compare(48_000, 2, listOf(
+        { a, b -> a.config = manual; b.config = manual },
+        { a, b ->
+            a.lane = BlendLanes(0, 1_000, floatArrayOf(1f), floatArrayOf(-12f), floatArrayOf(-6f)); a.reset()
+            b.bassCutDb = -12f; b.aboveBassCutDb = -6f; b.reset()
+        },
+        { a, b -> a.lane = null; b.bassCutDb = 0f; b.aboveBassCutDb = 0f },
+    ))
+
     @Test fun aNewFormatAndAResetGiveTheSameSamples() = compare(48_000, 1, listOf(
         { a, b -> a.config = manual; b.config = manual },
         { a, b -> a.configure(32_000, 1); b.configure(32_000, 1) },

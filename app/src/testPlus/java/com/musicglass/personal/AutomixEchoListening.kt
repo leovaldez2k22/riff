@@ -29,8 +29,8 @@ class AutomixEchoListening {
 
     private class Shelved : BlendRenderer.Deck() {
         val eq = PcmEqualizer()
-        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels)
-        override fun shelves(shelves: Shelves) { eq.bassCutDb = shelves.lowCutDb; eq.aboveBassCutDb = shelves.aboveCutDb }
+        override fun start(rate: Int, channels: Int, songUs: Long) = eq.configure(rate, channels, songUs)
+        override fun lanes(lanes: BlendLanes) { eq.lane = lanes }
         override fun process(pcm: ShortArray) = runShorts(pcm) { input, output -> eq.process(input, output) }
     }
     private class EchoDeck(private val cue: EchoOut) : BlendRenderer.Deck() {

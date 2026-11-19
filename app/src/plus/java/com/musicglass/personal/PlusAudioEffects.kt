@@ -16,9 +16,9 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     private val prefs = EqualizerSettings.prefs(context)
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> update() }
     override val beforeBoost: List<AudioProcessor> = listOf(sing, equalizer)
-    override val shelves: (Shelves, Shelves) -> Unit = { outgoing, incoming ->
-        tailEqualizer?.equalizer?.let { it.bassCutDb = outgoing.lowCutDb; it.aboveBassCutDb = outgoing.aboveCutDb }
-        equalizer.equalizer.let { it.bassCutDb = incoming.lowCutDb; it.aboveBassCutDb = incoming.aboveCutDb }
+    override val shelfLanes: (BlendLanes?, BlendLanes?) -> Unit = { outgoing, incoming ->
+        tailEqualizer?.equalizer?.lane = outgoing
+        equalizer.equalizer.lane = incoming
     }
     override val echo: (EchoOut?) -> Unit = { tailEcho?.echo?.cue = it }
     private fun update() {

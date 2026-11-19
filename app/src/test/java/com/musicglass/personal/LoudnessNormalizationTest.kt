@@ -167,9 +167,10 @@ class LoudnessNormalizationTest {
         val stage=PcmVolumeBoost().apply {reset()};stage.trim=normalizationGain(true,9.0)
         apply(stage,IntArray(4_000) {12_000},channels=2).chunked(2).forEach {assertEquals(it[0],it[1])}
     }
-    // Automix plan 1.2: a blend's upward trim on a player already at full scale.
+    // Automix plan 1.2: a blend's upward trim on a player already at full scale (since 3.1, carried by its lane).
     @Test fun aTrimAboveOneIsLimitedNotClipped() {
-        val stage=PcmVolumeBoost().apply {reset()};stage.blendTrim=dbToGain(1f)
+        fun trim(db:Float)=BlendLanes(0,1_000,floatArrayOf(dbToGain(db)))
+        val stage=PcmVolumeBoost().apply {reset()};stage.lane=trim(1f)
         val out=apply(stage,tone(32_000,frames=rate))
         assertTrue("No sample past full scale",out.all {it in -32768..32767})
         // Clipping would hold each peak flat at full scale for about 15 samples here (where the boosted sine passes it);
@@ -178,9 +179,8 @@ class LoudnessNormalizationTest {
         out.drop(rate/10).forEach {run=if(abs(it)>=32_700) run+1 else 0;longest=maxOf(longest,run)}
         assertTrue("Not flat-topped: $longest samples at full scale",longest<=6)
         assertTrue("Still at full level: ${out.drop(rate/2).maxOf {abs(it)}}",out.drop(rate/2).maxOf {abs(it)}>32_000)
-        stage.blendTrim=dbToGain(-3f)
+        stage.lane=trim(-3f)
         assertEquals("Down by 3 dB once the ramp is past",(32_000*dbToGain(-3f)).toDouble(),apply(stage,tone(32_000,frames=rate)).drop(rate/2).maxOf {abs(it)}.toDouble(),40.0)
-        stage.blendTrim=Float.NaN;assertEquals(1f,stage.blendTrim,0f)
     }
     @Test fun theStageRefusesAGainOutsideItsBounds() {
         val stage=PcmVolumeBoost()
