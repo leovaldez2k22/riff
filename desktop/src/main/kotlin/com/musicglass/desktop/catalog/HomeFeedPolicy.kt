@@ -46,7 +46,7 @@ internal fun parseHomeMoods(root:JsonElement):List<HomeMood> {
                 val title=catalogText(chip["text"]).ifBlank{catalogText(chip["buttonText"])}
                 val endpoint=chip["navigationEndpoint"]?:chip["clickCommand"]?:chip["command"]
                 val id=catalogValue(endpoint,"browseId");val params=catalogValue(endpoint,"params")
-                if(title.isNotBlank()&&title !in listOf("Podcasts","All","Music","Videos")&&id!=null&&(params!=null||id!="FEmusic_home"))result[title]=HomeMood(title,id,params)
+                if(title.isNotBlank()&&title != "All"&&id!=null)result[title]=HomeMood(title,id,params)
             }
             node.values.forEach(::visit)
         }

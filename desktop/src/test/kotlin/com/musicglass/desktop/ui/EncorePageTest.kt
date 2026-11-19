@@ -137,6 +137,10 @@ class EncorePageTest {
 
     @Test fun theLowerSectionsRunInOrder() = withPage { r ->
         r.settle()
+        // Larger app text intentionally puts these sections below the fold. Inspect their visible bounds after scrolling.
+        r.scene.sendPointerEvent(PointerEventType.Scroll,androidx.compose.ui.geometry.Offset(1000f,800f),
+            scrollDelta=androidx.compose.ui.geometry.Offset(0f,500f))
+        r.settle()
         val calendar = r.text("Listening habits") ?: error("Listening habits")
         val milestones = r.text("Milestones") ?: error("Milestones")
         val sources = r.text("Where it played from") ?: error("Where it played from")

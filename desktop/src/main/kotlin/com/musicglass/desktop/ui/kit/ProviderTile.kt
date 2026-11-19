@@ -54,7 +54,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 GlassMotion.timed(GlassMotion.selectionMs,motion),label="tile play scale")
             val round=card.kind==CatalogKind.Artist
             val shape=if(round)CircleShape else RoundedCornerShape(RiffRadius.artwork)
-            Box(Modifier.width(size).hoverable(interaction)
+            Column(Modifier.width(size).hoverable(interaction)
                 .riffClickable(label=card.title,onClick=action)
                 .semantics{contentDescription=card.title}
                 .testTag("tile:${card.title}")) {
@@ -64,9 +64,6 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
                     Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
                     if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
-                    // The phone's scrim: the lower 40 % under the one-line name.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(1f-RiffHome.scrimStart)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent,Color.Black.copy(alpha=RiffHome.scrimLow),Color.Black.copy(alpha=RiffHome.scrimHigh)))))
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.
                     if(card.kind==CatalogKind.Live)Box(Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap)
                         .clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
@@ -75,12 +72,6 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                         RiffText("LIVE",style=RiffText.subtitle.copy(fontSize=RiffHome.liveSize,
                             fontWeight=androidx.compose.ui.text.font.FontWeight.Bold),color=RiffColors.white)
                     }
-                    RiffText(card.title, style=RiffText.rowTitle.copy(fontSize=nameSize, fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),
-                        color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
-                        modifier=Modifier.align(if(round)Alignment.BottomCenter else Alignment.BottomStart)
-                            .then(if(round)Modifier.fillMaxWidth().padding(start=RiffHome.namePad,end=RiffHome.namePad,
-                                bottom=RiffHome.roundNamePad) else Modifier.padding(RiffHome.namePad)))
                     if(playAlpha>0f)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
                         .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
                         RiffTooltip("Play ${card.title}") {
@@ -92,6 +83,14 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                         }
                     }
                 }
+                Spacer(Modifier.height(RiffSpace.tight))
+                RiffText(card.title, style=RiffText.rowTitle.copy(fontSize=nameSize,
+                    fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),
+                    color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null)
+                RiffText(card.subtitle, style=RiffText.subtitle.copy(fontSize=RiffHome.shelfArtist),
+                    color=RiffColors.muted, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null)
             }
         }
     }

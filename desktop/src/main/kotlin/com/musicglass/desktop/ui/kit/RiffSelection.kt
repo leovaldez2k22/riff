@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class,androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.musicglass.desktop
 
 import androidx.compose.runtime.*
@@ -77,6 +77,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
     var busy by remember(selection){mutableStateOf(false)}
     var message by remember(selection){mutableStateOf<String?>(null)}
     var choosing by remember(selection){mutableStateOf(false)}
+    var creating by remember(selection){mutableStateOf(false)}
     val current=host?.state?.collectAsState()?.value
     val playlists=current?.libraryPlaylists.orEmpty()
     val sink=dispatch?:host?.let{{command:DesktopCommand->it.dispatch(command);Unit}}
@@ -90,7 +91,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 val tracks=resolve?.invoke(keys)?:selection.resolve(keys)
                 if(host!=null&&!host.accounts.isCurrent(token))return@launch
                 if(tracks.size!=keys.size){message="Some selected rows are no longer available. Refresh the list and select again.";return@launch}
-                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,true,token);"queue"->DesktopCommand.QueueSelection(tracks,false,token);"download"->DesktopCommand.DownloadSelection(tracks,token);"never"->DesktopCommand.NeverPlaySelection(tracks,token);"account"->DesktopCommand.AccountWrite(AccountWriteAction.Playlists(tracks,token));else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
+                val command=when(kind){"next"->DesktopCommand.QueueSelection(tracks,true,token);"queue"->DesktopCommand.QueueSelection(tracks,false,token);"download"->DesktopCommand.DownloadSelection(tracks,token);"never"->DesktopCommand.NeverPlaySelection(tracks,token);"account"->DesktopCommand.AccountWrite(AccountWriteAction.Playlists(tracks,token));"create"->DesktopCommand.CreatePlaylistFromTracks(checkNotNull(id),tracks,token);else->DesktopCommand.AddSelectionToPlaylist(checkNotNull(id),tracks,token)}
                 sink?.invoke(command);selection.clear();choosing=false
             }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}
             catch(_:Exception){message="Selected songs could not be read. Refresh the list and try again."}
@@ -116,10 +117,11 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
                 SelectionActionBar(selection.picks.size,busy,message,{selection.clear()},{act("next")},{act("queue")},{act("download")},{choosing=true},{act("never")},onAccountPlaylist=if(current?.accountState is AccountState.SignedIn)({act("account")})else null,
                     modifier=Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius))
                 if(choosing){
-                    if(playlists.isEmpty())RiffMenuPopup(listOf(MenuAction("none","Create a local playlist in Library first"){choosing=false})){choosing=false}
-                    else RiffMenuPopup(playlists.map{playlist->MenuAction(playlist.id,playlist.name){act("playlist",playlist.id)}}){choosing=false}
+                    RiffMenuPopup(listOf(MenuAction("new","New playlist",RiffIcons.Add){choosing=false;creating=true})+
+                        playlists.map{playlist->MenuAction(playlist.id,playlist.name){act("playlist",playlist.id)}}){choosing=false}
                 }
             }
+            if(creating)NameDialog("New playlist","",{creating=false}){title->creating=false;act("create",title)}
         }
     }
 }
@@ -133,7 +135,7 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
             RiffIconButton(RiffIcons.Close,"Clear selection",onClick=onClear)
         }
         if(count>5000)RiffText("Choose up to 5,000 songs per action",color=RiffColors.muted)
-        else if(!busy)Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+        else if(!busy)FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             RiffButton("Play next",onNext);RiffButton("Add to queue",onQueue);RiffButton("Download",onDownload);RiffButton("Add to local playlist",onPlaylist)
             onAccountPlaylist?.let{account->RiffButton("Add to playlist (account)",account)}
             RiffButton("Never play · Ctrl+Shift+B",onNever)

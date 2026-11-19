@@ -66,7 +66,7 @@ class SearchDropDownTest {
         }
     }
 
-    private fun withSidebar(queryStart: String = "", recentStart: List<String> = history,
+    private fun withSearchInput(queryStart: String = "", recentStart: List<String> = history,
         block: suspend (Rig, androidx.compose.runtime.MutableState<String>, MutableList<String>, MutableList<String>) -> Unit) =
         withOffscreenUi { ui ->
             assertTrue(java.awt.Window.getWindows().isEmpty())
@@ -79,7 +79,7 @@ class SearchDropDownTest {
             val scene = ImageComposeScene(1100, 800, Density(1f), ui) {
                 RiffTheme(true) {
                     CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                        NavigationSidebar(WorkspaceRoute.Home, false, {}, Modifier.width(280.dp).height(800.dp),
+                        SearchInput(modifier=Modifier.width(680.dp),
                             searchQuery = query.value, onSearchQuery = { query.value = it },
                             onSubmitSearch = { submitted += it }, searchFocus = focus,
                             searchSuggestions = suggestions, searchTopResult = top,
@@ -102,7 +102,7 @@ class SearchDropDownTest {
             assertTrue(java.awt.Window.getWindows().isEmpty())
         }
 
-    @Test fun typingShowsTheTopResultSuggestionsAndMatchingHistory() = withSidebar(queryStart = "dua") { r, _, _, _ ->
+    @Test fun typingShowsTheTopResultSuggestionsAndMatchingHistory() = withSearchInput(queryStart = "dua") { r, _, _, _ ->
         r.settle()
         assertNotNull(r.text("Dua Lipa"), "the top result: ${r.scene.renderedText()}")
         assertNotNull(r.text("dua lipa levitating"), "a suggestion")
@@ -111,7 +111,7 @@ class SearchDropDownTest {
         assertTrue(r.text("cinnamon girl") == null, "a past search that does not match is hidden")
     }
 
-    @Test fun theArrowFillsTheBoxWithoutSearching() = withSidebar(queryStart = "dua") { r, query, _, _ ->
+    @Test fun theArrowFillsTheBoxWithoutSearching() = withSearchInput(queryStart = "dua") { r, query, _, _ ->
         r.settle()
         val arrow = r.described("Put \"dua lipa levitating\" in the search box") ?: error("the arrow")
         r.click(arrow)
@@ -119,7 +119,7 @@ class SearchDropDownTest {
         assertEquals("dua lipa levitating", query.value, "the suggestion is in the box")
     }
 
-    @Test fun theCloseRemovesOnePastSearch() = withSidebar(queryStart = "") { r, _, _, removed ->
+    @Test fun theCloseRemovesOnePastSearch() = withSearchInput(queryStart = "") { r, _, _, removed ->
         r.settle()
         val row = r.text("cinnamon girl") ?: error("the history row: ${r.scene.renderedText()}")
         r.move(row)
@@ -131,7 +131,7 @@ class SearchDropDownTest {
         assertTrue(r.text("cinnamon girl") == null, "the removed search is gone")
     }
 
-    @Test fun downDownEnterActivatesTheSecondRow() = withSidebar(queryStart = "dua") { r, _, submitted, _ ->
+    @Test fun downDownEnterActivatesTheSecondRow() = withSearchInput(queryStart = "dua") { r, _, submitted, _ ->
         r.settle()
         r.key(Key.DirectionDown)
         r.key(Key.DirectionDown)
@@ -139,7 +139,7 @@ class SearchDropDownTest {
         assertEquals(listOf("dua lipa levitating"), submitted, "the second row (the first suggestion) searches")
     }
 
-    @Test fun escapeClosesAndASecondEscapeClears() = withSidebar(queryStart = "dua") { r, query, _, _ ->
+    @Test fun escapeClosesAndASecondEscapeClears() = withSearchInput(queryStart = "dua") { r, query, _, _ ->
         r.settle()
         r.key(Key.Escape)
         assertTrue(r.text("dua lipa levitating") == null, "the panel closed")
@@ -148,7 +148,7 @@ class SearchDropDownTest {
         assertEquals("", query.value, "a second Escape clears the box")
     }
 
-    @Test fun thePanelIsNeverUnderThePlayerBar() = withSidebar(queryStart = "dua",
+    @Test fun thePanelIsNeverUnderThePlayerBar() = withSearchInput(queryStart = "dua",
         recentStart = listOf("dua one", "dua two", "dua three", "dua four")) { r, _, _, _ ->
         r.settle()
         val pane = r.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.PaneTitle) == "Search suggestions" }

@@ -26,8 +26,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.6: the sidebar is the vision's. Search box, Home, Podcasts, Radio, Library, a divider, every playlist with
- * its header, then the account and Settings; no Discover, Search link, Downloads, Encore, Diagnostics or shortcut card.
+ * Owner review: Home, Search, Podcasts, Radio, Library, a divider, every playlist with
+ * its header, then the account and Settings; the entry field belongs to the Search page.
  * Narrow keeps icons and covers only. Offscreen; no window.
  */
 class SidebarTest {
@@ -70,7 +70,6 @@ class SidebarTest {
                     Box(Modifier.fillMaxSize()) {
                         NavigationSidebar(current.value, isCompactRail = compact, onNavigate = { current.value = it },
                             playlists = playlists, onOpenPlaylist = { opened += it }, onPlayPlaylist = { played += it },
-                            onSubmitSearch = { submitted += it }, searchFocus = focus,
                             narrowProgress = if (compact) 1f else 0f)
                     }
                 }
@@ -85,15 +84,15 @@ class SidebarTest {
     @Test fun theSidebarIsTheVisionOrderAndNothingElse() = withRig(320, 1000, playlists(3)) { r ->
         r.settle()
         val text = r.scene.renderedText()
-        assertEquals("Home", text.firstOrNull { it == "Home" }, "the search box comes before Home")
-        val order = listOf("Home", "Podcasts", "Radio", "Library", "Playlists")
+        assertEquals("Home", text.firstOrNull { it == "Home" }, "Home remains first")
+        val order = listOf("Home", "Search", "Podcasts", "Radio", "Library", "Playlists")
         val positions = order.map { text.indexOf(it) }
         assertTrue(positions.all { it >= 0 } && positions == positions.sorted(), "the destinations keep the vision order: $text")
         val descriptions = r.descriptions()
-        listOf("Home", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
+        listOf("Home", "Search", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
             assertTrue(it in descriptions, "missing $it: $descriptions")
         }
-        listOf("Discover", "Search", "Downloads", "Encore", "Diagnostics").forEach {
+        listOf("Discover", "Downloads", "Encore", "Diagnostics").forEach {
             assertFalse(it in descriptions, "$it left the sidebar: $descriptions")
         }
         assertFalse("Search shortcut" in text, "the shortcut card is gone: $text")
@@ -157,11 +156,24 @@ class SidebarTest {
     @Test fun theNarrowRailKeepsIconsAndCoversWithoutLabels() = withRig(120, 900, playlists(2), compact = true) { r ->
         r.settle()
         val descriptions = r.descriptions()
-        listOf("Home", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
+        listOf("Home", "Search", "Podcasts", "Radio", "Library", "Account", "Settings").forEach {
             assertTrue(it in descriptions, "missing rail icon $it: $descriptions")
         }
         val text = r.scene.renderedText()
         assertFalse("Home" in text || "Playlists" in text, "no labels in the rail: $text")
+    }
+
+    @Test fun searchIsANavigationTabInBothSidebarWidths() {
+        for(compact in listOf(false,true))withRig(if(compact)120 else 320,900,emptyList(),compact=compact) { r->
+            r.settle()
+            r.click("Search")
+            r.settle()
+            assertEquals(WorkspaceRoute.Search,r.route.value)
+            assertTrue(r.selected("Search"))
+            assertFalse(r.selected("Home"))
+            assertEquals("route:Search",sidebarSelection(WorkspaceRoute.Search,RouteArgs(),emptyList()))
+            assertFalse(r.descriptions().contains("Search music"),"entry is on the Search page")
+        }
     }
 
     @Test fun enterSubmitsTheSearchAndControlKFocusesIt() = withOffscreenUi { ui ->
@@ -171,9 +183,14 @@ class SidebarTest {
         var query by mutableStateOf("")
         val scene = ImageComposeScene(320, 700, Density(1f), ui) {
             RiffTheme(true) {
-                NavigationSidebar(WorkspaceRoute.Home, isCompactRail = false, onNavigate = {},
-                    searchQuery = query, onSearchQuery = { query = it }, onSubmitSearch = { submitted += it },
-                    searchFocus = focus)
+                SearchPage(SearchScreenState(query,DesktopCatalog(emptyList(),emptyList(),emptyList()),
+                    SearchSuggestions(),emptyList(),null,null,emptyList()),{command->
+                        when(command) {
+                            is DesktopCommand.SetSearchQuery->query=command.query
+                            is DesktopCommand.SubmitSearch->submitted+=command.query
+                            else->Unit
+                        }
+                    },searchFocus=focus)
             }
         }
         try {

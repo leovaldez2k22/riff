@@ -44,6 +44,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false)
+/** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
+@Composable internal fun SearchPage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
+    searchFocus:FocusRequester=remember{FocusRequester()},focusGeneration:Int=0) {
+    LaunchedEffect(focusGeneration) { withFrameNanos{}; searchFocus.requestFocus() }
+    Column(modifier.fillMaxSize().padding(top=RiffSpace.screenEdge),
+        verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        RiffText("Search",style=RiffPage.title,modifier=Modifier.padding(horizontal=RiffSpace.screenEdge))
+        SearchInput(state.query,{dispatch(DesktopCommand.SetSearchQuery(it))},
+            {query->if(query.isNotBlank())dispatch(DesktopCommand.SubmitSearch(query))},
+            Modifier.fillMaxWidth().padding(horizontal=RiffSpace.screenEdge),searchFocus,
+            state.suggestions,state.top,state.recent,
+            onRemoveRecentSearch={dispatch(DesktopCommand.RemoveRecentSearch(it))},
+            onOpenSearchResult={card->
+                if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
+                else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))}
+            },onPlaySearchResult={dispatch(DesktopCommand.PlayTrack(it.song()))})
+        if(state.query.isBlank()&&state.mode==SearchMode.Catalog) {
+            Column(Modifier.padding(horizontal=RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                RiffChipGroup(listOf("Catalog","Lyrics"),0,{index->if(index==1)dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
+                RiffText("Find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
+            }
+        } else SearchStage(state,dispatch,Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
 @Composable internal fun SearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     if(state.mode==SearchMode.Lyrics){LyricsSearchStage(state,dispatch,modifier);return}
     val query=state.query

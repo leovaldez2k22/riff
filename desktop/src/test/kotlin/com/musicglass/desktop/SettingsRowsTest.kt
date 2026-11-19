@@ -48,7 +48,7 @@ class SettingsRowsTest {
 
     @Test fun appearanceRowsAreSingleSwitchesAndDispatch()=withRig(SettingsSection.Appearance){r->
         r.frames()
-        assertEquals(6,r.switchCount(),"Frosted glass, use accent, blur, visualizer, reduced motion, mood filters")
+        assertEquals(5,r.switchCount(),"Frosted glass, use accent, visualizer, reduced motion, mood filters; blur lives in Lyrics")
         r.click("Reduced motion");r.frames()
         assertTrue(DesktopCommand.SetReducedMotion(true) in r.sent)
         r.click("Frosted glass");r.frames()

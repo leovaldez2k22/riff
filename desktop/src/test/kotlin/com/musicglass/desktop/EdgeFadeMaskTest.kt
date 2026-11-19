@@ -3,12 +3,15 @@ package com.musicglass.desktop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.jetbrains.skia.Bitmap
 import org.junit.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -17,6 +20,29 @@ import kotlin.test.assertTrue
  * darkening at the edges can only come from the fade painting a colour of its own. Offscreen, no window.
  */
 class EdgeFadeMaskTest {
+    @Test fun playerArtworkBlendsIntoTheSameBackdropOnBothSidesOfTheSplit() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(300, 100, Density(1f), ui) {
+            Box(Modifier.fillMaxSize().background(Color.Blue)) {
+                Box(Modifier.size(240.dp, 100.dp).playerArtworkEdgeFade().background(Color.Red))
+            }
+        }
+        try {
+            scene.render(0).use { image ->
+                Bitmap.makeFromImage(image).use { bitmap ->
+                    assertEquals(0xFFFF0000.toInt(), bitmap.getColor(150, 50), "the cover starts sharp")
+                    val middle = bitmap.getColor(204, 50)
+                    assertTrue(((middle ushr 16) and 0xff) in 115..140, "cover is visible halfway through")
+                    assertTrue((middle and 0xff) in 115..140, "backdrop is also visible halfway through")
+                    val backdrop = bitmap.getColor(240, 50)
+                    assertEquals(0xFF0000FF.toInt(), backdrop, "the backdrop stays opaque")
+                    assertEquals(backdrop, bitmap.getColor(239, 50), "no colour jump at the split")
+                }
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun edgesRevealTheBackdropInsteadOfDarkeningIt() = withOffscreenUi { ui ->
         val backdrop = Color(0xFFFF5EAC)
         val scene = ImageComposeScene(200, 400, Density(1f), ui) {

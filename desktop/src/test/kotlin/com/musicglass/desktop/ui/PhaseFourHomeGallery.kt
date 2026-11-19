@@ -106,7 +106,7 @@ internal object PhaseFourHomeGallery {
                 RiffShellSurface({ track }, GlassQuality.Full, remember { mutableStateOf(glow) }) {
                     HomeStage(HomeScreenState(PageState.Ready(sections), moods, mood,
                         (0 until 9).map { ProviderHomeCard("Speed ${it + 1}", "Pin", null, videoId = "home-pin-$it") },
-                        true, emptyList(), "guest"), {}, photos)
+                        true, emptyList(), "guest", accountName = "Alex"), {}, photos)
                 }
             }
         }

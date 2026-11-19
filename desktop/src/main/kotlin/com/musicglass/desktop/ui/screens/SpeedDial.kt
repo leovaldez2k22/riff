@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /**
- * Recovery R4.11 (vision 2.1, G19, M40): one row of large speed-dial tiles (1.6 x the shelf tile), the names inside,
+ * Recovery R4.11 (vision 2.1, G19, M40): one row of compact speed-dial tiles, the names inside,
  * Pill-glass page arrows over the ends while the row can move, and a dot per page below with the active one widened from
  * 6 to 16 dp. Paging moves one screenful; reduced motion jumps.
  */
@@ -40,7 +40,7 @@ internal fun SpeedDial(cards: List<ProviderHomeCard>, pins: List<ProviderHomeCar
     Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         RiffText("Speed dial", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
         Box {
-            RiffLazyRow(Modifier.fillMaxWidth().height(RiffHome.speedTile),
+            RiffLazyRow(Modifier.fillMaxWidth().height(RiffHome.speedTile + RiffHome.tileLabelBlock),
                 horizontalArrangement = Arrangement.spacedBy(RiffSpace.block), state = state, scrollbar = false) {
                 items(cards, key = { it.key() }) { card ->
                     ProviderTile(card, pins.any { it.key() == card.key() }, dispatch, owner = owner,

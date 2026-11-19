@@ -47,7 +47,7 @@ internal fun searchRows(query: String, suggestions: SearchSuggestions, top: Prov
 }
 
 /**
- * Recovery R4.12 (G21, M52): the search drop-down anchored to the sidebar's box. It does not take focus (the text field
+ * Recovery R4.12 (G21, M52): the search drop-down anchored to the Search page's box. It does not take focus (the text field
  * keeps it), unfolds from the box's bottom edge (M46), and its rows rise in once with `stagger(i)`. The keyboard
  * highlight is one wash that glides between rows with `settle`; ↓/↑ and Enter are handled by the field.
  */

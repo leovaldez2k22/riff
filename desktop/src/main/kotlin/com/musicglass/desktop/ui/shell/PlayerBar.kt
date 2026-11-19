@@ -83,13 +83,14 @@ internal fun PlayerBar(
             volumeOpen = false
         }
     }
-    Box(modifier.fillMaxWidth().height(RiffPlayerBar.height)
+    BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height)
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
-    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), androidx.compose.foundation.shape.RoundedCornerShape(0)) {
+    val leftBlockWidth=minOf(RiffPlayerBar.leftWidth,maxWidth*.30f)
+    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(RiffRadius.pill), readPage = true) {
         Row(Modifier.fillMaxSize().onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {
             // Left: artwork, the rolling title and artist, and the heart.
-            Row(Modifier.width(RiffPlayerBar.leftWidth).height(RiffPlayerBar.height)
+            Row(Modifier.width(leftBlockWidth).height(RiffPlayerBar.height)
                 .riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
                 verticalAlignment = Alignment.CenterVertically) {
                 RiffSongContextMenu(currentTrack) {

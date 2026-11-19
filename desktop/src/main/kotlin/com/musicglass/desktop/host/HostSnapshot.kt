@@ -112,6 +112,7 @@ internal sealed interface DesktopCommand {
     data object PreviousLibraryPage: Library
     data object LoadMoreLibrary: Library
     data class CreatePlaylist(val title:String): Library
+    data class CreatePlaylistFromTracks(val title:String,val tracks:List<SongItem>,val expected:AccountToken?=null):Library
     data class RenamePlaylist(val id:String,val title:String): Library
     data class DeletePlaylist(val id:String): Library
     data class AddToPlaylist(val id:String,val track:SongItem): Library
@@ -126,6 +127,9 @@ internal sealed interface DesktopCommand {
     data class SelectHomeMood(val mood:HomeMood?):Provider
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
     data class SetMoodFilters(val enabled:Boolean):Shell
+    data class ApplySoundMood(val mood:DesktopSoundMood):Shell
+    data class KeepSoundMood(val name:String):Shell
+    data class RemoveSoundMood(val name:String):Shell
     data class BeginMusicSignIn(val owner:Long):Provider
     data object FinishMusicSignIn:Provider
     data object CancelMusicSignIn:Provider
@@ -140,6 +144,7 @@ internal sealed interface DesktopCommand {
     data class ToggleSavedTrack(val track:SongItem): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
+    data object CloseSongBackground:Shell
     data class Blend(val action:BlendAction):Library
     data class M4aExport(val action:M4aAction):Library
     data class DownloadTrack(val track:SongItem): Library
@@ -221,6 +226,7 @@ internal data class HostSnapshot(
     val savedInspectorTabBeforeMini: InspectorTab = InspectorTab.None,
     val inspectorTab: InspectorTab = InspectorTab.None,
     val backgroundTrack: SongItem? = null,
+    val backgroundPanelOpen:Boolean=false,
     val currentTrack: SongItem = EmptyDesktopTrack,
     val replayPeak:ReplayPeakState?=null,
     val isPlaying: Boolean = false,
@@ -314,6 +320,8 @@ internal data class HostSnapshot(
     val homeOffline:Boolean=false,
     val podcastFeedScope:String="guest",
     val moodFiltersEnabled:Boolean=true,
+    val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
+    val chosenSoundMood:String?=null,
     val catalogRequest:DesktopCommand.BrowseProvider=DesktopCommand.BrowseProvider(),
     val libraryPlaylists:List<PlaylistItem> = emptyList(),
     val scanStatus:String?=null,

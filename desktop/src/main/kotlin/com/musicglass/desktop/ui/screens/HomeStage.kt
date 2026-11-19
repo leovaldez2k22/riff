@@ -11,11 +11,11 @@ import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
-    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false)
+    val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false,val accountName:String?=null)
 
 /**
- * Recovery R4.11 (vision 2.1): Home as the owner's reference. The page title, the mood chips ("All" + the provider's
- * moods, never a fixed list), the mood photo behind the top 60 % of the page (M10), one row of large speed-dial tiles
+ * Home after the owner's 17 November review: a personal greeting, all provider categories plus Speed dial,
+ * the mood photo behind the top 60 % of the page (M10), and one row of compact speed-dial tiles
  * (G19, M40), then the provider's own shelves with their names inside the artwork (G18, G20). The feed cross-fades when
  * a chip changes (M6); each section rises in once per visit (M35).
  */
@@ -26,10 +26,13 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
     val motion=LocalMotionPolicy.current
     val shelves=(state.feed as? PageState.Ready)?.items.orEmpty()
     val speed=withSpeedDialPins(state.pins,homeSpeedDialCandidates(emptyList(),shelves))
-    val labels=remember(state.moods){listOf("All")+state.moods.map{it.title}}
-    val selected=remember(state.moods,state.mood){
-        val index=state.moods.indexOfFirst{it==state.mood}
-        if(state.mood==null||index<0)0 else index+1
+    var speedOnly by remember(state.owner) { mutableStateOf(false) }
+    val categories=remember(state.moods){state.moods.filterNot{it.title=="All"||it.title=="Speed dial"}}
+    val labels=remember(categories){listOf("All","Speed dial")+categories.map{it.title}}
+    val selected=when {
+        speedOnly->1
+        state.mood==null->0
+        else->categories.indexOf(state.mood).let{if(it<0)0 else it+2}
     }
     Box(modifier.fillMaxSize()) {
         // M10: the picked mood's photo sits behind the page, over the artwork mesh and under the shell's glass.
@@ -38,21 +41,24 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
             verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
             item(key="home-header") {
                 Column(Modifier.fillMaxWidth().riseIn(0),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                    RiffText("Home",style=RiffPage.title)
-                    if(state.filters)RiffChipGroup(labels,selected,onSelect={index->
-                        dispatch(DesktopCommand.SelectHomeMood(if(index==0)null else state.moods.getOrNull(index-1)))
+                    RiffText(state.accountName?.trim()?.takeIf{it.isNotEmpty()}?.let{"Hello, $it"}?:"Hello",
+                        style=RiffPage.title)
+                    RiffChipGroup(labels,selected,onSelect={index->
+                        speedOnly=index==1
+                        if(index!=1||state.mood!=null)
+                            dispatch(DesktopCommand.SelectHomeMood(if(index<2)null else categories.getOrNull(index-2)))
                     })
                 }
             }
             item(key="home-feed") {
                 // M6: the feed cross-fades when the chip changes; leaving is a quarter quicker than arriving.
-                AnimatedContent(targetState=state.mood?.title,label="home feed",
+                AnimatedContent(targetState=state.mood?.title to speedOnly,label="home feed",
                     transitionSpec={
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
                     }) { _ ->
                     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-                        HomeFeedBody(state,shelves,speed,dispatch)
+                        HomeFeedBody(state,shelves,speed,dispatch,speedOnly)
                     }
                 }
             }
@@ -62,15 +68,23 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
 
 /** The feed below the chips: speed dial, mixes, every provider shelf in its own order, the device's songs and the rest. */
 @Composable private fun HomeFeedBody(state:HomeScreenState,shelves:List<ProviderHomeSection>,
-    speed:List<ProviderHomeCard>,dispatch:HostCommandSink) {
+    speed:List<ProviderHomeCard>,dispatch:HostCommandSink,speedOnly:Boolean) {
     when(val feed=state.feed) {
         PageState.Loading->HomeSkeleton()
         is PageState.Ready->if(feed.cached)RiffText("Showing cached Home",color=RiffColors.muted)
         is PageState.Failed->if(state.offline) RiffOfflineState({dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))})
             else RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
         is PageState.Unsupported->RiffFailedState("Home",false,{dispatch(DesktopCommand.LoadHome())},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-        PageState.Empty,PageState.NotFound->RiffEmptyState(RiffIcons.Home,"Nothing here yet",
+        PageState.Empty,PageState.NotFound->if(!speedOnly)RiffEmptyState(RiffIcons.Home,"Nothing here yet",
             "Import audio or search YouTube Music to fill Home.","Search",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))})
+    }
+    if(speedOnly) {
+        if(speed.isNotEmpty())SpeedDial(speed,state.pins,dispatch,state.owner)
+        else if(state.feed is PageState.Ready||state.feed==PageState.Empty||state.feed==PageState.NotFound)
+            RiffEmptyState(RiffIcons.Home,"Your speed dial is empty",
+                "Pin songs, albums or playlists to find them here.","Search",
+                {dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))})
+        return
     }
     if(speed.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(1)){SpeedDial(speed,state.pins,dispatch,state.owner)}
     if(state.mixes.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(2)){EncoreMixShelf(state.mixes,dispatch)}

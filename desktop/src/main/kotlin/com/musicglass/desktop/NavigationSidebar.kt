@@ -10,31 +10,21 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 /** Recovery R3.5/R4.6: a playlist row in the sidebar; [account] playlists follow the local ones. */
@@ -55,7 +45,7 @@ internal enum class SidebarSort(val key: String, val label: String) {
 }
 
 /**
- * Recovery R4.6 (vision 1.1): the sidebar as a `Chrome` glass panel: a search box, Home, Podcasts, Radio, Library, a
+ * Recovery R4.6 (vision 1.1): the sidebar as a `Chrome` glass panel: Home, Search, Podcasts, Radio, Library, a
  * divider, every playlist with its header (Sort and New), then the account picture and Settings pinned at the bottom.
  * The selection is one `Control` lens gliding over both the destinations and the playlist rows (M12). Narrow (M11) keeps
  * icons and covers only, with the labels fading with the width.
@@ -65,20 +55,15 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     modifier: Modifier = Modifier, account: AccountState = AccountState.SignedOut, accountName: String? = null,
     accountColor: Color = RiffSidebar.coverPlaceholder, playlists: List<SidebarPlaylist> = emptyList(),
     onOpenPlaylist: (String) -> Unit = {}, onPlayPlaylist: (String) -> Unit = {},
-    searchQuery: String = "", onSearchQuery: (String) -> Unit = {}, onSubmitSearch: (String) -> Unit = {},
-    searchFocus: FocusRequester = remember { FocusRequester() }, onWiden: () -> Unit = {},
     narrowProgress: Float = if (isCompactRail) 1f else 0f,
     sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {},
     avatarKey: String? = null,
-    searchSuggestions: SearchSuggestions = SearchSuggestions(), searchTopResult: ProviderHomeCard? = null,
-    recentSearches: List<String> = emptyList(), onRemoveRecentSearch: (String) -> Unit = {},
-    onOpenSearchResult: (ProviderHomeCard) -> Unit = {}, onPlaySearchResult: (ProviderHomeCard) -> Unit = {},
 ) {
     recompositionProbe("sidebar")
     // The labels fade out over the first 40 % of narrowing and in over the last 40 % of widening (M11).
     val labelAlpha = if (narrowProgress < .5f) motionRamp(1f - narrowProgress, RiffSidebar.LABEL_FADE_IN, 1f)
     else 1f - motionRamp(narrowProgress, 0f, RiffSidebar.LABEL_FADE_OUT)
-    val destinations = listOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
+    val destinations = listOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library)
     val selectedKey = sidebarSelection(currentRoute, LocalNavArgs.current, playlists)
     val sorted = remember(playlists, sort) { sortSidebarPlaylists(playlists, sort) }
     // Owner fix 2: rows report window bounds (a lazy row's "parent" is its own slot, so every row used to read
@@ -93,73 +78,13 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     var sortAnchor by remember { mutableStateOf<Rect?>(null) }
     var hovered by remember { mutableStateOf<String?>(null) }
     val narrow = narrowProgress > .5f
-    val focus = LocalFocusManager.current
-    // R4.12: the drop-down opens while the box has focus; the field keeps focus (the pop-up does not take it).
-    var searchFocused by remember { mutableStateOf(false) }
-    var searchAnchor by remember { mutableStateOf<Rect?>(null) }
-    var searchHighlight by remember { mutableIntStateOf(-1) }
-    var searchDismissed by remember { mutableStateOf(false) }
-    val searchRows = remember(searchQuery, searchSuggestions, searchTopResult, recentSearches) {
-        searchRows(searchQuery, searchSuggestions, searchTopResult, recentSearches)
-    }
-    val searchOpen = !narrow && searchFocused && !searchDismissed && searchRows.isNotEmpty()
-    LaunchedEffect(searchQuery) { searchHighlight = -1; searchDismissed = false }
-    fun activateSearchRow(row: SearchRow) {
-        searchDismissed = true
-        when (row) {
-            is SearchRow.Top -> onOpenSearchResult(row.card)
-            is SearchRow.Suggestion -> onSubmitSearch(row.text)
-            is SearchRow.History -> onSubmitSearch(row.text)
-        }
-    }
-    fun moveSearchHighlight(delta: Int) {
-        if (searchRows.isEmpty()) return
-        searchHighlight = if (searchHighlight !in searchRows.indices) (if (delta > 0) 0 else searchRows.lastIndex)
-        else (searchHighlight + delta).mod(searchRows.size)
-    }
-    fun searchKey(event: KeyEvent): Boolean =
-        if (event.type != KeyEventType.KeyDown) false else when (event.key) {
-            Key.DirectionDown -> { moveSearchHighlight(1); true }
-            Key.DirectionUp -> { moveSearchHighlight(-1); true }
-            Key.Enter, Key.NumPadEnter -> {
-                val row = searchRows.getOrNull(searchHighlight)
-                if (row != null) activateSearchRow(row) else onSubmitSearch(searchQuery)
-                true
-            }
-            Key.Escape -> {
-                if (searchOpen) searchDismissed = true else onSearchQuery("")
-                true
-            }
-            else -> false
-        }
-
-    Box(modifier.fillMaxSize()) {
-        SearchDropDown(expanded = searchOpen, anchor = searchAnchor, rows = searchRows, highlight = searchHighlight,
-            query = searchQuery, onDismiss = { searchDismissed = true }, onActivate = ::activateSearchRow,
-            onPlay = onPlaySearchResult, onFill = onSearchQuery, onRemoveHistory = onRemoveRecentSearch,
-            onKey = ::searchKey)
+    Box(modifier.fillMaxSize().padding(RiffSidebar.panelInset)
+        .riffGlass(RiffGlassRole.Chrome,RoundedCornerShape(RiffRadius.card))) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
-                // 1. The search box (G2).
-                if (!narrow) {
-                    SidebarSearch(searchQuery, onSearchQuery, onSubmitSearch, searchFocus,
-                        onFocusChanged = { focused -> searchFocused = focused; if (focused) searchDismissed = false },
-                        onBounds = { searchAnchor = it },
-                        onKey = ::searchKey,
-                        Modifier.padding(top = RiffDesktop.rowInset))
-                } else {
-                    Box(Modifier.fillMaxWidth().padding(top = RiffDesktop.rowInset), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(RiffSidebar.searchHeight).clip(CircleShape)
-                            .riffClickable(role = Role.Button, label = "Search", onClick = onWiden)
-                            .riffGlass(RiffGlassRole.Field, CircleShape), contentAlignment = Alignment.Center) {
-                            RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSidebar.rowIcon))
-                        }
-                    }
-                }
-
                 Spacer(Modifier.height(RiffDesktop.rowInset))
 
-                // 2-5: the four destinations, then the divider and every playlist. One lens spans both.
+                // The five destinations, then the divider and every playlist. One lens spans both.
                 Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
                     val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
                     if (target != null) {
@@ -185,9 +110,10 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                                     color = RiffColors.muted, modifier = Modifier.weight(1f).graphicsLayer { alpha = labelAlpha })
                                 else Spacer(Modifier.weight(1f))
                                 Box(Modifier.onGloballyPositioned { sortAnchor = it.boundsInWindow() }) {
-                                    RiffIconButton(RiffIcons.Sort, "Sort playlists") { sortMenu = true }
+                                    RiffIconButton(if(narrow)RiffIcons.More else RiffIcons.Sort,
+                                        if(narrow)"Playlist tools"else "Sort playlists") { sortMenu = true }
                                 }
-                                RiffIconButton(RiffIcons.Add, "New playlist", onClick = { creating = true })
+                                if(!narrow)RiffIconButton(RiffIcons.Add, "New playlist", onClick = { creating = true })
                             }
                         }
                         itemsIndexed(sorted, key = { _, playlist -> "playlist:${playlist.id}" }) { _, playlist ->
@@ -203,8 +129,6 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                     }
                 }
 
-                // 8. The account picture and Settings, pinned.
-                SidebarFooter(account, accountName, accountColor, narrow, onNavigate, avatarKey)
             }
         }
     }
@@ -221,6 +145,10 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     if (sortMenu) {
         RiffGlassPopup(expanded = true, onDismissRequest = { sortMenu = false }, anchor = sortAnchor,
             placement = PopupPlacement.Below, width = RiffMenu.minWidth, paneTitle = "Sort playlists") {
+            if(narrow) {
+                RiffGlassMenuRow("New playlist",RiffIcons.Add){sortMenu=false;creating=true}
+                RiffGlassMenuDivider()
+            }
             SidebarSort.entries.forEach { option ->
                 RiffGlassMenuRow(option.label, if (option == sort) RiffIcons.Check else null,
                     onClick = { sortMenu = false; onSort(option) })
@@ -235,6 +163,7 @@ private val LIBRARY_PAGES = setOf(WorkspaceRoute.Library, WorkspaceRoute.Downloa
 
 internal fun sidebarSelection(route: WorkspaceRoute, args: RouteArgs, playlists: List<SidebarPlaylist>): String = when {
     route == WorkspaceRoute.Home -> "route:Home"
+    route == WorkspaceRoute.Search -> "route:Search"
     route == WorkspaceRoute.Podcasts -> "route:Podcasts"
     route == WorkspaceRoute.Radio -> "route:Radio"
     route in LIBRARY_PAGES -> "route:Library"
@@ -253,38 +182,6 @@ internal fun sortSidebarPlaylists(playlists: List<SidebarPlaylist>, sort: Sideba
 
 /** The current route's args, provided by the workspace so the sidebar can see the open playlist. */
 internal val LocalNavArgs = androidx.compose.runtime.compositionLocalOf { RouteArgs() }
-
-@Composable
-private fun SidebarSearch(query: String, onQuery: (String) -> Unit, onSubmit: (String) -> Unit,
-    focus: FocusRequester, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
-    onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight)
-        .background(RiffColors.white.copy(alpha = RiffOpacity.card), RoundedCornerShape(50))
-        .onGloballyPositioned { onBounds(it.boundsInWindow()) }
-        .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSidebar.rowIcon))
-            Spacer(Modifier.width(RiffDesktop.compactGap))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) RiffText("Search", style = RiffText.subtitle, color = RiffColors.muted)
-                BasicTextField(query, onQuery,
-                    textStyle = RiffText.subtitle.copy(color = RiffColors.white), singleLine = true,
-                    cursorBrush = SolidColor(RiffColors.pink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus)
-                        .onFocusChanged { onFocusChanged(it.isFocused) }
-                        .onPreviewKeyEvent(onKey))
-            }
-            if (query.isEmpty()) {
-                Box(Modifier.background(Color.White.copy(alpha = RiffOpacity.faint), RoundedCornerShape(RiffDesktop.microInset))
-                    .padding(horizontal = RiffDesktop.detailGap, vertical = RiffDesktop.hairline)) {
-                    RiffText("Ctrl K", style = RiffText.subtitle, color = RiffColors.muted)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun SidebarDestination(route: WorkspaceRoute, selected: Boolean, narrow: Boolean, labelAlpha: Float,
@@ -353,46 +250,3 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
     }
 }
 
-@Composable
-private fun SidebarFooter(account: AccountState, accountName: String?, accountColor: Color, narrow: Boolean,
-    onNavigate: (WorkspaceRoute) -> Unit, avatarKey: String? = null) {
-    Column(Modifier.fillMaxWidth().padding(top = RiffDesktop.compactGap)) {
-        val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
-        if (narrow) {
-            RiffIconButton(RiffIcons.Account, "Account") { onNavigate(WorkspaceRoute.Account) }
-            RiffIconButton(RiffIcons.Settings, "Settings") { onNavigate(WorkspaceRoute.Settings) }
-        } else {
-            Row(Modifier.fillMaxWidth().height(RiffSidebar.row).clip(RoundedCornerShape(RiffDesktop.compactInset))
-                .riffClickable(role = Role.Button, label = "Account", onClick = { onNavigate(WorkspaceRoute.Account) })
-                .focusable().semantics { contentDescription = "Account" }
-                .padding(horizontal = RiffDesktop.compactGap), verticalAlignment = Alignment.CenterVertically) {
-                val repository = LocalArtworkRepository.current
-                val picture = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, avatarKey) {
-                    value = avatarKey?.let { key -> repository?.bitmap(key, 64) }
-                }.value
-                Box(Modifier.size(RiffSidebar.accountPicture).clip(CircleShape).background(accountColor),
-                    contentAlignment = Alignment.Center) {
-                    if (account == AccountState.SignedOut) RiffIcon(RiffIcons.Account, tint = RiffColors.white)
-                    else if (picture != null) androidx.compose.foundation.Image(picture, null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize())
-                    else RiffText(label.take(1).uppercase(), style = RiffText.rowTitle, color = RiffColors.white)
-                }
-                Spacer(Modifier.width(RiffDesktop.rowInset))
-                Column(Modifier.weight(1f)) {
-                    RiffText("Account", style = RiffText.body.copy(fontSize = RiffSidebar.rowText), color = RiffColors.white)
-                    RiffText(label, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
-                }
-            }
-            Row(Modifier.fillMaxWidth().height(RiffSidebar.row).clip(RoundedCornerShape(RiffDesktop.compactInset))
-                .riffClickable(role = Role.Tab, label = "Settings", onClick = { onNavigate(WorkspaceRoute.Settings) })
-                .focusable().semantics { role = Role.Tab; contentDescription = "Settings" }
-                .padding(horizontal = RiffDesktop.compactGap), verticalAlignment = Alignment.CenterVertically) {
-                RiffIcon(RiffIcons.Settings, tint = RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
-                    modifier = Modifier.size(RiffSidebar.rowIcon))
-                Spacer(Modifier.width(RiffDesktop.rowInset))
-                RiffText("Settings", style = RiffText.body.copy(fontSize = RiffSidebar.rowText), color = RiffColors.white)
-            }
-        }
-    }
-}

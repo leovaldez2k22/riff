@@ -47,21 +47,28 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     if(creating)NameDialog("New local playlist", "", {creating=false}){host.dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
 }
 @Composable internal fun NameDialog(title:String, initial:String, onDismiss:()->Unit, onSave:(String)->Unit){
-    var text by remember{mutableStateOf(initial)}
+    var text by remember(title,initial){mutableStateOf(initial)}
     val focus=remember{FocusRequester()}
-    Popup(alignment=Alignment.Center,onDismissRequest=onDismiss,properties=PopupProperties(focusable=true)){
-        LaunchedEffect(Unit){withFrameNanos{};focus.requestFocus()}
-        Column(Modifier.width(RiffDesktop.dialogWidth).onPreviewKeyEvent{event->
+    RiffGlassPopup(true,onDismiss,anchor=null,veil=true,width=RiffDialog.width,paneTitle=title,
+        keyHandler={event->
             if(event.type!=KeyEventType.KeyDown)false else when(event.key){
                 Key.Enter,Key.NumPadEnter->{if(text.isNotBlank())onSave(text.trim());true}
                 Key.Escape->{onDismiss();true}
                 else->false
             }
-        }.clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.panelRadius)){
-            RiffText(title, style=RiffText.sectionHeading, color=RiffColors.white)
-            BasicTextField(text, {text=it.take(300)}, singleLine=true, textStyle=TextStyle(color=RiffColors.white,fontFamily = InterFamily,fontSize=RiffDesktopType.body), cursorBrush=SolidColor(RiffColors.pink), modifier = (Modifier.fillMaxWidth().focusRequester(focus).background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffDesktop.rowInset)).riffTypingField())
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){RiffButton("Cancel",onDismiss,emphasis=ButtonEmphasis.Quiet);if(text.isNotBlank())RiffButton("Save",{onSave(text.trim())},emphasis=ButtonEmphasis.Primary)}
+        }) {
+        Column(Modifier.fillMaxWidth().padding(RiffDialog.pad),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
+            RiffText(title,style=RiffText.sectionHeading,maxLines=2)
+            BasicTextField(text,{text=it.filter{c->!c.isISOControl()}.take(300)},singleLine=true,
+                textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(RiffColors.pink),
+                modifier=Modifier.fillMaxWidth().focusRequester(focus).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius))
+                    .padding(RiffDesktop.rowInset).riffTypingField())
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item,Alignment.End)){
+                RiffButton("Cancel",onDismiss,emphasis=ButtonEmphasis.Quiet)
+                RiffButton("Save",{onSave(text.trim())},enabled=text.isNotBlank(),emphasis=ButtonEmphasis.Primary)
+            }
         }
+        LaunchedEffect(Unit){withFrameNanos{};focus.requestFocus()}
     }
 }
 @Composable internal fun PlaylistEditTools(playlist:PlaylistItem,dispatch:HostCommandSink){
@@ -79,23 +86,20 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 }
 @Composable internal fun TrackPlaylistAction(track:SongItem){
     val host=LocalDesktopHost.current?:return
-    val state by host.state.collectAsState()
     var selecting by remember{mutableStateOf(false)}
-    val eligiblePlaylists=state.libraryPlaylists.filter{!track.scope.startsWith("account_")||it.scope==track.scope}
     RiffIconButton(RiffIcons.Add,"Add to playlist"){selecting=!selecting}
-    if(selecting)Popup(alignment=Alignment.Center,onDismissRequest={selecting=false},properties=PopupProperties(focusable=true)){
-        RiffLazyColumn(Modifier.width(RiffDesktop.dialogWidth).heightIn(max=RiffDesktop.dialogMaximumHeight).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.ink).padding(RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-            item{RiffText("Add to playlist", style=RiffText.sectionHeading, color=RiffColors.white)}
-            if(canLikeOnAccount(track,state))item{RiffButton("Add to playlist (account)",{state.accountToken?.let{host.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(track),it)))};selecting=false})}
-            if(track.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&track.playbackSource.startsWith("youtube:"))item{RiffButton("Save offline",{host.dispatch(DesktopCommand.DownloadTrack(track));selecting=false})}
-            if(eligiblePlaylists.isEmpty())item{RiffText("Create a playlist in Your Library first.", style=RiffText.body, color=RiffColors.muted)}
-            items(eligiblePlaylists.size){index->val p=eligiblePlaylists[index];RiffButton(p.name,{host.dispatch(DesktopCommand.AddToPlaylist(p.id,track));selecting=false})}
-        }
-    }
+    if(selecting)PlaylistChooser(track,{selecting=false},host::dispatch)
 }
 @Composable internal fun HistoryPrivacyTools(){
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState();val prefs=state.historyPrivacy
+    val owner by host.accounts.token.collectAsState()
+    var clearing by remember(owner){mutableStateOf(false)}
+    if(clearing)RiffGlassDialog("Clear history and Encore on this PC?",
+        "This removes this profile’s listening history and Encore statistics from this PC. Your songs and playlists stay available.",
+        "Clear history",style=DialogStyle.Destructive,
+        onConfirm={clearing=false;if(host.accounts.isCurrent(owner))host.dispatch(DesktopCommand.ClearHistory)},
+        onDismiss={clearing=false})
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         RiffText("LISTENING HISTORY & PRIVACY", style=RiffText.subtitle, color=RiffColors.muted)
         RiffSwitchRow("Public search suggestions",state.searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
@@ -107,7 +111,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
         RiffText("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.", style=RiffText.subtitle, color=RiffColors.muted)
         RiffSwitchRow("Preserve totals after retention",prefs.keepTotals,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=it)))})
-        RiffButton("Clear history and Encore",{host.dispatch(DesktopCommand.ClearHistory)})
+        RiffButton("Clear history and Encore",{clearing=true})
         RiffLink("Account",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
         RiffText("Connect YouTube Music from Account. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
     }

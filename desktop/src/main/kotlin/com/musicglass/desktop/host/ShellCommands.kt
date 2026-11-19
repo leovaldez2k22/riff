@@ -26,6 +26,25 @@ internal class ShellCommands(private val host: HostContext) {
                     require(!command.pinned||previous.size<SPEED_DIAL_SIZE){"Speed dial has 27 pins"}
                     mutableState.value=snapshot.copy(speedDialPins=if(command.pinned)previous+clean else previous)
                 }
+                is DesktopCommand.ApplySoundMood -> {
+                    val mood=command.mood
+                    require(mood in desktopSoundMoods+snapshot.savedSoundMoods)
+                    host.handle(DesktopCommand.SetBlend(mood.mode,mood.durationMs,mood.blend))
+                    mood.boost?.let{host.handle(DesktopCommand.SetBoostPercent(it))}
+                    host.handle(DesktopCommand.SetVolumeBoost(mood.boost!=null))
+                    host.handle(DesktopCommand.SetNormalization(mood.normalize))
+                    mood.dataSaver?.let{host.handle(DesktopCommand.SetStreamingPolicy(DesktopStreamingPolicy.from(snapshot).copy(dataSaver=it)))}
+                    mutableState.value=snapshot.copy(chosenSoundMood=mood.name)
+                }
+                is DesktopCommand.KeepSoundMood -> {
+                    val name=command.name.trim().take(80)
+                    require(name.isNotBlank()&&!name.any(Char::isISOControl)&&desktopSoundMoods.none{it.name==name})
+                    val kept=snapshot.savedSoundMoods.filterNot{it.name==name}
+                    require(kept.size<20){"Keep up to 20 moods"}
+                    val mood=currentSoundMood(DesktopSettings.from(snapshot),name)
+                    mutableState.value=snapshot.copy(savedSoundMoods=kept+mood,chosenSoundMood=name)
+                }
+                is DesktopCommand.RemoveSoundMood -> mutableState.value=snapshot.copy(savedSoundMoods=snapshot.savedSoundMoods.filterNot{it.name==command.name})
                 is DesktopCommand.SetMoodFilters -> {
                     mutableState.value=snapshot.copy(moodFiltersEnabled=command.enabled)
                     if(!command.enabled){mutableState.value=snapshot.copy(homeMood=null);homeFeed.load(null)}
@@ -37,7 +56,8 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)
                 is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) mutableState.value = snapshot.copy(playerOpen = true)
                     else navigate(command.route, push = false)
-                DesktopCommand.NavigateBack -> if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false)
+                DesktopCommand.NavigateBack -> if(snapshot.blend.phase!=BlendPhase.Idle)host.handle(DesktopCommand.Blend(BlendAction.Close))
+                    else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false)
                     else if (navigation.back()) publishNavigation(loadContent = true)
                 DesktopCommand.NavigateForward -> if (navigation.forward()) publishNavigation(loadContent = true)
                 is DesktopCommand.OpenAlbumDetail -> if(command.albumId.startsWith("MPRE")||command.albumId.startsWith("VL"))handle(DesktopCommand.BrowseProvider(command.albumId))else navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
@@ -47,12 +67,10 @@ internal class ShellCommands(private val host: HostContext) {
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false)
                 is DesktopCommand.SetPlayerPanel -> mutableState.value = snapshot.copy(playerPanel = command.panel)
                 is DesktopCommand.OpenPlayerPanel -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                DesktopCommand.CloseSongBackground -> mutableState.value=snapshot.copy(backgroundPanelOpen=false,backgroundTrack=null)
                 is DesktopCommand.OpenSongBackground -> {
                     showMain()
-                    // R4.9: the background inspector is gone with the column; say where it lives until Step 21's sheet.
-                    mutableState.value=snapshot.copy(inspectorTab=InspectorTab.Background,
-                        backgroundTrack=command.track.takeUnless { it.id==snapshot.asPresented().currentTrack.id && it.scope==snapshot.asPresented().currentTrack.scope },
-                        notificationMessage="About this song is in the player's \u2026 menu")
+                    mutableState.value=snapshot.copy(backgroundPanelOpen=true,backgroundTrack=command.track)
                 }
                 is DesktopCommand.ToggleInspector -> {
                     // R4.9: the inspector column is gone. Queue and Lyrics open the full player's own panels; the

@@ -30,10 +30,8 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
     modifier: Modifier = Modifier) {
     val motion = LocalMotionPolicy.current
     val tracks = state.tracks
-    val photo = tracks.firstOrNull()
-    val tone by androidx.compose.animation.animateColorAsState(
-        (photo?.dominantColor ?: RiffColors.raised).readableTone(),
-        GlassMotion.timed(GlassMotion.artworkMs, motion), label = "artist tone")
+    val photo = state.artwork?:tracks.firstOrNull()
+    val tone by rememberArtworkTone(photo?:EmptyDesktopTrack)
     val snapshot = LocalDesktopHost.current?.state?.collectAsState()?.value
     var showSubscribe by remember { mutableStateOf(false) }
     val entrance = remember { androidx.compose.animation.core.Animatable(if (motion.reduced) 1f else 0f) }
@@ -45,6 +43,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
     CompositionLocalProvider(LocalPageTint provides tone) {
         BoxWithConstraints(modifier.fillMaxSize().background(tone)) {
             val photoHeight = maxHeight * .5f
+            val topColumns=if(maxWidth<RiffRevamp.bentoBreak)1 else 2
             RiffLazyColumn(Modifier.fillMaxSize()) {
                 item(key = "artist-photo") {
                     Box(Modifier.fillMaxWidth().height(photoHeight.coerceAtLeast(RiffCollection.photoMin)).testTag("artist_photo")) {
@@ -68,13 +67,13 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                             Row(Modifier.riseIn(2), verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
                                 ArtistPlay(tracks, dispatch)
-                                ArtistPill("Shuffle", RiffIcons.Shuffle) {
+                                ArtistPill("Shuffle", RiffIcons.Shuffle,enabled=tracks.isNotEmpty()) {
                                     dispatch(DesktopCommand.PlayCollection(tracks.shuffled(), 0))
                                 }
-                                ArtistPill(if (showSubscribe) "Subscribed" else "Subscribe", RiffIcons.Add,
+                                ArtistPill("Subscribe", RiffIcons.Add,
                                     enabled = snapshot?.accountState is AccountState.SignedIn) { showSubscribe = true }
-                                ArtistPill("Radio", RiffIcons.Radio) {
-                                    dispatch(DesktopCommand.BrowseProvider(radioVideoId = state.id.ifBlank { photo?.id }))
+                                ArtistPill("Radio", RiffIcons.Radio,enabled=tracks.any{it.accountVideoId()!=null}) {
+                                    tracks.firstNotNullOfOrNull{it.accountVideoId()}?.let{dispatch(DesktopCommand.BrowseProvider(radioVideoId=it))}
                                 }
                             }
                         }
@@ -86,9 +85,9 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 }
                 item(key = "artist-top-rows") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = RiffCollection.overPad)
-                        .semantics { contentDescription = "top_song_rows:${tracks.take(10).chunked(2).size}" },
+                        .semantics { contentDescription = "top_song_rows:${tracks.take(10).chunked(topColumns).size}" },
                         verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        tracks.take(10).chunked(2).forEachIndexed { rowIndex, row ->
+                        tracks.take(10).chunked(topColumns).forEachIndexed { rowIndex, row ->
                             Row(Modifier.fillMaxWidth().testTag("artist_top_row"),
                                 horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                                 row.forEach { song ->
@@ -97,7 +96,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                                             modifier = Modifier.riseIn(3 + rowIndex))
                                     }
                                 }
-                                repeat(2 - row.size) { Box(Modifier.weight(1f)) {} }
+                                repeat(topColumns - row.size) { Box(Modifier.weight(1f)) {} }
                             }
                         }
                     }
@@ -108,22 +107,16 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                             albumId = album.id)
                     }, dispatch, round = false)
                 }
-                item(key = "artist-fans") {
-                    val fans = tracks.map { it.artist }.filter { it.isNotBlank() && it != state.title }.distinct().take(8)
-                    if (fans.isNotEmpty()) {
-                        RiffText("Fans also like", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle),
-                            modifier = Modifier.padding(RiffCollection.overPad))
-                        Row(Modifier.fillMaxWidth().padding(horizontal = RiffCollection.overPad),
-                            horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
-                            fans.forEach { name ->
-                                Box(Modifier.weight(1f)) {
-                                    ProviderTile(ProviderHomeCard(name, "Artist", null, browseId = "artist-$name",
-                                        kind = CatalogKind.Artist), false, dispatch)
-                                }
-                            }
-                        }
+                state.shelves.forEachIndexed { index,shelf->
+                    val cards=shelf.cards.filter{it.videoId==null}
+                    if(cards.isNotEmpty())item(key="artist-provider-shelf:$index") {
+                        RiffShelf(shelf.title,height=RiffDesktop.providerTileWidth,trailing={shelf.more?.let{more->
+                            RiffLink("See all",{dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,accountScope=state.owner.takeIf{it.startsWith("account_")}))})
+                        }}) {items(cards,key={it.key()}){card->ProviderTile(card,false,dispatch,owner=state.owner)}}
                     }
                 }
+                state.onLoadMore?.let{load->item(key="artist-more"){RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
+
             }
             if (showSubscribe) RiffGlassPopup(true, { showSubscribe = false }, anchor = null, veil = true,
                 paneTitle = "Subscribe") {
@@ -141,7 +134,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
 @Composable
 private fun ArtistPlay(tracks: List<SongItem>, dispatch: HostCommandSink) {
     Box(Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(role = Role.Button, label = "Play", onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
+        .riffClickable(role = Role.Button, label = "Play", enabled=tracks.isNotEmpty(), onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
         .padding(horizontal = RiffRadius.pill, vertical = RiffSpace.item).semantics { contentDescription = "Play" }) {
         RiffText("Play", style = RiffText.body, color = LocalPageTint.current)
     }

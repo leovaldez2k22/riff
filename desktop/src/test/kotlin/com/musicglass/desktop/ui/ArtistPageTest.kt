@@ -25,7 +25,8 @@ import kotlin.test.assertTrue
 class ArtistPageTest {
     private val tracks = FixtureTracks.all.take(10)
     private val state = CollectionScreenState("artist-test", "artist", "Lana Del Rey", "2.1M subscribers", tracks,
-        PageState.Ready(tracks), 0, tracks.size.toLong())
+        PageState.Ready(tracks), 0, tracks.size.toLong(),shelves=listOf(ProviderHomeSection("Fans also like",
+            listOf(ProviderHomeCard("The Synth Collective","Artist",null,browseId="UC-provider-artist",kind=CatalogKind.Artist)))))
 
     private class Rig(val scene: ImageComposeScene) {
         private var frame = 0L

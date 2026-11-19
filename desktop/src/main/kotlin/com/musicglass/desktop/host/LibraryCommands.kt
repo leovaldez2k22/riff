@@ -80,6 +80,15 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.MovePlaylistOccurrence -> edit(command.id){it.moveBy(playlistScope(command.id), playlistId(command.id), command.entry, command.up)}
                 DesktopCommand.PreviousLibraryPage -> library?.previousPage()
                 DesktopCommand.LoadMoreLibrary -> library?.loadMore()
+                is DesktopCommand.CreatePlaylistFromTracks -> {
+                    if(command.expected!=null&&!accounts.isCurrent(command.expected))return
+                    require(command.tracks.size in 1..5000)
+                    val target=if(command.tracks.any{it.scope.startsWith("account_")})accounts.token.value.scope else Scopes.LOCAL
+                    check(command.tracks.all{!it.scope.startsWith("account_")||it.scope==target}){"Keep account songs in their owner's playlists"}
+                    val repo=checkNotNull(library){"Library unavailable"}.playlists
+                    repo.createFromTracks(target,command.title.trim(),command.tracks.map{it.record()})
+                    mutableState.value=snapshot.copy(notificationMessage="Saved ${command.tracks.size} songs to ${command.title.take(100)} on this PC")
+                }
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)
                 is DesktopCommand.DeletePlaylist -> edit(command.id){it.delete(playlistScope(command.id), playlistId(command.id))}

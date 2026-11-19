@@ -2,7 +2,7 @@ package com.musicglass.desktop
 
 import com.musicglass.data.PageState
 
-internal data class CollectionScreenState(val id:String,val kind:String,val title:String,val subtitle:String,val tracks:List<SongItem>,val page:PageState<SongItem>,val offset:Long,val count:Long)
+internal data class CollectionScreenState(val id:String,val kind:String,val title:String,val subtitle:String,val tracks:List<SongItem>,val page:PageState<SongItem>,val offset:Long,val count:Long,val artwork:SongItem?=null,val shelves:List<ProviderHomeSection> = emptyList(),val onLoadMore:(()->Unit)?=null,val owner:String=tracks.firstOrNull()?.scope?:"guest")
 internal fun collectionScreenState(snapshot:HostSnapshot,catalog:DesktopCatalog,kind:String,id:String):CollectionScreenState {
     val album=catalog.albums.firstOrNull{kind=="album"&&it.id==id}
     val artist=catalog.artists.firstOrNull{kind=="artist"&&it.id==id}

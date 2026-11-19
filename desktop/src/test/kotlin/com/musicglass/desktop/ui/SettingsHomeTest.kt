@@ -81,25 +81,38 @@ class SettingsHomeTest {
         r.click(r.tagged("settings_moods_row")!!)
         r.settle(40)
         assertTrue(r.text("Keep what's set now as a mood") != null, "the expanded row offers Keep: ${r.scene.renderedText()}")
-        assertTrue(r.text("Chill") != null && r.text("Energy") != null, "the mood chips show")
+        assertTrue(r.text("Party") != null && r.text("Focus") != null, "the sound mood chips show")
         val after = r.tagged("settings_tile:Sound")!!.boundsInRoot.top
         assertTrue(after > before + 1f, "the tiles move down: $before -> $after")
     }
 
     @Test fun searchingGlassLeavesTheLookAndFeelTile() = withPage { r ->
         r.settle()
-        val scene = r.scene
-        // The search field is focused by clicking its centre; type by state is not available, so open Look & feel by tile.
-        val about = r.tagged("settings_tile:About") ?: error("About")
-        r.click(about)
+        val field=r.tagged("settings_search")?:error("settings search")
+        val action=field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action?:error("editable search")
+        assertTrue(action.invoke(androidx.compose.ui.text.AnnotatedString("Glass")))
         r.settle()
-        assertTrue(r.text("Diagnostics") != null, "About offers Diagnostics: ${scene.renderedText()}")
+        assertTrue(r.tagged("settings_tile:Look & feel")!=null)
+        assertTrue(r.tagged("settings_tile:About")==null)
+    }
+
+    @Test fun lyricsAndDownloadsOpenTheirOwnSettingsRatherThanTheOldUnrelatedSections() {
+        withPage { r->
+            r.settle();r.click(r.tagged("settings_tile:Lyrics")?:error("Lyrics"));r.settle(100)
+            assertTrue(r.text("Lyrics translation")!=null)
+            assertTrue(r.text("Glass intensity")==null)
+        }
+        withPage { r->
+            r.settle();r.click(r.tagged("settings_tile:Downloads & data")?:error("Downloads"));r.settle(100)
+            assertTrue(r.text("Data saver")!=null)
+            assertTrue(r.text("Import & export backup")!=null)
+        }
     }
 
     @Test fun theLookAndFeelSectionKeepsItsOrder() = withPage { r ->
         r.settle()
         r.click(r.tagged("settings_tile:Look & feel") ?: error("Look & feel"))
-        r.settle()
+        r.settle(100)
         val glass = r.text("Glass intensity") ?: error("Glass intensity")
         val accent = r.text("Accent") ?: error("Accent")
         assertTrue(glass.boundsInRoot.top < accent.boundsInRoot.top, "glass before accent")
