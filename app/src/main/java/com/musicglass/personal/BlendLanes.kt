@@ -13,12 +13,16 @@ package com.musicglass.personal
  * once at the handover, off the audio thread, and swapped in or out whole.
  */
 internal class BlendLanes(val startUs: Long, val stepUs: Long, val gain: FloatArray, val lowCutDb: FloatArray? = null,
-    val aboveCutDb: FloatArray? = null) {
+    val aboveCutDb: FloatArray? = null,
+    /** Automix plan 3.3 (Riff+): the outgoing song's high-pass cutoff in Hz; null where it is not swept. */
+    val highPassHz: FloatArray? = null) {
     init { require(stepUs > 0 && gain.isNotEmpty()) }
     val endUs: Long get() = startUs + (gain.size - 1) * stepUs
     fun gainAt(us: Double): Float = at(gain, us)
     fun lowCutAt(us: Double): Float = lowCutDb?.let { at(it, us) } ?: 0f
     fun aboveCutAt(us: Double): Float = aboveCutDb?.let { at(it, us) } ?: 0f
+    /** 3.3: the high-pass cutoff at [us], 0 when there is none. */
+    fun highPassAt(us: Double): Float = highPassHz?.let { at(it, us) } ?: 0f
     private fun at(values: FloatArray, us: Double): Float {
         val x = (us - startUs) / stepUs
         val last = values.size - 1
@@ -50,9 +54,12 @@ internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: Smart
     val outFrom = endMs - overlap
     val echo = plan?.echo
     val echoCut = echo?.let { ((it.cutMs - outFrom).toFloat() / overlap).coerceIn(0f, 1f) }
-    val withShelves = shelved && echo == null
+    // 3.3: a sweep filters the outgoing song away in place of the bass swap, under the equal-power law.
+    val sweep = shelved && plan?.sweep == true && echo == null
+    val withShelves = shelved && echo == null && !sweep
     val swap = plan?.swap ?: BassSwap(endMs - overlap / 2, BASS_SWAP_MS)
     val count = (overlap / BLEND_LANE_STEP_MS).toInt() + 1
+    val highPass = if (sweep) FloatArray(count) else null
     val outGain = FloatArray(count); val inGain = FloatArray(count)
     val outLow = if (withShelves) FloatArray(count) else null; val outAbove = if (withShelves) FloatArray(count) else null
     val inLow = if (withShelves) FloatArray(count) else null; val inAbove = if (withShelves) FloatArray(count) else null
@@ -68,13 +75,14 @@ internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: Smart
             outLow!![k] = o.shelves.lowCutDb; outAbove!![k] = o.shelves.aboveCutDb
             inLow!![k] = i.shelves.lowCutDb; inAbove!![k] = i.shelves.aboveCutDb
         }
+        if (highPass != null) highPass[k] = sweepCutoffHz(progress)
         plan?.trimsAt(songAt)?.let { (o, i) -> out *= dbToGain(o); inc *= dbToGain(i) }
         outGain[k] = out; inGain[k] = inc
     }
     // 3.2: where the two songs' peaks would sum past full scale, both are turned down together.
     plan?.peaks?.let { applyHeadroom(outGain, inGain, outFrom, entryMs, it, boost) }
     val step = BLEND_LANE_STEP_MS * 1_000
-    return BlendLanePair(BlendLanes(outFrom * 1_000, step, outGain, outLow, outAbove), BlendLanes(entryMs * 1_000, step, inGain, inLow, inAbove))
+    return BlendLanePair(BlendLanes(outFrom * 1_000, step, outGain, outLow, outAbove, highPass), BlendLanes(entryMs * 1_000, step, inGain, inLow, inAbove))
 }
 
 /** Automix plan 1.2 (AM-25): how far down an echo-out's incoming song comes in, while the first echoes ring. */
@@ -85,3 +93,18 @@ internal fun echoEntryTrim(atMs: Long, echo: EchoOut): Float {
     val bar = (echo.cutMs - echo.sendFromMs).coerceAtLeast(1)
     return ECHO_ENTRY_TRIM_DB * (1 - ((atMs - echo.cutMs).toFloat() / bar).coerceIn(0f, 1f)) + 0f
 }
+
+/** 3.3: a sweep's high-pass runs from this cutoff at the blend's start ... */
+internal const val SWEEP_FROM_HZ = 30f
+/** ... to this at its end, evenly on a log scale. */
+internal const val SWEEP_TO_HZ = 2_000f
+
+/** 3.3: the sweep's cutoff at [progress] (0 to 1) of the blend. */
+internal fun sweepCutoffHz(progress: Float): Float =
+    SWEEP_FROM_HZ * Math.pow((SWEEP_TO_HZ / SWEEP_FROM_HZ).toDouble(), progress.coerceIn(0f, 1f).toDouble()).toFloat()
+
+/**
+ * An echo-out (report 4.5): over the bar before [cutMs] the outgoing song is fed into a delay of [delayMs] (one of its
+ * beats); at [cutMs] it stops and only the echoes ring on; the incoming song comes in there, on its own downbeat.
+ */
+internal data class EchoOut(val cutMs: Long, val delayMs: Long, val sendFromMs: Long)

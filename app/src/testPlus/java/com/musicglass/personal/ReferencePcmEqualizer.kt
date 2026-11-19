@@ -106,6 +106,7 @@ internal class ReferencePcmEqualizer {
             EqShape.Bell -> { g = base; k = 1 / (q * a); m0[i] = 1.0; m1[i] = k * (a * a - 1); m2[i] = 0.0 }
             EqShape.LowShelf -> { g = base / sqrt(a); k = 1 / q; m0[i] = 1.0; m1[i] = k * (a - 1); m2[i] = a * a - 1 }
             EqShape.HighShelf -> { g = base * sqrt(a); k = 1 / q; m0[i] = a * a; m1[i] = k * (1 - a) * a; m2[i] = 1 - a * a }
+            EqShape.HighPass -> { g = base; k = 1 / q; m0[i] = 1.0; m1[i] = -k; m2[i] = -1.0 }
         }
         a1[i] = 1 / (1 + g * (g + k)); a2[i] = g * a1[i]; a3[i] = g * a2[i]
     }

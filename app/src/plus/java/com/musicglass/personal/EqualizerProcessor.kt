@@ -14,6 +14,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+/** 3.3: the sweep's width: Butterworth, so the cutoff is where it is 3 dB down. */
+private const val SWEEP_Q = .7071f
 /** Coefficients are moved toward their targets every this many frames. */
 private const val EQ_UPDATE_FRAMES = 32
 /** How long a change of gain or width takes to settle. */
@@ -73,8 +75,14 @@ internal class PcmEqualizer {
                 preamp == 1f && l == 1f && r == 1f)
     }
 
-    /** Per section, the bass swap's and its counterpart's last: its current gain and width, gliding toward the config's. */
-    private val count = EqLayout.SECTIONS + 2
+    /**
+     * Per section, the bass swap's and its counterpart's after the ten, then 3.3's sweep: its current gain and width,
+     * gliding toward the config's. The sweep's section has no gain: 1 while a lane sweeps, 0 (skipped) otherwise.
+     */
+    private val count = EqLayout.SECTIONS + 3
+    private val sweepAt = count - 1
+    /** 3.3: the sweep's cutoff the coefficients were made for. */
+    private var sweepHz = 0f
     private val gain = FloatArray(count)
     private val width = FloatArray(count) { 1f }
     private var preamp = 1f
@@ -107,6 +115,7 @@ internal class PcmEqualizer {
         preamp = p.targetPreamp; left = p.targetLeft; right = p.targetRight
         ic1.forEach { it.fill(0.0) }; ic2.forEach { it.fill(0.0) }
         for (i in sections.indices) coefficients(i, sections[i].shape, sections[i].frequency)
+        gain[sweepAt] = 0f; sweepHz = 0f
         countdown = 0; settledOn = p; coefficientsFor = p
     }
 
@@ -132,8 +141,8 @@ internal class PcmEqualizer {
                         val was = gain[i]; val wasWidth = width[i]
                         val laneDb = when {
                             l == null -> null
-                            i == count - 2 -> l.lowCutAt(positionUs).coerceIn(-30f, 0f)
-                            i == count - 1 -> l.aboveCutAt(positionUs).coerceIn(-30f, 0f)
+                            i == sweepAt - 2 -> l.lowCutAt(positionUs).coerceIn(-30f, 0f)
+                            i == sweepAt - 1 -> l.aboveCutAt(positionUs).coerceIn(-30f, 0f)
                             else -> null
                         }
                         gain[i] = laneDb ?: approach(gain[i], s.gainDb, glide); width[i] = approach(width[i], s.q, glide)
@@ -144,6 +153,7 @@ internal class PcmEqualizer {
                         if (gain[i] != s.gainDb || width[i] != s.q) settled = false
                     }
                     coefficientsFor = p
+                    sweep(l?.highPassAt(positionUs) ?: 0f)
                     preamp = approach(preamp, p.targetPreamp, glide); left = approach(left, p.targetLeft, glide); right = approach(right, p.targetRight, glide)
                     if (settled && preamp == p.targetPreamp && left == p.targetLeft && right == p.targetRight) settledOn = p
                 }
@@ -165,6 +175,14 @@ internal class PcmEqualizer {
         }
     }
 
+    /** 3.3: the sweep's section follows [hz] (0: off), its state cleared when it starts so it starts from rest. */
+    private fun sweep(hz: Float) {
+        if (hz <= 0f) { gain[sweepAt] = 0f; sweepHz = 0f; return }
+        if (gain[sweepAt] == 0f) { ic1[sweepAt].fill(0.0); ic2[sweepAt].fill(0.0) }
+        gain[sweepAt] = 1f; width[sweepAt] = SWEEP_Q
+        if (hz != sweepHz) { sweepHz = hz; coefficients(sweepAt, EqShape.HighPass, hz) }
+    }
+
     private fun approach(current: Float, target: Float, glide: Float): Float {
         val next = current + (target - current) * glide
         return if (kotlin.math.abs(target - next) < 1e-3f) target else next
@@ -180,6 +198,7 @@ internal class PcmEqualizer {
             EqShape.Bell -> { g = base; k = 1 / (q * a); m0[i] = 1.0; m1[i] = k * (a * a - 1); m2[i] = 0.0 }
             EqShape.LowShelf -> { g = base / sqrt(a); k = 1 / q; m0[i] = 1.0; m1[i] = k * (a - 1); m2[i] = a * a - 1 }
             EqShape.HighShelf -> { g = base * sqrt(a); k = 1 / q; m0[i] = a * a; m1[i] = k * (1 - a) * a; m2[i] = 1 - a * a }
+            EqShape.HighPass -> { g = base; k = 1 / q; m0[i] = 1.0; m1[i] = -k; m2[i] = -1.0 }
         }
         a1[i] = 1 / (1 + g * (g + k)); a2[i] = g * a1[i]; a3[i] = g * a2[i]
     }

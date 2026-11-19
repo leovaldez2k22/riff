@@ -63,6 +63,23 @@ class EqualizerPlanTest {
         { a, b -> a.lane = null; b.bassCutDb = 0f; b.aboveBassCutDb = 0f },
     ))
 
+    // Automix plan 3.3: the sweep's high-pass, 12 dB an octave, at three cutoffs: an octave under each, at it, an octave over.
+    @Test fun theSweepsHighPassHasItsMagnitude() {
+        val rate = 48_000
+        for (cutoff in listOf(60f, 300f, 1_500f)) for ((ratio, expected) in listOf(.5 to -12.3, 1.0 to -3.0, 2.0 to -.26)) {
+            val eq = PcmEqualizer(); eq.configure(rate, 1)
+            eq.lane = BlendLanes(0, 1_000, floatArrayOf(1f), highPassHz = floatArrayOf(cutoff))
+            val hz = cutoff * ratio; val frames = rate
+            val input = ByteBuffer.allocate(frames * 2).order(ByteOrder.LITTLE_ENDIAN)
+            repeat(frames) { input.putShort((sin(2 * PI * hz * it / rate) * 16_000).toInt().toShort()) }; input.flip()
+            val output = out(frames * 2); eq.process(input, output); output.flip()
+            val samples = ShortArray(frames) { output.short }.drop(frames / 2)
+            val rms = Math.sqrt(samples.sumOf { it.toDouble() * it } / samples.size)
+            val db = 20 * Math.log10(rms / (16_000 / Math.sqrt(2.0)))
+            org.junit.Assert.assertEquals("$hz Hz through a $cutoff Hz high-pass", expected, db, .3)
+        }
+    }
+
     @Test fun aNewFormatAndAResetGiveTheSameSamples() = compare(48_000, 1, listOf(
         { a, b -> a.config = manual; b.config = manual },
         { a, b -> a.configure(32_000, 1); b.configure(32_000, 1) },
