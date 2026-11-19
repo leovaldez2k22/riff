@@ -108,7 +108,8 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
                 if (search.isEmpty()) RiffText("Search downloaded songs", style = RiffText.subtitle, color = RiffColors.muted)
                 BasicTextField(search, { search = it }, singleLine = true,
                     textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = Modifier.fillMaxWidth())
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Search downloaded songs" })
             }
         }
         Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal = RiffSpace.item),

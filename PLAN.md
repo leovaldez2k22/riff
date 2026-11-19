@@ -1848,6 +1848,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `riffDesktopVersion`.
   - **Implementation Details:** Keep `upgradeUuid`. Move data roots to `%LOCALAPPDATA%\Riff\<channel>\` and migrate existing data without deleting anything unrelated. Add a real `.ico`.
   - **Verification Step:** Packaged image runs with the new identity, and an old data directory migrates in a test.
+  - **Progress (20 November, overnight, commit 4695e8c):** Version 0.40.0, package name `Riff`, channel `stable`, `riff.ico` from the launcher ribbon, no desktop shortcut. Data moves from the old root to `%LOCALAPPDATA%\Riff\stable\` by one rename before the single-instance lock; a non-empty target or a failed rename keeps the old folder in use and deletes nothing. `ReleaseIdentityTest` (6 tests) covers the move, the kept-legacy case and the icon. `createDistributable` builds `app/Riff/Riff.exe`. **Open:** running the packaged image is a screen check (hold).
 
 - **[ ] Task 11.2: Windows integration at install**
   - **Goal:** File opening and shortcuts.
@@ -1862,6 +1863,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Include `riff_windows.dll`. Check the runtime needs of each DLL on a machine with no developer tools. LGPL obligations for FFmpeg and SoundTouch stay met.
   - **Verification Step:** Audit script passes on the packaged image.
+  - **Progress (20 November, overnight, commit 4695e8c):** `audit-phase1-package.py` passes on the packaged image: all 8 DLLs required (`riff_audio`, `riff_windows`, `riff_webview`, `WebView2Loader`, FFmpeg's four), each imports only Windows system DLLs, API sets or DLLs shipped beside it, so no compiler runtime is needed on a clean machine; a SHA-256 per jar (89). `sbom.md` has a generated inventory. **Open:** a clean-VM launch confirms the static import check (Task 11.9).
 
 - **[ ] Task 11.4: Update transport**
   - **Goal:** P5-02 and P5-03.
@@ -1869,6 +1871,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** As specified in the report.
   - **Implementation Details:** Use a test server and test keys only. The existing offline verifier stays authoritative. Split across turns: collector, then downloader, then staging, then Authenticode.
   - **Verification Step:** Tests for redirects, size limits, bad hash, cancel, disk full.
+  - **Progress (20 November, overnight):** Built in `$D/update/` as four files: `UpdateRoute.kt` (HTTPS-only route to allow-listed hosts on one port, every resolved address public; a separate development configuration allows loopback HTTP, never the LAN), `UpdateHttp.kt` (JDK-only HTTP/1.1 client that connects to the checked address, verifies the TLS host name, at most 3 re-checked redirects, never down from HTTPS, identity or chunked bodies only; `UpdateHttpCollector` bounded envelope fetch), `UpdateStaging.kt` (`VerifiedStagingStore` with random names and a resume sidecar; `BoundedArtifactDownloader` with a size cap, hash on finish, Range/If-Range resume on a strong ETag only, a 200 restarting from zero; cancel closes the socket and removes the partial; a network stall keeps it; a full disk removes it), `WindowsAuthenticodeVerifier.kt` (WinVerifyTrust via JNA with an explicit revocation policy, the signer certificate pinned by SHA-256 with a rotation set, the staged file revalidated before and after). No new library. `UpdateTransportTest` (8 tests, loopback server, test bytes only) covers the route rules, redirect limit and host re-check, encoding, size limits, bad hash and size, resume by 206 and restart on 200, cancel and a tampered staged file; the Authenticode test uses the signed JDK `java.exe` for the positive, pin mismatch and one-byte-tamper cases. **Open:** disk-full is handled but not exercised by a test (it needs a full volume); `DesktopUpdateClient` is not wired to it, so updating stays off until Tasks 11.5 and 11.9; real hosts and publisher pins are the owner's (D11).
 
 - **[ ] Task 11.5: Install helper and rollback**
   - **Goal:** P5-04 and P5-05.
@@ -1883,6 +1886,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Automated semantics checks first, porting `AccessibilitySemanticsTest`. Keyboard-only journey, contrast, reduced motion, then NVDA.
   - **Verification Step:** Offscreen semantics tests. **Owner screen check:** full NVDA journey.
+  - **Progress (20 November, overnight):** `AccessibilityAuditTest` renders the workspace offscreen on nine pages and fails on any clickable without a name; it found three unnamed search fields (Downloads, Settings, album/playlist), now named. A contrast test pins white, muted and pink on ink and ink on white to WCAG AA. **Open:** keyboard-only journey, reduced motion and the NVDA journey are screen checks (hold).
 
 - **[ ] Task 11.7: Screen acceptance**
   - **Goal:** Clear UI-01 to UI-17, once the owner lifts the hold.
@@ -1904,6 +1908,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Signing, hosts and keys are the owner's (D11). Clean VM install as a standard user, non-ASCII profile, offline first run, uninstall with a data choice.
   - **Verification Step:** Parity register has no `to do`, every lane passes, and the checklist is complete. The owner decides whether to publish.
+  - **Progress (20 November, overnight):** `docs/desktop/release-checklist.md` drafted; every owner step is unticked.
 
 ## Phase 12: Android 0.30.0 features
 

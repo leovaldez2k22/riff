@@ -22,7 +22,7 @@ class DesktopUpdateClientTest {
             .replace("\"releaseSequence\":2","\"releaseSequence\":$sequence")
             .replace("\"version\":\"0.2.0\"","\"version\":\"$version\"")).toByteArray())
     private fun client(store: UpdateFreshnessStore=MemoryUpdateFreshnessStore(), config: UpdateLocalConfiguration=f.config(), clock: Clock=f.clock()) =
-        DesktopUpdateClient(registry(),config,store,clock)
+        DesktopUpdateClient(registry(),config,store,clock) { f.version("0.1.0") } // the fixture's installed build
     private fun badSignature(input: ByteArray): ByteArray = input.toString(Charsets.UTF_8).replace(
         Regex("(\"signatureBase64\":\")([A-Za-z0-9])")) { it.groupValues[1]+if(it.groupValues[2]=="A") "B" else "A" }.toByteArray()
     private class SpyStore : UpdateFreshnessStore {
@@ -54,6 +54,10 @@ class DesktopUpdateClientTest {
         for(version in listOf("0.20.0","bad","")) {
             val store=SpyStore();assertEquals(UpdateCheckResult.Disabled,client(store,f.config(installed=version)).check(bytes()));assertEquals(0,store.transactions)
         }
+        // By default the client compares against the generated identity, not a fixture.
+        val real=System.getProperty("riff.test.desktopVersion")
+        assertEquals(UpdateCheckResult.Disabled,DesktopUpdateClient(registry(),f.config(),SpyStore(),f.clock()).check(bytes()))
+        assertTrue(DesktopUpdateClient(registry(),f.config(installed=real,bootstrap=UpdateBootstrap(1,real)),SpyStore(),f.clock()).check(bytes()) != UpdateCheckResult.Disabled)
     }
     @Test fun missingMalformedOrOversizedIdentityCannotBecomeVersionZero() {
         for(text in listOf("","version=bad\n","version=v0.1.0\n","version=0.1.0", "version=0.1.0\nextra=x\n","x".repeat(65)))

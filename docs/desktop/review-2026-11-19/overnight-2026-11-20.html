@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overnight Desktop Report</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec;--ok:#1d7a46;--hold:#9a5b00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230;--ok:#5fd394;--hold:#f0b45a}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230;--ok:#5fd394;--hold:#f0b45a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:900px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:32px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;vertical-align:top;padding:8px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+td:first-child{white-space:nowrap;font-weight:600}
+tr:last-child td{border-bottom:0}
+code{font-size:13px}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:16px 0}
+.ok{color:var(--ok);font-weight:600}.hold{color:var(--hold);font-weight:600}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body><main>
+<h1>Overnight, 20 November: Phase 11 groundwork</h1>
+<p class="lead">You asked me to keep going while you slept, take the decisions myself and run the tests once at the end. Phases 4–8 were already built and are waiting only for your screen and listening checks, so the night went to the Phase 11 release tasks that need neither. No window opened, nothing played, nothing was pushed or published.</p>
+
+<div class="note"><strong>Full suite:</strong> <span class="ok">1399 tests, 0 failures, 1 skipped</span> (<code>:desktop:test</code>, run once at the end). The first end-of-night run failed 16 older update tests: they pinned the installed build at 0.1.0, and Task 11.1 moved the real version to 0.40.0. The update client now takes the packaged version as a parameter (default: the real build identity), the fixtures pass their own 0.1.0, and a new check confirms the default still uses the real identity. The package audit passed on the 0.40.0 image.</div>
+
+<h2>What got done</h2>
+<div class="wrap"><table>
+<tr><th>Task</th><th>What changed</th><th>State</th></tr>
+<tr><td>11.1 Identity</td><td>Version 0.40.0, app named <code>Riff</code> (<code>Riff.exe</code>), a real icon made from the launcher ribbon. Your data moves to <code>%LOCALAPPDATA%\Riff\stable\</code> in one rename at start-up; if that can't happen safely the old folder keeps being used, and nothing is ever deleted.</td><td><span class="ok">Built and tested</span>; running the packaged app is a screen check</td></tr>
+<tr><td>11.3 Provenance</td><td>The package audit now requires all 8 native DLLs and checks every one imports only Windows' own DLLs or ones shipped beside it, so a clean PC needs no extra runtime. Every jar is hashed; the SBOM has the generated list.</td><td><span class="ok">Audit passes</span>; a clean-VM launch confirms it</td></tr>
+<tr><td>11.4 Update transport</td><td>The safe download path for future updates: HTTPS only, to allowed hosts, never to a home-network address; at most 3 redirects; size cap and hash check; resume only into the same signed file; cancel cleans up; Windows' own signature check (WinVerifyTrust) plus a pin on your signing certificate. No new library. 8 tests on a local test server.</td><td><span class="ok">Built and tested</span>; not switched on (needs 11.5 and your hosts and certificate)</td></tr>
+<tr><td>11.6 Accessibility</td><td>A test now renders nine pages and fails on any button without a name a screen reader can read. It found three nameless search boxes (Downloads, Settings, album/playlist), now named. Text colours are pinned to the WCAG contrast minimums.</td><td><span class="ok">Automated part done</span>; keyboard and NVDA journey are yours</td></tr>
+<tr><td>11.9 Checklist</td><td><code>docs/desktop/release-checklist.md</code>: what's left before 0.40.0, the lanes, your D11 decisions, the clean-VM steps and the publish steps.</td><td><span class="hold">Draft</span>; every owner step unticked</td></tr>
+</table></div>
+
+<h2>Decisions I took</h2>
+<ul>
+<li>Install channel is <code>stable</code>; data root <code>%LOCALAPPDATA%\Riff\stable\</code>.</li>
+<li>No desktop shortcut at install (Start menu only).</li>
+<li>Update downloads use only the JDK's own networking, no new HTTP library, so no approval was needed.</li>
+<li>Installer signatures are checked with Windows' WinVerifyTrust through JNA (already a dependency), with online revocation by default.</li>
+</ul>
+
+<h2>Still waiting on you</h2>
+<ul>
+<li>Your screen and listening sessions for Phases 6–8, and the physical checks for Phase 4 and Task 5.13.</li>
+<li>D11: the signing certificate, the update hosts and the manifest key. Updating stays off until those exist and Task 11.5 passes on a VM.</li>
+<li>Task 11.2 (file associations), 11.5 (install helper), 11.7 (screen acceptance) and 11.8 (soak) need a VM, your screen or audio.</li>
+<li>Task 12.3 still waits for your approval of its hosts.</li>
+</ul>
+
+<h2>Commits</h2>
+<ul><li><code>4695e8c</code> Tasks 11.1 and 11.3: identity, data move, icon, package audit, SBOM.</li><li>The commit after it: Tasks 11.4 and 11.6, the update-client fix, the release checklist, PLAN.md notes and this page.</li></ul><p>All local; nothing pushed.</p>
+</main></body>
+</html>

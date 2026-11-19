@@ -109,7 +109,7 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
                 BasicTextField(query, { query = it }, singleLine = true,
                     textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth().testTag("settings_search"))
+                    modifier = Modifier.fillMaxWidth().testTag("settings_search").semantics { contentDescription = "Search settings" })
             }
         }
         item(key = "settings-account") {
