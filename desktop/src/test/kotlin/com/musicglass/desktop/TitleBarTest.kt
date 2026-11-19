@@ -9,6 +9,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import org.junit.Test
 import kotlin.test.*
@@ -100,5 +102,26 @@ class TitleBarTest {
             assertEquals(0, frame.getRGB(0, 10) and 0xffffff, "no glass or border is painted at the bar's edge")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    // Owner, 19 November 2026: with the full player open, no logo, history, search or account; the window keeps its buttons.
+    @Test fun theOpenPlayerLeavesOnlyTheWindowButtons() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1000, 60, Density(1f), ui) {
+            RiffTheme(true) { TitleBar(TitleBarState(mini = false, maximized = false, canGoBack = true, playerOpen = true), {},
+                search = { m -> androidx.compose.foundation.layout.Box(m.semantics { contentDescription = "Search field" }) }) }
+        }
+        try {
+            scene.render(0).close()
+            fun walk(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> =
+                listOf(node) + node.children.flatMap(::walk)
+            val labels = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }.flatMap { node ->
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty() +
+                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { it.text }
+            }
+            listOf("Back", "Forward", "Riff", "Search field", "Account and settings").forEach {
+                assertFalse(it in labels, "$it is hidden while the player is open: $labels")
+            }
+            listOf("Minimize", "Maximize", "Close").forEach { assertTrue(it in labels, "$it stays: $labels") }
+        } finally { scene.close() }
     }
 }

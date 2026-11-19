@@ -162,7 +162,8 @@ internal fun RiffFullPlayer(
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
                         with(density) { (RiffDesktop.titleBarHeight + RiffSpace.item).toPx() }.roundToInt()) }
-                    .size(RiffImmersive.closeSize)
+                    .size(RiffImmersive.closeSize).clip(CircleShape)
+                    .background(RiffColors.white.copy(alpha = RiffHome.softFill))
                     .riffClickable(role = Role.Button, label = "Close the player", onClick = onClose)
                     .semantics { contentDescription = "Close the player" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
@@ -175,7 +176,7 @@ internal fun RiffFullPlayer(
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -185,7 +186,7 @@ internal fun RiffFullPlayer(
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth)
+                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork)
                         }
                     }
                 }
@@ -256,7 +257,7 @@ private fun PlayerColumn(
     onPrevious: () -> Unit, onToggleShuffle: () -> Unit, onToggleRepeat: () -> Unit, onVolume: (Float) -> Unit,
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
-    controlsWidth: Dp,
+    controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
     val scale = (controlsWidth / RiffImmersive.controlReferenceWidth)
@@ -275,12 +276,20 @@ private fun PlayerColumn(
         Box(Modifier.graphicsLayer { alpha = if (motion.reduced) 1f else shown
             translationY = if (motion.reduced) 0f else (1f - shown) * rise }) { content() }
     }
-    @Composable fun controlsGroups() { Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
+    // Owner, 19 November: the record spins in the empty space above the controls, and goes away with them when the
+    // queue or lyrics take the column.
+    @Composable fun controlsGroups() { Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer {
+            alpha = if (motion.reduced) 1f else motionRamp(carry, RiffTurntable.riseStart, 1f) }) {
+            Turntable(state.track, artwork, state.playing, state.saved || state.accountLike, position,
+                onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
                 RiffText(if (state.track.sourcePath != null) "Local file · Stereo" else "YouTube Music · Stereo",
-                    style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f), maxLines = 1,
+                    style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha), maxLines = 1,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Audio format" })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -296,8 +305,8 @@ private fun PlayerColumn(
                     }
                      PlayerFlatIcon("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white, target,
                         onClick = onLike) { tint ->
-                        RiffIcon(if (state.saved || state.accountLike) RiffIcons.StarFilled else RiffIcons.Star,
-                             tint = tint, modifier = Modifier.size(accessory))
+                        // Owner, 16 November: like is a heart everywhere on the desktop.
+                        RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(accessory))
                     }
                     var anchor by remember { mutableStateOf(Rect.Zero) }
                      PlayerFlatIcon("More song options", RiffColors.white, target, onClick = { onMore(anchor) },
@@ -323,17 +332,17 @@ private fun PlayerColumn(
         val lyricHost = LocalDesktopHost.current
         group(3) {
             Column(Modifier.fillMaxWidth()) {
-                PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time",
+                PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time", countdown = true,
                     peakMs = state.replay?.positionMs,
                     onReplayJump = state.replay?.let { peak -> { dispatch(DesktopCommand.JumpToReplayPeak(peak)) } },
                     seekLyric = { ms -> val s = lyricHost?.state?.value
                         seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
-                    RiffIcon(RiffIcons.Headphones, tint = RiffColors.white.copy(alpha = .72f),
+                    RiffIcon(RiffIcons.Headphones, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
                          modifier = Modifier.size(accessory))
                     Spacer(Modifier.width(RiffDesktop.compactGap))
-                    RiffText("High quality", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f))
+                    RiffText("High quality", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha))
                 }
             }
         }
@@ -360,22 +369,38 @@ private fun PlayerColumn(
         }
         group(5) { MobileVolumeRow(state.volume, accessory, target, RiffDesktop.compactGap * scale, onVolume) }
         group(6) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                PlayerFlatIcon("Lyrics", RiffColors.white, target, Modifier.width(outputSlot), onClick = onLyrics) { tint ->
+            // The phone's "This phone" is the PC here: the sound output on the left; lyrics, queue and the mini-player on
+            // the right. The desktop has no Cast.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                var outputs by remember { mutableStateOf(false) }
+                var outputAnchor by remember { mutableStateOf(Rect.Zero) }
+                Row(Modifier.heightIn(min = target).clip(RoundedCornerShape(RiffRadius.pill))
+                    .onGloballyPositioned { outputAnchor = it.boundsInWindow() }
+                    .riffClickable(role = Role.Button, label = state.outputName,
+                        onClick = { dispatch(DesktopCommand.RefreshOutputDevices); outputs = true })
+                    .semantics { contentDescription = state.outputName }
+                    .padding(horizontal = RiffDesktop.compactGap),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(accessory))
+                    Spacer(Modifier.width(RiffDesktop.compactGap))
+                    RiffText(state.outputName, style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = outputSlot))
+                }
+                if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
+                Spacer(Modifier.weight(1f))
+                PlayerFlatIcon("Lyrics", RiffColors.white, target, onClick = onLyrics) { tint ->
                     RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(accessory))
                 }
-                Column(Modifier.width(outputSlot).heightIn(min = target).riffClickable(role = Role.Button, label = "This phone",
-                     onClick = { dispatch(DesktopCommand.RefreshOutputDevices) }),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    RiffIcon(RiffIcons.Phone, tint = RiffColors.white, modifier = Modifier.size(accessory))
-                    RiffText("This phone", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = .72f), maxLines = 1)
-                }
-                PlayerFlatIcon("Queue", RiffColors.white, target, Modifier.width(outputSlot), onClick = onQueue) { tint ->
+                PlayerFlatIcon("Queue", RiffColors.white, target, onClick = onQueue) { tint ->
                     RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(accessory))
+                }
+                PlayerFlatIcon("Mini-player", RiffColors.white, target, onClick = onMiniPlayer) { tint ->
+                    RiffIcon(RiffIcons.Mini, tint = tint, modifier = Modifier.size(accessory))
                 }
             }
         }
+    }
     }
     }
     Column(Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -410,6 +435,25 @@ private fun PlayerColumn(
     }
 }
 
+/** The sound outputs Windows offers, the default first; picking one moves playback there. */
+@Composable
+private fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
+    val host = LocalDesktopHost.current
+    val snapshot = host?.state?.collectAsState()?.value
+    RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = anchor, placement = PopupPlacement.End,
+        paneTitle = "Sound output") {
+        RiffMenuGroupLabel("Play on")
+        RiffGlassMenuRow("This PC (Windows default)", RiffIcons.Computer) {
+            onDismiss(); dispatch(DesktopCommand.SetOutputDevice(null))
+        }
+        snapshot?.outputDevices?.endpoints.orEmpty().forEach { endpoint ->
+            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId) RiffIcons.Check else null) {
+                onDismiss(); dispatch(DesktopCommand.SetOutputDevice(endpoint.id))
+            }
+        }
+    }
+}
+
 @Composable
 private fun currentLyricLine(trackId: String, position: State<Long>): String? {
     val host = LocalDesktopHost.current ?: return null
@@ -422,7 +466,7 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
 private fun MobileVolumeRow(value: Float, glyph: Dp, target: Dp, gap: Dp, onChange: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.section),
         verticalAlignment = Alignment.CenterVertically) {
-        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = .72f),
+        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
             modifier = Modifier.size(glyph))
         Spacer(Modifier.width(gap))
         androidx.compose.foundation.Canvas(Modifier.weight(1f).height(target)
@@ -440,7 +484,7 @@ private fun MobileVolumeRow(value: Float, glyph: Dp, target: Dp, gap: Dp, onChan
                 }
             }.semantics { contentDescription = "Volume" }) {
             val centre = size.height / 2f
-            drawLine(RiffColors.white.copy(alpha = .30f), androidx.compose.ui.geometry.Offset(0f, centre),
+            drawLine(RiffColors.white.copy(alpha = RiffImmersive.trackAlpha), androidx.compose.ui.geometry.Offset(0f, centre),
                 androidx.compose.ui.geometry.Offset(size.width, centre), RiffImmersive.volumeTrack.toPx())
             drawLine(RiffColors.white, androidx.compose.ui.geometry.Offset(0f, centre),
                 androidx.compose.ui.geometry.Offset(size.width * value, centre), RiffImmersive.volumeTrack.toPx())
@@ -448,7 +492,7 @@ private fun MobileVolumeRow(value: Float, glyph: Dp, target: Dp, gap: Dp, onChan
                 androidx.compose.ui.geometry.Offset(size.width * value, centre))
         }
         Spacer(Modifier.width(gap))
-        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = .72f),
+        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
             modifier = Modifier.size(glyph))
     }
 }
@@ -525,7 +569,7 @@ internal fun Modifier.playerArtworkEdgeFade(): Modifier =
         .drawWithCache {
             val stops = Array(EDGE_FADE_STOPS) { index ->
                 val x = index / (EDGE_FADE_STOPS - 1f)
-                x to Color.Black.copy(alpha = 1f - x * x * (3f - 2f * x))
+                x to Color.Black.copy(alpha = smoothFade(x))
             }
             val mask = Brush.horizontalGradient(*stops,
                 startX = size.width * (1f - RiffImmersive.sideFade), endX = size.width)
@@ -595,3 +639,6 @@ internal fun RiffPlayerHost(
         }
     }
 }
+
+/** Smoothstep from opaque at 0 to clear at 1. */
+private fun smoothFade(x: Float): Float = 1f - x * x * (3f - 2f * x)

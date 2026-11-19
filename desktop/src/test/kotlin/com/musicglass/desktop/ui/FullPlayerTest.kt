@@ -101,14 +101,17 @@ class FullPlayerTest {
         assertTrue("Pause" in descriptions || "Play" in descriptions, "the play circle is there")
     }
 
-    @Test fun theOutputRowPutsThisPcAndCastBeforeItsThreeButtons() = withPlayer { r ->
+    // The desktop has no Cast (owner review, 19 November): the output sits alone on the left.
+    @Test fun theOutputRowPutsThisPcBeforeItsThreeButtons() = withPlayer { r ->
         r.settle()
-        val row = listOf("This PC", "Cast", "Lyrics", "Queue", "Mini-player")
+        val row = listOf("This PC", "Lyrics", "Queue", "Mini-player")
         row.forEach { assertTrue(it in r.descriptions(), "missing $it: ${r.descriptions()}") }
-        val xs = row.map { r.node(it).boundsInRoot.left }
-        assertEquals(xs.sorted(), xs, "This PC and Cast sit on the left, lyrics, queue and mini-player on the right")
-        assertTrue(r.node("Mini-player").boundsInRoot.left > r.node("Cast").boundsInRoot.left + 100f,
-            "the two groups are separated")
+        val xs = row.map { name -> r.nodes().last {
+            it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == name }
+        }.boundsInRoot.left }
+        assertEquals(xs.sorted(), xs, "This PC sits on the left, lyrics, queue and mini-player on the right")
+        assertTrue(xs[1] > xs[0] + 100f, "the two groups are separated")
+        assertFalse("Cast" in r.descriptions(), "no Cast on the desktop")
     }
 
     @Test fun theMenuHasTheTwoGroupsAndElevenRowsInThePhonesWords() = withPlayer { r ->

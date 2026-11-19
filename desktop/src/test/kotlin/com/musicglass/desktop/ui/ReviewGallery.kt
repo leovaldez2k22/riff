@@ -91,7 +91,7 @@ internal object ReviewGallery {
                     Box(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
                         .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak))))
                     TitleBar(TitleBarState(snapshot.windowMode != WindowMode.Main, false, canGoBack = snapshot.canNavigateBack,
-                        canGoForward = snapshot.canNavigateForward), {}, account = snapshot.accountState, accountName = "Alex",
+                        canGoForward = snapshot.canNavigateForward, playerOpen = snapshot.playerOpen), {}, account = snapshot.accountState, accountName = "Alex",
                         search = { m -> TopBarSearch(searchScreenState(host, snapshot, catalog), snapshot.currentRoute, host::dispatch,
                             remember { FocusRequester() }, 0, m) })
                 }
@@ -108,7 +108,7 @@ internal object ReviewGallery {
             files += OffscreenGallery.renderScreen(name, size, 1f, settled = { settledFrames++ >= 45 }) { Shell(host, snapshot, size) }
         }
         val base = host.state.value.copy(reducedMotion = true, accountState = AccountState.SignedIn(AccountProfile("Alex")),
-            homeFeed = com.musicglass.data.PageState.Ready(home), currentTrack = tracks.first(), isPlaying = true,
+            homeFeed = com.musicglass.data.PageState.Ready(home), currentTrack = tracks.first(), isPlaying = true, playWhenReady = true,
             queueEntries = tracks.map { QueueEntry(song = it) }, libraryPlaylists = catalog.playlists,
             homeMoods = listOf("Romance", "Feel good", "Party", "Relax", "Energise", "Commute", "Work out", "Sad", "Focus", "Sleep")
                 .map { HomeMood(it, "FEmusic_review_${it.lowercase().replace(' ', '_')}", null) })
@@ -129,6 +129,8 @@ internal object ReviewGallery {
         screen("13-Import", at(WorkspaceRoute.ImportPlaylist))
         screen("14-Home-Glow", at(WorkspaceRoute.Home).copy(shellBackground = ShellBackground.Glow.key))
         screen("15-Search-Typed", at(WorkspaceRoute.Search).copy(searchQuery = "night"))
+        screen("16-Full-Player-1920", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(1920, 1080))
+        screen("17-Full-Player-Narrow", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(960, 720))
         return files
     }
 }
