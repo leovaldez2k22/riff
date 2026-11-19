@@ -21,7 +21,9 @@ import androidx.compose.ui.layout.boundsInWindow
 import java.awt.Rectangle
 
 internal data class TitleBarState(val mini: Boolean, val maximized: Boolean, val canGoBack: Boolean = false,
-    val canGoForward: Boolean = false)
+    val canGoForward: Boolean = false,
+    /** Owner, 19 November 2026: with the full player open, the bar keeps only the window's own buttons. */
+    val playerOpen: Boolean = false)
 internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward }
 
 /**
@@ -42,7 +44,8 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     search: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight), verticalAlignment = Alignment.CenterVertically) {
-        if (!state.mini) {
+        val full = !state.mini && !state.playerOpen
+        if (full) {
             // The mark, then history: both outside the drag area, so a click never starts a drag (R3.10).
             // The launcher ribbon's original rose is brand colour, independent of the control accent.
             Row(Modifier.padding(start = RiffSpace.screenEdge, end = RiffSpace.item),
@@ -59,11 +62,11 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             val bounds = at.boundsInWindow()
             onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
         }) { Box(Modifier.fillMaxSize()) }
-        if (!state.mini && search != null) {
+        if (full && search != null) {
             search(Modifier.weight(2.4f, fill = false).widthIn(min = RiffTopBar.searchMin, max = RiffTopBar.searchMax))
             dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
         }
-        if (!state.mini) Box(Modifier.padding(horizontal = RiffSpace.item)) {
+        if (full) Box(Modifier.padding(horizontal = RiffSpace.item)) {
             AccountButton(account, accountName, accountColor, avatarKey, onAccount)
         }
         if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }

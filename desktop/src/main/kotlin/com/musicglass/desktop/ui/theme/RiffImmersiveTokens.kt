@@ -23,7 +23,8 @@ internal object RiffImmersive {
     val artistSize = 17.sp
     val lyricSize = 17.sp
     val circle = 44.dp
-    val playGlyph = 36.dp
+    /** Owner review, 19 November: bigger controls, with play the strongest, as on the phone. */
+    val playGlyph = 56.dp
     /** Blur the cover and its reflected right edge as one backdrop. */
     val backgroundBlur = 56.dp
     const val backdropEdgeShare = .25f
@@ -31,10 +32,10 @@ internal object RiffImmersive {
     const val backdropDarkenSpan = .42f
     val volumeThumb = 10.dp
     val volumeTrack = 2.dp
-    val transportGlyph = 24.dp
-    val accessoryGlyph = 20.dp
+    val transportGlyph = 32.dp
+    val accessoryGlyph = 24.dp
     val controlReferenceWidth = 420.dp
-    val transportSlot = 72.dp
+    val transportSlot = 84.dp
     const val minControlScale = .85f
     const val maxControlScale = 1.2f
     const val sidePadShare = .1f
@@ -45,6 +46,9 @@ internal object RiffImmersive {
     val stackArtwork = 280.dp
     val pillHeight = 36.dp
     const val lyricAlpha = .72f
+    /** Secondary text and glyphs (format, quality, output, volume ends), and the volume track's unfilled part. */
+    const val secondaryAlpha = .72f
+    const val trackAlpha = .30f
     /** The phone's readable tone: 48 % of the artwork's colour. */
     const val toneFactor = .48f
     /** The right column rises this far, in order, while the player opens (M23). */

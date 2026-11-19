@@ -36,7 +36,7 @@ internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: 
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true) {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true,countdown:Boolean=false) {
     recompositionProbe(probeName)
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
@@ -164,7 +164,9 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
 
         if(showTimes){
         Spacer(Modifier.width(RiffDesktop.cardInset))
-        RiffText(formatDuration(durationMs), style=RiffText.subtitle, color=RiffColors.muted)
+        // The phone's full player counts down what is left ("-2:51"); the bar shows the length.
+        RiffText(if(countdown)"-"+formatDuration((durationMs-positionMs).coerceAtLeast(0L)) else formatDuration(durationMs),
+            style=RiffText.subtitle, color=RiffColors.muted)
         }
     }
 }

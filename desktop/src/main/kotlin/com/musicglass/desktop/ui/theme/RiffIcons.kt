@@ -75,6 +75,7 @@ internal object RiffIcons {
     /** R4.8: Cast, for the full player output row (Material rounded cast). */
     /** The player bar's "open the full player" arrow (Material rounded expand_less). */
     val ExpandUp:ImageVector by lazy { icon("ExpandUp","M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z") }
+    val Computer:ImageVector by lazy { icon("Computer","M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z") }
     val Cast:ImageVector by lazy { icon("Cast","M1 18v3h3c0-1.66-1.34-3-3-3zm0-4v2c2.76 0 5 2.24 5 5h2c0-3.87-3.13-7-7-7zm0-4v2c4.97 0 9 4.03 9 9h2c0-6.08-4.93-11-11-11zm20-7H3c-1.1 0-2 .9-2 2v3h2V5h18v14h-7v2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z") }
     val like:ImageVector by lazy { icon("Like",RiffHeartOutlineData) }
     val likeFilled:ImageVector by lazy { icon("LikeFilled",RiffHeartFilledData) }

@@ -53,8 +53,8 @@ class PlayerPanelsTest {
                                 false, null, "This PC", null),
                             position = remember { mutableStateOf(0L) }, progress = 1f, onClose = {}, dispatch = {},
                             onSeek = {}, onTogglePlay = {}, onNext = {}, onPrevious = {}, onToggleShuffle = {},
-                            onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = { panels += PlayerPanel.Lyrics },
-                            onQueue = { panels += PlayerPanel.Queue }, onMiniPlayer = {},
+                            onToggleRepeat = {}, onVolume = {}, onLike = {}, onLyrics = { panels += PlayerPanel.Lyrics; panel = PlayerPanel.Lyrics },
+                            onQueue = { panels += PlayerPanel.Queue; panel = PlayerPanel.Queue }, onMiniPlayer = {},
                             panel = panel, onPanel = { panels += it; panel = it })
                     }
                 }
@@ -82,15 +82,22 @@ class PlayerPanelsTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun queueReplacesTheControlsAndTheArtworkStaysPut() = withOverlay { r ->
+    // Owner, 19 November: the record spins above the controls; when the queue or lyrics take the column it goes away
+    // with them and comes back when they close. The artwork on the left never moves.
+    @Test fun queueReplacesTheControlsAndTheRecordWhileTheArtworkStaysPut() = withOverlay { r ->
         r.settle(8)
         val before = r.node("Player artwork")?.boundsInRoot
+        assertTrue(r.node("Turntable") != null, "the record is there with the controls")
         r.click("Queue")
-        r.settle(8)
+        r.settle(45)
         val after = r.node("Player artwork")?.boundsInRoot
         assertTrue(r.node("Seek") != null, "the slim strip is shown for the queue")
         assertTrue(r.node("Back to the controls") != null, "✕ returns to the controls")
+        assertTrue(r.node("Turntable") == null, "the record goes away while the queue is open")
         assertEquals(before, after, "the artwork never moves when the column swaps")
+        r.click("Back to the controls")
+        r.settle(45)
+        assertTrue(r.node("Turntable") != null, "and the record comes back when it closes")
     }
 
     @Test fun theStripIsOnlyThereWithAPanel() = withOverlay { r ->

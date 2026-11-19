@@ -339,7 +339,8 @@ fun main(rawArgs: Array<String>) {
                         TitleBar(
                             TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
                                 windowState.placement == WindowPlacement.Maximized,
-                                canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward),
+                                canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward,
+                                playerOpen = hostSnapshot.playerOpen),
                             onCaption = { action -> when (action) {
                                 CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
                                 CaptionAction.Minimize -> windowState.isMinimized = true
