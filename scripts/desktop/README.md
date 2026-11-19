@@ -71,7 +71,7 @@ try {
     $testHex = '302e020100300506032b6570042204209d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'
     $testBytes = [byte[]](0..(($testHex.Length / 2) - 1) | ForEach-Object { [Convert]::ToByte($testHex.Substring($_ * 2, 2), 16) })
     [IO.File]::WriteAllBytes($testKey, $testBytes)
-    node scripts/desktop/sign-update-manifest.cjs --payload desktop/src/test/resources/update-v1/release-corpus/valid/payload.bin --key-id test-rfc8032-01 --private-key $testKey --public-key desktop/src/test/resources/update-v1/release-corpus/public-key.der --output artifacts/desktop/update-signer/reproduced-envelope.json --java .toolchain/jdk-21.0.12.1+1/bin/java.exe --validator-app 'desktop/build/compose/binaries/main/app/Riff Desktop Preview'
+    node scripts/desktop/sign-update-manifest.cjs --payload desktop/src/test/resources/update-v1/release-corpus/valid/payload.bin --key-id test-rfc8032-01 --private-key $testKey --public-key desktop/src/test/resources/update-v1/release-corpus/public-key.der --output artifacts/desktop/update-signer/reproduced-envelope.json --java .toolchain/jdk-21.0.12.1+1/bin/java.exe --validator-app 'desktop/build/compose/binaries/main/app/Riff'
     if ($LASTEXITCODE -ne 0) { throw 'TEST signing failed; inspect the stable diagnostic.' }
 } finally {
     if (Test-Path -LiteralPath $testKey) { Remove-Item -LiteralPath $testKey }

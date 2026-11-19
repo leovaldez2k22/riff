@@ -4,7 +4,7 @@ Needs a test image (PLAN.md Task 3.8): build it with -PriffAcceptanceImage=true 
 The journeys run through its RiffAcceptance launcher; the release image has no acceptance entry point."""
 from pathlib import Path
 import subprocess,json,time,os,signal,ctypes,sqlite3,sys
-root=Path.cwd().resolve();image=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview'
+root=Path.cwd().resolve();image=root/'desktop/build/compose/binaries/main/app/Riff'
 state=root/'artifacts/desktop/phase1/final-journey';corpus=root/'artifacts/desktop/phase1/corpus'
 assert state.resolve().is_relative_to(root)
 state.mkdir(parents=True,exist_ok=True)

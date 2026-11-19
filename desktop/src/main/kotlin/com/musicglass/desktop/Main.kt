@@ -51,6 +51,13 @@ fun main(rawArgs: Array<String>) {
     val dataArgument=args.indexOf("--data-dir")
     if(dataArgument>=0)System.setProperty("riff.data.dir",java.io.File(args.getOrElse(dataArgument+1){error("Missing data directory")}).canonicalPath)
     val launchValues=args.filterIndexed { index,value -> (dataArgument<0 || (index!=dataArgument && index!=dataArgument+1)) && !value.startsWith("--") }
+    // Task 11.1: the preview's data folder moves to the release channel's before anything opens it.
+    if(System.getProperty("riff.data.dir")==null) {
+        val local=System.getenv("LOCALAPPDATA");val home=System.getProperty("user.home")
+        val legacy=DesktopPaths.legacyRoot(local,home)
+        if(migrateDesktopData(legacy,DesktopPaths.defaultRoot(local,home))==DataMigration.KeptLegacy)
+            System.setProperty("riff.data.dir",legacy.canonicalPath)
+    }
     val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
     try {
         application {

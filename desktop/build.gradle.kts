@@ -58,7 +58,7 @@ val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }
 
 // Preserve the existing declared desktop release version; runtime and native package consume this one value.
-val riffDesktopVersion = "0.1.0"
+val riffDesktopVersion = "0.40.0" // D19 (owner, 14 November): the same version as the phone
 val desktopIdentityResources = layout.buildDirectory.dir("generated/desktopIdentity")
 val generateDesktopBuildIdentity = tasks.register("generateDesktopBuildIdentity") {
     inputs.property("desktopVersion", riffDesktopVersion)
@@ -152,7 +152,7 @@ compose.desktop {
         mainClass = "com.musicglass.desktop.MainKt"
         jvmArgs("--add-modules=jdk.accessibility", "-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge")
         nativeDistributions {
-            packageName = "Riff Desktop Preview"
+            packageName = "Riff" // D11: the product name
             packageVersion = riffDesktopVersion
             modules("jdk.httpserver", "jdk.accessibility", "jdk.crypto.ec", "java.sql", "java.net.http", "jdk.unsupported", "java.management")
             targetFormats(
@@ -163,6 +163,7 @@ compose.desktop {
                 menuGroup = "Riff"
                 perUserInstall = true
                 upgradeUuid = "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6"
+                iconFile.set(project.file("packaging/riff.ico"))
             }
         }
     }
@@ -283,7 +284,7 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
     inputs.dir(layout.buildDirectory.dir("native"))
     inputs.files(rootProject.file("licenses/CPPWINRT-MIT.txt"),rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"),rootProject.file("LICENSE"),rootProject.file("native/riff-audio/README.md"),rootProject.file("native/riff-audio/dependencies.json"))
     doLast {
-        val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff Desktop Preview").get().asFile
+        val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff").get().asFile
         val appDir = image.resolve("app")
         copy {
             from(layout.buildDirectory.dir("native"))
@@ -292,14 +293,14 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
         }
         copy { from(rootProject.file("licenses/CPPWINRT-MIT.txt"));from(rootProject.file("LICENSE"));from(rootProject.file("licenses/FFMPEG-LGPL-3.0.txt"));from(rootProject.file("licenses/SOUNDTOUCH-LGPL-2.1.txt"));from(rootProject.file("native/riff-audio/vendor/soundtouch-2.4.1.tar.gz"));from(rootProject.file("native/riff-audio/README.md"));from(rootProject.file("native/riff-audio/dependencies.json"));into(appDir.resolve("native/licenses")) }
         copy { from(rootProject.file("native/riff-windows/README.md"));from(rootProject.file("native/riff-windows/dependencies.json"));into(appDir.resolve("native/licenses/riff-windows")) }
-        val cfg = appDir.resolve("Riff Desktop Preview.cfg")
+        val cfg = appDir.resolve("Riff.cfg")
         check(cfg.isFile) { "Packaged launcher configuration missing" }
         val content = cfg.readText().lineSequence().filterNot { it.startsWith("java-options=-Driff.native.dir=") }.joinToString("\n") + "\njava-options=-Driff.native.dir=$" + "APPDIR/native\n"
         cfg.writeText(content)
-        image.resolve("Riff Desktop Preview.exe").copyTo(image.resolve("RiffAudioWorker.exe"), overwrite = true)
+        image.resolve("Riff.exe").copyTo(image.resolve("RiffAudioWorker.exe"), overwrite = true)
         appDir.resolve("RiffAudioWorker.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.AudioWorkerMain"))
         if (acceptanceImage) {
-            image.resolve("Riff Desktop Preview.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
+            image.resolve("Riff.exe").copyTo(image.resolve("RiffAcceptance.exe"), overwrite = true)
             appDir.resolve("RiffAcceptance.cfg").writeText(content.replace("com.musicglass.desktop.MainKt", "com.musicglass.desktop.RiffAcceptance"))
         }
     }

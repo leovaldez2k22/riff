@@ -1,8 +1,8 @@
 # Software Bill of Materials (SBOM) — Riff Desktop
 
 ## Release Metadata
-- **Package Name**: Riff Desktop Preview
-- **Version**: 0.1.0 desktop (generated runtime identity matches native package; Android version is separate)
+- **Package Name**: Riff (D11; installed as `Riff.exe`, Start menu group "Riff", per-user)
+- **Version**: 0.40.0 (D19, the same as the phone; the generated runtime identity matches the native package)
 - **Target OS**: Windows 11 x64 initially
 - **Generated**: November 2026
 - **Architecture**: Modular Compose Multiplatform JVM with isolated Audio Worker runtime
@@ -47,7 +47,7 @@ This is a manually maintained inventory, not a complete generated/audited SBOM. 
 
 - Ed25519 verifies exact domain/length-prefixed metadata payloads using explicitly configured local trust. No TEST-ONLY key is bundled as production trust.
 - Strict schema parsing precedes target/signer/host checks and atomic scoped sequence/digest/version/time policy. SHA-256 identifies metadata; checksums alone do not authenticate a publisher.
-- Runtime installed identity is generated from desktop package version 0.1.0. Missing deployment configuration disables checks; no Android-derived default remains.
+- Runtime installed identity is generated from desktop package version 0.40.0. Missing deployment configuration disables checks; no Android-derived default remains.
 - Revalidation rejects superseded/expired offers. Installation activation still needs serialization against later accepted metadata.
 - No collector, artifact downloader/staging, Authenticode, installer execution or recovery acceptance is claimed. M6 is incomplete. See [UPDATE-05](handoffs/update-05-result.md).
 
@@ -181,3 +181,120 @@ No new artifact, library, host or model. Reuses existing FFmpeg, bundled Beat Th
 ## Downloaded lyrics and cache lifecycle — R2.31 (15 November 2026)
 
 No new artifact, native change, runtime library or network host. Existing SQLite, kotlinx JSON/coroutines and the approved eight lyric adapters implement schema 16. Android OfflineDownloadEngine's bounded lyric-asset request after an explicit public download (also resumed at desktop startup for missing assets) is the D14 trigger: public title/artist/album/duration or video ID, existing credential-free destinations/rate limits only. One lookup, at most 50 seconds, retains a verified audio lease and cannot fail the audio receipt. Private/live/episode rows are excluded. [Privacy and storage bounds](../privacy.md#windows-downloaded-lyrics-and-cache-lifecycle-15-november-2026), [source/test ledger](downloaded-lyrics-status.md). No dependency download or additional model.
+
+## Packaged runtime inventory (generated)
+
+Task 11.3, 20 November 2026: written from `artifacts/desktop/phase1/package-audit.json`, which
+`scripts/desktop/audit-phase1-package.py` produces from the packaged image. It lists every native library and jar
+the image runs, with its SHA-256. The audit also checks each native library's imports: every one is a DLL shipped
+beside it or part of Windows 11 itself (Win32 or the Universal C Runtime API sets), so no compiler runtime or
+developer tool is needed on the user's machine. Run the script after any dependency change and paste its output here.
+
+Worker protocol: `riff-audio/2.23`.
+
+### Native libraries
+
+| Library | Bytes | SHA-256 | Imports outside the image |
+| :--- | ---: | :--- | :--- |
+| `avcodec-62.dll` | 91,620,864 | `b8940df8ea0b5caebe1e3215c5c4a4aaa9cb77aa396cc16f247a81d77a720915` | ADVAPI32.dll, DNSAPI.dll, DWrite.dll, GDI32.dll, IPHLPAPI.DLL, KERNEL32.dll, MSIMG32.dll, RPCRT4.dll, SHELL32.dll, SHLWAPI.dll, USER32.dll, USERENV.dll, USP10.dll, WS2_32.dll, api-ms-win-core-synch-l1-2-0.dll, api-ms-win-crt-conio-l1-1-0.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-filesystem-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-multibyte-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-process-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, api-ms-win-crt-utility-l1-1-0.dll, bcrypt.dll, bcryptprimitives.dll, d2d1.dll, kernel32.dll, kernel32.dll, ntdll.dll, ntdll.dll, ole32.dll, ws2_32.dll |
+| `avformat-62.dll` | 19,846,144 | `f29ac8722893e33733800a7238ab831dfb0e6b3a7c46f652d8f23c17b177a5fd` | ADVAPI32.dll, CRYPT32.dll, GDI32.dll, IPHLPAPI.DLL, KERNEL32.dll, RPCRT4.dll, SHELL32.dll, Secur32.dll, USER32.dll, USP10.dll, WS2_32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-filesystem-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, api-ms-win-crt-utility-l1-1-0.dll, bcrypt.dll, kernel32.dll, ncrypt.dll |
+| `avutil-60.dll` | 3,021,824 | `644fe99cf20b8e9f5acb8c64fae1357e3d7295cb542ed9129cb4b73c67da6d88` | ADVAPI32.dll, CFGMGR32.dll, KERNEL32.dll, USER32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-filesystem-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, api-ms-win-crt-utility-l1-1-0.dll, bcrypt.dll, ole32.dll |
+| `riff_audio.dll` | 998,912 | `4bd091eef6f4a7b836a2ccfb80e8e10a7c2f403254c21d17daa791780a849c74` | AVRT.dll, KERNEL32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-multibyte-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, ole32.dll |
+| `riff_webview.dll` | 470,016 | `884efd2503bfea0b4cd968b72c1431e7aa314a615a307f37d7a786459434503c` | KERNEL32.dll, USER32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, ole32.dll |
+| `riff_windows.dll` | 465,408 | `e7f56fd0533bc55eab734a75877b9891692e8135b90593b196566eea4d5302c5` | ADVAPI32.dll, KERNEL32.dll, OLEAUT32.dll, USER32.dll, api-ms-win-core-winrt-error-l1-1-1.dll, api-ms-win-core-winrt-l1-1-0.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, ole32.dll |
+| `swresample-6.dll` | 747,008 | `74fa22fab778ff242d01b8b581e594533ccf1a97475211f247baaca5e4b6ba24` | KERNEL32.dll, api-ms-win-crt-convert-l1-1-0.dll, api-ms-win-crt-environment-l1-1-0.dll, api-ms-win-crt-filesystem-l1-1-0.dll, api-ms-win-crt-heap-l1-1-0.dll, api-ms-win-crt-locale-l1-1-0.dll, api-ms-win-crt-math-l1-1-0.dll, api-ms-win-crt-private-l1-1-0.dll, api-ms-win-crt-runtime-l1-1-0.dll, api-ms-win-crt-stdio-l1-1-0.dll, api-ms-win-crt-string-l1-1-0.dll, api-ms-win-crt-time-l1-1-0.dll, api-ms-win-crt-utility-l1-1-0.dll |
+| `WebView2Loader.dll` | 160,320 | `8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c` | KERNEL32.dll |
+
+### Jars
+
+| Jar | SHA-256 |
+| :--- | :--- |
+| `animation-core-desktop-1.12.2-e9420621a5a999d679c6cbd2f1a42.jar` | `d988b6b7d867146825a9da38e1522fc50580aa14986ab22a8b724fcdcef17875` |
+| `animation-desktop-1.12.2-fdae3e449cd09fba75baf68dd23ffc.jar` | `755ca81764d5aae7afb2d5f72e3253a44a1cc9c0f890d1dcc319f0eb8f00736b` |
+| `annotation-jvm-1.9.1-1d6a04b3b9847638d0529df8ef76a.jar` | `1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0` |
+| `annotations-26.1.0-29c6b7959db13e3ac5ef35cf815368e.jar` | `ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054` |
+| `atomicfu-jvm-0.28.0-70921245a0aed3c3e3d17c34ca3dbd87.jar` | `39576ec46b83412ff7a2909d24cccbba90400e91f9aa67b250309bc0872ecf52` |
+| `backdrop-desktop-2bf54dbe1adf41c28e4a77ac1f1174c.jar` | `54722564bdf58ecf8e2c853e2a7ffd9673fae273fc7d62c6e5d1700087676bda` |
+| `collection-jvm-1.5.0-4421442c114a4f8c8fe587cf2d668237.jar` | `70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341` |
+| `core-3.5.3-b5269d7bf1eea1d06424c342829b117.jar` | `8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82` |
+| `core-common-2.2.0-2212d240dfe1e8a7598ee117ccc316d.jar` | `65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41` |
+| `desktop-135fb53fbb0a217bb735faa4fed39f.jar` | `88d0085327ab8e26bb7de6d854c8168e8759d1aeadccf3807ae5723635a995dc` |
+| `desktop-data-a2e1114e48cad3c0c4f4462a9a8b819f.jar` | `3f6650a5e1d25972895eae08f57b001d6ea8e8f032c2857f6f7731560e23a233` |
+| `desktop-jvm-1.12.2-4ae609894295d208af37cd66a73dcb.jar` | `adaea6ec630420712dcfd52a356b46aef603129ca7f76cba204569112fa80e1c` |
+| `foundation-desktop-1.12.2-af970f7348edc832f57bd29a9aceaf.jar` | `e1dc29cd9de2f1628a741866a112eedc62fec43bc548d0e4f434bf31207fd1e3` |
+| `foundation-layout-desktop-1.12.2-a74242b69b6ea3e0269ad27af719fbe5.jar` | `57b54c104bae9eea0e90bb26487f8b64ead09a473f1b32cbed8579084f485e7b` |
+| `icu4j-78.3-4f5918dcfd3b739b755e8408be926a2.jar` | `e962c1758d9659ea1e1fbab99c58683f654d304e1126ace19aaabfe39e0edb25` |
+| `innertubex-desktop-0.11.2-beaf1388e047c36e95bc37bc66b59490.jar` | `ca8f82ba87ca71b1674f4b2517b6559dea94ddb549532199cb2a2a461eb6b3c8` |
+| `jbr-api-1.9.0-4ae6ce27bcafb233efdbf54395d03.jar` | `7e37284e33b5b304ee6174dcaa92db949b257cc4c8991ca865e7daf5113d8279` |
+| `jdbc-driver-2.1.0-734a6d743f73d4abfa230577ddc37bd.jar` | `a8bb05f2af956bc4100e3c2e1fbe948a6378bb7d4e21110d15159bf64aaac1d1` |
+| `jna-5.19.1-cf327da3e9cf5a5d77c8a4354032929.jar` | `4fb141dd8ef6b0585ffceea4bc49602fbc6312fa977e2c488794ea3e6aafecae` |
+| `jspecify-1.0.0-9133aba420d0ca3b01dbb6ae9992cf6.jar` | `1fad6e6be7557781e4d33729d49ae1cdc8fdda6fe477bb0cc68ce351eafdfbab` |
+| `kaml-jvm-0.79.0-1b7ec488b727738e65a6aece765397.jar` | `2617129ac934b8c5152e6fc616222428809ede444fe7fa83231917bea141ea7f` |
+| `kotlin-stdlib-2.4.21-16295f9a23d9d5828a2ac2385e0ded0.jar` | `bd8250210584cb659847dce9cda660f8e9906e5def7fbebcea93dc6dcb6a88a3` |
+| `kotlinx-coroutines-core-jvm-1.11.0-41a5e9a2f2c9affb9d9ab254be5a984f.jar` | `d1d75aa01dffbb4d1c520e67e4c4e7f5f6174718e7cb4632412503f2f0e604fa` |
+| `kotlinx-coroutines-slf4j-1.11.0-aa9f8a4e70944e6a49f380574b7648a.jar` | `1043471e7d5f99680df3a056cf766276e0fe339e48030dea503fc1c94c33743e` |
+| `kotlinx-datetime-jvm-0.8.0-0.6.x-compat-21d7749d22d9cee0fd1846566883ae.jar` | `c764cb4882bb30a5b4279e07324ef60ed4f82f23a7bb420ee62550266d0f6162` |
+| `kotlinx-io-bytestring-jvm-0.9.1-1fa18e5bc2d9838cb1e3967a5455d62.jar` | `8589de0b7c476bfdd02a24641685f609ade72f5e595cf2909c168acdba7e6ba4` |
+| `kotlinx-io-core-jvm-0.9.1-e6e3ee3c3352736bc91761df2e51d056.jar` | `765d8851d8ca694706931331b92386844800867e041b720f1f193dbda874d370` |
+| `kotlinx-serialization-core-jvm-1.12.0-24e3e2f5e3f1a7742da8f795f4a716.jar` | `bcfddcac76159058ba0953af05938c17111d238cd41be7191874656454d62f1a` |
+| `kotlinx-serialization-json-io-jvm-1.12.0-b441ab29fd57544389812627d3c148f1.jar` | `01f605b17126f4e4f97f94234cd7c6bf6833bd1982ca120218d718678d1c62b4` |
+| `kotlinx-serialization-json-jvm-1.12.0-85a487a7a38936b5bac42142a228cd.jar` | `879eb73e46cb63253ab0fa7cca4448f5c96bca1a16ff377abcb71ebab60e0631` |
+| `ktor-client-cio-jvm-3.6.0-d647389774e9b3fab74f7e3dc841ca.jar` | `a12b3d94e140cc235a9b77f37f6946deee5e4d32cb8afa7b64b29746412c1dd0` |
+| `ktor-client-content-negotiation-jvm-3.6.0-90a48be486c9b5a406285196d3e362d.jar` | `3498b42539eba4088360d9be2bec1bdcec0a86b066428b1d9efba53e9378a622` |
+| `ktor-client-core-jvm-3.6.0-24a8158e3fc211dd7b2a3436c486c61.jar` | `7dc9a3c76bf43f672e8331aad1ecb06864f69f464ab1517c24ed8a38c86f812f` |
+| `ktor-events-jvm-3.6.0-89513010a93344aa7fff795c4c32dcba.jar` | `d3962f4a4244102d1ef8b84b21429ffc26be3512b5f1f96c607265ca1cec5c0b` |
+| `ktor-http-cio-jvm-3.6.0-1b27e6c6c7f4456c6148ac46147e.jar` | `4cabe83cb367e0a807f849f2d4313b9de563cffcec0d262844a783d51a47738d` |
+| `ktor-http-jvm-3.6.0-50399141fb7257190cdf458ac58d33.jar` | `2a14cb160436b134c10793727aeed3055ae7014ff170c79ffbcd90b26dd90de2` |
+| `ktor-io-jvm-3.6.0-34547b24e9639770fa42996bbd9f15bc.jar` | `7426ad1759833460507ee7065f17085410dc7b32081a1daee8c91cf6f40e257c` |
+| `ktor-network-jvm-3.6.0-aa4d913a795dc83d662cf4c73d72a32.jar` | `746a751146d61865f51d6dd56b18e3e0fa68b36587561ee123ff7ce730d8c590` |
+| `ktor-network-tls-jvm-3.6.0-46dd4f19bbca88be47fcf6d3f894da6.jar` | `09ed94b6783aacd3bb7d19ce606230153762bf68d399cbff0474299a00407a41` |
+| `ktor-openapi-schema-jvm-3.6.0-47334e24475b3af9aedc237443d9fa.jar` | `b5a290b3e9ceb9a1b485bcb4813d1dacec28f7e88353f317080b9dddb2a9c9d1` |
+| `ktor-serialization-jvm-3.6.0-41244b74425e4c8ce1d4145ef92c70.jar` | `d67f46cf64f8c97a2e14d4d5c0c1a4be315c8bc128bcc58370c0716363c258db` |
+| `ktor-serialization-kotlinx-json-jvm-3.6.0-45f85c179d24df7a327b37c9fe6ef251.jar` | `d93f7e1bf838dba0d5b2a1553f0e0b3579f9e28fa6f98c4a3340307699c3d96f` |
+| `ktor-serialization-kotlinx-jvm-3.6.0-4284d18f891311f548b4db5c2065af67.jar` | `bb5ca77c4a22ef9c606a4412e1d813a754c398b7bdbd543c5b9441f16e6bcdd7` |
+| `ktor-sse-jvm-3.6.0-1664437222efa75f2a793e313b17d3fe.jar` | `9fcb5074b74d14b9f18ace4ee9acd6263176ae01b4e8e5c8f72b6aa978c279ea` |
+| `ktor-utils-jvm-3.6.0-ae7eafc0871d5acdfbdfe2a87db6f3ec.jar` | `05698e23c0539c7042676a98557e3358e77e19efa9fa4fc2145f20ad8721aefc` |
+| `ktor-websocket-serialization-jvm-3.6.0-74da9531dab1d2b7ecd7da1f18665a.jar` | `c87fe370c17868dc8c101947452bf8a8622363cf4d83a342334666bb46fe627b` |
+| `ktor-websockets-jvm-3.6.0-099d5f1b5528b39207cada41c5f78f1.jar` | `3ef8b5d544dc7f9bd041a245bb8c2ff6647d0fd1e111a65b7be54977476a5464` |
+| `lifecycle-common-jvm-2.11.0-14b667ae927764855aedc4f3c099.jar` | `e6a66e67b9f63a0fb6344f165c1d872376e5fe6d235bffb138af45122cf452a9` |
+| `lifecycle-runtime-compose-desktop-2.11.0-b176c793de60d9c31bc2ae3987f7d29e.jar` | `d5336753ea4d5881ccfb8b0613e034eb241f0d8b4349536df1cd0ec86cf63664` |
+| `lifecycle-runtime-compose-desktop-2.9.6-497e8fcabac8a5f5ee68cb2a1c8e70a4.jar` | `31c3c4b6dea38f078c46829dee2c43abba2bf8757b7ee8a0f660f31217364898` |
+| `lifecycle-runtime-desktop-2.11.0-f14af19f336c43981285f2b83ea88f.jar` | `09f75a4a8d763cee5d6af36f422139a0205d3f6df2e2c5288cae42836f0b36ea` |
+| `lifecycle-viewmodel-compose-desktop-2.11.0-9b8cf0a583b9f95d6c80da92f398b5.jar` | `1b4c58125c7b3693444f40c8ab76881d17fa74726860c24872a3dec3e0fad34b` |
+| `lifecycle-viewmodel-desktop-2.11.0-f82f9216259467601fb180d915a6b118.jar` | `175c349266ccbb6a2036615725b7066ee3f3319665c98af42206ab3a582a43c3` |
+| `lifecycle-viewmodel-savedstate-desktop-2.11.0-32f127f2f7fce65ea95a871fd81b1a2.jar` | `ca21720ce7f370cb21cabb5329b959eda624107ec06282e3bdc92582917b1d27` |
+| `material-desktop-1.12.2-921af98aef5117e3c225b2aa7fe7b5d9.jar` | `0c1dd397b45a7cd830234ddf30d253b586259e726a5cd816cca2e79119a47fa2` |
+| `material-ripple-desktop-1.12.2-14de3de9fc704811971ae5fc7fe212a.jar` | `06ac72a5f57b2e724ea129efbc71973a27a9e1ceeb7f568281dcb0d1ef4448fd` |
+| `navigationevent-compose-desktop-1.1.0-6370d5c46488f619be7b5e63333545d2.jar` | `0514f5d5c14de3b422c48a4eaf1d9dd2ce265041339e4c51ce30db8da1690874` |
+| `navigationevent-compose-desktop-1.1.1-7c81c6a8aa54e8beed4bae895cb91.jar` | `1d7d20d7826a2cc63ace9862cddd8a7085a11a3ea2cff258c28b3d58e57f143b` |
+| `navigationevent-desktop-1.1.1-5d6b5b7abab9bd6abdc6485ffd91541.jar` | `4c92508d4bd3b9cafb2785e8211057d39ed8465b529660223864a19625cedb5b` |
+| `okio-jvm-3.12.0-f2a95c6ea7856a419bd3a3165cac2.jar` | `b5f5f280bb628e9f58f8bd39e7bcd2b0919dc66d90f05b80d3aab22f1b99cbea` |
+| `onnxruntime-1.31.1-feabdf299eb3f6197ee849a2712cbb2.jar` | `854b4fae9b5202371eb8cd978d2e872eafb75664ef2db2f3c91f2b095b518b62` |
+| `quackjs-jvm-0.1.2-48e0f18bacce474b166949a8d476b.jar` | `2cbd422c8290e3eb497cbefaa5a7021f094e16e8b6d9d6de010a17e9b15603a4` |
+| `runtime-annotation-jvm-1.12.1-4190aa9d3047cacca43687b075ca9f41.jar` | `e291a6ae01ab71a7f48a568ec9744c6bf9b3f46ef72fbcdeb28c3407ae531c5e` |
+| `runtime-desktop-1.12.1-1f10feae5687d5ddef2226983a95b8e.jar` | `ed390d7bf7bdba951359d127f4c1ddd223f535f5a6a63078c5c5ac6b6924eb08` |
+| `runtime-desktop-1.12.2-b7d07b28974ce573c251fcf21c78ac5.jar` | `9a40fb9ac9b98a1b2d8be51ce57dbcf733e768fa06a9e4859a1775cb52bf6806` |
+| `runtime-jvm-2.1.0-5bac733b6b1e11f882d362f1f1a6948.jar` | `948a99350cbad763577469dbc7bf53fc58d8a2576b75f480f2830da49b0098ae` |
+| `runtime-retain-desktop-1.12.1-1a6731c44f232c5d9e1fb10edac28de.jar` | `9b7e62a7df333c33eff9e1a6d6c2508a4d8fe4b7a43778075538fe3da4bc4485` |
+| `runtime-saveable-desktop-1.12.1-20894c61e27fb5db944c2ca8876eb2.jar` | `069949667409ab6de21053f9fdbff0869ae2a1f70a7212cdb89e7d409fd2552c` |
+| `runtime-saveable-desktop-1.12.2-b997262ae4482c23c7c8a0c47e846924.jar` | `d81973dced223d6aea7bf9f6d4ead285494c656ea003b59072babefd25470c7b` |
+| `savedstate-compose-desktop-1.3.6-8de11644e97845eaa45d9e74fdec755.jar` | `0f3d045c5fd7e1301ab6c38cd0778067b0484cf39acac1233be71a723a6a8075` |
+| `savedstate-compose-desktop-1.4.0-84ed9710e312be7017fd7498fe747a.jar` | `c02a98b0c2b35cdde245c0bfe6e7ff453c7b6d06a5eb8681d25b7f54b874ea48` |
+| `savedstate-desktop-1.4.0-e2a50762f9c6de234b04b12926df6b3.jar` | `e965ed7a011be83a271ac7d82249a776368479ee3a2b07948c3445b51d640856` |
+| `shapes-desktop-7b755ceb88581a5c7451e4d34fcd5de3.jar` | `167a6a13a3e6a5593dec05ab7c66accec516dce189ead3f974837cda7dfa672b` |
+| `skiko-awt-0.150.2-99a01d54f821b0ddb87ef3bbaec6f38.jar` | `6b36a9d9a931f5b4aedc3722ae9e769d13e945a8f18bd480340e625ea10e0171` |
+| `skiko-awt-runtime-windows-x64-0.150.2-a7c4ecddcc64a38f0976aa05768ad5b.jar` | `94a4e7c31f28fcebf8fa07d44924c4305e3f9bd18720fdb3a60510ac9102bef1` |
+| `slf4j-api-2.0.19-1ca3a2acac3d5947b37d9b5536c55829.jar` | `e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb` |
+| `snakeyaml-engine-kmp-jvm-3.1.1-bc7d99132634c1aee4d114c8d7d7a9.jar` | `733e1347e3ec909e8a7ee199e48a64d0180569461b3bc08c8a6bb1335f5ce1bd` |
+| `sqldelight-async-extensions-jvm-2.1.0-f02fcf79f99d5f2728e0fa5d684ce.jar` | `b14fbdce4acdd923faab8ca36da2d7aca51386cb0c6e8aaf2fab3979c91e640f` |
+| `sqldelight-coroutines-extensions-jvm-2.1.0-a7cb9ee16648faf59f244e938a287.jar` | `001cc113f2a8da7173b111c0948cc7a49ae6056e083942adee582f035d3e4d69` |
+| `sqlite-driver-2.1.0-39af9518b140f577356c5f605c699.jar` | `c24a7dd0048ab3ce4369b3353fceaf5d50222a79284f5594d9951ae0f3058d72` |
+| `sqlite-jdbc-3.51.3.0-215af1db4dd2ec85ec332ae7e98f86.jar` | `3684ac5e9bd893cbe68eb0ac1708343f66be829b1d2b5ab317e783d05acd5aef` |
+| `ui-desktop-1.12.2-c4ace5714b95bdaa8dfbefbef8c45514.jar` | `eaee42812c81cf1f1a925088bd7e847a343decbc3ccb1682f00f203123a51a17` |
+| `ui-geometry-desktop-1.12.2-29a565e9b56c42fc9a78ad6247868345.jar` | `2cde44d95ba21654dcced3a3098bdd171b3ef5b17ef7fc6cec0d25983dbc9fa0` |
+| `ui-graphics-desktop-1.12.2-6fa07bde255e7be1447cd8eabce6901d.jar` | `92fddd7609d77a803f7083b1b7dd5a651cba10be27c105361a5d0b3894932085` |
+| `ui-text-desktop-1.12.2-5e3686245ced4825d1d811c323ec58fb.jar` | `672331d7e1440f2406f6a9b6d3d61475316cf622d0dbbe910e47bdbd69861c38` |
+| `ui-tooling-preview-desktop-1.12.2-3548dd9011fded88e7f44967f5c29e4.jar` | `19f5005baa27dfbf3f435feed44dfba9c938ba386ac6753d00a67a270cd72231` |
+| `ui-unit-desktop-1.12.2-7ef6fe1b7eef6348891d94869166a6f7.jar` | `7c4998f1224f241dbe88fa59701d697d598fe8979a4acaed717b8365d4cd9300` |
+| `ui-util-desktop-1.12.2-8f9524bdc94dc578c1cf5d640b48d99.jar` | `bb81e9748c9bcadeaeb99bab647e21442e62e253a3a497a213c68e040cb2b385` |
+| `urlencoder-lib-jvm-1.6.0-ea2ce9469a3f3fc3726e5aeca50e090.jar` | `8d0fd2aeb48d19dc49c563ebc00f274947e45f716c107535c12ead63decd688d` |
