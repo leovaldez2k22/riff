@@ -174,31 +174,6 @@ internal class SeekToSound(private val seekAtMs: Long, private val targetMs: Lon
     }
 }
 
-/** Automix plan 3.4: the seek delay assumed for a source with no blends yet (0.1's lines on the owner's phone). */
-internal const val SEEK_LEAD_SEED_MS = 120L
-/** 3.4: how many of a source's last delays the median is taken over. */
-internal const val SEEK_LEAD_KEEP = 10
-/** 3.4: no lead is longer than this, whatever a stalled network once took. */
-internal const val SEEK_LEAD_MAX_MS = 1_000L
-
-/**
- * Automix plan 3.4 (AM-27): the usual delay from a blend's seek to its incoming song's sound, per source kind (file,
- * cache, network): the median of the last [SEEK_LEAD_KEEP], or [SEEK_LEAD_SEED_MS] before there are any. In memory.
- */
-internal class SeekLead {
-    private val recent = HashMap<String, ArrayDeque<Long>>()
-    @Synchronized fun note(source: String, delayMs: Long) {
-        val delays = recent.getOrPut(source) { ArrayDeque() }
-        delays.addLast(delayMs.coerceIn(0, SEEK_LEAD_MAX_MS))
-        while (delays.size > SEEK_LEAD_KEEP) delays.removeFirst()
-    }
-    @Synchronized fun leadMs(source: String): Long {
-        val sorted = recent[source]?.sorted()?.takeIf { it.isNotEmpty() } ?: return SEEK_LEAD_SEED_MS
-        val middle = sorted.size / 2
-        return if (sorted.size % 2 == 1) sorted[middle] else (sorted[middle - 1] + sorted[middle]) / 2
-    }
-}
-
 /** 3.4: how long the handover takes on the clock before its seek ([HANDOFF_STEPS] levels, a step apart). */
 internal const val HANDOFF_MS = (HANDOFF_STEPS - 1) * HANDOFF_STEP_MS
 
@@ -636,7 +611,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 // 3.4: where the songs meet, half a second after the incoming one is heard, when a new player's place has settled.
                 if(!timed && heardAt!=null && now-heardAt!!>=500 && tail.isPlaying) {
                     timed=true
-                    log(crossfadeTimingLine(handoverDelta,sound.soundMs,sourceKind,leadMs,plan?.why?.ifEmpty {null},meetErrorMs(main.currentPosition,entryMs,tail.currentPosition,endMs-overlap)))
+                    val meet=meetErrorMs(main.currentPosition,entryMs,tail.currentPosition,endMs-overlap)
+                    seekLead.noteMeeting(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,meet)
+                    log(crossfadeTimingLine(handoverDelta,sound.soundMs,sourceKind,leadMs,plan?.why?.ifEmpty {null},meet))
                 }
                 // Someone else ended the blend and has the level back: write nothing more.
                 val levels=owner.levels(held,clock(),main.isPlaying,tail.isPlaying)?:break
