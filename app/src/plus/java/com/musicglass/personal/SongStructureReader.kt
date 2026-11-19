@@ -180,7 +180,7 @@ internal object SongStructureReader {
         val envelope = builder?.build(decoded) ?: return null
         if (n < mono.size - rate) mono = mono.copyOf(n)
         val grid = modelBeats(mono, rate, startMs, model)?.let { bassChecked(it, envelope) }
-        return readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb), ChromaFrames(startMs, frames))
+        return readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb, peakDb = envelope.peakDb), ChromaFrames(startMs, frames))
     }
 }
 

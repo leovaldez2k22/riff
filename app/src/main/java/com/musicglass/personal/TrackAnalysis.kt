@@ -64,7 +64,7 @@ internal fun partialHead(envelope: TrackEnvelope): TrackEnvelope? {
     val ms = envelope.loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     return when {
         ms < PARTIAL_HEAD_MIN_MS -> null
-        ms < PARTIAL_HEAD_BEATS_MS -> TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, null, envelope.kDb, envelope.key, envelope.vocalDb)
+        ms < PARTIAL_HEAD_BEATS_MS -> TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, null, envelope.kDb, envelope.key, envelope.vocalDb, envelope.peakDb)
         else -> envelope
     }
 }

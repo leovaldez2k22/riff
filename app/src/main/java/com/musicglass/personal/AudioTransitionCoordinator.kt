@@ -416,6 +416,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             echo = editionAudio.echo, source = ::playSource, started = ::blendStarted,
             // 3.1: the tail's lane applies at once; the main player's waits for the seek to its new song.
             lanes = { out, inc -> tailNormalization?.second?.lane = out; volumeBoost.boost.arm(inc); editionAudio.shelfLanes?.invoke(out, inc) },
+            boostGain = ::currentBoostGain,
             skipBlend = ::plainJoin) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */

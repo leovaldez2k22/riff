@@ -44,7 +44,9 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
     /** Automix plan 2.5: this stretch's key, when the edition reads one and it is sure (Riff+). */
     val key: KeyGuess? = null,
     /** Automix plan 2.6: the vocals' level per block (Riff+, where Sing kept the instrumental); see [sungSpans]. */
-    val vocalDb: FloatArray? = null) {
+    val vocalDb: FloatArray? = null,
+    /** Automix plan 3.2: each block's sample peak in dBFS, for the blend's headroom ([BlendPeaks]). */
+    val peakDb: FloatArray? = null) {
     val endMs: Long get() = startMs + loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     private fun timeOf(block: Int) = startMs + block.toLong() * ENVELOPE_BLOCK_MS
 
@@ -133,6 +135,8 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     private val kHigh = Array(channels) { KWeighting.highPass(sampleRate) }
     private var kSum = 0.0
     private val kLoudness = ArrayList<Float>()
+    // Automix plan 3.2: each block's largest sample, any channel.
+    private var largest = 0; private val peaks = ArrayList<Float>()
     private var window = FloatArray(if (model != null) sampleRate * 8 else 0); private var windowSize = 0
 
     fun add(samples: ShortArray, count: Int = samples.size) {
@@ -141,7 +145,9 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
         while (i + channels <= count) {
             var mono = 0f
             for (c in 0 until channels) {
-                val x = samples[i + c] / 32768.0
+                val s = samples[i + c].toInt()
+                if (s > largest) largest = s else if (-s > largest) largest = -s
+                val x = s / 32768.0
                 mono += x.toFloat()
                 val k = kHigh[c].next(kShelf[c].next(x)); kSum += k * k
             }
@@ -150,8 +156,8 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
             low1 += (mono - low1) * lowCoefficient; low2 += (low1 - low2) * lowCoefficient
             sum += mono * mono; lowSum += low2 * low2
             if (++frames == blockFrames) {
-                loudness += db(sum / frames); low += db(lowSum / frames); kLoudness += db(kSum / frames)
-                frames = 0; sum = 0.0; lowSum = 0.0; kSum = 0.0
+                loudness += db(sum / frames); low += db(lowSum / frames); kLoudness += db(kSum / frames); peaks += peakDb(largest)
+                frames = 0; sum = 0.0; lowSum = 0.0; kSum = 0.0; largest = 0
             }
         }
     }
@@ -159,7 +165,7 @@ internal class EnvelopeBuilder(private val sampleRate: Int, private val channels
     fun build(durationMs: Long): TrackEnvelope {
         val envelope = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, null, kLoudness.toFloatArray())
         return TrackEnvelope(startMs, envelope.loudnessDb, envelope.lowDb, durationMs, beats()?.let { bassChecked(it, envelope) }, envelope.kDb,
-            key?.key(), vocals?.levelsDb()?.let { it.copyOf(envelope.loudnessDb.size) })
+            key?.key(), vocals?.levelsDb()?.let { it.copyOf(envelope.loudnessDb.size) }, peaks.toFloatArray())
     }
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
@@ -186,7 +192,9 @@ internal data class SmartPlan(val startMs: Long, val endMs: Long, val incomingSt
     /** Report 1.4: beats of both songs singing at once, when both have synced lyrics. For the event log. */
     val vocalBeats: Double? = null,
     /** Automix plan 1.9: why the blend is placed as it is ([PlanWhy]), for the event log. */
-    val why: String = "") {
+    val why: String = "",
+    /** Automix plan 3.2: both songs' peaks through the blend, for the headroom of their sum; null without them. */
+    val peaks: BlendPeaks? = null) {
     val blendMs: Long get() = endMs - startMs
     /** The trim at [atMs] of the outgoing song: 0 outside the lane. */
     fun trimAt(atMs: Long): Float = trimDb?.getOrNull(((atMs - startMs) / ENVELOPE_BLOCK_MS).toInt().takeIf { atMs >= startMs } ?: -1) ?: 0f
@@ -195,15 +203,6 @@ internal data class SmartPlan(val startMs: Long, val endMs: Long, val incomingSt
      * the outgoing song alone and brings the incoming one in [ECHO_ENTRY_TRIM_DB] down, let go over a bar (AM-25).
      */
     fun trimsAt(atMs: Long): Pair<Float, Float> = echo?.let { 0f to echoEntryTrim(atMs, it) } ?: trimAt(atMs).let { it to it }
-}
-
-/** Automix plan 1.2 (AM-25): how far down an echo-out's incoming song comes in, while the first echoes ring. */
-internal const val ECHO_ENTRY_TRIM_DB = -1.5f
-
-/** The incoming song's trim at [atMs] of the outgoing song in [echo]: down until the cut, back to 0 a bar later. */
-internal fun echoEntryTrim(atMs: Long, echo: EchoOut): Float {
-    val bar = (echo.cutMs - echo.sendFromMs).coerceAtLeast(1)
-    return ECHO_ENTRY_TRIM_DB * (1 - ((atMs - echo.cutMs).toFloat() / bar).coerceIn(0f, 1f)) + 0f
 }
 
 /** The bass passes from one song to the other over [lengthMs] centred on [atMs] of the outgoing song; 0 is a hard swap. */
@@ -234,10 +233,11 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     // album the coordinator plays them without one.
     val stage = (if (outgoing != null && incoming != null && gaplessJoin(outgoing, incoming)) gaplessPlan(outgoing) else null)
         ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals, outgoingSong, incomingSong) ?: return null
-    if (stage.echo != null) return stage
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
+    val peaks = blendPeaks(stage, outgoing, head, outgoingGainDb, incomingGainDb)
+    if (stage.echo != null) return stage.copy(peaks = peaks)
     return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb,
-        if (shelved) shelvedGains(stage) else ::plainGains))
+        if (shelved) shelvedGains(stage) else ::plainGains), peaks = peaks)
 }
 
 /**

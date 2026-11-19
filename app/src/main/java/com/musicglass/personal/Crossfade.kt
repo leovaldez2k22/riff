@@ -307,6 +307,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
      * gain law, the loudness trim (1.2) and, with [shelved], the shelves, so this loop writes no volume during a blend.
      */
     private val lanes:(BlendLanes?,BlendLanes?)->Unit={_,_->},
+    /** Automix plan 3.2: the booster's gain now, so the headroom of the blend's sum allows for it. */
+    private val boostGain:()->Float={1f},
     /** Automix plan 1.11: two songs of one album that run into each other play without a blend, in every mode. */
     private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
@@ -547,7 +549,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 if(step<HANDOFF_STEPS) wait(HANDOFF_STEP_MS)
             }
             // 3.1: the whole blend, in each song's time, before the seek, so the incoming song's first frame has its level.
-            val pair=blendLanes(endMs,overlap,entryMs,plan,smart && shelved)
+            val pair=blendLanes(endMs,overlap,entryMs,plan,smart && shelved,boostGain())
             lanes(pair.outgoing,pair.incoming)
             val visual=SongCrossfade(songPresentation(item),incomingId,clockMs)
             visualBlend=visual;onBlend(visual)

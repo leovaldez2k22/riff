@@ -40,9 +40,12 @@ internal class BlendLanePair(val outgoing: BlendLanes, val incoming: BlendLanes)
  * 3.1: the lanes of a blend of [overlapMs] of song ending at [endMs] of the outgoing song, the incoming song entering at
  * [entryMs], under [plan] (null: the plain crossfade). The law is the one the blend loop applied: an echo-out's
  * ([echoGains]), else equal power; with [shelved] (Riff+'s smart blend, no echo) each player at the louder of its body
- * and its bass, with the swap's shelves ([deckLevel]); the plan's loudness trim on both ([SmartPlan.trimsAt]).
+ * and its bass, with the swap's shelves ([deckLevel]); the plan's loudness trim on both ([SmartPlan.trimsAt]); and
+ * the headroom of their sum where the plan has both songs' peaks ([applyHeadroom], 3.2).
  */
-internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: SmartPlan?, shelved: Boolean): BlendLanePair {
+internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: SmartPlan?, shelved: Boolean,
+    /** 3.2: the booster's gain (Boost), which the sum's headroom must allow for. */
+    boost: Float = 1f): BlendLanePair {
     val overlap = overlapMs.coerceAtLeast(1)
     val outFrom = endMs - overlap
     val echo = plan?.echo
@@ -68,6 +71,17 @@ internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: Smart
         plan?.trimsAt(songAt)?.let { (o, i) -> out *= dbToGain(o); inc *= dbToGain(i) }
         outGain[k] = out; inGain[k] = inc
     }
+    // 3.2: where the two songs' peaks would sum past full scale, both are turned down together.
+    plan?.peaks?.let { applyHeadroom(outGain, inGain, outFrom, entryMs, it, boost) }
     val step = BLEND_LANE_STEP_MS * 1_000
     return BlendLanePair(BlendLanes(outFrom * 1_000, step, outGain, outLow, outAbove), BlendLanes(entryMs * 1_000, step, inGain, inLow, inAbove))
+}
+
+/** Automix plan 1.2 (AM-25): how far down an echo-out's incoming song comes in, while the first echoes ring. */
+internal const val ECHO_ENTRY_TRIM_DB = -1.5f
+
+/** The incoming song's trim at [atMs] of the outgoing song in [echo]: down until the cut, back to 0 a bar later. */
+internal fun echoEntryTrim(atMs: Long, echo: EchoOut): Float {
+    val bar = (echo.cutMs - echo.sendFromMs).coerceAtLeast(1)
+    return ECHO_ENTRY_TRIM_DB * (1 - ((atMs - echo.cutMs).toFloat() / bar).coerceIn(0f, 1f)) + 0f
 }
