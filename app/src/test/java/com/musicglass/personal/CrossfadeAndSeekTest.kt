@@ -200,6 +200,25 @@ class CrossfadeAndSeekTest {
         assertEquals("ahead", 40L, meetErrorMs(1_840, 1_200, 194_600, 194_000))
     }
 
+    // Automix plan 3.4 (phone, 20 Nov): songs that still meet late move their source's lead by half the error each time.
+    @Test fun theLeadLearnsFromWhereTheSongsMet() {
+        val lead = SeekLead()
+        repeat(5) { lead.note("cache", 200L) }
+        lead.noteMeeting("cache", -80)
+        assertEquals("80 ms late: 40 ms earlier next time", 240L, lead.leadMs("cache"))
+        lead.noteMeeting("cache", -40); lead.noteMeeting("cache", -20)
+        assertEquals("closing in", 270L, lead.leadMs("cache"))
+        lead.noteMeeting("cache", 20)
+        assertEquals("early: back a little", 260L, lead.leadMs("cache"))
+        lead.noteMeeting("cache", -5_000)
+        assertEquals("a stall counts as 150 ms at most", 335L, lead.leadMs("cache"))
+        assertEquals("each source its own", SEEK_LEAD_SEED_MS, lead.leadMs("file"))
+        repeat(20) { lead.noteMeeting("file", -150) }
+        assertEquals("the trim is capped", SEEK_LEAD_SEED_MS + SEEK_TRIM_MAX_MS, lead.leadMs("file"))
+        repeat(40) { lead.noteMeeting("network", 150) }
+        assertEquals("and never below no lead", 0L, lead.leadMs("network"))
+    }
+
     // Automix plan 3.4: the handover starts early by each source's usual seek delay and its own steps.
     @Test fun theHandoverLeadsByTheUsualSeekDelay() {
         val lead = SeekLead()
