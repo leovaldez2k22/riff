@@ -93,7 +93,9 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     }
 
     CompositionLocalProvider(LocalPageTint provides tone) {
-        BoxWithConstraints(modifier.fillMaxSize().background(tone)) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            // The colour, and below the cover, fade in from the sidebar's edge; the words and buttons stay sharp.
+            Box(Modifier.matchParentSize().sidebarEdgeFade().background(tone))
             val pageWidth = maxWidth
             val pageHeight = maxHeight
             val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
@@ -151,7 +153,7 @@ private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, sq
     val track = model.artwork?:model.tracks.firstOrNull()
     // Owner review, 19 November: the cover fills its whole side, cropped to fit, with no empty bands above or below.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().sidebarEdgeFade()) {
             if (track != null) Box(Modifier.matchParentSize().trackArtwork(track, requestPixels = 2048))
             else Box(Modifier.matchParentSize().background(tone))
             // The darkening under the title first, then the sideways fade on top of it, so the cover's right edge is

@@ -138,6 +138,21 @@ internal object ReviewGallery {
         screen("02-Home-Narrow", at(WorkspaceRoute.Home), IntSize(960, 720))
         screen("03-Search", at(WorkspaceRoute.Search))
         screen("04-Library", at(WorkspaceRoute.Library))
+        screen("21-Library-Narrow", at(WorkspaceRoute.Library), IntSize(960, 720))
+        // Library's Albums and Artists tabs, close up: square album tiles, round artist tiles.
+        for (tab in listOf("Albums", "Artists")) {
+            var tabFrames = 0
+            files += OffscreenGallery.renderScreen("22-Library-$tab", IntSize(1180, 760), 1f, settled = { tabFrames++ >= 30 }) {
+                CompositionLocalProvider(LocalArtworkRepository provides host.artworkRepository, LocalMotionPolicy provides MotionPolicy(true, 1f)) {
+                    RiffTheme(true) {
+                        Box(Modifier.fillMaxSize().background(RiffColors.ink)) {
+                            LibraryStage(LibraryScreenState(catalog, emptyList(), null, null, null, AccountLibraryView(), false),
+                                {}, {}, modifier = Modifier.fillMaxSize(), initialTab = tab)
+                        }
+                    }
+                }
+            }
+        }
         screen("05-Playlist", at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")))
         screen("06-Podcasts", at(WorkspaceRoute.Podcasts))
         screen("07-Radio", at(WorkspaceRoute.Radio))

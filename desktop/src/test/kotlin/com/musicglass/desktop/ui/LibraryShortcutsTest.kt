@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -82,6 +84,32 @@ class LibraryShortcutsTest {
         assertTrue(r.text("2 songs") != null, "the download count")
         assertTrue(r.text("${FixtureTracks.all.size} songs") != null, "the local count")
         assertTrue(r.text("What you came back to") != null, "the Encore line")
+    }
+
+    // Owner review, 19 November: with nothing downloaded, the Downloads card shows its icon instead of grey squares.
+    @Test fun anEmptyDownloadsCardShowsItsIcon() = withOffscreenUi { ui ->
+        val state = LibraryScreenState(catalog, emptyList(), null, table, null, AccountLibraryView(), false)
+        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(state, {}, {}, modifier = Modifier.fillMaxSize()) }
+        }
+        try {
+            val rig = Rig(scene, mutableListOf())
+            rig.settle()
+            assertTrue(rig.text("0 songs") != null, "the empty count: ${scene.renderedText()}")
+            val image = scene.render(1_000_000_000L)
+            val pixels = image.toComposeImageBitmap().toAwtImage()
+            val card = rig.text("Downloads") ?: error("the card")
+            // The 56 dp collage spot left of the title: a white icon is drawn there now, so it has bright pixels.
+            val top = card.boundsInRoot.top.toInt() - 20
+            val left = card.boundsInRoot.left.toInt() - 70
+            var bright = 0
+            for (y in top until top + 40) for (x in left until left + 40) {
+                val rgb = pixels.getRGB(x.coerceIn(0, pixels.width - 1), y.coerceIn(0, pixels.height - 1))
+                if ((rgb shr 16 and 0xff) > 200 && (rgb shr 8 and 0xff) > 200 && (rgb and 0xff) > 200) bright++
+            }
+            image.close()
+            assertTrue(bright > 10, "an icon is drawn where the grey squares were ($bright bright pixels)")
+        } finally { scene.close() }
     }
 
     @Test fun downloadsAndEncoreOpenTheirPages() = withStage { r ->
