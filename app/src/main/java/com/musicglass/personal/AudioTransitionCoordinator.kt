@@ -226,7 +226,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     private fun plainJoin(outgoing: MediaItem, incoming: MediaItem): Boolean {
         if (!sameAlbum(outgoing.mediaMetadata.albumTitle?.toString(), incoming.mediaMetadata.albumTitle?.toString())) return false
         val tail = envelopes["${outgoing.mediaId}:tail"] ?: return false; val head = headOf(incoming.mediaId) ?: return false
-        return gaplessJoin(tail, head).also { if (it && joinedPlainly != outgoing.mediaId) { joinedPlainly = outgoing.mediaId; events.append("crossfade_skipped reason=gapless") } }
+        return gaplessJoin(tail, head, oneAlbum = true).also { if (it && joinedPlainly != outgoing.mediaId) { joinedPlainly = outgoing.mediaId; events.append("crossfade_skipped reason=gapless") } }
     }
     /** The last song written as joined without a blend, so the monitor's asks write one line. */
     @Volatile private var joinedPlainly: String? = null

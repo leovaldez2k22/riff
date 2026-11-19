@@ -250,6 +250,9 @@ class SmartTransitionTest {
         assertFalse("a fade at the end", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -30f to 50), loudFromTheStart))
         assertFalse("a quiet intro", gaplessJoin(loudToTheEnd, envelope(0, 180_000, -40f to 20, -10f to 280)))
         assertFalse("silence after the end", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -80f to 50), loudFromTheStart))
+        // Phone, 20 Nov: one album's songs may meet quietly and still run into each other; a gap of silence still blends.
+        assertTrue("one album, a quiet meeting", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -30f to 50), envelope(0, 180_000, -40f to 20, -10f to 280), oneAlbum = true))
+        assertFalse("one album, silence after the end", gaplessJoin(envelope(155_000, 200_000, -10f to 400, -80f to 50), loudFromTheStart, oneAlbum = true))
         assertTrue(sameAlbum("Discovery", " discovery")); assertFalse(sameAlbum("", "")); assertFalse(sameAlbum("A", "B"))
     }
 

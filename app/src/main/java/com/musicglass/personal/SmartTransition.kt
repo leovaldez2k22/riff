@@ -238,21 +238,21 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
 }
 
 /**
- * Automix plan 1.11: the outgoing song plays loud to its very end and the incoming one starts loud at once: the last
- * and first [GAPLESS_EDGE_MS] are within [GAPLESS_BELOW_BODY_DB] of each song's body, with no gap of silence.
+ * Automix plan 1.11: the outgoing song plays to its very end and the incoming one starts at once, with no gap of silence;
+ * and, unless they are of [oneAlbum], both loud there: the last and first [GAPLESS_EDGE_MS] within [GAPLESS_BELOW_BODY_DB]
+ * of each song's body. One album's songs may meet quietly (phone, 20 Nov: most of The Dark Side of the Moon's joins).
  */
-internal fun gaplessJoin(tail: TrackEnvelope, head: TrackEnvelope): Boolean {
+internal fun gaplessJoin(tail: TrackEnvelope, head: TrackEnvelope, oneAlbum: Boolean = false): Boolean {
     val tailBody = tail.bodyDb ?: return false; val headBody = head.bodyDb ?: return false
     if (head.startMs != 0L || (head.audibleStartMs() ?: return false) > GAPLESS_SILENCE_MS) return false
     val end = minOf(tail.endMs, tail.durationMs)
     if (end < tail.durationMs - GAPLESS_SILENCE_MS || (tail.audibleEndMs() ?: return false) < tail.durationMs - GAPLESS_SILENCE_MS) return false
-    val last = tail.meanDb(tail.loudnessDb, end - GAPLESS_EDGE_MS, end) ?: return false
-    val first = head.meanDb(head.loudnessDb, 0, GAPLESS_EDGE_MS) ?: return false
+    if (oneAlbum) return true
+    val last = tail.meanDb(tail.loudnessDb, end - GAPLESS_EDGE_MS, end) ?: return false; val first = head.meanDb(head.loudnessDb, 0, GAPLESS_EDGE_MS) ?: return false
     return last >= tailBody + GAPLESS_BELOW_BODY_DB && first >= headBody + GAPLESS_BELOW_BODY_DB
 }
 internal const val GAPLESS_EDGE_MS = 300L
-internal const val GAPLESS_BELOW_BODY_DB = -6f
-internal const val GAPLESS_SILENCE_MS = 100L
+internal const val GAPLESS_BELOW_BODY_DB = -6f; internal const val GAPLESS_SILENCE_MS = 100L
 
 /** Owner, section 9 Q8: a song that runs into another not of its album blends over 3 s, to its end. */
 internal fun gaplessPlan(tail: TrackEnvelope): SmartPlan {
