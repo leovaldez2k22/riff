@@ -215,6 +215,14 @@ fun main(rawArgs: Array<String>) {
                     onDispose { disposed = true; chrome?.close(); nativeChrome = null }
                 }
 
+                // Audit F2: leaving the main window drops the title bar's native regions; the title bar reports them
+                // again when it returns.
+                LaunchedEffect(hostSnapshot.windowMode, nativeChrome) {
+                    val (caption, maximize) = chromeRegionsFor(hostSnapshot.windowMode, captionBounds.get(), maximizeBounds.get())
+                    captionBounds.set(caption); maximizeBounds.set(maximize)
+                    nativeChrome?.captionBounds = caption; nativeChrome?.maximizeBounds = maximize
+                }
+
                 // Automated Smoke Test Diagnostic
                 LaunchedEffect(Unit) {
                     if ("--smoke-test" in args) {
@@ -323,10 +331,12 @@ fun main(rawArgs: Array<String>) {
                     Box(Modifier.fillMaxSize()) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
+                        CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
                         RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
+                        }
                         }
                         }
                         // G5: the always-black gradient and title bar belong to the main window only; the mini-player

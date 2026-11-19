@@ -69,6 +69,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     var contextMenuEntry by remember { mutableStateOf<QueueEntry?>(null) }
     var draggingEntryId by remember { mutableStateOf<String?>(null) }
     var dragOffsetPx by remember { mutableStateOf(0f) }
+    val listState = rememberLazyListState()
 
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
         dropHost?.let{host->
@@ -103,7 +104,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
         }
 
         RiffLazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.weight(1f).fillMaxWidth(), state = listState,
             verticalArrangement = Arrangement.spacedBy(RiffDesktop.smallRadius)
         ) {
             // Now Playing Section
@@ -267,13 +268,16 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                             dragOffsetPx = 0f
                                         },
                                         onDragEnd = {
-                                            val rowHeightPx = RiffDesktop.touchTarget.toPx()
-                                            val deltaIndex = (dragOffsetPx / rowHeightPx).roundToInt()
-                                            if (deltaIndex != 0) {
-                                                val targetIndex = projection.rows[(displayIndex + deltaIndex).coerceIn(projection.rows.indices)].queueIndex
-                                                if (targetIndex != index) {
-                                                    onMoveEntryToPosition(entry.queueId, targetIndex, queueRevision)
-                                                }
+                                            // Audit F6: the drop lands on the row under the dragged row's centre, from
+                                            // the rows' measured places, not a fixed row height.
+                                            val ids = projection.rows.associate { it.entry.queueId to it.queueIndex }
+                                            val placed = listState.layoutInfo.visibleItemsInfo
+                                                .filter { it.key is String && it.key in ids }
+                                                .map { QueueRowPlace(it.key as String, it.offset, it.size) }
+                                            val targetId = queueDropTarget(entry.queueId, dragOffsetPx, placed)
+                                            val targetIndex = targetId?.let(ids::get)
+                                            if (targetIndex != null && targetIndex != index) {
+                                                onMoveEntryToPosition(entry.queueId, targetIndex, queueRevision)
                                             }
                                             draggingEntryId = null
                                             dragOffsetPx = 0f
@@ -359,4 +363,19 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val angle=when{action.startsWith("Move Up")->90f;action.startsWith("Move Down")->-90f;else->0f}
     RiffIconButton(icon,action,shortcut=when{action.startsWith("Move Up")->"Alt+Up";action.startsWith("Move Down")->"Alt+Down";action=="More Actions"->"Shift+F10";action=="Remove from queue"->"Delete";else->null},
         modifier=Modifier.rotate(angle),onClick=onClick)
+}
+
+/** A visible queue row's place in the list, in pixels. */
+internal data class QueueRowPlace(val id: String, val top: Int, val height: Int)
+
+/**
+ * Audit F6 (owner, 20 November): where a dragged queue row lands. Its centre, moved by the drag, picks the row it is
+ * over, or the nearest row past either end. Null when it stays on itself or is not on screen.
+ */
+internal fun queueDropTarget(draggedId: String, dragOffsetPx: Float, rows: List<QueueRowPlace>): String? {
+    val dragged = rows.firstOrNull { it.id == draggedId } ?: return null
+    val centre = dragged.top + dragged.height / 2f + dragOffsetPx
+    val target = rows.firstOrNull { centre >= it.top && centre < it.top + it.height }
+        ?: rows.minByOrNull { kotlin.math.abs(it.top + it.height / 2f - centre) }
+    return target?.id?.takeIf { it != draggedId }
 }
