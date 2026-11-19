@@ -151,6 +151,7 @@ internal object ReviewGallery {
         screen("15-Search-Typed", at(WorkspaceRoute.Search).copy(searchQuery = "night"))
         screen("16-Full-Player-1920", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(1920, 1080))
         screen("17-Full-Player-Narrow", at(WorkspaceRoute.Home).copy(playerOpen = true), IntSize(960, 720))
+        screen("20-Playlist-Narrow", at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")), IntSize(960, 720))
         // Part 2: an Automix blend half-way through its six seconds, the next song coming in on the right.
         val queue = base.queueEntries
         screen("18-Full-Player-Blend", at(WorkspaceRoute.Home).copy(playerOpen = true, currentEntryId = queue[0].queueId,

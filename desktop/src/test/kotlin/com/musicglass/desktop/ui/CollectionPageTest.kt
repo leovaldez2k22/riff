@@ -100,12 +100,12 @@ class CollectionPageTest {
 
     @Test fun downloadIsOnPlaylistsOnly() = withPage(playlist) { r ->
         r.settle()
-        assertTrue(r.described("Download") != null, "a playlist offers Download")
+        assertTrue(r.described("Download all songs") != null, "a playlist offers Download all songs")
     }
 
     @Test fun albumsHaveNoDownload() = withPage(album) { r ->
         r.settle()
-        assertTrue(r.described("Download") == null, "an album has no Download all songs")
+        assertTrue(r.described("Download all songs") == null, "an album has no Download all songs")
         assertTrue(r.text("Lana Del Rey").isNotEmpty(), "the album shows its artist line")
     }
 
@@ -148,5 +148,27 @@ class CollectionPageTest {
         val after = r.tagged("collection_cover")?.boundsInRoot ?: before
         assertTrue(before.top == after.top && before.left == after.left && before.width == after.width,
             "the cover stays put: $before -> $after")
+    }
+
+    @Test fun theButtonsSitAboveThePlayerBarWithPlayTheBiggest() = withPage(playlist) { r ->
+        r.settle()
+        val play = r.described("Play") ?: error("the Play pill")
+        val shuffle = r.described("Shuffle") ?: error("Shuffle")
+        val download = r.described("Download all songs") ?: error("Download all songs")
+        val barTop = 900f - RiffPlayerBar.height.value
+        assertTrue(download.boundsInRoot.bottom <= barTop, "Download all songs clears the player bar: ${download.boundsInRoot} / $barTop")
+        assertTrue(play.boundsInRoot.width > shuffle.boundsInRoot.width * 3 && play.boundsInRoot.height >= shuffle.boundsInRoot.height,
+            "Play is the biggest button, as on the phone: ${play.boundsInRoot} / ${shuffle.boundsInRoot}")
+    }
+
+    @Test fun yourOwnPlaylistHasNoSaveButAnAccountOneDoes() {
+        withPage(playlist) { r -> r.settle(); assertTrue(r.described("Save") == null, "already saved on this PC") }
+        withPage(playlist.copy(ownPlaylist = false)) { r -> r.settle(); assertTrue(r.described("Save") != null, "an account playlist can be saved") }
+    }
+
+    @Test fun theListCountsSongsWithoutAnEmptySelection() = withPage(playlist) { r ->
+        r.settle()
+        assertTrue(r.text("${tracks.size} songs").isNotEmpty(), "the count: ${r.scene.renderedText()}")
+        assertTrue(r.scene.renderedText().none { it.contains("selected") }, "no '0 selected'")
     }
 }

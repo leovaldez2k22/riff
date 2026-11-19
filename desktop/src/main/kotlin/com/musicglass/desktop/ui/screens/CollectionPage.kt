@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -97,14 +98,14 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
             val pageHeight = maxHeight
             val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
             if (stacked) Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * .45f)).testTag("collection_cover")) {
+                Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
                     CollectionCover(model, tone, square = false)
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart))
+                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize())
+                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item)
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
@@ -148,18 +149,21 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
 @Composable
 private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, square: Boolean = true) {
     val track = model.artwork?:model.tracks.firstOrNull()
-    // The square is height-limited, as Step 8's player square is; stacked, the cover fills the band instead.
+    // Owner review, 19 November: the cover fills its whole side, cropped to fit, with no empty bands above or below.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val side = if (square) minOf(maxWidth, maxHeight) else maxOf(maxWidth, maxHeight)
-        Box(if (square) Modifier.size(side).align(Alignment.Center) else Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             if (track != null) Box(Modifier.matchParentSize().trackArtwork(track, requestPixels = 2048))
             else Box(Modifier.matchParentSize().background(tone))
-            // The sideways fade into the artwork's readable colour.
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(RiffCollection.sideFade)
-                .background(Brush.horizontalGradient(0f to Color.Transparent, 1f to tone)))
+            // The darkening under the title first, then the sideways fade on top of it, so the cover's right edge is
+            // exactly the list's colour all the way down (no seam where the two meet).
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 RiffCollection.overGradientStart to Color.Transparent,
                 1f to Color.Black.copy(alpha = RiffOpacity.photoScrim))))
+            if (square) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(RiffCollection.sideFade)
+                .background(Brush.horizontalGradient(0f to Color.Transparent, 1f to tone)))
+            // Stacked, the band fades down into the list's colour instead, as on the phone.
+            else Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(RiffCollection.sideFade)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 1f to tone)))
         }
     }
 }
@@ -167,32 +171,50 @@ private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, sq
 @Composable
 private fun CollectionOverTitle(model: CollectionPageModel, details: String, saved: Boolean,
     actions: List<MenuAction>, onMore: () -> Unit, onDescription: () -> Unit,
-    onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier) {
+    onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier,
+    /** True when the title block reaches the page's bottom, under the player bar; stacked, the list is below it. */
+    overBar: Boolean = true) {
     var saving by remember{mutableStateOf(false)}
     val snapshot=LocalDesktopHost.current?.state?.collectAsState()?.value
     val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
     if(saving)NameDialog(if(partial)"Save ${model.tracks.size} loaded songs on this PC"else"Save as a playlist on this PC",model.title,{saving=false}) { name->
         dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,snapshot?.accountToken));saving=false
     }
-    Column(modifier.fillMaxWidth().padding(RiffCollection.overPad),
+    // Owner review, 19 November: everything sits above the player bar, which overlays the page.
+    Column(modifier.fillMaxWidth().padding(start = RiffCollection.overPad, end = RiffCollection.overPad,
+            top = RiffCollection.overPad, bottom = if (overBar) RiffPlayerBar.height + RiffCollection.overPad else RiffCollection.overPad),
         verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap, Alignment.Bottom)) {
         RiffText(model.title, style = RiffPage.collectionTitle, maxLines = 2, modifier = Modifier.riseIn(0))
         if (model.kind == "album") RiffText(model.subtitle, style = RiffText.body.copy(fontSize = RiffCollection.artistSize),
             color = RiffColors.white, modifier = Modifier.riseIn(0))
         RiffText(details, style = RiffText.body.copy(fontSize = RiffCollection.detailSize), color = RiffColors.muted,
             modifier = Modifier.riseIn(1))
-        Row(Modifier.riseIn(2), verticalAlignment = Alignment.CenterVertically,
+        // As on the phone: round Shuffle, the big white Play, round Save; then Download all songs. The desktop adds ⋮.
+        Row(Modifier.riseIn(2).padding(top = RiffCollection.detailGap).widthIn(max = RiffCollection.controlsWidth),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
             CollectionPill("Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) }
-            PlayPill(model, onPlayCollection)
-            CollectionPill(if(model.ownPlaylist)"Saved"else if(partial)"Save loaded songs"else"Save",if(model.ownPlaylist)RiffIcons.likeFilled else RiffIcons.like,
-                enabled=!model.ownPlaylist&&model.tracks.isNotEmpty()) {saving=true}
-            if (model.kind == "playlist") CollectionPill("Download", RiffIcons.Download) {
-                model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) }
-            }
+            PlayPill(model, onPlayCollection, Modifier.weight(1f))
+            // Your own playlist is already saved here, so it has no Save.
+            if (!model.ownPlaylist) CollectionPill(if(partial)"Save loaded songs"else"Save", RiffIcons.Add,
+                enabled=model.tracks.isNotEmpty()) {saving=true}
             CollectionPill("More", RiffIcons.More, onClick = onMore)
         }
-        if (model.description.isNotBlank()) Row(Modifier.riseIn(3), verticalAlignment = Alignment.Top) {
+        if (model.kind == "playlist" && model.tracks.isNotEmpty()) Box(Modifier.riseIn(3)
+            .widthIn(max = RiffCollection.controlsWidth).fillMaxWidth().height(RiffCollection.downloadHeight)
+            .clip(RoundedCornerShape(RiffRadius.pill))
+            .border(RiffCollection.outline, RiffColors.white.copy(alpha = RiffCollection.outlineAlpha), RoundedCornerShape(RiffRadius.pill))
+            .riffClickable(role = Role.Button, label = "Download all songs", onClick = {
+                model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } })
+            .semantics { contentDescription = "Download all songs" }, contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RiffIcon(RiffIcons.Download, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
+                Spacer(Modifier.width(RiffSpace.item))
+                RiffText("Download all songs", style = RiffText.body, color = RiffColors.white)
+            }
+        }
+        if (model.description.isNotBlank()) Row(Modifier.riseIn(4).widthIn(max = RiffCollection.controlsWidth),
+            verticalAlignment = Alignment.Top) {
             RiffText(model.description, style = RiffText.body, color = RiffColors.muted, maxLines = 2,
                 modifier = Modifier.weight(1f))
             RiffLink("More", onDescription)
@@ -200,19 +222,27 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
     }
 }
 
+/** The phone's Play: the biggest button, white, its icon and word in the page's colour. */
 @Composable
-private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongItem>, Int) -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(role = Role.Button, label = "Play", onClick = { onPlayCollection(model.tracks, 0) })
-        .padding(horizontal = RiffRadius.pill, vertical = RiffSpace.item).semantics { contentDescription = "Play" }) {
-        RiffText("Play", style = RiffText.body, color = LocalPageTint.current)
+private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongItem>, Int) -> Unit, modifier: Modifier = Modifier) {
+    val tint = LocalPageTint.current
+    Box(modifier.height(RiffCollection.playHeight).clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
+        .riffClickable(role = Role.Button, label = "Play", enabled = model.tracks.isNotEmpty(),
+            onClick = { onPlayCollection(model.tracks, 0) })
+        .semantics { contentDescription = "Play" }, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RiffIcon(RiffIcons.Play, tint = tint, modifier = Modifier.size(RiffCollection.playGlyph))
+            Spacer(Modifier.width(RiffSpace.item))
+            RiffText("Play", style = RiffText.body.copy(fontSize = RiffCollection.playText,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = tint)
+        }
     }
 }
 
 @Composable
 private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,enabled:Boolean=true,
     onClick: () -> Unit) {
-    Box(Modifier.size(RiffLibrary.row).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
+    Box(Modifier.size(RiffCollection.roundButton).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
         .riffClickable(role = Role.Button, label = label, enabled=enabled, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
@@ -222,8 +252,8 @@ private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vec
 @Composable
 private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlay: (SongItem) -> Unit,
-    dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier) {
-    Column(modifier.fillMaxSize()) {
+    dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop) {
+    Column(modifier.fillMaxSize().padding(top = top)) {
         Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal = RiffCollection.overPad),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Box(Modifier.widthIn(max = RiffCollection.searchWidth).weight(1f).height(RiffDesktop.iconTarget)
@@ -240,10 +270,13 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
             }
         }
         val selection = LocalRowSelection.current
-        RiffText("${model.tracks.size} songs \u00b7 ${selection?.selected?.size ?: 0} selected",
+        val picked = selection?.selected?.size ?: 0
+        RiffText(if (picked > 0) "$picked of ${model.tracks.size} songs selected"
+            else if (search.isNotBlank()) "${rows.size} of ${model.tracks.size} songs" else "${model.tracks.size} songs",
             style = RiffText.subtitle, color = RiffColors.muted,
-            modifier = Modifier.padding(horizontal = RiffCollection.overPad))
-        RiffLazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item, bottom = RiffSpace.item))
+        RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = RiffPlayerBar.height + RiffSpace.item)) {
             items(rows, key = { model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { row ->
                 CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
                     onPlay = onPlay, dispatch = dispatch)
