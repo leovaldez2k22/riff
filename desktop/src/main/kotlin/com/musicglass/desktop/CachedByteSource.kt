@@ -30,26 +30,48 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     open fun byteLength():Long?=null
 }
 
-/** Only validated complete ranges are exposed to AVIO. No missing range is read as sparse zeroes. */
+/**
+ * Only validated complete ranges are exposed to AVIO. No missing range is read as sparse zeroes.
+ *
+ * With [loadWholeSong] (owner, 19 November 2026: the desktop loads the whole song, as the phone does), a background
+ * thread fetches the missing blocks after the one being played, then any before it, until the song is all on disk. It
+ * gives way to playback: while AVIO waits on a block (a seek, or the next block) and for [FILL_QUIET_MS] after, it
+ * starts no request of its own. [aheadLimitMs] caps how far ahead it goes (Data saver: the phone's 60 seconds); null
+ * means the whole song.
+ */
 internal class HttpRangeByteSource(
-    private var url: URI, private var headers: Map<String, String>, directory: File,
+    @Volatile private var url: URI, @Volatile private var headers: Map<String, String>, directory: File,
     durationMs: Long = 0,
     private val requestBudget: Duration = Duration.ofSeconds(25),
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build(),
     private val representationKey:String?=null,
     private val refreshLease:(()->MediaLease)?=null,
-    private val cacheBudgetBytes:()->Long={256L*1024*1024}
+    private val cacheBudgetBytes:()->Long={256L*1024*1024},
+    /** Owner, 19 November 2026: the free-space rule replaces the size budget when set (the phone's 2 GB). */
+    private val cacheKeepFreeBytes:Long?=null,
+    private val loadWholeSong:Boolean=false,
+    private val aheadLimitMs:()->Long?={null},
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
     private val complete=java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     var persistenceWarning:String?=null;private set
-    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
+    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes,keepFreeBytes=cacheKeepFreeBytes)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
     @Volatile private var size = -1L
+    /** Playback reads waiting on the network, and when the last one finished: the fill waits for both to clear. */
+    @Volatile private var foregroundFetches = 0
+    @Volatile private var lastForegroundNanos = 0L
+    @Volatile private var fillRequest: java.util.concurrent.CompletableFuture<*>? = null
+    private var filler: Thread? = null
+    /** Bytes the background fill fetched, for tests and diagnostics. */
+    @Volatile var backgroundBytes = 0L; private set
+    /** True once every block is on disk (whatever fetched it). */
+    val fullyLoaded: Boolean get() = size > 0 && (0..((size - 1) / RANGE_BLOCK_BYTES)).all { it in complete }
     /** Where AVIO last read: the loaded layer's run of complete blocks starts here. */
     @Volatile private var lastRead = 0L
-    private var validator: String? = null
-    private var closed = false
+    @Volatile private var validator: String? = null
+    @Volatile private var closed = false
+    private var released = false
     var networkBytes = 0L; private set
     var cacheHits = 0L; private set
     init {
@@ -58,6 +80,7 @@ internal class HttpRangeByteSource(
         file = File.createTempFile("riff-range-", ".media", directory)
         channel = FileChannel.open(file.toPath(), READ, WRITE)
         try { fetch(0) } catch (t: Exception) { close(); throw t }
+        if (loadWholeSong) filler = Thread(::fillLoop, "RiffWholeSong").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
     /** Disk-only hydration; unlike fetch, this method cannot resolve or request a provider range. */
     private fun acquiredBlock(block:Long):Boolean {
@@ -72,10 +95,11 @@ internal class HttpRangeByteSource(
         complete+=block;cacheHits++
         return true
     }
-    private fun fetch(block: Long,renewed:Boolean=false) {
-        if(acquiredBlock(block))return
+    /** One block's request, made with the current address; [background] lets [close] cancel it. */
+    private fun request(block: Long, background: Boolean = false): HttpResponse<ByteArray> {
         val start = block * 262144L
-        val end = if (size >= 0) minOf(start + 262143, size - 1) else start + 262143
+        val known = size
+        val end = if (known >= 0) minOf(start + 262143, known - 1) else start + 262143
         val request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
         validator?.let { request.header("If-Range", it) }
         headers.filterKeys { it.lowercase() !in setOf("range", "accept-encoding", "if-range", "host", "content-length") }.forEach { (k,v) -> request.header(k,v) }
@@ -84,8 +108,14 @@ internal class HttpRangeByteSource(
             BoundedMediaBody(limit)
         }
         val exchange=client.sendAsync(request.GET().build(),handler)
-        val response=try {exchange.get(requestBudget.toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS)}
+        if(background)fillRequest=exchange
+        return try {exchange.get(requestBudget.toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS)}
             catch(error:Exception){exchange.cancel(true);throw IOException("Media request did not complete within its bounded budget",error)}
+            finally{if(background)fillRequest=null}
+    }
+    private fun fetch(block: Long,renewed:Boolean=false) {
+        if(acquiredBlock(block))return
+        val response=request(block)
         if(response.statusCode() in setOf(401,403)&&!renewed&&refreshLease!=null){
             val fresh=refreshLease.invoke()
             if(representationKey!=null&&fresh.representation!=representationKey)throw IOException("Media representation changed; reopen at content time")
@@ -93,6 +123,12 @@ internal class HttpRangeByteSource(
             require(fresh.url.scheme=="https"||(fresh.url.host in setOf("127.0.0.1","localhost")&&fresh.url.scheme=="http"))
             url=fresh.url;headers=fresh.headers;fetch(block,true);return
         }
+        store(block,response)
+    }
+    /** Validates one block's answer and writes it; the caller holds this source's lock. */
+    private fun store(block: Long, response: HttpResponse<ByteArray>) {
+        val start = block * 262144L
+        val end = if (size >= 0) minOf(start + 262143, size - 1) else start + 262143
         response.body().inputStream().use { body ->
             check(response.headers().firstValue("Content-Encoding").orElse("identity") == "identity") { "Encoded byte ranges are unsupported" }
             val tag = response.headers().firstValue("ETag").orElse(null)
@@ -166,14 +202,83 @@ internal class HttpRangeByteSource(
         if(position>=size)return -1
         lastRead=position
         val block=position/262144
-        if(block !in complete)fetch(block) else cacheHits++
+        if(block !in complete){
+            foregroundFetches++
+            try{fetch(block)}finally{foregroundFetches--;lastForegroundNanos=System.nanoTime()}
+        } else cacheHits++
         val amount=minOf(count.toLong(),size-position,262144-(position%262144)).toInt()
         val buffer=ByteBuffer.wrap(target,offset,amount)
         var at=position
         while(buffer.hasRemaining()){val n=channel.read(buffer,at);if(n<=0)throw IOException("Validated cache range is unavailable");at+=n}
         return amount
     }
-    @Synchronized override fun close(){if(!closed){closed=true;try{channel.close()}finally{file.delete();persistent?.close()}}}
+    override fun close(){
+        // The fill's request is cancelled first so it never holds the lock waiting on the network; the thread itself is
+        // never interrupted, because an interrupt during a write would close the playback channel.
+        closed=true
+        fillRequest?.cancel(true)
+        synchronized(this){if(released)return;released=true;try{channel.close()}finally{file.delete();persistent?.close()}}
+    }
+
+    /** The next block the fill should fetch: after the play position first, then before it; null when none is due. */
+    private fun nextFillBlock(): Long? {
+        val total = size
+        if (total <= 0) return null
+        val last = (total - 1) / RANGE_BLOCK_BYTES
+        val here = lastRead / RANGE_BLOCK_BYTES
+        val limit = aheadLimitMs()?.let { ms ->
+            if (durationMs <= 0) here else minOf(last, (lastRead + total * ms / durationMs) / RANGE_BLOCK_BYTES)
+        }
+        for (block in here..(limit ?: last)) if (block !in complete) return block
+        if (limit != null) return null
+        for (block in 0 until here) if (block !in complete) return block
+        return null
+    }
+
+    private fun fillLoop() {
+        var failures = 0
+        while (!closed) {
+            try {
+                // Playback first: no request while a read waits on the network, nor just after one.
+                if (foregroundFetches > 0 || System.nanoTime() - lastForegroundNanos < FILL_QUIET_MS * 1_000_000) {
+                    Thread.sleep(FILL_IDLE_MS); continue
+                }
+                val block = synchronized(this) { if (closed) null else nextFillBlock()?.takeUnless { acquiredBlock(it) } }
+                if (block == null) {
+                    if (fullyLoaded || closed) return
+                    Thread.sleep(FILL_WAIT_MS); continue
+                }
+                val response = request(block, background = true)
+                // An expired address is renewed by playback's own read; the fill stops rather than racing it.
+                if (response.statusCode() in setOf(401, 403)) return
+                synchronized(this) {
+                    if (!closed && block !in complete) {
+                        val before = networkBytes
+                        store(block, response)
+                        backgroundBytes += networkBytes - before
+                    }
+                }
+                failures = 0
+            } catch (_: InterruptedException) {
+                return
+            } catch (error: Exception) {
+                if (closed) return
+                failures++
+                if (failures >= FILL_MAX_FAILURES) return
+                try { Thread.sleep(FILL_BACKOFF_MS * failures) } catch (_: InterruptedException) { return }
+            }
+        }
+    }
+
+    companion object {
+        /** The fill waits this long after playback's last network read before its own next request. */
+        const val FILL_QUIET_MS = 300L
+        const val FILL_IDLE_MS = 50L
+        /** With an ahead limit, how often the fill looks again as playback moves on. */
+        const val FILL_WAIT_MS = 1_000L
+        const val FILL_BACKOFF_MS = 2_000L
+        const val FILL_MAX_FAILURES = 6
+    }
 }
 
 /** SABR media chunks are real provider bytes; AVIO waits on missing bytes on the decoder thread only. */

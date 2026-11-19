@@ -206,7 +206,7 @@ internal fun settingsTileSummary(tile:SettingsTile,state:DesktopSettings):String
     SettingsTile.Sound->"${if(state.crossfadeEnabled)state.blendMode.name else "No blend"} · ${if(state.normalizationEnabled)"Even loudness"else "Output & equalizer"}"
     SettingsTile.Look->"Glass ${(state.glassIntensity*100).toInt()}% · ${if(state.frostedGlass)"Frosted"else "Clear"}"
     SettingsTile.Lyrics->"${if(state.lyricsBlur)"Blur on"else "Blur off"} · Translation ${if(state.lyricsTranslation)"on"else "off"}"
-    SettingsTile.Downloads->"${if(state.dataSaver)"Data saver on"else "Data saver off"} · ${downloadSizeText(state.cacheSizeBytes)} cache"
+    SettingsTile.Downloads->"${if(state.dataSaver)"Data saver on"else "Data saver off"} · Whole songs load ahead"
     SettingsTile.Library->"History, Never play & scrobbling"
     SettingsTile.About->"Window, shortcuts & diagnostics"
 }

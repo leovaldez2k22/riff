@@ -10,7 +10,9 @@ import java.nio.file.StandardOpenOption.*
 import java.security.MessageDigest
 
 /** Immutable verified encoded blocks. An active OS file lock pins a representation against eviction. */
-internal class PersistentAudioBlocks(private val root:File,representation:String,private val budget:Long=256L*1024*1024,private val budgetProvider:(()->Long)?=null):AutoCloseable {
+internal class PersistentAudioBlocks(private val root:File,representation:String,private val budget:Long=256L*1024*1024,private val budgetProvider:(()->Long)?=null,
+    /** Owner, 19 November 2026 (the phone's rule of 9 November): no size cap, but the drive keeps this much free. */
+    private val keepFreeBytes:Long?=null,private val usableSpace:()->Long={root.usableSpace}):AutoCloseable {
     private val key=com.musicglass.data.SqliteLibraryRepository.digest(representation)
     private val representationHash=MessageDigest.getInstance("SHA-256").digest(representation.toByteArray())
     private val directory:File
@@ -31,7 +33,8 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         }}
         leaseFile=result!!.first;leaseChannel=result!!.second;lease=result!!.third
     }
-    private fun budget():Long=(budgetProvider?.invoke()?:budget).also{require(it>=0)}
+    /** The cache's allowed size: with [keepFreeBytes], what it holds now plus what the drive can spare. */
+    private fun budget(used:Long=used()):Long=(keepFreeBytes?.let{(used+usableSpace()-it).coerceAtLeast(0)}?:budgetProvider?.invoke()?:budget).also{require(it>=0)}
     data class Block(val total:Long,val bytes:ByteArray)
     fun read(index:Long):Block?=synchronized(GUARD){
         require(index in 0..511)
@@ -51,7 +54,8 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         require(index in 0..511&&total in 1..134217728&&bytes.size==minOf(262144L,total-index*262144).toInt())
         read(index)?.let{check(it.total==total&&it.bytes.contentEquals(bytes)){"Cached media representation changed"};return@global}
         evict()
-        if(used()+bytes.size+88>budget())return@global
+        val used=used()
+        if(used+bytes.size+88>budget(used))return@global
         val target=File(directory,"$index.block");val temporary=File(directory,"${java.util.UUID.randomUUID()}.tmp")
         try{
             val hash=MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -66,8 +70,9 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
     private fun used():Long=root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sumOf{dir->dir.listFiles().orEmpty().sumOf{it.length()}}
     private fun evict(){
         var size=used()
+        val limit=budget(size)
         for(candidate in root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sortedBy{it.lastModified()}){
-            if(size<=budget()-4*1024*1024)break
+            if(size<=limit-4*1024*1024)break
             if(candidate==directory)continue
             val leases=candidate.listFiles{file->file.name.endsWith(".lease")}.orEmpty()
             var active=false

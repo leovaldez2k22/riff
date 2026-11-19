@@ -211,7 +211,8 @@ internal class DesktopProvider(
                 check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
             })
-        } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},refreshLease={
+        } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
+            cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,aheadLimitMs={if(policy().dataSaver)DATA_SAVER_AHEAD_MS else null},refreshLease={
             val renewed=runBlocking{resolve(videoId)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
@@ -277,3 +278,7 @@ internal object DesktopProviderProbe {
         }
     }
 }
+/** The phone's rules (owner, 9 and 19 November 2026): the audio cache has no size cap but leaves 2 GB free on the drive. */
+internal const val CACHE_KEEP_FREE_BYTES = 2L * 1024 * 1024 * 1024
+/** Data saver loads at most this far ahead of the play position, as the phone does. */
+internal const val DATA_SAVER_AHEAD_MS = 60_000L
