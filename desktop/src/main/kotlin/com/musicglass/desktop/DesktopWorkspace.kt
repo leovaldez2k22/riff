@@ -81,7 +81,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     }
     // R4.6 (M11): the width animates between the wide panel and the 72 dp rail, and the labels fade with it.
     val motionPolicy=LocalMotionPolicy.current
-    var searchTabFocusGeneration by remember{mutableIntStateOf(0)}
     val narrow=resizedConstraints.isCompactRail
     val wideSidebar=resizedConstraints.sidebarWidth
     val targetSidebarWidth=if(narrow)RiffSidebar.narrowWidth else wideSidebar
@@ -106,10 +105,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 NavigationSidebar(currentRoute = hostSnapshot.currentRoute, isCompactRail = narrow,
                     onNavigate = { route ->
                         if(hostSnapshot.blend.phase!=BlendPhase.Idle)host.dispatch(DesktopCommand.Blend(BlendAction.Close))
-                        if(route==WorkspaceRoute.Search)searchTabFocusGeneration++
                         host.dispatch(DesktopCommand.SetRoute(route))
                     },
-                    modifier = Modifier.width(sidebarWidth), account = hostSnapshot.accountState,
+                    modifier = Modifier.width(sidebarWidth).padding(bottom = RiffPlayerBar.height), account = hostSnapshot.accountState,
                     accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
                     avatarKey = remember(hostSnapshot.accountState) {
@@ -171,7 +169,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
                                 accountName=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name),host::dispatch,host.moodPhotos)
-                            WorkspaceRoute.Search -> SearchPage(SearchScreenState(hostSnapshot.searchQuery,LocalDesktopCatalog.current,hostSnapshot.suggestions,hostSnapshot.recentSearches[host.accounts.token.value.scope].orEmpty(),hostSnapshot.searchStatus,hostSnapshot.searchTopResult,hostSnapshot.searchCards,hostSnapshot.searchMode,hostSnapshot.lyricsSearchHits,hostSnapshot.searchUpdating),host::dispatch,searchFocus=searchFocusRequester,focusGeneration=searchFocusGeneration+searchTabFocusGeneration)
+                            WorkspaceRoute.Search -> SearchPage(searchScreenState(host,hostSnapshot,LocalDesktopCatalog.current),host::dispatch)
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
                             WorkspaceRoute.Library -> LibraryStage(LibraryScreenState(LocalDesktopCatalog.current,hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,libraryPages,collectionPages,hostSnapshot.accountLibrary,hostSnapshot.accountState is AccountState.SignedIn||hostSnapshot.accountState is AccountState.Expired),host::dispatch,onPlayTrack = { host.dispatch(DesktopCommand.PlayTrack(it)) }, onOpenAlbum = { host.dispatch(DesktopCommand.OpenAlbumDetail(it)) }, onOpenArtist = { host.dispatch(DesktopCommand.OpenArtistDetail(it)) }, onOpenPlaylist = { host.dispatch(DesktopCommand.OpenPlaylistDetail(it)) })
                             WorkspaceRoute.Downloads -> DownloadsStage(hostSnapshot.downloads,hostSnapshot.pendingDownloadRemoval,hostSnapshot.downloadFolder,host::dispatch)
@@ -207,11 +205,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             // R4.9: no inspector column; the queue and the lyrics live in the full player.
             }
 
-        // R4.7: the floating player bar, over the page, clear of the sidebar and the window's edges. A row of spacer,
-        // weighted bar and spacer keeps the geometry explicit (padding on the bar itself measured twice in the shell).
         val replay=hostSnapshot.replayTarget()
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-            .padding(start=sidebarWidth+RiffPlayerBar.sideGap,end=RiffPlayerBar.sideGap,bottom=RiffPlayerBar.float),
+        // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included.
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(),
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady,
@@ -257,3 +253,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             })
     }
 }
+/** What the Search page and the top bar's field read. */
+internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog)=SearchScreenState(s.searchQuery,catalog,
+    s.suggestions,s.recentSearches[host.accounts.token.value.scope].orEmpty(),s.searchStatus,s.searchTopResult,s.searchCards,
+    s.searchMode,s.lyricsSearchHits,s.searchUpdating)

@@ -80,29 +80,33 @@ class PlayerBarTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun theRightHandControlsKeepTheVisionOrderAndNothingElse() = withBar { r ->
+    /** Owner, 19 November 2026 (Home picture): transport on the left, the song in the middle, the toggles on the right. */
+    @Test fun theRightHandControlsKeepThePicturesOrderAndNothingElse() = withBar { r ->
         r.settle()
-        val order = listOf("Volume", "Lyrics", "Repeat: Off", "Shuffle", "Sing")
+        val order = listOf("Lyrics", "Sing", "Volume", "Repeat: Off", "Shuffle", "Expand the player")
         val descriptions = r.descriptions()
         order.forEach { assertTrue(it in descriptions, "missing $it: $descriptions") }
         val xs = order.map { r.node(it).boundsInRoot.left }
-        assertEquals(xs.sorted(), xs, "the controls read left to right as Volume, Lyrics, Repeat, Shuffle, Sing")
+        assertEquals(xs.sorted(), xs, "the controls read left to right as $order")
         listOf("Queue", "Cast", "Mini-player", "Replay", "More player options").forEach { label ->
             assertFalse(label in descriptions, "$label is not a bar control: $descriptions")
         }
-        // Every control stays on the bar's right half, and the transport is centred.
-        val centre = r.node("Play").boundsInRoot.center.x
-        assertTrue(centre > 300f && centre < 660f, "the transport sits in the middle: $centre")
-        assertTrue(r.node("Volume").boundsInRoot.left > 600f, "the five controls are on the right")
+        // The transport is on the left, the toggles on the right half.
+        assertTrue(r.node("Play").boundsInRoot.center.x < 200f, "the transport sits on the left")
+        assertTrue(r.node("Volume").boundsInRoot.left > 600f, "the toggles are on the right")
+        assertTrue("More for this song" in descriptions, "the song's menu sits beside the heart")
     }
 
     @Test fun clickingTheArtworkOrTitleOpensTheFullPlayer() = withBar { r ->
         r.settle()
-        val left = r.node("Open the player").boundsInRoot
+        val middle = r.node("Open the player").boundsInRoot
         r.click("Open the player")
         r.settle()
-        assertEquals(listOf("player"), r.calls, "the left block opens the player")
-        assertTrue(left.width > 150f && left.height > 60f, "the whole left block is the target")
+        assertEquals(listOf("player"), r.calls, "the artwork and title open the player")
+        assertTrue(middle.width > 150f && middle.height >= 52f, "the artwork and both lines are the target")
+        r.click("Expand the player")
+        r.settle()
+        assertEquals(listOf("player", "player"), r.calls, "the arrow opens it too")
     }
 
     @Test fun aFailureShowsItsMessageAndTurnsPlayIntoRetry() = withBar(failure = "The audio device was lost") { r ->

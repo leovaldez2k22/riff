@@ -29,7 +29,8 @@ internal fun SearchInput(searchQuery: String, onSearchQuery: (String) -> Unit, o
     modifier: Modifier = Modifier, searchFocus: FocusRequester = remember { FocusRequester() },
     searchSuggestions: SearchSuggestions = SearchSuggestions(), searchTopResult: ProviderHomeCard? = null,
     recentSearches: List<String> = emptyList(), onRemoveRecentSearch: (String) -> Unit = {},
-    onOpenSearchResult: (ProviderHomeCard) -> Unit = {}, onPlaySearchResult: (ProviderHomeCard) -> Unit = {}) {
+    onOpenSearchResult: (ProviderHomeCard) -> Unit = {}, onPlaySearchResult: (ProviderHomeCard) -> Unit = {},
+    placeholder: String = "Search") {
     // R4.12: the drop-down opens while the box has focus; the field keeps focus (the pop-up does not take it).
     var searchFocused by remember { mutableStateOf(false) }
     var searchAnchor by remember { mutableStateOf<Rect?>(null) }
@@ -75,7 +76,7 @@ internal fun SearchInput(searchQuery: String, onSearchQuery: (String) -> Unit, o
             query = searchQuery, onDismiss = { searchDismissed = true }, onActivate = ::activateSearchRow,
             onPlay = onPlaySearchResult, onFill = onSearchQuery, onRemoveHistory = onRemoveRecentSearch,
             onKey = ::searchKey)
-        SearchField(searchQuery, onSearchQuery, { searchDismissed = true; onSubmitSearch(it) }, searchFocus,
+        SearchField(searchQuery, onSearchQuery, { searchDismissed = true; onSubmitSearch(it) }, searchFocus, placeholder,
             onFocusChanged = { focused -> searchFocused = focused; if (focused) searchDismissed = false },
             onBounds = { searchAnchor = it }, onKey = ::searchKey)
     }
@@ -83,7 +84,7 @@ internal fun SearchInput(searchQuery: String, onSearchQuery: (String) -> Unit, o
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (String) -> Unit,
-    focus: FocusRequester, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
+    focus: FocusRequester, placeholder: String, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
     onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight)
         .riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
@@ -93,7 +94,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (Str
             RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSidebar.rowIcon))
             Spacer(Modifier.width(RiffDesktop.compactGap))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) RiffText("Search", style = RiffText.subtitle, color = RiffColors.muted)
+                if (query.isEmpty()) RiffText(placeholder, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
                 BasicTextField(query, onQuery,
                     textStyle = RiffText.subtitle.copy(color = RiffColors.white), singleLine = true,
                     cursorBrush = SolidColor(RiffColors.pink),

@@ -43,7 +43,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
 }
 
-@Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),selectionKey:String=songSelectionKey(song),content:@Composable ()->Unit) {
+@Composable internal fun RiffSongContextMenu(song:SongItem,extraActions:List<MenuAction> = emptyList(),selectionKey:String=songSelectionKey(song),openRequests:Int=0,content:@Composable ()->Unit) {
     val selection=LocalRowSelection.current
     val selectionActions=if(selection==null)emptyList()else listOf(MenuAction("select",if(selectionKey in selection.selected)"Unselect"else"Select"){selection.toggle(selectionKey)})
     val host=LocalDesktopHost.current
@@ -54,7 +54,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val choose:(()->Unit)?={choosing=true}
     Box {
         RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
-            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,content)
+            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,openRequests,content)
         if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
     }
 }
@@ -66,5 +66,5 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(card.videoId!=null)RiffSongContextMenu(card.song(owner),extraActions,content=content)
     else RiffContextMenu(listOfNotNull(card.browseId?.let {id->
         MenuAction("open","Open collection",RiffIcons.Open){host.dispatch(DesktopCommand.BrowseProvider(id,accountScope=owner.takeIf{it.startsWith("account_")}))}
-    })+extraActions,content)
+    })+extraActions,content=content)
 }

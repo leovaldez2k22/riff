@@ -94,6 +94,7 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetFrostedGlass -> mutableState.value = snapshot.copy(frostedGlass = command.enabled)
                 is DesktopCommand.SetFrostIntensity -> mutableState.value = snapshot.copy(frostIntensity = checkedGlassIntensity(command.value))
                 is DesktopCommand.SetAccent -> mutableState.value = snapshot.copy(accent = AccentPreset.of(command.key).key, accentTint = command.tint)
+                is DesktopCommand.SetShellBackground -> mutableState.value = snapshot.copy(shellBackground = ShellBackground.of(command.key).key)
                 is DesktopCommand.SetAlwaysOnTop -> mutableState.value = snapshot.copy(isAlwaysOnTop = command.enabled)
                 is DesktopCommand.SetSidebarWidth -> mutableState.value = snapshot.copy(sidebarWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat()))
                 is DesktopCommand.SetInspectorWidth -> mutableState.value = snapshot.copy(inspectorWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.INSPECTOR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.INSPECTOR_MAX_WIDTH.toFloat()))

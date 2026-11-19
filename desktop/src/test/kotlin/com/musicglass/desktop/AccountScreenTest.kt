@@ -111,11 +111,13 @@ class AccountScreenTest {
             click("Sign out");click("Confirm sign out");assertEquals(DesktopCommand.ConfirmSignOut(token),commands.single());commands.clear()
             account.value=AccountState.Expired(fakeMusicProfile,SessionProblem.Unverified);frames();assertTrue(scene.renderedText().any{it.contains("could not be verified")});click("Reconnect");assertIs<DesktopCommand.BeginMusicSignIn>(commands.single())
         }finally{scene.close()}
-        val nav=NavigationController();val sidebar=ImageComposeScene(300,1000,Density(1f),ui){RiffTheme(true){NavigationSidebar(WorkspaceRoute.Home,false,{nav.push(it)})}}
-        try{repeat(6){sidebar.render(tick++*16000000).close()};fun all(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::all)
-            val n=sidebar.semanticsOwners.flatMap{all(it.rootSemanticsNode)}.first{"Account" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}
-            sidebar.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));sidebar.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons())
-            assertEquals(WorkspaceRoute.Account,nav.current.route);nav.back();assertEquals(WorkspaceRoute.Home,nav.current.route)
-        }finally{sidebar.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
+        // The account picture lives in the top bar (owner, 19 November 2026); it opens Settings, whose account row opens Account.
+        var opened=0;val bar=ImageComposeScene(1000,60,Density(1f),ui){RiffTheme(true){TitleBar(TitleBarState(false,false),{},account=AccountState.SignedIn(fakeMusicProfile),onAccount={opened++})}}
+        try{repeat(6){bar.render(tick++*16000000).close()};fun all(n:SemanticsNode):List<SemanticsNode> = listOf(n)+n.children.flatMap(::all)
+            val n=bar.semanticsOwners.flatMap{all(it.rootSemanticsNode)}.first{"Account and settings" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()}
+            bar.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));bar.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons())
+            repeat(3){bar.render(tick++*16000000).close()}
+            assertEquals(1,opened,"the top bar's account picture opens the account path")
+        }finally{bar.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 }

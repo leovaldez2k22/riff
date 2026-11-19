@@ -75,7 +75,7 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 <li><span class="tag bug">bug</span>The output button says "This phone" on a PC. It should say "This PC" or the device's name.</li>
 <li><span class="tag chk">check</span>The button shows Play while the song is playing.</li>
 <li><span class="tag look">look</span>There's no "Most replayed" marker on the seek bar. The right-hand time is the length (3:38), where the phone counts down (−2:51).</li>
-<li><span class="tag look">look</span>The controls are small. The phone's are large, with the play button the strongest. Like is a star here and a heart in the player bar; the phone uses a star in both.</li>
+<li><span class="tag look">look</span>The controls are small. The phone's are large, with the play button the strongest. Like is a star here and a heart in the player bar. You chose the heart everywhere on 16 November, so the star changes.</li>
 <li><span class="tag bug">bug</span>A lone ▾ arrow with no label sits at the top left.</li>
 <li><span class="tag look">look</span>The phone shows the current lyric line under the title; desktop has a "No lyrics" row. This needs checking again with a song that has lyrics.</li>
 <li><span class="tag look">look</span>The queue (phone): "Continue playing", "About 4 min left", remove and drag handles, and four mode buttons at the top. Desktop's queue panel isn't open in this picture; it gets its own picture in the full-player round.</li>
@@ -139,7 +139,7 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 <tr><td>B2</td><td>Cache size</td><td>Follows free space on the phone.</td><td>A fixed 256 MiB cap (<code>DesktopAudioCache.kt:52</code>).</td><td><span class="tag bug">confirmed</span>fix with B1</td></tr>
 <tr><td>B3</td><td>Automix</td><td>Analyses the whole song once it has loaded.</td><td>Analysis waits for the whole song ("WaitingForAcquiredAudio"). Because of B1 the whole song may never arrive, so blends may quietly fall back to a plain crossfade.</td><td><span class="tag chk">likely</span>test after B1</td></tr>
 <tr><td>B4</td><td>Output label</td><td>"This phone"</td><td>Also "This phone"</td><td><span class="tag bug">confirmed</span></td></tr>
-<tr><td>B5</td><td>Like icon</td><td>A star everywhere</td><td>A star in the player, a heart in the bar</td><td><span class="tag look">confirmed</span></td></tr>
+<tr><td>B5</td><td>Like icon</td><td>A star (desktop: heart everywhere, owner 16 November)</td><td>A star in the player, a heart in the bar</td><td><span class="tag look">confirmed</span></td></tr>
 <tr><td>B6</td><td>Sign-in notice</td><td>Shown only when signing in fails</td><td>Shown on Account always when WebView2 is missing</td><td><span class="tag bug">confirmed</span></td></tr>
 <tr><td>B7</td><td>Seek, queue edits, likes sync, lyrics timing, offline, data saver, keyboard and media keys, volume, sleep timer, skip silence and normalising</td><td colspan="2">Present on both. Each is checked against the phone's code as its screen comes up, and in the app once you allow the Preview window (muted, not signed in).</td><td><span class="tag chk">to test</span></td></tr>
 </table></div>

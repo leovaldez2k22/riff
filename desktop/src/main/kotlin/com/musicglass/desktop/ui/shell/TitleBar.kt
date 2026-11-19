@@ -26,16 +26,20 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
 
 /**
  * Recovery R4.5 (the vision's title bar): the Riff mark, Back and Forward, an empty drag area and the window buttons,
- * with **no glass, no border, no breadcrumb and no search box**. It sits over the page's black gradient; the darkness
+ * with no glass, no border and no breadcrumb. Owner, 19 November 2026: the search field is back in the bar, centred
+ * between two drag areas. It sits over the page's black gradient; the darkness
  * behind it is drawn by the workspace, not here. Back and Forward dim at 38 % when there is nowhere to go, over
- * `pressMs` (M15). Search has moved: Ctrl+K still reaches the Search page.
+ * `pressMs` (M15). Ctrl+K focuses the bar's search field.
  */
 @Composable internal fun TitleBar(
     state: TitleBarState, onCaption: (CaptionAction) -> Unit,
     onCaptionBounds: (Rectangle) -> Unit = {}, onMaximizeBounds: (Rectangle) -> Unit = {},
     dragArea: @Composable (Modifier, @Composable () -> Unit) -> Unit = { modifier, body -> Box(modifier){ body() } },
     account: AccountState = AccountState.SignedOut, accountName: String? = null,
-    accountColor: Color = RiffColors.pink, avatarKey: String? = null, onAccount: () -> Unit = {}
+    accountColor: Color = RiffColors.pink, avatarKey: String? = null, onAccount: () -> Unit = {},
+    /** Owner, 19 November 2026: the search field sits in the top bar. It is kept out of the native caption rectangle,
+     * so a click in it never starts a window drag. */
+    search: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight), verticalAlignment = Alignment.CenterVertically) {
         if (!state.mini) {
@@ -55,6 +59,10 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             val bounds = at.boundsInWindow()
             onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
         }) { Box(Modifier.fillMaxSize()) }
+        if (!state.mini && search != null) {
+            search(Modifier.weight(2.4f, fill = false).widthIn(min = RiffTopBar.searchMin, max = RiffTopBar.searchMax))
+            dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+        }
         if (!state.mini) Box(Modifier.padding(horizontal = RiffSpace.item)) {
             AccountButton(account, accountName, accountColor, avatarKey, onAccount)
         }
@@ -111,3 +119,4 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             .riffClickable(label = label, onClick = onClick), contentAlignment = Alignment.Center) { RiffIcon(icon) }
     }
 }
+

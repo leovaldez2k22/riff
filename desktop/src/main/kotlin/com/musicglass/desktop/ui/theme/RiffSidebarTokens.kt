@@ -14,19 +14,21 @@ internal object RiffSidebar {
     /** Narrow when the window is thinner than this, or when the user drags the width to its minimum. */
     val narrowBelow = 900.dp
     val narrowWidth = 72.dp
-    val row = 40.dp
-    val rowIcon = 20.dp
-    val rowText = 15.sp
-    val playlistRow = 52.dp
+    val row = 48.dp
+    val rowIcon = 24.dp
+    val rowText = 17.sp
+    val playlistRow = 54.dp
     val cover = 40.dp
     val coverCorner = 6.dp
     val searchHeight = 40.dp
     val accountPicture = 32.dp
     val dividerInset = 16.dp
     val headerText = 13.sp
-    val playlistTitle = 14.sp
+    val playlistTitle = 15.sp
     val playlistDetail = 12.sp
     /** Labels fade over the first 40 % of narrowing and in over the last 40 % of widening (M11). */
+    /** Owner, 19 November 2026 (Home picture): the "New playlist" pill under the destinations. */
+    val newPlaylistHeight = 40.dp
     const val LABEL_FADE_OUT = .4f
     const val LABEL_FADE_IN = .6f
     /** A playlist cover's fallback until its artwork loads: Riff's rose, and the account picture's. */
