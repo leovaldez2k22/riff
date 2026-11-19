@@ -3,11 +3,11 @@
 Audits a release image: a test image (-PriffAcceptanceImage=true) fails, by design (PLAN.md Task 3.8)."""
 from pathlib import Path
 import zipfile,struct,json,hashlib,re
-root=Path.cwd();image=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview';app=image/'app'
-for exe in ('Riff Desktop Preview.exe','RiffAudioWorker.exe'):assert (image/exe).is_file()
+root=Path.cwd();image=root/'desktop/build/compose/binaries/main/app/Riff';app=image/'app'
+for exe in ('Riff.exe','RiffAudioWorker.exe'):assert (image/exe).is_file()
 assert not (image/'RiffAcceptance.exe').exists() and not (app/'RiffAcceptance.cfg').exists(),'Test image: the acceptance launcher is present'
 harness=re.compile(r'(Acceptance|Soak|CatalogProbe|VerificationProbe|ValidationMain)(\$.*)?\.class$')
-for cfg in ('Riff Desktop Preview.cfg','RiffAudioWorker.cfg'):
+for cfg in ('Riff.cfg','RiffAudioWorker.cfg'):
  text=(app/cfg).read_text();assert '-Driff.native.dir=$APPDIR/native' in text
  assert not '.toolchain' in text
 worker=(app/'RiffAudioWorker.cfg').read_text();assert 'app.mainclass=com.musicglass.desktop.AudioWorkerMain' in worker
@@ -46,7 +46,22 @@ protocol=re.search(r'BUILD_ID = "(riff-audio/[0-9.]+)"',(root/'desktop/src/main/
 report={'workerProtocol':protocol,'native':{}}
 for path in (app/'native').glob('*.dll'):
  report['native'][path.name]={'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'imports':imports(path)}
-required={'riff_audio.dll','avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
-assert set(report['native'])==required
+# Task 11.3: every native library the image ships, Riff's own three included.
+required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll',
+          'avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
+assert set(report['native'])==required,f"native set changed: {sorted(set(report['native'])^required)}"
+# Runtime needs on a machine with no developer tools: each import is a DLL shipped beside it or one every Windows 11
+# x64 install has. A compiler runtime (MSVC, MinGW) would need a redistributable the installer does not carry.
+system=re.compile(r'^(api-ms-win-.*|ext-ms-win-.*|kernel32|kernelbase|user32|gdi32|advapi32|ole32|oleaut32|shell32|shlwapi|'
+                  r'ws2_32|bcrypt|crypt32|secur32|winmm|mfplat|mf|mfreadwrite|mfuuid|avrt|propsys|combase|ntdll|dwmapi|'
+                  r'uxtheme|version|ucrtbase|msvcrt|winhttp|iphlpapi|ncrypt|userenv|powrprof|dnsapi|windowscodecs|'
+                  r'mmdevapi|setupapi|cfgmgr32|comctl32|comdlg32|imm32|d3d11|dxgi|d2d1|dwrite|wininet|urlmon|'
+                  r'runtimeobject|coremessaging|psapi|dbghelp|normaliz|shcore|rpcrt4|wintrust|msimg32|usp10|bcryptprimitives)\.dll$',re.I)
+shipped={name.lower() for name in report['native']}
+for name,entry in report['native'].items():
+ foreign=[dll for dll in entry['imports'] if dll.lower() not in shipped and not system.match(dll)]
+ assert not foreign,f'{name} needs {foreign}, which a clean Windows install does not have'
+# The Java side of the inventory: every jar the image runs, with its digest, for docs/desktop/sbom.md.
+report['jars']={jar.name:hashlib.sha256(jar.read_bytes()).hexdigest() for jar in sorted(app.glob('*.jar'))}
 (root/'artifacts/desktop/phase1/package-audit.json').write_text(json.dumps(report,indent=2))
-print('PACKAGED_PHASE1_AUDIT_PASS',len(report['native']),'native libraries; no production fixtures, harnesses, generated audio or development JVM path')
+print('PACKAGED_PHASE1_AUDIT_PASS',len(report['native']),'native libraries,',len(report['jars']),'jars; no production fixtures, harnesses, generated audio or development JVM path')

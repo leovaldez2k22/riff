@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawnSync}=require('node:child_process');const {preimage}=require('./sign-update-manifest.cjs');
 const repo=path.resolve(__dirname,'../..'),corpus=path.join(repo,'desktop/src/test/resources/update-v1/release-corpus');
-const java=path.join(repo,'.toolchain/jdk-21.0.12.1+1/bin/java.exe'),app=path.join(repo,'desktop/build/compose/binaries/main/app/Riff Desktop Preview');
+const java=path.join(repo,'.toolchain/jdk-21.0.12.1+1/bin/java.exe'),app=path.join(repo,'desktop/build/compose/binaries/main/app/Riff');
 const seed='9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60';
 function fixture(t){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'riff-signer-test-'));

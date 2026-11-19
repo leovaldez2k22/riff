@@ -7,8 +7,35 @@ import kotlinx.serialization.json.*
 import java.io.File
 
 internal object DesktopPaths {
-    val root: File get() = File(System.getProperty("riff.data.dir") ?: System.getenv("LOCALAPPDATA")?.let { "$it/Riff/desktop-preview" }
-        ?: "${System.getProperty("user.home")}/.riff/desktop-preview")
+    /** Task 11.1: the release channel. One channel for now; a later beta would live beside it in its own folder. */
+    const val channel = "stable"
+    val root: File get() = File(System.getProperty("riff.data.dir") ?: defaultRoot(System.getenv("LOCALAPPDATA"), System.getProperty("user.home")).path)
+    /** `%LOCALAPPDATA%\Riff\stable`, or `~/.riff/stable` where Windows gives no local app data folder. */
+    internal fun defaultRoot(localAppData: String?, home: String): File =
+        localAppData?.let { File(it, "Riff/$channel") } ?: File(home, ".riff/$channel")
+    /** Where the preview builds (0.1.0) kept their data. */
+    internal fun legacyRoot(localAppData: String?, home: String): File =
+        localAppData?.let { File(it, "Riff/desktop-preview") } ?: File(home, ".riff/desktop-preview")
+}
+
+/** What [migrateDesktopData] did, for its tests and the start-up log. */
+internal enum class DataMigration { NotNeeded, Moved, KeptLegacy }
+
+/**
+ * Task 11.1: the preview builds' data folder becomes the release channel's. It is moved whole, in one rename on the same
+ * drive, so nothing is copied twice and nothing beside it is touched. If the move cannot happen (an old build still
+ * has its files open, say), the old folder is used as it is and nothing is lost; the next start tries again.
+ */
+internal fun migrateDesktopData(legacy: File, target: File): DataMigration {
+    if (!legacy.isDirectory) return DataMigration.NotNeeded
+    if (target.exists() && (target.list()?.isNotEmpty() != false)) return DataMigration.NotNeeded
+    return try {
+        target.parentFile?.mkdirs()
+        if (target.isDirectory) java.nio.file.Files.delete(target.toPath()) // an empty folder only
+        java.nio.file.Files.move(legacy.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        DataMigration.Moved
+    } catch (_: java.io.IOException) { DataMigration.KeptLegacy }
+      catch (_: SecurityException) { DataMigration.KeptLegacy }
 }
 
 /**

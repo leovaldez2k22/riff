@@ -1,6 +1,6 @@
 from pathlib import Path
 import shutil,subprocess,os,json,tempfile,time
-root=Path.cwd().resolve();owned=root/'artifacts/desktop/phase1';source=root/'desktop/build/compose/binaries/main/app/Riff Desktop Preview'
+root=Path.cwd().resolve();owned=root/'artifacts/desktop/phase1';source=root/'desktop/build/compose/binaries/main/app/Riff'
 clone=Path(tempfile.mkdtemp(prefix='negative-image-',dir=owned)).resolve()
 assert clone.is_relative_to(owned.resolve())
 assert (source/'RiffAcceptance.exe').is_file(),'No RiffAcceptance.exe: build a test image with -PriffAcceptanceImage=true (PLAN.md Task 3.8)'
