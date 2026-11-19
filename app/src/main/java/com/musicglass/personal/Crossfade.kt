@@ -214,8 +214,15 @@ internal fun handoverDue(remainingMs: Long, fadeMs: Long, leadMs: Long, speed: F
  * Automix plan 0.1: one line per blend. [handoverDeltaMs]: main minus tail position when the handover began;
  * [seekToSoundMs]: [SeekToSound], null when the blend ended first; [source]: where the incoming song's start came from.
  */
-internal fun crossfadeTimingLine(handoverDeltaMs: Long, seekToSoundMs: Long?, source: String) =
-    "crossfade_timing handover_delta_ms=$handoverDeltaMs seek_to_sound_ms=${seekToSoundMs ?: "none"} source=$source"
+internal fun crossfadeTimingLine(handoverDeltaMs: Long, seekToSoundMs: Long?, source: String, leadMs: Long? = null, why: String? = null, meetMs: Long? = null) =
+    "crossfade_timing handover_delta_ms=$handoverDeltaMs seek_to_sound_ms=${seekToSoundMs ?: "none"} source=$source" +
+        (leadMs?.let { " lead_ms=$it" } ?: "") + (why?.let { " why=$it" } ?: "") + (meetMs?.let { " meet_ms=$it" } ?: "")
+
+/**
+ * 3.4's acceptance: how far the incoming song is ahead (+) or behind (-) of its planned meeting with the outgoing one,
+ * from their reported places: its [entryMs] was to meet the outgoing song's [startMs].
+ */
+internal fun meetErrorMs(incomingMs: Long, entryMs: Long, outgoingMs: Long, startMs: Long) = (incomingMs - entryMs) - (outgoingMs - startMs)
 
 /**
  * Automix plan 1.3: how long a blend of [overlapMs] of song takes on the clock at [speed]. The blend's clock runs on
@@ -610,7 +617,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             val next = itemKey(main)
             log("crossfade_start ms=$overlap smart=$smart${if(echoOut!=null) " echo=1" else ""}")
             started(plan)
-            var stalledSince:Long?=null
+            var stalledSince:Long?=null; var heardAt:Long?=null; var timed=false
             while (true) {
                 wait(16)
                 if (itemKey(main) != next || !main.playWhenReady || sleepActive() ||
@@ -622,9 +629,14 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                     if(now-stalledSince>=15_000) {log("crossfade_cancelled reason=incoming_stalled");break}
                 }
                 sound.observe(now,main.isPlaying,main.currentPosition)?.let {
-                    log(crossfadeTimingLine(handoverDelta,it,sourceKind))
+                    heardAt=now
                     // 3.4: the next blend from this source starts by what this one took.
                     seekLead.note(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,it)
+                }
+                // 3.4: where the songs meet, half a second after the incoming one is heard, when a new player's place has settled.
+                if(!timed && heardAt!=null && now-heardAt!!>=500 && tail.isPlaying) {
+                    timed=true
+                    log(crossfadeTimingLine(handoverDelta,sound.soundMs,sourceKind,leadMs,plan?.why?.ifEmpty {null},meetErrorMs(main.currentPosition,entryMs,tail.currentPosition,endMs-overlap)))
                 }
                 // Someone else ended the blend and has the level back: write nothing more.
                 val levels=owner.levels(held,clock(),main.isPlaying,tail.isPlaying)?:break
@@ -635,7 +647,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 visual.progress=levels.progress
                 if (levels.progress>=1f) break
             }
-            if(sound.soundMs==null) log(crossfadeTimingLine(handoverDelta,null,sourceKind))
+            if(!timed) log(crossfadeTimingLine(handoverDelta,sound.soundMs,sourceKind,leadMs,plan?.why?.ifEmpty {null}))
             sourceLookup.cancel()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { log("crossfade_failed type=${e::class.simpleName}") }
