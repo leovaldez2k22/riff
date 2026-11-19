@@ -23,7 +23,7 @@ class UpdateReleaseVectorsTest {
             val state=if(stored=="valid") f.record(20,"0.2.0",base.payloadSha256) else null
             val store=MemoryUpdateFreshnessStore(state)
             val config=f.config(bootstrap=UpdateBootstrap(10,"0.1.0"))
-            val result=DesktopUpdateClient(registry,config,store,f.clock()).check(resource("$name/envelope.json"))
+            val result=DesktopUpdateClient(registry,config,store,f.clock()) { f.version("0.1.0") }.check(resource("$name/envelope.json"))
                         if(name=="key-overlap") {
                 val oldOnly=UpdateTrustRegistry(listOf(UpdateTrustKey("test-rfc8032-01",resource("public-key.der"),setOf(f.scope.appId),setOf("preview"),setOf("windows-x64"))),allowTestKeys=true)
                 assertEquals(UpdateVerificationResult.Rejected(UpdateVerificationError.UNKNOWN_KEY),VerifiedUpdatePayload.verify(resource("$name/envelope.json"),oldOnly))

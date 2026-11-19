@@ -27,7 +27,9 @@ internal class DesktopUpdateClient(
     private val registry: UpdateTrustRegistry? = null,
     private val configuration: UpdateLocalConfiguration? = null,
     private val store: UpdateFreshnessStore? = null,
-    private val clock: Clock = Clock.systemUTC()
+    private val clock: Clock = Clock.systemUTC(),
+    /** The packaged build's own version; tests that model an older installed build pass theirs. */
+    private val packagedVersion: () -> UpdateVersion? = DesktopBuildIdentity::version,
 ) {
     private val decisions = Mutex()
     // At most one bounded envelope retained. Offer identity is reference identity, plus policy's scope/sequence/digest.
@@ -74,7 +76,7 @@ internal class DesktopUpdateClient(
     }
 
     private fun configured(): Boolean {
-        val version=DesktopBuildIdentity.version() ?: return false
+        val version=packagedVersion() ?: return false
         return registry?.configured == true && configuration != null && store != null &&
             UpdateVersion.parse(configuration.installedVersion) == version
     }

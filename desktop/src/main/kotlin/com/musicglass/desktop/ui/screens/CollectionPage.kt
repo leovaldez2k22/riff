@@ -274,7 +274,8 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                     style = RiffText.subtitle, color = RiffColors.muted)
                 BasicTextField(search, onSearch, singleLine = true, textStyle = RiffText.subtitle.copy(color = RiffColors.white),
                     cursorBrush = SolidColor(RiffColors.pink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth())
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = if (model.kind == "album") "Search this album" else "Search this playlist" })
             }
             Box {
                 CollectionPill("Sort", RiffIcons.Sort, size = RiffDesktop.iconTarget, onBounds = onSortBounds, onClick=onSort)
