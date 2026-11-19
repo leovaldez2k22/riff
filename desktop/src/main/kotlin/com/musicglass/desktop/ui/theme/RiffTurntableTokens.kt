@@ -105,12 +105,43 @@ internal object RiffTurntable {
     val cartridgeEdge = Color(0xFF3A3A3F)
     val screwColour = Color(0xFF2E2F33)
 
+    // Section rings (6): smooth glossy bands where each part of the song begins, and the tag naming the part.
+    const val ringBand = .016f
+    const val ringEdge = .30f
+    const val ringSheen = .12f
+    const val ringLit = .55f
+    const val ringGloss = .5f
+    /** A click this close to a ring, as a share of R, jumps to it. */
+    const val ringGrab = .022f
+    const val sectionTag = .72f
+    const val sectionPad = .6f
+    const val sectionTextMinPx = 10f
+    /** Loud seconds pack the grooves tighter: a silent second still weighs this much. */
+    const val grooveQuietWeight = .35f
+    const val leadGrooves = 3
+
+    // Two decks during an Automix blend (10): the second record opens beside the first, with a crossfader below.
+    const val splitMs = 600
+    /** The arriving or leaving deck's narrowest share of the row, so it never lays out at zero width. */
+    const val splitFloor = .001f
+    val faderHeight = 22.dp
+    const val faderShare = .34f
+    const val faderSlot = .16f
+    const val faderKnob = .7f
+    const val faderTicks = 10
+    /** How often the player looks again for a song's shape while it is still being measured. */
+    const val shapePollMs = 3_000L
+    /** While two decks share the row, its width to height, so both records fill it and the crossfader sits under them. */
+    const val blendAspect = 2.4f
+
     // Dust (only with Vinyl sound on).
     const val dustSpecks = 18
     const val dust = .35f
 
     // Motion: 33⅓ rpm is 200 degrees a second; the record slows to a stop on pause and spins back up on play.
     const val degreesPerSecond = 200f
+    /** One rpm is six degrees a second (8: the spin follows the song's tempo). */
+    const val degreesPerRpmSecond = 6f
     const val spinUpMs = 700
     const val spinDownMs = 1100
     /** A drag on the vinyl scrubs about 8 seconds per turn; a quick sideways flick skips. */

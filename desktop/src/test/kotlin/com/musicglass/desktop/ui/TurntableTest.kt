@@ -11,6 +11,11 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.yield
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import com.musicglass.desktop.automix.SongSection
+import com.musicglass.desktop.automix.SongShape
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
@@ -43,14 +48,17 @@ class TurntableTest {
         }
     }
 
-    private fun withDeck(playing: Boolean = true, positionMs: Long = 0L, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private val shape = SongShape(200_000, 128.0, FloatArray(200) { if (it in 60..120) -12f else -24f },
+        listOf(SongSection(0, "Intro"), SongSection(60_000, "Chorus"), SongSection(120_000, "Outro")))
+
+    private fun withDeck(playing: Boolean = true, positionMs: Long = 0L, shape: SongShape? = null, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         val calls = mutableListOf<String>()
         val position = mutableStateOf(positionMs)
         val scene = ImageComposeScene(900, 900, Density(1f), ui) {
             RiffTheme(false) {
                 Turntable(song, null, playing, false, position,
                     onSeek = { calls += "seek:$it" }, onTogglePlay = { calls += "toggle" }, onNext = { calls += "next" },
-                    onPrevious = { calls += "previous" }, onLike = { calls += "like" }, modifier = Modifier.fillMaxSize())
+                    onPrevious = { calls += "previous" }, onLike = { calls += "like" }, modifier = Modifier.fillMaxSize(), shape = shape)
             }
         }
         try {
@@ -103,5 +111,53 @@ class TurntableTest {
         r.settle()
         val seek = r.calls.single { it.startsWith("seek:") }.removePrefix("seek:").toLong()
         assertEquals(62_000.0, seek.toDouble(), 300.0, "a quarter turn is about two seconds on: ${r.calls}")
+    }
+
+    @Test fun clickingASectionsRingJumpsToWhereThatPartBegins() = withDeck(shape = shape) { r ->
+        // The chorus begins 60 s into 200 s; its ring is that far along the needle's sweep. Click its left side, away from the arm.
+        val share = RiffTurntable.needleStart + (RiffTurntable.needleEnd - RiffTurntable.needleStart) * .3f
+        val at = r.deck.centre - Offset(r.deck.radius * share, 0f)
+        r.press(at); r.release(at)
+        r.settle()
+        assertEquals(listOf("seek:60000"), r.calls, "the ring is where the chorus begins")
+    }
+
+    @Test fun eachRingIsOfferedToScreenReadersByName() = withDeck(shape = shape) { r ->
+        fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+        val actions = r.scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+            .flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions).orEmpty() }.map { it.label }
+        assertEquals(listOf("Jump to Chorus at 1:00", "Jump to Outro at 2:00"), actions)
+    }
+
+    @Test fun theGroovesCrowdTogetherWhereTheSongIsLoud() {
+        val grooves = grooveRings(FloatArray(100) { if (it < 50) 0f else 1f }).map { it.first }
+        val music = grooves.filter { it <= RiffTurntable.needleStart && it >= RiffTurntable.needleEnd }.sortedDescending()
+        val middle = RiffTurntable.needleStart + (RiffTurntable.needleEnd - RiffTurntable.needleStart) / 2f
+        val quiet = music.filter { it > middle }; val loud = music.filter { it < middle }
+        assertTrue(loud.size > quiet.size * 2, "louder half has more grooves: ${loud.size} against ${quiet.size}")
+    }
+
+    @Test fun duringABlendTheIncomingRecordOpensBesideTheOutgoingOneWithACrossfader() = withOffscreenUi { ui ->
+        val next = FixtureTracks.all[1].copy(id = "next-song", durationMs = 180_000)
+        val position = mutableStateOf(190_000L); val partnerPosition = mutableStateOf(4_000L)
+        val scene = ImageComposeScene(1200, 600, Density(1f), ui) {
+            RiffTheme(false) {
+                TurntableStage(song, null, null, true, false, position, BlendPartner(next, incoming = true), partnerPosition,
+                    {}, {}, {}, {}, {}, Modifier.fillMaxSize())
+            }
+        }
+        try {
+            var frame = 0L
+            repeat(60) { Snapshot.sendApplyNotifications(); yield(); scene.render(++frame * 16_666_667).close() }
+            fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+            val nodes = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+            val names = nodes.flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            assertEquals(1, names.count { it == "Turntable" }, "the song playing out: $names")
+            assertEquals(1, names.count { it == "Blending turntable" }, "the song coming in: $names")
+            val outgoing = nodes.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Turntable") == true }
+            val incoming = nodes.first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Blending turntable") == true }
+            assertTrue(outgoing.boundsInRoot.center.x < incoming.boundsInRoot.center.x, "outgoing on the left, incoming on the right")
+            assertTrue(names.any { it.startsWith("Automix crossfader") }, "a crossfader between them: $names")
+        } finally { scene.close() }
     }
 }

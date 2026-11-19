@@ -34,6 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import com.musicglass.desktop.automix.SongShape
+import com.musicglass.desktop.automix.turntableRpm
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -100,6 +105,8 @@ internal fun Turntable(
     track: SongItem, artwork: ImageBitmap?, playing: Boolean, liked: Boolean, position: State<Long>,
     onSeek: (Long) -> Unit, onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onLike: () -> Unit,
     modifier: Modifier = Modifier, dust: Boolean = false,
+    /** The song's measured shape: section rings, grooves packed tighter where it is louder, and the spin's tempo. */
+    shape: SongShape? = null,
 ) {
     val motion = LocalMotionPolicy.current
     val scope = rememberCoroutineScope()
@@ -115,7 +122,17 @@ internal fun Turntable(
     val labelStyle = TextStyle(fontSize = RiffTurntable.labelTextSize, fontWeight = FontWeight.SemiBold,
         color = RiffColors.white.copy(alpha = RiffTurntable.labelText))
     val ring = remember(track.title, track.artist) { "${track.title} · ${track.artist}".uppercase() }
-    val grooves = remember { grooveRings() }
+    val grooves = remember(shape) { grooveRings(shape?.loudnessShare()) }
+    // 6: a ring where each part of the song begins (the first part starts at the edge, so it has none).
+    val duration = track.durationMs.coerceAtLeast(1L)
+    val sections = remember(shape, duration) {
+        shape?.sections.orEmpty().drop(1).filter { it.startMs in 1 until duration }
+            .map { SectionRing(it.startMs, it.name, RiffTurntable.needleStart +
+                (RiffTurntable.needleEnd - RiffTurntable.needleStart) * it.startMs.toFloat() / duration) }
+    }
+    var hovered by remember { mutableStateOf<SectionRing?>(null) }
+    // 8: one turn a bar, so faster songs spin faster; 33 1/3 rpm until the tempo is known.
+    val degreesPerSecond by rememberUpdatedState(turntableRpm(shape?.bpm) * RiffTurntable.degreesPerRpmSecond)
     val grain = remember { labelGrain() }
     val specks = remember { dustSpecks() }
 
@@ -130,7 +147,7 @@ internal fun Turntable(
             if (speed.value == 0f) { last = 0L; snapshotFlow { speed.value }.first { it > 0f } }
             withFrameNanos { now ->
                 if (last != 0L && hold !is DeckHold.Vinyl)
-                    angle = (angle + speed.value * RiffTurntable.degreesPerSecond * (now - last) / 1e9f) % 360f
+                    angle = (angle + speed.value * degreesPerSecond * (now - last) / 1e9f) % 360f
                 last = now
             }
         }
@@ -145,9 +162,25 @@ internal fun Turntable(
         slide.animateTo(0f, tween(RiffTurntable.slideMs))
     }
 
-    BoxWithConstraints(modifier.semantics { contentDescription = "Turntable" }) {
+    BoxWithConstraints(modifier.semantics {
+        contentDescription = "Turntable"
+        if (sections.isNotEmpty()) customActions = sections.map { ring ->
+            CustomAccessibilityAction("Jump to ${ring.name} at ${formatDuration(ring.startMs)}") { onSeek(ring.startMs); true }
+        }
+    }) {
         val density = LocalDensity.current
-        Canvas(Modifier.fillMaxSize().pointerInput(track.id, playing, liked) {
+        Canvas(Modifier.fillMaxSize().pointerInput(sections) {
+            // 6: hovering over a ring names its part of the song.
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    if (event.type == PointerEventType.Exit) { hovered = null; continue }
+                    val at = event.changes.firstOrNull()?.position ?: continue
+                    val deck = DeckGeometry.of(Size(size.width.toFloat(), size.height.toFloat()))
+                    hovered = ringAt(sections, deck, at)
+                }
+            }
+        }.pointerInput(track.id, playing, liked, sections) {
             var pendingTap: Job? = null
             var lastTap = 0L
             awaitEachGesture {
@@ -208,6 +241,8 @@ internal fun Turntable(
                         }
                     }
                     held is DeckHold.Vinyl -> onSeek(held.previewMs)
+                    // 6: a click on a section's ring jumps to where that part begins.
+                    !dragging && !onLabel && ringAt(sections, deck, start) != null -> onSeek(checkNotNull(ringAt(sections, deck, start)).startMs)
                     !dragging && onLabel -> {
                         // 4 and 11: one click plays or pauses; a double-click likes, with a heart.
                         val tapAt = down.uptimeMillis
@@ -225,12 +260,17 @@ internal fun Turntable(
         }) {
             width = size.width
             val deck = DeckGeometry.of(size)
-            val duration = track.durationMs.coerceAtLeast(1L)
             val shownMs = (hold as? DeckHold.Vinyl)?.previewMs ?: position.value
+            // The part under the hand: the hovered ring, or where the held arm would drop.
+            val held = hold
+            val named = hovered ?: (held as? DeckHold.Arm)?.let { arm ->
+                deck.progressForRing((arm.point - deck.centre).getDistance())?.let { share ->
+                    sections.lastOrNull { it.startMs <= share * duration } } }
             translate(left = slide.value) {
-                drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null) {
+                drawRecord(deck, angle, artwork, track.dominantColor, grooves, grain, if (dust) specks else null, sections, named) {
                     drawLabelText(deck, ring, measurer, labelStyle)
                 }
+                if (named != null) drawSectionName(deck, named, measurer, labelStyle)
             }
             val arm = hold
             val needle = when {
@@ -259,14 +299,46 @@ internal fun Turntable(
     }
 }
 
-/** The grooves' radii (shares of R) and brightness, slightly uneven like real pressing. */
-private fun grooveRings(): List<Pair<Float, Float>> {
+/** A section's ring: where its part begins, its guessed name, and its distance from the centre as a share of R. */
+internal data class SectionRing(val startMs: Long, val name: String, val share: Float)
+
+/** The ring within reach of [point], if any. */
+private fun ringAt(sections: List<SectionRing>, deck: DeckGeometry, point: Offset): SectionRing? {
+    val distance = (point - deck.centre).getDistance()
+    return sections.minByOrNull { abs(it.share * deck.radius - distance) }
+        ?.takeIf { abs(it.share * deck.radius - distance) <= deck.radius * RiffTurntable.ringGrab }
+}
+
+/**
+ * The grooves' radii (shares of R) and brightness, slightly uneven like real pressing. With a song's loudness (one share
+ * a second), the grooves crowd together where the song is loud and spread out where it is quiet, as on a real cut.
+ */
+internal fun grooveRings(loudness: FloatArray?): List<Pair<Float, Float>> {
     val random = java.util.Random(33)
-    return List(RiffTurntable.grooveCount) { index ->
+    fun light() = RiffTurntable.grooveDim + (RiffTurntable.grooveBright - RiffTurntable.grooveDim) * random.nextFloat()
+    if (loudness == null || loudness.size < 2) return List(RiffTurntable.grooveCount) { index ->
         val share = RiffTurntable.grooveInner + (RiffTurntable.grooveOuter - RiffTurntable.grooveInner) *
             index / (RiffTurntable.grooveCount - 1f)
-        share to (RiffTurntable.grooveDim + (RiffTurntable.grooveBright - RiffTurntable.grooveDim) * random.nextFloat())
+        share to light()
     }
+    val weights = FloatArray(loudness.size) { RiffTurntable.grooveQuietWeight + loudness[it] }
+    val cumulative = FloatArray(weights.size + 1).also { for (i in weights.indices) it[i + 1] = it[i] + weights[i] }
+    val total = cumulative.last()
+    val count = RiffTurntable.grooveCount
+    var bin = 0
+    val inside = List(count) { k ->
+        val target = total * k / (count - 1f)
+        while (bin < weights.size - 1 && cumulative[bin + 1] < target) bin++
+        val within = ((target - cumulative[bin]) / weights[bin]).coerceIn(0f, 1f)
+        val progress = ((bin + within) / weights.size).coerceIn(0f, 1f)
+        (RiffTurntable.needleStart + (RiffTurntable.needleEnd - RiffTurntable.needleStart) * progress) to light()
+    }
+    // The lead-in and lead-out: a few wide grooves outside the music.
+    val leadIn = List(RiffTurntable.leadGrooves) { k -> RiffTurntable.grooveOuter -
+        (RiffTurntable.grooveOuter - RiffTurntable.needleStart) * k / RiffTurntable.leadGrooves to light() }
+    val leadOut = List(RiffTurntable.leadGrooves) { k -> RiffTurntable.grooveInner +
+        (RiffTurntable.needleEnd - RiffTurntable.grooveInner) * k / RiffTurntable.leadGrooves to light() }
+    return leadIn + inside + leadOut
 }
 
 /** A faint paper grain on the label: points as (angle, share of the label's radius, light or dark). */
@@ -290,7 +362,7 @@ private fun polar(centre: Offset, degrees: Float, distance: Float): Offset {
 /** The platter, the record's shadow, the vinyl, its grooves and sheen, and the label turned by [angle]. */
 private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: ImageBitmap?, fallback: Color,
     grooves: List<Pair<Float, Float>>, grain: List<Triple<Float, Float, Boolean>>, dust: List<Pair<Float, Float>>?,
-    labelText: DrawScope.() -> Unit) {
+    sections: List<SectionRing>, named: SectionRing?, labelText: DrawScope.() -> Unit) {
     val c = deck.centre; val r = deck.radius
     val shadowCentre = c + Offset(r * RiffTurntable.shadowDx, r * RiffTurntable.shadowDy)
     // Depth: the platter's soft shadow, then its dark rubber mat edge peeking out under the record.
@@ -306,6 +378,15 @@ private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: Imag
     }
     drawCircle(Color.White.copy(alpha = RiffTurntable.runOutSheen), r * (RiffTurntable.runOut + RiffTurntable.grooveInner) / 2f, c,
         style = Stroke(r * (RiffTurntable.grooveInner - RiffTurntable.runOut)))
+    // 6: the smooth, glossy bands between a record's tracks, one where each part of the song begins.
+    sections.forEach { ring ->
+        val band = r * RiffTurntable.ringBand
+        drawCircle(RiffTurntable.vinylDeep, r * ring.share, c, style = Stroke(band))
+        drawCircle(Color.White.copy(alpha = if (ring == named) RiffTurntable.ringLit else RiffTurntable.ringEdge),
+            r * ring.share + band / 2f, c, style = Stroke(1f))
+        drawCircle(Color.White.copy(alpha = if (ring == named) RiffTurntable.ringLit else RiffTurntable.ringSheen),
+            r * ring.share, c, style = Stroke(band * RiffTurntable.ringGloss))
+    }
     // Glints in the grooves turn with the record, so it reads as spinning under the still light.
     rotate(angle, c) {
         val glint = Color.White.copy(alpha = RiffTurntable.grooveGlint)
@@ -353,6 +434,20 @@ private fun DrawScope.drawRecord(deck: DeckGeometry, angle: Float, artwork: Imag
     drawCircle(Color.Black.copy(alpha = RiffTurntable.armShadow), spindle * 1.6f, c + Offset(spindle * .3f, spindle * .4f))
     drawCircle(Brush.radialGradient(listOf(RiffTurntable.metalLight, RiffTurntable.metalMid, RiffTurntable.metalDark),
         center = c - Offset(spindle * .4f, spindle * .4f), radius = spindle * 1.4f), spindle, c)
+}
+
+/** A small dark tag naming [ring]'s part of the song, on the ring's left side, away from the tonearm. */
+private fun DrawScope.drawSectionName(deck: DeckGeometry, ring: SectionRing, measurer: androidx.compose.ui.text.TextMeasurer,
+    style: TextStyle) {
+    val fontPx = (deck.radius * RiffTurntable.labelTextShare).coerceAtLeast(RiffTurntable.sectionTextMinPx)
+    val layout = measurer.measure("${ring.name}  ${formatDuration(ring.startMs)}", style.copy(fontSize = fontPx.toSp()))
+    val pad = fontPx * RiffTurntable.sectionPad
+    val anchor = deck.centre - Offset(deck.radius * ring.share, 0f)
+    val box = Rect(Offset(anchor.x - layout.size.width / 2f - pad, anchor.y - layout.size.height / 2f - pad / 2f),
+        Size(layout.size.width + pad * 2, layout.size.height + pad))
+    drawRoundRect(Color.Black.copy(alpha = RiffTurntable.sectionTag), box.topLeft, box.size,
+        androidx.compose.ui.geometry.CornerRadius(box.height / 2f))
+    drawText(layout, topLeft = Offset(box.left + pad, box.top + pad / 2f))
 }
 
 /** The title and artist printed round the label's edge, centred at the top. */
