@@ -486,3 +486,4 @@ Also decided:
 ### Review answer, 19 November
 
 - **Sidebar categories:** keep them as they are (Home, Podcasts, Radio, Library; owner: "dont change the categories, leave them as they are"). Search leaves the sidebar only because it moves to the top bar; no Explore item is added.
+- **Library playlists:** tiles with covers, titles below, like Home (owner: "switch to tiles (B)"), replacing the Title / Songs / Total length table.
