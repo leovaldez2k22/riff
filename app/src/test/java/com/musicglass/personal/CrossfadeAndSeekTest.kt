@@ -187,6 +187,17 @@ class CrossfadeAndSeekTest {
         assertNull("once per blend", sound.observe(now + 16, true, target + 500))
         assertEquals("crossfade_timing handover_delta_ms=-12 seek_to_sound_ms=140 source=cache", crossfadeTimingLine(-12, measured, "cache"))
         assertEquals("crossfade_timing handover_delta_ms=5 seek_to_sound_ms=none source=network", crossfadeTimingLine(5, null, "network"))
+        // 3.4's acceptance: the lead the blend used, why it was planned, and where the songs met.
+        val line = crossfadeTimingLine(3, 140, "cache", 200, PlanWhy.ALIGNED, -18)
+        assertEquals("crossfade_timing handover_delta_ms=3 seek_to_sound_ms=140 source=cache lead_ms=200 why=aligned meet_ms=-18", line)
+        assertEquals("every field is kept in the event log", line, DiagnosticEvent.parse(line).text)
+    }
+
+    @Test fun theMeetingErrorIsTheIncomingSongsPlaceAgainstThePlan() {
+        // Planned: the incoming song's 1.2 s meets the outgoing song's 194 s. 600 ms later each should be 600 ms on.
+        assertEquals(0L, meetErrorMs(1_800, 1_200, 194_600, 194_000))
+        assertEquals("the incoming song 25 ms behind", -25L, meetErrorMs(1_775, 1_200, 194_600, 194_000))
+        assertEquals("ahead", 40L, meetErrorMs(1_840, 1_200, 194_600, 194_000))
     }
 
     // Automix plan 3.4: the handover starts early by each source's usual seek delay and its own steps.
