@@ -189,6 +189,25 @@ class CrossfadeAndSeekTest {
         assertEquals("crossfade_timing handover_delta_ms=5 seek_to_sound_ms=none source=network", crossfadeTimingLine(5, null, "network"))
     }
 
+    // Automix plan 3.4: the handover starts early by each source's usual seek delay and its own steps.
+    @Test fun theHandoverLeadsByTheUsualSeekDelay() {
+        val lead = SeekLead()
+        assertEquals("seeded before any blend", SEEK_LEAD_SEED_MS, lead.leadMs("cache"))
+        listOf(90L, 300L, 110L).forEach { lead.note("cache", it) }
+        assertEquals("the median, so one slow seek does not move it", 110L, lead.leadMs("cache"))
+        assertEquals("each source its own", SEEK_LEAD_SEED_MS, lead.leadMs("network"))
+        repeat(12) { lead.note("network", 400L + it * 10) }
+        assertEquals("the last ten only: 420 to 510", 465L, lead.leadMs("network"))
+        lead.note("file", 60_000L)
+        assertEquals("never past the cap", SEEK_LEAD_MAX_MS, lead.leadMs("file"))
+        val total = lead.leadMs("cache") + HANDOFF_MS
+        assertEquals("the handover's own steps count too", 190L, total)
+        assertFalse("not yet, 200 ms early", handoverDue(6_000 + 200, 6_000, total, 1f))
+        assertTrue("190 ms early: the incoming song is heard at the planned start", handoverDue(6_000 + 190, 6_000, total, 1f))
+        assertTrue("at 1.5x the same clock time is more song", handoverDue(6_000 + 285, 6_000, total, 1.5f))
+        assertFalse(handoverDue(6_000 + 286, 6_000, total, 1.5f))
+    }
+
     @Test fun aPausedOrUnmovedPlayerIsNotYetHeard() {
         val sound = SeekToSound(0, 0)
         assertNull(sound.observe(50, false, 30))
