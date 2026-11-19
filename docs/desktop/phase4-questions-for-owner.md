@@ -439,3 +439,15 @@ So the "plum" is not a flat page colour: it is a glow across the top third of th
 - **Toggling the queue:** the shortcut/command that used to open the queue column now opens the full player at Queue (the
   vision has no global queue panel); Lyrics does the same. The "Background" tab command shows the notice above.
 - **Settings:** `inspectorWidthDp` stays in the settings file and the snapshot so old files load; it is marked unused.
+
+
+## Owner, 19 November 2026: what guides the look, and the Home picture
+
+**What counts, strongest first:** the owner's screenshots and ideas, then the phone app, then the mockups (a rough guide to wide-window layout only). The owner's Home picture is `references/home-owner-reference-2026-11-19.webp`; what it shows is written down in [references/README.md](references/README.md). Claude takes over the desktop UI from here; no other agent edits it.
+
+Answers about the picture:
+
+1. **Search: a field in the top bar.** A wide search field across the top of every page, as in the picture; suggestions drop under it and Enter opens the results page. Search leaves the sidebar. This replaces the separate Search tab of 17 November.
+2. **Player bar: full width, as pictured.** Along the bottom edge on the same colour wash, not a floating pill. Left: previous, play, next and the time. Middle: artwork, title, "artist · album · year", like and the menu. Right: volume, repeat, shuffle and the arrow that opens the full player.
+3. **Background: a setting.** The artwork wash (the whole window takes a blurred wash of the playing song's artwork) and the darker time-of-day glow are both kept; Settings → Look & feel gets a choice between them.
+4. **Tile titles: below the artwork.** Already so in `ProviderTile` (title in white, grey second line); only its doc comment still says "inside", to correct. Change any tile that still prints its name inside the artwork.
