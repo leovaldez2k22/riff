@@ -293,8 +293,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     private val smart:(MediaItem,MediaItem)->SmartBlend?={_,_->null},
     /** Feature 9, Path A: where the outgoing song's sound ends, so the plain blend finishes there and not in its silence. */
     private val audibleEnd:(MediaItem)->Long?={null},
-    /** Sets how far the outgoing (tail) and incoming (main) players' equalizers cut the bass and what is above it. */
-    private val shelves:((Shelves,Shelves)->Unit)?=null,
+    /** Whether the edition has the bass-swap shelves (Riff+): the smart blend without an echo then swaps the bass. */
+    private val shelved:Boolean=false,
     /** Report 1.5: arms (or, with null, disarms) the outgoing (tail) player's echo-out. */
     private val echo:((EchoOut?)->Unit)?=null,
     /** Automix plan 0.1: where the incoming song plays from (file, cache or network), for the timing line. Off the player's thread. */
@@ -302,10 +302,11 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     /** Automix plan 1.4: a blend began, with its plan (null for the plain one), so the stats panel shows what played. */
     private val started:(SmartPlan?)->Unit={},
     /**
-     * Automix plan 1.2: the blend's loudness trim, linear, for the outgoing (tail) and incoming (main) players'
-     * boosters, in both editions; (1, 1) when no blend is playing.
+     * Automix plan 3.1: the blend's lanes, in each song's own time: the outgoing (tail) player's at once, the incoming
+     * (main) player's armed for the seek that starts its song; (null, null) when no blend is playing. They carry the
+     * gain law, the loudness trim (1.2) and, with [shelved], the shelves, so this loop writes no volume during a blend.
      */
-    private val blendTrim:(Float,Float)->Unit={_,_->},
+    private val lanes:(BlendLanes?,BlendLanes?)->Unit={_,_->},
     /** Automix plan 1.11: two songs of one album that run into each other play without a blend, in every mode. */
     private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
@@ -545,6 +546,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 tail.volume = tailLevel
                 if(step<HANDOFF_STEPS) wait(HANDOFF_STEP_MS)
             }
+            // 3.1: the whole blend, in each song's time, before the seek, so the incoming song's first frame has its level.
+            val pair=blendLanes(endMs,overlap,entryMs,plan,smart && shelved)
+            lanes(pair.outgoing,pair.incoming)
             val visual=SongCrossfade(songPresentation(item),incomingId,clockMs)
             visualBlend=visual;onBlend(visual)
             expectedTransition="${main.nextMediaItemIndex}:${main.getMediaItemAt(main.nextMediaItemIndex).mediaId}"
@@ -556,10 +560,11 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             handoff=true
             val sound=SeekToSound(clock(),entryMs)
             try {if(entryMs>0) main.seekTo(main.nextMediaItemIndex,entryMs) else main.seekToNextMediaItem()} finally {handoff=false}
+            // The incoming player's lane holds it silent until its new song's first frame, and then sets its level.
+            main.volume = base
             val next = itemKey(main)
             log("crossfade_start ms=$overlap smart=$smart${if(echoOut!=null) " echo=1" else ""}")
             started(plan)
-            val swap=plan?.swap ?: BassSwap(endMs-overlap/2,BASS_SWAP_MS)
             var stalledSince:Long?=null
             while (true) {
                 wait(16)
@@ -574,24 +579,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 sound.observe(now,main.isPlaying,main.currentPosition)?.let { log(crossfadeTimingLine(handoverDelta,it,sourceKind)) }
                 // Someone else ended the blend and has the level back: write nothing more.
                 val levels=owner.levels(held,clock(),main.isPlaying,tail.isPlaying)?:break
-                // Where the outgoing song is: the swap and the trim are placed in its time.
-                val songAt=endMs-overlap+(levels.progress*overlap).toLong()
-                // Bass compensation requires the matching filters. Riff keeps equal-power levels and Smart timing.
-                if(smart && echoOut==null && shelves!=null) {
-                    // Report 1.1: the bass leaves the fade; each player plays at the louder of its body and its bass.
-                    val share=bassShare(songAt,swap)
-                    val outgoing=deckLevel(levels.outgoing,if(held.outgoingEnded) 0f else held.base*(1-share))
-                    val incoming=deckLevel(levels.incoming,held.base*share)
-                    tail.volume = outgoing.volume
-                    main.volume = incoming.volume
-                    shelves.invoke(outgoing.shelves,incoming.shelves)
-                } else {
-                    tail.volume = levels.outgoing
-                    main.volume = levels.incoming
-                }
-                // Automix plan 1.2: the predicted trim goes through each player's booster, in both editions; its
-                // limiter lets it lift a player already at full volume.
-                plan?.trimsAt(songAt)?.let { (out,inc) -> blendTrim(dbToGain(out),dbToGain(inc)) }
+                // 3.1: the levels are the lanes' now; the clock keeps only the visuals and the end. An outgoing song
+                // whose copy has run out stays silent.
+                if(held.outgoingEnded) tail.volume = 0f
                 // Full player, mini player and queue all draw from this one value.
                 visual.progress=levels.progress
                 if (levels.progress>=1f) break
@@ -602,8 +592,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         catch (e: Exception) { log("crossfade_failed type=${e::class.simpleName}") }
         finally {
             runCatching { tail.volume=0f }
-            blendTrim(1f,1f)
-            if(smart) shelves?.invoke(Shelves(),Shelves())
+            lanes(null,null)
             if(plan?.echo!=null) echo?.invoke(null)
             // Only a blend that still holds the level puts it back; cancel() may already have, once.
             owner.release(grant)?.let {clearVisualBlend();main.volume=it}
@@ -623,8 +612,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     fun cancel() {
         // Coroutine cleanup runs later: mute and pause now so user actions cannot leave overlap.
         activeTail?.let {it.volume=0f;it.pause()}
-        blendTrim(1f,1f)
-        shelves?.invoke(Shelves(),Shelves())
+        lanes(null,null)
         echo?.invoke(null)
         expectedTransition=null
         expectedSeek=null

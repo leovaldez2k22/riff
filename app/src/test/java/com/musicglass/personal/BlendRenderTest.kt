@@ -50,14 +50,18 @@ class BlendRenderTest {
         assertTrue("rendered against analytic, worst window: $worst dB", worst <= .1)
     }
 
-    @Test fun eachStepHoldsTheLawsVolumesAndTheBlendRunsItsLength() {
+    @Test fun theLanesHoldTheLawAndTheBlendRunsItsLength() {
         val out = BlendFixtures.sine(440.0, 190_000, 10_000, -12.0)
         val inc = BlendFixtures.sine(1_000.0, 0, 10_000, -12.0)
         val result = renderer.render(out, inc, plan = null, blendMs = 3_000, endMs = 200_000)
         assertEquals(3_000.0, result.msOf(result.frames), .5)
-        assertEquals("the handover's levels first", 1f to 0f, result.volumes.first())
-        assertEquals(crossfadeGains(16f / 3_000).first, result.volumes[1].first, 1e-6f)
-        assertTrue("the incoming is at full level by the end", result.volumes.last().second > .99f)
+        val lanes = result.lanes
+        assertEquals("the outgoing lane is in its song's time", 197_000_000L, lanes.outgoing.startUs)
+        assertEquals("the incoming lane is in its own", 0L, lanes.incoming.startUs)
+        assertEquals("the handover's levels first", 1f, lanes.outgoing.gainAt(197_000_000.0), 0f)
+        assertEquals(0f, lanes.incoming.gainAt(0.0), 0f)
+        assertEquals(crossfadeGains(16f / 3_000).first, lanes.outgoing.gainAt(197_016_000.0), 1e-6f)
+        assertTrue("the incoming is at full level by the end", lanes.incoming.gainAt(3_000_000.0) > .99f)
     }
 
     // Automix plan 1.2: Riff has no shelves, and its blends now carry the trim through the boosters.
@@ -72,7 +76,7 @@ class BlendRenderTest {
         val from = trimmed.frames / 2 - rate / 2; val to = trimmed.frames / 2 + rate / 2
         val db = 20 * log10(BlendMetrics.rms(trimmed.mix, from * 2, to * 2) / BlendMetrics.rms(plain.mix, from * 2, to * 2))
         assertEquals("−3 dB through the boosters", -3.0, db, .1)
-        assertEquals("the volumes are the plain law's", plain.volumes, trimmed.volumes)
+        assertEquals("the plain lane has the law alone", crossfadeGains(.5f).second, plain.lanes.incoming.gainAt(3_000_000.0), 1e-6f)
     }
 
     // Automix plan 1.2: the envelope's K-weighted lane is the meter's own measure.

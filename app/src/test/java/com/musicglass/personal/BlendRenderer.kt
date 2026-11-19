@@ -10,23 +10,22 @@ import kotlin.math.sqrt
  * Automix can be scored on the audio it makes rather than on the planner's arithmetic. Test code only: nothing here is
  * in the APK.
  *
- * It follows `Crossfader.blend()` step by step. The blend's clock moves in [STEP_MS] steps, and each step's volumes hold
- * until the next, as `player.volume` does. The outgoing song plays from `endMs - blendMs` on the tail player, the
- * incoming one from the plan's entry on the main player. Each player's chain runs before its volume, in the order the
- * app builds it: the edition's stages (Riff+: equalizer with the bass-swap shelves, then the echo on the tail), then
- * the booster with the song's normalization. Riff (no shelves) and any echo-out use the plain law of
- * `CrossfadeOwner`; Riff+'s smart blend uses `deckLevel` and the bass share; the trim goes through each deck's booster
- * in both laws (Automix plan 1.2).
+ * It follows `Crossfader.blend()` and the app's audio stages. Since Automix plan 3.1 a blend is its lanes
+ * ([blendLanes]), read by each player's stages in its own song's time, and the players' volumes stay at the level the
+ * blend took; this renderer gives each deck the same lanes and plays it at that level. The outgoing song plays from
+ * `endMs - blendMs` on the tail player, the incoming one from the plan's entry on the main player. Each player's chain
+ * runs in the order the app builds it: the edition's stages (Riff+: equalizer with the bass-swap shelves' lane, then the
+ * echo on the tail), then the booster with the song's normalization and the lane's gain.
  */
 internal class BlendRenderer(val rate: Int, val channels: Int) {
     /** A stretch of a song as interleaved 16-bit PCM, its first frame [startMs] into the song. */
     class Pcm(val startMs: Long, val samples: ShortArray)
 
-    /** One player's stages before its volume. [shelves] is called at every step of a smart blend, as `Crossfader` does. */
+    /** One player's stages before its booster. [lanes] is given the player's lanes once, at the handover, as the app does. */
     open class Deck {
         /** The song's own time of the first frame this deck will be given, as a player's flush says. */
         open fun start(rate: Int, channels: Int, songUs: Long) {}
-        open fun shelves(shelves: Shelves) {}
+        open fun lanes(lanes: BlendLanes) {}
         open fun process(pcm: ShortArray): ShortArray = pcm
     }
 
@@ -34,8 +33,8 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
     class Result(val mix: FloatArray, val outgoing: FloatArray, val incoming: FloatArray, val rate: Int, val channels: Int,
         /** The outgoing song's time at the blend's first frame. */
         val outgoingStartMs: Long,
-        /** Each step's (outgoing, incoming) volume, for checks against the gain law. */
-        val volumes: List<Pair<Float, Float>>) {
+        /** The blend's lanes, for checks against the gain law. */
+        val lanes: BlendLanePair) {
         val frames get() = mix.size / channels
         fun msOf(frame: Int) = frame * 1_000.0 / rate
         fun frameAt(ms: Double) = (ms * rate / 1_000).toInt().coerceIn(0, frames)
@@ -45,24 +44,22 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
      * The blend of [outgoing] into [incoming] under [plan] (or the plain crossfade of [blendMs] ending at [endMs] when
      * there is none). [shelved]: Riff+'s smart law with its shelves; false is Riff's, or Riff+ in plain Crossfade.
      * The outgoing deck is run from its PCM's start up to the blend first, so its filters and echo are warm, as the tail
-     * player's are after the muted alignment.
+     * player's are after the muted alignment. [incomingLateMs]: the incoming song's first frame is heard that much after
+     * the blend began (its seek took that long); the outgoing song is not held for it.
      */
     fun render(outgoing: Pcm, incoming: Pcm, plan: SmartPlan?, blendMs: Long = plan?.blendMs ?: 6_000, endMs: Long = plan?.endMs ?: 0,
         shelved: Boolean = false, outDeck: Deck = Deck(), inDeck: Deck = Deck(), outgoingGain: Float = 1f, incomingGain: Float = 1f,
-        base: Float = 1f): Result {
+        base: Float = 1f, incomingLateMs: Long = 0): Result {
         val overlap = blendMs
         val outFrom = endMs - overlap
         val entry = plan?.incomingStartMs ?: 0L
-        val echo = plan?.echo
-        val smart = plan != null && echo == null && shelved
-        val echoCut = echo?.let { ((it.cutMs - outFrom).toFloat() / overlap).coerceIn(0f, 1f) }
-        val swap = plan?.swap ?: BassSwap(endMs - overlap / 2, BASS_SWAP_MS)
         val frames = (overlap * rate / 1_000).toInt()
         val step = (STEP_MS * rate / 1_000).toInt()
+        val pair = blendLanes(endMs, overlap, entry, plan, plan != null && shelved)
 
-        // The two chains, each in its own song's time; the boosters carry the normalization, as each player's does.
-        val outBoost = PcmVolumeBoost().apply { trim = outgoingGain; reset() }
-        val inBoost = PcmVolumeBoost().apply { trim = incomingGain; reset() }
+        // The two chains, each in its own song's time; the boosters carry the normalization and the lanes' gain.
+        val outBoost = PcmVolumeBoost().apply { trim = outgoingGain; reset(outgoing.startMs * 1_000) }
+        val inBoost = PcmVolumeBoost().apply { trim = incomingGain; reset(entry * 1_000) }
         outDeck.start(rate, channels, outgoing.startMs * 1_000)
         inDeck.start(rate, channels, entry * 1_000)
         var outAt = 0
@@ -70,43 +67,33 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
         val warm = frameIndex(outgoing, outFrom)
         while (outAt < warm) { val n = minOf(step, warm - outAt); boost(outBoost, outDeck.process(slice(outgoing, outAt, n))); outAt += n }
         var inAt = frameIndex(incoming, entry)
+        outBoost.lane = pair.outgoing; outDeck.lanes(pair.outgoing)
+        inBoost.lane = pair.incoming; inDeck.lanes(pair.incoming)
 
         val mix = FloatArray(frames * channels); val outShare = FloatArray(frames * channels); val inShare = FloatArray(frames * channels)
-        val owner = CrossfadeOwner()
-        val grant = owner.take("out", "in", overlap, base, 0, echoCut)!!
-        val volumes = ArrayList<Pair<Float, Float>>()
-        // The first step plays at the handover's levels: the tail at the level, the incoming silent.
-        var outVolume = grant.base; var inVolume = 0f
-        fun trims(songAt: Long) { plan?.trimsAt(songAt)?.let { (o, i) -> outBoost.blendTrim = dbToGain(o); inBoost.blendTrim = dbToGain(i) } }
-        trims(outFrom)
-        var frame = 0; var clock = 0L
+        val late = (incomingLateMs * rate / 1_000).toInt()
+        var frame = 0
         while (frame < frames) {
             val n = minOf(step, frames - frame)
             val outPcm = boost(outBoost, outDeck.process(slice(outgoing, outAt, n)))
-            val inPcm = boost(inBoost, inDeck.process(slice(incoming, inAt, n)))
-            outAt += n; inAt += n
-            volumes += outVolume to inVolume
+            outAt += n
+            // Until its seek delivers, the incoming player plays nothing; then its song starts at the entry.
+            val heard = (frame + n - late).coerceIn(0, n)
+            val inPcm = ShortArray(n * channels)
+            if (heard > 0) {
+                val played = boost(inBoost, inDeck.process(slice(incoming, inAt, heard)))
+                System.arraycopy(played, 0, inPcm, (n - heard) * channels, played.size)
+                inAt += heard
+            }
             for (i in 0 until n * channels) {
-                val o = outPcm.getOrElse(i) { 0 } / 32768f * outVolume
-                val c = inPcm.getOrElse(i) { 0 } / 32768f * inVolume
+                val o = outPcm[i] / 32768f * base
+                val c = inPcm[i] / 32768f * base
                 val at = frame * channels + i
                 outShare[at] = o; inShare[at] = c; mix[at] = o + c
             }
             frame += n
-            // The loop's next tick: the clock has moved one step and the volumes are written for the next.
-            clock += STEP_MS
-            val levels = owner.levels(grant, clock, incomingPlaying = true, outgoingPlaying = true) ?: break
-            val songAt = outFrom + (levels.progress * overlap).toLong()
-            if (smart) {
-                val share = bassShare(songAt, swap)
-                val out = deckLevel(levels.outgoing, grant.base * (1 - share))
-                val inc = deckLevel(levels.incoming, grant.base * share)
-                outVolume = out.volume; inVolume = inc.volume
-                outDeck.shelves(out.shelves); inDeck.shelves(inc.shelves)
-            } else { outVolume = levels.outgoing; inVolume = levels.incoming }
-            trims(songAt)
         }
-        return Result(mix, outShare, inShare, rate, channels, outFrom, volumes)
+        return Result(mix, outShare, inShare, rate, channels, outFrom, pair)
     }
 
     private fun frameIndex(pcm: Pcm, songMs: Long) = ((songMs - pcm.startMs) * rate / 1_000).toInt().coerceAtLeast(0)
@@ -125,7 +112,7 @@ internal class BlendRenderer(val rate: Int, val channels: Int) {
     }
 
     companion object {
-        /** The blend loop's tick (`Crossfade.kt`: `wait(16)`). */
+        /** How much audio each stage is given at a time: about what a player's buffer hands its processors. */
         const val STEP_MS = 16L
     }
 }

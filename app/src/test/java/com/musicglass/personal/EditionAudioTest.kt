@@ -28,7 +28,7 @@ class EditionAudioTest {
         // Riff+: Sing then the equalizer; its blend tail adds the echo (features 20, 10).
         assertEquals(if (Edition.plus) 2 else 0, audio.beforeBoost.size)
         assertEquals(if (Edition.plus) 3 else 0, tail.processors.size)
-        assertEquals(Edition.plus, audio.shelves != null)
+        assertEquals(Edition.plus, audio.shelfLanes != null)
         assertEquals(Edition.plus, audio.echo != null)
         tail.release(); audio.release()
         assertEquals(stored, EqualizerSettings.read(prefs))

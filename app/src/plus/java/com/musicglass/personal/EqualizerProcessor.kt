@@ -40,6 +40,16 @@ internal class PcmEqualizer {
     /** Automix's smart blend: how far everything above the bass is turned down while the bass holds, 0 the rest of the time. */
     var aboveBassCutDb: Float = 0f
         set(value) { synchronized(lock) { if (field != value) { field = value; plan = buildPlan(reshape = false) } } }
+    /**
+     * Automix plan 3.1: this player's blend lane. While it is here its two cut sections follow the lane's shelves at the
+     * song's own position, set every [EQ_UPDATE_FRAMES] frames without a glide (the lane is the curve, a millisecond a
+     * step, so a hard swap lands where it was planned); taken away, they glide back to [bassCutDb] and [aboveBassCutDb].
+     */
+    @Volatile var lane: BlendLanes? = null
+    /** Where the next frame is in the song, from the position the last flush gave. */
+    private var positionUs = 0.0
+    /** The lane the sections followed last: a change means nothing is settled any more. */
+    private var laneSeen: BlendLanes? = null
     private val lock = Any()
     @Volatile private var sampleRate = 0
     @Volatile private var channels = 0
@@ -81,7 +91,9 @@ internal class PcmEqualizer {
     /** The plan the coefficients were last made for; a new one makes them all again. */
     private var coefficientsFor: Plan? = null
 
-    fun configure(rate: Int, channelCount: Int) {
+    /** At a flush: [positionUs] is where in the song the next frame is (the sink's `positionOffsetUs`). */
+    fun configure(rate: Int, channelCount: Int, positionUs: Long = 0) {
+        this.positionUs = positionUs.toDouble()
         synchronized(lock) { sampleRate = rate; channels = channelCount; plan = buildPlan(reshape = true) }
         ic1 = Array(count) { DoubleArray(channelCount) }; ic2 = Array(count) { DoubleArray(channelCount) }
         reset()
@@ -102,18 +114,29 @@ internal class PcmEqualizer {
         require(sampleRate > 0 && channels > 0 && input.remaining() % (2 * channels) == 0)
         input.order(ByteOrder.LITTLE_ENDIAN); output.order(ByteOrder.LITTLE_ENDIAN)
         val p = plan
-        if (p.passThrough && settledOn === p) { output.put(input); return }
+        val l = lane
+        if (l !== laneSeen) { laneSeen = l; settledOn = null }
+        val frameUs = 1e6 / sampleRate
+        if (l == null && p.passThrough && settledOn === p) {
+            positionUs += input.remaining() / (2 * channels) * frameUs; output.put(input); return
+        }
         val sections = p.sections; val glide = p.glide
         while (input.hasRemaining()) {
             if (countdown-- <= 0) {
                 countdown = EQ_UPDATE_FRAMES
-                if (settledOn !== p) {
+                if (l != null || settledOn !== p) {
                     val fresh = coefficientsFor !== p
-                    var settled = true
+                    var settled = l == null
                     for (i in sections.indices) {
                         val s = sections[i]
                         val was = gain[i]; val wasWidth = width[i]
-                        gain[i] = approach(gain[i], s.gainDb, glide); width[i] = approach(width[i], s.q, glide)
+                        val laneDb = when {
+                            l == null -> null
+                            i == count - 2 -> l.lowCutAt(positionUs).coerceIn(-30f, 0f)
+                            i == count - 1 -> l.aboveCutAt(positionUs).coerceIn(-30f, 0f)
+                            else -> null
+                        }
+                        gain[i] = laneDb ?: approach(gain[i], s.gainDb, glide); width[i] = approach(width[i], s.q, glide)
                         // A section that has glided back to flat starts from rest when it is next used.
                         if (was != 0f && gain[i] == 0f) { ic1[i].fill(0.0); ic2[i].fill(0.0) }
                         // The same gain and width give the same coefficients: tan, pow and sqrt only while it moves.
@@ -138,6 +161,7 @@ internal class PcmEqualizer {
                 if (channels == 2) v *= if (channel == 0) left else right
                 output.putShort((v * 32768).roundToInt().coerceIn(-32768, 32767).toShort())
             }
+            positionUs += frameUs
         }
     }
 
@@ -172,7 +196,7 @@ internal class EqualizerProcessor(
         return inputAudioFormat // Stays in the chain, so turning it on applies at once.
     }
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-        equalizer.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount)
+        equalizer.configure(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, streamMetadata.positionOffsetUs)
     }
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return

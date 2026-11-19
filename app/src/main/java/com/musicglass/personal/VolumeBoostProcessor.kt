@@ -13,7 +13,8 @@ import kotlin.math.roundToInt
 
 /**
  * The one place a player's samples are scaled: the booster's gain (1 to 3) times the track's normalization
- * gain ([trim], at most 1) times a blend's loudness trim ([blendTrim], Automix plan 1.2). A change of any ramps over 30 ms. Both channels use the same gain for each PCM frame.
+ * gain ([trim], at most 1), each change ramped over 30 ms, times a blend's [lane] (Automix plan 3.1: the gain law and
+ * the loudness trim, read at the song's own position). Both channels use the same gain for each PCM frame.
  *
  * Q18-092: a boosted frame that would pass full scale is turned down just enough by a limiter, which lets go over
  * 100 ms; everything below full scale is scaled exactly. (Before, a soft knee bent every peak above 80 % of full
@@ -27,48 +28,83 @@ internal class PcmVolumeBoost {
     @Volatile var trim = 1f
         set(value) { field = if (value.isFinite()) value.coerceIn(NORMALIZE_MIN_GAIN, 1f) else 1f }
     /**
-     * Automix plan 1.2: the blend's predicted loudness trim for the song this player is playing, linear; 1 outside a
-     * blend. Above 1 the limiter below keeps every sample under full scale.
+     * Automix plan 3.1: this player's blend lane, read now, at the position counted from the last flush; null outside
+     * a blend. Taken away, the gain it had glides back to 1 over the usual 30 ms.
      */
-    @Volatile var blendTrim = 1f
-        set(value) { field = if (value.isFinite()) value.coerceIn(BLEND_TRIM_MIN, BLEND_TRIM_MAX) else 1f }
+    @Volatile var lane: BlendLanes? = null
+    /**
+     * 3.1: a lane for the song a seek is about to start (the incoming one): it takes over at the next flush, where the
+     * position is that song's. Until then this player is silent, so nothing of what it played before is heard with
+     * the new song's level; if no flush comes within [ARMED_SILENCE_S], the lane starts as if one had, at its start.
+     */
+    @Volatile private var armed: BlendLanes? = null
+    fun arm(lane: BlendLanes?) { armed = lane; if (lane == null) this.lane = null }
     private var gain = 1f
     /** The limiter's own gain: 1 when it is not acting. */
     private var limit = 1f
-    fun reset() { gain = targetGain * trim * blendTrim; limit = 1f }
+    /** Where the next frame is in the song, from the position the last flush gave. */
+    private var positionUs = 0.0
+    /** The lane read last, and the gain it gave: folded into [gain] when the lane goes, so nothing jumps. */
+    private var applied: BlendLanes? = null
+    private var laneGain = 1f
+    private var armedFrames = 0
+    /** At a flush: [positionUs] is where in the song the next frame is (the sink's `positionOffsetUs`). */
+    fun reset(positionUs: Long = 0) {
+        armed?.let { lane = it; armed = null }
+        gain = targetGain * trim; limit = 1f; this.positionUs = positionUs.toDouble(); armedFrames = 0
+        applied = lane; laneGain = 1f
+    }
     fun process(input: ByteBuffer, output: ByteBuffer, sampleRate: Int, channels: Int) {
         require(sampleRate > 0 && channels > 0 && input.remaining() % (2 * channels) == 0)
         if (!input.hasRemaining()) return
         input.order(ByteOrder.LITTLE_ENDIAN); output.order(ByteOrder.LITTLE_ENDIAN)
-        val target = targetGain * trim * blendTrim
-        if (gain == 1f && target == 1f) { output.put(input); return }
+        val frameUs = 1e6 / sampleRate
+        val frames = input.remaining() / (2 * channels)
+        armed?.let { waiting ->
+            armedFrames += frames
+            if (armedFrames < sampleRate * ARMED_SILENCE_S) {
+                repeat(input.remaining() / 2) { output.putShort(0) }
+                input.position(input.limit()); positionUs += frames * frameUs; return
+            }
+            lane = waiting; armed = null; positionUs = waiting.startUs.toDouble()
+        }
+        val target = targetGain * trim
+        val l = lane
+        if (l !== applied) {
+            // A lane taken away leaves its last gain with the ramp, which carries it to the target over 30 ms.
+            if (l == null) gain *= laneGain
+            laneGain = 1f; applied = l
+        }
+        if (l == null && gain == 1f && target == 1f) { output.put(input); positionUs += frames * frameUs; return }
         val step = 2f / (sampleRate * .03f)
         val release = 1f / (sampleRate * LIMITER_RELEASE_S)
         while (input.hasRemaining()) {
             gain += (target - gain).coerceIn(-step, step)
-            if (gain > 1f) {
+            if (l != null) laneGain = l.gainAt(positionUs)
+            val total = gain * laneGain
+            if (total > 1f) {
                 // The loudest channel of the frame decides, so every channel keeps the same gain.
                 val at = input.position()
                 var peak = 0
                 for (channel in 0 until channels) peak = maxOf(peak, abs(input.getShort(at + 2 * channel).toInt()))
-                val boosted = peak / 32768f * gain
+                val boosted = peak / 32768f * total
                 limit = minOf(1f, limit + release).let { if (boosted * it > LIMITER_CEILING) LIMITER_CEILING / boosted else it }
             } else limit = 1f
             repeat(channels) {
                 val sample = input.short
-                val value = if (gain == 1f) sample.toInt()
+                val value = if (total == 1f) sample.toInt()
                 // Turning down cannot leave the PCM range, so nothing is limited and quiet tracks keep their shape.
-                else if (gain < 1f) (sample * gain).roundToInt()
-                else (sample * gain * limit).roundToInt().coerceIn(-32768, 32767)
+                else if (total < 1f) (sample * total).roundToInt()
+                else (sample * total * limit).roundToInt().coerceIn(-32768, 32767)
                 output.putShort(value.toShort())
             }
+            positionUs += frameUs
         }
     }
 }
 
-/** How far a blend's trim may turn a player down or up (−12 to +6 dB; the planner keeps to −3 and +1). */
-private const val BLEND_TRIM_MIN = .25f
-private const val BLEND_TRIM_MAX = 2f
+/** 3.1: the longest an armed lane keeps its player silent waiting for the flush of the seek it was armed for. */
+private const val ARMED_SILENCE_S = .5f
 
 /** The highest a boosted sample may reach: full scale in 16-bit PCM. */
 private const val LIMITER_CEILING = 32767f / 32768f
@@ -85,7 +121,8 @@ internal class VolumeBoostProcessor : BaseAudioProcessor() {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         return inputAudioFormat // Remain in the PCM chain at 100% so live settings changes work.
     }
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) { format = inputAudioFormat; boost.reset() }
+    // positionOffsetUs is where in the song the first frame after this flush is (DefaultAudioSink, Media3 1.11).
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) { format = inputAudioFormat; boost.reset(streamMetadata.positionOffsetUs) }
     override fun queueInput(inputBuffer: ByteBuffer) {
         // The pipeline sends EMPTY_BUFFER between stages and at stream boundaries.
         // Input and output can then be the same shared empty instance; never copy it onto itself.

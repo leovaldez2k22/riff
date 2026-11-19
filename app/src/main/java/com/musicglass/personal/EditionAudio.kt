@@ -7,7 +7,8 @@ import androidx.media3.common.util.UnstableApi
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal interface EditionAudio {
     val beforeBoost: List<AudioProcessor>
-    val shelves: ((Shelves, Shelves) -> Unit)?
+    /** Automix plan 3.1: the outgoing (tail) and incoming (main) players' shelf lanes; null where the edition has no shelves. */
+    val shelfLanes: ((BlendLanes?, BlendLanes?) -> Unit)?
     val echo: ((EchoOut?) -> Unit)?
     fun start()
     fun createTail(): TailAudio
