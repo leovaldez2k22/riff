@@ -81,6 +81,8 @@ internal object RiffSettingsHome {
 internal object RiffStates {
     val emptyMax = 420.dp
     val chipHint = 90.dp
+    /** Audit F16: enough placeholder tiles to fill the widest window; the rest are clipped. */
+    const val skeletonTiles = 8
     val headingHint = 72.dp
 }
 

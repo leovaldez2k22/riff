@@ -118,7 +118,8 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
             RiffText("Artist", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.weight(1.3f))
             RiffText("Status", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.weight(1.2f))
             RiffText("Size", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.lengthWidth))
-            Spacer(Modifier.width(RiffCollection.more))
+            // Audit S11: the same 32 dp action cell as each row.
+            Spacer(Modifier.width(RiffDesktop.iconTarget))
         }
         if (visible.isEmpty()) {
             Box(Modifier.weight(1f)) {
@@ -127,7 +128,7 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
                     { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) })
                 else RiffText("Nothing matches.", color = RiffColors.muted, maxLines = 3)
             }
-        } else RiffLazyColumn(Modifier.weight(1f)) {
+        } else RiffLazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),) {
             items(visible, key = { it.job.scope + ":" + it.job.trackId }) { item ->
                 DownloadRow(item, dispatch)
             }
@@ -178,6 +179,6 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink) {
             else -> Triple(RiffIcons.Pause, "Pause download",
                 { dispatch(DesktopCommand.PauseDownload(job.scope, job.trackId, true)) })
         }
-        RiffIconButton(icon, label, onClick = action)
+        Box(Modifier.width(RiffDesktop.iconTarget), contentAlignment = Alignment.Center) { RiffIconButton(icon, label, onClick = action) }
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.ui.draw.clip
 @Composable internal fun RiffPrimaryPlayButton(playing:Boolean,onClick:()->Unit) {
     val label=if(playing)"Pause"else"Play"
     RiffTooltip(label,"Space") {
-        Box(Modifier.size(RiffDesktop.transportPrimary).clip(CircleShape).background(RiffColors.white).riffClickable(label=label,onClick=onClick),contentAlignment=Alignment.Center) {
+        Box(Modifier.size(RiffDesktop.transportPrimary).clip(CircleShape).background(RiffColors.white).riffClickable(focusShape=CircleShape,label=label,onClick=onClick),contentAlignment=Alignment.Center) {
             RiffIcon(if(playing)RiffIcons.Pause else RiffIcons.Play,label,tint=RiffColors.ink)
         }
     }

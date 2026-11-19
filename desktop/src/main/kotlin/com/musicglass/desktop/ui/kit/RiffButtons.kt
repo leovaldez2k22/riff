@@ -93,7 +93,8 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                     ChipFace(on,hovered=false) {
                         Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-                            if(on)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))
+                            // Audit S14: every chip keeps the check slot, so selecting one never moves its neighbours.
+                            Box(Modifier.size(RiffDesktop.rowInset)){if(on)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))}
                             RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
                         }
                     }
@@ -131,7 +132,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
         ChipFace(selected,hovered) {
             Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-                if(selected)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))
+                Box(Modifier.size(RiffDesktop.rowInset)){if(selected)RiffIcon(RiffIcons.Check,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.rowInset))}
                 RiffText(text,style=RiffText.subtitle,color=if(selected)RiffColors.ink else RiffColors.white)
             }
         }
@@ -153,7 +154,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 
 @Composable internal fun SwitchFace(checked:Boolean,onCheckedChange:((Boolean)->Unit)?=null)=RiffLiquidSwitch(checked,onCheckedChange=onCheckedChange)
 
-@Composable internal fun SliderFace(fraction:Float,held:Boolean)=LiquidSliderFace(fraction,held)
+@Composable internal fun SliderFace(fraction:Float,held:Boolean,modifier:Modifier=Modifier)=LiquidSliderFace(fraction,held,modifier=modifier)
 
 @Composable internal fun SegmentedFace(labels:List<String>,selected:Int,onSelect:(Int)->Unit,tag:String,
     onLongPress:((Int)->Unit)?,tags:List<String>?,modifier:Modifier=Modifier) {

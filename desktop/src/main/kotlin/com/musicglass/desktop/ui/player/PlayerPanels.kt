@@ -115,14 +115,21 @@ internal fun PlayerSlimStrip(
         exit = androidx.compose.animation.fadeOut(GlassMotion.exit(GlassMotion.sheetMs, motion)),
         modifier = modifier,
     ) {
-        RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxWidth().height(RiffPlayerStrip.height),
-            RoundedCornerShape(50)) {
-            Row(Modifier.fillMaxSize().padding(horizontal = RiffDesktop.rowInset),
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Audit S1 (owner, 20 November): too narrow for the controls and a usable seek bar, the bar takes its own row.
+        val stacked = maxWidth < RiffPlayerStrip.minWidth
+        RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxWidth()
+            .height(if (stacked) RiffPlayerStrip.stackedHeight else RiffPlayerStrip.height),
+            RoundedCornerShape(RiffPlayerStrip.height / 2)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = RiffDesktop.rowInset),
+                verticalArrangement = Arrangement.Center) {
+            if (stacked) SlimSeek(position, state.track.durationMs, onSeek, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffPlayerStrip.gap)) {
+                horizontalArrangement = if (stacked) Arrangement.SpaceBetween else Arrangement.spacedBy(RiffPlayerStrip.gap)) {
                 StripButton(RiffIcons.Previous, "Previous", onPrevious)
                 Box(Modifier.size(RiffPlayerStrip.play).clip(CircleShape).background(RiffColors.white)
-                    .riffClickable(role = Role.Button, label = if (state.playing) "Pause" else "Play",
+                    .riffClickable(focusShape=CircleShape,role = Role.Button, label = if (state.playing) "Pause" else "Play",
                         hover = HoverKind.None, onClick = onTogglePlay)
                     .semantics { contentDescription = if (state.playing) "Pause" else "Play" },
                     contentAlignment = Alignment.Center) {
@@ -130,11 +137,13 @@ internal fun PlayerSlimStrip(
                         modifier = Modifier.size(RiffPlayerStrip.glyph))
                 }
                 StripButton(RiffIcons.Next, "Next", onNext)
-                SlimSeek(position, state.track.durationMs, onSeek, Modifier.weight(1f))
+                if (!stacked) SlimSeek(position, state.track.durationMs, onSeek, Modifier.weight(1f))
                 StripToggle(RiffIcons.Lyrics, "Lyrics", panel == PlayerPanel.Lyrics) { onPanel(PlayerPanel.Lyrics) }
                 StripToggle(RiffIcons.Queue, "Queue", panel == PlayerPanel.Queue) { onPanel(PlayerPanel.Queue) }
                 StripButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
             }
+            }
+        }
         }
     }
 }
@@ -167,7 +176,8 @@ private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> 
     var dragging by remember { mutableStateOf(false) }
     var dragged by remember { mutableFloatStateOf(fraction) }
     val shown = if (dragging) dragged else fraction
-    Box(modifier.height(RiffPlayerStrip.seekHeight).semantics { contentDescription = "Seek" }
+    // Audit F8: the target is as tall as the buttons beside it; the 3 dp bar is drawn on its centre line.
+    Box(modifier.height(RiffPlayerStrip.icon).semantics { contentDescription = "Seek" }
         .pointerInput(durationMs) {
             detectTapGestures { offset ->
                 onSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
@@ -181,7 +191,7 @@ private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> 
                 onHorizontalDrag = { change, _ -> dragged = (change.position.x / size.width).coerceIn(0f, 1f) },
             )
         }) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxWidth().height(RiffPlayerStrip.seekHeight).align(Alignment.Center)) {
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
             drawRoundRect(if (dragging) RiffColors.pink else RiffColors.white,

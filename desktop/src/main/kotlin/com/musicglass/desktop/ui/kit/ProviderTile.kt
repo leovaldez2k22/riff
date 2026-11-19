@@ -40,7 +40,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
     val extra=listOf(MenuAction("pin",if(pinned)"Unpin from speed dial"else"Pin to speed dial",RiffIcons.Add){dispatch(DesktopCommand.PinHomeCard(card,!pinned))})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
-        if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner)))
             Column(Modifier.weight(1f)){RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)}
         }else {
@@ -76,7 +76,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                         .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
                         RiffTooltip("Play ${card.title}") {
                             Box(Modifier.fillMaxSize().clip(CircleShape).riffGlass(RiffGlassRole.Pill,CircleShape)
-                                .riffClickable(role=Role.Button,label="Play ${card.title}",hover=HoverKind.None){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
+                                .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
                                 .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
                                 RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
                             }
@@ -87,10 +87,12 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 RiffText(card.title, style=RiffText.rowTitle.copy(fontSize=nameSize,
                     fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),
                     color=RiffColors.white, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null)
+                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
+                    modifier=if(round) Modifier.fillMaxWidth() else Modifier)
                 RiffText(card.subtitle, style=RiffText.subtitle.copy(fontSize=RiffHome.shelfArtist),
                     color=RiffColors.muted, maxLines=1, overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null)
+                    textAlign=if(round) androidx.compose.ui.text.style.TextAlign.Center else null,
+                    modifier=if(round) Modifier.fillMaxWidth() else Modifier)
             }
         }
     }

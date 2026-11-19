@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +76,12 @@ private fun SearchDropDownBody(rows: List<SearchRow>, highlight: Int, query: Str
     val lensHeight = heights.getOrNull(highlight) ?: RiffSearch.none
     val top by animateDpAsState(lensTop, GlassMotion.settle(motion), label = "search highlight")
     val height by animateDpAsState(lensHeight, GlassMotion.settle(motion), label = "search highlight height")
+    // Audit F15: an arrow key scrolls the popup just enough to show the whole selected row; focus stays in the field.
+    val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(highlight, rows.size) { if (highlight in rows.indices) reveal.bringIntoView() }
     Box(Modifier.fillMaxWidth()) {
+        if (highlight in rows.indices) Box(Modifier.offset(y = lensTop).fillMaxWidth().height(lensHeight)
+            .bringIntoViewRequester(reveal))
         if (highlight in rows.indices) Box(Modifier.offset(y = top).fillMaxWidth().height(height)
             .padding(horizontal = RiffSpace.item)
             .clip(RoundedCornerShape(RiffDesktop.controlRadius))
@@ -141,7 +147,7 @@ private fun SearchTopRow(card: ProviderHomeCard, highlighted: Boolean, entrance:
         }
         if (card.videoId != null) Box(Modifier.size(RiffSearch.play).clip(CircleShape)
             .riffGlass(RiffGlassRole.Pill, CircleShape)
-            .riffClickable(role = Role.Button, label = "Play ${card.title}", hover = HoverKind.None, onClick = onPlay)
+            .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Play ${card.title}", hover = HoverKind.None, onClick = onPlay)
             .semantics { contentDescription = "Play ${card.title}" }, contentAlignment = Alignment.Center) {
             RiffIcon(RiffIcons.Play, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
         }
@@ -163,7 +169,7 @@ private fun SearchSuggestionRow(text: String, query: String, highlighted: Boolea
         RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.icon))
         RiffText(boldRemainder(text, query), modifier = Modifier.weight(1f), style = RiffText.body)
         Box(Modifier.size(RiffSearch.arrow).clip(CircleShape)
-            .riffClickable(role = Role.Button, label = "Put \"$text\" in the search box", hover = HoverKind.None,
+            .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Put \"$text\" in the search box", hover = HoverKind.None,
                 onClick = onFill)
             .semantics { contentDescription = "Put \"$text\" in the search box" }, contentAlignment = Alignment.Center) {
             RiffIcon(RiffIcons.PutInSearch, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.icon))
@@ -195,7 +201,7 @@ private fun SearchHistoryRow(text: String, highlighted: Boolean, entrance: Float
         RiffIcon(RiffIcons.History, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.icon))
         RiffText(text, modifier = Modifier.weight(1f), style = RiffText.body)
         if (hovered) Box(Modifier.size(RiffSearch.close).clip(CircleShape)
-            .riffClickable(role = Role.Button, label = "Remove \"$text\" from past searches", hover = HoverKind.None,
+            .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Remove \"$text\" from past searches", hover = HoverKind.None,
                 onClick = onRemove)
             .semantics { contentDescription = "Remove \"$text\" from past searches" }, contentAlignment = Alignment.Center) {
             RiffIcon(RiffIcons.Close, tint = RiffColors.muted, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))

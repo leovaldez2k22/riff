@@ -71,10 +71,10 @@ import kotlinx.coroutines.*
                     if(album)HeaderCell("Album",TrackSort.ALBUM,sort,descending,{next(TrackSort.ALBUM)},Modifier.weight(1f))
                     HeaderCell("Time",TrackSort.DURATION,sort,descending,{next(TrackSort.DURATION)},Modifier.width(RiffDesktop.tableDurationWidth))
                     if(date)HeaderCell("Added",TrackSort.DATE_ADDED,sort,descending,{next(TrackSort.DATE_ADDED)},Modifier.width(RiffDesktop.tableDateWidth))
-                    Spacer(Modifier.width(RiffDesktop.iconTarget*2))
+                    Spacer(Modifier.width(RiffLibrary.actionColumn))
                 }
                 Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)))
-                RiffLazyColumn(Modifier.weight(1f)) {
+                RiffLazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),) {
                     items(ids.size,key={ids[it]}) {index->
                         val page=index/128
                         LaunchedEffect(page,ids,revision,sort,descending,source) {
@@ -85,7 +85,13 @@ import kotlinx.coroutines.*
                             }catch(cancel:CancellationException){throw cancel}catch(error:Exception){failure=error.message?:"Page unavailable"}finally{loadingPages.remove(page)}}
                         }
                         val record=pages[page]?.getOrNull(index%128)
-                        if(record==null)Box(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight)){RiffText("Loading…",color=RiffColors.muted)}
+                        // Audit A9: the placeholder uses the loaded row's shell, so the title arrives where "Loading…" was.
+                        if(record==null)Row(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight).padding(horizontal=RiffSpace.item),
+                            horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+                            Spacer(Modifier.width(RiffDesktop.iconTarget))
+                            Box(Modifier.size(RiffDesktop.tableArtwork).clip(RoundedCornerShape(RiffDesktop.microInset)).background(RiffColors.raised))
+                            RiffText("Loading…",color=RiffColors.muted,modifier=Modifier.weight(1f))
+                        }
                         else {
                             val song=record.song
                             val key=songSelectionKey(song)
@@ -122,7 +128,7 @@ import kotlinx.coroutines.*
                                     if(album)RiffText(song.album,color=RiffColors.muted,modifier=Modifier.weight(1f))
                                     RiffText(formatDuration(song.durationMs),color=RiffColors.muted,modifier=Modifier.width(RiffDesktop.tableDurationWidth))
                                     if(date)RiffText(friendlyDate(record.addedMs,now),color=RiffColors.muted,modifier=Modifier.width(RiffDesktop.tableDateWidth))
-                                    Box(Modifier.width(RiffDesktop.iconTarget*2),contentAlignment=Alignment.CenterEnd) {
+                                    Box(Modifier.width(RiffLibrary.actionColumn),contentAlignment=Alignment.CenterEnd) {
                                         if(showing)Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
                                             RiffIconButton(RiffIcons.Play,"Play ${song.title}"){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                             RiffIconButton(RiffIcons.More,"More actions"){menu=true}
@@ -147,7 +153,8 @@ private fun HeaderCell(label:String,column:TrackSort,sort:TrackSort,descending:B
     val direction=if(sorted&&!descending)"descending" else "ascending"
     Row(modifier.clip(RoundedCornerShape(RiffDesktop.microInset))
         .riffClickable(role=Role.Button,label="Sort by $label, $direction",onClick=onClick)
-        .padding(horizontal=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
+        // Audit A8: no start inset, so the heading starts where its values do.
+        .padding(end=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
         RiffText(label,style=RiffText.subtitle,color=if(sorted)RiffColors.white else RiffColors.muted)
         if(sorted)RiffIcon(if(descending)RiffIcons.ArrowDown else RiffIcons.ArrowUp,tint=RiffColors.white,
             label=if(descending)"Sorted descending" else "Sorted ascending")

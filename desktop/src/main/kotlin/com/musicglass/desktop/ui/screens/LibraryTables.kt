@@ -57,7 +57,8 @@ internal data class LibraryColumn(val title:String,val weight:Float,val cell:(Li
             .then(if(scrolled)Modifier.riffGlass(RiffGlassRole.Chrome) else Modifier)
             .padding(horizontal=RiffSpace.item),
             horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
-            Spacer(Modifier.width(RiffDesktop.tableArtwork))
+            // Audit S10: the same artwork column as the rows below.
+            Spacer(Modifier.width(RiffLibrary.artwork))
             shown.forEachIndexed{index,column->
                 val cellModifier=column.width?.let{Modifier.width(it)}?:Modifier.weight(column.weight)
                 LibraryHeader(column.title,index==sortIndex,descending,cellModifier){if(sortIndex==index)descending=!descending else{sortIndex=index;descending=false}}
@@ -67,7 +68,7 @@ internal data class LibraryColumn(val title:String,val weight:Float,val cell:(Li
         AnimatedContent(targetState=sorted,label="library sort",
             transitionSpec={fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                 fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))}) {order->
-            RiffLazyColumn(Modifier.fillMaxSize(),state=listState) {
+            RiffLazyColumn(Modifier.fillMaxSize(),state=listState,contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)) {
                 items(order,key={it.key}){row->LibraryDataRow(row,shown,onOpen,onPlay)}
             }
         }
@@ -80,7 +81,7 @@ private fun LibraryHeader(label:String,selected:Boolean,descending:Boolean,modif
         GlassMotion.timed(GlassMotion.selectionMs,LocalMotionPolicy.current),label="sort arrow")
     Row(modifier.clip(RoundedCornerShape(RiffDesktop.microInset))
         .riffClickable(role=Role.Button,label="Sort by $label, ${if(selected&&!descending) "descending" else "ascending"}",onClick=onClick)
-        .padding(horizontal=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,
+        .padding(end=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
         RiffText(label,style=RiffText.subtitle,color=if(selected)RiffColors.white else RiffColors.muted)
         if(selected)Box(Modifier.graphicsLayer{rotationZ=rotation}) {

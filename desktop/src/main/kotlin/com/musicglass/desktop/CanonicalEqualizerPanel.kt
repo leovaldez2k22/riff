@@ -101,12 +101,17 @@ import kotlin.math.roundToInt
             Key.MoveHome->{callback(0f.coerceIn(minimum,maximum));true};else->false
         }}}.focusable().pointerInput(vertical){awaitEachGesture{
             val down=awaitFirstDown();down.consume()
-            fun send(point:Offset){val ratio=if(vertical)1-point.y/size.height else point.x/size.width;callback(snapper((minimum+ratio.coerceIn(0f,1f)*(maximum-minimum)).coerceIn(minimum,maximum)))}
+            // Audit F12 (owner, 20 November): the knob's centre travels a radius in from each end, so it never overhangs
+            // the axis; the pointer uses the same travel, and a click in the outer margin picks that end.
+            val knob=RiffDesktop.equalizerThumbRadius.toPx()*2f
+            fun send(point:Offset){val ratio=if(vertical)1-liquidFractionAt(point.y,size.height.toFloat(),knob) else liquidFractionAt(point.x,size.width.toFloat(),knob);callback(snapper((minimum+ratio.coerceIn(0f,1f)*(maximum-minimum)).coerceIn(minimum,maximum)))}
             send(down.position);var pressed=true
             while(pressed){val change=awaitPointerEvent().changes.firstOrNull{it.id==down.id}?:break;pressed=change.pressed;if(pressed){change.consume();send(change.position)}}
         }}){
-        val centre=if(vertical)Offset(size.width/2,size.height*(1-fraction))else Offset(size.width*fraction,size.height/2)
-        val start=if(vertical)Offset(size.width/2,0f)else Offset(0f,size.height/2);val end=if(vertical)Offset(size.width/2,size.height)else Offset(size.width,size.height/2)
+        val inset=RiffDesktop.equalizerThumbRadius.toPx()
+        val f=fraction.coerceIn(0f,1f)
+        val centre=if(vertical)Offset(size.width/2,inset+(size.height-2*inset)*(1-f))else Offset(inset+(size.width-2*inset)*f,size.height/2)
+        val start=if(vertical)Offset(size.width/2,inset)else Offset(inset,size.height/2);val end=if(vertical)Offset(size.width/2,size.height-inset)else Offset(size.width-inset,size.height/2)
         drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(RiffColors.pink,RiffDesktop.equalizerThumbRadius.toPx(),centre)
     }
 }

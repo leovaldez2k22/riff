@@ -48,24 +48,34 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
         if (full) {
             // The mark, then history: both outside the drag area, so a click never starts a drag (R3.10).
             // The launcher ribbon's original rose is brand colour, independent of the control accent.
-            Row(Modifier.padding(start = RiffSpace.screenEdge, end = RiffSpace.item),
+            Row(Modifier.padding(start = RiffTopBar.brandStart, end = RiffTopBar.nameToHistory),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                RiffIcon(RiffIcons.Logo, tint = RiffColors.brandRose,
-                    modifier = Modifier.size(RiffDesktop.brandIcon))
+                horizontalArrangement = Arrangement.spacedBy(RiffTopBar.markToName)) {
+                RiffIcon(RiffIcons.LogoMark, tint = RiffColors.brandRose,
+                    modifier = Modifier.size(RiffTopBar.brandMark))
                 RiffText("Riff", style = RiffText.sectionHeading.copy(fontSize = RiffDesktop.brandName), color = RiffColors.brandRose)
             }
             HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
             HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
         }
-        dragArea(Modifier.weight(1f).fillMaxHeight().onGloballyPositioned { at ->
-            val bounds = at.boundsInWindow()
-            onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
-        }) { Box(Modifier.fillMaxSize()) }
-        if (full && search != null) {
-            search(Modifier.weight(2.4f, fill = false).widthIn(min = RiffTopBar.searchMin, max = RiffTopBar.searchMax))
-            dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+        val captionArea: @Composable (Modifier) -> Unit = { modifier ->
+            dragArea(modifier.fillMaxHeight().onGloballyPositioned { at ->
+                val bounds = at.boundsInWindow()
+                onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
+            }) { Box(Modifier.fillMaxSize()) }
         }
+        if (full && search != null) {
+            // Audit S9: the field's width is worked out first, so the two drag areas split what is left evenly and the
+            // field stays centred however wide the window is.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                val width = titleSearchWidth(maxWidth)
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    captionArea(Modifier.weight(1f))
+                    search(Modifier.width(width))
+                    dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        } else captionArea(Modifier.weight(1f))
         if (full) Box(Modifier.padding(horizontal = RiffSpace.item)) {
             AccountButton(account, accountName, accountColor, avatarKey, onAccount)
         }
@@ -90,7 +100,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     }.value
     val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
     AccountPicture(account, label, accountColor, picture, Modifier.size(RiffSidebar.accountPicture).clip(CircleShape)
-        .riffClickable(role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings", onClick = onClick))
+        .riffClickable(focusShape=CircleShape,role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings", onClick = onClick))
 }
 
 /** The account's round picture, or its initial on [color] when there is none. Shared by the top bar and Home. */
@@ -109,10 +119,9 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     val motion = LocalMotionPolicy.current
     val alpha by animateFloatAsState(if (enabled) RiffOpacity.opaque else RiffOpacity.disabledIcon,
         GlassMotion.timed(GlassMotion.pressMs, motion), label = "history $label")
-    RiffTooltip(label, shortcut) {
-        Box(Modifier.graphicsLayer { this.alpha = alpha }) {
-            RiffIconButton(icon, label, shortcut = shortcut, enabled = enabled, onClick = onClick)
-        }
+    // Audit T4: this layer alone dims a disabled arrow; the button keeps its normal tint, so the fade is 38 %, not 15 %.
+    Box(Modifier.graphicsLayer { this.alpha = alpha }) {
+        RiffIconButton(icon, label, shortcut = shortcut, enabled = enabled, fadeDisabled = false, onClick = onClick)
     }
 }
 
@@ -128,3 +137,6 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     }
 }
 
+/** Audit S9: the search field's width in the region between the history arrows and the account picture. */
+internal fun titleSearchWidth(region: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    (region * RiffTopBar.searchShare).coerceIn(RiffTopBar.searchMin, RiffTopBar.searchMax).coerceAtMost(region)

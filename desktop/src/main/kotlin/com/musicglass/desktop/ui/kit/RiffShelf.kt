@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 @Composable internal fun RiffMorePill(title:String,onClick:() -> Unit) {
     Box(Modifier.height(RiffHome.arrow).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill))
         .background(RiffColors.white.copy(alpha=RiffHome.softFill))
-        .riffClickable(role=androidx.compose.ui.semantics.Role.Button,label="More $title",onClick=onClick)
+        .riffClickable(focusShape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill),role=androidx.compose.ui.semantics.Role.Button,label="More $title",onClick=onClick)
         .semantics{contentDescription="More $title"}
         .padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {
         RiffText("More",style=RiffText.subtitle.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=RiffColors.white)
@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
     RiffTooltip(label) {
         Box(Modifier.size(RiffHome.arrow).clip(CircleShape)
             .background(RiffColors.white.copy(alpha=if(enabled)RiffHome.softFill else RiffHome.softFillOff))
-            .riffClickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
+            .riffClickable(focusShape=CircleShape,enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
             .semantics{if(!enabled)disabled()},contentAlignment=Alignment.Center) {
             RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))
         }

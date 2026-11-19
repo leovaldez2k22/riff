@@ -97,11 +97,11 @@ private fun MiniCompact(
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                     }, label = "mini title") { song ->
                     RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
-                        color = RiffColors.white, maxLines = 1)
+                        color = RiffColors.white, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
                 }
                 RiffText(if (isPlaying) currentTrack.artist else "Paused",
                     style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize),
-                    color = RiffColors.muted, maxLines = 1)
+                    color = RiffColors.muted, maxLines = 1, modifier = Modifier.padding(end = RiffMini.cornerReserve))
                 Spacer(Modifier.height(RiffMini.gap))
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -112,7 +112,7 @@ private fun MiniCompact(
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
             MiniIconButton("Lyrics", RiffIcons.Lyrics, onToggleExpand)
             MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
@@ -127,19 +127,21 @@ private fun MiniExpanded(
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
     onRestore: () -> Unit, onToggleLike: () -> Unit,
 ) {
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Audit F9: the lyrics get a readable viewport first; the artwork takes what is left, up to its old share.
+    val artworkHeight = miniExpandedArtworkHeight(maxHeight)
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().weight(RiffMini.expandedArtworkShare)) {
+        Box(Modifier.fillMaxWidth().height(artworkHeight)) {
             RiffSongContextMenu(currentTrack) {
                 Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 1024))
             }
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                 listOf(Color.Transparent, Color.Transparent, tone), startY = 0f)))
         }
-        Box(Modifier.fillMaxWidth().weight(1f - RiffMini.expandedArtworkShare - .25f).padding(horizontal = RiffMini.pad)) {
-            LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.Player)
+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = RiffMini.pad)) {
+            LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.MiniExpanded)
         }
-        Column(Modifier.fillMaxWidth().weight(.25f).padding(RiffMini.pad)) {
+        Column(Modifier.fillMaxWidth().height(RiffMini.expandedControls).padding(RiffMini.pad)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
                 MiniCircle("Previous", RiffIcons.Previous, onPrevious)
@@ -155,7 +157,7 @@ private fun MiniExpanded(
             }
         }
     }
-    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
         MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
         MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
     }
@@ -174,7 +176,7 @@ private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.
 @Composable
 private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Box(Modifier.size(RiffMini.iconButton).clip(CircleShape)
-        .riffClickable(role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
             modifier = Modifier.size(RiffMini.smallGlyph))
@@ -184,7 +186,7 @@ private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vec
 @Composable
 private fun MiniPlay(isPlaying: Boolean, onClick: () -> Unit) {
     Box(Modifier.size(RiffMini.playCircle).clip(CircleShape).background(RiffColors.white)
-        .riffClickable(role = Role.Button, label = if (isPlaying) "Pause" else "Play", hover = HoverKind.None, onClick = onClick)
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = if (isPlaying) "Pause" else "Play", hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
         RiffIcon(if (isPlaying) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink,
             modifier = Modifier.size(RiffMini.glyph))
@@ -207,7 +209,7 @@ private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
 @Composable
 private fun MiniTopSeek(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
-    Box(modifier.fillMaxWidth().height(RiffMini.topSeekTouch)
+    Box(modifier.padding(top = RiffMini.resizeEdge).fillMaxWidth().height(RiffMini.topSeekTouch)
         .pointerInput(durationMs) {
             fun seekAt(x: Float) {
                 onSeek((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f).times(durationMs).toLong())
@@ -225,7 +227,7 @@ private fun MiniTopSeek(positionMs: Long, durationMs: Long, onSeek: (Long) -> Un
                 }
             }
         }
-        .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.TopCenter) {
+        .semantics { contentDescription = "Seek" }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxWidth().height(RiffMini.seekHeight)) {
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
@@ -252,3 +254,8 @@ internal fun trayTooltip(title: String, artist: String): String {
     val text = if (title.isBlank()) "Riff" else "Riff \u00b7 $title \u2014 $artist"
     return if (text.length <= 127) text else text.take(126) + "\u2026"
 }
+
+/** Audit F9: the expanded mini-player's artwork height in a [height]-tall window, after the controls and lyrics. */
+internal fun miniExpandedArtworkHeight(height: androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp =
+    minOf(height * RiffMini.expandedArtworkShare, height - RiffMini.expandedControls - RiffMini.lyricsMin)
+        .coerceAtLeast(RiffMini.none)

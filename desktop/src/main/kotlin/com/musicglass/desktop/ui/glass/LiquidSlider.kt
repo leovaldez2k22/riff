@@ -34,6 +34,21 @@ internal fun liquidThumbOffset(fraction: Float, track: Float, thumb: Float): Flo
     ((track - thumb).coerceAtLeast(0f) * fraction.coerceIn(0f, 1f))
 
 /**
+ * Audit S16 (owner, 20 November): the value under a pointer [at] this far along the track. The thumb's centre travels
+ * from half a thumb in to half a thumb short of the end, and so does the input, so the thumb sits under the pointer;
+ * a click in either outer half-thumb picks that end. A track no longer than the thumb reads its middle.
+ */
+internal fun liquidFractionAt(at: Float, track: Float, thumb: Float): Float {
+    val travel = track - thumb
+    if (travel <= 0f) return .5f
+    return ((at - thumb / 2f) / travel).coerceIn(0f, 1f)
+}
+
+/** The filled share of the track: up to the thumb's centre, so fill, thumb and pointer meet. */
+internal fun liquidFillShare(fraction: Float, track: Float, thumb: Float): Float =
+    if (track <= 0f) 0f else ((thumb / 2f + liquidThumbOffset(fraction, track, thumb)) / track).coerceIn(0f, 1f)
+
+/**
  * Recovery R4.4: the phone's slider, drawn as Kyant glass. A 6 dp track, grey at 36 % with the accent filled up to
  * [fraction], and a `Control`-glass thumb 40×24 (24×40 when vertical). While [held] the thumb grows
  * ×[RiffLiquidSlider.PRESSED_SCALE] from its centre; the swell happens in a graphics layer, so the track never moves.
@@ -56,8 +71,11 @@ internal fun LiquidSliderFace(fraction: Float, held: Boolean,
     BoxWithConstraints(modifier) {
         val trackLength: Dp = if (horizontal) maxWidth else maxHeight
         val thumbLength: Dp = if (horizontal) thumb.width else thumb.height
-        val travel = liquidThumbOffset(fraction, with(density) { trackLength.toPx() }, with(density) { thumbLength.toPx() })
-        val f = fraction.coerceIn(0f, 1f)
+        val trackPx = with(density) { trackLength.toPx() }
+        val thumbPx = with(density) { thumbLength.toPx() }
+        // Audit A1: standing up, the value grows upward, so the thumb's offset from the top is the remaining share.
+        val travel = liquidThumbOffset(if (horizontal) fraction else 1f - fraction.coerceIn(0f, 1f), trackPx, thumbPx)
+        val f = liquidFillShare(fraction, trackPx, thumbPx)
         Box(
             Modifier.align(Alignment.Center)
                 .then(if (horizontal) Modifier.fillMaxWidth().height(RiffLiquidSlider.track)

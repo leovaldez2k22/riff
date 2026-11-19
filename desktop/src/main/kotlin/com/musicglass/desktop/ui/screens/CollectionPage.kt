@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -57,6 +59,9 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     var search by remember(model.kind, model.title) { mutableStateOf(initialSearch) }
     var sorting by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
+    // Audit S8 (owner, 20 November): each menu opens at the button that asked for it.
+    var moreButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    var sortButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var showDescription by remember { mutableStateOf(false) }
@@ -103,30 +108,30 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
                     CollectionCover(model, tone, square = false)
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false)
+                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false, onMoreBounds = { moreButton = it })
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item)
+                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
                     CollectionCover(model, tone)
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.matchParentSize())
+                        onPlayCollection, dispatch, Modifier.matchParentSize(), onMoreBounds = { moreButton = it })
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize())
+                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), onSortBounds = { sortButton = it })
                 }
             }
-            if (more) RiffMenuPopup(actions, onDismiss = { more = false })
+            if (more) RiffMenuPopup(actions, buttonAnchor = moreButton, onDismiss = { more = false })
             if (sorting) RiffMenuPopup(TrackSort.entries.map { value ->
                 MenuAction(value.name, if(value==TrackSort.DATE_ADDED)"Original order"else value.name.lowercase().replace('_', ' ')) {
                     if (sort == value) descending = !descending else { sort = value; descending = false }
                     sorting = false
                 }
-            }, onDismiss = { sorting = false })
+            }, buttonAnchor = sortButton, onDismiss = { sorting = false })
             if (showDescription) RiffGlassPopup(true, { showDescription = false }, anchor = null, veil = true,
                 paneTitle = "Description") {
                 RiffGlassMenuTitle(model.title)
@@ -175,7 +180,7 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
     actions: List<MenuAction>, onMore: () -> Unit, onDescription: () -> Unit,
     onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier,
     /** True when the title block reaches the page's bottom, under the player bar; stacked, the list is below it. */
-    overBar: Boolean = true) {
+    overBar: Boolean = true, onMoreBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
     var saving by remember{mutableStateOf(false)}
     val snapshot=LocalDesktopHost.current?.state?.collectAsState()?.value
     val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
@@ -200,13 +205,13 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
             // Your own playlist is already saved here, so it has no Save.
             if (!model.ownPlaylist) CollectionPill(if(partial)"Save loaded songs"else"Save", RiffIcons.Add,
                 enabled=model.tracks.isNotEmpty()) {saving=true}
-            CollectionPill("More", RiffIcons.More, onClick = onMore)
+            CollectionPill("More", RiffIcons.More, onBounds = onMoreBounds, onClick = onMore)
         }
         if (model.kind == "playlist" && model.tracks.isNotEmpty()) Box(Modifier.riseIn(3)
             .widthIn(max = RiffCollection.controlsWidth).fillMaxWidth().height(RiffCollection.downloadHeight)
             .clip(RoundedCornerShape(RiffRadius.pill))
             .border(RiffCollection.outline, RiffColors.white.copy(alpha = RiffCollection.outlineAlpha), RoundedCornerShape(RiffRadius.pill))
-            .riffClickable(role = Role.Button, label = "Download all songs", onClick = {
+            .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "Download all songs", onClick = {
                 model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } })
             .semantics { contentDescription = "Download all songs" }, contentAlignment = Alignment.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,7 +234,7 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
 private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongItem>, Int) -> Unit, modifier: Modifier = Modifier) {
     val tint = LocalPageTint.current
     Box(modifier.height(RiffCollection.playHeight).clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(role = Role.Button, label = "Play", enabled = model.tracks.isNotEmpty(),
+        .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "Play", enabled = model.tracks.isNotEmpty(),
             onClick = { onPlayCollection(model.tracks, 0) })
         .semantics { contentDescription = "Play" }, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -243,9 +248,12 @@ private fun PlayPill(model: CollectionPageModel, onPlayCollection: (List<SongIte
 
 @Composable
 private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector,enabled:Boolean=true,
-    onClick: () -> Unit) {
-    Box(Modifier.size(RiffCollection.roundButton).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = label, enabled=enabled, hover = HoverKind.None, onClick = onClick)
+    /** Audit F13: the hero buttons are 52 dp; Sort beside the search field is 32, round in both. */
+    size: androidx.compose.ui.unit.Dp = RiffCollection.roundButton,
+    onBounds: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit) {
+    Box(Modifier.size(size).then(if (onBounds != null) Modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) } else Modifier)
+        .clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, enabled=enabled, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
     }
@@ -254,7 +262,8 @@ private fun CollectionPill(label: String, icon: androidx.compose.ui.graphics.vec
 @Composable
 private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<SongItem>>, search: String,
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlay: (SongItem) -> Unit,
-    dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop) {
+    dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
+    onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
     Column(modifier.fillMaxSize().padding(top = top)) {
         Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal = RiffCollection.overPad),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -268,7 +277,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                     modifier = Modifier.fillMaxWidth())
             }
             Box {
-                CollectionPill("Sort", RiffIcons.Sort, onClick=onSort)
+                CollectionPill("Sort", RiffIcons.Sort, size = RiffDesktop.iconTarget, onBounds = onSortBounds, onClick=onSort)
             }
         }
         val selection = LocalRowSelection.current
@@ -297,6 +306,7 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
     val liked = snapshot?.accountLikes?.get(song.accountVideoId()) == true ||
         (snapshot?.currentTrack?.id == song.id && snapshot.isCurrentTrackSaved)
     var menu by remember { mutableStateOf(false) }
+    var menuButton by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val host = LocalDesktopHost.current
     val actions = remember(song, snapshot) {
         host?.let {
@@ -331,12 +341,12 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
                 modifier = Modifier.width(RiffCollection.lengthWidth),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
             Box {
-                Box(Modifier.size(RiffCollection.more).clip(CircleShape)
-                    .riffClickable(role = Role.Button, label = "More for ${song.title}", hover = HoverKind.None) { menu = true }
+                Box(Modifier.size(RiffCollection.more).onGloballyPositioned { menuButton = it.boundsInWindow() }.clip(CircleShape)
+                    .riffClickable(focusShape=CircleShape,role = Role.Button, label = "More for ${song.title}", hover = HoverKind.None) { menu = true }
                     .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
                 }
-                if (menu && actions.isNotEmpty()) RiffMenuPopup(actions, onDismiss = { menu = false })
+                if (menu && actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, onDismiss = { menu = false })
             }
         }
     }

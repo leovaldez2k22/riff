@@ -84,12 +84,13 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     val motionPolicy=LocalMotionPolicy.current
     val narrow=resizedConstraints.isCompactRail
     val wideSidebar=resizedConstraints.sidebarWidth
-    val targetSidebarWidth=if(narrow)RiffSidebar.narrowWidth else wideSidebar
-    val sidebarWidth by animateDpAsState(targetSidebarWidth,
-        GlassMotion.timed(GlassMotion.selectionMs,motionPolicy),label="sidebar width")
-    val narrowProgress=if(wideSidebar.value-RiffSidebar.narrowWidth.value>1f)
-        ((wideSidebar.value-sidebarWidth.value)/(wideSidebar.value-RiffSidebar.narrowWidth.value)).coerceIn(0f,1f)
-        else if(narrow)1f else 0f
+    // Audit S4: one animated fraction drives the width, the labels and the switch to the centred rail. The last wide
+    // width is kept while collapsing, since the compact layout already reports the rail's width.
+    val lastWide=remember{mutableStateOf(wideSidebar)}
+    SideEffect{if(!narrow)lastWide.value=wideSidebar}
+    val narrowProgress by androidx.compose.animation.core.animateFloatAsState(if(narrow)1f else 0f,
+        GlassMotion.timed(GlassMotion.selectionMs,motionPolicy),label="sidebar collapse")
+    val sidebarWidth=sidebarWidthAt(if(narrow)lastWide.value else wideSidebar,narrowProgress)
     // Main Workspace View vs Mini-Player Mode
     if (hostSnapshot.windowMode == WindowMode.Main) {
         // R4.7: the player bar floats over the page inside this box, clear of the sidebar.
@@ -266,3 +267,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog)=SearchScreenState(s.searchQuery,catalog,
     s.suggestions,s.recentSearches[host.accounts.token.value.scope].orEmpty(),s.searchStatus,s.searchTopResult,s.searchCards,
     s.searchMode,s.lyricsSearchHits,s.searchUpdating)
+
+/** Audit S4: the sidebar's width [progress] of the way from [wide] to the 72 dp rail. */
+internal fun sidebarWidthAt(wide:androidx.compose.ui.unit.Dp,progress:Float):androidx.compose.ui.unit.Dp=
+    androidx.compose.ui.unit.lerp(maxOf(wide,RiffSidebar.narrowWidth),RiffSidebar.narrowWidth,progress.coerceIn(0f,1f))

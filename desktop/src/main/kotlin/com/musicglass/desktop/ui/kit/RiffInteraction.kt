@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class,androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
@@ -49,7 +51,8 @@ internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=composed 
 }
 
 /** M34: the keyboard focus ring fades in over `pressMs`, and is not drawn for pointer input. */
-internal fun Modifier.riffFocusRing():Modifier=composed {
+/** Audit S17: the ring follows [shape] and sits inside the bounds, so a round clip cannot cut it into fragments. */
+internal fun Modifier.riffFocusRing(shape:androidx.compose.ui.graphics.Shape=androidx.compose.ui.graphics.RectangleShape):Modifier=composed {
     var focused by remember {mutableStateOf(false)};val input=LocalInputModeManager.current
     val motion=LocalMotionPolicy.current
     val alpha=remember{Animatable(0f)}
@@ -57,7 +60,12 @@ internal fun Modifier.riffFocusRing():Modifier=composed {
     LaunchedEffect(shown){alpha.animateTo(if(shown)1f else 0f,GlassMotion.timed(GlassMotion.pressMs,motion))}
     this.onFocusChanged {focused=it.hasFocus}.drawWithContent {
         drawContent()
-        if(alpha.value>0f)drawRect(RiffColors.pink.copy(alpha=alpha.value),style=Stroke(RiffDesktop.hairline.toPx()))
+        if(alpha.value>0f){
+            val stroke=RiffDesktop.hairline.toPx()
+            inset(stroke/2){
+                drawOutline(shape.createOutline(size,layoutDirection,this),RiffColors.pink.copy(alpha=alpha.value),style=Stroke(stroke))
+            }
+        }
     }
 }
 
@@ -75,10 +83,12 @@ internal fun Modifier.riffPressFeedback(source:MutableInteractionSource):Modifie
 
 internal fun Modifier.riffClickable(
     enabled:Boolean=true,role:Role?=Role.Button,label:String?=null,onClickLabel:String?=label,
-    onDoubleClick:(()->Unit)?=null,onLongClick:(()->Unit)?=null,hover:HoverKind=HoverKind.Row,onClick:()->Unit
+    onDoubleClick:(()->Unit)?=null,onLongClick:(()->Unit)?=null,hover:HoverKind=HoverKind.Row,
+    focusShape:androidx.compose.ui.graphics.Shape?=null,onClick:()->Unit
 ):Modifier = composed {
     val source=remember{MutableInteractionSource()}
-    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source).riffFocusRing()
+    sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget).riffPressFeedback(source)
+        .riffFocusRing(focusShape?:if(hover==HoverKind.Icon)androidx.compose.foundation.shape.CircleShape else androidx.compose.ui.graphics.RectangleShape)
         .pointerHoverIcon(PointerIcon.Hand).riffHover(hover)
         .semantics {if(label!=null)contentDescription=label}
         .combinedClickable(interactionSource=source,indication=null,enabled=enabled,role=role,onClickLabel=onClickLabel,

@@ -103,6 +103,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     val chosen=filters.indexOf(filter).coerceAtLeast(0)
     val top=state.top
     RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
+        contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
         verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         item(key="search-header") {
             Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
@@ -251,7 +252,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
             color=RiffColors.muted,modifier=Modifier.width(RiffSearch.songLengthWidth),textAlign=androidx.compose.ui.text.style.TextAlign.End)
         Box {
             Box(Modifier.size(RiffSearch.more).clip(CircleShape)
-                .riffClickable(role=Role.Button,label="More for ${song.title}",hover=HoverKind.None,
+                .riffClickable(focusShape=CircleShape,role=Role.Button,label="More for ${song.title}",hover=HoverKind.None,
                     onClick={if(actions.isNotEmpty())menu=true})
                 .semantics{contentDescription="More for ${song.title}"},contentAlignment=Alignment.Center) {
                 RiffIcon(RiffIcons.More,tint=RiffColors.muted,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
@@ -276,7 +277,7 @@ internal fun kindLabel(kind:CatalogKind):String=when(kind) {
 @Composable private fun LyricsSearchStage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier) {
     val tracks=state.lyricHits.map{it.track}
     RiffTrackSelectionScope(tracks.map(::songSelectionKey),tracks.associateBy(::songSelectionKey),listKey=state.query,dispatch=dispatch){
-        RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
+        RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
             item {RiffText("Search",style=RiffText.largeTitle);RiffText("Complete downloads · saved lyrics only",color=RiffColors.muted)}
             item {Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
                 RiffChipGroup(listOf("Catalog","Lyrics"),1,{index->if(index==0)dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))})

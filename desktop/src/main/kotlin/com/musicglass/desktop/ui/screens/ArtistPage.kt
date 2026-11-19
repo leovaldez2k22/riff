@@ -46,7 +46,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
             Box(Modifier.matchParentSize().sidebarEdgeFade().background(tone))
             val photoHeight = maxHeight * .5f
             val topColumns=if(maxWidth<RiffRevamp.bentoBreak)1 else 2
-            RiffLazyColumn(Modifier.fillMaxSize()) {
+            RiffLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RiffPlayerBar.clearance)) {
                 item(key = "artist-photo") {
                     Box(Modifier.fillMaxWidth().height(photoHeight.coerceAtLeast(RiffCollection.photoMin)).testTag("artist_photo")) {
                         if (photo != null) Box(Modifier.matchParentSize().sidebarEdgeFade().graphicsLayer {
@@ -136,7 +136,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
 @Composable
 private fun ArtistPlay(tracks: List<SongItem>, dispatch: HostCommandSink) {
     Box(Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white)
-        .riffClickable(role = Role.Button, label = "Play", enabled=tracks.isNotEmpty(), onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
+        .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "Play", enabled=tracks.isNotEmpty(), onClick = { dispatch(DesktopCommand.PlayCollection(tracks, 0)) })
         .padding(horizontal = RiffRadius.pill, vertical = RiffSpace.item).semantics { contentDescription = "Play" }) {
         RiffText("Play", style = RiffText.body, color = LocalPageTint.current)
     }
@@ -147,7 +147,7 @@ private fun ArtistPill(label: String, icon: androidx.compose.ui.graphics.vector.
     onClick: () -> Unit) {
     val tint = if (enabled) RiffColors.white else RiffColors.muted
     Box(Modifier.size(RiffLibrary.row).clip(CircleShape).riffGlass(RiffGlassRole.Pill, CircleShape)
-        .riffClickable(role = Role.Button, label = label, enabled = enabled, hover = HoverKind.None, onClick = onClick)
+        .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, enabled = enabled, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = tint, modifier = Modifier.size(RiffSearch.playGlyph))
     }
