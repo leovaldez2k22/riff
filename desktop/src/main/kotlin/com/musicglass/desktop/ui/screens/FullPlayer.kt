@@ -604,22 +604,29 @@ internal fun RiffPlayerHost(
     content: @Composable () -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
-    var present by remember { mutableStateOf(snapshot.playerOpen) }
-    val progress = remember { Animatable(if (snapshot.playerOpen) 1f else 0f) }
+    // Audit F1 (owner, 20 November): the full player belongs to the main window. Switching to the mini-player keeps
+    // playerOpen (Restore reopens it), but the overlay leaves at once, with no exit animation over the resized window.
+    val inMain = snapshot.windowMode == WindowMode.Main
+    val open = snapshot.playerOpen && inMain
+    var present by remember { mutableStateOf(open) }
+    val progress = remember { Animatable(if (open) 1f else 0f) }
     val barArtwork = remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(snapshot.playerOpen, motion.reduced) {
-        if (snapshot.playerOpen) {
+    LaunchedEffect(open, inMain, motion.reduced) {
+        if (open) {
             present = true
             if (motion.reduced) progress.snapTo(1f) else progress.animateTo(1f, GlassMotion.player(open = true, motion))
+        } else if (!inMain) {
+            progress.snapTo(0f)
+            present = false
         } else if (present) {
             if (motion.reduced) progress.snapTo(0f) else progress.animateTo(0f, GlassMotion.player(open = false, motion))
             present = false
         }
     }
     CompositionLocalProvider(LocalPlayerBarArtwork provides barArtwork,
-        LocalPlayerCover provides if (present) progress.value else 0f) {
+        LocalPlayerCover provides if (present && inMain) progress.value else 0f) {
         content()
-        if (present) {
+        if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
             val shape = rememberSongShape(snapshot.currentTrack)
             val entries = snapshot.queueEntries

@@ -128,3 +128,10 @@ internal fun chromeHitTest(x:Int,y:Int,width:Int,height:Int,edge:Int,maximized:B
     if(caption.contains(x,y)) return 2
     return 0
 }
+
+/**
+ * Audit F2 (owner, 20 November): only the main window's title bar has native caption and maximize regions. The
+ * mini-player has no title bar, so the rectangles it left behind are cleared rather than kept on the same window.
+ */
+internal fun chromeRegionsFor(mode:WindowMode,caption:Rectangle,maximize:Rectangle):Pair<Rectangle,Rectangle> =
+    if(mode==WindowMode.Main) caption to maximize else Rectangle() to Rectangle()

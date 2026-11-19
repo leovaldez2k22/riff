@@ -37,6 +37,18 @@ internal object WorkspaceLayoutCalculator {
     const val DIVIDER_WIDTH = 8
     const val MAX_CENTER_CONTENT_WIDTH = 1280
 
+    /**
+     * Audit F5 (owner, 20 November): in a wide window the sidebar collapsed by hand keeps its divider. Any widening of
+     * the rail (a drag right, an arrow key) reopens it at a usable width; a wide sidebar collapses only when the drag is
+     * released at the minimum, so the divider never vanishes under the pointer mid-drag.
+     */
+    fun sidebarCommit(next: Dp, collapsed: Boolean): Dp =
+        if (collapsed && next.value > RAIL_WIDTH) next.coerceAtLeast((SIDEBAR_MIN_WIDTH + DIVIDER_WIDTH).dp) else next
+    fun sidebarPreview(next: Dp, collapsed: Boolean): Dp =
+        if (collapsed) sidebarCommit(next, true) else next.coerceAtLeast((SIDEBAR_MIN_WIDTH + 1).dp)
+    /** The window itself is too narrow for the sidebar; the rail then has no divider. */
+    fun narrowWindow(windowWidth: Dp) = windowWidth.value < NARROW_BELOW
+
     fun calculate(
         windowWidth: Dp,
         windowHeight: Dp,

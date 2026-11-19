@@ -36,6 +36,13 @@ private fun Color.darker(factor: Float) = Color(red * factor, green * factor, bl
  * two contents cross-fade (M29); the title rolls on a song change (M16). The window itself is the main window resized -
  * the G1 note records that.
  */
+/**
+ * Audit F2 (owner, 20 November): the mini-player is dragged from its empty space. The window supplies the drag surface
+ * (it needs the window's scope); renders and tests leave it null. It sits under every control, so clicks on the
+ * transport, seek line and corner buttons still reach them.
+ */
+internal val LocalWindowDragArea = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+
 @Composable
 internal fun MiniPlayerContent(
     currentTrack: SongItem, isPlaying: Boolean, isBuffering: Boolean = false, position: State<Long>,
@@ -49,6 +56,7 @@ internal fun MiniPlayerContent(
     val tone by rememberArtworkTone(currentTrack)
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(
         listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink)))) {
+        LocalWindowDragArea.current?.invoke(Modifier.matchParentSize())
         AnimatedContent(targetState = isExpanded,
             transitionSpec = {
                 fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith

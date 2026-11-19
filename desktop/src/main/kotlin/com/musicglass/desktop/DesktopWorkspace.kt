@@ -56,7 +56,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     var inspectorPreview by remember {mutableStateOf<androidx.compose.ui.unit.Dp?>(null)}
     val resizedConstraints=if(sidebarPreview!=null||inspectorPreview!=null)WorkspaceLayoutCalculator.calculate(
         constraints.windowWidth,constraints.windowHeight,hostSnapshot.inspectorTab,
-        sidebarPreview?:hostSnapshot.sidebarWidthDp.dp,inspectorPreview?:hostSnapshot.inspectorWidthDp.dp) else constraints
+        sidebarPreview?.let{WorkspaceLayoutCalculator.sidebarPreview(it,constraints.isCompactRail)}?:hostSnapshot.sidebarWidthDp.dp,
+        inspectorPreview?:hostSnapshot.inspectorWidthDp.dp) else constraints
     val navigationStateHolder = rememberNavigationStateHolder(hostSnapshot.navigationKeys)
     // Recovery R4.6: the local playlists, then the account's Ready playlist page. No request is made here; the account
     // rows appear once the account library has loaded. Every playlist is listed (the list is lazy), with the two facts
@@ -129,16 +130,18 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 
             }
 
-            // Draggable Sidebar Divider (visible when not in compact rail mode)
-            if (!resizedConstraints.isCompactRail) {
+            // Audit F5: the divider stays whenever the window is wide enough, so a rail collapsed by hand can be reopened.
+            if (!WorkspaceLayoutCalculator.narrowWindow(constraints.windowWidth)) {
+                val collapsed = constraints.isCompactRail
                 WorkspaceDivider(
                     label = "Sidebar",
                     currentWidth = resizedConstraints.sidebarWidth,
-                    minWidth = WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.dp,
+                    minWidth = WorkspaceLayoutCalculator.RAIL_WIDTH.dp,
                     maxWidth = WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.dp,
                     defaultWidth = WorkspaceLayoutCalculator.SIDEBAR_DEFAULT_WIDTH.dp,
                     isLeftAnchor = true,
-                    onWidthChange = { host.dispatch(DesktopCommand.SetSidebarWidth(it.value)) },onPreviewWidthChange={sidebarPreview=it}
+                    onWidthChange = { host.dispatch(DesktopCommand.SetSidebarWidth(
+                        WorkspaceLayoutCalculator.sidebarCommit(it, collapsed).value)) },onPreviewWidthChange={sidebarPreview=it}
                 )
             }
 
