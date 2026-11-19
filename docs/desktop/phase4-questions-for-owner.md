@@ -481,3 +481,4 @@ Also decided:
   - **Depth:** soft shadows of the record on the platter and of the arm on the record; the light from the top left, matching the glass.
   - **Optional dust:** a few faint specks that turn with the record, only when Vinyl sound is on.
   - Checked against close-up renders the owner approves before it ships.
+- **The tonearm is straight (owner, 19 November)**, not S-shaped: a thin polished metal tube with a highlight along its top and a darker underside, a pivot with a bearing housing and screws, a knurled counterweight behind it, a tapered headshell with a finger lift, a black cartridge with a stylus, an arm rest and a cueing lever. Approved as "much better" than the first flat arm; the reference is the third turntable preview of 19 November.
