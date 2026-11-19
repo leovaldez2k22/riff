@@ -30,6 +30,21 @@ internal object RiffCollection {
     val searchWidth = 280.dp
     /** The phone's exact stacked threshold. */
     val stackAspect = RiffImmersive.stackBelowAspect
+    // Owner review, 19 November: the phone's header controls, sized for the desktop.
+    /** Round Shuffle, Save and ⋮, and the big Play between them (the phone's 52 and 56). */
+    val roundButton = 52.dp
+    val playHeight = 56.dp
+    val playGlyph = 26.dp
+    val playText = 20.sp
+    /** The controls row and Download all songs never run wider than this. */
+    val controlsWidth = 440.dp
+    val downloadHeight = 44.dp
+    val outline = 1.dp
+    const val outlineAlpha = .45f
+    /** The song list starts below the top bar. */
+    val listTop = 56.dp
+    /** Stacked (a narrow window), the cover band takes this share of the page's height. */
+    const val stackedCover = .5f
 }
 
 /** Recovery R4.18: Encore's two sentence sizes. */
