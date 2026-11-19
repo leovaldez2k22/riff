@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library Before After</title>
+<style>
+:root{--bg:#f6f4f7;--fg:#1b1820;--muted:#625c69;--card:#fff;--line:#e2dde6;--chip:#f3e5ec}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}}
+:root[data-theme="dark"]{--bg:#141217;--fg:#ece8f0;--muted:#a59fad;--card:#1e1b23;--line:#332e3a;--chip:#3a2230}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1320px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+p.lead{color:var(--muted);margin:0 0 12px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px}
+figure img{width:100%;height:auto;display:block;border-radius:6px}
+figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+ul,ol{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 36px;margin:12px 0 0}
+li{margin:4px 0}
+.note{background:var(--chip);border-radius:10px;padding:10px 14px;margin:12px 0}
+</style>
+</head>
+<body><main>
+<h1>Library tiles and the soft sidebar edge: before and after</h1>
+<p class="lead">Rendered off-screen with the review's made-up songs and playlists. No window was opened and nothing played. Not committed yet: it waits for your OK.</p>
+
+<h2>1. A soft edge where colour pages meet the sidebar</h2>
+<div class="row">
+<figure><img src="library/edge-before.jpg" alt="Before"><figcaption>Before: a hard line where the playlist's colour starts</figcaption></figure>
+<figure><img src="library/edge-after.jpg" alt="After"><figcaption>After: the colour and the cover fade into the sidebar</figcaption></figure>
+</div>
+<ul>
+<li>The page colour and the cover now fade in over the first 120 dp next to the sidebar, on every playlist and album page and on artist pages (their photo and gradient).</li>
+<li>The title, buttons and song list are not faded, so they stay sharp.</li>
+<li>Home, Library and the other main pages sit on the window's shared background, which already runs under the sidebar, so they had no such line.</li>
+</ul>
+<figure style="margin-top:12px"><img src="library/after-05-Playlist-fade.jpg" alt="Playlist with fade"><figcaption>The whole playlist page with the fade</figcaption></figure>
+
+<h2>2. Library: tiles instead of tables, 1440×900</h2>
+<div class="row">
+<figure><img src="img/04-Library-1440x900-1.0.jpg" alt="Before"><figcaption>Before</figcaption></figure>
+<figure><img src="library/after-04-Library.jpg" alt="After"><figcaption>After</figcaption></figure>
+</div>
+<ol>
+<li><b>Playlists, Albums and Podcasts are now tiles like Home's:</b> a 200 dp square cover, the name in bold below it, and a grey line under the name.
+  <ul>
+  <li>The grey line is the song count for playlists, and the artist and year for albums.</li>
+  <li>Tiles darken slightly when you hover them. A click opens the playlist or album; right-click offers Open and Play.</li>
+  <li>The grid fills the width, and the last row scrolls clear of the player bar.</li>
+  </ul></li>
+<li><b>Artists are round,</b> like Home's artist shelf, with the name centred and the song count below.</li>
+<li><b>All, Songs, Liked songs and History keep their tables,</b> since those are lists of songs.</li>
+<li><b>The "+ New playlist" chip next to the tabs is gone.</b> New playlist is now only in the sidebar, as in the guide.</li>
+<li><b>The empty Downloads card</b> shows the download icon instead of four grey squares. Once you have downloads it shows their covers as before. On this PC now has a computer icon; it was a second download arrow.</li>
+<li>Podcasts has no data in your account yet, so it shows a short line saying what will appear there.</li>
+</ol>
+
+<h2>Albums and Artists, close up</h2>
+<div class="row">
+<figure><img src="library/after-22-Albums.jpg" alt="Albums"><figcaption>Albums: square tiles, the artist below</figcaption></figure>
+<figure><img src="library/after-22-Artists.jpg" alt="Artists"><figcaption>Artists: round tiles, centred names</figcaption></figure>
+</div>
+<p class="lead">These two are drawn on a plain dark background without the window frame, so each tab could be rendered on its own.</p>
+
+<h2>Small window, 960×720</h2>
+<figure><img src="library/after-21-Library-Narrow.jpg" alt="Narrow"><figcaption>After: the grid drops to fewer columns; the tiles keep their size</figcaption></figure>
+
+<div class="note">Tests: the existing Library tab, table and shortcut tests pass. Four new ones check:
+<ul>
+<li>playlists are 200 dp squares with the name below, with no table header and no New playlist chip</li>
+<li>albums are square and artists round</li>
+<li>clicking a tile opens it</li>
+<li>the empty Downloads card draws its icon</li>
+</ul>
+The full desktop suite result is in my message.</div>
+</main></body></html>

@@ -22,4 +22,10 @@ internal object RiffLibrary {
     val stripHeight = 40.dp
     val subtitle = 15.sp
     val collageCount = 4
+    /** Owner review, 19 November: the collection tabs' tiles, Home's 200 dp size and gap, at least this wide. */
+    val tile = 200.dp
+    val tileGap = 28.dp
+    val tileRowGap = 28.dp
+    /** Room on the right for the scrollbar, so it never sits over a tile. */
+    val scrollGutter = 14.dp
 }

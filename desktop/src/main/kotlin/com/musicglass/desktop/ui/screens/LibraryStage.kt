@@ -40,7 +40,6 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
     var selectedCategory by rememberSaveable(initialTab){
         mutableStateOf(if(initialTab in libraryChips)initialTab else "Playlists")
     }
-    var creating by remember{mutableStateOf(false)}
     val likedSongs=remember(state.account){
         val page=state.account.pages[AccountLibraryKind.Favorites]
         (page as? PageState.Ready)?.items.orEmpty().filter{it.kind==CatalogKind.Song&&it.videoId!=null}
@@ -56,13 +55,10 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
             }
             RiffIconButton(RiffIcons.History,"History"){selectedCategory="History"}
         }
-        Row(Modifier.fillMaxWidth().riseIn(1),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-            Box(Modifier.weight(1f)) {
-                RiffChipGroup(libraryChips,libraryChips.indexOf(selectedCategory).coerceAtLeast(0),
-                    onSelect={selectedCategory=libraryChips[it]})
-            }
-            if(selectedCategory=="Playlists")NewPlaylistChip{creating=true}
+        // Owner review, 19 November: New playlist lives in the sidebar only, as in the guide.
+        Box(Modifier.fillMaxWidth().riseIn(1)) {
+            RiffChipGroup(libraryChips,libraryChips.indexOf(selectedCategory).coerceAtLeast(0),
+                onSelect={selectedCategory=libraryChips[it]})
         }
         LibraryShortcuts(downloadRows,songs=catalog.all.size,onDownloads={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},
             onThisPc={selectedCategory="Songs"},onEncore={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore))},
@@ -78,13 +74,15 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                         else RiffLazyColumn(Modifier.fillMaxSize()){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
                     }
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack)
-                    "Playlists" -> LibraryDataTable(playlistRows(catalog),libraryPlaylistColumns,
-                        onOpen={row->onOpenPlaylist(row.key)},modifier=Modifier.fillMaxSize())
-                    "Albums" -> LibraryDataTable(albumRows(catalog),libraryAlbumColumns,
-                        onOpen={row->onOpenAlbum(row.key)},modifier=Modifier.fillMaxSize())
-                    "Artists" -> LibraryDataTable(artistRows(catalog),libraryArtistColumns,
-                        onOpen={row->onOpenArtist(row.key)},modifier=Modifier.fillMaxSize())
-                    "Podcasts" -> EmptyLibraryTab("Podcasts in your account library will list here once the account sends them.")
+                    // Owner review, 19 November: the collection tabs are tiles, like Home; artists are round.
+                    "Playlists" -> LibraryTileGrid(playlistTiles(catalog),"Playlists you make or save will show here.",
+                        onOpen={onOpenPlaylist(it.key)})
+                    "Albums" -> LibraryTileGrid(albumTiles(catalog),"Albums in your library will show here.",
+                        onOpen={onOpenAlbum(it.key)})
+                    "Artists" -> LibraryTileGrid(artistTiles(catalog),"Artists in your library will show here.",
+                        onOpen={onOpenArtist(it.key)})
+                    "Podcasts" -> LibraryTileGrid(emptyList(),"Podcasts in your account library will show here once the account sends them.",
+                        onOpen={})
                     "History" -> EmptyLibraryTab("Your listening history is in Encore; a Library history list is not stored yet.")
                     else -> LibraryDataTable(allRows(catalog),libraryAllColumns,
                         onOpen={row->when(row.type){ "Playlist"->onOpenPlaylist(row.key);"Album"->onOpenAlbum(row.key);
@@ -93,18 +91,6 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                 }
             }
         }
-    }
-    if(creating)NameDialog("New local playlist","",{creating=false}){dispatch(DesktopCommand.CreatePlaylist(it));creating=false}
-}
-
-@Composable private fun NewPlaylistChip(onClick:()->Unit) {
-    Row(Modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.pill))
-        .riffGlass(RiffGlassRole.Chip,RoundedCornerShape(RiffRadius.pill))
-        .riffClickable(role=Role.Button,label="New playlist",onClick=onClick)
-        .padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
-        RiffIcon(RiffIcons.Add,tint=RiffColors.white,modifier=Modifier.size(RiffDesktop.rowInset))
-        RiffText("New playlist",style=RiffText.subtitle)
     }
 }
 
@@ -120,7 +106,10 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
         ShortcutCard(Modifier.weight(1f),onDownloads) {
             Row(Modifier.fillMaxSize().padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                Row(Modifier.size(RiffLibrary.collage),horizontalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
+                // Owner review, 19 November: with nothing downloaded the card shows its icon, not grey squares.
+                if(downloads.isEmpty())Box(Modifier.size(RiffLibrary.collage),contentAlignment=Alignment.CenterStart) {
+                    RiffIcon(RiffIcons.Download,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
+                } else Row(Modifier.size(RiffLibrary.collage),horizontalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
                     repeat(2){column->
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
                             repeat(2){index->
@@ -142,7 +131,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
         }
         ShortcutCard(Modifier.weight(1f),onThisPc) {
             Column(Modifier.fillMaxSize().padding(RiffSpace.block),verticalArrangement=Arrangement.SpaceBetween) {
-                RiffIcon(RiffIcons.Download,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
+                RiffIcon(RiffIcons.Computer,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
                 Column {
                     RiffText("On this PC",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
                     RiffText("$songs songs",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),color=RiffColors.muted)
@@ -191,19 +180,6 @@ internal fun artistRows(catalog:DesktopCatalog)=catalog.artists.map{artist->
 internal fun allRows(catalog:DesktopCatalog):List<LibraryRow> =
     catalog.all.map{songRow(it,type="Song")}+playlistRows(catalog)+albumRows(catalog)+artistRows(catalog)
 
-private val libraryPlaylistColumns=listOf(
-    LibraryColumn("Title",2.4f,{it.title}),
-    LibraryColumn("Songs",.7f,{it.values["songs"]},{it.values["songs"]?.toIntOrNull()}),
-    LibraryColumn("Total length",1f,{it.values["length"]}))
-private val libraryAlbumColumns=listOf(
-    LibraryColumn("Title",2.2f,{it.title}),
-    LibraryColumn("Artist",1.4f,{it.values["artist"]},{it.values["artist"]}),
-    LibraryColumn("Year",.6f,{it.values["year"]},{it.values["year"]?.toIntOrNull()}),
-    LibraryColumn("Songs",.6f,{it.values["songs"]},{it.values["songs"]?.toIntOrNull()}))
-private val libraryArtistColumns=listOf(
-    LibraryColumn("Title",2.4f,{it.title}),
-    LibraryColumn("Songs",.7f,{it.values["songs"]},{it.values["songs"]?.toIntOrNull()}),
-    LibraryColumn("Followed",.8f,{it.values["followed"]}))
 private val libraryAllColumns=listOf(
     LibraryColumn("Title",2f,{it.title}),
     LibraryColumn("Type",.8f,{it.type},{it.type},pill=true),

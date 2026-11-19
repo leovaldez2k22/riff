@@ -100,6 +100,48 @@ class LibraryTabsTest {
         }
     }
 
+    private fun Rig.tagged(tag: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+    // Owner review, 19 November: the collection tabs are Home-style tiles, artists round, and New playlist is gone.
+    @Test fun playlistsAreSquareTilesWithTheNameBelow() = withRig { r ->
+        r.settle()
+        val art = r.tagged("library_tile_square:Morning mix") ?: error("the playlist tile: ${r.text()}")
+        val name = r.textNode("Morning mix") ?: error("the playlist name")
+        val size = art.boundsInRoot.size
+        assertTrue(abs(size.width - size.height) <= 1f && size.width >= 199f, "a square of at least 200 dp: $size")
+        assertTrue(name.boundsInRoot.top >= art.boundsInRoot.bottom, "the name sits under the cover")
+        assertTrue(r.textNode("${FixtureTracks.all.size} songs") != null, "the grey line counts the songs: ${r.text()}")
+        assertFalse(r.text().any { it == "Total length" }, "no table header: ${r.text()}")
+        assertTrue(r.textNode("New playlist") == null, "New playlist lives only in the sidebar: ${r.text()}")
+    }
+
+    @Test fun albumsAreSquareAndArtistsRound() = withRig { r ->
+        r.settle()
+        r.clickChip("Albums")
+        assertTrue(r.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_square:") == true },
+            "album tiles: ${r.text()}")
+        r.clickChip("Artists")
+        val round = r.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_round:") == true }
+        assertTrue(round.isNotEmpty(), "round artist tiles: ${r.text()}")
+        assertFalse(r.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("library_tile_square:") == true },
+            "no square tiles on Artists")
+    }
+
+    @Test fun clickingATileOpensIt() = withOffscreenUi { ui ->
+        val opened = mutableListOf<String>()
+        val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(state(), {}, {}, onOpenPlaylist = { opened += it }, modifier = Modifier.fillMaxSize()) }
+        }
+        val rig = Rig(scene, mutableStateOf(state()))
+        try {
+            rig.settle()
+            rig.click(rig.tagged("library_tile_square:Morning mix") ?: error("the tile"))
+            rig.settle()
+            assertEquals(listOf("pl-one"), opened)
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     @Test fun theChipRowScrollsRatherThanWrappingAtNineHundredPixels() = withOffscreenUi { ui ->
         val screen = mutableStateOf(state())
         val scene = ImageComposeScene(900, 700, Density(1f), ui) {
