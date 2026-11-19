@@ -473,3 +473,11 @@ Also decided:
 - **Reduced motion:** the record does not spin; the tonearm, rings, label and buttons still work.
 - **Not picked:** a 33 / 45 speed switch (5) and record sleeves for the queue (9).
 - **New audio work:** the DJ scratch (2, 4) and vinyl sound (12) need new audio processing on the desktop engine. They are built only once the owner lifts the listening hold, and checked by ear by the owner. The rest is UI over existing commands.
+- **It must look photo-realistic (owner, 19 November)**, not flat like the mockup. Drawn in code, so it stays sharp at any size and needs no photos or new libraries:
+  - **Sheen that stays still while the record turns:** two soft light bands across the vinyl (a sweep gradient fixed to the window, not the record), so the grooves appear to turn under the light the way a real record does.
+  - **Grooves:** many fine rings with slightly uneven brightness and a little noise, denser where the music is louder; a smooth run-out area before the label, and a raised lip at the edge.
+  - **Label:** the artwork printed slightly matte, with a faint paper grain, the text curving round it, and a small spindle hole.
+  - **Platter and arm:** a dark rubber mat edge under the record, a brushed-metal spindle, and a tonearm with a metal gradient, headshell and cartridge.
+  - **Depth:** soft shadows of the record on the platter and of the arm on the record; the light from the top left, matching the glass.
+  - **Optional dust:** a few faint specks that turn with the record, only when Vinyl sound is on.
+  - Checked against close-up renders the owner approves before it ships.
