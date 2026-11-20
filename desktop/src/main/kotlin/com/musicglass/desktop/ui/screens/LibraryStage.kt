@@ -187,7 +187,7 @@ private val libraryAllColumns=listOf(
     LibraryColumn("By",1.4f,{it.by},{it.by}),
     LibraryColumn("Added",.8f,{it.values["added"]}))
 
-/** Liked songs use the same table shape as the other non-song tabs; the song rows play on hover and double-click. */
+/** Liked songs use the same table shape as the other non-song tabs; a click on a song row plays it. */
 @Composable private fun SongLibraryTable(songs:List<SongItem>,onPlay:(SongItem)->Unit) {
     val rows=songs.map{songRow(it,type="Song")}
     val columns=listOf(
