@@ -97,12 +97,16 @@ internal object RiffGlassRoles {
     /** The panel's own top and bottom padding (the phone's 8 dp). */
     val menuPadding = 8.dp
     private val hairlineRim = Color.White.copy(alpha = .10f)
+    /** A card's dark film (see [RiffGlassRole.Card]). */
+    const val CARD_FILM = .45f
     private val fieldRim = Color.White.copy(alpha = .08f)
 
     fun of(role: RiffGlassRole): RiffGlassRoleSpec = when (role) {
         RiffGlassRole.Chrome -> RiffGlassRoleSpec(1f, 0f, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
             corner = RiffRadius.card, solid = RiffColors.raised)
-        RiffGlassRole.Card -> RiffGlassRoleSpec(.6f, 2f, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
+        // Overnight audit (21 November 2026): a card had no film, so over a golden glow its muted lines measured 1.4:1;
+        // a dark film like the sidebar's keeps them readable on any background.
+        RiffGlassRole.Card -> RiffGlassRoleSpec(.6f, 2f, tint = Color.Black, tintAlpha = CARD_FILM, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
             corner = RiffRadius.card, solid = RiffColors.raised)
         RiffGlassRole.Pill -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = 8f, rim = hairlineRim,
             rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised,

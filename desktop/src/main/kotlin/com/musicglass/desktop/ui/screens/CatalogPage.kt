@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,7 +66,9 @@ import com.musicglass.data.PageState
                             }
                         }
                     }
-                    Box(Modifier.fillMaxWidth().riseIn(2)) {
+                    // Overnight audit (21 November 2026): under a centred empty or failed card the link sits centred too,
+                    // not alone at the left edge; after the shelves it starts where they do.
+                    Box(Modifier.fillMaxWidth().riseIn(2),contentAlignment=if(feed is PageState.Ready)Alignment.CenterStart else Alignment.Center) {
                         RiffLink(endLink,onEndLink,Modifier.semantics{contentDescription=endLink})
                     }
                 }
