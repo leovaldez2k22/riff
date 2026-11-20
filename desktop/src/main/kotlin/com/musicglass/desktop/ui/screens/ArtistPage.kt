@@ -50,8 +50,11 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
         GlassMotion.timed(GlassMotion.ambientMs, motion), label = "artist photo scale")
     val lead = LocalSidebarClearance.current
     ShareToneWithTopBar(tone)
-    CompositionLocalProvider(LocalPageTint provides tone) {
-        BoxWithConstraints(modifier.fillMaxSize().background(ground)) {
+    // The page's colour and the artist's photo, recorded for the glass buttons over them.
+    val surfaces = rememberSurfaceBackdrops(2)
+    CompositionLocalProvider(LocalPageTint provides tone, LocalSurfaceBackdrops provides surfaces) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
+            Box(Modifier.matchParentSize().background(ground).kyantBackdropSource(surfaces.parts[0]))
             val photoHeight = (maxHeight * .5f).coerceAtLeast(RiffCollection.photoMin)
             val topColumns = if (maxWidth - lead < RiffRevamp.bentoBreak) 1 else 2
             val words = Modifier.padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad)
@@ -59,6 +62,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
             RiffLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RiffPlayerBar.clearance)) {
                 item(key = "artist-photo") {
                     Box(Modifier.fillMaxWidth().height(photoHeight).testTag("artist_photo")) {
+                        Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) {
                         if (photo != null) Box(Modifier.matchParentSize().graphicsLayer {
                             scaleX = scale; scaleY = scale; alpha = entrance.value
                         }.trackArtwork(photo, requestPixels = 2048))
@@ -71,6 +75,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                         // it ends exactly on [ground].
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                             .45f to Color.Transparent, 1f to Color.Black.copy(alpha = RiffOpacity.photoScrim))))
+                        }
                         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().then(words)
                             .padding(bottom = RiffCollection.overPad),
                             verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap)) {

@@ -797,9 +797,12 @@ internal fun RiffPlayerHost(
 /** Smoothstep from opaque at 0 to clear at 1. */
 private fun smoothFade(x: Float): Float = 1f - x * x * (3f - 2f * x)
 
-/** Owner, 20 November: the corner buttons stay visible on a white cover, with a shadow and a dark halo under the glass. */
+/**
+ * Owner, 20 November: the corner buttons stay visible on a white cover, with a shadow and a dark halo. Since the same
+ * day they are Kyant liquid glass bending the player's own cover and colour, with the halo as the glass's tint.
+ */
+@androidx.compose.runtime.Composable
 internal fun Modifier.playerCornerButton(): Modifier =
     shadow(RiffImmersive.buttonShadow, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(CircleShape)
-        .background(Color.Black.copy(alpha = RiffImmersive.buttonHalo))
-        .background(RiffColors.white.copy(alpha = RiffHome.softFill))
+        .riffGlass(RiffGlassRole.Pill, CircleShape, tint = Color.Black.copy(alpha = RiffImmersive.buttonHalo))

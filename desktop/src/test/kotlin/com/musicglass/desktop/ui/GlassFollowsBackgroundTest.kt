@@ -85,4 +85,44 @@ class GlassFollowsBackgroundTest {
         } finally { scene.close() }
         assertEquals(0, backdrop!!.pageReaders); assertEquals(0, backdrop!!.kyantReaders)
     }
+    @Test fun glassInsideAPageBendsTheCoverRightBehindIt() {
+        // Owner, 20 November 2026: a playlist's Shuffle, + and ⋮ circles and its search field showed the dark window
+        // behind the page, not the cover and colour they sit on.
+        val cover = mutableStateOf(Color(0xFFE8D020))
+        var surfaces: SurfaceBackdrops? = null
+        val scene = ImageComposeScene(300, 200, Density(1f), Dispatchers.Unconfined) {
+            RiffTheme(false) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
+                    RiffShellSurface({ FixtureTracks.all.first() }, GlassQuality.Full) {
+                        val s = rememberSurfaceBackdrops(1); surfaces = s
+                        CompositionLocalProvider(LocalSurfaceBackdrops provides s) {
+                            Box(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxSize().kyantBackdropSource(s.parts[0]).background(cover.value))
+                                Box(Modifier.offset(100.dp, 60.dp).size(80.dp).riffGlass(RiffGlassRole.Pill))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var t = 0L
+        fun glass(): Triple<Int, Int, Int> {
+            var image: BufferedImage? = null
+            repeat(10) {
+                Snapshot.sendApplyNotifications()
+                scene.render(t).use { image = javax.imageio.ImageIO.read(it.encodeToData()!!.use { d -> d.bytes }.inputStream()) }
+                t += 16_666_667L
+            }
+            return image!!.mean(125, 85, 155, 115)
+        }
+        try {
+            val yellow = glass()
+            assertEquals(1, surfaces!!.parts[0].kyantReaders, "the glass reads the cover behind it")
+            assertTrue(yellow.first > 150 && yellow.second > 140 && yellow.third < 110, "the cover's yellow shows: $yellow")
+            cover.value = Color(0xFF2040E0)
+            val blue = glass()
+            assertTrue(blue.third > blue.first + 60, "a new cover shows through on the next frame: $blue")
+        } finally { scene.close() }
+        assertEquals(0, surfaces!!.parts[0].kyantReaders)
+    }
 }
