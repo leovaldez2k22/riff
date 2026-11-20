@@ -46,7 +46,7 @@ class LyricsSourceChoiceTest {
         r.host.dispatch(lyricsPreferenceCommand(r.song,selected,500,LyricsRomanMode.Both));r.idle()
         assertEquals(500,r.loaded().offsetMs);assertEquals(automatic,r.payload())
         r.choose("LRCLIB");assertEquals(500,r.loaded().offsetMs);assertEquals(automatic,r.payload())
-        r.asked.clear();r.choose(null);assertEquals("Better Lyrics",r.loaded().document.source);assertFalse(r.loaded().transient);assertEquals(200,r.loaded().offsetMs)
+        r.asked.clear();r.choose(null);assertEquals("Better Lyrics",r.loaded().document.source);assertFalse(r.loaded().transient);assertEquals(DESKTOP_LYRICS_OFFSET_MS,r.loaded().offsetMs)
         assertTrue(r.asked.isEmpty());assertNull(r.host.snapshot.lyricsSelection.source)
     }
     @Test fun aMissFallsBackToAutomaticAndIsNotOfferedAgain()=Rig().use {r->

@@ -138,7 +138,7 @@ class LyricsToolsTest {
             tap(scene,"Lyrics timing: +0.2 s");frames();assertTrue(scene.renderedText().contains("Word timing"))
             scene.sendKeyEvent(KeyEvent(key=Key.RightBracket,type=KeyEventType.KeyDown,isAltPressed=true));frames();assertEquals(listOf(100L),nudges)
             tap(scene,"Later by 0.1s");frames();assertEquals(200L,value.offsetMs)
-            tap(scene,"Reset to 0.2s");frames();assertEquals(200L,value.offsetMs)
+            tap(scene,"Reset to 0 s");frames();assertEquals(0L,value.offsetMs)
             scene.sendKeyEvent(KeyEvent(key=Key.Escape,type=KeyEventType.KeyDown));frames();assertFalse(scene.renderedText().contains("Lyrics timing"))
         }finally{scene.close()}
     }

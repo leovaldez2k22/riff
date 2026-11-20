@@ -71,6 +71,9 @@ internal object RiffImmersive {
     /** Owner, 20 November (bug 8): the phone's player lyric line: the last line sung, held dimmed between lines. */
     const val lyricPastAlpha = .55f
     val lyricDot = 9.dp
+    /** A dot's white before its third of the stretch, and how much it gains as it fills (the phone's .3 and .62). */
+    const val lyricDotDim = .3f
+    const val lyricDotLit = .62f
     val lyricRowHeight = 28.dp
     /** Secondary text and glyphs (format, quality, output, volume ends), and the volume track's unfilled part. */
     const val secondaryAlpha = .72f
