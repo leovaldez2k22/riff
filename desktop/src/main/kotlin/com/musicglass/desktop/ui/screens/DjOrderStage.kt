@@ -22,7 +22,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
     }
 }
 /**
- * [embedded]: inside the full player's panel, which has its own "DJ order" heading and ✕ and sits on the player's
+ * [embedded]: inside the full player's panel, which has its own "DJ order" heading and close button and sits on the player's
  * colour. Overnight audit (21 November 2026): it used to bring the dialog's black fill, a second heading and a Close.
  */
 @Composable internal fun DjOrderPanel(view:DjView,mode:DjMode,dispatch:HostCommandSink,embedded:Boolean=false){
