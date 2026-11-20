@@ -61,17 +61,21 @@ internal class DeckRing(private val capacity: Int, val channels: Int) {
         end += frames
         if (end - start > capacity) start = end - capacity
     }
-    /** Frames from the song's frame [from] into [into]; frames not held are silent. */
-    @Synchronized fun read(from: Long, frames: Int, into: ShortArray) {
+    /** Frames from the song's frame [from] into [into]; frames not held are silent. Returns how many were not held. */
+    @Synchronized fun read(from: Long, frames: Int, into: ShortArray): Int {
+        var absent = 0
         for (f in 0 until frames) {
             val at = from + f
             if (at in start until end) {
                 System.arraycopy(data, Math.floorMod(at, capacity.toLong()).toInt() * channels, into, f * channels, channels)
             } else {
-                java.util.Arrays.fill(into, f * channels, (f + 1) * channels, 0); missing++
+                java.util.Arrays.fill(into, f * channels, (f + 1) * channels, 0); absent++
             }
         }
+        return absent
     }
+    /** [frames] silent frames reached the output (a read may be retried when the track is full, so it counts nothing). */
+    @Synchronized fun countMissing(frames: Int) { missing += frames }
 }
 
 /**
@@ -208,8 +212,9 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         val samples = frames * channels
         if (mix.size < samples) mix = ShortArray(samples)
         audioData.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(mix, 0, samples)
-        addDeck(mix, frames)
+        val absent = addDeck(mix, frames)
         val wrote = superWrite(mix, frames, WRITE_NON_BLOCKING)
+        deckWritten(absent, frames, wrote)
         audioData.position(audioData.position() + wrote * frameBytes)
         consumed + wrote * frameBytes
     }
@@ -311,16 +316,22 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         output.log("deck_mix_place first_frame=$first place=$place written=$realWritten late_frames=$dropping")
     }
 
-    /** Deck B's frames for the next [frames] output frames, added into [into]. */
-    private fun addDeck(into: ShortArray, frames: Int) {
-        val plan = output.plan ?: return
+    /** Deck B's frames for the next [frames] output frames, added into [into]; returns how many deck B did not have. */
+    private fun addDeck(into: ShortArray, frames: Int): Int {
+        val plan = output.plan ?: return 0
         val count = (plan.endAt - realWritten).coerceIn(0, frames.toLong()).toInt()
-        if (count > 0) {
-            if (deck.size < count * channels) deck = ShortArray(count * channels)
-            plan.ring.read(plan.deckFrame(realWritten), count, deck)
-            mixInto(into, deck, count * channels)
-        }
-        if (realWritten + frames >= plan.endAt) {
+        if (count == 0) return 0
+        if (deck.size < count * channels) deck = ShortArray(count * channels)
+        val absent = plan.ring.read(plan.deckFrame(realWritten), count, deck)
+        mixInto(into, deck, count * channels)
+        return absent
+    }
+
+    /** After a write of [wrote] of [frames] mixed frames: deck B's missing frames count once they are out; the blend ends at its end. */
+    private fun deckWritten(absent: Int, frames: Int, wrote: Int) {
+        val plan = output.plan ?: return
+        if (absent > 0 && wrote > 0) plan.ring.countMissing(if (wrote == frames) absent else minOf(absent, wrote))
+        if (realWritten >= plan.endAt) {
             output.log("deck_mix_done at=${plan.endAt} missing_frames=${plan.ring.missing}")
             output.plan = null
         }
@@ -349,8 +360,8 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
                     if (!feeding) return@Thread
                     val frames = if (mode == Mode.REISSUED && streamStarted) minOf(step.toLong(), streamBase - realWritten).toInt() else step
                     java.util.Arrays.fill(chunk, 0, frames * channels, 0)
-                    addDeck(chunk, frames)
-                    superWrite(chunk, frames, WRITE_NON_BLOCKING)
+                    val absent = addDeck(chunk, frames)
+                    superWrite(chunk, frames, WRITE_NON_BLOCKING).also { deckWritten(absent, frames, it) }
                 }
                 if (wrote == 0) Thread.sleep(2)
             }

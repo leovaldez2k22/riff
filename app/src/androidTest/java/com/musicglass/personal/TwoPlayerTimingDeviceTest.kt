@@ -40,7 +40,8 @@ import org.junit.Test
  * Arguments: `-e minutes 10`; `-e steer true` (section 8.2's measure 3: a proportional controller on the tail's speed,
  * ±0.5 % at most, once a second); `-e seeks true` (every 8 s the main player seeks to the tail's reported place, as a
  * blend's handover does, and the reported and the true offset 500 ms after it plays are compared: 3.4's spread);
- * `-e audible true` lets it play at a volume above 0, only for the owner's loopback. Results in `files/sync-probe.txt`.
+ * `-e audible true` lets it play at a volume above 0, only for the owner's loopback. `-e zero_ok true` accepts volume 0
+ * without Android's mute flag (owner, 20 Nov: this phone does not set it at 0). Results in `files/sync-probe.txt`.
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class, androidx.media3.common.util.ExperimentalApi::class])
 class TwoPlayerTimingDeviceTest {
@@ -57,7 +58,7 @@ class TwoPlayerTimingDeviceTest {
         val audio = context.getSystemService(AudioManager::class.java)
         val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC); val muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
         // Media stays at 0 and muted unless the owner has set up the loopback and asked for sound.
-        assertTrue("media volume $volume muted $muted: set it to 0 and muted first", args.getString("audible") == "true" || (volume == 0 && muted))
+        assertTrue("media volume $volume muted $muted: set it to 0 and muted first", args.getString("audible") == "true" || (volume == 0 && (muted || args.getString("zero_ok") == "true")))
         val activity = instrumentation.startActivitySync(android.content.Intent(context, FeatureTestActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         instrumentation.runOnMainSync { activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
