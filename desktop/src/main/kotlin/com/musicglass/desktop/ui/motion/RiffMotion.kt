@@ -133,3 +133,19 @@ internal object RiffTransitions {
             fadeOut(GlassMotion.exit<Float>(GlassMotion.selectionMs, policy))
     }
 }
+
+/**
+ * Owner, 21 November 2026 (smooth transitions everywhere): a part of a page that changes what it shows (loading to the
+ * loaded page, no results to results) fades across instead of snapping. [key] says when it is a different thing to show;
+ * a change within the same key (more rows arriving) updates in place. Reduced motion switches at once.
+ */
+@androidx.compose.runtime.Composable
+internal fun <T> RiffSwap(value: T, key: (T) -> Any?, modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+    label: String = "swap", content: @androidx.compose.runtime.Composable (T) -> Unit) {
+    val policy = LocalMotionPolicy.current
+    androidx.compose.animation.AnimatedContent(value, modifier, transitionSpec = {
+        if (policy.reduced) EnterTransition.None togetherWith ExitTransition.None
+        else fadeIn(GlassMotion.timed<Float>(GlassMotion.screenMs, policy)) togetherWith
+            fadeOut(GlassMotion.exit<Float>(GlassMotion.selectionMs, policy))
+    }, contentKey = key, label = label) { content(it) }
+}

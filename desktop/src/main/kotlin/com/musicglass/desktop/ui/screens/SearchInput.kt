@@ -1,5 +1,8 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,10 +85,31 @@ internal fun SearchInput(searchQuery: String, onSearchQuery: (String) -> Unit, o
     }
 }
 
+/**
+ * What the search field shows once the host's copy of the words, [external], arrives. The field's own words stand when
+ * the copy is one it typed earlier (a late echo) or matches; anything else came from outside and replaces them, with the
+ * cursor at the end. [sent] holds the typed versions not yet echoed, oldest first.
+ */
+internal fun searchFieldEcho(field: TextFieldValue, sent: ArrayDeque<String>, external: String): TextFieldValue = when {
+    external == field.text -> { sent.clear(); field }
+    external in sent -> { while (sent.isNotEmpty() && sent.removeFirst() != external) Unit; field }
+    else -> { sent.clear(); TextFieldValue(external, TextRange(external.length)) }
+}
+
+/** How many typed versions the field remembers while their copies come back from the host. */
+private const val SENT_LIMIT = 64
+
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (String) -> Unit,
     focus: FocusRequester, placeholder: String, onFocusChanged: (Boolean) -> Unit, onBounds: (Rect) -> Unit,
     onKey: (KeyEvent) -> Boolean, modifier: Modifier = Modifier) {
+    // Owner, 21 November 2026: after one letter the cursor jumped to the start. The field showed the host's copy of the
+    // words, which arrives a moment after each key, so the field was briefly reset and its cursor with it. The field now
+    // owns its words and cursor. A late copy of what was typed is ignored; anything else from outside (Escape clearing,
+    // a suggestion filling the box) replaces the words with the cursor at the end.
+    var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    val sent = remember { ArrayDeque<String>() }
+    LaunchedEffect(query) { field = searchFieldEcho(field, sent, query) }
     Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight)
         .riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
         .onGloballyPositioned { onBounds(it.boundsInWindow()) }
@@ -94,18 +118,22 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (Str
             RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffSidebar.rowIcon))
             Spacer(Modifier.width(RiffDesktop.compactGap))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) RiffText(placeholder, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
-                BasicTextField(query, onQuery,
+                if (field.text.isEmpty()) RiffText(placeholder, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                BasicTextField(field, { next ->
+                    val changed = next.text != field.text
+                    field = next
+                    if (changed) { sent.addLast(next.text); while (sent.size > SENT_LIMIT) sent.removeFirst(); onQuery(next.text) }
+                },
                     textStyle = RiffText.subtitle.copy(color = RiffColors.white), singleLine = true,
                     cursorBrush = SolidColor(RiffColors.pink),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
+                    keyboardActions = KeyboardActions(onSearch = { onSubmit(field.text) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                         .onFocusChanged { onFocusChanged(it.isFocused) }
                         .onPreviewKeyEvent(onKey)
                         .testTag("search_query_field").semantics { contentDescription = "Search music" })
             }
-            if (query.isEmpty()) {
+            if (field.text.isEmpty()) {
                 Box(Modifier.background(Color.White.copy(alpha = RiffOpacity.faint), RoundedCornerShape(RiffDesktop.microInset))
                     .padding(horizontal = RiffDesktop.detailGap, vertical = RiffDesktop.hairline)) {
                     RiffText("Ctrl K", style = RiffText.subtitle, color = RiffColors.muted)

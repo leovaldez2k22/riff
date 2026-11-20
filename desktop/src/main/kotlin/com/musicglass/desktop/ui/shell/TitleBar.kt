@@ -9,6 +9,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,7 +27,7 @@ internal data class TitleBarState(val mini: Boolean, val maximized: Boolean, val
     val canGoForward: Boolean = false,
     /** Owner, 19 November 2026: with the full player open, the bar keeps only the window's own buttons. */
     val playerOpen: Boolean = false)
-internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward, Refresh }
+internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward, Refresh, Home }
 
 /**
  * Recovery R4.5 (the vision's title bar), two rows since the owner's list of 20 November 2026: Back, Forward, Refresh and
@@ -74,7 +77,10 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
         // Row two: the mark, the search field centred between two drag areas, and the account picture.
         if (full) Row(Modifier.fillMaxWidth().height(RiffDesktop.brandRowHeight), verticalAlignment = Alignment.CenterVertically) {
             // The launcher ribbon's original rose is brand colour, independent of the control accent.
-            Row(Modifier.padding(start = RiffTopBar.brandStart, end = RiffTopBar.nameToHistory),
+            // Owner, 21 November 2026: the mark and the name take you Home.
+            Row(Modifier.padding(start = RiffTopBar.brandStart, end = RiffTopBar.nameToHistory)
+                .riffClickable(role = Role.Button, label = "Home", hover = HoverKind.None) { onCaption(CaptionAction.Home) }
+                .semantics { contentDescription = "Riff, go to Home" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffTopBar.markToName)) {
                 RiffIcon(RiffIcons.LogoMark, tint = RiffColors.brandRose, modifier = Modifier.size(RiffTopBar.brandMark))

@@ -62,8 +62,9 @@ internal fun PlayerQueuePanel(
                 onMoveEntryToPosition = { id, index, rev -> dispatch(DesktopCommand.MoveQueueEntryToPosition(id, index, rev)) },
                 onRemoveEntry = { dispatch(DesktopCommand.RemoveQueueEntry(it)) },
                 onUndoRemove = { dispatch(DesktopCommand.UndoQueueAction) },
-                onOpenAlbum = { dispatch(DesktopCommand.OpenAlbumDetail(it)) },
-                onOpenArtist = { dispatch(DesktopCommand.OpenArtistDetail(it)) })
+                // Owner, 21 November 2026: the player closes first, so the page opens in front instead of behind it.
+                onOpenAlbum = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenAlbumDetail(it)) },
+                onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) })
         }
     }
     if (menu) {

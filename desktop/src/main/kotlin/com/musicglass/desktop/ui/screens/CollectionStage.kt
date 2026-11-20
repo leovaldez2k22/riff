@@ -7,13 +7,19 @@ import androidx.compose.ui.Modifier
 @Composable internal fun AlbumDetailStage(state:CollectionScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val keys=state.tracks.indices.map{"${songSelectionKey(state.tracks[it])}:${state.offset+it}"}
     RiffTrackSelectionScope(keys,keys.zip(state.tracks).toMap(),listKey=state.kind to state.id,dispatch=dispatch) {
-    if(CollectionStatus(state,dispatch))return@RiffTrackSelectionScope
-    CollectionPage(CollectionPageModel(kind="album",title=state.title,subtitle=state.subtitle,tracks=state.tracks,
-        description="",color=state.tracks.firstOrNull()?.dominantColor?:RiffColors.raised,count=state.count,
-        ownPlaylist=false,keys=keys),dispatch,
-        onPlay={dispatch(DesktopCommand.PlayTrack(it))},
-        onPlayCollection={tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},
-        onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
+    // Owner, 21 November 2026: the album fades in from its loading state. The fade sits inside the selection, so loading
+    // the next page keeps the songs already picked.
+    RiffSwap(state,{it.kind to it.id to it.page::class},Modifier,"album page"){shown->
+        if(!CollectionStatus(shown,dispatch)) {
+            val shownKeys=shown.tracks.indices.map{"${songSelectionKey(shown.tracks[it])}:${shown.offset+it}"}
+            CollectionPage(CollectionPageModel(kind="album",title=shown.title,subtitle=shown.subtitle,tracks=shown.tracks,
+                description="",color=shown.tracks.firstOrNull()?.dominantColor?:RiffColors.raised,count=shown.count,
+                ownPlaylist=false,keys=shownKeys),dispatch,
+                onPlay={dispatch(DesktopCommand.PlayTrack(it))},
+                onPlayCollection={tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},
+                onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
+        }
+    }
     }
 }
 

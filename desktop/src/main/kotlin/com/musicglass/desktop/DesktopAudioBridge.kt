@@ -131,13 +131,48 @@ internal class DesktopAudioBridge(
         onCommand(command)
         ensureWorker()
         local?.let { return afterCommand(command,it.execute(command)) }
-        val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done
-        try {
-            synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), command) }
-            afterCommand(command,done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS))
-        } finally { pending.remove(command.requestId) }
+        if (command is AudioCommand.Handshake || command is AudioCommand.Shutdown)
+            return afterCommand(command, checkNotNull(exchange(command, timeoutSeconds, needsHandshake = false)))
+        // Owner, 21 November 2026 ("Handshake required"): the host restarts the worker from more than one thread (the
+        // playback lane, and the Music session's sign-in checks). A command from one could reach a worker the other had
+        // just started, before that worker's handshake, and the worker refused it. Every command now goes only to a
+        // connection that has finished its handshake; if it has not, this handshakes first, whoever restarted it.
+        repeat(HANDSHAKE_ATTEMPTS) {
+            exchange(command, timeoutSeconds, needsHandshake = true)?.let { return afterCommand(command, it) }
+            synchronized(handshakeLock) {
+                if (handshakeGeneration != connectionGeneration) {
+                    ensureWorker()
+                    val handshake = sendCommand(AudioCommand.Handshake(nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
+                    if (!handshake.success) return AudioResult(command.requestId, false, 0, handshake.error ?: "Audio worker handshake failed")
+                }
+            }
+        }
+        AudioResult(command.requestId, false, 0, "Audio worker kept restarting")
     } catch (t: Exception) {
         AudioResult(command.requestId, false, 0, "Audio worker unavailable (${t.javaClass.simpleName})")
+    }
+
+    /** The connection whose handshake succeeded; commands other than Handshake and Shutdown go only to that one. */
+    @Volatile private var handshakeGeneration = -1L
+    private val handshakeLock = Any()
+
+    /**
+     * Writes [command] to the current worker and waits for its result. With [needsHandshake], returns null without writing
+     * when the current connection has not finished its handshake. The check and the write happen under the lifecycle lock,
+     * so a restart cannot slip in between them.
+     */
+    private fun exchange(command: AudioCommand, timeoutSeconds: Long?, needsHandshake: Boolean): AudioResult? {
+        val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done
+        try {
+            val sentOn = synchronized(lifecycle) {
+                if (needsHandshake && handshakeGeneration != generation) return null
+                synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), command) }
+                generation
+            }
+            val result = done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS)
+            if (command is AudioCommand.Handshake && result.success) handshakeGeneration = sentOn
+            return result
+        } finally { pending.remove(command.requestId) }
     }
 
     private val postedVolume = java.util.concurrent.atomic.AtomicReference<AudioCommand.SetVolume?>()
@@ -172,6 +207,7 @@ internal class DesktopAudioBridge(
         ensureWorker()
     }
     fun nextId(): Long = ids.incrementAndGet()
+    private companion object { const val HANDSHAKE_ATTEMPTS = 3 }
     override fun close() = synchronized(lifecycle) {
         if (closed) return@synchronized
         poster.shutdownNow()

@@ -65,6 +65,42 @@ internal object RiffImmersive {
     const val trackAlpha = .30f
     /** The phone's readable tone: 48 % of the artwork's colour. */
     const val toneFactor = .48f
+    /**
+     * Owner, 21 November 2026: the phone's seek and volume bars (ThinSlider). No thumb at rest; the seek bar is 7 dp and
+     * 12 while held, the volume bar 6 and 10; the played part is white at 92 % on 26 %. All are scaled with the controls.
+     */
+    /** The phone's controls column (360 dp less its 16 dp sides); the desktop's controls scale from it. */
+    val phoneColumn = 328.dp
+    const val minPhoneZoom = .9f
+    const val maxPhoneZoom = 1.6f
+    val seekIdle = 7.dp
+    val seekHeld = 12.dp
+    val volumeIdle = 6.dp
+    val volumeHeld = 10.dp
+    const val playedAlpha = .92f
+    const val restAlpha = .26f
+    /** The times under the bar, 12 sp at 55 %, with the quality between them: 12.5 sp beside a 14 dp headphones icon. */
+    val timeSize = 12.sp
+    val qualitySize = 12.5.sp
+    val qualityIcon = 14.dp
+    const val timeAlpha = .55f
+    /** Most replayed: a 2 by 10 dp pink mark at 90 % on the bar, and a white pill on 12 % white above its end. */
+    val replayMark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
+    val replayMarkCorner = 1.dp
+    const val replayMarkAlpha = .9f
+    const val replayPillWash = .12f
+    /** Shuffle and repeat: white at 50 % when off; on, full white with a 4 dp dot under them. */
+    const val toggleOffAlpha = .5f
+    val activeDot = 4.dp
+    /** The volume row: 48 dp tall, the quiet and loud speakers 20 dp at 50 %, 8 dp from the bar. */
+    val volumeRow = 48.dp
+    val volumeIcon = 20.dp
+    const val volumeIconAlpha = .5f
+    val volumeInset = 8.dp
+    /** Lyrics, the output and the queue: three equal cells 62 dp tall, 24 dp icons, the output's name 11 sp at 55 %. */
+    val bottomRow = 62.dp
+    val bottomIcon = 24.dp
+    val deviceName = 11.sp
     /** The right column rises this far, in order, while the player opens (M23). */
     val riseDistance = 12.dp
 }

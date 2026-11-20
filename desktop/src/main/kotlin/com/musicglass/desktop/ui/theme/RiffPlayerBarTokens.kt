@@ -18,7 +18,7 @@ internal object RiffPlayerBar {
     /** From the sidebar's right edge (and the window's right edge) to the bar. */
     val sideGap = 12.dp
     /** The left block: previous, play, next and the time. */
-    val leftWidth = 250.dp
+    val leftWidth = 270.dp
     /** The middle block (artwork, two lines, like, menu) and its text column. */
     val middleMax = 560.dp
     val textMax = 360.dp
@@ -32,9 +32,12 @@ internal object RiffPlayerBar {
     val artworkCorner = 8.dp
     /** The seek bar's own limit. */
     val seekMax = 560.dp
-    val icon = 36.dp
-    val iconSize = 20.dp
-    val play = 40.dp
+    /** Owner, 21 November 2026: bigger icons, the phone's plain play and fast-forward glyphs, no circle. */
+    val icon = 40.dp
+    val iconSize = 24.dp
+    val skipGlyph = 32.dp
+    val playGlyph = 38.dp
+    val play = 48.dp
     /** The volume pill, entirely above the bar with this gap between the bar's top and the pill's bottom. */
     val volumeGap = 10.dp
     val volumeWidth = 52.dp

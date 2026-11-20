@@ -46,8 +46,8 @@ import kotlinx.coroutines.launch
  * The player bar, laid out as the owner's Home picture (19 November 2026): a full-width frosted strip along the window's
  * bottom with the seek bar on its top edge. Left: previous, the white play circle (Retry on failure, M17), next and
  * "position / length". Middle: artwork, title and "artist · album" rolling on a song change (M16), the heart and the song's
- * menu. Right: lyrics, Sing, volume (the wheel opens the volume pill, G8/M21/M22), repeat, shuffle and the arrow that
- * opens the full player.
+ * menu. Right: lyrics, volume (the wheel opens the volume pill, G8/M21/M22), repeat, shuffle and the arrow that opens
+ * the full player. Owner, 21 November 2026: no Sing here, bigger icons, and the phone's plain play and fast-forward.
  */
 @Composable
 internal fun PlayerBar(
@@ -99,10 +99,10 @@ internal fun PlayerBar(
             // Left: previous, the play circle, next, then "position / length".
             Row(Modifier.width(RiffPlayerBar.leftWidth), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
-                BarIcon(RiffIcons.Previous, "Previous", onPrevious)
+                BarIcon(RiffIcons.Previous, "Previous", onPrevious, RiffPlayerBar.skipGlyph)
                 val retry = status?.retry == true
                 RiffTooltip(if (retry) "Retry" else if (isPlaying) "Pause" else "Play", "Space") {
-                    Box(Modifier.size(RiffPlayerBar.play).clip(CircleShape).background(RiffColors.white)
+                    Box(Modifier.size(RiffPlayerBar.play)
                         .riffClickable(focusShape=CircleShape,role = Role.Button,
                             onClickLabel = if (retry) "Retry" else if (isPlaying) "Pause" else "Play", hover = HoverKind.None,
                             onClick = onTogglePlay)
@@ -115,11 +115,11 @@ internal fun PlayerBar(
                                     fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                             }, label = "play icon") { kind ->
                             RiffIcon(if (kind == "retry") RiffIcons.Refresh else if (kind == "pause") RiffIcons.Pause else RiffIcons.Play,
-                                tint = RiffColors.ink, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                                tint = RiffColors.white, modifier = Modifier.size(RiffPlayerBar.playGlyph))
                         }
                     }
                 }
-                BarIcon(RiffIcons.Next, "Next", onNext)
+                BarIcon(RiffIcons.Next, "Next", onNext, RiffPlayerBar.skipGlyph)
                 Spacer(Modifier.width(RiffDesktop.compactGap))
                 BarTime(position, currentTrack.durationMs)
             }
@@ -165,14 +165,13 @@ internal fun PlayerBar(
                     Spacer(Modifier.width(RiffDesktop.compactGap))
                     BarLikeButton(currentTrack)
                     Box(Modifier.onGloballyPositioned { moreButton = it.boundsInWindow() }) {
-                        BarIcon(RiffIcons.More, "More for this song") { menuRequests++ }
+                        BarIcon(RiffIcons.More, "More for this song", { menuRequests++ })
                     }
                 }
             }
-            // Right: lyrics and Sing (Riff's own), then volume, repeat, shuffle and the arrow that opens the full player.
+            // Right: lyrics, volume, repeat, shuffle and the arrow that opens the full player. Sing lives in the player.
             Row(Modifier.widthIn(min = RiffPlayerBar.rightMin), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BarIcon(RiffIcons.Lyrics, "Lyrics", onLyrics)
-                ToggleBarIcon(RiffIcons.Sing, "Sing", isSing, onSing, RiffIcons.Sing)
                 Box(Modifier.onGloballyPositioned { volumeIcon = it.boundsInWindow() }
                     .hoverable(iconSource)
                     .onPointerEvent(PointerEventType.Scroll) { event ->
@@ -299,11 +298,12 @@ private fun BarLikeButton(track: SongItem) {
 }
 
 @Composable
-private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
+    glyph: androidx.compose.ui.unit.Dp = RiffPlayerBar.iconSize) {
     RiffTooltip(label) {
         Box(Modifier.size(RiffPlayerBar.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
             contentAlignment = Alignment.Center) {
-            RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffPlayerBar.iconSize))
+            RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(glyph))
         }
     }
 }
@@ -311,13 +311,16 @@ private fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label
 @Composable
 private fun ToggleBarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
     onClick: () -> Unit, shown: androidx.compose.ui.graphics.vector.ImageVector = icon) {
+    // Owner, 21 November 2026: the phone's toggles, white at 50 % when off and full white with a dot under them when on.
     val motion = LocalMotionPolicy.current
-    val tint by animateColorAsState(if (on) RiffColors.pink else RiffColors.white, GlassMotion.timed(GlassMotion.selectionMs, motion),
-        label = "$label colour")
+    val strength by animateFloatAsState(if (on) 1f else 0f, GlassMotion.timed(GlassMotion.selectionMs, motion),
+        label = "$label state")
     RiffTooltip(label) {
         Box(Modifier.size(RiffPlayerBar.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick),
             contentAlignment = Alignment.Center) {
-            RiffIcon(shown, tint = tint, modifier = Modifier.size(RiffPlayerBar.iconSize))
+            RiffIcon(shown, tint = RiffColors.white, modifier = Modifier.size(RiffPlayerBar.iconSize).graphicsLayer {
+                alpha = RiffImmersive.toggleOffAlpha + (1f - RiffImmersive.toggleOffAlpha) * strength })
+            ActiveDot(strength, Modifier.align(Alignment.BottomCenter))
         }
     }
 }

@@ -22,10 +22,10 @@ internal fun noticeClearance(peak:Long?,main:Boolean)=when {
 @Composable internal fun ReplayPeakPill(peak:Long,onJump:()->Unit) {
     val at=formatDuration(peak)
     RiffTooltip("Jump to most replayed · $at","Ctrl+Alt+R") {
-        Box(Modifier.testTag("replay_peak").clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash))
+        Box(Modifier.testTag("replay_peak").clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha=RiffImmersive.replayPillWash))
             .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role=Role.Button,label="Jump to most replayed · $at",onClick=onJump)
             .heightIn(min=RiffDesktop.screenVerticalInset).padding(horizontal=RiffDesktop.cardInset,vertical=RiffDesktop.detailGap)) {
-            RiffText("Most replayed · $at",style=RiffText.subtitle,color=RiffColors.pink)
+            RiffText("Most replayed · $at",style=RiffText.subtitle,color=RiffColors.white)
         }
     }
 }

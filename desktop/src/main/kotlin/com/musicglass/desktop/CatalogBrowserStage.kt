@@ -17,6 +17,12 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     CatalogBrowserStage(CatalogScreenState(snapshot.catalogTitle,snapshot.catalogSubtitle,snapshot.catalogArtwork,snapshot.catalogSections,snapshot.catalogPage,snapshot.catalogRequest),host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+    // Owner, 21 November 2026: a YouTube Music page fades in from its loading state instead of snapping.
+    RiffSwap(state,{it.request.copy(cursor=null) to (it.page is PageState.Ready)},Modifier.fillMaxSize(),"catalog page"){shown->
+        CatalogBrowserBody(shown,dispatch,modifier)
+    }
+}
+@Composable private fun CatalogBrowserBody(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     val owner=state.request.accountScope?:Scopes.GUEST
     if(state.page is PageState.Ready) {
         val page=state.page

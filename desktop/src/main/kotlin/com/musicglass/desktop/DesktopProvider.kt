@@ -92,8 +92,16 @@ internal class DesktopProvider(
         parseSearchSuggestions(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),query)
     }}
     suspend fun search(query: String): List<SongItem> = searchResults(query).tracks
-    suspend fun searchResults(query: String): DesktopSearchResult = withTimeout(45_000) {
+    suspend fun searchResults(query: String): DesktopSearchResult = withTimeout(45_000) { kotlinx.coroutines.coroutineScope {
         require(query.length in 1..200)
+        // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
+        // after it, and is dropped when the main one already has a strong song match.
+        val filteredSongs = async {
+            try {
+                val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
+                if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
+            }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+        }
         // Android also falls back to mixed search when the provider retires a static Songs filter.
         val response = tube.search(YouTubeClient.WEB_REMIX, query, setLogin = false)
         check(response.status.value == 200) { "Provider search HTTP ${response.status.value}" }
@@ -101,14 +109,11 @@ internal class DesktopProvider(
         // Keep the primary endpoint's type: a collection's play button is not a song row.
         val music = try { parseDesktopSearchResult(root) }
             catch (_: ProviderUnavailableException) { DesktopSearchResult(emptyList()) }
-        val songs=if(hasStrongSongMatch(music.cards,query))emptyList() else try {
-            val filtered=tube.search(YouTubeClient.WEB_REMIX,query,params="EgWKAQIIAWoMEA4QChADEAQQCRAF",setLogin=false)
-            if(filtered.status.value==200)parseDesktopCatalogPage(json.parseToJsonElement(filtered.bodyAsText())).cards else emptyList()
-        }catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(_:Exception){emptyList()}
+        val songs=if(hasStrongSongMatch(music.cards,query)){filteredSongs.cancel();emptyList()} else filteredSongs.await()
         val best=searchWithBestSong(music.cards,songs,query)
         val merged=music.copy(cards=best,topResult=music.topResult?.takeIf{best.firstOrNull()?.key()==it.key()})
         if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
-    }
+    } }
 
     suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
         require(query.length in 1..200 && (cursor?.length?:0)<=32768)

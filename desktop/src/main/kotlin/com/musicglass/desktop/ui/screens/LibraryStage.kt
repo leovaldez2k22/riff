@@ -32,13 +32,14 @@ internal val libraryChips=listOf("All","Songs","Liked songs","Playlists","Albums
 @Composable
 internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPlayTrack:(SongItem)->Unit,
     onOpenAlbum:(String)->Unit={},onOpenArtist:(String)->Unit={},onOpenPlaylist:(String)->Unit={},
-    modifier:Modifier=Modifier,initialTab:String="Playlists") {
+    modifier:Modifier=Modifier,initialTab:String="All") {
     LaunchedEffect(state.accountAvailable){if(state.accountAvailable)dispatch(DesktopCommand.LoadAccountLibrary)}
     val motion=LocalMotionPolicy.current
     val catalog=state.catalog
     val downloadRows=state.downloads.filter{(it.job.scope to it.job.trackId)!=state.pendingRemoval}
     var selectedCategory by rememberSaveable(initialTab){
-        mutableStateOf(if(initialTab in libraryChips)initialTab else "Playlists")
+        // Owner, 21 November 2026: Library opens on All.
+        mutableStateOf(if(initialTab in libraryChips)initialTab else "All")
     }
     val likedSongs=remember(state.account){
         val page=state.account.pages[AccountLibraryKind.Favorites]
