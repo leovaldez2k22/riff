@@ -99,26 +99,29 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
 
     CompositionLocalProvider(LocalPageTint provides tone) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            // The colour, and below the cover, fade in from the sidebar's edge; the words and buttons stay sharp.
-            Box(Modifier.matchParentSize().sidebarEdgeFade().background(tone))
-            val pageWidth = maxWidth
+            // Owner, 20 November 2026: the colour and the cover run under the floating glass dock with no fade; the
+            // words, buttons and list keep [lead] clear of it.
+            Box(Modifier.matchParentSize().background(tone))
+            val lead = LocalSidebarClearance.current
+            val pageWidth = (maxWidth - lead).coerceAtLeast(RiffCollection.one)
             val pageHeight = maxHeight
             val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
             if (stacked) Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
                     CollectionCover(model, tone, square = false)
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false, onMoreBounds = { moreButton = it })
+                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false, onMoreBounds = { moreButton = it },
+                        lead = lead)
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().testTag("collection_list")) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
                         onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = RiffSpace.item, onSortBounds = { sortButton = it })
                 }
             } else Row(Modifier.fillMaxSize()) {
-                Box(Modifier.width(pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
+                Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
                     CollectionCover(model, tone)
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.matchParentSize(), onMoreBounds = { moreButton = it })
+                        onPlayCollection, dispatch, Modifier.matchParentSize(), onMoreBounds = { moreButton = it }, lead = lead)
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
@@ -158,7 +161,7 @@ private fun BoxScope.CollectionCover(model: CollectionPageModel, tone: Color, sq
     val track = model.artwork?:model.tracks.firstOrNull()
     // Owner review, 19 November: the cover fills its whole side, cropped to fit, with no empty bands above or below.
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().sidebarEdgeFade()) {
+        Box(Modifier.fillMaxSize()) {
             if (track != null) Box(Modifier.matchParentSize().trackArtwork(track, requestPixels = 2048))
             else Box(Modifier.matchParentSize().background(tone))
             // The darkening under the title first, then the sideways fade on top of it, so the cover's right edge is
@@ -180,7 +183,9 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
     actions: List<MenuAction>, onMore: () -> Unit, onDescription: () -> Unit,
     onPlayCollection: (List<SongItem>, Int) -> Unit, dispatch: HostCommandSink, modifier: Modifier,
     /** True when the title block reaches the page's bottom, under the player bar; stacked, the list is below it. */
-    overBar: Boolean = true, onMoreBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
+    overBar: Boolean = true, onMoreBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    /** The floating dock's clearance: the words start this far further in, while the cover runs under the dock. */
+    lead: androidx.compose.ui.unit.Dp = RiffDesktop.zero) {
     var saving by remember{mutableStateOf(false)}
     val snapshot=LocalDesktopHost.current?.state?.collectAsState()?.value
     val partial=model.tracks.size.toLong()<model.count||model.onLoadMore!=null
@@ -188,7 +193,7 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
         dispatch(DesktopCommand.CreatePlaylistFromTracks(name,model.tracks,snapshot?.accountToken));saving=false
     }
     // Owner review, 19 November: everything sits above the player bar, which overlays the page.
-    Column(modifier.fillMaxWidth().padding(start = RiffCollection.overPad, end = RiffCollection.overPad,
+    Column(modifier.fillMaxWidth().padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad,
             top = RiffCollection.overPad, bottom = if (overBar) RiffPlayerBar.height + RiffCollection.overPad else RiffCollection.overPad),
         verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap, Alignment.Bottom)) {
         RiffText(model.title, style = RiffPage.collectionTitle, maxLines = 2, modifier = Modifier.riseIn(0))

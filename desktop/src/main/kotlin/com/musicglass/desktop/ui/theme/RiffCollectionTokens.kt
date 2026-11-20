@@ -45,9 +45,6 @@ internal object RiffCollection {
     val listTop = 56.dp
     /** Stacked (a narrow window), the cover band takes this share of the page's height. */
     const val stackedCover = .5f
-    /** A colour page fades in over this width from the sidebar's edge (owner, 19 November), in this many steps. */
-    val sidebarFade = 120.dp
-    const val sidebarFadeStops = 12
 }
 
 /** Recovery R4.18: Encore's two sentence sizes. */

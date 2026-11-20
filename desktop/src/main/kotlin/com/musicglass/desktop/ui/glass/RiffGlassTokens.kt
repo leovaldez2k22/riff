@@ -59,7 +59,7 @@ internal object RiffLiquidSlider {
 }
 
 /** The one family of Kyant glass every surface uses (Phase 4 rule 12). The old [GlassRole] stays until Step 24. */
-internal enum class RiffGlassRole { Chrome, Card, Pill, Chip, Field, Popup, Control }
+internal enum class RiffGlassRole { Chrome, Card, Pill, Chip, Field, Popup, Control, Dock }
 
 /** What a role looks like: its lens, blur, tint, rim, corner and the colour it uses at Solid. */
 internal data class RiffGlassRoleSpec(
@@ -110,6 +110,10 @@ internal object RiffGlassRoles {
         RiffGlassRole.Control -> RiffGlassRoleSpec(1f, 0f, absoluteBlurDp = RiffLiquidSwitch.blur.value, rim = hairlineRim,
             rimWidth = RiffDesktop.hairline, corner = null, solid = RiffColors.raised,
             fixedLens = RiffLiquidSwitch.lensHeight to RiffLiquidSwitch.lensAmount)
+        // Owner, 20 November 2026: the floating sidebar. The user's own bend at the rim, a heavier blur and a dark film.
+        RiffGlassRole.Dock -> RiffGlassRoleSpec(1f, RiffSidebar.DOCK_EXTRA_BLUR, tint = RiffSidebar.dockTint,
+            tintAlpha = RiffSidebar.DOCK_TINT_ALPHA, rim = hairlineRim, rimWidth = RiffDesktop.hairline,
+            corner = RiffSidebar.dockCorner, solid = RiffColors.raised)
     }
 
     /** The role's default shape: its corner, or a full pill. */

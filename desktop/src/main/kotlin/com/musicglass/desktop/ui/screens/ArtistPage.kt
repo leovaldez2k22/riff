@@ -42,19 +42,19 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
         GlassMotion.timed(GlassMotion.ambientMs, motion), label = "artist photo scale")
     CompositionLocalProvider(LocalPageTint provides tone) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            // The colour and the photo fade in from the sidebar's edge; the words and buttons stay sharp.
-            Box(Modifier.matchParentSize().sidebarEdgeFade().background(tone))
+            // Owner, 20 November 2026: the page starts with a clean edge beside the floating glass dock.
+            Box(Modifier.matchParentSize().background(tone))
             val photoHeight = maxHeight * .5f
             val topColumns=if(maxWidth<RiffRevamp.bentoBreak)1 else 2
             RiffLazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = RiffPlayerBar.clearance)) {
                 item(key = "artist-photo") {
                     Box(Modifier.fillMaxWidth().height(photoHeight.coerceAtLeast(RiffCollection.photoMin)).testTag("artist_photo")) {
-                        if (photo != null) Box(Modifier.matchParentSize().sidebarEdgeFade().graphicsLayer {
+                        if (photo != null) Box(Modifier.matchParentSize().graphicsLayer {
                             scaleX = scale; scaleY = scale; alpha = entrance.value
                         }.trackArtwork(photo, requestPixels = 2048))
                         else Box(Modifier.matchParentSize().background(RiffColors.raised))
                         // The photo fades into the page colour over its lower 45 %.
-                        Box(Modifier.matchParentSize().sidebarEdgeFade().background(Brush.verticalGradient(
+                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
                             RiffCollection.fadeStart to Color.Transparent,
                             .82f to tone.copy(alpha = RiffOpacity.strong), 1f to tone)))
                         // A white photo would leave the white name unreadable; this scrim keeps 4.6:1 over any photo.

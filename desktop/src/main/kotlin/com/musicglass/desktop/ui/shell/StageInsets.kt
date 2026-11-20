@@ -14,6 +14,13 @@ internal data class StageInsets(val top: Dp = Dp(0f), val bottom: Dp = Dp(0f))
 
 internal val LocalStageInsets = compositionLocalOf { StageInsets() }
 
+/**
+ * Owner, 20 November 2026 (floating glass sidebar): how far a full-bleed page's words and lists keep from the window's
+ * left edge, so its artwork runs under the dock while nothing readable does. Zero for every other page, which the stage
+ * already places clear of the dock.
+ */
+internal val LocalSidebarClearance = compositionLocalOf { Dp(0f) }
+
 /** Provides the stage's insets to everything inside it. */
 @Composable
 internal fun ProvideStageInsets(top: Dp, bottom: Dp, content: @Composable () -> Unit) {

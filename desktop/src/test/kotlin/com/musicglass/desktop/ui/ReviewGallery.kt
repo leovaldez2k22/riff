@@ -104,7 +104,7 @@ internal object ReviewGallery {
                     val position = remember { mutableStateOf(positionMs) }
                     RiffPlayerHost(snapshot, position, host::dispatch) {
                         Column(Modifier.fillMaxSize()) {
-                            DesktopWorkspace(host, snapshot, position, WorkspaceLayoutCalculator.calculate(size.width.dp, size.height.dp, snapshot.inspectorTab),
+                            DesktopWorkspace(host, snapshot, position, WorkspaceLayoutCalculator.calculate(size.width.dp, size.height.dp, snapshot.inspectorTab, snapshot.sidebarWidthDp.dp),
                                 remember { FocusRequester() }, 0, null)
                         }
                     }
@@ -154,6 +154,10 @@ internal object ReviewGallery {
             }
         }
         screen("05-Playlist", at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")))
+        // Owner, 20 November 2026: the floating liquid-glass dock over a cover, wide and collapsed to its rail.
+        screen("23-Playlist-Dock", at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")))
+        screen("24-Playlist-Dock-Collapsed", at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")).copy(sidebarWidthDp = 72f))
+        screen("25-Home-Dock-Collapsed", at(WorkspaceRoute.Home).copy(sidebarWidthDp = 72f))
         screen("06-Podcasts", at(WorkspaceRoute.Podcasts))
         screen("07-Radio", at(WorkspaceRoute.Radio))
         screen("08-Downloads", at(WorkspaceRoute.Downloads))
