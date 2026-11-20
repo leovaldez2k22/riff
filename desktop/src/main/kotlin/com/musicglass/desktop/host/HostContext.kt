@@ -497,6 +497,7 @@ internal class HostContext(
                 }
             }
         } } }
+        timer.scheduleWithFixedDelay({ if(snapshot.running&&snapshot.outputDeviceId!=null) enqueue { if(snapshot.running)checkPickedOutput() } },PICK_CHECK_MS,PICK_CHECK_MS,java.util.concurrent.TimeUnit.MILLISECONDS)
         timer.scheduleAtFixedRate({ if(snapshot.running&&snapshot.isPlaying) enqueue { if(snapshot.running&&repository!=null)persist(snapshot,false) } },sessionTiming.tickMs,sessionTiming.tickMs,java.util.concurrent.TimeUnit.MILLISECONDS)
     }
     /** Actor: automatic retries stay bounded, but an explicit Play may rebuild a failed worker once. */
@@ -522,11 +523,31 @@ internal class HostContext(
             catch(_:Exception){mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error="Windows returned an invalid output device list"))}
         }
     }
-    internal fun selectOutputDevice(endpointId:String?) {
+    /** Windows' default when the current pick was made or first checked; see [pinnedOutputVerdict]. */
+    private var defaultWhenPicked:String?=null
+    private var pickCheckPending=false
+    /** Owner, 20 November (bug 7): while a device is picked in Riff, a change in Windows' sound menu takes over. */
+    internal fun checkPickedOutput() {
+        val pick=snapshot.outputDeviceId?:run{defaultWhenPicked=null;return}
+        if(pickCheckPending||audioOperationPending)return
+        pickCheckPending=true
+        audio(AudioCommand.ListOutputDevices(audioBridge.nextId()),failed={pickCheckPending=false}){result->
+            pickCheckPending=false
+            val endpoints=runCatching{decodeAudioEndpoints(checkNotNull(result.details))}.getOrNull()?:return@audio
+            if(snapshot.outputDeviceId!=pick)return@audio
+            when(val verdict=pinnedOutputVerdict(pick,endpoints,defaultWhenPicked)){
+                is PinnedOutputVerdict.Keep->defaultWhenPicked=verdict.defaultSeen
+                // A pause (an unplugged device, a failed choice) stays a pause; only what is playing carries on.
+                PinnedOutputVerdict.Clear->{defaultWhenPicked=null;selectOutputDevice(null,keepPlaying=snapshot.isPlaying)}
+            }
+        }
+    }
+    internal fun selectOutputDevice(endpointId:String?,keepPlaying:Boolean?=null) {
         val selected=checkedOutputDeviceId(endpointId)
         if(snapshot.outputDeviceId==selected)return
+        defaultWhenPicked=if(selected==null)null else snapshot.outputDevices.endpoints.firstOrNull{it.isDefault}?.id
         val generation=++outputChoiceGeneration
-        val resume=snapshot.playWhenReady||snapshot.isPlaying
+        val resume=keepPlaying?:(snapshot.playWhenReady||snapshot.isPlaying)
         val owner=positionOwner.get()
         audioOperationGeneration.incrementAndGet()
         audioOperationPending=true

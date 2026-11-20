@@ -80,3 +80,25 @@ internal fun dropSwitchedAwayRows(rows: List<AudioEvent.OutputRoute>, followingD
         !row.available && !row.interrupted && now.any { it.id == row.endpointId && !it.isDefault } && now.any { it.isDefault }
     }
 }
+
+internal sealed interface PinnedOutputVerdict {
+    /** The pick stands; [defaultSeen] is Windows' default to compare later checks with. */
+    data class Keep(val defaultSeen: String?) : PinnedOutputVerdict
+    /** Follow Windows: drop the pick. */
+    data object Clear : PinnedOutputVerdict
+}
+
+/**
+ * Owner, 20 November (bug 7, "follow Windows"): a device picked in Riff gives way to Windows. The pick is dropped once
+ * the device is no longer connected, or once Windows' default differs from the one seen when the pick was first
+ * checked ([defaultWhenPicked]; null on the first check, which only records it).
+ */
+internal fun pinnedOutputVerdict(pick: String, endpoints: List<AudioEndpoint>, defaultWhenPicked: String?): PinnedOutputVerdict {
+    if (endpoints.none { it.id == pick }) return PinnedOutputVerdict.Clear
+    val now = endpoints.firstOrNull { it.isDefault }?.id ?: return PinnedOutputVerdict.Keep(defaultWhenPicked)
+    if (defaultWhenPicked != null && now != defaultWhenPicked) return PinnedOutputVerdict.Clear
+    return PinnedOutputVerdict.Keep(now)
+}
+
+/** How often a device picked in Riff is checked against Windows (bug 7). */
+internal const val PICK_CHECK_MS = 2000L

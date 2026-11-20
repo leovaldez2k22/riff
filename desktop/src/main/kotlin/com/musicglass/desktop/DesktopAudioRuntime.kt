@@ -32,7 +32,7 @@ internal class DesktopAudioRuntime(
         if(routePolicy?.let{it.generation==command.generation&&it.enabled==command.enabled}==true)return
         routeMonitor?.close();routeMonitor=null;routePolicy=command
         if(command.enabled){val factory=routeMonitorFactory?:run{check(!injectedOutput){"Injected outputs need an injected route monitor"};OutputRouteMonitorFactory{endpoint,generation,send,failed->NativeOutputRouteMonitor(endpoint,generation,send,failed)}}
-        routeMonitor=factory.open(outputDeviceId,command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
+        routeMonitor=factory.open(if(injectedOutput)outputDeviceId else effectiveOutputId(),command.generation,routeEmit){routeEmit(AudioEvent.Fault(command.generation,0,"OUTPUT_MONITOR_FAILED","Windows output monitoring failed; toggle the route controls off and on to retry",false))}}
     }
 
     private val singKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
@@ -43,7 +43,12 @@ internal class DesktopAudioRuntime(
     private val singStaging=java.io.File(analysisDirectory.parentFile,"sing/staging")
     @Synchronized private fun configureSing(command:AudioCommand.SetSing){require(command.generation>0);if(command.generation<=singGeneration)return;singGeneration=command.generation;singEnabled=command.enabled;singRevision.incrementAndGet()}
     @Volatile private var outputDeviceId:String?=null
-    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:outputDeviceId.let{id->if(id==null)windowsDefaultFollowingOutput()else WasapiPcmOutput(id)}}, decoderFactory,
+    /**
+     * Owner, 20 November (bug 7, "follow Windows"): a device picked in Riff that is not connected is not an error; Riff
+     * plays on the Windows default instead, and watches that.
+     */
+    private fun effectiveOutputId():String?=outputDeviceId?.takeIf{id->runCatching{endpointEnumerator().any{it.id==id}}.getOrDefault(false)}
+    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:effectiveOutputId().let{id->if(id==null)windowsDefaultFollowingOutput()else WasapiPcmOutput(id)}}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)

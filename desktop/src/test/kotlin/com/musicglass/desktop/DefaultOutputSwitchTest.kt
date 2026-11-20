@@ -65,4 +65,15 @@ class DefaultOutputSwitchTest {
         assertEquals(rows, dropSwitchedAwayRows(rows, true) { unplugged }, "a device that went away is still reported")
         assertEquals(rows, dropSwitchedAwayRows(rows, false) { switched }, "a chosen device is never second-guessed")
     }
+
+    @Test fun aDevicePickedInRiffGivesWayToWindows() {
+        fun list(default: String, vararg others: String) = (listOf(AudioEndpoint(default, default, true)) + others.map { AudioEndpoint(it, it) })
+        // First check records Windows' default; the pick stands while nothing changes.
+        assertEquals(PinnedOutputVerdict.Keep("speakers"), pinnedOutputVerdict("headphones", list("speakers", "headphones"), null))
+        assertEquals(PinnedOutputVerdict.Keep("speakers"), pinnedOutputVerdict("headphones", list("speakers", "headphones"), "speakers"))
+        // The owner changes the default in Windows' sound menu: Riff follows.
+        assertEquals(PinnedOutputVerdict.Clear, pinnedOutputVerdict("headphones", list("monitor", "headphones", "speakers"), "speakers"))
+        // The picked headphones are not connected: Riff follows Windows instead of failing.
+        assertEquals(PinnedOutputVerdict.Clear, pinnedOutputVerdict("headphones", list("speakers"), "speakers"))
+    }
 }
