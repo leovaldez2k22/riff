@@ -31,6 +31,19 @@ internal object RiffSidebar {
     val newPlaylistHeight = 40.dp
     const val LABEL_FADE_OUT = .4f
     const val LABEL_FADE_IN = .6f
+    /**
+     * Owner, 20 November 2026 (sidebar concept B, "floating dock", with Kyant's liquid glass): the sidebar is a glass card
+     * this far from the window's left edge, the title bar and the player bar, and pages keep the same gap from it.
+     */
+    val dockInset = 12.dp
+    val dockCorner = 22.dp
+    /** The dark film over the glass, so white labels read over a bright cover. */
+    val dockTint = Color.Black
+    const val DOCK_TINT_ALPHA = .30f
+    /** Extra blur over the user's look, so the cover reads as colour and light rather than detail behind the words. */
+    const val DOCK_EXTRA_BLUR = 4f // the contract's ceiling for a role's extra blur
+    /** The collapse button's row at the top of the dock. */
+    val toggleRow = 36.dp
     /** A playlist cover's fallback until its artwork loads: Riff's rose, and the account picture's. */
     val coverPlaceholder = Color(0xFF9B385A)
 }

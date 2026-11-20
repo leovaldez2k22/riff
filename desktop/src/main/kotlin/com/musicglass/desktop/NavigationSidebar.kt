@@ -1,6 +1,8 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,6 +61,10 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     narrowProgress: Float = if (isCompactRail) 1f else 0f,
     sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {},
     avatarKey: String? = null,
+    /** Collapses or expands the dock; null where the window is too narrow to choose (it is always the rail there). */
+    onToggleCollapse: (() -> Unit)? = null,
+    /** True while the page under the dock is full-bleed artwork: the glass bends the page itself, not the window's wash. */
+    readsPage: Boolean = false,
 ) {
     recompositionProbe("sidebar")
     // The labels fade out over the first 40 % of narrowing and in over the last 40 % of widening (M11).
@@ -79,11 +85,20 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     var sortAnchor by remember { mutableStateOf<Rect?>(null) }
     var hovered by remember { mutableStateOf<String?>(null) }
     val narrow = narrowProgress > .5f
-    // Owner, 19 November 2026 (Home picture): the sidebar is flat on the window's wash, with no panel behind it.
-    Box(modifier.fillMaxSize().padding(RiffSidebar.panelInset)) {
+    // Owner, 20 November 2026 (concept B): a floating card of Kyant liquid glass with a hard rounded edge, replacing the
+    // flat sidebar whose wash smeared into the cover beside it.
+    val dockShape = RoundedCornerShape(RiffSidebar.dockCorner)
+    Box(modifier.fillMaxSize().riffGlass(RiffGlassRole.Dock, dockShape, readPage = readsPage)
+        .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, dockShape)
+        .padding(RiffSidebar.panelInset).testTag("sidebar_dock")) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
-                Spacer(Modifier.height(RiffDesktop.rowInset))
+                // The collapse button: top right when wide, centred over the icons on the rail.
+                Row(Modifier.fillMaxWidth().height(RiffSidebar.toggleRow), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.End) {
+                    if (onToggleCollapse != null) RiffIconButton(if (narrow) RiffIcons.ChevronRight else RiffIcons.ChevronLeft,
+                        if (narrow) "Expand sidebar" else "Collapse sidebar", onClick = onToggleCollapse)
+                }
 
                 // The five destinations, then the divider and every playlist. One lens spans both.
                 Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
