@@ -351,11 +351,27 @@ private fun PlayerColumn(
                 }
                 Row(Modifier.fillMaxWidth().riffClickable(role = Role.Button, label = "Lyrics", hover = HoverKind.None,
                     onClick = onLyrics), verticalAlignment = Alignment.CenterVertically) {
-                    RiffText(currentLyricLine(state.track.id, position) ?: state.lyricLine ?: "No lyrics",
-                        style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
-                        color = RiffColors.white.copy(alpha = RiffImmersive.lyricAlpha), maxLines = 1,
-                        modifier = Modifier.weight(1f).semantics { contentDescription = "Current lyric" })
-                    RiffText("›", style = RiffText.body, color = RiffColors.muted)
+                    // Owner, 20 November (bug 8): the phone's rules; with no lyrics the row keeps its height and stays empty.
+                    val row = currentLyricRow(state.track.id, position)
+                    Box(Modifier.weight(1f).heightIn(min = RiffImmersive.lyricRowHeight), contentAlignment = Alignment.CenterStart) {
+                        when (row) {
+                            is PlayerLyricRow.Line -> RiffText(row.text,
+                                style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
+                                color = RiffColors.white.copy(alpha = if (row.past) RiffImmersive.lyricPastAlpha else RiffImmersive.lyricAlpha),
+                                maxLines = 1, modifier = Modifier.semantics { contentDescription = "Current lyric" })
+                            is PlayerLyricRow.Gap -> androidx.compose.foundation.Canvas(Modifier
+                                .width(RiffImmersive.lyricDot * (LYRIC_GAP_DOTS * 2 - 1)).height(RiffImmersive.lyricDot)
+                                .semantics { contentDescription = "Instrumental" }) {
+                                val radius = size.height / 2f
+                                repeat(LYRIC_GAP_DOTS) { dot ->
+                                    drawCircle(Color.White.copy(alpha = .3f + .62f * lyricGapDotFill(row.progress, dot)), radius,
+                                        Offset(radius + dot * radius * 4, size.height / 2f))
+                                }
+                            }
+                            null -> Unit
+                        }
+                    }
+                    if (row != null) RiffText("›", style = RiffText.body, color = RiffColors.muted)
                 }
             }
         }
@@ -497,11 +513,14 @@ private fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: ()
 }
 
 @Composable
-private fun currentLyricLine(trackId: String, position: State<Long>): String? {
+private fun currentLyricRow(trackId: String, position: State<Long>): PlayerLyricRow? {
     val host = LocalDesktopHost.current ?: return null
     val state by host.state.collectAsState()
-    val loaded = (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId } ?: return null
-    return seekLyricLine(loaded, position.value)
+    val loaded = (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId }
+    val prepared = remember(loaded?.document) { PlayerLyrics.of(loaded?.document) } ?: return null
+    // Only a change of row recomposes what shows it.
+    val row by remember(prepared, loaded?.offsetMs) { derivedStateOf { prepared.rowAt(position.value + (loaded?.offsetMs ?: 0L)) } }
+    return row
 }
 
 /**
