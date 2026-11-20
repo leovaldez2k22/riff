@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -41,4 +42,17 @@ internal val LocalPageTint = androidx.compose.runtime.compositionLocalOf { RiffC
             colour?.let{value=it}
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=track.dominantColor}
     }
+}
+
+/**
+ * Owner, 20 November (bug 6): the top bar's band takes the colour of the album, playlist or artist page under it. A page
+ * with a tone registers it here while it is shown; elsewhere the band stays black.
+ */
+internal class TopBarTone { var color by androidx.compose.runtime.mutableStateOf<Color?>(null) }
+internal val LocalTopBarTone = androidx.compose.runtime.staticCompositionLocalOf<TopBarTone?> { null }
+@Composable internal fun ShareToneWithTopBar(tone: Color) {
+    val bar = LocalTopBarTone.current ?: return
+    val latest by androidx.compose.runtime.rememberUpdatedState(tone)
+    androidx.compose.runtime.SideEffect { bar.color = tone }
+    androidx.compose.runtime.DisposableEffect(bar) { onDispose { if (bar.color == latest) bar.color = null } }
 }

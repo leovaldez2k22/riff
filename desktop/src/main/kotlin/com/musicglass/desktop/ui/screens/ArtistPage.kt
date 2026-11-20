@@ -49,6 +49,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
     val scale by animateFloatAsState(if (motion.reduced) 1f else 1.03f - .03f * entrance.value,
         GlassMotion.timed(GlassMotion.ambientMs, motion), label = "artist photo scale")
     val lead = LocalSidebarClearance.current
+    ShareToneWithTopBar(tone)
     CompositionLocalProvider(LocalPageTint provides tone) {
         BoxWithConstraints(modifier.fillMaxSize().background(ground)) {
             val photoHeight = (maxHeight * .5f).coerceAtLeast(RiffCollection.photoMin)

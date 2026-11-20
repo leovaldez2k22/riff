@@ -275,6 +275,7 @@ fun main(rawArgs: Array<String>) {
                 val searchFocusRequester = remember { FocusRequester() }
                 var searchFocusGeneration by remember { mutableIntStateOf(0) }
                 val typing=remember {TypingState()}
+                val topBarTone=remember {TopBarTone()}
                 var showShortcuts by remember {mutableStateOf(false)}
                 var lastAudibleVolume by remember {mutableFloatStateOf(.8f)}
                 SideEffect {windowKeyHandler.set {event->
@@ -346,7 +347,8 @@ fun main(rawArgs: Array<String>) {
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
                     LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,hostSnapshot.frostedGlass,hostSnapshot.frostIntensity),
-                    LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui)
+                    LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui),
+                    LocalTopBarTone provides topBarTone
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
                     RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
@@ -367,9 +369,13 @@ fun main(rawArgs: Array<String>) {
                         // G5: the always-black gradient and title bar belong to the main window only; the mini-player
                         // fills its own window with the song's tone, so no black band or caption bar sits over it.
                         if (hostSnapshot.windowMode == WindowMode.Main) {
+                        // Owner, 20 November (bug 6): the band follows the album, playlist or artist page under it.
+                        val barTone by androidx.compose.animation.animateColorAsState(
+                            topBarTone.color.takeUnless { hostSnapshot.playerOpen } ?: androidx.compose.ui.graphics.Color.Black,
+                            GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar tone")
                         Box(
                             Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak)))
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
                         )
                         TitleBar(
                             TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
