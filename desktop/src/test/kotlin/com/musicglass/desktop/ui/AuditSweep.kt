@@ -162,6 +162,11 @@ internal object AuditSweep {
             "PlayerLyrics" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics),
             "PlayerDj" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.DjOrder),
             "Notice" to at(WorkspaceRoute.Home).copy(notificationMessage = "Added 3 songs to the queue"),
+            "HomeLoading" to at(WorkspaceRoute.Home).copy(homeFeed = com.musicglass.data.PageState.Loading),
+            "HomeFailed" to at(WorkspaceRoute.Home).copy(homeFeed = com.musicglass.data.PageState.Failed("offline", true)),
+            "HomeEmpty" to at(WorkspaceRoute.Home).copy(homeFeed = com.musicglass.data.PageState.Empty),
+            "SignedOut" to at(WorkspaceRoute.Home).copy(accountState = AccountState.SignedOut),
+            "AccountOut" to at(WorkspaceRoute.Account).copy(accountState = AccountState.SignedOut),
             "MiniCompact" to at(WorkspaceRoute.Home).copy(windowMode = WindowMode.MiniCompact),
             "MiniExpanded" to at(WorkspaceRoute.Home).copy(windowMode = WindowMode.MiniExpanded),
         ).filterKeys { only == null || it in only.split(',') }
