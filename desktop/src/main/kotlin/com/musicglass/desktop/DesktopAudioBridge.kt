@@ -60,6 +60,14 @@ internal class DesktopAudioBridge(
     private var worker: Process? = null
     private var generation = 0L
     val connectionGeneration:Long get()=synchronized(lifecycle){generation}
+    /**
+     * Owner, 21 November 2026 (the clock stuck at 0:00 while music played): the connection's number and when it started,
+     * readable without the lifecycle lock, so the host's actor can tell a new worker (whose timeline starts again at 1)
+     * without waiting on a restart.
+     */
+    @Volatile var liveGeneration=0L; private set
+    @Volatile var connectionStartedNanos=0L; private set
+    private fun published(){ liveGeneration=generation; connectionStartedNanos=System.nanoTime() }
     val connected:Boolean get()=synchronized(lifecycle){local!=null||worker?.isAlive==true}
     val workerPid: Long? get() = worker?.pid()
     private var output: DataOutputStream? = null
@@ -100,7 +108,7 @@ internal class DesktopAudioBridge(
     }
     private fun ensureWorker() = synchronized(lifecycle) {
         check(!closed) { "Audio bridge is closed" }
-        if (runtimeFactory != null) { if (local == null) {local = runtimeFactory.invoke(::event);generation++}; return@synchronized }
+        if (runtimeFactory != null) { if (local == null) {local = runtimeFactory.invoke(::event);generation++;published()}; return@synchronized }
         if (worker?.isAlive == true) return@synchronized
         check(worker == null) { "Audio worker exited; recreate the connection before retrying" }
         val appExecutable = System.getProperty("jpackage.app-path")?.let(::File)
@@ -116,6 +124,7 @@ internal class DesktopAudioBridge(
                 "-Driff.data.dir=${DesktopPaths.root.absolutePath}", "-cp", workerClassPath, workerMainClass)
         }.also{inspectLaunch?.invoke(it)}.redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val connectionGeneration=++generation
+        published()
         worker = process
         output = DataOutputStream(BufferedOutputStream(process.outputStream))
         Thread({

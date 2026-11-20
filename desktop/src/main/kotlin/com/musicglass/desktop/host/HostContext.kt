@@ -220,7 +220,25 @@ internal class HostContext(
      */
     internal val positionOwner=java.util.concurrent.atomic.AtomicLong()
     @Volatile internal var audioOperationPending=false
-    internal var lastEpoch = 0L
+    /**
+     * The newest timeline epoch seen from the current worker. Owner, 21 November 2026: each worker counts its epochs from
+     * 1, and only two restart paths reset this, so after the Music session's restart every anchor looked stale and the
+     * clock stayed at 0:00 while music played (the queue revision floor had the same flaw). The value now belongs to one connection and starts again on any new one;
+     * anchors made before that connection started are still refused (workerStartedNanos).
+     */
+    internal var lastEpoch: Long
+        get() { followConnection(); return epochValue }
+        set(value) { followConnection(); epochValue = value }
+    private var epochValue = 0L
+    private var epochConnection = -1L
+    private fun followConnection() {
+        val connection = audioBridge.liveGeneration
+        if (connection == epochConnection) return
+        epochConnection = connection; epochValue = 0
+        // The new worker's queue revisions and load epochs start low too; old floors would hide its current entry.
+        anchorRevisionFloor = 0; engineEpoch = 0
+        workerStartedNanos = maxOf(workerStartedNanos, audioBridge.connectionStartedNanos)
+    }
     // --- PLAN.md Task 2.11: queue changes go through planAudio ---
     /** What the engine has confirmed: its entries, their source keys, and whether it holds a queue at all. */
     @Volatile internal var engineView=QueueView(emptyList(),null,engine=EngineQueue.Cold)
