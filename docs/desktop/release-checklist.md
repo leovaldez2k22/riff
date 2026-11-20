@@ -8,6 +8,7 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 - [ ] Automix overhaul, cache reduction, Wi-Fi sync and misc updates merged, in that order (0.40.0 scope, 14 November).
 - [ ] Phases 6–8 owner screen and listening sessions done; Phase 4 and Task 5.13 physical checks done.
 - [ ] Task 11.2 file associations: only accepted codecs, nothing taken over silently; "Open with Riff" reaches the running instance on a clean VM.
+  - Build the installer with `:desktop:packageRiffMsi` (output `desktop/build/riff-installer/`), never Compose's `packageMsi`, whose installer lacks the native DLLs and the audio worker.
 - [ ] Task 11.5 install helper and rollback tested with test keys on a clean VM. Updating stays disabled until this passes.
 - [ ] Task 11.6 keyboard-only journey, reduced motion and NVDA journey (owner).
 - [ ] Task 11.7 screen acceptance: UI-01 to UI-17 have evidence or a recorded hold.
