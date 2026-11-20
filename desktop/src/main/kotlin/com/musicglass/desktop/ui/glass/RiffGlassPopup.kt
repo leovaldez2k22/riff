@@ -175,7 +175,7 @@ internal fun RiffGlassPopup(
     if (!expanded && !visible) return
     val margin = with(density) { RiffGlassRoles.popupMargin.roundToPx() }
     // Audit S6 (owner, 20 November): one usable height, from the visible 72 dp bar, both to place the panel and to cap it.
-    val bottomInset = if (clearPlayerBar) with(density) { (RiffPlayerBar.height + RiffDesktop.panelRadius).roundToPx() } else 0
+    val bottomInset = if (clearPlayerBar) with(density) { (RiffPlayerBar.footprint + RiffDesktop.panelRadius).roundToPx() } else 0
     val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val position = remember(anchor, placement, window, clearPlayerBar, veil, unfoldFrom, margin, bottomInset) {
         object : androidx.compose.ui.window.PopupPositionProvider {

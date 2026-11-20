@@ -195,7 +195,7 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
     }
     // Owner review, 19 November: everything sits above the player bar, which overlays the page.
     Column(modifier.fillMaxWidth().padding(start = lead + RiffCollection.overPad, end = RiffCollection.overPad,
-            top = RiffCollection.overPad, bottom = if (overBar) RiffPlayerBar.height + RiffCollection.overPad else RiffCollection.overPad),
+            top = RiffCollection.overPad, bottom = if (overBar) RiffPlayerBar.footprint + RiffCollection.overPad else RiffCollection.overPad),
         verticalArrangement = Arrangement.spacedBy(RiffCollection.detailGap, Alignment.Bottom)) {
         RiffText(model.title, style = RiffPage.collectionTitle, maxLines = 2, modifier = Modifier.riseIn(0))
         if (model.kind == "album") RiffText(model.subtitle, style = RiffText.body.copy(fontSize = RiffCollection.artistSize),
@@ -294,7 +294,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
             style = RiffText.subtitle, color = RiffColors.muted,
             modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item, bottom = RiffSpace.item))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = RiffPlayerBar.height + RiffSpace.item)) {
+            contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
             items(rows, key = { model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { row ->
                 CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
                     onPlay = onPlay, dispatch = dispatch)

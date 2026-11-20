@@ -11,10 +11,12 @@ internal object RiffPlayerBar {
     val height = 72.dp
     /** Owner, 20 November 2026: the held seek thumb, the phone's 24 by 12 dp (`seekThumbSpace` twice by once). */
     val seekThumb = androidx.compose.ui.unit.DpSize(24.dp, 12.dp)
-    /** Audit A6/S2 (owner, 20 November): scroll space after a page's last item, so it scrolls clear of the bar. */
-    val clearance = 84.dp
-    /** Between the window's bottom edge and the bar. */
+    /** Between the window's bottom edge (and its sides) and the bar: the sidebar card's gap (owner, 20 November 2026). */
     val float = 12.dp
+    /** What the floating bar takes from the bottom of the window: the bar and its gap under it. */
+    val footprint = height + float
+    /** Audit A6/S2 (owner, 20 November): scroll space after a page's last item, so it scrolls clear of the bar. */
+    val clearance = footprint + 12.dp
     /** From the sidebar's right edge (and the window's right edge) to the bar. */
     val sideGap = 12.dp
     /** The left block: previous, play, next and the time. */
@@ -24,10 +26,12 @@ internal object RiffPlayerBar {
     val textMax = 360.dp
     /** The seek bar's touch strip is centred on the bar's top edge. */
     val seekOverhang = 12.dp
-    /** Square: the bar runs edge to edge (Kyant's lens needs a rounded shape, so a zero radius). */
-    val corner = 0.dp
-    /** The black veil inside the bar's glass. */
-    const val veil = .58f
+    /**
+     * Owner, 20 November 2026 ("the mini player bar should have liquid glass as well"): a floating card of Kyant's liquid
+     * glass with the sidebar card's corner, so the lens bends the page at its rounded edge. It was a square strip under a
+     * 58 % black veil, which hid the glass.
+     */
+    val corner = 22.dp
     val artwork = 52.dp
     val artworkCorner = 8.dp
     /** The seek bar's own limit. */

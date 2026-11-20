@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.focusable
@@ -87,9 +88,11 @@ internal fun PlayerBar(
     var menuRequests by remember { mutableIntStateOf(0) }
     var moreButton by remember { mutableStateOf<Rect?>(null) }
     // Owner, 19 November 2026 (Home picture): one full-width strip along the window's bottom, frosted over the page.
-    RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxSize(), RoundedCornerShape(RiffPlayerBar.corner), readPage = true) {
-        // A dark veil inside the glass, so the page behind reads as colour, not as words under the bar's own text.
-        Row(Modifier.fillMaxSize().background(Color.Black.copy(alpha = RiffPlayerBar.veil))
+    // The sidebar card's glass: its lens, extra blur and dark film keep the page behind as colour, not words.
+    val barShape = RoundedCornerShape(RiffPlayerBar.corner)
+    RiffGlassSurface(RiffGlassRole.Dock, Modifier.fillMaxSize()
+        .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, barShape), barShape, readPage = true) {
+        Row(Modifier.fillMaxSize()
             .onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {
             // Left: previous, the play circle, next, then "position / length".
@@ -197,7 +200,8 @@ internal fun PlayerBar(
         }
     }
     // The seek bar along the bar's top edge, full width, as in the picture; its lyric still floats above while dragging.
-    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().offset(y = -RiffPlayerBar.seekOverhang)) {
+    Box(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(horizontal = RiffPlayerBar.corner)
+        .offset(y = -RiffPlayerBar.seekOverhang)) {
         PlayerTimeline(position, currentTrack.durationMs, onSeek, null, null,
             seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false)
     }
