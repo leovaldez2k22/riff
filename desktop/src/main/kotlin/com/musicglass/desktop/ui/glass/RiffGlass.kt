@@ -37,17 +37,24 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     val spec = RiffGlassRoles.of(role)
     val backdrop = LocalRiffBackdrop.current
     val density = LocalDensity.current.density
-    // A pop-up bends the page under it, not the shell artwork: it reads the stage's layer when there is one.
+    // A pop-up, and any surface floating over the page, bends the page under it as well as the shell's background.
     val readsPage = (role == RiffGlassRole.Popup || readPage) && backdrop?.page != null
-    val layer = if (readsPage) backdrop!!.page else backdrop?.kyant
+    // Owner, 20 November 2026 ("make sure the background updates"): glass over the page bends the live page AND the
+    // window's background under it, both re-recorded every frame, so scrolling content and a new song's colour move
+    // through the glass. It used to read one layer or the other, so a pop-up lost the background and the sidebar the page.
+    val shell = backdrop?.kyant
+    val both = readsPage && shell != null
+    val combined = if (both) com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell!!, backdrop!!.page!!) else null
+    val layer: com.kyant.backdrop.Backdrop? = combined ?: if (readsPage) backdrop!!.page else shell
     if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
         val fill = tint ?: spec.solid
         return this.clip(shape).background(fill, shape)
     }
-    DisposableEffect(backdrop, readsPage) {
-        if (readsPage) backdrop.pageReaders++ else backdrop.kyantReaders++
-        onDispose { if (readsPage) backdrop.pageReaders-- else backdrop.kyantReaders-- }
+    DisposableEffect(backdrop, readsPage, both) {
+        if (readsPage) backdrop.pageReaders++
+        if (!readsPage || both) backdrop.kyantReaders++
+        onDispose { if (readsPage) backdrop.pageReaders--; if (!readsPage || both) backdrop.kyantReaders-- }
     }
     val lensSpec = glassLensFor(role, style)
     val blurDp = glassBlurFor(role, style)

@@ -101,7 +101,6 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         // width. Pages stay clear of the card; album and playlist covers run under it.
         val dockInset=RiffSidebar.dockInset
         val clearance=dockInset+sidebarWidth+dockInset
-        val fullBleedNow=runsUnderDock(hostSnapshot.currentRoute,hostSnapshot.catalogRequest,hostSnapshot.catalogPage)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -202,7 +201,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     onToggleCollapse = if (windowNarrow) null else ({
                         host.dispatch(DesktopCommand.SetSidebarWidth(dockToggleWidth(narrow, lastWide.value).value))
                     }),
-                    readsPage = fullBleedNow)
+                    readsPage = true)
 
             }
 

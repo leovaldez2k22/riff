@@ -63,9 +63,9 @@ class RiffGlassKitTest {
 
     @Test fun everyRoleRegistersExactlyOneReaderAtFullAndNoneAtSolid() {
         for (role in RiffGlassRole.entries) {
-            // A pop-up bends the page, so it reads the stage's layer instead of the shell's.
-            assertEquals(if (role == RiffGlassRole.Popup) 0 to 1 else 1 to 0, readersAfterComposing(role, GlassQuality.Full),
-                "$role at Full reads one backdrop")
+            // A pop-up bends the page and the background under it, so it reads both layers.
+            assertEquals(if (role == RiffGlassRole.Popup) 1 to 1 else 1 to 0, readersAfterComposing(role, GlassQuality.Full),
+                "$role at Full reads its backdrop (a pop-up reads the page and the background, owner 20 November)")
             assertEquals(0 to 0, readersAfterComposing(role, GlassQuality.Solid), "$role at Solid reads nothing")
         }
     }
