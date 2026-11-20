@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -216,7 +217,8 @@ internal fun RiffFullPlayer(
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose)
+                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
+                                heightShare = RiffImmersive.controlsHeightShare)
                         }
                     }
                 }
@@ -288,18 +290,18 @@ private fun PlayerColumn(
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
-    partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {},
+    partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {}, heightShare: Float = 1f,
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
-    val scale = (controlsWidth / RiffImmersive.controlReferenceWidth)
+    // Owner, 21 November 2026: the controls are the phone's column, laid out at its 328 dp and scaled as one block
+    // (phoneScaled), so text, gaps and icons keep the phone's proportions and the block fits the bottom of the column.
+    val scale = (RiffImmersive.phoneColumn / RiffImmersive.controlReferenceWidth)
         .coerceIn(RiffImmersive.minControlScale, RiffImmersive.maxControlScale)
     val target = RiffImmersive.circle * scale
     val accessory = RiffImmersive.accessoryGlyph * scale
     // Owner, 21 November 2026: the seek bar, times, transport, volume and bottom row are the phone's, scaled together by
     // how much wider this column is than the phone's 328 dp one, so they keep the phone's proportions at every size.
-    val transportZoom = (controlsWidth / RiffImmersive.phoneColumn)
-        .coerceIn(RiffImmersive.minPhoneZoom, RiffImmersive.maxPhoneZoom)
-        .coerceAtMost(controlsWidth / (RiffImmersive.toggleSlot * 2 + RiffImmersive.skipSlot * 2 + RiffImmersive.playSlot))
+    val transportZoom = 1f
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
         val start = .12f + index * .1f
         val shown = motionRamp(carry, start, (start + .45f).coerceAtMost(1f))
@@ -315,7 +317,7 @@ private fun PlayerColumn(
             TurntableStage(state.track, artwork, state.shape, state.playing, state.saved || state.accountLike, position,
                 partner, partnerPosition, onSeek, onTogglePlay, onNext, onPrevious, onLike, Modifier.fillMaxSize())
         }
-        Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.block),
+        Column(Modifier.phoneScaled(heightShare).fillMaxWidth().padding(vertical = RiffSpace.block),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
@@ -494,6 +496,31 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
     val state by host.state.collectAsState()
     val loaded = (state.lyricsState as? LyricsLoadState.Loaded)?.takeIf { state.lyricsTrackId == trackId } ?: return null
     return seekLyricLine(loaded, position.value)
+}
+
+/**
+ * Owner, 21 November 2026: lays the controls out at the phone's column width and scales the whole block, as a picture
+ * would scale, to fit: no wider than the column, no taller than [heightShare] of it, between the phone zoom limits (the
+ * width always wins). The block is centred across the column.
+ */
+internal fun Modifier.phoneScaled(heightShare: Float): Modifier = layout { measurable, constraints ->
+    val base = RiffImmersive.phoneColumn.roundToPx()
+    val natural = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = base, maxWidth = base))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else base
+    val zoom = phoneZoom(width.toFloat(), if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.POSITIVE_INFINITY,
+        base.toFloat(), natural.height.toFloat(), heightShare)
+    val height = (natural.height * zoom).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(width, height) {
+        natural.placeWithLayer(((width - natural.width * zoom) / 2f).roundToInt(), 0) {
+            scaleX = zoom; scaleY = zoom; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+        }
+    }
+}
+
+/** The block's scale for a column [width] by [height] when it is [base] wide and [natural] tall at the phone's size. */
+internal fun phoneZoom(width: Float, height: Float, base: Float, natural: Float, heightShare: Float): Float {
+    val byHeight = height * heightShare / natural.coerceAtLeast(1f)
+    return byHeight.coerceIn(RiffImmersive.minPhoneZoom, RiffImmersive.maxPhoneZoom).coerceAtMost(width / base.coerceAtLeast(1f))
 }
 
 /** Owner, 21 November 2026: elapsed on the left, the quality in the middle and the time left on the right, as on the phone. */
