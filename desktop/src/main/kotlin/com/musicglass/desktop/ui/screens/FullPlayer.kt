@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -168,7 +169,8 @@ internal fun RiffFullPlayer(
                  val splitPx = squarePx.takeUnless { stacked }
                  Box(Modifier.matchParentSize().graphicsLayer { alpha = carry }.background(tone)) {
                      Box(Modifier.matchParentSize().playerArtworkBackdrop(artwork, coverOpacity, splitPx))
-                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity))
+                     val light = remember(artwork) { artwork?.let { runCatching { it.edgeLightness() }.getOrDefault(0f) } ?: 0f }
+                     Box(Modifier.matchParentSize().playerArtworkScrim(splitPx, coverOpacity, light))
                  }
                 // The square's final place, reported by an invisible spacer, for the morph's target and the fade.
                 Box(Modifier.offset { IntOffset(targetTopLeft.x.roundToInt(), targetTopLeft.y.roundToInt()) }
@@ -183,8 +185,7 @@ internal fun RiffFullPlayer(
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
                         with(density) { (RiffDesktop.captionRowHeight + RiffSpace.item).toPx() }.roundToInt()) }
-                    .size(RiffImmersive.closeSize).clip(CircleShape)
-                    .background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                    .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
                     .semantics { contentDescription = "Close the player" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
@@ -194,8 +195,7 @@ internal fun RiffFullPlayer(
                 // the top-right corner, across from the close button.
                 Box(Modifier.align(Alignment.TopEnd)
                     .padding(top = RiffDesktop.captionRowHeight + RiffSpace.item, end = RiffSpace.screenEdge)
-                    .size(RiffImmersive.closeSize).clip(CircleShape)
-                    .background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                    .size(RiffImmersive.closeSize).playerCornerButton()
                     .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Mini-player", onClick = onMiniPlayer)
                     .semantics { contentDescription = "Mini-player" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.Mini, tint = RiffColors.white, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
@@ -771,3 +771,10 @@ internal fun RiffPlayerHost(
 
 /** Smoothstep from opaque at 0 to clear at 1. */
 private fun smoothFade(x: Float): Float = 1f - x * x * (3f - 2f * x)
+
+/** Owner, 20 November: the corner buttons stay visible on a white cover, with a shadow and a dark halo under the glass. */
+internal fun Modifier.playerCornerButton(): Modifier =
+    shadow(RiffImmersive.buttonShadow, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+        .clip(CircleShape)
+        .background(Color.Black.copy(alpha = RiffImmersive.buttonHalo))
+        .background(RiffColors.white.copy(alpha = RiffHome.softFill))

@@ -36,6 +36,14 @@ internal object RiffImmersive {
     const val backdropEdgeShare = .25f
     const val backdropDarkening = .68f
     const val backdropDarkenSpan = .42f
+    /** Owner, 20 November: words were unreadable over light covers. A light edge darkens harder and sooner. */
+    const val lightBackdropDarkening = .86f
+    const val lightBackdropDarkenSpan = .1f
+    const val lightEdgeFrom = .42f
+    const val lightEdgeTo = .8f
+    /** The ⌄ and mini-player buttons: a dark halo and a shadow, so a white cover cannot hide them. */
+    val buttonShadow = 8.dp
+    const val buttonHalo = .26f
     val volumeThumb = 10.dp
     val volumeTrack = 2.dp
     val accessoryGlyph = 24.dp
