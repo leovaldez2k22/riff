@@ -45,6 +45,15 @@ internal class DesktopAudioBridge(
     }
     private val ids = AtomicLong()
     private val pending = ConcurrentHashMap<Long, CompletableFuture<AudioResult>>()
+    /** Which connection each waiting request was written to, so losing or replacing that connection fails it at once. */
+    private val pendingOn = ConcurrentHashMap<Long, Long>()
+    /** Owner, 21 November 2026: a request whose connection another thread replaced before it was answered. */
+    private class ConnectionReplaced : IOException("Audio worker restarted before it answered")
+    private fun failPendingOn(connection: Long, error: () -> IOException) {
+        pendingOn.entries.filter { it.value == connection }.forEach { (id, _) ->
+            pendingOn.remove(id); pending.remove(id)?.completeExceptionally(error())
+        }
+    }
     private val lifecycle = Any()
     private val writeLock = Any()
     @Volatile private var closed = false
@@ -119,7 +128,9 @@ internal class DesktopAudioBridge(
                 }
             } catch (t: Exception) {
                 if (!closed && connectionGeneration==generation) event(AudioEvent.Fault(ids.incrementAndGet(), 0, "WORKER_LOST", "Audio worker connection was lost", true))
-                if(connectionGeneration==generation) {pending.values.forEach { it.completeExceptionally(IOException("Audio worker disconnected")) }; pending.clear()}
+                // Every request written to this connection fails now, even when another connection has replaced it:
+                // before, those requests waited out their full timeout (up to 180 s) after a restart.
+                failPendingOn(connectionGeneration) { IOException("Audio worker disconnected") }
             }
         }, "RiffWorkerReader").apply { isDaemon = true; start() }
     }
@@ -137,13 +148,16 @@ internal class DesktopAudioBridge(
         // playback lane, and the Music session's sign-in checks). A command from one could reach a worker the other had
         // just started, before that worker's handshake, and the worker refused it. Every command now goes only to a
         // connection that has finished its handshake; if it has not, this handshakes first, whoever restarted it.
+        // A request the restart cut off (ConnectionReplaced) goes again, once, on the new connection after its handshake.
         repeat(HANDSHAKE_ATTEMPTS) {
             exchange(command, timeoutSeconds, needsHandshake = true)?.let { return afterCommand(command, it) }
             synchronized(handshakeLock) {
                 if (handshakeGeneration != connectionGeneration) {
                     ensureWorker()
+                    val before = connectionGeneration
                     val handshake = sendCommand(AudioCommand.Handshake(nextId(), AudioProtocol.BUILD_ID, java.security.SecureRandom().nextLong()))
-                    if (!handshake.success) return AudioResult(command.requestId, false, 0, handshake.error ?: "Audio worker handshake failed")
+                    if (!handshake.success && connectionGeneration == before)
+                        return AudioResult(command.requestId, false, 0, handshake.error ?: "Audio worker handshake failed")
                 }
             }
         }
@@ -159,20 +173,26 @@ internal class DesktopAudioBridge(
     /**
      * Writes [command] to the current worker and waits for its result. With [needsHandshake], returns null without writing
      * when the current connection has not finished its handshake. The check and the write happen under the lifecycle lock,
-     * so a restart cannot slip in between them.
+     * so a restart cannot slip in between them. A command the restart cut off returns null too, to be sent again.
      */
     private fun exchange(command: AudioCommand, timeoutSeconds: Long?, needsHandshake: Boolean): AudioResult? {
         val done = CompletableFuture<AudioResult>(); pending[command.requestId] = done
         try {
             val sentOn = synchronized(lifecycle) {
                 if (needsHandshake && handshakeGeneration != generation) return null
+                pendingOn[command.requestId] = generation
                 synchronized(writeLock) { AudioIpcTransport.writeCommand(checkNotNull(output), command) }
                 generation
             }
-            val result = done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS)
+            val result = try {
+                done.get(timeoutSeconds ?: when(command){is AudioCommand.Shutdown->5L;is AudioCommand.LoadQueue->180L;else->120L}, TimeUnit.SECONDS)
+            } catch (e: ExecutionException) {
+                if (needsHandshake && e.cause is ConnectionReplaced) return null
+                throw e
+            }
             if (command is AudioCommand.Handshake && result.success) handshakeGeneration = sentOn
             return result
-        } finally { pending.remove(command.requestId) }
+        } finally { pending.remove(command.requestId); pendingOn.remove(command.requestId) }
     }
 
     private val postedVolume = java.util.concurrent.atomic.AtomicReference<AudioCommand.SetVolume?>()
@@ -198,6 +218,7 @@ internal class DesktopAudioBridge(
     /** Fault recovery recreates only this app's owned worker; the controller replays durable intent paused. */
     fun restartWorker() = synchronized(lifecycle) {
         check(!closed)
+        failPendingOn(generation) { ConnectionReplaced() }
         generation++
         mutableVisualizer.value=null
         output?.runCatching { close() };output=null
