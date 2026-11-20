@@ -231,7 +231,7 @@ private class OutputProbe {
     val provider = DefaultAudioSink.AudioTrackProvider { config, attributes, session, _ ->
         val bytes = Util.getPcmFrameSize(config.encoding, Integer.bitCount(config.channelConfig))
         ProbeTrack(attributes.getPlatformAudioAttributes(), Util.getAudioFormat(config.sampleRate, config.channelConfig, config.encoding),
-            config.bufferSize, session, bytes, config.sampleRate, this).also { synchronized(this) { track = it; marks.clear() } }
+            config.bufferSize, session, bytes, config.sampleRate, this).also { synchronized(this) { newTrack(it) } }
     }
 
     val stage = object : BaseAudioProcessor() {
@@ -251,8 +251,20 @@ private class OutputProbe {
         if (marks.size > 64) marks.removeAt(0)
     }
 
+    /**
+     * Media3 1.11 releases the track at a seek and makes the next one at its next write, so the seek's mark is taken
+     * against the old track: marks after the old track's last frame carry over to the new one's frame 0.
+     */
+    @Synchronized private fun newTrack(t: ProbeTrack) {
+        val old = track
+        val kept = if (old == null) emptyList() else marks.filter { it[0] >= old.written }.map { doubleArrayOf(0.0, it[1], it[2]) }
+        marks.clear(); marks += kept
+        track = t
+    }
+
     /** The track's count went back to 0: marks with frames written after them are gone; later ones start at 0. */
     @Synchronized fun trackFlushed(t: ProbeTrack) {
+        if (t !== track) return // an old track flushed on its way out (release)
         flushes++
         val at = t.written.toDouble()
         val kept = marks.filter { it[0] >= at }.map { doubleArrayOf(0.0, it[1], it[2]) }
