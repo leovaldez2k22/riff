@@ -30,22 +30,27 @@ internal object RiffTurntable {
     const val needleEnd = .39f
 
     // The straight tonearm: its pivot sits up and to the right of the record; lengths are shares of R.
-    const val pivotX = 1.13f
-    const val pivotY = -.80f
-    const val armLength = 1.30f
+    const val pivotX = .96f
+    const val pivotY = -.755f
+    const val armLength = 1.20f
     const val armTube = .022f
-    const val armBehind = .20f
-    const val counterweightStart = .19f
+    const val armBehind = .22f
+    const val counterweightStart = .20f
     const val counterweightEnd = .33f
-    const val counterweightThickness = .085f
-    const val knurls = 9
+    const val counterweightThickness = .094f
+    const val knurls = 7
+    const val knurlBand = .23f
     const val headshellStart = .84f
     const val headshellWidth = .07f
     const val cartridgeLength = .11f
     const val cartridgeWidth = .05f
     const val fingerLift = .07f
-    const val bearing = .085f
     const val bearingBase = .135f
+    const val bearingAxle = .16f
+    const val bearingShoulder = .105f
+    const val bearingThickness = .037f
+    const val mountTabLength = .29f
+    const val mountTabWidth = .078f
     const val screw = .012f
     const val armRestX = 1.13f
     const val armRestY = .24f
@@ -65,21 +70,24 @@ internal object RiffTurntable {
 
     // Vinyl, grooves and sheen.
     val vinylDeep = Color(0xFF070708)
-    val vinylBody = Color(0xFF141417)
+    val vinylBody = Color(0xFF101013)
     val mat = Color(0xFF1C1B1E)
     val matRim = Color(0xFF2A292D)
-    const val grooveBright = .075f
+    const val grooveBright = .055f
     const val grooveDim = .02f
-    const val grooveGlint = .11f
-    const val runOutSheen = .06f
+    const val grooveGlint = .038f
+    const val runOutSheen = .028f
     const val lipLight = .22f
     const val lipDark = .5f
-    const val sheen = .16f
+    const val sheen = .27f
+    const val sheenSurface = .42f
+    const val sheenFalloff = .28f
+    const val noReflection = 0f
+    val sheenKey = Color(0xFFE6ECFF)
+    val sheenBounce = Color(0xFFC481AD)
     /** The two light bands' half-width in degrees, and where they sit (fixed to the window, not the record). */
-    const val sheenSpread = 16f
-    const val sheenOpposite = .1f
-    /** White at no strength, so the sheen fades without a grey fringe. */
-    const val clear = 0f
+    const val sheenSpread = 12f
+    const val sheenOpposite = .10f
     const val sheenAngle = 222f
 
     // Label.
@@ -101,14 +109,18 @@ internal object RiffTurntable {
     val metalMid = Color(0xFFA6A8AF)
     val metalDark = Color(0xFF4A4C52)
     val metalShadow = Color(0xFF26272B)
+    val graphite = Color(0xFF34353B)
     val cartridge = Color(0xFF111113)
     val cartridgeEdge = Color(0xFF3A3A3F)
+    const val screwSlotHighlight = .55f
+    const val knurlShadow = .55f
+    const val knurlHighlight = .65f
     val screwColour = Color(0xFF2E2F33)
 
     // Section rings (6): smooth glossy bands where each part of the song begins, and the tag naming the part.
     const val ringBand = .016f
-    const val ringEdge = .30f
-    const val ringSheen = .12f
+    const val ringEdge = .085f
+    const val ringSheen = .045f
     const val ringLit = .55f
     const val ringGloss = .5f
     /** A click this close to a ring, as a share of R, jumps to it. */
@@ -138,16 +150,13 @@ internal object RiffTurntable {
     const val dustSpecks = 18
     const val dust = .35f
 
-    // Motion: 33⅓ rpm is 200 degrees a second; the record slows to a stop on pause and spins back up on play.
-    const val degreesPerSecond = 200f
+    // Motion: the record slows to a stop on pause and spins back up on play.
     /** One rpm is six degrees a second (8: the spin follows the song's tempo). */
     const val degreesPerRpmSecond = 6f
     const val spinUpMs = 700
     const val spinDownMs = 1100
-    /** A drag on the vinyl scrubs about 8 seconds per turn; a quick sideways flick skips. */
+    /** A drag on the vinyl scrubs about 8 seconds per turn. */
     const val scrubMsPerTurn = 8_000f
-    const val flickShare = .45f
-    const val flickMs = 320L
     const val slideMs = 420
     /** The tonearm can be picked up this close to its needle, as a share of R. */
     const val armGrab = .16f

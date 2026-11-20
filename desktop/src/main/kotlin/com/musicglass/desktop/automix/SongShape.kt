@@ -98,9 +98,12 @@ internal fun songSections(loudnessDb: FloatArray, durationMs: Long): List<SongSe
     return starts.indices.map { SongSection(starts[it], names[it]) }
 }
 
-/** The tempo the record spins to: one turn a bar of four beats, held between 20 and 45 rpm; 33⅓ when unknown. */
+/**
+ * The tempo the record spins to: one turn every two bars of four beats, held between 10 and 22 rpm; 15 when unknown.
+ * Owner, 20 November: a bar a turn (33 rpm at 130 bpm) spun too fast to watch.
+ */
 internal fun turntableRpm(bpm: Double?): Float =
-    if (bpm == null || !bpm.isFinite() || bpm <= 0) 100f / 3f else (bpm / 4.0).toFloat().coerceIn(20f, 45f)
+    if (bpm == null || !bpm.isFinite() || bpm <= 0) 15f else (bpm / 8.0).toFloat().coerceIn(10f, 22f)
 
 /** The shape file's name for an engine source, or null for sources it does not keep (web addresses). */
 internal fun songShapeKey(source: String): String? {
