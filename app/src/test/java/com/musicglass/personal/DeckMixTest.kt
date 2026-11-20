@@ -1,0 +1,55 @@
+package com.musicglass.personal
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Automix plan 4.2's prototype (shape C): the arithmetic of one output for two songs. */
+class DeckMixTest {
+    @Test fun theIncomingSongMeetsTheOutgoingOneByCountOfFrames() {
+        // Held at output frame 10 000 on the outgoing song's frame 50 000; the blend starts at its frame 60 000, where
+        // the incoming song's frame 240 000 goes. The incoming song's first frame written is 239 000.
+        val place = incomingPlace(holdAt = 10_000, outAtHold = 50_000, startOut = 60_000, entry = 240_000, firstIn = 239_000)
+        assertEquals(19_000L, place)
+        // There the outgoing song is at its frame 59 000, 1 000 frames before the start, as the incoming one is before its entry.
+        assertEquals(50_000L + (place - 10_000), 59_000L)
+    }
+
+    @Test fun microsecondsRoundToTheNearestFrame() {
+        assertEquals(48_000L, usToFrames(1_000_000, 48_000))
+        assertEquals(1L, usToFrames(11, 48_000)) // 0.528 of a frame
+        assertEquals(0L, usToFrames(10, 48_000))
+    }
+
+    @Test fun theRingGivesFramesByTheirPlaceAndSilenceForWhatItDoesNotHold() {
+        val ring = DeckRing(capacity = 4, channels = 2)
+        ring.restart(100)
+        ring.put(shortArrayOf(1, -1, 2, -2, 3, -3), 3) // frames 100..102
+        val out = ShortArray(8)
+        ring.read(99, 4, out)
+        assertArrayEquals(shortArrayOf(0, 0, 1, -1, 2, -2, 3, -3), out)
+        assertEquals(1L, ring.missing)
+        ring.put(shortArrayOf(4, -4, 5, -5, 6, -6), 3) // frames 103..105; 100 and 101 fall out
+        assertEquals(102L until 106L, ring.held())
+        ring.read(101, 2, out)
+        assertArrayEquals(shortArrayOf(0, 0, 3, -3), out.copyOf(4))
+        assertEquals(2L, ring.missing)
+    }
+
+    @Test fun aSeekStartsTheRingAgainAtItsPlace() {
+        val ring = DeckRing(capacity = 8, channels = 1)
+        ring.restart(0); ring.put(shortArrayOf(1, 2, 3), 3)
+        ring.restart(1_000); ring.put(shortArrayOf(7), 1)
+        val out = ShortArray(2)
+        ring.read(1, 1, out)
+        assertEquals(0, out[0].toInt())
+        ring.read(1_000, 1, out)
+        assertEquals(7, out[0].toInt())
+    }
+
+    @Test fun theSumIsHeldAtFullScale() {
+        val main = shortArrayOf(30_000, -30_000, 100)
+        mixInto(main, shortArrayOf(10_000, -10_000, -50), 3)
+        assertArrayEquals(shortArrayOf(Short.MAX_VALUE, Short.MIN_VALUE, 50), main)
+    }
+}

@@ -167,32 +167,39 @@ class TwoPlayerTimingDeviceTest {
         }
         return ExoPlayer.Builder(context, renderers).experimentalSetDynamicSchedulingEnabled(false).build()
     }
+}
 
-    /**
-     * A 16-bit stereo WAV with a 3 ms tone burst every 500 ms in one channel, made once and kept in the cache. The main
-     * player's bursts are 2 kHz on the left, the tail's 6 kHz on the right, so a cable (by channel) or a microphone
-     * (by pitch) can tell them apart.
-     */
-    private fun clickTrack(file: File, seconds: Int, channel: Int): File {
-        val frames = CLICK_RATE * seconds; val bytes = frames * 4
-        if (file.length() == 44L + bytes) return file
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-        header.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2)
-            .putInt(CLICK_RATE).putInt(CLICK_RATE * 4).putShort(4).putShort(16).put("data".toByteArray()).putInt(bytes)
-        file.outputStream().buffered(1 shl 20).use { stream ->
-            stream.write(header.array())
-            val second = ByteBuffer.allocate(CLICK_RATE * 4).order(ByteOrder.LITTLE_ENDIAN)
-            val burst = CLICK_RATE * 3 / 1_000; val hz = if (channel == 0) 2_000.0 else 6_000.0
-            for (i in 0 until CLICK_RATE) {
-                val k = i % (CLICK_RATE / 2)
-                val value = if (k >= burst) 0 else (16_000 * Math.sin(2 * Math.PI * hz * k / CLICK_RATE) *
-                    .5 * (1 - Math.cos(2 * Math.PI * k / burst))).toInt().toShort()
-                second.putShort(if (channel == 0) value else 0).putShort(if (channel == 1) value else 0)
-            }
-            repeat(seconds) { stream.write(second.array()) }
+/**
+ * A 16-bit stereo WAV with a 3 ms tone burst every 500 ms in one channel, made once and kept in the cache. The main
+ * player's bursts are 2 kHz on the left, the tail's 6 kHz on the right, so a cable (by channel) or a microphone
+ * (by pitch) can tell them apart.
+ */
+internal fun clickTrack(file: File, seconds: Int, channel: Int): File {
+    val frames = CLICK_RATE * seconds; val bytes = frames * 4
+    if (file.length() == 44L + bytes) return file
+    val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+    header.put("RIFF".toByteArray()).putInt(36 + bytes).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(2)
+        .putInt(CLICK_RATE).putInt(CLICK_RATE * 4).putShort(4).putShort(16).put("data".toByteArray()).putInt(bytes)
+    file.outputStream().buffered(1 shl 20).use { stream ->
+        stream.write(header.array())
+        val second = ByteBuffer.allocate(CLICK_RATE * 4).order(ByteOrder.LITTLE_ENDIAN)
+        val burst = CLICK_RATE * 3 / 1_000; val hz = if (channel == 0) 2_000.0 else 6_000.0
+        for (i in 0 until CLICK_RATE) {
+            val k = i % (CLICK_RATE / 2)
+            val value = if (k >= burst) 0 else (16_000 * Math.sin(2 * Math.PI * hz * k / CLICK_RATE) *
+                .5 * (1 - Math.cos(2 * Math.PI * k / burst))).toInt().toShort()
+            second.putShort(if (channel == 0) value else 0).putShort(if (channel == 1) value else 0)
         }
-        return file
+        repeat(seconds) { stream.write(second.array()) }
     }
+    return file
+}
+
+/** Sample [k] after a burst's start in [channel]'s click track: 3 ms of 2 kHz (left) or 6 kHz (right) under a Hann window. */
+internal fun clickSample(k: Int, channel: Int): Short {
+    val burst = CLICK_RATE * 3 / 1_000; val hz = if (channel == 0) 2_000.0 else 6_000.0
+    if (k >= burst) return 0
+    return (16_000 * Math.sin(2 * Math.PI * hz * k / CLICK_RATE) * .5 * (1 - Math.cos(2 * Math.PI * k / burst))).toInt().toShort()
 }
 
 /** Frames written to the track; flushes, which reset its frame count, are reported to the probe. */
@@ -263,7 +270,7 @@ private class OutputProbe {
     }
 }
 
-private const val CLICK_RATE = 24_000
+internal const val CLICK_RATE = 24_000
 /** Measure 3's controller: the tail's speed moves 0.03 % for each millisecond it is behind, at most 0.5 % either way. */
 private const val STEER_GAIN_PER_MS = .0003
 private const val STEER_MAX = .005
