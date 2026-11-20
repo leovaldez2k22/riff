@@ -59,6 +59,13 @@ internal object RiffLiquidSlider {
     val trackColour = Color(0xFF787880).copy(alpha = .36f)
 }
 
+/** Owner, 20 November 2026: the kit's buttons as Kyant glass pills. */
+internal object RiffGlassButton {
+    val shape = RoundedCornerShape(50)
+    /** The accent over a Primary button's glass: enough that its dark label reads at 4.5:1 on every preset. */
+    const val PRIMARY_TINT_ALPHA = .86f
+}
+
 /** The one family of Kyant glass every surface uses (Phase 4 rule 12). The old [GlassRole] stays until Step 24. */
 internal enum class RiffGlassRole { Chrome, Card, Pill, Chip, Field, Popup, Control, Dock }
 
