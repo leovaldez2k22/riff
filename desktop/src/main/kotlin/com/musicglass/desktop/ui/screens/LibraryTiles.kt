@@ -49,7 +49,7 @@ internal fun LibraryTileGrid(tiles: List<LibraryTile>, empty: String, onOpen: (L
         val columns = ((maxWidth - RiffLibrary.scrollGutter + RiffLibrary.tileGap) / (RiffLibrary.tile + RiffLibrary.tileGap)).toInt().coerceAtLeast(1)
         RiffLazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(RiffLibrary.tileRowGap),
             contentPadding = PaddingValues(top = RiffSpace.item, end = RiffLibrary.scrollGutter,
-                bottom = RiffPlayerBar.height + RiffSpace.block)) {
+                bottom = RiffPlayerBar.footprint + RiffSpace.block)) {
             items((tiles.size + columns - 1) / columns, key = { row -> tiles[row * columns].key }) { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffLibrary.tileGap)) {
                     repeat(columns) { column ->

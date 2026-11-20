@@ -177,7 +177,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         if(hostSnapshot.blend.phase!=BlendPhase.Idle)host.dispatch(DesktopCommand.Blend(BlendAction.Close))
                         host.dispatch(DesktopCommand.SetRoute(route))
                     },
-                    modifier = Modifier.padding(start = dockInset, top = dockInset, bottom = RiffPlayerBar.height + dockInset)
+                    modifier = Modifier.padding(start = dockInset, top = dockInset, bottom = RiffPlayerBar.footprint + dockInset)
                         .width(sidebarWidth), account = hostSnapshot.accountState,
                     accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
@@ -219,7 +219,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     onWidthChange = { host.dispatch(DesktopCommand.SetSidebarWidth(
                         WorkspaceLayoutCalculator.sidebarCommit(it, collapsed).value)) },onPreviewWidthChange={sidebarPreview=it},
                     modifier = Modifier.offset(x = dockInset + sidebarWidth - RiffDesktop.smallRadius / 2)
-                        .padding(top = dockInset + RiffSidebar.dockCorner, bottom = RiffPlayerBar.height + dockInset + RiffSidebar.dockCorner)
+                        .padding(top = dockInset + RiffSidebar.dockCorner, bottom = RiffPlayerBar.footprint + dockInset + RiffSidebar.dockCorner)
                 )
             }
 
@@ -227,8 +227,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             }
 
         val replay=hostSnapshot.replayTarget()
-        // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included.
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth(),
+        // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
+        // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+            .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float),
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
                 currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady,
