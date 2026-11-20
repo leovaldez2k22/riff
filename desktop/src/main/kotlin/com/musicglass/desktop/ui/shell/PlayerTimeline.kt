@@ -68,8 +68,12 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             onSeekDrag?.invoke(SeekDrag(ms, seekWindow.left + seekWindow.width * dragProgress, seekWindow.top))
         }
 
+        // Owner, 21 November 2026 (the flashing bar): until the song's length is known the bar is empty and still. Dividing
+        // by 1 ms made any position fill it, so it flashed full and empty while the song loaded.
+        val known = durationMs > 0L
         val progressFraction = if (isDraggingSeek) dragProgress
-        else (positionMs.toFloat() / durationMs.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+        else if (!known) 0f
+        else (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
 
         Box(
             modifier = Modifier
@@ -118,6 +122,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                     // glass thumb appears where the pointer is), every move follows with no slop, and letting go seeks.
                     awaitEachGesture {
                         val down = awaitFirstDown(); down.consume()
+                        if (durationMs <= 0L) return@awaitEachGesture
                         fun at(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
                         isDraggingSeek = true; dragProgress = at(down.position.x); reportDrag()
                         var released = false
@@ -148,7 +153,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(RiffColors.white.copy(alpha = restAlpha), cornerRadius = corner)
                 // R3.17: the loaded layer, read in the draw lambda so updates redraw without recomposing.
-                val loaded=(loadedState?.value?.toFloat()?.div(durationMs.coerceAtLeast(1L).toFloat())?:0f).coerceIn(0f,1f)
+                val loaded=if(!known)0f else (loadedState?.value?.toFloat()?.div(durationMs.toFloat())?:0f).coerceIn(0f,1f)
                 if(loaded>0f)drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.loaded),size = Size(size.width * loaded, size.height),cornerRadius = corner)
                 drawRoundRect(
                     color = RiffColors.white.copy(alpha = playedAlpha),
