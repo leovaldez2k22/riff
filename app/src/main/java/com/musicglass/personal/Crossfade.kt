@@ -120,8 +120,14 @@ internal const val HANDOFF_MS = (HANDOFF_STEPS - 1) * HANDOFF_STEP_MS
 
 /** 4.2: deck B runs this far ahead of the main player's heard place, more than the main player's track holds. */
 internal const val DECK_LEAD_MS = 2_000L
-/** 4.2: the main player seeks to the incoming song this long before the blend's start, longer than a seek to sound. */
-internal const val DECK_HANDOVER_MS = 1_500L
+/**
+ * 4.2: the main player seeks to the incoming song this long before the blend's start. Its track holds about a second
+ * ahead of what is heard, so this leaves the incoming song about 2 s to start (the phone's first listen, 20 Nov: at
+ * 1.5 s a cached song had 0.47 s to spare, too little for a stream). If deck B is not ready yet it is waited for, until
+ * [DECK_HANDOVER_LAST_MS].
+ */
+internal const val DECK_HANDOVER_MS = 3_000L
+internal const val DECK_HANDOVER_LAST_MS = 1_500L
 
 /**
  * 3.4: whether the handover is due, [remainingMs] of song before the blend's end: [fadeMs] before it, and earlier by
@@ -610,9 +616,15 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             if(abandoned() || main.playerError!=null || tail.playerError!=null) {log("crossfade_skipped reason=left_before_handover deck=1");return}
             wait(20)
         }
+        // Deck B must hold the main player's next frame and half a second after it; a ring that has only just started
+        // (a blend set up late) or a stream still buffering is waited for, a little.
+        var notReady=deck.notReady(500)
+        while(notReady!=null && startOut-main.currentPosition>DECK_HANDOVER_LAST_MS) {
+            if(abandoned() || main.playerError!=null || tail.playerError!=null) {log("crossfade_skipped reason=left_before_handover deck=1");return}
+            wait(20); notReady=deck.notReady(500)
+        }
         if(abandoned() || !main.isPlaying || !tail.isPlaying) {log("crossfade_skipped reason=not_playing_at_handoff deck=1");return}
-        // Deck B must hold the main player's next frame and the second after it.
-        deck.notReady(1_000)?.let {log("crossfade_skipped reason=deck_not_ready why=$it");return}
+        notReady?.let {log("crossfade_skipped reason=deck_not_ready why=$it");return}
         val incomingIndex=main.nextMediaItemIndex
         val incomingItem=main.getMediaItemAt(incomingIndex)
         val earlyMs=(startOut-main.currentPosition).coerceAtLeast(0)

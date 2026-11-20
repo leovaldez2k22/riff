@@ -73,4 +73,18 @@ class DeckMixTest {
         stage.reset() // as Media3 does at a player's stop
         assertEquals(DECK_RATE, stage.configure(format).sampleRate)
     }
+
+    @Test fun theTapFollowsTheSongIntoTheNextOneOnTheSameTrack() {
+        val tap = DeckTap(null)
+        tap.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48_000, 2, androidx.media3.common.C.ENCODING_PCM_16BIT))
+        tap.flush(androidx.media3.common.audio.AudioProcessor.StreamMetadata(10_000_000)) // a seek to 10 s
+        tap.queueInput(java.nio.ByteBuffer.allocate(100 * 4)); tap.output
+        // Media3 drains and flushes the stages where the next song follows on the same track.
+        tap.flush(androidx.media3.common.audio.AudioProcessor.StreamMetadata(0))
+        tap.queueInput(java.nio.ByteBuffer.allocate(40 * 4)); tap.output
+        assertEquals(100L, tap.lastFlushOut())
+        assertEquals(480_050L, tap.songAt(50))
+        assertEquals(30L, tap.songAt(130))
+        assertEquals(140L, tap.outFrames)
+    }
 }
