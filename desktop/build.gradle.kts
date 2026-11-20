@@ -169,6 +169,38 @@ compose.desktop {
     }
 }
 
+// PLAN.md Task 11.2 (21 November 2026): the installer is built from the finished app image. Compose's packageMsi and
+// packageExe build from the jars instead, so their installers miss what createDistributable adds afterwards (the native
+// DLLs, RiffAudioWorker.exe and the native folder setting) and could not play anything; they now stop with a pointer here.
+// packaging/wix/main.wxs replaces jpackage's template to offer Riff under "Open with" for its audio files without taking
+// over any default. Compose's own --resource-dir (passed last, so it would win) cannot carry it.
+tasks.matching { it.name == "packageMsi" || it.name == "packageExe" || it.name == "packageDistributionForCurrentOS" }.configureEach {
+    doFirst { throw GradleException("Build the Windows installer with :desktop:packageRiffMsi (PLAN.md Task 11.2)") }
+}
+val packageRiffMsi = tasks.register<Exec>("packageRiffMsi") {
+    group = "distribution"
+    description = "Builds the per-user MSI from the finished app image, with Open-with registration."
+    dependsOn("createDistributable", ":unzipWix")
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/Riff")
+    val wix = project.file("packaging/wix")
+    val wixTools = rootProject.layout.buildDirectory.dir("wix311")
+    val dest = layout.buildDirectory.dir("riff-installer")
+    inputs.dir(image); inputs.dir(wix); inputs.file("packaging/riff.ico")
+    outputs.dir(dest)
+    executable = File(System.getProperty("java.home"), "bin/jpackage.exe").absolutePath
+    environment("PATH", wixTools.get().asFile.absolutePath + File.pathSeparator + (System.getenv("PATH") ?: ""))
+    args("--type", "msi", "--app-image", image.get().asFile.absolutePath, "--dest", dest.get().asFile.absolutePath,
+        "--name", "Riff", "--app-version", riffDesktopVersion, "--resource-dir", wix.absolutePath,
+        "--icon", project.file("packaging/riff.ico").absolutePath, "--win-dir-chooser", "--win-per-user-install",
+        "--win-menu", "--win-menu-group", "Riff", "--win-upgrade-uuid", "6C31D8DF-8C9B-4F7D-B8D5-A1E2F3B4C5D6")
+    doFirst {
+        val root = image.get().asFile
+        check(!root.resolve("RiffAcceptance.exe").exists()) { "The app image is an acceptance image; rebuild it without -PriffAcceptanceImage" }
+        check(root.resolve("RiffAudioWorker.exe").isFile && root.resolve("app/native/riff_audio.dll").isFile) { "The app image is incomplete" }
+        dest.get().asFile.deleteRecursively()
+    }
+}
+
 
 
 
