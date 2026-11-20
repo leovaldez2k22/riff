@@ -124,4 +124,21 @@ class TitleBarTest {
             listOf("Minimize", "Maximize", "Close").forEach { assertTrue(it in labels, "$it stays: $labels") }
         } finally { scene.close() }
     }
+
+    @Test fun albumPlaylistAndArtistPagesKeepOnlyTheArrowsAndTheWindowButtons() = withOffscreenUi { ui ->
+        fun scene(pageUnder: Boolean) = ImageComposeScene(1100, 300, Density(1f), ui) {
+            RiffTheme(true) { TitleBar(TitleBarState(mini = false, maximized = false, canGoBack = true, pageUnder = pageUnder), {},
+                search = { modifier -> androidx.compose.foundation.layout.Box(modifier.semantics { contentDescription = "Search field" }) }) }
+        }
+        for (pageUnder in listOf(false, true)) {
+            val bar = scene(pageUnder)
+            try {
+                repeat(6) { Snapshot.sendApplyNotifications(); bar.render(it * 16_000_000L).close() }
+                listOf("Back", "Forward", "Minimize", "Close").forEach { assertTrue(has(bar, it), "$it stays (pageUnder=$pageUnder)") }
+                listOf("Refresh", "Search field", "Account and settings").forEach {
+                    assertEquals(!pageUnder, has(bar, it), "$it shows only off those pages (pageUnder=$pageUnder)")
+                }
+            } finally { bar.close() }
+        }
+    }
 }

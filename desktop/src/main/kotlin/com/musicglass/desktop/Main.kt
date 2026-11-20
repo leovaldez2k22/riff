@@ -369,19 +369,21 @@ fun main(rawArgs: Array<String>) {
                         // G5: the always-black gradient and title bar belong to the main window only; the mini-player
                         // fills its own window with the song's tone, so no black band or caption bar sits over it.
                         if (hostSnapshot.windowMode == WindowMode.Main) {
-                        // Owner, 20 November (bug 6): the band follows the album, playlist or artist page under it.
+                        // Owner, 20 November: on album, playlist and artist pages there is no band at all; the page runs
+                        // under the top bar. Elsewhere, and over the full player, the black band stays.
+                        val pageUnder = topBarTone.color != null && !hostSnapshot.playerOpen
                         val barTone by androidx.compose.animation.animateColorAsState(
-                            topBarTone.color.takeUnless { hostSnapshot.playerOpen } ?: androidx.compose.ui.graphics.Color.Black,
-                            GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar tone")
+                            if (pageUnder) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black,
+                            GlassMotion.timed(GlassMotion.artworkMs, LocalMotionPolicy.current), label = "top bar band")
                         Box(
-                            Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
+                            Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen || pageUnder) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
                                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak, barTone)))
                         )
                         TitleBar(
                             TitleBarState(hostSnapshot.windowMode != WindowMode.Main,
                                 windowState.placement == WindowPlacement.Maximized,
                                 canGoBack = hostSnapshot.canNavigateBack, canGoForward = hostSnapshot.canNavigateForward,
-                                playerOpen = hostSnapshot.playerOpen),
+                                playerOpen = hostSnapshot.playerOpen, pageUnder = pageUnder),
                             onCaption = { action -> when (action) {
                                 CaptionAction.RestoreMain -> host.dispatch(DesktopCommand.ShowMain)
                                 CaptionAction.Minimize -> windowState.isMinimized = true
