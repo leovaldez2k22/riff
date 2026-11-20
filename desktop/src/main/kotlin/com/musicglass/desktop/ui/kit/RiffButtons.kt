@@ -42,7 +42,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     tooltip:String?=null,shortcut:String?=null) {
     var hovered by remember{mutableStateOf(false)}
     val body:@Composable ()->Unit = {
-        Box(modifier.height(RiffDesktop.iconTarget).clip(RoundedCornerShape(RiffRadius.card))
+        Box(modifier.height(RiffDesktop.iconTarget).clip(RiffGlassButton.shape)
             .onPointerEvent(PointerEventType.Enter){hovered=true}.onPointerEvent(PointerEventType.Exit){hovered=false}
             .riffClickable(enabled=enabled,role=Role.Button,label=text,onClick=onClick).focusable()
             .then(if(enabled)Modifier else Modifier.alpha(RiffOpacity.quiet))
@@ -141,13 +141,20 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
 
 // --- Faces: the drawn part of each control. R3.22-R3.26 replace only these. ---
 
+/**
+ * Owner, 20 November 2026 ("make them glass"): every kit button is a Kyant liquid-glass pill. Secondary is clear glass;
+ * Primary is the same glass tinted with the accent, so its dark text still reads; Quiet stays text until the pointer is
+ * on it, then shows the glass pill. Solid quality draws each as an opaque pill, as every glass role does.
+ */
 @Composable internal fun ButtonFace(emphasis:ButtonEmphasis,enabled:Boolean,hovered:Boolean,pressed:Boolean,content:@Composable ()->Unit) {
     val accent=LocalAccent.current
-    Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(RiffRadius.card)).background(when(emphasis){
-        ButtonEmphasis.Primary->accent
-        ButtonEmphasis.Secondary->RiffColors.white.copy(alpha=RiffOpacity.selectionWash)
-        ButtonEmphasis.Quiet->Color.Transparent
-    }),contentAlignment=Alignment.Center){content()}
+    val glass=when(emphasis){
+        ButtonEmphasis.Primary->Modifier.riffGlass(RiffGlassRole.Pill,RiffGlassButton.shape,
+            tint=accent.copy(alpha=RiffGlassButton.PRIMARY_TINT_ALPHA))
+        ButtonEmphasis.Secondary->Modifier.riffGlass(RiffGlassRole.Pill,RiffGlassButton.shape)
+        ButtonEmphasis.Quiet->if(hovered&&enabled)Modifier.riffGlass(RiffGlassRole.Pill,RiffGlassButton.shape) else Modifier
+    }
+    Box(Modifier.fillMaxHeight().clip(RiffGlassButton.shape).then(glass),contentAlignment=Alignment.Center){content()}
 }
 
 

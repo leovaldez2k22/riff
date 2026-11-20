@@ -41,4 +41,15 @@ class AccentPresetTest {
             assertTrue(r>=RiffContrast.text,"${preset.key} on $surface is %.2f:1".format(r))
         }
     }
+
+    @Test fun aPrimaryGlassButtonsDarkLabelReadsOverAnyPage() {
+        // Owner, 20 November 2026: Primary buttons are glass tinted with the accent. Over black and over white (the two
+        // extremes the glass can show) the ink label must still read at the ordinary-text threshold.
+        val a=RiffGlassButton.PRIMARY_TINT_ALPHA
+        fun over(top:Color,under:Color)=Color(top.red*a+under.red*(1-a),top.green*a+under.green*(1-a),top.blue*a+under.blue*(1-a))
+        for(preset in AccentPreset.entries)for(page in listOf(Color.Black,Color.White)) {
+            val r=ratio(over(Color(preset.ui),page),RiffColors.ink)
+            assertTrue(r>=4.5,"${preset.key} over $page: $r")
+        }
+    }
 }
