@@ -47,3 +47,18 @@ Owner requested finishing manual checks first because time was limited. Playback
 No Android parity row or source watch changes: this is desktop worker-lifecycle recovery, not a new Android port. No push or publication.
 
 Final verification reports only the existing non-blocking Android source-drift advisory. Native/hardware tests and the actual app close path were not rerun for this host-only fix. Local commit stages only this correction and its documents; unrelated release-plan work is excluded. Riff remains closed for the owner to restart when ready.
+
+## Restarts from another thread, 21 November 2026
+
+Owner report: playback "sketchy, sometimes saying handshake required". The worker is restarted from the playback lane
+and from the Music session's sign-in checks. Two faults followed, both fixed in `DesktopAudioBridge`:
+
+- A command could reach a new worker before its handshake and be refused. Commands now go only to a connection whose
+  handshake succeeded; otherwise the bridge shakes hands first (commit bc438f9).
+- A command waiting for its answer when another thread restarted the worker was never failed, because the old
+  connection's reader only failed requests while it was still the current connection. It sat out its whole timeout,
+  120 s (180 s for a queue load). Each request now records its connection; a restart fails that connection's requests
+  at once and they are sent again on the new worker after its handshake.
+
+`BridgeRestartTest` runs both against a child-process worker that refuses commands before its handshake; the second
+test times out on the old bridge and passes on the new one. Not yet heard in the app (listening hold).
