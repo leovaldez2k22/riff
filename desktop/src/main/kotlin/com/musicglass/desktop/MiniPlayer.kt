@@ -112,7 +112,7 @@ private fun MiniCompact(
                 }
             }
         }
-        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+        Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch, end = RiffMini.pad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
             // Owner, 20 November 2026: no Lyrics (Sing) button on the mini player.
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
             MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
@@ -157,9 +157,11 @@ private fun MiniExpanded(
             }
         }
     }
-    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
-        MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
-        MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch, end = RiffMini.pad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+        // Overnight audit (21 November 2026): these sit on the cover, where a pale one hid the white glyphs; they wear
+        // the full player's corner halo and shadow (bug 14).
+        MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore, onArtwork = true)
+        MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin, onArtwork = true)
     }
     }
 }
@@ -174,8 +176,9 @@ private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(RiffMini.iconButton).clip(CircleShape)
+private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit,
+    onArtwork: Boolean = false) {
+    Box(Modifier.size(RiffMini.iconButton).then(if (onArtwork) Modifier.playerCornerButton() else Modifier.clip(CircleShape))
         .riffClickable(focusShape=CircleShape,role = Role.Button, label = label, hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         RiffIcon(icon, tint = RiffColors.white.copy(alpha = RiffOpacity.nearOpaque),
