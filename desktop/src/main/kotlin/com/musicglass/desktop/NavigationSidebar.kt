@@ -154,8 +154,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                         }
                     }
                 }
-                // Owner, 20 November 2026: the account picture and name at the foot of the dock.
-                SidebarAccountRow(account, accountName, accountColor, avatarKey, narrow, labelAlpha, onAccount)
+                // Owner, 20 November (bug 12): no account row at the foot of the dock; the top bar's picture opens it.
             }
         }
     }

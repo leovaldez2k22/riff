@@ -5,6 +5,12 @@ import java.io.File
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
+/**
+ * Owner, 20 November (bug 17): the desktop starts lyrics on time (0 s), unlike the phone's 0.2 s lead. Only a timing the
+ * owner set (the preferences row) moves them; the offset cached beside each document was the old default.
+ */
+internal const val DESKTOP_LYRICS_OFFSET_MS = 0L
+
 internal data class LyricsCandidate(val id:String,val title:String,val artist:String,val durationMs:Long,val raw:String,val format:String,val source:String,val url:String,val instrumental:Boolean=false)
 
 internal sealed interface LyricsLoadState {
@@ -56,7 +62,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         val doc=parsed.copy(instrumental=value["instrumental"]?.jsonPrimitive?.booleanOrNull?:false)
         val preferences=cache.preferences(song.scope,song.id)
         val mode=preferences?.romanMode?.let{LyricsRomanMode.valueOf(it)}?:value["romanMode"]?.jsonPrimitive?.content?.let{runCatching{LyricsRomanMode.valueOf(it)}.getOrNull()}?:if(value["romanized"]?.jsonPrimitive?.booleanOrNull==true)LyricsRomanMode.Romanized else LyricsRomanMode.Original
-        LyricsLoadState.Loaded(doc,preferences?.offsetMs?:value["offset"]?.jsonPrimitive?.long?:200,mode!=LyricsRomanMode.Original,true,mode,documentId=LyricsCacheRepository.documentId(song.scope,song.id,entry.payload),downloaded=downloaded)
+        LyricsLoadState.Loaded(doc,preferences?.offsetMs?:DESKTOP_LYRICS_OFFSET_MS,mode!=LyricsRomanMode.Original,true,mode,documentId=LyricsCacheRepository.documentId(song.scope,song.id,entry.payload),downloaded=downloaded)
     }.getOrNull()
     fun downloaded(song:SongItem):LyricsLoadState.Loaded?=cache.downloaded(song.scope,song.id)?.let{decode(song,it,true)}
     fun cached(song:SongItem):LyricsLoadState.Loaded? {
@@ -84,7 +90,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         val doc=parsed.copy(instrumental=instrumental)
         val previous=cached(song);val offline=downloaded(song)
         val preferences=cache.preferences(song.scope,song.id)
-        val offset=preferences?.offsetMs?:previous?.offsetMs?:200
+        val offset=preferences?.offsetMs?:previous?.offsetMs?:DESKTOP_LYRICS_OFFSET_MS
         val mode=preferences?.romanMode?.let{LyricsRomanMode.valueOf(it)}?:previous?.romanMode?:LyricsRomanMode.Original
         val payload=buildJsonObject{put("v",2);put("recordingKey",key(song));put("checkedAtMs",if(markSearched)nowMs()else checkedAtMs(song));put("instrumental",instrumental);put("raw",raw);put("format",format);put("source",source);put("url",url);put("offset",offset);put("romanized",mode!=LyricsRomanMode.Original);put("romanMode",mode.name)}.toString()
         val retain=offline==null||source.startsWith("Local ")||lyricsReplaces(doc,offline.document,0,2000,lyricsTitleNamesGuest(song.title))
@@ -98,7 +104,7 @@ internal class SyncedLyricsRepository(private val store:SqliteLibraryRepository,
         val doc=document(song,candidate)?:return null
         val preferences=cached(song)
         val id="manual:"+java.security.MessageDigest.getInstance("SHA-256").digest(listOf(candidate.source,candidate.raw,candidate.format,candidate.url,candidate.instrumental.toString()).joinToString("\u0000").toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
-        return LyricsLoadState.Loaded(doc,preferences?.offsetMs?:200,romanMode=preferences?.romanMode?:LyricsRomanMode.Original,documentId=id,transient=true)
+        return LyricsLoadState.Loaded(doc,preferences?.offsetMs?:DESKTOP_LYRICS_OFFSET_MS,romanMode=preferences?.romanMode?:LyricsRomanMode.Original,documentId=id,transient=true)
     }
     fun preferences(song:SongItem,offset:Long,romanized:Boolean,mode:LyricsRomanMode?=null,expectedDocumentId:String?=null):LyricsLoadState.Loaded=store.transaction {
         val selected=checkNotNull(cached(song)){"No lyrics document selected"}

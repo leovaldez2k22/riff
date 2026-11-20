@@ -63,10 +63,6 @@ internal fun PlayerBar(
     val motion = LocalMotionPolicy.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val status = dockStatus(playbackFailure, isBuffering, isPlaying)
-    val target = replay?.takeIf {
-        onReplayJump != null && it.scope == currentTrack.scope && it.trackId == currentTrack.id &&
-            !currentTrack.isLive && it.positionMs in 0 until currentTrack.durationMs
-    }
     var barBounds by remember { mutableStateOf(Rect.Zero) }
     var volumeIcon by remember { mutableStateOf(Rect.Zero) }
     var volumeOpen by remember { mutableStateOf(false) }
@@ -205,12 +201,7 @@ internal fun PlayerBar(
         PlayerTimeline(position, currentTrack.durationMs, onSeek, null, null,
             seekLyric = seekLyric, loadedMs = loadedMs, onSeekDrag = { seekDrag = it }, showTimes = false)
     }
-    // Audit A2 (owner, 20 November): the replay pill sits above the bar on its own, so the seek line keeps its place on
-    // the bar's top edge whether or not a song has a most-replayed part.
-    if (target != null && onReplayJump != null) Box(Modifier.align(Alignment.TopEnd)
-        .offset(y = -RiffPlayerBar.replayLift).padding(end = RiffDesktop.rowInset)) {
-        ReplayPeakPill(target.positionMs, onReplayJump)
-    }
+    // Owner, 20 November (bug 15): no Most replayed pill above the bottom bar; the player and Ctrl+Alt+R still jump there.
     // The drag lyric: above the bar so it clears the play circle, following the cursor and clamped to the ends.
     seekDrag?.let { drag ->
         val line = seekLyric?.invoke(drag.positionMs)

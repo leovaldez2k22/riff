@@ -22,7 +22,7 @@ class AuditBatchTwoToFourTest {
 
     @Test fun s3TheNoticeClearsTheVisibleBarAndTheMiniPlayerHasNone() {
         assertEquals(RiffPlayerBar.height, noticeClearance(null, main = true), "72 dp bar, not the old 88 dp")
-        assertEquals(RiffPlayerBar.height + RiffPlayerBar.replayLift, noticeClearance(1_000L, main = true))
+        assertEquals(RiffPlayerBar.height, noticeClearance(1_000L, main = true), "no replay pill above the bar any more")
         assertEquals(0.dp, noticeClearance(1_000L, main = false), "the mini-player has no dock")
         assertTrue(RiffPlayerBar.clearance > RiffPlayerBar.height, "list ends scroll clear of the bar (A6/S2)")
     }
