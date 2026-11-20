@@ -67,7 +67,11 @@ internal object RiffImmersive {
     val visualizerHeight = 40.dp
     val stackArtwork = 280.dp
     val pillHeight = 36.dp
-    const val lyricAlpha = .72f
+    const val lyricAlpha = .92f
+    /** Owner, 20 November (bug 8): the phone's player lyric line: the last line sung, held dimmed between lines. */
+    const val lyricPastAlpha = .55f
+    val lyricDot = 9.dp
+    val lyricRowHeight = 28.dp
     /** Secondary text and glyphs (format, quality, output, volume ends), and the volume track's unfilled part. */
     const val secondaryAlpha = .72f
     const val trackAlpha = .30f

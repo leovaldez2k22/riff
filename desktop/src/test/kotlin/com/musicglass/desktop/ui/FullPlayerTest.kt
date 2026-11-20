@@ -89,7 +89,9 @@ class FullPlayerTest {
 
     @Test fun theRightColumnIsThePhonesOrder() = withPlayer { r ->
         r.settle()
-        val order = listOf("Player title", "Current lyric", "Playback seek slider", "Shuffle", "Volume", "This PC")
+        val order = listOf("Player title", "Lyrics", "Playback seek slider", "Shuffle", "Volume", "This PC")
+        // Owner, 20 November (bug 8): without lyrics the row stays empty; it never says "No lyrics".
+        assertTrue(r.descriptions().none { it.startsWith("Current lyric") })
         val descriptions = r.descriptions()
         order.forEach { name ->
             assertTrue(descriptions.any { it.startsWith(name) }, "missing $name: $descriptions")
