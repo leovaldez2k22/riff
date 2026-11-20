@@ -50,6 +50,15 @@ class BlendLanesTest {
         assertEquals("then the new song at its lane's level", 5_000, run(stage, 480).last().toInt())
     }
 
+    @Test fun withOneOutputTheFramesBeforeTheSeekAreHeard() {
+        // 4.2: the main player's last frames of the outgoing song play on until the seek's flush.
+        val stage = PcmVolumeBoost().apply { reset(180_000_000) }
+        stage.arm(BlendLanes(0, 1_000, floatArrayOf(.5f)), silent = false)
+        assertTrue(run(stage, 4_800).all { it.toInt() == 10_000 })
+        stage.reset(0)
+        assertEquals("then the new song at its lane's level", 5_000, run(stage, 480).last().toInt())
+    }
+
     @Test fun anArmedLaneStartsByItselfIfNoFlushComes() {
         val stage = PcmVolumeBoost().apply { reset(0) }
         stage.arm(BlendLanes(0, 1_000, floatArrayOf(.5f)))

@@ -13,7 +13,8 @@ import java.nio.ByteOrder
 
 /*
  * Automix plan 4.2, shape C of docs/automix-mixer-design-note-2026-11-20.md (owner's choice, 20 November 2026): one
- * output for both songs of a blend. A prototype for gate G2: the app does not use it yet (R8 drops it from releases).
+ * output for both songs of a blend. Wired into the Crossfader in debug builds only ([DECK_MIX]); R8 drops it from
+ * releases until gate G2 is met.
  *
  * The main player keeps the session and the queue. Deck B (the tail, the outgoing song, as today) plays silently and a
  * [DeckTap] at the end of its stages keeps what it renders in a [DeckRing], each frame under its place in the song. Media3
@@ -24,6 +25,31 @@ import java.nio.ByteOrder
  * at the output frame the plan gives it, and from then on each frame written is the sum of the two songs: the songs
  * meet by count of frames, not by two clocks.
  */
+
+/** Debug builds blend through one output (owner, 20 Nov: "wire it in", debug first); releases keep two players. */
+internal val DECK_MIX: Boolean = BuildConfig.DEBUG
+/** Both players resample to this rate before their taps, so a blend's two songs share one track whatever their rates. */
+internal const val DECK_RATE = 48_000
+/** Deck B's ring: enough for its lead over the main player's written frames and its own track's buffer. */
+internal const val DECK_RING_SECONDS = 6
+
+/** Before a tap: mono made stereo, then a resampler to [DECK_RATE] (each inactive when there is nothing to do). */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal fun deckStages(): List<AudioProcessor> =
+    listOf(DeckStereo(), androidx.media3.common.audio.SonicAudioProcessor().apply { setOutputSampleRateHz(DECK_RATE) })
+
+/** Mono 16-bit PCM as stereo, so a mono song can share the track; any other layout passes untouched. */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckStereo : BaseAudioProcessor() {
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
+        if (inputAudioFormat.channelCount == 1 && inputAudioFormat.encoding == C.ENCODING_PCM_16BIT)
+            AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, 2, C.ENCODING_PCM_16BIT) else AudioProcessor.AudioFormat.NOT_SET
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        val output = replaceOutputBuffer(inputBuffer.remaining() * 2)
+        while (inputBuffer.remaining() >= 2) { val b0 = inputBuffer.get(); val b1 = inputBuffer.get(); output.put(b0).put(b1).put(b0).put(b1) }
+        output.flip()
+    }
+}
 
 /** A blend in song time: the outgoing song from [startOutUs] to [endOutUs] under the incoming one from [entryUs]. */
 internal data class DeckBlend(val startOutUs: Long, val entryUs: Long, val endOutUs: Long)
@@ -86,19 +112,20 @@ internal class DeckRing(private val capacity: Int, val channels: Int) {
 internal class DeckTap(private val ring: DeckRing?) : BaseAudioProcessor() {
     @Volatile var flushUs = 0L; private set
     @Volatile var rate = 0; private set
+    @Volatile var channels = 0; private set
     private var scratch = ShortArray(0)
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         return inputAudioFormat
     }
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
-        rate = inputAudioFormat.sampleRate
+        rate = inputAudioFormat.sampleRate; channels = inputAudioFormat.channelCount
         if (streamMetadata.positionOffsetUs != C.TIME_UNSET) flushUs = streamMetadata.positionOffsetUs
         ring?.restart(usToFrames(flushUs, rate))
     }
     override fun queueInput(inputBuffer: ByteBuffer) {
         if (!inputBuffer.hasRemaining()) return
-        if (ring != null) {
+        if (ring != null && inputAudioFormat.channelCount == ring.channels) {
             val samples = inputBuffer.remaining() / 2
             if (scratch.size < samples) scratch = ShortArray(samples)
             inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(scratch, 0, samples)
@@ -127,7 +154,7 @@ internal class DeckOutput(val log: (String) -> Unit = {}) {
     @Volatile var written: ((ShortArray, Int, Long) -> Unit)? = null
     internal val lock = Any()
     internal var plan: DeckPlan? = null
-    internal var armed: DeckPlan? = null
+    @Volatile internal var armed: DeckPlan? = null
     private var held: DeckTrack? = null
     /** The track Media3 last got. */
     @Volatile var track: DeckTrack? = null; private set
@@ -138,7 +165,12 @@ internal class DeckOutput(val log: (String) -> Unit = {}) {
     /** True while deck B is being added to the output. */
     val mixing: Boolean get() = synchronized(lock) { plan != null }
 
-    val provider = DefaultAudioSink.AudioTrackProvider { config, attributes, session, _ ->
+    val provider = DefaultAudioSink.AudioTrackProvider { config, attributes, session, context ->
+        // Offload, tunneling and encoded audio are Media3's own tracks; a held one is let go.
+        if (config.encoding != C.ENCODING_PCM_16BIT || config.offload || config.tunneling) {
+            abandon()
+            return@AudioTrackProvider DefaultAudioSink.AudioTrackProvider.DEFAULT.getAudioTrack(config, attributes, session, context).also { track = null }
+        }
         synchronized(lock) {
             val keep = held
             held = null
@@ -191,6 +223,12 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
     private var mix = ShortArray(0)
     private var deck = ShortArray(0)
 
+    val rate: Int get() = config.sampleRate
+    /** The song's frame the next written frame carries, while Media3 writes an ordinary stream; null otherwise. */
+    fun songFrameWritten(): Long? = synchronized(lock) {
+        if (mode != Mode.NORMAL || !streamStarted || output.plan != null) null else streamSong + (realWritten - streamBase)
+    }
+
     fun matches(c: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) =
         c.sampleRate == config.sampleRate && c.channelConfig == config.channelConfig && c.encoding == C.ENCODING_PCM_16BIT &&
             config.encoding == C.ENCODING_PCM_16BIT && !c.tunneling && !c.offload
@@ -199,6 +237,12 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
 
     override fun write(audioData: ByteBuffer, sizeInBytes: Int, writeMode: Int): Int = synchronized(lock) {
         if (!streamStarted) startStream()
+        // Outside a blend: straight through, counted.
+        if (mode == Mode.NORMAL && output.plan == null && output.written == null) {
+            val n = super.write(audioData, sizeInBytes, writeMode)
+            if (n > 0) realWritten += n / frameBytes
+            return n
+        }
         var consumed = 0
         if (dropping > 0) {
             val skip = minOf(dropping * frameBytes, sizeInBytes.toLong()).toInt()
@@ -372,4 +416,30 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         synchronized(lock) { mode = Mode.NORMAL; output.released(this) }
         super.release()
     }
+}
+
+/**
+ * What the Crossfader holds of shape C: the main player's [output] and deck B's [ring]. Each tail player gets a fresh
+ * tap from [newTap].
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckMixer(val output: DeckOutput, val ring: DeckRing = DeckRing(DECK_RATE * DECK_RING_SECONDS, 2)) {
+    @Volatile private var tap: DeckTap? = null
+    fun newTap() = DeckTap(ring).also { tap = it }
+    /**
+     * Null when a blend can be held now, else why not: the main player's track writes 16-bit stereo at deck B's rate,
+     * and deck B's ring holds the main player's next frame and [aheadMs] after it.
+     */
+    fun notReady(aheadMs: Long): String? {
+        val track = output.track ?: return "no_track"
+        val tap = tap ?: return "no_tap"
+        if (track.channelCount != ring.channels || tap.channels != ring.channels) return "channels"
+        if (tap.rate != track.rate) return "rate"
+        val next = track.songFrameWritten() ?: return "track_busy"
+        val held = ring.held()
+        return if (next in held && held.last >= next + usToFrames(aheadMs * 1_000, track.rate)) null
+            else "ring next=$next held=${held.first}..${held.last}"
+    }
+    fun arm(blend: DeckBlend) = output.arm(blend, ring)
+    fun abandon() = output.abandon()
 }

@@ -53,4 +53,16 @@ class DeckMixTest {
         mixInto(main, shortArrayOf(10_000, -10_000, -50), 3)
         assertArrayEquals(shortArrayOf(Short.MAX_VALUE, Short.MIN_VALUE, 50), main)
     }
+
+    @Test fun monoBecomesStereoAndStereoIsLeftAlone() {
+        val stage = DeckStereo()
+        stage.configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48_000, 1, androidx.media3.common.C.ENCODING_PCM_16BIT))
+        stage.flush(androidx.media3.common.audio.AudioProcessor.StreamMetadata.DEFAULT)
+        val input = java.nio.ByteBuffer.allocate(4).order(java.nio.ByteOrder.LITTLE_ENDIAN).putShort(7).putShort(-9).also { it.flip() }
+        stage.queueInput(input)
+        val out = stage.output.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        assertArrayEquals(shortArrayOf(7, 7, -9, -9), ShortArray(out.remaining()).also { out.get(it) })
+        assertEquals(false, DeckStereo().apply {
+            configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48_000, 2, androidx.media3.common.C.ENCODING_PCM_16BIT)) }.isActive)
+    }
 }
