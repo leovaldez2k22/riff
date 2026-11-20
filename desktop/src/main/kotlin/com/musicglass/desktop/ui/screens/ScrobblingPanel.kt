@@ -29,7 +29,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
             Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item).testTag("scrobble_"+s.service.key),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                 RiffText(s.service.label(),style=RiffText.sectionHeading)
                 RiffText(if(s.broken)"Reconnect: the service refused or Windows could not open the connection"else if(s.connected)"Connected as ${s.user}"else"Not connected",color=RiffColors.muted,maxLines=3)
-                if(s.pending>0)RiffText("${s.pending} plays waiting · kept up to seven days",color=RiffColors.muted)
+                if(s.pending>0)RiffText("${counted(s.pending, "play")} waiting · kept up to seven days",color=RiffColors.muted)
                 if(!state.busy){
                     if(s.connected&&!s.broken)RiffSwitchRow("Send plays",s.enabled,{act(ScrobbleAction.Enable(s.service,it))})
                     if(!s.connected||s.broken)RiffButton((if(s.broken)"Reconnect "else"Connect ")+s.service.label(),{

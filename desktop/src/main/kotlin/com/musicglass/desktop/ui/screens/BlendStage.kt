@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
             BlendPhase.Reading->RiffSectionCard {RiffText("Reading code image…",color=RiffColors.muted)}
             BlendPhase.Looking->RiffSectionCard {RiffText("Looking up your friend’s songs: ${view.done} of ${view.total}",maxLines=3)}
             BlendPhase.Saved->RiffSectionCard(tint=RiffSettingsHome.library) {
-                RiffText("Saved ${view.name} · ${view.count} songs · ${view.shared} you both play",maxLines=4)
+                RiffText("Saved ${view.name} · ${counted(view.count, "song")} · ${view.shared} you both play",maxLines=4)
                 RiffText("Saved on this device, never to the account. Names still being looked up can fill in later.",color=RiffColors.muted,maxLines=4)
                 RiffButton("Play saved Blend",{act(BlendAction.Play)})
             }

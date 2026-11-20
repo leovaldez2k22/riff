@@ -143,13 +143,13 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             val left = ((state.sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
             RiffText("$left min left", style=RiffText.body, color=RiffColors.white)
         }
-        RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${state.sleep.songsLeft} songs left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
+        RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(state.sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
             RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"$count songs",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
+            for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"${counted(count, "song")}",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
             RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
         }
         Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){

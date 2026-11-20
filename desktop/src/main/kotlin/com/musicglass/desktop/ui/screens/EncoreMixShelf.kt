@@ -18,7 +18,7 @@ import androidx.compose.ui.semantics.*
         RiffLazyRow(Modifier.fillMaxWidth(),contentPadding=PaddingValues(bottom=RiffSpace.block),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)){
             items(mixes,key={it.id}){mix->
                 Column(Modifier.width(RiffMixes.card).clickable{dispatch(DesktopCommand.PlayCollection(mix.tracks))}
-                    .semantics{contentDescription="Play ${mix.title}, ${mix.tracks.size} songs"}.testTag("encore_mix"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+                    .semantics{contentDescription="Play ${mix.title}, ${counted(mix.tracks.size, "song")}"}.testTag("encore_mix"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
                     val covers=mix.tracks.distinctBy{it.artworkUrl}.take(4)
                     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffRadius.card))){
                         if(covers.size<4)Box(Modifier.fillMaxSize().trackArtwork(mix.tracks.first()))

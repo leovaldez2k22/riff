@@ -182,7 +182,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
                 Text("Your top song", color = Muted, fontSize = RiffEncore.storyBody)
                 CatalogArtwork(song.artwork, song.key, modifier = lift.size(RiffEncore.storyArt).rotate(shownRise * -8f).clip(RoundedCornerShape(RiffRadius.hero)))
                 Text(song.title, color = White, fontSize = RiffEncore.storyTitle, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${song.plays} plays · ${encoreTime(song.listenedMs)}", color = Muted, fontSize = RiffEncore.storyBody)
+                Text("${counted(song.plays, "play")} · ${encoreTime(song.listenedMs)}", color = Muted, fontSize = RiffEncore.storyBody)
             }
             EncoreSlide.TopFive -> {
                 Text("Your top 5", color = White, fontSize = RiffEncore.storyTitle, fontWeight = FontWeight.Bold)

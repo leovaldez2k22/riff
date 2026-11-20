@@ -125,7 +125,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                 }
                 Column {
                     RiffText("Downloads",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
-                    RiffText("${downloads.size} songs",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),
+                    RiffText("${counted(downloads.size, "song")}",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),
                         color=RiffColors.muted)
                 }
             }
@@ -135,7 +135,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                 RiffIcon(RiffIcons.Computer,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
                 Column {
                     RiffText("On this PC",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
-                    RiffText("$songs songs",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),color=RiffColors.muted)
+                    RiffText("${counted(songs, "song")}",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),color=RiffColors.muted)
                 }
             }
         }

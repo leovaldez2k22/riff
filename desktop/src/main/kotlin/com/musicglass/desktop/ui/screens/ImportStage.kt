@@ -40,7 +40,7 @@ import java.io.File
         if(!state.saved&&state.id.isNotBlank()) {
             if(!state.busy&&chosen==null) {
                 item{RiffSectionCard("Choose a playlist") {
-                    state.lists.forEachIndexed{i,list->RiffButton("${list.name} · ${list.rows.size} songs",{act(PlaylistImportAction.Pick(i))})}
+                    state.lists.forEachIndexed{i,list->RiffButton("${list.name} · ${counted(list.rows.size, "song")}",{act(PlaylistImportAction.Pick(i))})}
                     RiffButton("Cancel import",{act(PlaylistImportAction.Cancel)},emphasis=ButtonEmphasis.Quiet)
                 }}
             }

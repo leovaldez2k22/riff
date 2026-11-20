@@ -22,7 +22,7 @@ internal object ReviewGallery {
     private fun coverUrl(index: Int) = "https://review.invalid/cover/${index % COVERS}.jpg"
 
     /** Puts each cover in the host's artwork store and points its made-up address at it, so no download is tried. */
-    private fun seedCovers(repository: ArtworkRepository) {
+    internal fun seedCovers(repository: ArtworkRepository) {
         val directory = ArtworkRepository::class.java.getDeclaredField("directory").apply { isAccessible = true }.get(repository) as File
         repeat(COVERS) { index ->
             val bytes = checkNotNull(ReviewGallery::class.java.getResourceAsStream("/review-covers/cover-%02d.jpg".format(index))) { "missing cover $index" }.use { it.readBytes() }
@@ -55,15 +55,15 @@ internal object ReviewGallery {
             artworkUrl = coverUrl(index), artworkKey = null, deckMesh = mesh(index % COVERS),
             dominantColor = Color(mesh(index % COVERS)[14]))
     }
-    private val tracks = List(12) { song(it) }
-    private val catalog = DesktopCatalog(tracks, tracks, listOf(
+    internal val tracks = List(12) { song(it) }
+    internal val catalog = DesktopCatalog(tracks, tracks, listOf(
         PlaylistItem("review-evening", "Evening rotation", "Alex · 42 songs", Color(0xff9b385a), tracks),
         PlaylistItem("review-focus", "Focus flow", "Alex · 18 songs", Color(0xff234a75), tracks.reversed())))
 
     private fun card(index: Int, kind: CatalogKind, title: String, subtitle: String) = ProviderHomeCard(title, subtitle, coverUrl(index),
         videoId = if (kind == CatalogKind.Song) "review" + index.toString().padStart(7, '0') else null,
         browseId = if (kind == CatalogKind.Song) null else "VLreview$index", kind = kind)
-    private val home = listOf(
+    internal val home = listOf(
         ProviderHomeSection("Listen again", listOf(
             card(0, CatalogKind.Album, "Night drive", "Album · Riff Soundscapes"), card(1, CatalogKind.Playlist, "Evening rotation", "Alex · 42 tracks"),
             card(2, CatalogKind.Song, "Slow bloom", "Song · Amber Lane"), card(3, CatalogKind.Album, "Paper moons", "Album · Ivy Hale"),
@@ -92,7 +92,7 @@ internal object ReviewGallery {
             com.musicglass.desktop.automix.songSections(db, song.durationMs))
     }
 
-    @Composable private fun Shell(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long = 74_000L) {
+    @Composable internal fun Shell(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long = 74_000L) {
         CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
             LocalSongShapes provides { song -> reviewShape(song) },
             LocalDesktopCatalog provides catalog, LocalMotionPolicy provides MotionPolicy(true, 1f),

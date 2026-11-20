@@ -84,7 +84,7 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
         Row(Modifier.fillMaxWidth().riseIn(0), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RiffText("Downloads", style = RiffPage.title)
-                RiffText("Kept on this PC \u00b7 ${rows.size} songs, ${downloadSizeText(totalBytes)}",
+                RiffText("Kept on this PC \u00b7 ${counted(rows.size, "song")}, ${downloadSizeText(totalBytes)}",
                     style = RiffText.body, color = RiffColors.muted)
             }
             Box {

@@ -94,7 +94,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
     SleepMode.Off -> null
     SleepMode.Deadline -> "${((sleep.deadlineMs - now).coerceAtLeast(0) / 60000L)} min"
-    SleepMode.Tracks -> "${sleep.songsLeft} songs"
+    SleepMode.Tracks -> "${counted(sleep.songsLeft, "song")}"
     SleepMode.Queue -> "end of queue"
 }
 
@@ -214,11 +214,13 @@ internal fun RiffFullPlayer(
                         Spacer(Modifier.width(squareSize))
                         Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad).padding(top = RiffDesktop.captionRowHeight),
                             contentAlignment = Alignment.CenterStart) {
+                            CompositionLocalProvider(LocalPlayerCornerInset provides RiffImmersive.cornerClearance(sidePad)) {
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
                                 panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose,
                                 heightShare = RiffImmersive.controlsHeightShare)
+                            }
                         }
                     }
                 }
@@ -479,7 +481,8 @@ private fun PlayerColumn(
                     PlayerPanel.Queue -> PlayerQueuePanel(state, position, dispatch, onPanel, Modifier.fillMaxSize())
                     PlayerPanel.Lyrics -> Column(Modifier.fillMaxSize()) {
                         // Owner, 20 November (bug 10): no bar under the lyrics; the way back sits at the top, as the queue's.
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
+                            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                             RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) { LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player) }
@@ -684,7 +687,7 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
         RiffGlassMenuRow("New playlist",RiffIcons.Add){creating=true}
         if(eligible.isNotEmpty())RiffGlassMenuDivider()
         eligible.forEach { playlist->
-            RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail="${playlist.trackCount} songs") {
+            RiffGlassMenuRow(playlist.name,RiffIcons.Library,detail="${counted(playlist.trackCount, "song")}") {
                 dispatch(DesktopCommand.AddToPlaylist(playlist.id,song));onDismiss()
             }
         }
