@@ -38,7 +38,9 @@ internal class PcmVolumeBoost {
      * the new song's level; if no flush comes within [ARMED_SILENCE_S], the lane starts as if one had, at its start.
      */
     @Volatile private var armed: BlendLanes? = null
-    fun arm(lane: BlendLanes?) { armed = lane; if (lane == null) this.lane = null }
+    /** 4.2: with one output the frames before the seek's flush are the outgoing song's, still heard: not silenced. */
+    @Volatile private var armedSilent = true
+    fun arm(lane: BlendLanes?, silent: Boolean = true) { armedSilent = silent; armed = lane; if (lane == null) this.lane = null }
     private var gain = 1f
     /** The limiter's own gain: 1 when it is not acting. */
     private var limit = 1f
@@ -63,10 +65,11 @@ internal class PcmVolumeBoost {
         armed?.let { waiting ->
             armedFrames += frames
             if (armedFrames < sampleRate * ARMED_SILENCE_S) {
-                repeat(input.remaining() / 2) { output.putShort(0) }
-                input.position(input.limit()); positionUs += frames * frameUs; return
-            }
-            lane = waiting; armed = null; positionUs = waiting.startUs.toDouble()
+                if (armedSilent) {
+                    repeat(input.remaining() / 2) { output.putShort(0) }
+                    input.position(input.limit()); positionUs += frames * frameUs; return
+                }
+            } else { lane = waiting; armed = null; positionUs = waiting.startUs.toDouble() }
         }
         val target = targetGain * trim
         val l = lane
@@ -137,14 +140,18 @@ internal class VolumeBoostProcessor : BaseAudioProcessor() {
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffAudioRenderers(context: android.content.Context, processor: VolumeBoostProcessor,
     /** Stages that run before the booster, in order: the silence watch, then the equalizer. */
-    vararg before: androidx.media3.common.audio.AudioProcessor) =
+    vararg before: androidx.media3.common.audio.AudioProcessor,
+    /** Automix 4.2 (debug): stages after the booster (the resampler and the deck's tap) and the deck's track provider. */
+    after: List<androidx.media3.common.audio.AudioProcessor> = emptyList(),
+    provider: androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackProvider? = null) =
     object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean,
             enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(*before, processor))
+                .setAudioProcessors(arrayOf(*before, processor, *after.toTypedArray()))
                 .setEnableFloatOutput(false)
-                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams).build()
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .apply { provider?.let(::setAudioTrackProvider) }.build()
     }
 
 /** How much already-played audio a player keeps: enough to seek back to the start of most songs without fetching it again. */

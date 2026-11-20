@@ -267,6 +267,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     /** The last smart blend that played, for the stats panel. */
     @Volatile var lastBlend: AutomixNote? = null; private set
     private var crossfader: Crossfader? = null
+    /** Automix 4.2, shape C (debug builds): both songs of a blend through the main player's one track. */
+    private val deck = if (DECK_MIX) DeckMixer(DeckOutput { events.append(it) }) else null
     private var tailAudioEffects: AudioSessionEffects? = null
     private var tailNormalization: Pair<Player, PcmVolumeBoost>? = null
     private var loggedNormalization = 1f
@@ -379,7 +381,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         editionAudio.start()
     }
     /** The main player's renderers, with the equalizer and then the booster in its PCM stage. */
-    fun renderers() = riffAudioRenderers(context, volumeBoost, silenceWatch, *editionAudio.beforeBoost.toTypedArray())
+    fun renderers() = riffAudioRenderers(context, volumeBoost, silenceWatch, *editionAudio.beforeBoost.toTypedArray(),
+        after = deck?.let { deckStages() + it.output.mainTap } ?: emptyList(), provider = deck?.output?.provider)
     /**
      * Builds the crossfade. The outgoing song plays on a second player made here on demand: same sources and
      * loudness, no audio focus and no session of its own.
@@ -393,7 +396,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // Match the main player's frequent position updates for muted synchronization.
             val processor = VolumeBoostProcessor()
             val tailStages = editionAudio.createTail()
-            val tail = ExoPlayer.Builder(context, riffAudioRenderers(context, processor, *tailStages.processors.toTypedArray())).setMediaSourceFactory(mediaFactory).setLoadControl(riffLoadControl())
+            val tail = ExoPlayer.Builder(context, riffAudioRenderers(context, processor, *tailStages.processors.toTypedArray(),
+                after = deck?.let { deckStages() + it.newTap() } ?: emptyList())).setMediaSourceFactory(mediaFactory).setLoadControl(riffLoadControl())
                 .experimentalSetDynamicSchedulingEnabled(false).build()
             tail.setAudioAttributes(audioAttributes, false)
             tail.trackSelectionParameters = tail.trackSelectionParameters.buildUpon().setAudioOffloadPreferences(pcmOnly).build()
@@ -415,8 +419,10 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             smart = ::smartBlend, audibleEnd = ::audibleEnd, shelved = editionAudio.shelfLanes != null,
             echo = editionAudio.echo, source = ::playSource, started = ::blendStarted,
             // 3.1: the tail's lane applies at once; the main player's waits for the seek to its new song.
-            lanes = { out, inc -> tailNormalization?.second?.lane = out; volumeBoost.boost.arm(inc); editionAudio.shelfLanes?.invoke(out, inc) },
-            boostGain = ::currentBoostGain,
+            // 4.2: while shape C is armed the main player's frames before its seek are heard, so its lane waits unsilenced.
+            lanes = { out, inc -> tailNormalization?.second?.lane = out; volumeBoost.boost.arm(inc, silent = deck?.output?.armed == null)
+                editionAudio.shelfLanes?.invoke(out, inc) },
+            boostGain = ::currentBoostGain, deck = deck,
             skipBlend = ::plainJoin) { events.append(it) }
     }
     /** Called while the main player is being built, once it has an audio session. */
