@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 package com.musicglass.desktop
 
 import androidx.compose.foundation.text.BasicText
@@ -10,6 +11,16 @@ import androidx.compose.ui.text.style.TextOverflow
 
 internal typealias RiffTextStyle=TextStyle
 
+/**
+ * Owner, 20 November 2026 ("why does the app feel like it's low resolution"): Compose draws text with grey smoothing on
+ * Windows, while Windows' own apps use ClearType's colour-subpixel smoothing, so on a 1080p screen at 125 % Riff's words
+ * looked soft beside them. Every label asks for subpixel smoothing; Skia falls back to grey by itself wherever the text
+ * sits in a see-through layer (a fade, a pop-up), so nothing draws colour fringes over glass.
+ */
+internal val RiffClearType=androidx.compose.ui.text.PlatformTextStyle(null,androidx.compose.ui.text.PlatformParagraphStyle(
+    androidx.compose.ui.text.FontRasterizationSettings(androidx.compose.ui.text.FontSmoothing.SubpixelAntiAlias,
+        androidx.compose.ui.text.FontHinting.Normal,true,false)))
+
 /** The shared Android type scale; rows truncate explicitly instead of accidentally wrapping. */
 @Composable internal fun RiffText(
     text:String,
@@ -21,7 +32,7 @@ internal typealias RiffTextStyle=TextStyle
     textAlign:androidx.compose.ui.text.style.TextAlign?=null,
     onTextLayout:(TextLayoutResult)->Unit={}
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
+    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
 }
 
 /** Annotated text uses the same typography and truncation as plain text. */
@@ -34,5 +45,5 @@ internal typealias RiffTextStyle=TextStyle
     overflow:TextOverflow=TextOverflow.Ellipsis,
     textAlign:androidx.compose.ui.text.style.TextAlign?=null
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
+    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
 }
