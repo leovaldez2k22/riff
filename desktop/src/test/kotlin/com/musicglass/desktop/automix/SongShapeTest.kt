@@ -38,11 +38,11 @@ class SongShapeTest {
         assertEquals(listOf(SongSection(0, "Song")), songSections(db, 200_000))
     }
 
-    @Test fun theRecordTurnsOnceABarAndFallsBackTo33() {
-        assertEquals(30f, turntableRpm(120.0), .01f)
-        assertEquals(100f / 3f, turntableRpm(null), .01f)
-        assertEquals(45f, turntableRpm(240.0), .01f)
-        assertEquals(20f, turntableRpm(60.0), .01f)
+    @Test fun theRecordTurnsOnceEveryTwoBarsAndFallsBackTo15() {
+        assertEquals(15f, turntableRpm(120.0), .01f)
+        assertEquals(15f, turntableRpm(null), .01f)
+        assertEquals(22f, turntableRpm(240.0), .01f)
+        assertEquals(10f, turntableRpm(60.0), .01f)
     }
 
     @Test fun theEngineAndTheScreenNameAStreamedSongTheSameWay() {

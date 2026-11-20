@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /**
  * The full player's record (owner, 19 November): the tonearm seeks where it is dropped and pauses when lifted off, the
- * label plays or pauses and a double-click likes, a quick sideways flick skips, and turning the vinyl scrubs about eight
+ * label plays or pauses and a double-click likes, and turning the vinyl scrubs about eight
  * seconds a turn. Offscreen; no window, provider or audio.
  */
 class TurntableTest {
@@ -68,6 +68,29 @@ class TurntableTest {
         } finally { scene.close() }
     }
 
+    @Test fun theOutboardMountClearsThePlatterAndTheArmReachesEveryGroove() {
+        for (size in listOf(Size(900f, 900f), Size(420f, 300f), Size(240f, 360f), Size(800f, 300f))) {
+            val deck = DeckGeometry.of(size)
+            val radius = deck.radius
+            val mountClearance = (deck.pivot - deck.centre).getDistance() -
+                radius * (RiffTurntable.matEdge + RiffTurntable.bearingBase)
+            assertTrue(mountClearance / radius in 0.03f..0.10f, "mount and platter should have a narrow gap at $size")
+            val counterweightReach = Offset(RiffTurntable.counterweightEnd, RiffTurntable.counterweightThickness / 2f)
+                .getDistance() * radius
+            assertTrue(deck.pivot.y > counterweightReach, "counterweight should clear the top at $size")
+            assertTrue(deck.pivot.x + maxOf(counterweightReach, radius * RiffTurntable.mountTabLength) < size.width,
+                "mount and counterweight should clear the right edge at $size")
+
+            for (step in 0..10) {
+                val progress = step / 10f
+                val needle = deck.needleAt(progress)
+                val ring = (needle - deck.centre).getDistance()
+                assertEquals(deck.armLength, (needle - deck.pivot).getDistance(), .001f)
+                assertEquals(progress, checkNotNull(deck.progressForRing(ring)), .0001f)
+            }
+        }
+    }
+
     @Test fun droppingTheTonearmHalfwaySeeksToTheMiddle() = withDeck { r ->
         r.drag(r.deck.needleAt(0f), r.deck.needleAt(.5f))
         r.settle()
@@ -92,13 +115,13 @@ class TurntableTest {
         assertEquals(listOf("like"), r.calls, "a double-click likes, without pausing")
     }
 
-    @Test fun aQuickSidewaysFlickSkips() = withDeck { r ->
+    @Test fun aQuickSidewaysFlickNoLongerSkips() = withDeck { r ->
         val from = r.deck.centre + Offset(r.deck.radius * .3f, r.deck.radius * .6f)
         r.press(from)
         for (i in 1..4) r.move(from + Offset(-r.deck.radius * .2f * i, 0f), 16)
         r.release(from + Offset(-r.deck.radius * .8f, 0f))
         r.settle(40)
-        assertTrue("next" in r.calls, "a flick to the left skips to the next song: ${r.calls}")
+        assertTrue("next" !in r.calls && "previous" !in r.calls, "owner, 20 November: no swipe to change songs: ${r.calls}")
     }
 
     @Test fun turningTheVinylAQuarterTurnScrubsTwoSeconds() = withDeck(positionMs = 60_000) { r ->
