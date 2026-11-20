@@ -37,7 +37,7 @@ internal class DiagnosticEvent private constructor(val text: String) {
 
         private val numbers = setOf(
             "pid", "epoch", "buffered_ms", "position_ms", "queue_index",
-            "active_ms", "added", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts", "copies",
+            "active_ms", "added", "at_kb", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts", "copies",
             "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db", "headers",
             "hold_ms", "http", "importance", "imported", "index", "itag", "kbps", "left", "lookup", "loudness_db", "mainState", "malformed", "media",
             "mixed_rows", "mixed_shelves", "mixed_song_rows", "ms", "not_stored", "over_limit", "page", "parsed", "quiet_ms", "playback_state",

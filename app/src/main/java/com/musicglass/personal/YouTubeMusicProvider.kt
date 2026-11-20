@@ -164,6 +164,7 @@ internal class YouTubeMusicProvider(context: Context,
     override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
     suspend fun invalidateAttestation()=streams.invalidateAttestation()
     fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)
+    fun refuseClient(profile:String)=streams.refuseClient(profile)
     fun streamQualityName()=streams.streamQualityName()
     /** The app is on the screen again: get the next song ready to start quickly ([ProviderStreamResolver.warmUp]). */
     /** The playback service's part in coming back to the screen; null while there is no service. */

@@ -69,6 +69,8 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     /** One lookup in flight and how many callers wait on it (4.2): it is cancelled only when the last of them stops waiting. */
     private class Flight(val job:Deferred<Result<ProviderStream>>) { var users=0 }
     private val streamFlights=mutableMapOf<String,Flight>()
+    /** Clients googlevideo refused past a stream's first range, and until when (wall time) songs avoid them. */
+    private val refused=mutableMapOf<String,Long>()
     private val configStore = RemotePlayerConfigStore(http, AppPlayerConfigRepository(context))
     private val configParser = YtConfigParserImpl(http, innerTube, configStore)
     private val streamTokens = AndroidStreamTokenProvider(context.applicationContext, http, onEvent = { playbackEvents.append(it) })
@@ -218,6 +220,20 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         // Every prefetched bootstrap using that attestation is stale, not just the failed song.
         synchronized(cacheLock) {streamRevision++;streamCache.clear();streamFlights.clear()}
     }
+    /**
+     * 20 Nov: signed in, WEB_REMIX without a token (web_remix__nopo) gave direct addresses googlevideo refused with 403,
+     * at a song's start or after its first range, so at a blend's handover too; a fresh address from it was refused the
+     * same way, and web_remix__po played. So a refused client is avoided by every song for [REFUSED_CLIENT_MS], and the
+     * addresses it already gave (the next songs') are dropped.
+     */
+    fun refuseClient(profile:String) { synchronized(cacheLock) {
+        refused[profile]=dependencies.clocks.wallTimeMillis()+REFUSED_CLIENT_MS
+        streamCache.values.removeAll {it.profileId==profile}
+        playbackEvents.append("stream_client_refused profile=${profile.lowercase()}")
+    } }
+    private fun refusedClients():Set<String> = synchronized(cacheLock) {
+        val now=dependencies.clocks.wallTimeMillis(); refused.values.removeAll {it<=now}; refused.keys.toSet()
+    }
     fun invalidateStream(videoId:String) { synchronized(cacheLock) {
         streamCache.keys.removeAll { it.contains(":$videoId:") }
         // Detach old flights without cancelling their existing callers. Their identity check prevents
@@ -246,16 +262,16 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 catch(e:CancellationException) {throw e}
                 catch(e:Exception) {playbackEvents.append("download_preferred_client_failed type=${readableFailureName(e)} causes=${readableFailureCauses(e)}");null}
             }
-            val stream = preferred ?: extractor.extract(
-                videoId = videoId,
-                hints = hints,
-                excludedClients = excluded,
-                audioQuality = quality,
+            val avoided = if (download) emptySet() else refusedClients() - excluded
+            suspend fun extract(without:Set<String>) = extractor.extract(videoId = videoId,hints = hints,excludedClients = without,audioQuality = quality)
+            // A refused client is still better than none: when no other answers, it is asked after all.
+            val stream = preferred ?: (if (avoided.isEmpty()) extract(excluded) else
+                (try {extract(excluded + avoided)} catch(e:CancellationException) {throw e} catch(e:Exception) {null}) ?: extract(excluded)
             ) ?: return@withContext failure(
                 IllegalStateException("No playable audio stream is available for this track"))
             if (authRevision != revision) return@withContext Result.failure(
                 IllegalStateException("Account changed while preparing the track"))
-            playbackEvents.append("stream_resolved profile=${stream.profileId} " +
+            playbackEvents.append("stream_resolved profile=${stream.profileId?.lowercase()} " +
                 "transport=${if (stream.sabrBootstrap != null) "SABR" else if (
                     stream.mimeType?.contains("mpegurl", ignoreCase = true) == true) "HLS" else "DIRECT"} " +
                 "po_token=${stream.sabrBootstrap?.poToken != null} itag=${stream.itag ?: 0} kbps=${(stream.bitrate?:0)/1000} " +
@@ -408,3 +424,6 @@ internal fun laterPlayerToPreload(early: String?, now: String?): String? = now?.
 
 /** Compiled once (4.6.2), not per lookup. */
 private val STREAM_VIDEO_ID = PLAYABLE_ID
+
+/** How long a client googlevideo refused mid-stream is avoided ([ProviderStreamResolver.refuseClient]). */
+internal const val REFUSED_CLIENT_MS = 30 * 60_000L
