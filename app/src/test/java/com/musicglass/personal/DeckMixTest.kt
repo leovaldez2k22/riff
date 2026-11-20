@@ -65,4 +65,12 @@ class DeckMixTest {
         assertEquals(false, DeckStereo().apply {
             configure(androidx.media3.common.audio.AudioProcessor.AudioFormat(48_000, 2, androidx.media3.common.C.ENCODING_PCM_16BIT)) }.isActive)
     }
+
+    @Test fun theResamplerKeepsItsRateThroughAReset() {
+        val format = androidx.media3.common.audio.AudioProcessor.AudioFormat(16_000, 2, androidx.media3.common.C.ENCODING_PCM_16BIT)
+        val stage = DeckResampler()
+        assertEquals(DECK_RATE, stage.configure(format).sampleRate)
+        stage.reset() // as Media3 does at a player's stop
+        assertEquals(DECK_RATE, stage.configure(format).sampleRate)
+    }
 }
