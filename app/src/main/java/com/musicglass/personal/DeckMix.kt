@@ -167,6 +167,8 @@ internal class DeckTap(private val ring: DeckRing?) : BaseAudioProcessor() {
 /** The blend while it is armed or playing, in output frames once held. */
 internal class DeckPlan(val blend: DeckBlend, val ring: DeckRing) {
     var holdAt = 0L; var outAtHold = 0L; var endAt = Long.MAX_VALUE
+    /** The ring's count when this blend was armed: the ring lives across blends, its count with it. */
+    val missingBefore = ring.missing
     fun deckFrame(index: Long) = outAtHold + (index - holdAt)
 }
 
@@ -409,7 +411,7 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         val plan = output.plan ?: return
         if (absent > 0 && wrote > 0) plan.ring.countMissing(if (wrote == frames) absent else minOf(absent, wrote))
         if (realWritten >= plan.endAt) {
-            output.log("deck_mix_done at=${plan.endAt} missing_frames=${plan.ring.missing}")
+            output.log("deck_mix_done at=${plan.endAt} missing_frames=${plan.ring.missing - plan.missingBefore}")
             output.plan = null
         }
     }
