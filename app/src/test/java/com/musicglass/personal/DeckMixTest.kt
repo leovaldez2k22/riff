@@ -26,14 +26,15 @@ class DeckMixTest {
         ring.restart(100)
         ring.put(shortArrayOf(1, -1, 2, -2, 3, -3), 3) // frames 100..102
         val out = ShortArray(8)
-        ring.read(99, 4, out)
+        assertEquals(1, ring.read(99, 4, out))
         assertArrayEquals(shortArrayOf(0, 0, 1, -1, 2, -2, 3, -3), out)
-        assertEquals(1L, ring.missing)
         ring.put(shortArrayOf(4, -4, 5, -5, 6, -6), 3) // frames 103..105; 100 and 101 fall out
         assertEquals(102L until 106L, ring.held())
-        ring.read(101, 2, out)
+        assertEquals(1, ring.read(101, 2, out))
         assertArrayEquals(shortArrayOf(0, 0, 3, -3), out.copyOf(4))
-        assertEquals(2L, ring.missing)
+        assertEquals(0L, ring.missing) // a read counts nothing; the output counts what it wrote
+        ring.countMissing(1)
+        assertEquals(1L, ring.missing)
     }
 
     @Test fun aSeekStartsTheRingAgainAtItsPlace() {

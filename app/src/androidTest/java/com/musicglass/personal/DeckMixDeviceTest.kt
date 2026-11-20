@@ -24,9 +24,9 @@ import org.junit.Test
  * ring must never run dry.
  *
  * Songs alternate between the left track (2 kHz bursts) and the right one (6 kHz), so each blend's two songs are on
- * different channels. Each blend: deck B starts on the main player's song and place, silent; 1.5 s later a blend is
- * armed (start on the next burst at least 1.5 s ahead, 4 s long, into the next song at 10 s) and the main player seeks
- * to the next song 1 s before its entry. Arguments: `-e blends 20`, `-e audible true` (owner's loopback only). Results
+ * different channels. Each blend: deck B starts on the main player's song 2 s ahead of its place, silent; 1.5 s later a
+ * blend is armed (start on the next burst at least 2.5 s ahead, 4 s long, into the next song at 10 s) and the main player seeks
+ * to the next song 1 s before its entry. Arguments: `-e blends 20`, `-e audible true` (owner's loopback only), `-e zero_ok true` (volume 0 without the mute flag). Results
  * in `files/deck-mix.txt`.
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class, androidx.media3.common.util.ExperimentalApi::class])
@@ -55,7 +55,7 @@ class DeckMixDeviceTest {
         val blends = args.getString("blends")?.toIntOrNull() ?: 20
         val audio = context.getSystemService(AudioManager::class.java)
         val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC); val muted = audio.isStreamMute(AudioManager.STREAM_MUSIC)
-        assertTrue("media volume $volume muted $muted: set it to 0 and muted first", args.getString("audible") == "true" || (volume == 0 && muted))
+        assertTrue("media volume $volume muted $muted: set it to 0 and muted first", args.getString("audible") == "true" || (volume == 0 && (muted || args.getString("zero_ok") == "true")))
         val activity = instrumentation.startActivitySync(android.content.Intent(context, FeatureTestActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         instrumentation.runOnMainSync { activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
@@ -84,12 +84,13 @@ class DeckMixDeviceTest {
                 withTimeout(20_000) { while (withContext(Dispatchers.Main) { !main.isPlaying || main.currentMediaItemIndex != k }) delay(20) }
                 delay(1_000)
                 withContext(Dispatchers.Main) {
-                    deck.setMediaItem(MediaItem.fromUri(files[k % 2].toURI().toString()), main.currentPosition)
+                    // Ahead of the main player's heard place by more than its track's buffer, so the ring holds what the hold needs.
+                    deck.setMediaItem(MediaItem.fromUri(files[k % 2].toURI().toString()), main.currentPosition + DECK_LEAD_MS)
                     deck.prepare(); deck.play()
                 }
                 delay(1_500)
                 val (startOut, entry) = withContext(Dispatchers.Main) {
-                    val start = (main.currentPosition + 1_500 + 499) / 500 * 500
+                    val start = (main.currentPosition + 2_500 + 499) / 500 * 500
                     output.arm(DeckBlend(start * 1_000, ENTRY_MS * 1_000, (start + 4_000) * 1_000), ring)
                     main.seekTo(k + 1, ENTRY_MS - 1_000)
                     start to ENTRY_MS
@@ -104,7 +105,7 @@ class DeckMixDeviceTest {
                 val inside = ins.filter { it <= lastOut + 100 }.takeLast(12)
                 val offsets = inside.mapNotNull { i -> outs.minByOrNull { abs(it - i) }?.let { o -> (i - o) * 1_000.0 / CLICK_RATE }?.takeIf { abs(it) < 250 } }
                 // The outgoing song's bursts from 3 s before the seek to its end: 500 ms apart, every one.
-                val spacing = outs.takeLast(16).zipWithNext { a, b -> b - a }
+                val spacing = outs.takeLast(16).zipWithNext { a, b -> b - a }.filter { it < CLICK_RATE * 5 } // not across songs
                 val broken = spacing.count { abs(it - CLICK_RATE / 2) > 1 }
                 val missing = ring.missing - missingBefore; missingBefore = ring.missing
                 offsets.forEach { worstMs = maxOf(worstMs, abs(it)) }
@@ -136,3 +137,4 @@ class DeckMixDeviceTest {
 private const val THRESHOLD = 2_000
 private const val QUIET_FRAMES = CLICK_RATE / 10
 private const val ENTRY_MS = 10_000L
+private const val DECK_LEAD_MS = 2_000L
