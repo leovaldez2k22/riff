@@ -26,7 +26,12 @@ import java.awt.Rectangle
 internal data class TitleBarState(val mini: Boolean, val maximized: Boolean, val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     /** Owner, 19 November 2026: with the full player open, the bar keeps only the window's own buttons. */
-    val playerOpen: Boolean = false)
+    val playerOpen: Boolean = false,
+    /**
+     * Owner, 20 November: on album, playlist and artist pages only the back and forward arrows and the window's buttons
+     * stay; the mark, search, account picture and Refresh (F5 still works) go, and the page runs under them.
+     */
+    val pageUnder: Boolean = false)
 internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward, Refresh, Home }
 
 /**
@@ -61,7 +66,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             if (full) Row(Modifier.padding(start = RiffTopBar.historyStart), verticalAlignment = Alignment.CenterVertically) {
                 HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
                 HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
-                RiffIconButton(RiffIcons.Refresh, "Refresh", shortcut = "F5") { onCaption(CaptionAction.Refresh) }
+                if (!state.pageUnder) RiffIconButton(RiffIcons.Refresh, "Refresh", shortcut = "F5") { onCaption(CaptionAction.Refresh) }
             }
             captionArea(Modifier.weight(1f))
             if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
@@ -75,7 +80,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
             CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
         }
         // Row two: the mark, the search field centred between two drag areas, and the account picture.
-        if (full) Row(Modifier.fillMaxWidth().height(RiffDesktop.brandRowHeight), verticalAlignment = Alignment.CenterVertically) {
+        if (full && !state.pageUnder) Row(Modifier.fillMaxWidth().height(RiffDesktop.brandRowHeight), verticalAlignment = Alignment.CenterVertically) {
             // The launcher ribbon's original rose is brand colour, independent of the control accent.
             // Owner, 21 November 2026: the mark and the name take you Home.
             Row(Modifier.padding(start = RiffTopBar.brandStart, end = RiffTopBar.nameToHistory)
