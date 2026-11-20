@@ -49,7 +49,7 @@ def analyse(path):
     # The player bar: the clickable/node tagged or found by its play control's row; use the lowest wide glass row.
     bar_top = None
     for n in nodes:
-        if n.get('desc') in ('Pause', 'Play') and n['b'][1] > H * .6:
+        if n.get('desc') in ('Pause', 'Play') and n['b'][1] > H * .82 and n['b'][2] < W * .3:
             bar_top = n['b'][1] - 30 * s if bar_top is None else min(bar_top, n['b'][1] - 30 * s)
     scrollers = [n for n in nodes if n.get('scroll')]
     def in_scroller(n):

@@ -75,6 +75,13 @@ internal object RiffImmersive {
     const val outputSlotMultiplier = 1.45f
     val visualizerHeight = 40.dp
     val stackArtwork = 280.dp
+    /**
+     * Overnight audit (21 November 2026): stacked, the controls block needs about this much height at its smallest zoom
+     * (measured 303 dp at 800 x 600); the square shrinks to leave it, down to [stackArtworkMin]. At the window's
+     * 800 x 600 minimum the volume row and the Lyrics / output / Queue row used to fall below the window.
+     */
+    val stackControlsMin = 320.dp
+    val stackArtworkMin = 120.dp
     val pillHeight = 36.dp
     const val lyricAlpha = .92f
     /** Owner, 20 November (bug 8): the phone's player lyric line: the last line sung, held dimmed between lines. */
