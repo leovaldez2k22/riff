@@ -56,6 +56,18 @@ internal fun playerStacks(width: Float, height: Float): Boolean = playerCoverWid
  * Audit A3 (owner, 20 November): the split's cover width, in dp, or null when the player stacks. The cover is as tall
  * as the player and at most as wide, and always leaves [RiffImmersive.minPlayerWidth] for the controls.
  */
+/**
+ * Stacked, the square and the gap around it: on a short window the gaps tighten and the square gives way, so the
+ * controls ([RiffImmersive.stackControlsMin]) always fit under it.
+ */
+internal fun stackedSquare(height: androidx.compose.ui.unit.Dp, controlsWidth: androidx.compose.ui.unit.Dp): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+    val gap = if (height - RiffImmersive.sidePad * 3 - RiffImmersive.stackArtwork >= RiffImmersive.stackControlsMin)
+        RiffImmersive.sidePad else RiffSpace.screenEdge
+    val square = minOf(controlsWidth, RiffImmersive.stackArtwork, height - RiffImmersive.sidePad - gap * 2 - RiffImmersive.stackControlsMin)
+        .coerceAtLeast(RiffImmersive.stackArtworkMin)
+    return square to gap
+}
+
 internal fun playerCoverWidth(width: Float, height: Float): Float? {
     if (width / height.coerceAtLeast(1f) < RiffImmersive.stackBelowAspect) return null
     val cover = minOf(height, width - RiffImmersive.minPlayerWidth.value)
@@ -150,8 +162,8 @@ internal fun RiffFullPlayer(
                 val playerWidth = if (coverWidth == null) maxWidth else maxWidth - coverWidth
                 val sidePad = (playerWidth * RiffImmersive.sidePadShare).coerceAtMost(RiffImmersive.sidePad)
                 val controlsWidth = playerWidth - sidePad * 2
-                val squareSize = if (coverWidth == null) minOf(controlsWidth, RiffImmersive.stackArtwork)
-                    else coverWidth
+                val (stackSquare, stackGap) = stackedSquare(maxHeight, controlsWidth)
+                val squareSize = if (coverWidth == null) stackSquare else coverWidth
                 // Split, the cover fills its side top to bottom (cropped to fit); stacked, it is a square.
                 val coverHeight = if (stacked) squareSize else maxHeight
                 // Audit A11: the bar's rectangle is in window coordinates; it moves into the overlay's own before the
@@ -201,8 +213,8 @@ internal fun RiffFullPlayer(
                     RiffIcon(RiffIcons.Mini, tint = RiffColors.white, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
                 if (stacked) {
-                    Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad * 2, start = sidePad,
-                        end = sidePad, bottom = sidePad),
+                    Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad + stackGap, start = sidePad,
+                        end = sidePad, bottom = stackGap),
                         verticalArrangement = Arrangement.Center) {
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
