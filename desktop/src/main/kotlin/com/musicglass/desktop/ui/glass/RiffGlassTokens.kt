@@ -48,12 +48,13 @@ internal object RiffLiquidTabs {
 /** Kyant's liquid slider; held, the thumb grows [PRESSED_SCALE] times. */
 internal object RiffLiquidSlider {
     val track = 6.dp
-    val thumb = DpSize(40.dp, 24.dp)
+    /** Owner, 20 November 2026: the phone's thumb (`RiffGlassControl.thumb`), 1.3 times as big while held. */
+    val thumb = DpSize(30.dp, 20.dp)
     val blur = 8.dp
     val lensHeight = 10.dp
     val lensAmount = 14.dp
     val shadow = 4.dp
-    const val PRESSED_SCALE = 1.5f
+    const val PRESSED_SCALE = 1.3f
     /** The track under the accent: the phone's `LIQUID_SLIDER_TRACK`, grey at 36 %. */
     val trackColour = Color(0xFF787880).copy(alpha = .36f)
 }

@@ -84,10 +84,7 @@ class LyricsFollowTest {
             assertEquals((index*1000L-200).coerceAtLeast(0),seeks.last());assertTrue(following(),"A line tap seeks and restores follow")
             scene.sendPointerEvent(PointerEventType.Scroll,Offset(400f,420f),scrollDelta=Offset(0f,5f));frames();assertFalse(following())
             tap(scene,line("Resume follow"));frames();assertTrue(following())
-            scene.sendPointerEvent(PointerEventType.Press,Offset(796f,300f),buttons=PointerButtons(isPrimaryPressed=true));frames(2)
-            scene.sendPointerEvent(PointerEventType.Move,Offset(796f,450f),buttons=PointerButtons(isPrimaryPressed=true));frames()
-            scene.sendPointerEvent(PointerEventType.Release,Offset(796f,450f),buttons=PointerButtons());frames()
-            assertFalse(following(),"Dragging the scrollbar is also a real user scroll")
+            // Owner, 20 November 2026: there is no scrollbar to drag any more; the wheel above is the user scroll.
             rig.context.enqueue{
                 val next=rig.song.copy(id="next-track")
                 rig.context.mutableState.value=rig.context.snapshot.copy(currentTrack=next,queueEntries=listOf(QueueEntry("q",next)),lyricsTrackId=next.id,lyricsTrackScope=next.scope)

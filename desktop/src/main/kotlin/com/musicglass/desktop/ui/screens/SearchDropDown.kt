@@ -115,14 +115,9 @@ private fun makeSearchEntrance(delayMs: Long, motion: MotionPolicy): Float {
     return progress.value
 }
 
-@Composable
-private fun searchRowBackground(hovered: Boolean, highlighted: Boolean): Color {
-    val motion = LocalMotionPolicy.current
-    return animateColorAsState(
-        if (hovered && !highlighted) RiffColors.white.copy(alpha = RiffSearch.highlightAlpha / 2)
-        else Color.Transparent,
-        GlassMotion.timed(GlassMotion.pressMs, motion), label = "search row wash").value
-}
+/** Owner, 20 November 2026: no hover glow anywhere; a row under the pointer keeps the page behind it. */
+@Suppress("UNUSED_PARAMETER")
+private fun searchRowBackground(hovered: Boolean, highlighted: Boolean): Color = Color.Transparent
 
 @Composable
 private fun SearchTopRow(card: ProviderHomeCard, highlighted: Boolean, entrance: Float,

@@ -95,7 +95,6 @@ private fun LibraryDataRow(row:LibraryRow,columns:List<LibraryColumn>,onOpen:(Li
     val interaction=remember{MutableInteractionSource()}
     val hovered by interaction.collectIsHoveredAsState()
     Row(Modifier.fillMaxWidth().height(RiffLibrary.row).hoverable(interaction)
-        .background(if(hovered)RiffColors.white.copy(alpha=RiffOpacity.selectionWash)else Color.Transparent)
         .pointerInput(row.key,row.song){
             detectTapGestures(
                 onTap={onOpen(row)},onDoubleTap={if(row.song!=null)onPlay(row) else onOpen(row)})

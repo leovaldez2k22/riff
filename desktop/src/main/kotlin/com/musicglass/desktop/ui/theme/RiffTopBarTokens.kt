@@ -14,4 +14,8 @@ internal object RiffTopBar {
     val markToName = 8.dp
     /** From the wordmark to the Back target; the arrow's own 10 dp of target padding comes after it. */
     val nameToHistory = 8.dp
+    /** Owner, 20 November 2026: the history arrows open the caption row, 12 dp from the window's left edge. */
+    val historyStart = 12.dp
+    /** The account picture's distance from the brand row's right edge (the old row's item gap). */
+    val accountEnd = 20.dp
 }

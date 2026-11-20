@@ -16,7 +16,8 @@ import org.junit.Test
 import kotlin.test.*
 
 class RiffInteractionTest {
-    @Test fun hoverChangesPixelsWithoutRecomposingRowContent() {
+    /** Owner, 20 November 2026: no hover glow anywhere, so a hovered row draws exactly what it drew before. */
+    @Test fun hoverDrawsNoGlowAndDoesNotRecompose() {
         var compositions=0
         val scene=ImageComposeScene(200,100,Density(1f),Dispatchers.Unconfined) {
             CompositionLocalProvider(LocalMotionPolicy provides MotionPolicy(true,1f)) {
@@ -33,7 +34,7 @@ class RiffInteractionTest {
             assertEquals(before,compositions)
             scene.render(220_000_000L).use {image->
                 val bytes=image.encodeToData()!!.use{it.bytes};val bitmap=javax.imageio.ImageIO.read(bytes.inputStream())
-                assertNotEquals(0xff000000.toInt(),bitmap.getRGB(20,20),"hover must actually draw")
+                assertEquals(0xff000000.toInt(),bitmap.getRGB(20,20),"hover draws no glow")
             }
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())

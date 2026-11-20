@@ -33,7 +33,19 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
 
 @Composable internal fun RiffMenuPopup(actions:List<MenuAction>,offset:IntOffset=IntOffset.Zero,showDisabled:Boolean=false,anchor:Rect?=null,
     /** Audit S7/S8/F7: a button's whole rectangle, so the menu opens below it (or above when it does not fit). */
-    buttonAnchor:Rect?=null,onDismiss:()->Unit) {
+    buttonAnchor:Rect?=null,
+    /**
+     * Owner, 20 November 2026: callers keep the menu composed and pass whether it is open, so closing folds the glass
+     * back into its anchor instead of cutting it away. It stays composed only for that fold.
+     */
+    expanded:Boolean=true,onDismiss:()->Unit) {
+    var lingering by remember{mutableStateOf(false)}
+    val motion=LocalMotionPolicy.current
+    LaunchedEffect(expanded){
+        if(expanded)lingering=true
+        else if(lingering){kotlinx.coroutines.delay(if(motion.reduced)0L else GlassMotion.selectionMs.toLong()+MENU_FOLD_GRACE_MS);lingering=false}
+    }
+    if(!expanded&&!lingering)return
     val available=actions.filter{it.enabled};if(available.isEmpty())return
     var selected by remember{mutableIntStateOf(0)}
     fun group(action:MenuAction)=when {
@@ -43,7 +55,7 @@ internal data class MenuAction(val id:String,val label:String,val icon:ImageVect
         else->0
     }
     val target=buttonAnchor?:anchor?.let{Rect(it.left+offset.x,it.top+offset.y,it.left+offset.x,it.top+offset.y)}
-    RiffGlassPopup(true,onDismiss,anchor=target,paneTitle="Actions",keyHandler={event->
+    RiffGlassPopup(expanded,onDismiss,anchor=target,paneTitle="Actions",keyHandler={event->
         if(event.type!=KeyEventType.KeyDown)false else when(event.key){
             Key.DirectionDown->{selected=(selected+1)%available.size;true}
             Key.DirectionUp->{selected=(selected+available.size-1)%available.size;true}
@@ -92,7 +104,7 @@ private fun Modifier.menuSelectionBackground()=this.drawBehind {drawRect(Color.W
         if(event.type==KeyEventType.KeyDown&&(event.key==Key.Menu||(event.key==Key.F10&&event.isShiftPressed))&&actions.any{it.enabled}) {offset=IntOffset.Zero;button=anchor;expanded=true;true}else false
     }) {
         content()
-        if(expanded)RiffMenuPopup(actions,offset,anchor=anchor,buttonAnchor=button){expanded=false}
+        RiffMenuPopup(actions,offset,anchor=anchor,buttonAnchor=button,expanded=expanded){expanded=false}
     }
 }
 
@@ -121,3 +133,6 @@ internal fun songLinkActions(song:SongItem,copyText:((String)->Unit)?):List<Menu
         songShareText(song.title,song.artist,id,universal)?.let(copy)
     }}
 }
+
+/** How long past the fold a closed menu stays composed, so its last frame is drawn. */
+private const val MENU_FOLD_GRACE_MS = 50L

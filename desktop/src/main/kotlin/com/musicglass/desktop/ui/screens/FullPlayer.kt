@@ -179,7 +179,7 @@ internal fun RiffFullPlayer(
                 // The ⌄ close button, under the title-bar gradient. The glass is a child behind the glyph, so the face is
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
-                        with(density) { (RiffDesktop.titleBarHeight + RiffSpace.item).toPx() }.roundToInt()) }
+                        with(density) { (RiffDesktop.captionRowHeight + RiffSpace.item).toPx() }.roundToInt()) }
                     .size(RiffImmersive.closeSize).clip(CircleShape)
                     .background(RiffColors.white.copy(alpha = RiffHome.softFill))
                     .riffClickable(focusShape=CircleShape,role = Role.Button, label = "Close the player", onClick = onClose)
@@ -199,7 +199,7 @@ internal fun RiffFullPlayer(
                 } else {
                     Row(Modifier.fillMaxSize()) {
                         Spacer(Modifier.width(squareSize))
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad).padding(top = RiffDesktop.titleBarHeight),
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = sidePad).padding(top = RiffDesktop.captionRowHeight),
                             contentAlignment = Alignment.CenterStart) {
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
@@ -283,10 +283,9 @@ private fun PlayerColumn(
         .coerceIn(RiffImmersive.minControlScale, RiffImmersive.maxControlScale)
     val target = RiffImmersive.circle * scale
     val accessory = RiffImmersive.accessoryGlyph * scale
-    val transportSlot = (controlsWidth / 5).coerceAtMost(RiffImmersive.transportSlot * scale)
-    val transportGlyph = (RiffImmersive.transportGlyph * scale)
-        .coerceAtMost(transportSlot * RiffImmersive.transportGlyphShare)
-    val playGlyph = (RiffImmersive.playGlyph * scale).coerceAtMost(transportSlot * RiffImmersive.playGlyphShare)
+    // Owner, 20 November 2026: one zoom for the whole transport row, capped so the five slots always fit.
+    val transportZoom = (scale * (RiffImmersive.playGlyph / RiffImmersive.phonePlayGlyph))
+        .coerceAtMost(controlsWidth / (RiffImmersive.toggleSlot * 2 + RiffImmersive.skipSlot * 2 + RiffImmersive.playSlot))
     val outputSlot = (controlsWidth / 3)
         .coerceAtMost(RiffImmersive.transportSlot * scale * RiffImmersive.outputSlotMultiplier)
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
@@ -367,13 +366,17 @@ private fun PlayerColumn(
             }
         }
         group(4) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
-                val slot = Modifier.width(transportSlot).height(target)
+                val toggle = Modifier.size(RiffImmersive.toggleSlot * transportZoom)
+                val toggleGlyph = RiffImmersive.toggleGlyph * transportZoom
+                val skip = Modifier.size(RiffImmersive.skipSlot * transportZoom)
+                val skipGlyph = RiffImmersive.skipGlyph * transportZoom
+                val playGlyph = RiffImmersive.phonePlayGlyph * transportZoom
                 PlayerIconToggle(RiffIcons.Shuffle, if (state.shuffle) "Shuffle on" else "Shuffle", state.shuffle,
-                    slot, transportGlyph, onToggleShuffle)
-                PlayerIconToggle(RiffIcons.Previous, "Previous", false, slot, transportGlyph, onPrevious)
-                Box(slot
+                    toggle, toggleGlyph, onToggleShuffle)
+                PlayerIconToggle(RiffIcons.Previous, "Previous", false, skip, skipGlyph, onPrevious)
+                Box(Modifier.size(RiffImmersive.playSlot * transportZoom)
                     .riffClickable(role = Role.Button, label = if (state.playing) "Pause" else "Play",
                         hover = HoverKind.None, onClick = onTogglePlay)
                     .semantics { contentDescription = if (state.playing) "Pause" else "Play" },
@@ -381,10 +384,10 @@ private fun PlayerColumn(
                     RiffIcon(if (state.playing) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.white,
                         modifier = Modifier.size(playGlyph))
                 }
-                PlayerIconToggle(RiffIcons.Next, "Next", false, slot, transportGlyph, onNext)
+                PlayerIconToggle(RiffIcons.Next, "Next", false, skip, skipGlyph, onNext)
                 PlayerIconToggle(if (state.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
                     if (state.repeatMode == RepeatMode.Off) "Repeat" else "Repeat on", state.repeatMode != RepeatMode.Off,
-                    slot, transportGlyph, onToggleRepeat)
+                    toggle, toggleGlyph, onToggleRepeat)
             }
         }
         group(5) { MobileVolumeRow(state.volume, accessory, target, RiffDesktop.compactGap * scale, onVolume) }

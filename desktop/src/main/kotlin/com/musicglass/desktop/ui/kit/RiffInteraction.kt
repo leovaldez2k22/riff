@@ -33,22 +33,9 @@ internal enum class HoverKind { Row, Tile, Icon, None }
  * and back over the quicker exit; an icon rests at 72 % and lifts to full. Read in the draw phase only, so entering a
  * row does not recompose its content.
  */
-internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=composed {
-    if(kind==HoverKind.None)return@composed this
-    val motion=LocalMotionPolicy.current
-    val scope=rememberCoroutineScope()
-    val progress=remember{Animatable(0f)}
-    this.onPointerEvent(PointerEventType.Enter){scope.launch {progress.animateTo(1f,GlassMotion.timed(GlassMotion.pressMs,motion))}}
-        .onPointerEvent(PointerEventType.Exit){scope.launch {progress.animateTo(0f,GlassMotion.exit(GlassMotion.pressMs,motion))}}
-        .then(if(kind==HoverKind.Icon)Modifier.graphicsLayer {alpha=RiffMotionTokens.iconRestAlpha+(1f-RiffMotionTokens.iconRestAlpha)*progress.value} else Modifier)
-        .drawWithContent {
-            if(kind==HoverKind.Row||kind==HoverKind.Tile){
-                val wash=RiffMotionTokens.hoverWash*progress.value
-                if(wash>0f)drawRect(Color.White.copy(alpha=wash))
-            }
-            drawContent()
-        }
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=this // Owner, 20 November 2026: no hover glow anywhere. Rows, tiles and icons no
+// longer wash or brighten under the pointer; icons stay at full strength. The pointer still turns to a hand.
 
 /** M34: the keyboard focus ring fades in over `pressMs`, and is not drawn for pointer input. */
 /** Audit S17: the ring follows [shape] and sits inside the bounds, so a round clip cannot cut it into fragments. */

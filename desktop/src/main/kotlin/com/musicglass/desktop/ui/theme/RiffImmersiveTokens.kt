@@ -38,15 +38,23 @@ internal object RiffImmersive {
     const val backdropDarkenSpan = .42f
     val volumeThumb = 10.dp
     val volumeTrack = 2.dp
-    val transportGlyph = 32.dp
     val accessoryGlyph = 24.dp
     val controlReferenceWidth = 420.dp
     val transportSlot = 84.dp
     const val minControlScale = .85f
     const val maxControlScale = 1.2f
     const val sidePadShare = .1f
-    const val transportGlyphShare = .48f
-    const val playGlyphShare = .7f
+    /**
+     * Owner, 20 November 2026: the transport row in the phone's proportions (`RiffPlayer`): shuffle and repeat 22 dp in
+     * 42 dp, Previous and Next 46 in 56, Play 52 in 64, spaced evenly. One factor scales all five, so they keep those
+     * proportions at every width; at the reference width Play is [playGlyph].
+     */
+    val toggleSlot = 42.dp
+    val toggleGlyph = 22.dp
+    val skipSlot = 56.dp
+    val skipGlyph = 46.dp
+    val playSlot = 64.dp
+    val phonePlayGlyph = 52.dp
     const val outputSlotMultiplier = 1.45f
     val visualizerHeight = 40.dp
     val stackArtwork = 280.dp

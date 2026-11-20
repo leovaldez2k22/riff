@@ -24,10 +24,12 @@ internal data class TitleBarState(val mini: Boolean, val maximized: Boolean, val
     val canGoForward: Boolean = false,
     /** Owner, 19 November 2026: with the full player open, the bar keeps only the window's own buttons. */
     val playerOpen: Boolean = false)
-internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward }
+internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back, Forward, Refresh }
 
 /**
- * Recovery R4.5 (the vision's title bar): the Riff mark, Back and Forward, an empty drag area and the window buttons,
+ * Recovery R4.5 (the vision's title bar), two rows since the owner's list of 20 November 2026: Back, Forward, Refresh and
+ * the window buttons on top; the Riff mark, the search field and the account picture below. Previously: the Riff mark,
+ * Back and Forward, an empty drag area and the window buttons,
  * with no glass, no border and no breadcrumb. Owner, 19 November 2026: the search field is back in the bar, centred
  * between two drag areas. It sits over the page's black gradient; the darkness
  * behind it is drawn by the workspace, not here. Back and Forward dim at 38 % when there is nowhere to go, over
@@ -43,61 +45,64 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
      * so a click in it never starts a window drag. */
     search: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight), verticalAlignment = Alignment.CenterVertically) {
-        val full = !state.mini && !state.playerOpen
-        if (full) {
-            // The mark, then history: both outside the drag area, so a click never starts a drag (R3.10).
+    val full = !state.mini && !state.playerOpen
+    val captionArea: @Composable (Modifier) -> Unit = { modifier ->
+        dragArea(modifier.fillMaxHeight().onGloballyPositioned { at ->
+            val bounds = at.boundsInWindow()
+            onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
+        }) { Box(Modifier.fillMaxSize()) }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        // Owner, 20 November 2026: row one is history and Refresh on the left, the window's buttons on the right.
+        Row(Modifier.fillMaxWidth().height(RiffDesktop.captionRowHeight), verticalAlignment = Alignment.CenterVertically) {
+            if (full) Row(Modifier.padding(start = RiffTopBar.historyStart), verticalAlignment = Alignment.CenterVertically) {
+                HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
+                HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
+                RiffIconButton(RiffIcons.Refresh, "Refresh", shortcut = "F5") { onCaption(CaptionAction.Refresh) }
+            }
+            captionArea(Modifier.weight(1f))
+            if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
+            CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
+            if (!state.mini) CaptionButton(if (state.maximized) "Restore" else "Maximize",
+                if (state.maximized) RiffIcons.Restore else RiffIcons.Maximize,
+                Modifier.onGloballyPositioned { at ->
+                    val bounds = at.boundsInWindow()
+                    onMaximizeBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
+                }) { onCaption(CaptionAction.Maximize) }
+            CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
+        }
+        // Row two: the mark, the search field centred between two drag areas, and the account picture.
+        if (full) Row(Modifier.fillMaxWidth().height(RiffDesktop.brandRowHeight), verticalAlignment = Alignment.CenterVertically) {
             // The launcher ribbon's original rose is brand colour, independent of the control accent.
             Row(Modifier.padding(start = RiffTopBar.brandStart, end = RiffTopBar.nameToHistory),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffTopBar.markToName)) {
-                RiffIcon(RiffIcons.LogoMark, tint = RiffColors.brandRose,
-                    modifier = Modifier.size(RiffTopBar.brandMark))
+                RiffIcon(RiffIcons.LogoMark, tint = RiffColors.brandRose, modifier = Modifier.size(RiffTopBar.brandMark))
                 RiffText("Riff", style = RiffText.sectionHeading.copy(fontSize = RiffDesktop.brandName), color = RiffColors.brandRose)
             }
-            HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
-            HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
-        }
-        val captionArea: @Composable (Modifier) -> Unit = { modifier ->
-            dragArea(modifier.fillMaxHeight().onGloballyPositioned { at ->
-                val bounds = at.boundsInWindow()
-                onCaptionBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
-            }) { Box(Modifier.fillMaxSize()) }
-        }
-        if (full && search != null) {
-            // Audit S9: the field's width is worked out first, so the two drag areas split what is left evenly and the
-            // field stays centred however wide the window is.
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val width = titleSearchWidth(maxWidth)
-                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                    captionArea(Modifier.weight(1f))
-                    search(Modifier.width(width))
-                    dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+            if (search != null) {
+                // Audit S9: the field's width is worked out first, so the two drag areas split what is left evenly and
+                // the field stays centred however wide the window is.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val width = titleSearchWidth(maxWidth)
+                    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                        dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+                        search(Modifier.width(width))
+                        dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+                    }
                 }
+            } else dragArea(Modifier.weight(1f).fillMaxHeight()) { Box(Modifier.fillMaxSize()) }
+            Box(Modifier.padding(horizontal = RiffTopBar.accountEnd)) {
+                AccountButton(account, accountName, accountColor, avatarKey, onAccount)
             }
-        } else captionArea(Modifier.weight(1f))
-        if (full) Box(Modifier.padding(horizontal = RiffSpace.item)) {
-            AccountButton(account, accountName, accountColor, avatarKey, onAccount)
         }
-        if (state.mini) CaptionButton("Restore main", RiffIcons.Restore) { onCaption(CaptionAction.RestoreMain) }
-        CaptionButton("Minimize", RiffIcons.Minimize) { onCaption(CaptionAction.Minimize) }
-        if (!state.mini) CaptionButton(if (state.maximized) "Restore" else "Maximize",
-            if (state.maximized) RiffIcons.Restore else RiffIcons.Maximize,
-            Modifier.onGloballyPositioned { at ->
-                val bounds = at.boundsInWindow()
-                onMaximizeBounds(Rectangle(bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt()))
-            }) { onCaption(CaptionAction.Maximize) }
-        CaptionButton("Close", RiffIcons.Close, close = true) { onCaption(CaptionAction.Close) }
     }
 }
 
 /** The top-right account picture: pressing it opens Settings, whose account row opens the Account page. */
 @Composable private fun AccountButton(account: AccountState, accountName: String?, accountColor: Color,
     avatarKey: String?, onClick: () -> Unit) {
-    val repository = LocalArtworkRepository.current
-    val picture = produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, avatarKey) {
-        value = avatarKey?.let { key -> repository?.bitmap(key, 64) }
-    }.value
+    val picture = rememberArtworkBitmap(avatarKey, 64)
     val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
     AccountPicture(account, label, accountColor, picture, Modifier.size(RiffSidebar.accountPicture).clip(CircleShape)
         .riffClickable(focusShape=CircleShape,role = androidx.compose.ui.semantics.Role.Button, label = "Account and settings", onClick = onClick))
@@ -132,7 +137,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
         Box(modifier.width(RiffDesktop.captionWidth).fillMaxHeight()
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .drawBehind { if (hovered) drawRect(if (close) RiffColors.captionClose else Color.White.copy(alpha = RiffDesktop.hoverIcon)) }
+            .drawBehind { if (hovered && close) drawRect(RiffColors.captionClose) }
             .riffClickable(label = label, onClick = onClick), contentAlignment = Alignment.Center) { RiffIcon(icon) }
     }
 }

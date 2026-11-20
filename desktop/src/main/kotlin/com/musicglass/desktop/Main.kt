@@ -368,7 +368,7 @@ fun main(rawArgs: Array<String>) {
                         // fills its own window with the song's tone, so no black band or caption bar sits over it.
                         if (hostSnapshot.windowMode == WindowMode.Main) {
                         Box(
-                            Modifier.fillMaxWidth().height(RiffDesktop.titleBarHeight + RiffEdgeFade.topExtra)
+                            Modifier.fillMaxWidth().height((if (hostSnapshot.playerOpen) RiffDesktop.captionRowHeight else RiffDesktop.titleBarHeight) + RiffEdgeFade.topExtra)
                                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(*edgeFadeStops(RiffEdgeFade.topPeak)))
                         )
                         TitleBar(
@@ -383,6 +383,7 @@ fun main(rawArgs: Array<String>) {
                                 CaptionAction.Close -> requestClose()
                                 CaptionAction.Back -> host.dispatch(DesktopCommand.NavigateBack)
                                 CaptionAction.Forward -> host.dispatch(DesktopCommand.NavigateForward)
+                                CaptionAction.Refresh -> host.dispatch(DesktopCommand.RefreshPage)
                             } },
                             onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },
@@ -394,7 +395,7 @@ fun main(rawArgs: Array<String>) {
                             avatarKey = remember(hostSnapshot.accountState) {
                                 val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                url?.let { host.artworkRepository?.cachedKeyForUrl(it) }
+                                url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
                             },
                             onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                             search = { modifier -> TopBarSearch(searchScreenState(host, hostSnapshot, desktopCatalog),

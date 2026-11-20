@@ -175,13 +175,16 @@ private fun separable(word: String) = word.codePoints().allMatch { Character.Uni
  */
 @Composable
 internal fun KaraokeLine(line: LyricLine, active: Boolean, backingActive: Boolean, position: () -> Long,
-    motion: MotionPolicy, backingTag: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxWidth().padding(vertical = RiffLyrics.linePad)
+    motion: MotionPolicy, backingTag: String, modifier: Modifier = Modifier, roomy: Boolean = false) {
+    val size = if (roomy) RiffLyricsPage.text else RiffLyrics.text
+    val lineHeight = if (roomy) RiffLyricsPage.textLine else RiffLyrics.textLine
+    Column(modifier.fillMaxWidth().padding(vertical = if (roomy) RiffLyricsPage.linePad else RiffLyrics.linePad)
         .semantics { if (active) stateDescription = "Current lyric" }) {
         if (line.text.isNotBlank() || line.backing == null)
-            if(line.text.isBlank())RiffIcon(RiffIcons.Library,"Instrumental",tint=RiffColors.muted) else KaraokeText(line.text, line.parts, active, position, motion, RiffLyrics.text, RiffLyrics.textLine)
+            if(line.text.isBlank())RiffIcon(RiffIcons.Library,"Instrumental",tint=RiffColors.muted) else KaraokeText(line.text, line.parts, active, position, motion, size, lineHeight)
         line.backing?.let { backing ->
-            KaraokeText(backing.text, backing.parts, backingActive, position, motion, RiffLyrics.backing, RiffLyrics.backingLine,
+            KaraokeText(backing.text, backing.parts, backingActive, position, motion,
+                if (roomy) RiffLyricsPage.backing else RiffLyrics.backing, if (roomy) RiffLyricsPage.backingLine else RiffLyrics.backingLine,
                 Modifier.padding(top = RiffLyrics.backingGap).testTag(backingTag))
         }
     }

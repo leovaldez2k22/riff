@@ -1,7 +1,8 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -48,12 +49,15 @@ import kotlin.math.roundToInt
 @Composable
 internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (Float) -> Unit, anchor: Rect?,
     onDismiss: () -> Unit, onHover: (Boolean) -> Unit) {
-    fun set(value: Float) = onVolumeChange(value.coerceIn(0f, 1f))
+    var held by remember { mutableStateOf(false) }
+    // Owner, 20 November 2026 (volume lag): the thumb and the percentage follow the pointer, not the host's echo.
+    val follow = rememberSliderFollow(volume, held)
+    @Suppress("NAME_SHADOWING") val volume = follow.value ?: volume
+    fun set(value: Float) { val next = value.coerceIn(0f, 1f); follow.value = next; onVolumeChange(next) }
     // The pill's hover also comes from an interaction source, so the 250 ms close is scheduled only when the pointer has
     // really left both the speaker and the pill.
     val pillSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by pillSource.collectIsHoveredAsState()
-    var held by remember { mutableStateOf(false) }
     // Audit F11: a drag holds the pill open as hovering does, even when the pointer slips off it.
     LaunchedEffect(hovered, held) { onHover(hovered || held) }
     RiffGlassPopup(expanded = expanded, onDismissRequest = onDismiss, anchor = anchor,
@@ -90,15 +94,20 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
                 .focusable()
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f) }
                 .pointerInput(Unit) {
-                    // Audit A1/S16: up is louder, and the pointer meets the thumb's centre.
+                    // Audit A1/S16: up is louder, and the pointer meets the thumb's centre. Owner, 20 November 2026: as
+                    // the phone's slider, a press moves the thumb at once and every move after it follows, with no slop.
                     val thumbPx = RiffLiquidSlider.thumb.width.toPx()
                     fun at(y: Float) = 1f - liquidFractionAt(y, size.height.toFloat(), thumbPx)
-                    detectVerticalDragGestures(
-                        onDragStart = { held = true; set(at(it.y)) },
-                        onDragEnd = { held = false },
-                        onDragCancel = { held = false },
-                        onVerticalDrag = { change, _ -> set(at(change.position.y)) },
-                    )
+                    awaitEachGesture {
+                        val down = awaitFirstDown(); down.consume(); held = true; set(at(down.position.y))
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                change.consume(); set(at(change.position.y))
+                            }
+                        } finally { held = false }
+                    }
                 }, contentAlignment = Alignment.Center) {
                 LiquidSliderFace(volume, held, LiquidSliderOrientation.Vertical, Modifier.fillMaxWidth().height(sliderHeight))
             }

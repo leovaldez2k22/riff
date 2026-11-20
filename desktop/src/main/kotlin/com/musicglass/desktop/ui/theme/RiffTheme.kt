@@ -93,14 +93,18 @@ internal object RiffDesktop {
     val playerWideThreshold=1024.dp
     val playerControlArea=220.dp
     val playerLyricsHeight=360.dp
-    val scrollbarWidth=8.dp
-    val scrollbarThumb=4.dp
     val desktopRowHeight=40.dp
     // Compact selection marker fits beside the text inside a full click target.
     val selectionIcon=16.dp
     val selectionBarWidth=760.dp
     val iconTarget=32.dp
-    val titleBarHeight=44.dp
+    /**
+     * Owner, 20 November 2026: the top bar is two rows. The caption row holds Back, Forward, Refresh and the window's
+     * buttons; the brand row below it holds the Riff mark, the search field and the account picture.
+     */
+    val captionRowHeight=36.dp
+    val brandRowHeight=52.dp
+    val titleBarHeight=captionRowHeight+brandRowHeight
     val dockHeight=88.dp
     // Windows caption targets deliberately follow desktop chrome rather than phone touch targets.
     val captionWidth=46.dp
@@ -118,10 +122,7 @@ internal object RiffDesktop {
     val shortcutHelpWidth=760.dp
     val shortcutHelpMaxHeight=620.dp
     val dropTargetMaximumWidth=280.dp
-    val scrollbarMinimumLength=24.dp
-    val scrollbarThumbRadius=4.dp
     val chipRadius=4.dp
-    val scrollbarIdleMs=1000L
     val tooltipDelayMs=500
 }
 

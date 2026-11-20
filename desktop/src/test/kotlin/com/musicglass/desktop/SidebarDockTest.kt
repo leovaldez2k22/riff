@@ -34,7 +34,14 @@ class SidebarDockTest {
     }
 
     @Test fun onlyCoverPagesRunUnderTheDock() {
-        assertEquals(setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail), FULL_BLEED_ROUTES)
+        assertEquals(setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail), FULL_BLEED_ROUTES)
+        val ready = com.musicglass.data.PageState.Ready(emptyList<ProviderHomeCard>())
+        for (id in listOf("UCartist", "MPREalbum", "VLplaylist"))
+            assertTrue(runsUnderDock(WorkspaceRoute.Discover, DesktopCommand.BrowseProvider(id), ready), id)
+        assertFalse(runsUnderDock(WorkspaceRoute.Discover, DesktopCommand.BrowseProvider(query = "music"), ready), "a search page")
+        assertFalse(runsUnderDock(WorkspaceRoute.Discover, DesktopCommand.BrowseProvider("UCartist"),
+            com.musicglass.data.PageState.Loading), "a page still loading keeps the plain frame")
+        assertFalse(runsUnderDock(WorkspaceRoute.Home, DesktopCommand.BrowseProvider("UCartist"), ready))
     }
 
     @Test fun theDockIsItsOwnGlassRoleWithAFilmAndARoundedEdge() {

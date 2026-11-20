@@ -27,20 +27,7 @@ class PointerContractsTest {
         scene.sendPointerEvent(PointerEventType.Release,to,buttons=PointerButtons())
         frames(scene,200_000_000L)
     }
-    @Test fun scrollStateThumbDragMovesContentAtBothDensities() {
-        for(scale in listOf(1f,1.5f)) {
-            lateinit var state:ScrollState
-            val scene=scene(scale){state=rememberScrollState();Column(Modifier.size(200.dp,150.dp).riffVerticalScroll(state)){repeat(60){Box(Modifier.size(180.dp,30.dp))}}}
-            try {frames(scene);assertEquals(0,state.value);drag(scene,Offset(198f,10f)*scale,Offset(198f,100f)*scale);assertTrue(state.value>0,"scale=$scale value=${state.value}")}
-            finally{scene.close()}
-        }
-        assertTrue(java.awt.Window.getWindows().isEmpty())
-    }
-    @Test fun lazyListThumbDragMovesList() {
-        lateinit var state:LazyListState
-        val scene=scene {state=rememberLazyListState();RiffLazyColumn(Modifier.size(200.dp,150.dp),state){items(100){Box(Modifier.size(180.dp,30.dp))}}}
-        try {frames(scene);drag(scene,Offset(198f,10f),Offset(198f,110f));assertTrue(state.firstVisibleItemIndex>0)}finally{scene.close()}
-    }
+    // Owner, 20 November 2026: no scrollbars, so the two thumb-drag contracts went with them.
     @Test fun dividerGesturePreviewsThenPersistsOnce() {
         for(scale in listOf(1f,1.5f)) {
             val commits=mutableListOf<Float>();val previews=mutableListOf<Float?>()

@@ -39,9 +39,9 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
                 }
                 Box {
                     RiffIconButton(RiffIcons.More, "Encore options") { menu = true }
-                    if (menu) RiffMenuPopup(listOf(
+                    RiffMenuPopup(listOf(
                         MenuAction("csv", "Save CSV", RiffIcons.Download) { onExportCsv(); menu = false }
-                    ), onDismiss = { menu = false })
+                    ), expanded = menu, onDismiss = { menu = false })
                 }
             }
         }

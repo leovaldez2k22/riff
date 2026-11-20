@@ -899,8 +899,21 @@ internal class HostContext(
         hydrateArtwork(entries)
     }
     internal fun rateFor(song:SongItem)=effectivePlaybackSpeed(snapshot,song)
+    /**
+     * Owner, 20 November 2026 (volume lag): a volume command still waiting for the actor is replaced by the newest one
+     * rather than queued behind it. Each one saves the session and the settings, so a fast swipe used to build a queue of
+     * disk writes the sound and the slider trailed behind.
+     */
+    private val pendingVolume=java.util.concurrent.atomic.AtomicReference<DesktopCommand.SetVolume?>()
     fun dispatch(command:DesktopCommand):HostSnapshot {
         check(snapshot.running) { "Desktop host has stopped" }
+        if(command is DesktopCommand.SetVolume){
+            if(pendingVolume.getAndSet(command)==null)enqueue{
+                val latest=pendingVolume.getAndSet(null)
+                if(latest!=null){refreshCheckpoint();try{handle(latest)}finally{if(snapshot.running)saveSettings()}}
+            }
+            return snapshot
+        }
         enqueue { refreshCheckpoint();try{handle(command)}finally{if(snapshot.running)saveSettings()} };return snapshot
     }
     /**

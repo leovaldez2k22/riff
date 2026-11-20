@@ -20,6 +20,8 @@ internal object RiffSidebar {
     val playlistRow = 54.dp
     val cover = 40.dp
     val coverCorner = 6.dp
+    /** Decoded size of a sidebar cover or account picture: twice the 40 dp cover, sharp on a 200 % screen. */
+    const val COVER_PIXELS = 96
     val searchHeight = 40.dp
     val accountPicture = 32.dp
     val dividerInset = 16.dp

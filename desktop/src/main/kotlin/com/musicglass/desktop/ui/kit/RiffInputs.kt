@@ -42,7 +42,11 @@ import androidx.compose.ui.semantics.*
     val callback by rememberUpdatedState(onChange)
     var held by remember{mutableStateOf(false)}
     val span=(range.endInclusive-range.start).takeIf{it>0f}?:1f
-    fun set(v:Float)=callback(v.coerceIn(range.start,range.endInclusive))
+    // Owner, 20 November 2026: as on the phone, the thumb is where the pointer is; the value the caller echoes back takes
+    // over again once the pointer lets go.
+    val follow=rememberSliderFollow(value,held)
+    fun set(v:Float){val next=v.coerceIn(range.start,range.endInclusive);follow.value=next;callback(next)}
+    @Suppress("NAME_SHADOWING") val value=follow.value?:value
     Column(modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap).riffFocusRing(RiffRadius.pill)
         .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it);true}}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
@@ -91,3 +95,20 @@ import androidx.compose.ui.semantics.*
         SegmentedFace(options,selected,onSelect,tag,null,null,Modifier.fillMaxWidth())
     }
 }
+
+/**
+ * Owner, 20 November 2026: a slider shows the value its own input last set while the pointer is down and until the
+ * caller's value catches up (or a short wait passes), so the thumb never trails a fast drag.
+ */
+@Composable internal fun rememberSliderFollow(external:Float,held:Boolean):MutableState<Float?> {
+    val local=remember{mutableStateOf<Float?>(null)}
+    LaunchedEffect(external,held,local.value){
+        val shown=local.value?:return@LaunchedEffect
+        if(held)return@LaunchedEffect
+        if(kotlin.math.abs(shown-external)<SLIDER_SETTLED)local.value=null
+        else{kotlinx.coroutines.delay(SLIDER_ECHO_WAIT_MS);local.value=null}
+    }
+    return local
+}
+private const val SLIDER_SETTLED=1e-4f
+private const val SLIDER_ECHO_WAIT_MS=400L

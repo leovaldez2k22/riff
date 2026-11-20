@@ -34,7 +34,7 @@ internal fun nowPlayingState(snapshot:HostSnapshot):NowPlayingState {
                     if(state.buffering)RiffText("Buffering…",color=RiffColors.muted)
                     var menu by remember{mutableStateOf(false)}
                     RiffIconButton(RiffIcons.More,"Track actions"){menu=true}
-                    if(menu)RiffMenuPopup(songActions(state.track,ActionContext(dispatch,neverPlay=blocked,accountToken=token,copyText=copyLink))+listOf(singAction,visualizerAction)){menu=false}
+                    RiffMenuPopup(songActions(state.track,ActionContext(dispatch,neverPlay=blocked,accountToken=token,copyText=copyLink))+listOf(singAction,visualizerAction),expanded=menu){menu=false}
                 }
                 if(wide)Row(Modifier.fillMaxWidth().weight(1f),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                     Column(Modifier.weight(1f).fillMaxHeight(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap,Alignment.CenterVertically)) {

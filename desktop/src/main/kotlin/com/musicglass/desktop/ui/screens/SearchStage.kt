@@ -257,7 +257,7 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                 .semantics{contentDescription="More for ${song.title}"},contentAlignment=Alignment.Center) {
                 RiffIcon(RiffIcons.More,tint=RiffColors.muted,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
             }
-            if(menu&&actions.isNotEmpty())RiffMenuPopup(actions,onDismiss={menu=false})
+            if(actions.isNotEmpty())RiffMenuPopup(actions,expanded=menu,onDismiss={menu=false})
         }
     }
     }

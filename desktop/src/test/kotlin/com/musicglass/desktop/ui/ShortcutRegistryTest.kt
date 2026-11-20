@@ -16,15 +16,17 @@ class ShortcutRegistryTest {
         assertNull(ShortcutRegistry.find(KeyCombo(Key.Spacebar),true));assertNull(ShortcutRegistry.find(KeyCombo(Key.DirectionLeft),true))
         assertEquals("Ctrl+K",ShortcutRegistry.describe(ShortcutRegistry.all.first{it.id=="search"}))
     }
-    @Test fun f5RefreshesHomeAndSaysSo() {
+    @Test fun f5RefreshesThePageAndSaysSo() {
         assertEquals("refresh",ShortcutRegistry.find(KeyCombo(Key.F5),false)?.id)
         assertNull(ShortcutRegistry.find(KeyCombo(Key.F5),true),"F5 does nothing while typing")
         val refresh=ShortcutRegistry.all.first{it.id=="refresh"}
         assertEquals("Refresh",refresh.label);assertEquals("F5",ShortcutRegistry.describe(refresh))
         val commands=mutableListOf<DesktopCommand>()
         assertTrue(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Home),0,{commands+=it}))
-        assertEquals(DesktopCommand.LoadHome(),commands.single())
-        assertFalse(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Search),0,{commands+=it}),"nothing on another route")
+        assertEquals(DesktopCommand.RefreshPage,commands.single())
+        // Owner, 20 November 2026: F5 and the top bar's Refresh reload whichever page is on screen.
+        assertTrue(ShortcutRegistry.execute("refresh",HostSnapshot(currentRoute=WorkspaceRoute.Search),0,{commands+=it}))
+        assertEquals(listOf<DesktopCommand>(DesktopCommand.RefreshPage,DesktopCommand.RefreshPage),commands)
     }
     @Test fun searchHasItsPhoneAliasesAndOneHelpRow() {
         assertEquals("search-find",ShortcutRegistry.find(KeyCombo(Key.F,ctrl=true),false)?.id)

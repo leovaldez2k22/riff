@@ -145,6 +145,8 @@ internal sealed interface DesktopCommand {
     data class ToggleSavedTrack(val track:SongItem): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
+    /** Owner, 20 November 2026: the top bar's Refresh button reloads the page on screen from the network. */
+    data object RefreshPage:Shell
     data object CloseSongBackground:Shell
     data class Blend(val action:BlendAction):Library
     data class M4aExport(val action:M4aAction):Library

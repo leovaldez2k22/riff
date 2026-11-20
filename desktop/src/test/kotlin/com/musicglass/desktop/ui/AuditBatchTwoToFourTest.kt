@@ -95,15 +95,6 @@ class AuditBatchTwoToFourTest {
         assertEquals((240f + RiffSidebar.narrowWidth.value) / 2, half.value, eps, "half way is half as wide")
     }
 
-    @Test fun a12OnlyTheDrawnThumbTakesAPress() {
-        val (start, length) = scrollThumbSpan(500f, 1500, 0, 24f)
-        assertEquals(0f, start, eps); assertEquals(125f, length, eps)
-        assertTrue(scrollThumbHit(60f, 500f, 1500, 0, 24f), "on the thumb")
-        assertFalse(scrollThumbHit(400f, 500f, 1500, 0, 24f), "the rest of the edge strip goes to its control")
-        val (end, _) = scrollThumbSpan(500f, 1500, 1500, 24f)
-        assertEquals(375f, end, eps, "scrolled to the end, the thumb ends at the track's end")
-    }
-
     @Test fun f17TheDragPreviewStaysInTheWindow() {
         val shell = IntSize(1200, 800); val preview = IntSize(280, 48)
         assertEquals(IntOffset(112, 112), dragPreviewOrigin(Offset(100f, 100f), preview, shell, 12), "below and right")

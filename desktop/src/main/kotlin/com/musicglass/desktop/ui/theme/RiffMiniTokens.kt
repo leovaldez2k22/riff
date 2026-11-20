@@ -8,11 +8,20 @@ import androidx.compose.ui.unit.sp
 internal object RiffMini {
     val artwork = 96.dp
     val artworkCorner = 8.dp
-    val circle = 32.dp
-    val glyph = 18.dp
-    val smallGlyph = 14.dp
-    val playCircle = 38.dp
-    val iconButton = 28.dp
+    /**
+     * Owner, 20 November 2026: bigger icons, and Previous, Play and Next drawn as the full player draws them: plain
+     * white glyphs, Play 1.75 times the others (the full player's 56 to 32 dp).
+     */
+    val circle = 40.dp
+    val glyph = 24.dp
+    val smallGlyph = 18.dp
+    val playCircle = 48.dp
+    /** Previous and Next to Play as on the phone (46 to 52). */
+    val skipGlyph = 32.dp
+    val playGlyph = 36.dp
+    val iconButton = 32.dp
+    /** A press that moves less than this on screen is a click on the empty space, not a window drag. */
+    const val TAP_SLOP_PX = 6
     val pad = 12.dp
     val topPad = 6.dp
     val gap = 6.dp

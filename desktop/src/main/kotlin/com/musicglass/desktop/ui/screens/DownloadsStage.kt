@@ -89,7 +89,7 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
             }
             Box {
                 RiffIconButton(RiffIcons.More, "Download options") { menu = true }
-                if (menu) RiffMenuPopup(actions, onDismiss = { menu = false })
+                RiffMenuPopup(actions, expanded = menu, onDismiss = { menu = false })
             }
         }
         if (pending != null) Row(verticalAlignment = Alignment.CenterVertically) {

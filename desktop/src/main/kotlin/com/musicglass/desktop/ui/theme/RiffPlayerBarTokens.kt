@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
  */
 internal object RiffPlayerBar {
     val height = 72.dp
+    /** Owner, 20 November 2026: the held seek thumb, the phone's 24 by 12 dp (`seekThumbSpace` twice by once). */
+    val seekThumb = androidx.compose.ui.unit.DpSize(24.dp, 12.dp)
     /** Audit A6/S2 (owner, 20 November): scroll space after a page's last item, so it scrolls clear of the bar. */
     val clearance = 84.dp
     /** Between the window's bottom edge and the bar. */
