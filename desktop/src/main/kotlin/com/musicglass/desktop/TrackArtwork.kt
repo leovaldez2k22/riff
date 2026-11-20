@@ -28,7 +28,8 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     if(track.artworkUrl==LIKED_MUSIC_ART)return remember(requestPixels){likedMusicArt(requestPixels)}
     val repository=LocalArtworkRepository.current
     val key=track.artworkKey?:track.artworkUrl
-    val cached=if(key!=null&&track.artworkKey!=null)repository?.cachedBitmap(track.artworkKey,requestPixels)?.let{key to it}else null
+    val known=track.artworkKey?:repository?.knownKey(track.artworkUrl)
+    val cached=if(key!=null&&known!=null)repository?.cachedBitmap(known,requestPixels)?.let{key to it}else null
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
         if(key!=null&&repository!=null)try{val actual=repository.obtain(track.record()).artworkKey
@@ -54,7 +55,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
 @Composable internal fun rememberArtworkBitmap(source:String?,pixels:Int):ImageBitmap? {
     if(source==LIKED_MUSIC_ART)return remember(pixels){likedMusicArt(pixels)}
     val repository=LocalArtworkRepository.current
-    val cached=source?.takeIf{it.matches(ARTWORK_KEY)}?.let{repository?.cachedBitmap(it,pixels)}
+    val cached=(source?.takeIf{it.matches(ARTWORK_KEY)}?:repository?.knownKey(source))?.let{repository?.cachedBitmap(it,pixels)}
     val loaded by produceState(cached?.let{source to it},source,repository,pixels){
         if(source!=null&&repository!=null&&value==null)try{
             val record=TrackRecord("guest","art:"+com.musicglass.data.SqliteLibraryRepository.digest(source),"Artwork",
@@ -94,7 +95,10 @@ internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
 
 @Composable internal fun rememberTrackArtworkOpacity(image:ImageBitmap?):State<Float> {
     val motion=LocalMotionPolicy.current
-    val fade=remember(image){Animatable(0f)}
+    // Owner, 20 November (bug 16): a picture already there when the surface appears (a row scrolled back into view)
+    // shows at once; only one that arrives later fades in.
+    val first=remember{image}
+    val fade=remember(image){Animatable(if(image!=null&&image===first)1f else 0f)}
     LaunchedEffect(image){
         if(image!=null){
             if(motion.reduced)fade.snapTo(1f)

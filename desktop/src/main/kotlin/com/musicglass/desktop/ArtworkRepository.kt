@@ -26,7 +26,17 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     val networkFetches=java.util.concurrent.atomic.AtomicLong()
     private val http=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build()
     init{check(directory.mkdirs()||directory.isDirectory)}
-    suspend fun obtain(track:TrackRecord):TrackRecord=withContext(dispatcher){
+    /**
+     * Owner, 20 November (bug 16): which cache key each web picture became, so a row that scrolls back into view finds
+     * its decoded picture at once instead of blanking while the lookup runs again.
+     */
+    private val urlKeys=java.util.concurrent.ConcurrentHashMap<String,String>()
+    fun knownKey(url:String?):String?=url?.let(urlKeys::get)
+    suspend fun obtain(track:TrackRecord):TrackRecord=obtainUncached(track).also{found->
+        val url=track.artworkUrl;val key=found.artworkKey
+        if(url!=null&&key!=null&&url.startsWith("https://")){if(urlKeys.size>4096)urlKeys.clear();urlKeys[url]=key}
+    }
+    private suspend fun obtainUncached(track:TrackRecord):TrackRecord=withContext(dispatcher){
         track.artworkKey?.let{if(metadata(it)!=null)return@withContext track}
         val artworkUrl=track.artworkUrl
         if(artworkUrl?.startsWith("https://")==true){
