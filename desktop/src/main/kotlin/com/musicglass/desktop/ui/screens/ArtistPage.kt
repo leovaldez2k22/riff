@@ -131,8 +131,10 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                         }
                     }
                 }
+                // Overnight audit (21 November 2026): the shelves start where the name and Top songs do; they sat 32 dp
+                // further left, at the dock's clearance alone.
                 if (albums.isNotEmpty()) item(key = "artist-albums") {
-                    Box(Modifier.padding(start = lead)) {
+                    Box(Modifier.padding(start = lead + RiffCollection.overPad)) {
                         RiffShelf("Albums", height = RiffDesktop.providerTileWidth) {
                             items(albums, key = { it.id }) { album ->
                                 ProviderTile(ProviderHomeCard(album.title, album.artist, null, browseId = album.id,
@@ -143,7 +145,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 }
                 state.shelves.forEachIndexed { index, shelf ->
                     if (shelf !== songsShelf && shelf.cards.isNotEmpty()) item(key = "artist-provider-shelf:$index") {
-                        Box(Modifier.padding(start = lead)) {
+                        Box(Modifier.padding(start = lead + RiffCollection.overPad)) {
                             RiffShelf(shelf.title, height = RiffDesktop.providerTileWidth, trailing = { shelf.more?.let { more ->
                                 RiffLink("See all", { dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params,
                                     accountScope = state.owner.takeIf { it.startsWith("account_") })) })
