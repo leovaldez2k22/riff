@@ -18,7 +18,7 @@ internal object RiffImmersive {
     val closeSize = 40.dp
     /**
      * Overnight audit (21 November 2026): how far a panel's header row (queue, DJ order, lyrics) keeps clear of the
-     * mini-player button in the top-right corner, given the controls column's side pad. The ✕ used to sit 12 dp under it.
+     * mini-player button in the top-right corner, given the controls column's side pad. The close button used to sit 12 dp under it.
      */
     /** A panel header's row: the corner button's own row (its top gap, size and the same gap below), so both centre alike. */
     val panelHeader = RiffSpace.item * 2 + closeSize

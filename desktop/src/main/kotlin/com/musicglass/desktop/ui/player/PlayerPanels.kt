@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
  * the queue's actions) and x, then today's `QueueView` untouched so R3.15/R3.16 keep their behaviour.
  */
 /** The end inset a panel's header keeps so its buttons never sit under the full player's corner button. */
-internal val LocalPlayerCornerInset = staticCompositionLocalOf { 0.dp }
+internal val LocalPlayerCornerInset = staticCompositionLocalOf { RiffDesktop.zero }
 
 @Composable
 internal fun PlayerQueuePanel(
