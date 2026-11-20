@@ -26,9 +26,9 @@ internal fun pageDirection(move: NavMove): Int = when (move) {
 }
 /** Android EdgeFade.kt's twelve-stop smoothstep ramp, without phone system-bar insets. */
 internal const val EDGE_FADE_STOPS=12
-internal fun edgeFadeStops(peak:Float):Array<Pair<Float,Color>> = Array(EDGE_FADE_STOPS) {index->
+internal fun edgeFadeStops(peak:Float,color:Color=Color.Black):Array<Pair<Float,Color>> = Array(EDGE_FADE_STOPS) {index->
     val x=index/(EDGE_FADE_STOPS-1f);val left=1f-x
-    x to Color.Black.copy(alpha=peak*left*left*(3f-2f*left))
+    x to color.copy(alpha=peak*left*left*(3f-2f*left))
 }
 /**
  * Fades the content's own alpha at the edges, as the lyrics panel does, so the ambient backdrop shows through. Painting

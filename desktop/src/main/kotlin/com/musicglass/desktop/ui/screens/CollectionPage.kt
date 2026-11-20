@@ -97,6 +97,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
         add(MenuAction("back", "Back", RiffIcons.Back, run = onBack))
     }
 
+    ShareToneWithTopBar(tone)
     CompositionLocalProvider(LocalPageTint provides tone) {
         BoxWithConstraints(modifier.fillMaxSize()) {
             // Owner, 20 November 2026: the colour and the cover run under the floating glass dock with no fade; the
