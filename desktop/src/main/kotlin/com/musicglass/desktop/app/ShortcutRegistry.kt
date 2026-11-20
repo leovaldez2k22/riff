@@ -38,7 +38,7 @@ internal object ShortcutRegistry {
         when(id) {
             "lyrics-offset-down","lyrics-offset-up"->{val loaded=s.lyricsState as? LyricsLoadState.Loaded?:return false;if(s.lyricsTrackId!=s.currentTrack.id||s.lyricsTrackScope!=s.currentTrack.scope)return false;dispatch(lyricsNudgeCommand(s.currentTrack,loaded,if(id=="lyrics-offset-up")100 else -100))}
             "replay-peak"->{val peak=s.replayTarget()?:return false;dispatch(DesktopCommand.JumpToReplayPeak(peak))}
-            "refresh"->if(s.currentRoute==WorkspaceRoute.Home)dispatch(DesktopCommand.LoadHome())else return false
+            "refresh"->dispatch(DesktopCommand.RefreshPage)
             "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"search-find"->onSearch();"search-slash"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()

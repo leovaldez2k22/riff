@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 /**
  * Recovery R4.10: the mini player's controls and the tray's labels. Compact has the artwork, title, previous/play/next/
- * like and the pin, back and lyrics buttons; expanded shows the lyrics and the controls; back asks for the full player.
+ * like and the pin and back buttons (no lyrics button since 20 November 2026); expanded shows the lyrics and the controls; back asks for the full player.
  * Offscreen; no window.
  */
 class MiniPlayerTest {
@@ -74,13 +74,24 @@ class MiniPlayerTest {
     @Test fun compactHasEveryControlTheVisionLists() = withMini(expanded = false) { r ->
         r.settle()
         val descriptions = r.descriptions()
-        listOf("Previous", "Pause", "Next", "Like", "Back to the full window", "Always on top", "Lyrics").forEach {
+        listOf("Previous", "Pause", "Next", "Like", "Back to the full window", "Always on top").forEach {
             assertTrue(it in descriptions, "missing $it: $descriptions")
         }
+        // Owner, 20 November 2026: no Lyrics (Sing) button on the mini player.
+        assertTrue("Lyrics" !in descriptions, "the Lyrics button is gone: $descriptions")
         r.click("Previous"); r.click("Next"); r.click("Pause"); r.click("Like"); r.click("Always on top")
-        r.click("Back to the full window"); r.click("Lyrics")
+        r.click("Back to the full window")
         r.settle()
-        assertEquals(listOf("previous", "next", "play", "like", "pin", "restore", "expand"), r.calls)
+        assertEquals(listOf("previous", "next", "play", "like", "pin", "restore"), r.calls, "a control's click opens nothing else")
+    }
+
+    @Test fun aClickOnEmptySpaceOpensTheFullPlayer() = withMini(expanded = false) { r ->
+        r.settle()
+        val at = androidx.compose.ui.geometry.Offset(200f, 126f) // below the transport row, beside the artwork
+        r.scene.sendPointerEvent(PointerEventType.Press, at, buttons = PointerButtons(isPrimaryPressed = true))
+        r.scene.sendPointerEvent(PointerEventType.Release, at, buttons = PointerButtons())
+        r.settle()
+        assertEquals(listOf("restore"), r.calls)
     }
 
     @Test fun expandedShowsTheLyricsAndTheControls() = withMini(expanded = true, pinned = true) { r ->

@@ -144,7 +144,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
             // Audit F10: each sung line carries its own gap below, so a collapsed instrumental gap takes no room at all.
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val selectedIndex=shareableIndices.indexOf(index);val chosen=sharing&&selection?.contains(selectedIndex)==true
-                LyricsPanelLine(line,index,index in activeIndices,scrollIndex,blur,sharing,chosen,loaded?.romanMode?:LyricsRomanMode.Original,latestPosition,motion,onLineComposition,language){
+                LyricsPanelLine(line,index,index in activeIndices,scrollIndex,blur,sharing,chosen,loaded?.romanMode?:LyricsRomanMode.Original,latestPosition,motion,onLineComposition,language,roomy=surface==LyricsSurface.Player){
                     if(sharing){if(selectedIndex>=0){if(anchor<0)anchor=selectedIndex;selection=lyricShareSelection(anchor,selectedIndex,shareable.size)}}
                     else if(line.startMs>=0){follow.onLineTap();onSeek((line.startMs-(loaded?.offsetMs?:0)).coerceAtLeast(0))}
                 }
@@ -157,7 +157,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
 }
 internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{null}
 @Composable private fun LyricsPanelLine(line:LyricLine,index:Int,active:Boolean,focus:Int,blur:Boolean,sharing:Boolean,chosen:Boolean,mode:LyricsRomanMode,
-    position:()->Long,motion:MotionPolicy,onComposed:((Int)->Unit)?,translationLanguage:String?,onTap:()->Unit){
+    position:()->Long,motion:MotionPolicy,onComposed:((Int)->Unit)?,translationLanguage:String?,roomy:Boolean=false,onTap:()->Unit){
     if(onComposed!=null)SideEffect{onComposed(index)}
     val latestClock by rememberUpdatedState(position)
     val backingActive by remember(line){derivedStateOf{line.backing?.let{latestClock() in it.startMs..it.endMs}==true}}
@@ -169,7 +169,7 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
                 indication=null,onClick=onTap) else Modifier)) {LyricGapRow(line,active,position,motion)}
         return
     }
-    Column(Modifier.fillMaxWidth().padding(bottom=RiffSpace.item).semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
+    Column(Modifier.fillMaxWidth().padding(bottom=if(roomy)RiffLyricsPage.lineGap else RiffSpace.item).semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
         .background(if(chosen)RiffColors.pink.copy(alpha=RiffLyricCard.chosenAlpha)else Color.Transparent,androidx.compose.foundation.shape.RoundedCornerShape(RiffLyrics.chosenCorner))
         .then(if(radius.value>0)Modifier.blur(radius,BlurredEdgeTreatment.Unbounded)else Modifier)
         .riffClickable(enabled=sharing||line.startMs>=0,onClick=onTap)){
@@ -177,7 +177,7 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
         else {
             if(mode!=LyricsRomanMode.Romanized||line.romanized==null){
                 if(line.startMs<0)RiffText(line.text,style=RiffText.settingsRow,color=RiffColors.white,maxLines=20)
-                else KaraokeLine(line,active,backingActive,position,motion,"desktop-backing-$index")
+                else KaraokeLine(line,active,backingActive,position,motion,"desktop-backing-$index",roomy=roomy)
             }
             if(mode!=LyricsRomanMode.Romanized)translationLanguage?.let {language->line.translations[language]?.let {LyricsTranslationAid(it,language,active)}}
             if(mode!=LyricsRomanMode.Original&&line.romanized!=null){

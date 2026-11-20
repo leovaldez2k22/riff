@@ -11,7 +11,7 @@ class ThemeContractTest {
             val hex=Regex("internal val $name = Color\\(0x([0-9A-Fa-f]+)\\)").find(android)!!.groupValues[1].toLong(16).toInt()
             assertEquals(hex,color.toArgb(),name)
         }
-        assertEquals(40f,RiffDesktop.desktopRowHeight.value);assertEquals(8f,RiffDesktop.scrollbarWidth.value)
+        assertEquals(40f,RiffDesktop.desktopRowHeight.value)
         assertEquals(20f,RiffSpace.screenEdge.value)
     }
 

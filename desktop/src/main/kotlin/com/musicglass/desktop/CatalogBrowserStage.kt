@@ -29,8 +29,10 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
         val more=page.cursor?.let{cursor->{dispatch(state.request.copy(cursor=cursor))}}
         // Podcast channels can also use UC IDs; episode-only pages keep their podcast browser.
         if(kind=="artist"&&!(tracks.isNotEmpty()&&tracks.all{it.isEpisode})) {
-            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle,tracks,
-                PageState.Ready(tracks),0,tracks.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
+            // Without a Songs shelf, Top songs falls back to the page's songs, not its music videos.
+            val songs=tracks.filter{!it.isVideo}.ifEmpty{tracks}
+            ArtistPage(CollectionScreenState(state.request.id,"artist",state.title,state.subtitle,songs,
+                PageState.Ready(songs),0,songs.size.toLong(),artwork,state.sections,more,owner),emptyList(),dispatch,modifier)
             return
         }
         if(kind in setOf("album","playlist")&&tracks.isNotEmpty()) {
@@ -50,7 +52,8 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     val shelfSongs=state.sections.flatMapIndexed{section,shelf->shelf.cards.mapIndexedNotNull{index,card->if(card.videoId!=null) "shelf:$section:$index:${card.key()}" to card.song(owner) else null}}
     val songs=songCards.map{it.song(owner)}
     RiffTrackSelectionScope(keys.filterIndexed{index,_->songCards[index].videoId!=null}+shelfSongs.map{it.first},keys.zip(songs).toMap()+shelfSongs.toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
-    RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+    // A detail request whose page has no detail layout (an album with no songs) still runs under the dock: clear it.
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=LocalSidebarClearance.current).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 state.artwork?.let{url->Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=url)))}

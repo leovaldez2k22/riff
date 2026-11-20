@@ -72,10 +72,11 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             hostSnapshot.libraryPlaylists.forEach{p->
                 add(SidebarPlaylist(p.id,p.name,p.scope!=com.musicglass.data.Scopes.LOCAL,
                     "Playlist \u00b7 ${songs(p.trackCount)}",p.dominantColor,
+                    artwork=p.tracks.firstOrNull()?.let{t->t.artworkKey?:t.artworkUrl},
                     playing=p.id==hostSnapshot.queueSourcePlaylistId,open=p.id==openPlaylistId))
             }
             (accountPlaylistPage as? com.musicglass.data.PageState.Ready)?.items.orEmpty().forEach{card->
-                card.browseId?.let{id->add(SidebarPlaylist(id,card.title,true,card.subtitle,RiffColors.raised,
+                card.browseId?.let{id->add(SidebarPlaylist(id,card.title,true,card.subtitle,RiffColors.raised,artwork=card.artworkUrl,
                     playing=id==hostSnapshot.queueSourcePlaylistId))}
             }
         }.distinctBy{it.id}
@@ -100,7 +101,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         // width. Pages stay clear of the card; album and playlist covers run under it.
         val dockInset=RiffSidebar.dockInset
         val clearance=dockInset+sidebarWidth+dockInset
-        val fullBleedNow=hostSnapshot.currentRoute in FULL_BLEED_ROUTES
+        val fullBleedNow=runsUnderDock(hostSnapshot.currentRoute,hostSnapshot.catalogRequest,hostSnapshot.catalogPage)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -123,7 +124,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         Box(Modifier.padding(start=clearance)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
-                    StagePageFrame(shownEntry.route in FULL_BLEED_ROUTES,clearance,resizedConstraints.mainContentMaxWidth) {
+                    StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,resizedConstraints.mainContentMaxWidth) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
                                 accountName=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
@@ -132,7 +133,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 avatarKey=remember(hostSnapshot.accountState){
                                     val url=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                                    url?.let{host.artworkRepository?.cachedKeyForUrl(it)}
+                                    url?.let{host.artworkRepository?.cachedKeyForUrl(it)?:it}
                                 }),host::dispatch,host.moodPhotos)
                             WorkspaceRoute.Search -> SearchPage(searchScreenState(host,hostSnapshot,LocalDesktopCatalog.current),host::dispatch)
                             WorkspaceRoute.Discover -> CatalogBrowserStage()
@@ -184,9 +185,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     avatarKey = remember(hostSnapshot.accountState) {
                         val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                             ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
-                        url?.let { host.artworkRepository?.cachedKeyForUrl(it) }
+                        url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
                     },
                     accountColor = RiffColors.pink, playlists = sidebarPlaylists,
+                    onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     onOpenPlaylist = { id ->
                         val playlist = sidebarPlaylists.firstOrNull { it.id == id }
                         if (playlist?.account == true) host.dispatch(DesktopCommand.BrowseProvider(id,
@@ -279,7 +281,16 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
     s.searchMode,s.lyricsSearchHits,s.searchUpdating)
 
 /** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
-internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail)
+internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)
+
+/**
+ * Owner, 20 November 2026: the sidebar lies over album, playlist and artist pages instead of pushing them aside, the
+ * YouTube Music ones (shown through Discover) as much as the library ones.
+ */
+internal fun runsUnderDock(route: WorkspaceRoute, request: DesktopCommand.BrowseProvider,
+    page: com.musicglass.data.PageState<ProviderHomeCard>): Boolean =
+    route in FULL_BLEED_ROUTES || (route == WorkspaceRoute.Discover && page is com.musicglass.data.PageState.Ready &&
+        providerDetailKind(request) in setOf("album", "playlist", "artist"))
 
 /**
  * One page in the stage. A full-bleed page gets the whole width and the dock's clearance to keep its words clear; every

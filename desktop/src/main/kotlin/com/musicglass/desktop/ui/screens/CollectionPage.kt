@@ -128,7 +128,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                         onPlay, dispatch, snapshot, Modifier.fillMaxSize(), onSortBounds = { sortButton = it })
                 }
             }
-            if (more) RiffMenuPopup(actions, buttonAnchor = moreButton, onDismiss = { more = false })
+            RiffMenuPopup(actions, buttonAnchor = moreButton, expanded = more, onDismiss = { more = false })
             if (sorting) RiffMenuPopup(TrackSort.entries.map { value ->
                 MenuAction(value.name, if(value==TrackSort.DATE_ADDED)"Original order"else value.name.lowercase().replace('_', ' ')) {
                     if (sort == value) descending = !descending else { sort = value; descending = false }
@@ -324,7 +324,6 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
     }
     RiffSongContextMenu(song) {
         Row(Modifier.fillMaxWidth().height(RiffCollection.row).then(if(index in 0 until 12)Modifier.riseIn(4+index) else Modifier).hoverable(interaction)
-            .background(if (hovered) RiffColors.white.copy(alpha = RiffOpacity.selectionWash) else Color.Transparent)
             .riffSelectableSong(model.keys.getOrNull(index) ?: songSelectionKey(song)) {
                 if (song.available) onPlay(song)
             }
@@ -352,7 +351,7 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
                     .semantics { contentDescription = "More for ${song.title}" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.More, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
                 }
-                if (menu && actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, onDismiss = { menu = false })
+                if (actions.isNotEmpty()) RiffMenuPopup(actions, buttonAnchor = menuButton, expanded = menu, onDismiss = { menu = false })
             }
         }
     }

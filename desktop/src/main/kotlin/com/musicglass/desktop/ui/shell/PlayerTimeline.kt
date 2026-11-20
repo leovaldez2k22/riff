@@ -1,6 +1,9 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -108,30 +111,25 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 if(amount!=0f&&durationMs>0){onSeek((position.value-amount*5000).toLong().coerceIn(0,durationMs));event.changes.forEach {it.consume()}}
             }
             .pointerInput(durationMs) {
-                    detectTapGestures { offset ->
-                        val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                        onSeek((frac * durationMs).toLong())
-                    }
-                }
-                .pointerInput(durationMs) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { offset ->
-                            isDraggingSeek = true
-                            dragProgress = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            reportDrag()
-                        },
-                        onDragEnd = {
+                    // Owner, 20 November 2026: the phone's seek bar. A press takes hold at once (the bar thickens and the
+                    // glass thumb appears where the pointer is), every move follows with no slop, and letting go seeks.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(); down.consume()
+                        fun at(x: Float) = (x / size.width.toFloat()).coerceIn(0f, 1f)
+                        isDraggingSeek = true; dragProgress = at(down.position.x); reportDrag()
+                        var released = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) { released = true; break }
+                                change.consume(); dragProgress = at(change.position.x); reportDrag()
+                            }
+                        } finally {
                             isDraggingSeek = false
-                            val targetMs = (dragProgress * durationMs).toLong()
-                            onSeek(targetMs)
+                            if (released) onSeek((dragProgress * durationMs).toLong())
                             onSeekDrag?.invoke(null)
-                        },
-                        onDragCancel = { isDraggingSeek = false; onSeekDrag?.invoke(null) },
-                        onHorizontalDrag = { change, _ ->
-                            dragProgress = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
-                            reportDrag()
                         }
-                    )
+                    }
                 }
                 .then(
                     if (isSeekFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.microInset))
@@ -139,18 +137,23 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
-            Canvas(Modifier.fillMaxWidth().height(if (isDraggingSeek) RiffDesktop.smallRadius else RiffDesktop.microInset)) {
+            val motion = LocalMotionPolicy.current
+            val barHeight by androidx.compose.animation.core.animateDpAsState(
+                if (isDraggingSeek) RiffDesktop.smallRadius else RiffDesktop.microInset,
+                GlassMotion.timed(GlassMotion.pressMs, motion), label = "seek bar")
+            Canvas(Modifier.fillMaxWidth().height(barHeight)) {
                 val corner = CornerRadius(size.height / 2)
                 drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
                 // R3.17: the loaded layer, read in the draw lambda so updates redraw without recomposing.
                 val loaded=(loadedState?.value?.toFloat()?.div(durationMs.coerceAtLeast(1L).toFloat())?:0f).coerceIn(0f,1f)
                 if(loaded>0f)drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.loaded),size = Size(size.width * loaded, size.height),cornerRadius = corner)
                 drawRoundRect(
-                    color = if (isDraggingSeek) RiffColors.pink else RiffColors.white,
+                    color = RiffColors.white,
                     size = Size(size.width * progressFraction, size.height),
                     cornerRadius = corner
                 )
             }
+            SeekThumb(isDraggingSeek, progressFraction)
             if(peak!=null)Canvas(Modifier.matchParentSize().testTag("replay_peak_mark")) {
                 val x=size.width*(peak.toDouble()/durationMs).toFloat()
                 drawLine(RiffColors.pink,Offset(x,size.height/2-RiffDesktop.microInset.toPx()),Offset(x,size.height/2+RiffDesktop.microInset.toPx()),strokeWidth=RiffDesktop.hairline.toPx())
@@ -170,4 +173,23 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         }
     }
 }
+}
+
+/**
+ * Owner, 20 November 2026: the phone's seek thumb. None at rest; held, a clear glass capsule centred on the played edge,
+ * grown 1.3 times as the phone's is.
+ */
+@Composable private fun BoxScope.SeekThumb(held: Boolean, fraction: Float) {
+    val motion = LocalMotionPolicy.current
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (held) 1f else 0f, GlassMotion.settle(motion), label = "seek thumb")
+    if (lift <= .01f) return
+    val thumb = RiffPlayerBar.seekThumb
+    val capsule = RoundedCornerShape(50)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
+        val x = maxWidth * fraction - thumb.width / 2
+        Box(Modifier.align(Alignment.CenterStart).offset(x = x).size(thumb)
+            .graphicsLayer { val grow = 1f + (RiffLiquidSlider.PRESSED_SCALE - 1f) * lift; scaleX = grow; scaleY = grow; alpha = lift }
+            .riffGlass(RiffGlassRole.Control, capsule)
+            .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.selected), capsule))
+    }
 }

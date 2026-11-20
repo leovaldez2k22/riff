@@ -106,7 +106,7 @@ import kotlinx.coroutines.*
                             var menu by remember{mutableStateOf(false)}
                             RiffContextMenu(actions) {
                                 Row(Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight)
-                                    .background(if(showing)RiffColors.white.copy(alpha=RiffOpacity.selectionWash)else androidx.compose.ui.graphics.Color.Transparent)
+                                    .background(if(key==hoveredKey)RiffColors.white.copy(alpha=RiffOpacity.selectionWash)else androidx.compose.ui.graphics.Color.Transparent)
                                     .hoverable(interaction)
                                     .riffSelectableSong(key){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                     .padding(horizontal=RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
@@ -133,7 +133,7 @@ import kotlinx.coroutines.*
                                             RiffIconButton(RiffIcons.Play,"Play ${song.title}"){if(song.available)dispatch(DesktopCommand.PlayTrack(song))}
                                             RiffIconButton(RiffIcons.More,"More actions"){menu=true}
                                         }
-                                        if(menu)RiffMenuPopup(actions){menu=false}
+                                        RiffMenuPopup(actions,expanded=menu){menu=false}
                                     }
                                 }
                             }

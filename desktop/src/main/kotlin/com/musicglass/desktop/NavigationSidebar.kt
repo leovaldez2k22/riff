@@ -36,7 +36,9 @@ internal data class SidebarPlaylist(val id: String, val title: String, val accou
     /** The queue's source is this playlist. */
     val playing: Boolean = false,
     /** This playlist's page is open. */
-    val open: Boolean = false)
+    val open: Boolean = false,
+    /** The cover: an artwork cache key or an https URL; null shows [cover] with the initial. */
+    val artwork: String? = null)
 
 /** The sidebar playlist order the owner can pick; the phone's other options need dates or artists the list has not. */
 internal enum class SidebarSort(val key: String, val label: String) {
@@ -61,6 +63,8 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     narrowProgress: Float = if (isCompactRail) 1f else 0f,
     sort: SidebarSort = SidebarSort.Manual, onSort: (SidebarSort) -> Unit = {}, onCreatePlaylist: (String) -> Unit = {},
     avatarKey: String? = null,
+    /** The account row at the foot of the dock opens Settings, as the top bar picture does. */
+    onAccount: () -> Unit = {},
     /** Collapses or expands the dock; null where the window is too narrow to choose (it is always the rail there). */
     onToggleCollapse: (() -> Unit)? = null,
     /** True while the page under the dock is full-bleed artwork: the glass bends the page itself, not the window's wash. */
@@ -150,22 +154,26 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                         }
                     }
                 }
-
+                // Owner, 20 November 2026: the account picture and name at the foot of the dock.
+                SidebarAccountRow(account, accountName, accountColor, avatarKey, narrow, labelAlpha, onAccount)
             }
         }
     }
 
     // The playlist's menu: Open and Play until the library's own playlist menu arrives in Step 15/20.
-    menuFor?.let { playlist ->
-        RiffGlassPopup(expanded = true, onDismissRequest = { menuFor = null }, anchor = menuAnchor,
+    // Owner, 20 November 2026: the menus stay composed and fold back on close; the last playlist keeps its rows meanwhile.
+    var lastMenu by remember { mutableStateOf<SidebarPlaylist?>(null) }
+    if (menuFor != null) lastMenu = menuFor
+    lastMenu?.let { playlist ->
+        RiffGlassPopup(expanded = menuFor != null, onDismissRequest = { menuFor = null }, anchor = menuAnchor,
             placement = PopupPlacement.Below, width = RiffMenu.minWidth, paneTitle = playlist.title) {
             RiffGlassMenuRow("Open playlist", RiffIcons.Library, onClick = { menuFor = null; onOpenPlaylist(playlist.id) })
             RiffGlassMenuRow("Play playlist", RiffIcons.Play, onClick = { menuFor = null; onPlayPlaylist(playlist.id) })
         }
     }
     if (creating) NameDialog("New local playlist", "", { creating = false }) { title -> creating = false; onCreatePlaylist(title) }
-    if (sortMenu) {
-        RiffGlassPopup(expanded = true, onDismissRequest = { sortMenu = false }, anchor = sortAnchor,
+    run {
+        RiffGlassPopup(expanded = sortMenu, onDismissRequest = { sortMenu = false }, anchor = sortAnchor,
             placement = PopupPlacement.Below, width = RiffMenu.minWidth, paneTitle = "Sort playlists") {
             if(narrow) {
                 RiffGlassMenuRow("New playlist",RiffIcons.Add){sortMenu=false;creating=true}
@@ -240,20 +248,16 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
     val shape = RoundedCornerShape(RiffDesktop.compactInset)
     RiffTooltip(playlist.title) {
         Row(modifier.fillMaxWidth().height(RiffSidebar.playlistRow).clip(shape)
-            .then(if (hovered) Modifier.background(Color.White.copy(alpha = RiffMotionTokens.hoverWash)) else Modifier)
             .hoverable(source)
             .riffClickable(role = Role.Button, onClickLabel = playlist.title, hover = HoverKind.None, onClick = onClick)
             .focusable().semantics { role = Role.Button; selected = playlist.open; contentDescription = playlist.title }
             .padding(horizontal = if (narrow) androidx.compose.ui.unit.Dp(0f) else RiffDesktop.compactGap),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.Start) {
-            // Owner, 19 November 2026 (Home picture): wide rows are two lines of text with no cover; the narrow rail
-            // keeps the coloured initial so each playlist still has something to click.
-            if (narrow) Box(Modifier.size(RiffSidebar.cover).clip(RoundedCornerShape(RiffSidebar.coverCorner)).background(playlist.cover),
-                contentAlignment = Alignment.Center) {
-                RiffText(playlist.title.take(1).uppercase(), style = RiffText.rowTitle, color = RiffColors.white)
-            }
+            // Owner, 20 November 2026: every row shows its cover (the coloured initial until the artwork arrives).
+            SidebarCover(playlist)
             if (!narrow) {
+                Spacer(Modifier.width(RiffDesktop.compactGap))
                 Column(Modifier.weight(1f).graphicsLayer { alpha = labelAlpha }) {
                     RiffText(playlist.title, style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle),
                         color = if (playlist.playing) RiffColors.pink else RiffColors.white)
@@ -272,3 +276,33 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
     }
 }
 
+
+@Composable private fun SidebarCover(playlist: SidebarPlaylist) {
+    val picture = rememberArtworkBitmap(playlist.artwork, RiffSidebar.COVER_PIXELS)
+    Box(Modifier.size(RiffSidebar.cover).clip(RoundedCornerShape(RiffSidebar.coverCorner)).background(playlist.cover),
+        contentAlignment = Alignment.Center) {
+        if (picture != null) androidx.compose.foundation.Image(picture, null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else RiffText(playlist.title.take(1).uppercase(), style = RiffText.rowTitle, color = RiffColors.white)
+    }
+}
+
+@Composable private fun SidebarAccountRow(account: AccountState, accountName: String?, color: Color, avatarKey: String?,
+    narrow: Boolean, labelAlpha: Float, onClick: () -> Unit) {
+    val picture = rememberArtworkBitmap(avatarKey, RiffSidebar.COVER_PIXELS)
+    val label = accountName ?: if (account == AccountState.SignedOut) "Sign in" else accountSummary(account)
+    val shape = RoundedCornerShape(RiffDesktop.compactInset)
+    Row(Modifier.fillMaxWidth().height(RiffSidebar.playlistRow).clip(shape)
+        .riffClickable(focusShape = shape, role = Role.Button, label = "Account and settings", onClick = onClick)
+        .semantics { contentDescription = label }.testTag("sidebar_account")
+        .padding(horizontal = if (narrow) androidx.compose.ui.unit.Dp(0f) else RiffDesktop.compactGap),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.Start) {
+        AccountPicture(account, label, color, picture, Modifier.size(RiffSidebar.accountPicture))
+        if (!narrow) {
+            Spacer(Modifier.width(RiffDesktop.compactGap))
+            RiffText(label, style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle), color = RiffColors.white,
+                maxLines = 1, modifier = Modifier.weight(1f).graphicsLayer { alpha = labelAlpha })
+        }
+    }
+}

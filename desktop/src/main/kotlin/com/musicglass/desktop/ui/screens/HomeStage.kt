@@ -1,5 +1,8 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -7,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.musicglass.data.PageState
 
@@ -116,14 +120,25 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
     }else if(shelves.isEmpty()&&speed.isEmpty()){
         RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted)
     }
-    (state.feed as? PageState.Ready)?.cursor?.let{cursor->RiffButton("Load more",{dispatch(DesktopCommand.LoadHome(cursor))})}
+    (state.feed as? PageState.Ready)?.cursor?.let{cursor->HomeLoadMore(cursor){dispatch(DesktopCommand.LoadHome(cursor))}}
+}
+
+/**
+ * Owner, 20 November 2026: no Load more button. The end of Home asks for the next page by itself as soon as any of it
+ * scrolls into view, once per page.
+ */
+@Composable private fun HomeLoadMore(cursor:String,onLoad:()->Unit) {
+    var asked by remember{mutableStateOf<String?>(null)}
+    val load by rememberUpdatedState(onLoad)
+    Box(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).testTag("home_load_more").onGloballyPositioned{at->
+        if(asked!=cursor&&at.boundsInWindow().height>0f){asked=cursor;load()}
+    },contentAlignment=Alignment.Center) {
+        RiffText("Loading more…",style=RiffText.subtitle,color=RiffColors.muted)
+    }
 }
 
 /** The account's picture beside the first shelf's heading, as in the owner's Home picture. */
 @Composable private fun HomeAccountPicture(account:AccountState,name:String,avatarKey:String?) {
-    val repository=LocalArtworkRepository.current
-    val picture=produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,avatarKey){
-        value=avatarKey?.let{key->repository?.bitmap(key,128)}
-    }.value
+    val picture=rememberArtworkBitmap(avatarKey,128)
     AccountPicture(account,name,RiffColors.pink,picture,Modifier.size(RiffHome.eyebrowPicture))
 }

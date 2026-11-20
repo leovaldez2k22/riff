@@ -12,6 +12,16 @@ internal class ShellCommands(private val host: HostContext) {
             when (command) {
                 DesktopCommand.OpenSing -> sing.open()
                 is DesktopCommand.Sing -> if((command.expected==null||accounts.isCurrent(command.expected))&&(command.expectedKey==null||command.expectedKey==snapshot.sing.key))sing.handle(command.action)
+                DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
+                    WorkspaceRoute.Home -> homeFeed.load(null)
+                    WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true))
+                    WorkspaceRoute.Radio -> publicFeeds.load(DesktopCommand.LoadPublicFeed(false, snapshot.radioCategory))
+                    WorkspaceRoute.Library -> providerLibrary.load(true)
+                    WorkspaceRoute.Search -> if (snapshot.searchQuery.isNotBlank()) handle(DesktopCommand.SetSearchQuery(snapshot.searchQuery))
+                    WorkspaceRoute.Encore -> encoreMixes.load()
+                    WorkspaceRoute.Diagnostics -> handle(DesktopCommand.RefreshDiagnostics)
+                    else -> Unit
+                }
                 DesktopCommand.RefreshDiagnostics -> {
                     mutableState.value=snapshot.copy(diagnosticsStatus="Reading audio diagnostics…")
                     audio(AudioCommand.QueryDiagnostics(audioBridge.nextId()),failed={message->mutableState.value=snapshot.copy(diagnosticsStatus=message.take(200))}) {result->

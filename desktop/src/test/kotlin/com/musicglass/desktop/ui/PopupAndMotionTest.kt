@@ -66,7 +66,7 @@ class PopupAndMotionTest {
         val scene=ImageComposeScene(900,100,Density(1f),Dispatchers.Unconfined) {RiffTheme(true){TitleBar(TitleBarState(mini=false,maximized=false),{actions+=it},onMaximizeBounds={maximize=it})}}
         try {
             repeat(4){frame(scene,it*16_000_000L)}
-            assertEquals(46,maximize.width);assertEquals(44,maximize.height)
+            assertEquals(46,maximize.width);assertEquals(RiffDesktop.captionRowHeight.value.toInt(),maximize.height)
             scene.sendPointerEvent(PointerEventType.Press,Offset(880f,20f),buttons=PointerButtons(isPrimaryPressed=true))
             scene.sendPointerEvent(PointerEventType.Release,Offset(880f,20f),buttons=PointerButtons())
             assertEquals(listOf(CaptionAction.Close),actions)

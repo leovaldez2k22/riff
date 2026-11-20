@@ -145,7 +145,7 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     val accent=LocalAccent.current
     Box(Modifier.fillMaxHeight().clip(RoundedCornerShape(RiffRadius.card)).background(when(emphasis){
         ButtonEmphasis.Primary->accent
-        ButtonEmphasis.Secondary->RiffColors.white.copy(alpha=if(hovered)RiffOpacity.activeRim else RiffOpacity.selectionWash)
+        ButtonEmphasis.Secondary->RiffColors.white.copy(alpha=RiffOpacity.selectionWash)
         ButtonEmphasis.Quiet->Color.Transparent
     }),contentAlignment=Alignment.Center){content()}
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
+import com.musicglass.data.TrackRecord
 
 internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>{null}
 
@@ -30,9 +31,63 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
         if(key!=null&&repository!=null)try{val actual=repository.obtain(track.record()).artworkKey
-            actual?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}}catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
+            actual?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}
+            // Owner, 20 November 2026: a list's thumbnail can be 60 or 120 px, which the player blew up into a blur.
+            // A large surface fetches the same picture at its own size and swaps it in.
+            val sharp=sharperArtworkUrl(track.artworkUrl,requestPixels)
+            val have=actual?.let{repository.metadata(it)?.width}?:0
+            if(sharp!=null&&have<minOf(requestPixels,SHARP_ARTWORK_PIXELS)){
+                repository.obtain(track.record().copy(artworkKey=null,artworkUrl=sharp)).artworkKey
+                    ?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}
+            }
+        }catch(cancel:CancellationException){throw cancel}catch(_:Exception){ /* keep whatever picture already arrived */ }
     }
     return loaded?.takeIf{it.first==key}?.second
+}
+
+/**
+ * Owner, 20 November 2026: artwork named by a cache key or by an https URL (a playlist cover, the account picture),
+ * fetched through the artwork cache when it is not there yet. The sidebar and the top bar used to show only what some
+ * other screen had already cached, so a fresh start had initials where pictures belong.
+ */
+@Composable internal fun rememberArtworkBitmap(source:String?,pixels:Int):ImageBitmap? {
+    val repository=LocalArtworkRepository.current
+    val cached=source?.takeIf{it.matches(ARTWORK_KEY)}?.let{repository?.cachedBitmap(it,pixels)}
+    val loaded by produceState(cached?.let{source to it},source,repository,pixels){
+        if(source!=null&&repository!=null&&value==null)try{
+            val record=TrackRecord("guest","art:"+com.musicglass.data.SqliteLibraryRepository.digest(source),"Artwork",
+                artworkKey=source.takeIf{it.matches(ARTWORK_KEY)},artworkUrl=source.takeIf{it.startsWith("https://")})
+            repository.obtain(record).artworkKey?.let{repository.bitmap(it,pixels)}?.let{value=source to it}
+        }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
+    }
+    return loaded?.takeIf{it.first==source}?.second
+}
+private val ARTWORK_KEY=Regex("[0-9a-f]{64}")
+
+/** The largest picture a sharp request asks YouTube for, and the smallest surface that asks. */
+internal const val SHARP_ARTWORK_PIXELS=1200
+private const val SHARP_REQUEST_FLOOR=512
+
+/**
+ * The same Google-hosted picture at [pixels] (capped at [SHARP_ARTWORK_PIXELS]) when [url] names a smaller size, or
+ * null when it cannot be asked for larger or the surface is small.
+ */
+internal fun sharperArtworkUrl(url:String?,pixels:Int):String? {
+    if(url==null||pixels<SHARP_REQUEST_FLOOR)return null
+    val host=runCatching{java.net.URI(url).host?.lowercase()}.getOrNull()?:return null
+    if(!(host.endsWith("googleusercontent.com")||host.endsWith("ggpht.com")))return null
+    val size=minOf(pixels,SHARP_ARTWORK_PIXELS)
+    val sized=Regex("=w(\\d+)-h(\\d+)").find(url)
+    if(sized!=null){
+        if(sized.groupValues[1].toInt()>=size)return null
+        return url.replaceRange(sized.range,"=w$size-h$size")
+    }
+    val square=Regex("=s(\\d+)").find(url)
+    if(square!=null){
+        if(square.groupValues[1].toInt()>=size)return null
+        return url.replaceRange(square.range,"=s$size")
+    }
+    return null
 }
 
 @Composable internal fun rememberTrackArtworkOpacity(image:ImageBitmap?):State<Float> {

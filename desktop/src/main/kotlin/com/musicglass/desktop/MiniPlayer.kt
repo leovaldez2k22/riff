@@ -55,7 +55,7 @@ internal fun MiniPlayerContent(
     val motion = LocalMotionPolicy.current
     val tone by rememberArtworkTone(currentTrack)
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(
-        listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink)))) {
+        listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink))).miniSurfaceInput(onRestoreMain)) {
         LocalWindowDragArea.current?.invoke(Modifier.matchParentSize())
         AnimatedContent(targetState = isExpanded,
             transitionSpec = {
@@ -113,8 +113,8 @@ private fun MiniCompact(
             }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+            // Owner, 20 November 2026: no Lyrics (Sing) button on the mini player.
             MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
-            MiniIconButton("Lyrics", RiffIcons.Lyrics, onToggleExpand)
             MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
         }
     }
@@ -169,7 +169,7 @@ private fun MiniCircle(label: String, icon: androidx.compose.ui.graphics.vector.
     Box(Modifier.size(RiffMini.circle)
         .riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffMini.glyph))
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffMini.skipGlyph))
     }
 }
 
@@ -185,11 +185,12 @@ private fun MiniIconButton(label: String, icon: androidx.compose.ui.graphics.vec
 
 @Composable
 private fun MiniPlay(isPlaying: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(RiffMini.playCircle).clip(CircleShape).background(RiffColors.white)
+    // As the full player: a plain white Play or Pause, no disc behind it.
+    Box(Modifier.size(RiffMini.playCircle).clip(CircleShape)
         .riffClickable(focusShape=CircleShape,role = Role.Button, label = if (isPlaying) "Pause" else "Play", hover = HoverKind.None, onClick = onClick)
         .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }, contentAlignment = Alignment.Center) {
-        RiffIcon(if (isPlaying) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.ink,
-            modifier = Modifier.size(RiffMini.glyph))
+        RiffIcon(if (isPlaying) RiffIcons.Pause else RiffIcons.Play, tint = RiffColors.white,
+            modifier = Modifier.size(RiffMini.playGlyph))
     }
 }
 
@@ -202,6 +203,30 @@ private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
         .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = if (saved) "Unlike" else "Like" }, contentAlignment = Alignment.Center) {
         RiffLikeIcon(saved, tint, Modifier.size(RiffMini.glyph))
+    }
+}
+
+/**
+ * Owner, 20 November 2026: the mini player takes every click on it, so nothing under it reacts; a click on its empty
+ * space (not on a control, and not the end of a window drag) opens the full player in the main window.
+ */
+private fun Modifier.miniSurfaceInput(onOpenPlayer: () -> Unit): Modifier = pointerInput(onOpenPlayer) {
+    fun screen(): java.awt.Point? = runCatching { java.awt.MouseInfo.getPointerInfo()?.location }.getOrNull()
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val start = screen()
+        val startedOnControl = down.isConsumed
+        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+        while (up == null) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) up = change
+        }
+        val end = screen()
+        val moved = if (start != null && end != null) start.distance(end) > RiffMini.TAP_SLOP_PX
+            else up != null && (up.position - down.position).getDistance() > RiffMini.TAP_SLOP_PX
+        if (up != null && !startedOnControl && !up.isConsumed && !moved) onOpenPlayer()
+        up?.consume()
     }
 }
 

@@ -85,18 +85,9 @@ internal fun motionRamp(progress: Float, start: Float, end: Float): Float {
 }
 
 /** A hover wash's alpha: 0 → 6 % over `pressMs`, back over the quicker exit. */
-@Composable internal fun rememberHoverWash(source: MutableInteractionSource): State<Float> {
-    val hovered by source.collectIsHoveredAsState()
-    val motion = LocalMotionPolicy.current
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(hovered) {
-        alpha.animateTo(
-            if (hovered) RiffMotionTokens.hoverWash else 0f,
-            if (hovered) GlassMotion.timed(GlassMotion.pressMs, motion)
-            else GlassMotion.exit(GlassMotion.pressMs, motion))
-    }
-    return remember(alpha) { derivedStateOf { alpha.value } }
-}
+@Suppress("UNUSED_PARAMETER")
+@Composable internal fun rememberHoverWash(source: MutableInteractionSource): State<Float> =
+    remember { mutableStateOf(0f) } // Owner, 20 November 2026: no hover glow anywhere.
 
 /** Draws the white wash behind the content, reading the alpha in the draw phase only (no recomposition per frame). */
 internal fun Modifier.hoverWash(alpha: () -> Float, shape: Shape): Modifier =

@@ -40,7 +40,8 @@ internal object OffscreenGallery {
         val scene=ImageComposeScene((size.width*scale).toInt(),(size.height*scale).toInt(),Density(scale),ui,content=content)
         try {
             var frame=0L
-            val deadline=System.nanoTime()+15_000_000_000
+            // The 1920 x 1080 full-glass player needs more than 15 s for its 45 settled frames on the owner's laptop.
+            val deadline=System.nanoTime()+30_000_000_000
             do {
                 Snapshot.sendApplyNotifications();scene.render(frame++*16_000_000L).close()
                 check(System.nanoTime()<deadline){"Gallery state did not become ready: $name"}
