@@ -120,6 +120,6 @@ class LyricsSourceLadderTest {
         val song=rig.song.copy(title="Ribs",artist="Lorde")
         val payload="""{"v":1,"raw":"[00:00.00]Ribs - Lorde (洛德)\n[00:20.00]The drink\n[01:00.00]Ribs - Lorde","format":"lrc","source":"Better Lyrics · QQ","url":"https://betterlyrics.org","offset":250}"""
         LyricsCacheRepository(rig.store).put(song.scope,song.id,payload)
-        val saved=checkNotNull(rig.repository.cached(song));assertEquals(listOf("The drink","Ribs - Lorde"),saved.document.lines.map{it.text});assertEquals(250,saved.offsetMs)
+        val saved=checkNotNull(rig.repository.cached(song));assertEquals(listOf("The drink","Ribs - Lorde"),saved.document.lines.map{it.text});assertEquals(DESKTOP_LYRICS_OFFSET_MS,saved.offsetMs,"owner, 20 November: a cached offset was the old default; only a set timing counts")
     }}
 }

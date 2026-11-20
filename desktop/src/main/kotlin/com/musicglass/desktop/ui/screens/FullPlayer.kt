@@ -364,7 +364,7 @@ private fun PlayerColumn(
                                 .semantics { contentDescription = "Instrumental" }) {
                                 val radius = size.height / 2f
                                 repeat(LYRIC_GAP_DOTS) { dot ->
-                                    drawCircle(Color.White.copy(alpha = .3f + .62f * lyricGapDotFill(row.progress, dot)), radius,
+                                    drawCircle(Color.White.copy(alpha = RiffImmersive.lyricDotDim + RiffImmersive.lyricDotLit * lyricGapDotFill(row.progress, dot)), radius,
                                         Offset(radius + dot * radius * 4, size.height / 2f))
                                 }
                             }
