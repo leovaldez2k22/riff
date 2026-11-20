@@ -1,0 +1,364 @@
+package com.musicglass.personal
+
+import android.media.AudioTimestamp
+import android.media.AudioTrack
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.BaseAudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/*
+ * Automix plan 4.2, shape C of docs/automix-mixer-design-note-2026-11-20.md (owner's choice, 20 November 2026): one
+ * output for both songs of a blend. A prototype for gate G2: the app does not use it yet (R8 drops it from releases).
+ *
+ * The main player keeps the session and the queue. Deck B (the tail, the outgoing song, as today) plays silently and a
+ * [DeckTap] at the end of its stages keeps what it renders in a [DeckRing], each frame under its place in the song. Media3
+ * 1.11 releases a player's AudioTrack at every seek and asks for a new one, so the main player's track is a [DeckTrack]:
+ * while a blend is armed ([DeckOutput.arm]), the release of the seek to the incoming song is not done. The real track
+ * keeps playing, fed from deck B's ring where the main player's frames stopped (no gap), and is handed back to Media3 as
+ * the "new" track, its frame counts shifted so that Media3 sees a fresh one. The incoming song's first frame is placed
+ * at the output frame the plan gives it, and from then on each frame written is the sum of the two songs: the songs
+ * meet by count of frames, not by two clocks.
+ */
+
+/** A blend in song time: the outgoing song from [startOutUs] to [endOutUs] under the incoming one from [entryUs]. */
+internal data class DeckBlend(val startOutUs: Long, val entryUs: Long, val endOutUs: Long)
+
+internal fun usToFrames(us: Long, rate: Int): Long = Math.floorDiv(us * rate + 500_000, 1_000_000L)
+
+/**
+ * The output frame at which the incoming song's first written frame [firstIn] goes, given that output frame [holdAt]
+ * carries the outgoing song's frame [outAtHold]: the incoming [entry] meets the outgoing [startOut]. All in frames.
+ */
+internal fun incomingPlace(holdAt: Long, outAtHold: Long, startOut: Long, entry: Long, firstIn: Long): Long =
+    holdAt + (startOut - outAtHold) + (firstIn - entry)
+
+/** Adds [deck] into [main] (16-bit samples), held at full scale. */
+internal fun mixInto(main: ShortArray, deck: ShortArray, samples: Int) {
+    for (i in 0 until samples) main[i] = (main[i] + deck[i]).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+}
+
+/**
+ * Frames of one song by their place in it: the last [capacity] frames written since the last [restart]. Written on deck
+ * B's playback thread, read on the main player's; a read of frames it does not hold gives silence and counts them.
+ */
+internal class DeckRing(private val capacity: Int, val channels: Int) {
+    private val data = ShortArray(capacity * channels)
+    private var start = 0L
+    private var end = 0L
+    var missing = 0L; private set
+    @Synchronized fun restart(songFrame: Long) { start = songFrame; end = songFrame }
+    @Synchronized fun held(): LongRange = start until end
+    @Synchronized fun put(samples: ShortArray, frames: Int) {
+        for (f in 0 until frames) {
+            val slot = Math.floorMod(end + f, capacity.toLong()).toInt() * channels
+            System.arraycopy(samples, f * channels, data, slot, channels)
+        }
+        end += frames
+        if (end - start > capacity) start = end - capacity
+    }
+    /** Frames from the song's frame [from] into [into]; frames not held are silent. */
+    @Synchronized fun read(from: Long, frames: Int, into: ShortArray) {
+        for (f in 0 until frames) {
+            val at = from + f
+            if (at in start until end) {
+                System.arraycopy(data, Math.floorMod(at, capacity.toLong()).toInt() * channels, into, f * channels, channels)
+            } else {
+                java.util.Arrays.fill(into, f * channels, (f + 1) * channels, 0); missing++
+            }
+        }
+    }
+}
+
+/**
+ * The last stage of a player's chain: passes its frames on and knows the song's place of the next one after each flush.
+ * With a [ring] (deck B) it also keeps them there. 16-bit PCM only, as the app's sinks give.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckTap(private val ring: DeckRing?) : BaseAudioProcessor() {
+    @Volatile var flushUs = 0L; private set
+    @Volatile var rate = 0; private set
+    private var scratch = ShortArray(0)
+    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
+        return inputAudioFormat
+    }
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        rate = inputAudioFormat.sampleRate
+        if (streamMetadata.positionOffsetUs != C.TIME_UNSET) flushUs = streamMetadata.positionOffsetUs
+        ring?.restart(usToFrames(flushUs, rate))
+    }
+    override fun queueInput(inputBuffer: ByteBuffer) {
+        if (!inputBuffer.hasRemaining()) return
+        if (ring != null) {
+            val samples = inputBuffer.remaining() / 2
+            if (scratch.size < samples) scratch = ShortArray(samples)
+            inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(scratch, 0, samples)
+            ring.put(scratch, samples / inputAudioFormat.channelCount)
+        }
+        val output = replaceOutputBuffer(inputBuffer.remaining()); output.put(inputBuffer).flip()
+    }
+    /** The song's frame of the first frame after the last flush. */
+    fun flushFrame(): Long = usToFrames(flushUs, rate)
+}
+
+/** The blend while it is armed or playing, in output frames once held. */
+internal class DeckPlan(val blend: DeckBlend, val ring: DeckRing) {
+    var holdAt = 0L; var outAtHold = 0L; var endAt = Long.MAX_VALUE
+    fun deckFrame(index: Long) = outAtHold + (index - holdAt)
+}
+
+/**
+ * The main player's output: its [provider] gives Media3 [DeckTrack]s; [mainTap] goes last in its stages. [arm] before
+ * the main player's seek to the incoming song; [log] gets one line per event; [written] sees every frame as it goes to
+ * the real track (a measuring hook for the device test).
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckOutput(val log: (String) -> Unit = {}) {
+    val mainTap = DeckTap(null)
+    @Volatile var written: ((ShortArray, Int, Long) -> Unit)? = null
+    internal val lock = Any()
+    internal var plan: DeckPlan? = null
+    internal var armed: DeckPlan? = null
+    private var held: DeckTrack? = null
+    /** The track Media3 last got. */
+    @Volatile var track: DeckTrack? = null; private set
+
+    /** The next release of the main player's track is the handover to [blend]; deck B's frames are in [ring]. */
+    fun arm(blend: DeckBlend, ring: DeckRing) = synchronized(lock) { armed = DeckPlan(blend, ring) }
+    fun disarm() = synchronized(lock) { armed = null }
+    /** True while deck B is being added to the output. */
+    val mixing: Boolean get() = synchronized(lock) { plan != null }
+
+    val provider = DefaultAudioSink.AudioTrackProvider { config, attributes, session, _ ->
+        synchronized(lock) {
+            val keep = held
+            held = null
+            if (keep != null) {
+                if (keep.matches(config)) { keep.reissue(); track = keep; return@AudioTrackProvider keep }
+                log("deck_mix_abandoned reason=format"); plan = null; keep.realRelease()
+            }
+        }
+        DeckTrack(attributes.getPlatformAudioAttributes(), Util.getAudioFormat(config.sampleRate, config.channelConfig, config.encoding),
+            config, session, this).also { track = it }
+    }
+
+    /** The blend is given up (the player stopped or failed while a track was held): the held track is released. */
+    fun abandon() {
+        val keep = synchronized(lock) { armed = null; plan = null; held.also { held = null } } ?: return
+        log("deck_mix_abandoned reason=released"); keep.realRelease()
+    }
+
+    internal fun hold(track: DeckTrack) { held = track }
+    internal fun released(track: DeckTrack) { if (held === track) held = null }
+}
+
+/**
+ * Media3's AudioTrack for the main player. Normal until a blend is armed; then the release that follows the seek is
+ * held ([Mode.HELD]): the real track goes on, fed from deck B, until Media3 asks for a track again and gets this one
+ * ([Mode.REISSUED]), whose head position, timestamp and state are shown as a fresh track's.
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckTrack(attributes: android.media.AudioAttributes, format: android.media.AudioFormat,
+    private val config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig, session: Int, private val output: DeckOutput)
+    : AudioTrack(attributes, format, config.bufferSize, MODE_STREAM, session) {
+    enum class Mode { NORMAL, HELD, REISSUED }
+    private val lock get() = output.lock
+    private val channels = Integer.bitCount(config.channelConfig)
+    private val frameBytes = 2 * channels
+    @Volatile var mode = Mode.NORMAL; private set
+    /** Frames written to the real track since it was made. */
+    var realWritten = 0L; private set
+    // The stream Media3 is writing: its first frame went to output frame streamBase and is the song's frame streamSong.
+    private var streamStarted = false
+    private var streamBase = 0L
+    private var streamSong = 0L
+    private var dropping = 0L
+    private var mediaPlaying = false
+    private var mediaPaused = false
+    private var underrunBase = 0
+    private var staleFlushes = 0
+    private var staleReleases = 0
+    private var feeder: Thread? = null
+    private var mix = ShortArray(0)
+    private var deck = ShortArray(0)
+
+    fun matches(c: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) =
+        c.sampleRate == config.sampleRate && c.channelConfig == config.channelConfig && c.encoding == C.ENCODING_PCM_16BIT &&
+            config.encoding == C.ENCODING_PCM_16BIT && !c.tunneling && !c.offload
+
+    // ---- Media3's calls ----
+
+    override fun write(audioData: ByteBuffer, sizeInBytes: Int, writeMode: Int): Int = synchronized(lock) {
+        if (!streamStarted) startStream()
+        var consumed = 0
+        if (dropping > 0) {
+            val skip = minOf(dropping * frameBytes, sizeInBytes.toLong()).toInt()
+            audioData.position(audioData.position() + skip); dropping -= skip / frameBytes; consumed += skip
+            if (consumed == sizeInBytes) return consumed
+        }
+        // Before the incoming song's place the feeder fills the track with deck B alone.
+        if (realWritten < streamBase) return consumed
+        val frames = (sizeInBytes - consumed) / frameBytes
+        if (frames == 0) return consumed
+        val samples = frames * channels
+        if (mix.size < samples) mix = ShortArray(samples)
+        audioData.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(mix, 0, samples)
+        addDeck(mix, frames)
+        val wrote = superWrite(mix, frames, WRITE_NON_BLOCKING)
+        audioData.position(audioData.position() + wrote * frameBytes)
+        consumed + wrote * frameBytes
+    }
+
+    override fun play() = synchronized(lock) {
+        mediaPlaying = true; mediaPaused = false
+        if (super.getPlayState() != PLAYSTATE_PLAYING) super.play()
+    }
+
+    override fun pause() = synchronized(lock) {
+        if (mode == Mode.HELD) return
+        if (output.armed != null) { beginHold(flushes = 1, releases = 1); return }
+        mediaPaused = true; mediaPlaying = false
+        super.pause()
+    }
+
+    override fun flush() = synchronized(lock) {
+        if (staleFlushes > 0) { staleFlushes--; return }
+        if (mode == Mode.HELD) return
+        if (output.armed != null) { beginHold(flushes = 0, releases = 1); return }
+        super.flush()
+    }
+
+    override fun stop() = synchronized(lock) {
+        if (mode == Mode.HELD) return
+        super.stop()
+    }
+
+    override fun release() = synchronized(lock) {
+        if (staleReleases > 0) { staleReleases--; return }
+        if (mode == Mode.HELD) return
+        if (output.armed != null) { beginHold(flushes = 0, releases = 0); return }
+        realRelease()
+    }
+
+    override fun getPlaybackHeadPosition(): Int = synchronized(lock) {
+        val real = super.getPlaybackHeadPosition()
+        if (mode != Mode.REISSUED) return real
+        if (!streamStarted) return 0
+        (real.toLong() and 0xffffffffL).minus(streamBase).coerceAtLeast(0).toInt()
+    }
+
+    override fun getTimestamp(timestamp: AudioTimestamp): Boolean = synchronized(lock) {
+        if (!super.getTimestamp(timestamp)) return false
+        if (mode != Mode.REISSUED) return true
+        if (!streamStarted || timestamp.framePosition < streamBase) return false
+        timestamp.framePosition -= streamBase
+        true
+    }
+
+    override fun getPlayState(): Int = synchronized(lock) {
+        if (mode != Mode.REISSUED) return super.getPlayState()
+        when { mediaPlaying -> PLAYSTATE_PLAYING; mediaPaused -> PLAYSTATE_PAUSED; else -> PLAYSTATE_STOPPED }
+    }
+
+    override fun getUnderrunCount(): Int = super.getUnderrunCount() - underrunBase
+
+    // ---- The blend ----
+
+    /** Media3 let the track go while a blend is armed: keep it playing on deck B from where the main player stopped. */
+    private fun beginHold(flushes: Int, releases: Int) {
+        val plan = output.armed ?: return
+        output.armed = null
+        staleFlushes = flushes; staleReleases = releases
+        val rate = config.sampleRate
+        plan.holdAt = realWritten
+        plan.outAtHold = streamSong + (realWritten - streamBase)
+        plan.endAt = plan.holdAt + (usToFrames(plan.blend.endOutUs, rate) - plan.outAtHold)
+        output.plan = plan
+        mode = Mode.HELD
+        output.hold(this)
+        if (super.getPlayState() != PLAYSTATE_PLAYING) super.play()
+        output.log("deck_mix_hold at=${plan.holdAt} out_frame=${plan.outAtHold} end_at=${plan.endAt} ring=${plan.ring.held()}")
+        startFeeder()
+    }
+
+    /** Media3 asked for a track and gets this one back: from now on it sees a fresh track. */
+    fun reissue() {
+        mode = Mode.REISSUED
+        streamStarted = false; mediaPlaying = false; mediaPaused = false
+        underrunBase = super.getUnderrunCount()
+    }
+
+    /** Media3's first write to this track's current stream: where the stream's first frame goes. */
+    private fun startStream() {
+        streamStarted = true
+        val first = output.mainTap.flushFrame()
+        val plan = output.plan
+        if (mode != Mode.REISSUED || plan == null) { streamBase = realWritten; streamSong = first; return }
+        val rate = config.sampleRate
+        val place = incomingPlace(plan.holdAt, plan.outAtHold, usToFrames(plan.blend.startOutUs, rate),
+            usToFrames(plan.blend.entryUs, rate), first)
+        streamSong = first
+        if (place < realWritten) {
+            // Late: start the incoming song further in, so it still meets the outgoing one where planned.
+            dropping = realWritten - place
+        }
+        streamBase = place
+        output.log("deck_mix_place first_frame=$first place=$place written=$realWritten late_frames=$dropping")
+    }
+
+    /** Deck B's frames for the next [frames] output frames, added into [into]. */
+    private fun addDeck(into: ShortArray, frames: Int) {
+        val plan = output.plan ?: return
+        val count = (plan.endAt - realWritten).coerceIn(0, frames.toLong()).toInt()
+        if (count > 0) {
+            if (deck.size < count * channels) deck = ShortArray(count * channels)
+            plan.ring.read(plan.deckFrame(realWritten), count, deck)
+            mixInto(into, deck, count * channels)
+        }
+        if (realWritten + frames >= plan.endAt) {
+            output.log("deck_mix_done at=${plan.endAt} missing_frames=${plan.ring.missing}")
+            output.plan = null
+        }
+    }
+
+    private fun superWrite(samples: ShortArray, frames: Int, writeMode: Int): Int {
+        val bytes = ByteBuffer.allocate(frames * frameBytes).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.asShortBuffer().put(samples, 0, frames * channels)
+        val n = super.write(bytes, frames * frameBytes, writeMode)
+        if (n <= 0) return 0
+        val wrote = n / frameBytes
+        output.written?.invoke(samples, wrote, realWritten)
+        realWritten += wrote
+        return wrote
+    }
+
+    /** While held, and until the incoming song's place, deck B alone keeps the track fed, 5 ms at a time. */
+    private fun startFeeder() {
+        if (feeder?.isAlive == true) return
+        feeder = Thread({
+            val step = config.sampleRate / 200
+            val chunk = ShortArray(step * channels)
+            while (true) {
+                val wrote = synchronized(lock) {
+                    val feeding = mode == Mode.HELD || (mode == Mode.REISSUED && (!streamStarted || realWritten < streamBase))
+                    if (!feeding) return@Thread
+                    val frames = if (mode == Mode.REISSUED && streamStarted) minOf(step.toLong(), streamBase - realWritten).toInt() else step
+                    java.util.Arrays.fill(chunk, 0, frames * channels, 0)
+                    addDeck(chunk, frames)
+                    superWrite(chunk, frames, WRITE_NON_BLOCKING)
+                }
+                if (wrote == 0) Thread.sleep(2)
+            }
+        }, "deck-feeder").apply { isDaemon = true; start() }
+    }
+
+    fun realRelease() {
+        synchronized(lock) { mode = Mode.NORMAL; output.released(this) }
+        super.release()
+    }
+}
