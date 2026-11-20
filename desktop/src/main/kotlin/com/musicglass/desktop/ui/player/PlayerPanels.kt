@@ -100,7 +100,7 @@ internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> 
                 onPanel(PlayerPanel.Queue)
             }
         }
-        Box(Modifier.weight(1f)) { DjOrderPanel(snapshot.dj, snapshot.djMode, dispatch) }
+        Box(Modifier.weight(1f)) { DjOrderPanel(snapshot.dj, snapshot.djMode, dispatch, embedded = true) }
     }
 }
 

@@ -110,11 +110,14 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
             val pageHeight = maxHeight
             val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
             if (stacked) Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
+                // Overnight audit (21 November 2026): the cover's share is a minimum; when the title block is taller (a
+                // short window, a large scale) the cover grows with it, so the block neither slides under the title bar
+                // nor loses its last line (the description's descenders were cut at 800 x 600).
+                Box(Modifier.fillMaxWidth().heightIn(min = minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
                     Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) { CollectionCover(model, tone, square = false) }
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
-                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false, onMoreBounds = { moreButton = it },
-                        lead = lead)
+                        onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart).padding(top = LocalPageTopInset.current),
+                        overBar = false, onMoreBounds = { moreButton = it }, lead = lead)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = lead).testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },

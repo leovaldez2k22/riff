@@ -21,14 +21,21 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
         DjOrderPanel(view,mode,dispatch)
     }
 }
-@Composable internal fun DjOrderPanel(view:DjView,mode:DjMode,dispatch:HostCommandSink){
+/**
+ * [embedded]: inside the full player's panel, which has its own "DJ order" heading and ✕ and sits on the player's
+ * colour. Overnight audit (21 November 2026): it used to bring the dialog's black fill, a second heading and a Close.
+ */
+@Composable internal fun DjOrderPanel(view:DjView,mode:DjMode,dispatch:HostCommandSink,embedded:Boolean=false){
     fun act(action:DjAction)=dispatch(DesktopCommand.Dj(action))
-    Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight+RiffSpace.screenEdge*4)
-        .background(RiffColors.ink).padding(RiffSpace.screenEdge).testTag("dj_order"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-        RiffText("DJ order",style=RiffText.sectionHeading,color=RiffColors.white)
+    val frame=if(embedded)Modifier.fillMaxWidth().padding(top=RiffSpace.item)
+        else Modifier.widthIn(max=RiffDesktop.dialogWidth).fillMaxWidth().heightIn(max=RiffDesktop.dialogMaximumHeight+RiffSpace.screenEdge*4)
+            .background(RiffColors.ink).padding(RiffSpace.screenEdge)
+    Column(frame.testTag("dj_order"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        if(!embedded)RiffText("DJ order",style=RiffText.sectionHeading,color=RiffColors.white)
         RiffText("Order upcoming songs by tempo and key. Play next entries and songs without tempo stay in place.",color=RiffColors.muted,maxLines=3)
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            DjMode.entries.forEach{m->Box(Modifier.weight(1f)){RiffChip(when(m){DjMode.Steady->"Steady";DjMode.BuildUp->"Build up";DjMode.WindDown->"Wind down"},m==mode,{act(DjAction.Mode(m))})}}
+        // Each chip as wide as its label: three equal thirds cut "Wind down" short in the player's column.
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.chipGap)){
+            DjMode.entries.forEach{m->Box{RiffChip(when(m){DjMode.Steady->"Steady";DjMode.BuildUp->"Build up";DjMode.WindDown->"Wind down"},m==mode,{act(DjAction.Mode(m))})}}
         }
         view.message?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
         view.coverage?.let{c->RiffText("${c.withTempo} of ${counted(c.upcoming, "song")} analysed · ${c.withKey} with key · ${c.pinned} pinned",maxLines=2,modifier=Modifier.testTag("dj_coverage"))}
@@ -42,7 +49,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
         if(p==null)RiffText("Reading saved analysis…",color=RiffColors.muted)
         val at=p?.entries?.indexOfFirst{it.queueId==p.current}?:-1
         if(p!=null&&progress==null&&view.order!=p.entries.drop(at+1).map{it.queueId})RiffButton("Apply DJ order",{act(DjAction.Apply)},emphasis=ButtonEmphasis.Primary)
-        RiffButton("Close",{act(DjAction.Close)},emphasis=ButtonEmphasis.Quiet)
+        if(!embedded)RiffButton("Close",{act(DjAction.Close)},emphasis=ButtonEmphasis.Quiet)
         val byId=p?.entries?.associateBy{it.queueId}.orEmpty()
         RiffLazyColumn(Modifier.weight(1f,fill=false).fillMaxWidth().testTag("dj_preview")){
             items(view.order,key={it}){id->byId[id]?.let{entry->Column(Modifier.fillMaxWidth().padding(vertical=RiffSpace.tight)){
