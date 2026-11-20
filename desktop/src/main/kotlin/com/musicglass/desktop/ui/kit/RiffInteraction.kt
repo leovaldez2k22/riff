@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class,androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.musicglass.desktop
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.animation.core.Animatable
@@ -80,4 +81,14 @@ internal fun Modifier.riffClickable(
         .semantics {if(label!=null)contentDescription=label}
         .combinedClickable(interactionSource=source,indication=null,enabled=enabled,role=role,onClickLabel=onClickLabel,
             onDoubleClick=onDoubleClick,onLongClick=onLongClick,onClick=onClick)
+}
+
+/**
+ * Owner, 20 November (bug 11): a surface over the page (the full player, the bottom bar) takes every pointer event that
+ * lands on it, so nothing behind it hovers, clicks or scrolls. Its own children still get them first (the Main pass runs child to parent).
+ */
+internal fun Modifier.blockInputBehind(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main).changes.forEach { it.consume() }
+    }
 }

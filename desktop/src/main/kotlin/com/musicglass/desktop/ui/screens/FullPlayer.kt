@@ -140,7 +140,7 @@ internal fun RiffFullPlayer(
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     CompositionLocalProvider(LocalPageTint provides tone) {
-        Box(modifier.fillMaxSize().onPreviewKeyEvent { event ->
+        Box(modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
         }.focusRequester(focus).focusable()) {
             CompositionLocalProvider(LocalRiffBackdrop provides overlayBackdrop) {
@@ -461,13 +461,19 @@ private fun PlayerColumn(
                 when (shown) {
                     PlayerPanel.Controls -> controlsGroups()
                     PlayerPanel.Queue -> PlayerQueuePanel(state, position, dispatch, onPanel, Modifier.fillMaxSize())
-                    PlayerPanel.Lyrics -> LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player)
+                    PlayerPanel.Lyrics -> Column(Modifier.fillMaxSize()) {
+                        // Owner, 20 November (bug 10): no bar under the lyrics; the way back sits at the top, as the queue's.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player) }
+                    }
                     PlayerPanel.DjOrder -> PlayerDjPanel(dispatch, onPanel, Modifier.fillMaxSize())
                     else -> controlsGroups()
                 }
             }
         }
-        PlayerSlimStrip(state, position, panel, onPanel, onSeek, onTogglePlay, onNext, onPrevious)
+        // Owner, 20 November (bug 10): the queue and lyrics pages have no bar at the bottom.
     }
 }
 

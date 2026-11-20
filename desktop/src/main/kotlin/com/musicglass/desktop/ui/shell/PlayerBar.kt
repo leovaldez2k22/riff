@@ -82,7 +82,7 @@ internal fun PlayerBar(
             volumeOpen = false
         }
     }
-    BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height)
+    BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height).blockInputBehind()
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
     var menuRequests by remember { mutableIntStateOf(0) }
     var moreButton by remember { mutableStateOf<Rect?>(null) }
