@@ -35,8 +35,21 @@ internal const val DECK_RING_SECONDS = 6
 
 /** Before a tap: mono made stereo, then a resampler to [DECK_RATE] (each inactive when there is nothing to do). */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
-internal fun deckStages(): List<AudioProcessor> =
-    listOf(DeckStereo(), androidx.media3.common.audio.SonicAudioProcessor().apply { setOutputSampleRateHz(DECK_RATE) })
+internal fun deckStages(): List<AudioProcessor> = listOf(DeckStereo(), DeckResampler())
+
+/**
+ * Sonic resampling to [DECK_RATE]. Sonic's reset forgets its output rate, and Media3 resets a sink's stages at every
+ * stop, so the rate is set again after each reset (the phone's first run: the blend after a stop had a 16 kHz track).
+ */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
+internal class DeckResampler(private val sonic: androidx.media3.common.audio.SonicAudioProcessor =
+    androidx.media3.common.audio.SonicAudioProcessor()) : AudioProcessor by sonic {
+    init { sonic.setOutputSampleRateHz(DECK_RATE) }
+    override fun reset() { sonic.reset(); sonic.setOutputSampleRateHz(DECK_RATE) }
+    override fun flush(streamMetadata: AudioProcessor.StreamMetadata) = sonic.flush(streamMetadata)
+    @Suppress("DEPRECATION") override fun flush() = sonic.flush()
+    override fun getDurationAfterProcessorApplied(durationUs: Long) = sonic.getDurationAfterProcessorApplied(durationUs)
+}
 
 /** Mono 16-bit PCM as stereo, so a mono song can share the track; any other layout passes untouched. */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
@@ -331,7 +344,7 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         mode = Mode.HELD
         output.hold(this)
         if (super.getPlayState() != PLAYSTATE_PLAYING) super.play()
-        output.log("deck_mix_hold at=${plan.holdAt} out_frame=${plan.outAtHold} end_at=${plan.endAt} ring=${plan.ring.held()}")
+        output.log("deck_mix_hold at=${plan.holdAt} out_frame=${plan.outAtHold} end_at=${plan.endAt} ring_first=${plan.ring.held().first} ring_last=${plan.ring.held().last}")
         startFeeder()
     }
 
@@ -434,11 +447,11 @@ internal class DeckMixer(val output: DeckOutput, val ring: DeckRing = DeckRing(D
         val track = output.track ?: return "no_track"
         val tap = tap ?: return "no_tap"
         if (track.channelCount != ring.channels || tap.channels != ring.channels) return "channels"
-        if (tap.rate != track.rate) return "rate"
+        if (tap.rate != track.rate) return "rate tap_rate=${tap.rate} track_rate=${track.rate}"
         val next = track.songFrameWritten() ?: return "track_busy"
         val held = ring.held()
         return if (next in held && held.last >= next + usToFrames(aheadMs * 1_000, track.rate)) null
-            else "ring next=$next held=${held.first}..${held.last}"
+            else "ring next=$next ring_first=${held.first} ring_last=${held.last}"
     }
     fun arm(blend: DeckBlend) = output.arm(blend, ring)
     fun abandon() = output.abandon()

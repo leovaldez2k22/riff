@@ -46,7 +46,10 @@ internal class DiagnosticEvent private constructor(val text: String) {
             "unmerged_rows", "unrecognised", "waiting",
             // Automix (plan 0.1, 1.9, 2.x): its plan, analysis and timing lines. 0 or 1 where a flag is written as a digit.
             "blend_ms", "on_beat", "phrase", "echo", "song", "vocal_beats", "trim_low_db", "trim_high_db", "bpm", "beat", "downbeat",
-            "handover_delta_ms", "lead_ms", "meet_ms")
+            "handover_delta_ms", "lead_ms", "meet_ms",
+            // 4.2, shape C (debug builds): the deck's places, in frames or song milliseconds.
+            "deck", "start_ms", "entry_ms", "end_ms", "out_frame", "end_at", "ring_first", "ring_last", "first_frame", "place",
+            "written", "late_frames", "missing_frames", "next", "tap_rate", "track_rate")
         private val booleans = setOf(
             "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
             "name", "owner_changed", "photo", "play_when_ready", "playing", "po_token", "power_save", "premium_hint", "preprocessed", "smart", "songs_chip",
