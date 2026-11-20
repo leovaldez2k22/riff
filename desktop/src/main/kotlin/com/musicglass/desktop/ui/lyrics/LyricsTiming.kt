@@ -35,7 +35,7 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
                 RiffButton("Earlier by 0.1s",{onNudge(100)})
                 RiffButton("Later by 0.1s",{onNudge(-100)})
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset to 0.2s",{onChange(200)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
+            Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){RiffButton("Reset to 0 s",{onChange(DESKTOP_LYRICS_OFFSET_MS)});RiffButton("Done",onDismiss,emphasis=ButtonEmphasis.Primary)}
         }
     }
 }

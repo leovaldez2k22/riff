@@ -25,15 +25,17 @@ class LyricsLoadPolicyTest {
     @Test fun rapidOffsetCommandsAccumulateAndStaleTrackActionsAreIgnored(){
         Rig(LocalOnlyTestLyricsLookup).use{rig->
             val loaded=assertIs<LyricsLoadState.Loaded>(rig.repository.accept(rig.song,"[00:01.00]First\n[00:02.00]Second","lrc","fixture",""))
+            assertEquals(DESKTOP_LYRICS_OFFSET_MS,loaded.offsetMs,"owner, 20 November: the desktop's lyrics start on time")
+            assertEquals(0L,DESKTOP_LYRICS_OFFSET_MS)
             rig.context.enqueue{rig.context.mutableState.value=rig.context.snapshot.copy(lyricsState=loaded,lyricsTrackId=rig.song.id,lyricsTrackScope=rig.song.scope)};rig.idle()
             repeat(20){rig.host.dispatch(lyricsNudgeCommand(rig.song,loaded,100))}
-            rig.await("all relative nudges"){(rig.host.snapshot.lyricsState as? LyricsLoadState.Loaded)?.offsetMs==2200L};rig.idle()
-            assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+            rig.await("all relative nudges"){(rig.host.snapshot.lyricsState as? LyricsLoadState.Loaded)?.offsetMs==2000L};rig.idle()
+            assertEquals(2000,rig.repository.cached(rig.song)!!.offsetMs)
             val stale=lyricsPreferenceCommand(rig.song.copy(id="other"),loaded,0)
-            rig.host.dispatch(stale);rig.idle();assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+            rig.host.dispatch(stale);rig.idle();assertEquals(2000,rig.repository.cached(rig.song)!!.offsetMs)
             rig.repository.accept(rig.song,"[00:01.00]Replacement","lrc","new source","")
             rig.host.dispatch(lyricsPreferenceCommand(rig.song,loaded,0));rig.idle()
-            assertEquals(2200,rig.repository.cached(rig.song)!!.offsetMs)
+            assertEquals(2000,rig.repository.cached(rig.song)!!.offsetMs)
         }
     }
     @Test fun anOffsetAcknowledgementCannotRollBackANewerSourceUpgrade(){

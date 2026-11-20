@@ -11,13 +11,10 @@ import androidx.compose.ui.semantics.Role
 
 /**
  * Audit S3 (owner, 20 November): how far the notice pill sits above the window's bottom edge, below its own 12 dp gap:
- * the visible 72 dp bar, plus the replay pill above it when one shows. The mini-player has no bar.
+ * the visible 72 dp bar (the bar no longer carries a replay pill: owner, 20 November). The mini-player has no bar.
  */
-internal fun noticeClearance(peak:Long?,main:Boolean)=when {
-    !main->RiffDesktop.zero
-    peak==null->RiffPlayerBar.height
-    else->RiffPlayerBar.height+RiffPlayerBar.replayLift
-}
+@Suppress("UNUSED_PARAMETER")
+internal fun noticeClearance(peak:Long?,main:Boolean)=if(main)RiffPlayerBar.height else RiffDesktop.zero
 
 @Composable internal fun ReplayPeakPill(peak:Long,onJump:()->Unit) {
     val at=formatDuration(peak)
