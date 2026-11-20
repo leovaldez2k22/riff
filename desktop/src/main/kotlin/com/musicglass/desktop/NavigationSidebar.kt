@@ -67,7 +67,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     onAccount: () -> Unit = {},
     /** Collapses or expands the dock; null where the window is too narrow to choose (it is always the rail there). */
     onToggleCollapse: (() -> Unit)? = null,
-    /** True while the page under the dock is full-bleed artwork: the glass bends the page itself, not the window's wash. */
+    /** The glass bends the live page and the window's background under the dock (owner, 20 November 2026). */
     readsPage: Boolean = false,
 ) {
     recompositionProbe("sidebar")
