@@ -91,7 +91,7 @@ class PlayerPanelsTest {
         r.click("Queue")
         r.settle(45)
         val after = r.node("Player artwork")?.boundsInRoot
-        assertTrue(r.node("Seek") != null, "the slim strip is shown for the queue")
+        assertTrue(r.node("Seek") == null, "owner, 20 November: no bar under the queue")
         assertTrue(r.node("Back to the controls") != null, "✕ returns to the controls")
         assertTrue(r.node("Turntable") == null, "the record goes away while the queue is open")
         assertEquals(before, after, "the artwork never moves when the column swaps")
@@ -100,15 +100,14 @@ class PlayerPanelsTest {
         assertTrue(r.node("Turntable") != null, "and the record comes back when it closes")
     }
 
-    @Test fun theStripIsOnlyThereWithAPanel() = withOverlay { r ->
+    @Test fun lyricsHaveNoBottomBarAndTheirOwnWayBack() = withOverlay { r ->
         r.settle(8)
-        assertTrue(r.node("Seek") == null, "no strip for the controls")
         r.click("Lyrics")
-        r.settle(8)
-        assertTrue(r.node("Seek") != null, "the strip is shown for lyrics")
+        r.settle(45)
+        assertTrue(r.node("Seek") == null, "owner, 20 November: no bar under the lyrics")
         r.click("Back to the controls")
         r.settle(45)
-        assertTrue(r.node("Seek") == null, "and drops away with the controls")
+        assertTrue(PlayerPanel.Controls in r.panels, "the lyrics' ✕ returns to the controls")
     }
 
     @Test fun closeGoesBackToTheControlsAndDjOrderBackToTheQueue() = withOverlay(initial = PlayerPanel.DjOrder) { r ->
@@ -118,7 +117,7 @@ class PlayerPanelsTest {
         assertTrue(PlayerPanel.Queue in r.panels, "DJ order's ✕ returns to the queue")
         r.click("Back to the controls")
         r.settle(8)
-        assertTrue(PlayerPanel.Controls in r.panels, "the strip's ✕ returns to the controls")
+        assertTrue(PlayerPanel.Controls in r.panels, "the queue's ✕ returns to the controls")
     }
 
     @Test fun theQueuesOptionsHoldDjOrder() = withOverlay(initial = PlayerPanel.Queue) { r ->
