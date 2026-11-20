@@ -126,7 +126,8 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
                 Box(Modifier.weight(1f).fillMaxHeight().testTag("collection_list")) {
                     CollectionList(model, filtered, search, { search = it }, sort, { sorting = true },
-                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), onSortBounds = { sortButton = it })
+                        onPlay, dispatch, snapshot, Modifier.fillMaxSize(), top = LocalPageTopInset.current + RiffCollection.listTop,
+                        onSortBounds = { sortButton = it })
                 }
             }
             RiffMenuPopup(actions, buttonAnchor = moreButton, expanded = more, onDismiss = { more = false })

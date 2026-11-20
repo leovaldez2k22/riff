@@ -104,8 +104,9 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // R4.5: everything starts below the title bar's buttons; the bar's gradient floats over the page.
-                .padding(top = RiffDesktop.titleBarHeight)
+                // R4.5: everything starts below the title bar's buttons; the bar's gradient floats over the page. Owner,
+                // 20 November 2026: album, playlist and artist pages start at the window's top edge instead, so their
+                // colour and cover run under the arrows with no band; each child below keeps the bar's height itself.
         ) {
             // Center Main Stage
             Box(
@@ -120,10 +121,12 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     Column(Modifier.fillMaxSize()
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))
-                        Box(Modifier.padding(start=clearance)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
+                        Box(Modifier.padding(start=clearance,top=RiffDesktop.titleBarHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
-                    StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,resizedConstraints.mainContentMaxWidth) {
+                    val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
+                    StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,resizedConstraints.mainContentMaxWidth,
+                        top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
                                 accountName=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
@@ -160,7 +163,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     }
                 }
 
-                Box(Modifier.fillMaxSize().padding(start=clearance)) {
+                Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.titleBarHeight)) {
                     BlendStage(hostSnapshot.blend,host::dispatch)
                     if(hostSnapshot.backgroundPanelOpen)AboutSongOverlay(hostSnapshot.backgroundTrack?:hostSnapshot.asPresented().currentTrack,host::dispatch)
                     M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
@@ -177,7 +180,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         if(hostSnapshot.blend.phase!=BlendPhase.Idle)host.dispatch(DesktopCommand.Blend(BlendAction.Close))
                         host.dispatch(DesktopCommand.SetRoute(route))
                     },
-                    modifier = Modifier.padding(start = dockInset, top = dockInset, bottom = RiffPlayerBar.footprint + dockInset)
+                    modifier = Modifier.padding(start = dockInset, top = RiffDesktop.titleBarHeight + dockInset, bottom = RiffPlayerBar.footprint + dockInset)
                         .width(sidebarWidth), account = hostSnapshot.accountState,
                     accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                         ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
@@ -219,7 +222,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     onWidthChange = { host.dispatch(DesktopCommand.SetSidebarWidth(
                         WorkspaceLayoutCalculator.sidebarCommit(it, collapsed).value)) },onPreviewWidthChange={sidebarPreview=it},
                     modifier = Modifier.offset(x = dockInset + sidebarWidth - RiffDesktop.smallRadius / 2)
-                        .padding(top = dockInset + RiffSidebar.dockCorner, bottom = RiffPlayerBar.footprint + dockInset + RiffSidebar.dockCorner)
+                        .padding(top = RiffDesktop.titleBarHeight + dockInset + RiffSidebar.dockCorner, bottom = RiffPlayerBar.footprint + dockInset + RiffSidebar.dockCorner)
                 )
             }
 
@@ -299,10 +302,12 @@ internal fun runsUnderDock(route: WorkspaceRoute, request: DesktopCommand.Browse
  */
 @Composable
 internal fun StagePageFrame(fullBleed:Boolean,clearance:androidx.compose.ui.unit.Dp,maxWidth:androidx.compose.ui.unit.Dp,
-    content:@Composable ()->Unit) {
-    if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance) {
+    top:androidx.compose.ui.unit.Dp=RiffDesktop.titleBarHeight,content:@Composable ()->Unit) {
+    // A full-bleed page starts at the window's top edge (owner, 20 November 2026: no band over album, playlist and artist
+    // pages); its words and lists keep the bar's height through [LocalPageTopInset].
+    if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance,LocalPageTopInset provides RiffDesktop.titleBarHeight) {
         Box(Modifier.fillMaxSize()) { content() }
-    } else Box(Modifier.fillMaxSize().padding(start=clearance),contentAlignment=Alignment.TopCenter) {
+    } else Box(Modifier.fillMaxSize().padding(start=clearance,top=top),contentAlignment=Alignment.TopCenter) {
         Box((if(maxWidth!=androidx.compose.ui.unit.Dp.Unspecified)Modifier.widthIn(max=maxWidth) else Modifier.fillMaxWidth())
             .fillMaxHeight()) { content() }
     }

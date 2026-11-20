@@ -21,6 +21,12 @@ internal val LocalStageInsets = compositionLocalOf { StageInsets() }
  */
 internal val LocalSidebarClearance = compositionLocalOf { Dp(0f) }
 
+/**
+ * Owner, 20 November 2026: a full-bleed page starts at the window's top edge, under the arrows, so its colour and cover
+ * leave no band there; its words and lists start this far down. Zero for every other page, which starts below the bar.
+ */
+internal val LocalPageTopInset = compositionLocalOf { Dp(0f) }
+
 /** Provides the stage's insets to everything inside it. */
 @Composable
 internal fun ProvideStageInsets(top: Dp, bottom: Dp, content: @Composable () -> Unit) {

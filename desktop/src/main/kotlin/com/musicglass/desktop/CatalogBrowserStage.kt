@@ -59,7 +59,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
     val songs=songCards.map{it.song(owner)}
     RiffTrackSelectionScope(keys.filterIndexed{index,_->songCards[index].videoId!=null}+shelfSongs.map{it.first},keys.zip(songs).toMap()+shelfSongs.toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
     // A detail request whose page has no detail layout (an album with no songs) still runs under the dock: clear it.
-    RiffLazyColumn(modifier.fillMaxSize().padding(start=LocalSidebarClearance.current).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=LocalSidebarClearance.current,top=LocalPageTopInset.current).padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 state.artwork?.let{url->Box(Modifier.size(RiffDesktop.collectionArtwork).clip(RoundedCornerShape(RiffRadius.hero)).trackArtwork(EmptyDesktopTrack.copy(id=state.request.id,title=state.title,artworkUrl=url)))}
