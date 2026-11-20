@@ -1856,6 +1856,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** ProgID per the report's proposal, confirmed at Task 11.1.
   - **Implementation Details:** Register only accepted codecs, and never take over defaults silently. Optional Jump List. Check `.exe` and `.msi`.
   - **Verification Step:** On a clean VM, "Open with Riff" reaches the running instance.
+  - **Blocked (21 November 2026):** the running-instance side is already done (`SingleInstance` forwards absolute audio files and YouTube links to the running Riff). The install side needs an MSI build, and this laptop has no WiX toolset; the Compose plugin would download it from GitHub, which needs the owner's yes. jpackage's own `fileAssociation` also writes each extension's default ProgID, which would take over defaults on a machine with no user choice, so the association must be authored as `OpenWithProgids` only (a WiX override), with ProgID `RiffDesktop.Audio` as the report proposes.
 
 - **[ ] Task 11.3: Native provenance and SBOM**
   - **Goal:** P5-01.
