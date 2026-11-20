@@ -160,7 +160,12 @@ private fun catalogLockupCreator(node: JsonElement?): Pair<String,String>? = whe
 
 internal fun ProviderHomeCard.key()=videoId?:browseId?:"$title:$subtitle"
 internal fun providerArtworkUrl(id:String)="https://i.ytimg.com/vi/$id/hqdefault.jpg"
-internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').first().trim()
+/**
+ * Owner, 20 November: a byline's first part, unless it is a count or an age ("259M plays", "3 years ago"), which on an
+ * artist's Top songs became the song's artist. The phone skips the same lines (AccountProfile.kt).
+ */
+internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').first().trim().takeUnless{BYLINE_COUNT.matches(it)}.orEmpty()
+private val BYLINE_COUNT=Regex("(?i)(?:[\\d.,]+\\s*[KMB]?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
 internal fun notInterestedToken(node:JsonElement?):String?=catalogValue(node,"feedbackToken")
 internal fun providerThumbnail(node:JsonElement?):String? {
     val urls=mutableListOf<Pair<String,Int>>()
@@ -175,10 +180,12 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     if(restriction)throw ProviderUnavailableException("YouTube Music reports it is unavailable in this network’s country. Local music and public YouTube search remain available.")
     check(catalogRenderer(root,"error")==null){"Provider returned an error envelope"}
     val header=listOf("musicEditablePlaylistDetailHeaderRenderer","musicResponsiveHeaderRenderer","musicDetailHeaderRenderer","musicImmersiveHeaderRenderer").firstNotNullOfOrNull{catalogRenderer(root,it)}
+    // An artist's page: its songs without an artist line are that artist's (owner, 20 November).
+    val artistPage=albumId==null&&(catalogRenderer(root,"musicImmersiveHeaderRenderer")!=null||catalogRenderer(root,"musicVisualHeaderRenderer")!=null)
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // A playlist row is an occurrence; preserve repeated video IDs by parsing each row separately.
     val contents=collection?.get("contents") as? JsonArray
-    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it.withLikedMusicArt()},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
+    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it.withLikedMusicArt()}.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=catalogText(header?.get("title")))else it},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

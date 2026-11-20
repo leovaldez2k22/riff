@@ -137,8 +137,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         val image=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
             val readers=ImageIO.getImageReaders(stream);if(!readers.hasNext())return@withContext null
             val reader=readers.next();try{reader.input=stream;require(reader.getWidth(0)==metadata.width&&reader.getHeight(0)==metadata.height){"Cached cover dimensions changed"};reader.read(0)}finally{reader.dispose()}
-        }
-        require(image.width==metadata.width&&image.height==metadata.height)
+        }.let{read->require(read.width==metadata.width&&read.height==metadata.height);read.withoutLetterbox()}
         val pixels=image.getRGB(0,0,image.width,image.height,null,0,image.width).also{values->values.indices.forEach{values[it]=values[it] or 0xff000000.toInt()}}
         val bitmap=opaqueArtworkBitmap(pixels,image.width,image.height);val bytes=image.width.toLong()*image.height*4
         synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(key,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
@@ -158,7 +157,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
                 val params=reader.defaultReadParam;val sample=maxOf(1,maxOf(metadata.width,metadata.height)/pixels)
                 params.setSourceSubsampling(sample,sample,0,0);reader.read(0,params)
             }finally{reader.dispose()}
-        }
+        }.withoutLetterbox()
         val ratio=minOf(1.0,pixels.toDouble()/maxOf(decoded.width,decoded.height))
         val width=(decoded.width*ratio).toInt().coerceAtLeast(1);val height=(decoded.height*ratio).toInt().coerceAtLeast(1)
         val image=BufferedImage(width,height,BufferedImage.TYPE_INT_RGB)
