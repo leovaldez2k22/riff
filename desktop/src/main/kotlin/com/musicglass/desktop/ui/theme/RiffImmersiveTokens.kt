@@ -36,8 +36,9 @@ internal object RiffImmersive {
     const val backdropEdgeShare = .25f
     const val backdropDarkening = .68f
     const val backdropDarkenSpan = .42f
-    /** Owner, 20 November: words were unreadable over light covers. A light edge darkens harder and sooner. */
-    const val lightBackdropDarkening = .86f
+    /** Owner, 20 November: words were unreadable over light covers; then .86 was far too dark. A light edge darkens a
+     * little more than usual and much sooner, so the words never sit on the bright part. */
+    const val lightBackdropDarkening = .72f
     const val lightBackdropDarkenSpan = .1f
     const val lightEdgeFrom = .42f
     const val lightEdgeTo = .8f
