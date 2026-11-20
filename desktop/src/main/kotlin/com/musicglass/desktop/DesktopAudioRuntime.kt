@@ -43,7 +43,7 @@ internal class DesktopAudioRuntime(
     private val singStaging=java.io.File(analysisDirectory.parentFile,"sing/staging")
     @Synchronized private fun configureSing(command:AudioCommand.SetSing){require(command.generation>0);if(command.generation<=singGeneration)return;singGeneration=command.generation;singEnabled=command.enabled;singRevision.incrementAndGet()}
     @Volatile private var outputDeviceId:String?=null
-    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:WasapiPcmOutput(outputDeviceId)}, decoderFactory,
+    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:outputDeviceId.let{id->if(id==null)windowsDefaultFollowingOutput()else WasapiPcmOutput(id)}}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
