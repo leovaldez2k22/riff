@@ -31,6 +31,22 @@ internal val LocalRiffBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null 
  */
 internal val LocalPageBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null }
 
+/**
+ * Owner, 20 November 2026 ("these icons don't reflect their immediate background"): what a page draws right behind its
+ * own glass (a playlist's colour and cover, an artist's photo, a tile's artwork), bottom first. Glass inside the page
+ * cannot read the page's layer, which contains it, so the page records these surfaces apart from its words and buttons
+ * and in-page glass bends them over the window's background.
+ */
+internal class SurfaceBackdrops(val parts: List<RiffBackdrop>)
+
+internal val LocalSurfaceBackdrops = staticCompositionLocalOf<SurfaceBackdrops?> { null }
+
+/** [count] surfaces for one page or tile; each records only while some glass reads it. */
+@Composable internal fun rememberSurfaceBackdrops(count: Int): SurfaceBackdrops {
+    val parts = List(count) { rememberRiffBackdrop() }
+    return remember(parts) { SurfaceBackdrops(parts) }
+}
+
 /** A backdrop of its own: a screen's background, or a slider's or a switch's track under its glass thumb. */
 @Composable internal fun rememberRiffBackdrop(): RiffBackdrop {
     // Recovery R3.22: Kyant reads a layer of its own, recorded from the same source node. R4.3 adds a second for the

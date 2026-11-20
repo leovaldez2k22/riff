@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,12 +59,16 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                 .riffClickable(label=card.title,onClick=action)
                 .semantics{contentDescription=card.title}
                 .testTag("tile:${card.title}")) {
+                // The tile's own artwork, recorded for the glass play circle over it.
+                val surfaces=rememberSurfaceBackdrops(1)
                 Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
                     .semantics{contentDescription="artwork:${card.title}"}
                     .testTag(if(round) "tile_artwork_round:${card.title}" else "tile_artwork:${card.title}")) {
-                    Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
-                    Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
-                    if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
+                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[0])) {
+                        Box(Modifier.matchParentSize().background(RiffColors.white.copy(alpha=RiffHome.placeholder)))
+                        Box(Modifier.matchParentSize().trackArtwork(card.song(owner)))
+                        if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
+                    }
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.
                     if(card.kind==CatalogKind.Live)Box(Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap)
                         .clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
@@ -74,13 +79,13 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                     }
                     if(playAlpha>0f)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
                         .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
-                        RiffTooltip("Play ${card.title}") {
+                        RiffTooltip("Play ${card.title}") { CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
                             Box(Modifier.fillMaxSize().clip(CircleShape).riffGlass(RiffGlassRole.Pill,CircleShape)
                                 .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None){dispatch(DesktopCommand.PlayTrack(card.song(owner)))}
                                 .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
                                 RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffDesktop.largeArtworkRadius))
                             }
-                        }
+                        } }
                     }
                 }
                 Spacer(Modifier.height(RiffSpace.tight))

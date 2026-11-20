@@ -98,18 +98,20 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     }
 
     ShareToneWithTopBar(tone)
-    CompositionLocalProvider(LocalPageTint provides tone) {
+    // The page's colour and its cover, recorded for the glass buttons and search field over them.
+    val surfaces = rememberSurfaceBackdrops(2)
+    CompositionLocalProvider(LocalPageTint provides tone, LocalSurfaceBackdrops provides surfaces) {
         BoxWithConstraints(modifier.fillMaxSize()) {
             // Owner, 20 November 2026: the colour and the cover run under the floating glass dock with no fade; the
             // words, buttons and list keep [lead] clear of it.
-            Box(Modifier.matchParentSize().background(tone))
+            Box(Modifier.matchParentSize().background(tone).kyantBackdropSource(surfaces.parts[0]))
             val lead = LocalSidebarClearance.current
             val pageWidth = (maxWidth - lead).coerceAtLeast(RiffCollection.one)
             val pageHeight = maxHeight
             val stacked = pageWidth / pageHeight.coerceAtLeast(RiffCollection.one) < RiffCollection.stackAspect
             if (stacked) Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(minOf(pageWidth, pageHeight * RiffCollection.stackedCover)).testTag("collection_cover")) {
-                    CollectionCover(model, tone, square = false)
+                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) { CollectionCover(model, tone, square = false) }
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
                         onPlayCollection, dispatch, Modifier.align(Alignment.BottomStart), overBar = false, onMoreBounds = { moreButton = it },
                         lead = lead)
@@ -120,7 +122,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 }
             } else Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(lead + pageWidth * RiffCollection.coverShare).fillMaxHeight().testTag("collection_cover")) {
-                    CollectionCover(model, tone)
+                    Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[1])) { CollectionCover(model, tone) }
                     CollectionOverTitle(model, details, saved, actions, { more = true }, { showDescription = true },
                         onPlayCollection, dispatch, Modifier.matchParentSize(), onMoreBounds = { moreButton = it }, lead = lead)
                 }

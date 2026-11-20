@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,17 +45,29 @@ internal fun Modifier.riffGlass(role: RiffGlassRole, shape: Shape = RiffGlassRol
     // through the glass. It used to read one layer or the other, so a pop-up lost the background and the sidebar the page.
     val shell = backdrop?.kyant
     val both = readsPage && shell != null
-    val combined = if (both) com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell!!, backdrop!!.page!!) else null
+    // Glass inside a page bends what the page draws right behind it (its cover, colour or photo) over the shell.
+    val surfaces = if (readsPage) null else LocalSurfaceBackdrops.current?.parts?.filter { it.kyant != null }?.takeIf { it.isNotEmpty() }
+    val surfaceLayers = remember(shell, surfaces) {
+        surfaces?.let { (listOfNotNull(shell) + it.map { part -> part.kyant!! }).toTypedArray() } }
+    val combined = when {
+        both -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(shell!!, backdrop!!.page!!)
+        surfaceLayers != null -> com.kyant.backdrop.backdrops.rememberCombinedBackdrop(*surfaceLayers)
+        else -> null
+    }
     val layer: com.kyant.backdrop.Backdrop? = combined ?: if (readsPage) backdrop!!.page else shell
     if (style.quality == GlassQuality.Solid || backdrop == null || layer == null) {
         // A caller's tint still shows at Solid (a selected chip stays white with dark text); otherwise the role's solid.
         val fill = tint ?: spec.solid
         return this.clip(shape).background(fill, shape)
     }
-    DisposableEffect(backdrop, readsPage, both) {
+    DisposableEffect(backdrop, readsPage, both, surfaces) {
         if (readsPage) backdrop.pageReaders++
         if (!readsPage || both) backdrop.kyantReaders++
-        onDispose { if (readsPage) backdrop.pageReaders--; if (!readsPage || both) backdrop.kyantReaders-- }
+        surfaces?.forEach { it.kyantReaders++ }
+        onDispose {
+            if (readsPage) backdrop.pageReaders--; if (!readsPage || both) backdrop.kyantReaders--
+            surfaces?.forEach { it.kyantReaders-- }
+        }
     }
     val lensSpec = glassLensFor(role, style)
     val blurDp = glassBlurFor(role, style)
