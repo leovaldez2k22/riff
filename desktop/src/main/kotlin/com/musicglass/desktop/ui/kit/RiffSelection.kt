@@ -158,15 +158,24 @@ internal fun songSelectionKey(song:SongItem)=song.scope+":"+song.id
         if(chosen)RiffIcon(RiffIcons.Check,modifier=Modifier.graphicsLayer{scaleX=scale;scaleY=scale})
     }
 }
+internal fun songClick(selection:RowSelection,key:String,control:Boolean,shift:Boolean,onActivate:()->Unit){
+    when{
+        control||shift->selection.click(key,control,shift)
+        selection.selected.isNotEmpty()->selection.toggle(key)
+        else->onActivate()
+    }
+}
 internal fun Modifier.riffSelectableSong(key:String,onActivate:()->Unit):Modifier=composed {
     val selection=LocalRowSelection.current
     var control by remember{mutableStateOf(false)};var shift by remember{mutableStateOf(false)}
     val focus=remember{FocusRequester()}
     LaunchedEffect(selection?.focusedKey){if(selection?.focusedKey==key)focus.requestFocus()}
-    if(selection==null)riffClickable(onDoubleClick=onActivate,onClick=onActivate)
+    // Owner, 20 November: the phone's way. A click plays; holding a song starts picking; while anything is picked a click
+    // ticks or unticks it. Ctrl and Shift clicks still pick ranges, as a desktop list should.
+    if(selection==null)riffClickable(onClick=onActivate)
     else focusRequester(focus).onFocusChanged{selection.focus(key,it.isFocused)}
         .onPointerEvent(PointerEventType.Press){event->control=event.keyboardModifiers.isCtrlPressed;shift=event.keyboardModifiers.isShiftPressed}
         .onPreviewKeyEvent{event->if(event.type==KeyEventType.KeyDown&&event.key==Key.Enter&&!event.isCtrlPressed){onActivate();true}else false}
         .semantics{selected=key in selection.selected;customActions=listOf(CustomAccessibilityAction(if(key in selection.selected)"Unselect"else"Select"){selection.toggle(key);true})}
-        .riffClickable(onDoubleClick=onActivate){if(selection.selected.isNotEmpty()&&!control&&!shift)selection.toggle(key)else selection.click(key,control,shift)}
+        .riffClickable(onLongClick={selection.toggle(key)}){songClick(selection,key,control,shift,onActivate)}
 }

@@ -37,4 +37,18 @@ class SongSelectionTest {
         val live=ProviderHomeCard("Live","Artist",null,videoId="liveLLLLLLL",kind=CatalogKind.Live).song()
         assertTrue(live.isLive);assertTrue(songFromSession(live.toSessionJson()).isLive)
     }
+    @Test fun aClickPlaysUntilSomethingIsPickedThenItTicks(){
+        val selection=RowSelection(listOf("A","B","C"));var played=0
+        songClick(selection,"A",false,false){played++}
+        assertEquals(1,played,"a click plays");assertTrue(selection.selected.isEmpty())
+        selection.toggle("B") // a long press starts picking
+        songClick(selection,"C",false,false){played++}
+        assertEquals(1,played);assertEquals(listOf("B","C"),selection.picks)
+        songClick(selection,"B",false,false){played++}
+        assertEquals(listOf("C"),selection.picks)
+        songClick(selection,"C",false,false){played++}
+        assertTrue(selection.selected.isEmpty())
+        songClick(selection,"A",false,false){played++};assertEquals(2,played,"plays again once nothing is picked")
+        songClick(selection,"A",true,false){played++};assertEquals(setOf("A"),selection.selected,"Ctrl+click still picks")
+    }
 }
