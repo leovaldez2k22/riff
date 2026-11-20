@@ -25,6 +25,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
 }
 
 @Composable internal fun rememberTrackArtworkBitmap(track:SongItem,requestPixels:Int=2048):ImageBitmap? {
+    if(track.artworkUrl==LIKED_MUSIC_ART)return remember(requestPixels){likedMusicArt(requestPixels)}
     val repository=LocalArtworkRepository.current
     val key=track.artworkKey?:track.artworkUrl
     val cached=if(key!=null&&track.artworkKey!=null)repository?.cachedBitmap(track.artworkKey,requestPixels)?.let{key to it}else null
@@ -51,6 +52,7 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
  * other screen had already cached, so a fresh start had initials where pictures belong.
  */
 @Composable internal fun rememberArtworkBitmap(source:String?,pixels:Int):ImageBitmap? {
+    if(source==LIKED_MUSIC_ART)return remember(pixels){likedMusicArt(pixels)}
     val repository=LocalArtworkRepository.current
     val cached=source?.takeIf{it.matches(ARTWORK_KEY)}?.let{repository?.cachedBitmap(it,pixels)}
     val loaded by produceState(cached?.let{source to it},source,repository,pixels){

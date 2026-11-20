@@ -128,7 +128,9 @@ internal class DesktopProvider(
         val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=if(cursor==null)browseId else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=musicSession!=null)}
         val payload=musicPayload(response)
         (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
-        parseDesktopCatalogPage(payload,browseId.takeIf{it.startsWith("MPRE")})
+        parseDesktopCatalogPage(payload,browseId.takeIf{it.startsWith("MPRE")}).let{page->
+            if(browseId in LIKED_MUSIC_IDS&&cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
+        }
     }
     suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
