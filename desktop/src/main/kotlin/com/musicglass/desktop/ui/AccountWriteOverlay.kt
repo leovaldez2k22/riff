@@ -31,10 +31,10 @@ import androidx.compose.ui.window.PopupProperties
                 }
                 AccountWritePhase.Sources->{
                     if(view.sources.isEmpty())item{RiffText("Save or import a playlist on this PC first.",color=RiffColors.muted)}
-                    items(view.sources.size){i->val source=view.sources[i];RiffButton("${source.title} · ${source.count} songs",{act(AccountWriteAction.Copy(source.scope,source.id,token))})}
+                    items(view.sources.size){i->val source=view.sources[i];RiffButton("${source.title} · ${counted(source.count, "song")}",{act(AccountWriteAction.Copy(source.scope,source.id,token))})}
                 }
                 AccountWritePhase.ConfirmCopy->{view.copy?.let{request->
-                    item{RiffText("${request.title} · ${request.count} songs",maxLines=3)}
+                    item{RiffText("${request.title} · ${counted(request.count, "song")}",maxLines=3)}
                     item{RiffText(if(request.remote==null)"A new private playlist is created once, or the saved copy resumes."else"Into ${request.targetTitle?:"the saved account playlist"}. Songs are checked before resuming; its visibility stays the same.",color=RiffColors.muted,maxLines=4)}
                     item{RiffButton("Confirm copy",{act(AccountWriteAction.ConfirmCopy(token))})}
                     if(request.remote==null)item{RiffButton("Choose an existing account playlist",{act(AccountWriteAction.ChooseExisting(token))})}

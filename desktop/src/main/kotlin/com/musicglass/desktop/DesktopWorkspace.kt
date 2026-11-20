@@ -67,7 +67,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
         .takeIf{hostSnapshot.currentRoute==WorkspaceRoute.PlaylistDetail}
     val sidebarPlaylists=remember(hostSnapshot.libraryPlaylists,accountPlaylistPage,hostSnapshot.queueSourcePlaylistId,
         openPlaylistId){
-        fun songs(count:Long)=if(count==1L)"1 song" else "$count songs"
+        fun songs(count:Long)=counted(count, "song")
         buildList {
             hostSnapshot.libraryPlaylists.forEach{p->
                 add(SidebarPlaylist(p.id,p.name,p.scope!=com.musicglass.data.Scopes.LOCAL,

@@ -84,7 +84,7 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     val total = model.tracks.sumOf { it.durationMs }
     val details = buildString {
         append(if (model.kind == "album") "Album" else "Playlist")
-        append(" \u00b7 "); append(model.count); append(" songs")
+        append(" \u00b7 "); append(counted(model.count, "song"))
         if (total > 0) { append(" \u00b7 "); append(formatDuration(total)) }
     }
     val saved = snapshot?.currentTrack?.id == model.tracks.firstOrNull()?.id && snapshot?.isCurrentTrackSaved == true
@@ -292,8 +292,8 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
         }
         val selection = LocalRowSelection.current
         val picked = selection?.selected?.size ?: 0
-        RiffText(if (picked > 0) "$picked of ${model.tracks.size} songs selected"
-            else if (search.isNotBlank()) "${rows.size} of ${model.tracks.size} songs" else "${model.tracks.size} songs",
+        RiffText(if (picked > 0) "$picked of ${counted(model.tracks.size, "song")} selected"
+            else if (search.isNotBlank()) "${rows.size} of ${counted(model.tracks.size, "song")}" else "${counted(model.tracks.size, "song")}",
             style = RiffText.subtitle, color = RiffColors.muted,
             modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item, bottom = RiffSpace.item))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),

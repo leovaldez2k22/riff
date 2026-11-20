@@ -71,7 +71,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
                 RiffText("This ${rangeWord(range)} you listened for", style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
                     color = RiffColors.muted)
                 RiffText(encoreNumberText(counted.value), style = RiffPage.encoreNumber)
-                RiffText("${summary.plays} plays across ${summary.songs} songs and ${summary.artists} artists.",
+                RiffText("${counted(summary.plays, "play")} across ${counted(summary.songs, "song")} and ${counted(summary.artists, "artist")}.",
                     style = RiffText.body.copy(fontSize = RiffEncoreText.sentence), maxLines = 3)
                 summary.personality?.let { personality ->
                     RiffText(personalitySentence(personality), style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
@@ -106,7 +106,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
                                         }
                                         Column(Modifier.weight(1f)) {
                                             RiffText(item.title, style = RiffText.body)
-                                            RiffText("${item.plays} plays", style = RiffText.subtitle, color = RiffColors.muted)
+                                            RiffText("${counted(item.plays, "play")}", style = RiffText.subtitle, color = RiffColors.muted)
                                         }
                                     }
                                 }

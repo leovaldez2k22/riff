@@ -87,7 +87,7 @@ internal class LibraryCommands(private val host: HostContext) {
                     check(command.tracks.all{!it.scope.startsWith("account_")||it.scope==target}){"Keep account songs in their owner's playlists"}
                     val repo=checkNotNull(library){"Library unavailable"}.playlists
                     repo.createFromTracks(target,command.title.trim(),command.tracks.map{it.record()})
-                    mutableState.value=snapshot.copy(notificationMessage="Saved ${command.tracks.size} songs to ${command.title.take(100)} on this PC")
+                    mutableState.value=snapshot.copy(notificationMessage="Saved ${counted(command.tracks.size, "song")} to ${command.title.take(100)} on this PC")
                 }
                 is DesktopCommand.CreatePlaylist -> library?.playlists?.create(Scopes.LOCAL, command.title)
                 is DesktopCommand.RenamePlaylist -> library?.playlists?.rename(playlistScope(command.id), playlistId(command.id), command.title)

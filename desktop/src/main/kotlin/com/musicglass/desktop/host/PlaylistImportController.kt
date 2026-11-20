@@ -91,7 +91,7 @@ internal class PlaylistImportController(private val host:HostContext) {
                         require(tracks.isNotEmpty()){ "Choose at least one song" };ensureActive();check(current()){"Account changed"}
                         repo.save(token.scope,old.id,action.name,tracks)
                         repo.clearDraft(token.scope,old.id);data.refresh()
-                        old.copy(name=action.name,saved=true,message="Saved ${tracks.size} songs to ${action.name}")
+                        old.copy(name=action.name,saved=true,message="Saved ${counted(tracks.size, "song")} to ${action.name}")
                     }
                     PlaylistImportAction.Cancel->{repo.draft(token.scope)?.let{repo.clearDraft(token.scope,it.id)};PlaylistImportState(owner=token.scope,message="Import cancelled")}
                 }.copy(busy=false)

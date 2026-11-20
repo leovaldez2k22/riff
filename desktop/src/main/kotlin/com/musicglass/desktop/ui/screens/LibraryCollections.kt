@@ -51,7 +51,7 @@ import kotlinx.coroutines.*
         val card=feed.card(index)
         if(card==null)Box(Modifier.fillMaxWidth().height(RiffDesktop.homeShelfHeight),contentAlignment=Alignment.Center){RiffText(if(feed.error==null)"Loading…"else"Unavailable",color=RiffColors.muted)}
         else if(kind==LibraryCollectionKind.ALBUM)AlbumCard(AlbumItem(card.id,card.title,card.subtitle,0,card.cover.dominantColor,listOf(card.cover))){dispatch(DesktopCommand.OpenAlbumDetail(card.id))}
-        else ArtistCard(ArtistItem(card.id,card.title,"${card.trackCount} songs",card.cover.dominantColor,listOf(card.cover),emptyList())){dispatch(DesktopCommand.OpenArtistDetail(card.id))}
+        else ArtistCard(ArtistItem(card.id,card.title,"${counted(card.trackCount, "song")}",card.cover.dominantColor,listOf(card.cover),emptyList())){dispatch(DesktopCommand.OpenArtistDetail(card.id))}
     }
 }
 @Composable internal fun LibraryCollectionGrid(source:CollectionPageSource,kind:LibraryCollectionKind,dispatch:HostCommandSink,modifier:Modifier=Modifier) {

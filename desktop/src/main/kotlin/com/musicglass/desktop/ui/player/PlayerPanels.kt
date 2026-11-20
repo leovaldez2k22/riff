@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
  * R4.9: the queue panel's frame inside the full player - the header with the source and time left, its ... (DJ order and
  * the queue's actions) and x, then today's `QueueView` untouched so R3.15/R3.16 keep their behaviour.
  */
+/** The end inset a panel's header keeps so its buttons never sit under the full player's corner button. */
+internal val LocalPlayerCornerInset = staticCompositionLocalOf { 0.dp }
+
 @Composable
 internal fun PlayerQueuePanel(
     state: FullPlayerState, position: State<Long>, dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit,
@@ -37,7 +40,7 @@ internal fun PlayerQueuePanel(
     var menu by remember { mutableStateOf(false) }
     var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 RiffText("Queue", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
                     color = RiffColors.white)
@@ -89,7 +92,7 @@ internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> 
     val host = LocalDesktopHost.current ?: return
     val snapshot by host.state.collectAsState()
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
             RiffText("DJ order", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
                 color = RiffColors.white, modifier = Modifier.weight(1f))
             RiffIconButton(RiffIcons.Close, "Back to the queue") {

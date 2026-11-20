@@ -79,7 +79,7 @@ import kotlinx.coroutines.flow.*
             val value=detail
             if(value==null)item{RiffText(detailError?:"Reading your history…", style=RiffText.body, color=RiffColors.muted)}
             else{
-                item{RiffText(value.title, style=RiffText.headline, color=White);RiffText("Since ${value.firstDay} · ${value.plays} plays · ${encoreTime(value.listenedMs)}", style=RiffText.body, color=RiffColors.muted);value.rankThisYear?.let{RiffText("Rank $it this year", style=RiffText.body, color=RiffColors.pink)}}
+                item{RiffText(value.title, style=RiffText.headline, color=White);RiffText("Since ${value.firstDay} · ${counted(value.plays, "play")} · ${encoreTime(value.listenedMs)}", style=RiffText.body, color=RiffColors.muted);value.rankThisYear?.let{RiffText("Rank $it this year", style=RiffText.body, color=RiffColors.pink)}}
                 item{DesktopEncoreBars(value.bars, EncorePeriod(EncoreRange.All,value.firstDay,today.plusDays(1))){next->requestedDetail=null;open(next)}}
             }
         }
@@ -108,7 +108,7 @@ import kotlinx.coroutines.flow.*
             else{
                 item{Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                     RiffText(encoreTime(current.listenedMs), style=RiffText.headline.copy(fontSize=RiffEncore.headline), color=RiffColors.white)
-                    RiffText("${current.plays} plays · ${current.songs} songs · ${current.artists} artists · ${current.albums} albums", style=RiffText.body, color=RiffColors.muted, maxLines=3)
+                    RiffText("${counted(current.plays, "play")} · ${counted(current.songs, "song")} · ${counted(current.artists, "artist")} · ${counted(current.albums, "album")}", style=RiffText.body, color=RiffColors.muted, maxLines=3)
                     current.previousListenedMs?.let{before->RiffText("${if(current.listenedMs>=before)"▲"else"▼"} ${encoreTime(kotlin.math.abs(current.listenedMs-before))} against the previous period", style=RiffText.body, color=RiffColors.muted, maxLines=3)}
                     current.historyStart?.let{RiffText("History available since $it. Artist credits each receive the full heard time.", style=RiffText.subtitle, color=RiffColors.muted)}
                 }}
@@ -160,7 +160,7 @@ import kotlinx.coroutines.flow.*
                         item.artwork?.let{url->Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(encoreArtworkSong(item,url)))}
                         Column(Modifier.weight(1f)){
                             RiffText(item.title, style=RiffText.body, color=RiffColors.white)
-                            RiffText("${item.subtitle} · ${item.plays} plays · ${encoreTime(item.listenedMs)}", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
+                            RiffText("${item.subtitle} · ${counted(item.plays, "play")} · ${encoreTime(item.listenedMs)}", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
                             if(current.previousListenedMs!=null)RiffText(if(!item.wasRanked)"New in this comparison"else when{(item.movement?:0)>0->"▲ ${item.movement}";(item.movement?:0)<0->"▼ ${-(item.movement?:0)}";else->"Same rank"}, style=RiffText.subtitle, color=RiffColors.muted)
                         }
                         Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
@@ -173,10 +173,10 @@ import kotlinx.coroutines.flow.*
                 item{Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                     RiffText("Listening habits", style=RiffText.settingsRow, color=RiffColors.white)
                     RiffText("${current.habits.streakDays} day streak · at least 10 minutes a day", style=RiffText.body, color=RiffColors.muted)
-                    RiffText("Longest retained session: ${current.habits.longestSessionPlays} plays · ${encoreTime(current.habits.longestSessionMs)}", style=RiffText.body, color=RiffColors.muted, maxLines=3)
+                    RiffText("Longest retained session: ${counted(current.habits.longestSessionPlays, "play")} · ${encoreTime(current.habits.longestSessionMs)}", style=RiffText.body, color=RiffColors.muted, maxLines=3)
                     current.habits.discovery?.let{RiffText("New artists: ${(it*100).toInt()}% of credited artist time", style=RiffText.body, color=RiffColors.muted)}
                     current.habits.completion?.let{RiffText("Finished ${(it*100).toInt()}% of recorded endings", style=RiffText.body, color=RiffColors.muted)}
-                    current.habits.mostRepeatedTitle?.let{RiffText("Most repeated: $it · ${current.habits.mostRepeatedPlays} plays in one day", style=RiffText.body, color=RiffColors.muted)}
+                    current.habits.mostRepeatedTitle?.let{RiffText("Most repeated: $it · ${counted(current.habits.mostRepeatedPlays, "play")} in one day", style=RiffText.body, color=RiffColors.muted)}
                     current.personality?.let{RiffText(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"}, style=RiffText.body, color=RiffColors.pink)}
                     if(current.milestones.isNotEmpty())RiffText("Milestones: "+current.milestones.joinToString{it.name}, style=RiffText.body, color=RiffColors.pink)
                     RiffText("Session detail follows history retention. Completion and remote playback-source statistics appear only when genuinely recorded.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)

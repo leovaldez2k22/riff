@@ -53,7 +53,7 @@ internal fun HostContext.blockSelection(tracks:List<SongItem>,expected:AccountTo
     }
     refreshNeverPlay(false);enforceNeverPlay()
     val unsupported=tracks.count{neverPlayEntries(it).none{entry->!entry.artist}||it.scope !in setOf("local","guest",expected.scope)}
-    mutableState.value=snapshot.copy(notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else "$added songs added to Never play; $already already there; $unsupported unsupported; ${tracks.size-unsupported-entries.size} repeated; ${entries.size-already-added} over the 1,000-entry limit")
+    mutableState.value=snapshot.copy(notificationMessage=if(!snapshot.playWhenReady&&neverPlayPlan().current==null)neverPlayPlan().stopReason else "${counted(added, "song")} added to Never play; $already already there; $unsupported unsupported; ${tracks.size-unsupported-entries.size} repeated; ${entries.size-already-added} over the 1,000-entry limit")
 }
 /** Next/previous and repeat-all wrap are bounded in the actor, never a mixer polling loop. */
 internal fun HostContext.advanceNeverPlay(next:Boolean):Boolean{

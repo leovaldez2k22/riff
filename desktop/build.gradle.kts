@@ -590,6 +590,17 @@ tasks.processResources { from(rootProject.file("licenses/MATERIAL-ICONS-APACHE-2
 tasks.test { systemProperty("java.awt.headless","true") }
 tasks.named<JavaExec>("renderGallery") { systemProperty("java.awt.headless","true") }
 
+// Owner, 21 November 2026: the overnight UI audit's offscreen sweep (pictures plus every node's bounds), test-only.
+tasks.register<JavaExec>("auditSweep") {
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.AuditSweep")
+    args(providers.gradleProperty("riffAuditOutput").getOrElse(rootProject.file("artifacts/desktop/audit/sweep").absolutePath))
+    providers.gradleProperty("riffAuditOnly").orNull?.let{args(it)}
+    systemProperty("java.awt.headless","true")
+    maxHeapSize="2048m"
+}
+
 tasks.processResources { from(rootProject.file("NOTICE.md")) { into("META-INF") } }
 
 tasks.processResources { from(rootProject.file("CHANGELOG.md")) }

@@ -31,7 +31,7 @@ internal fun djDetail(facts:DjFacts?,stays:Boolean):String {
             DjMode.entries.forEach{m->Box(Modifier.weight(1f)){RiffChip(when(m){DjMode.Steady->"Steady";DjMode.BuildUp->"Build up";DjMode.WindDown->"Wind down"},m==mode,{act(DjAction.Mode(m))})}}
         }
         view.message?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
-        view.coverage?.let{c->RiffText("${c.withTempo} of ${c.upcoming} songs analysed · ${c.withKey} with key · ${c.pinned} pinned",maxLines=2,modifier=Modifier.testTag("dj_coverage"))}
+        view.coverage?.let{c->RiffText("${c.withTempo} of ${counted(c.upcoming, "song")} analysed · ${c.withKey} with key · ${c.pinned} pinned",maxLines=2,modifier=Modifier.testTag("dj_coverage"))}
         RiffText("Analysis reads local files and completed downloads only, one at a time. It pauses while playback is active.",color=RiffColors.muted,maxLines=3)
         val progress=view.progress
         if(progress!=null){

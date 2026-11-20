@@ -33,7 +33,7 @@ internal fun artistTiles(catalog: DesktopCatalog) = catalog.artists.map { artist
     LibraryTile(artist.id, artist.name, songCount(catalog.all.count { it.artist == artist.name }),
         artist.topTracks.firstOrNull(), round = true, tracks = artist.topTracks)
 }
-private fun songCount(count: Int) = if (count == 1) "1 song" else "$count songs"
+private fun songCount(count: Int) = counted(count, "song")
 
 /**
  * Owner review, 19 November: Library's collection tabs are a grid of Home's tiles (the cover with its name and a grey

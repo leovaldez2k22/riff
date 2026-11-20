@@ -59,7 +59,7 @@ import kotlinx.coroutines.*
             val date=maxWidth>=RiffDesktop.tableDateThreshold
             fun next(value:TrackSort){if(sort==value)descending=!descending else{sort=value;descending=false}}
             Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                RiffText("${ids.size} songs · ${selection.selected.size} selected",style=RiffText.sectionHeading)
+                RiffText("${counted(ids.size, "song")} · ${selection.selected.size} selected",style=RiffText.sectionHeading)
                 if(selection.selected.size>5000)RiffText("Select up to 5,000 songs for queue actions",color=RiffColors.muted)
                 failure?.let{RiffText(it,color=RiffColors.muted)}
                 Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal=RiffSpace.item),
