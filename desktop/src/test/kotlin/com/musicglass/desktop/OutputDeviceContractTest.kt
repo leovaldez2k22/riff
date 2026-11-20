@@ -116,12 +116,14 @@ class OutputDeviceContractTest {
         assertTrue(rig.host.snapshot.isPlaying);assertEquals(listOf(null,"{headphones}"),rig.opened.toList());assertTrue(rig.outputs.first().closed.get())
         assertEquals(12345,rig.host.clock.value.positionMs)
     }}
-    @Test fun anUnavailableChoiceStaysPausedUntilManualPlayWithoutResumeOptIn(){val unavailable=AtomicBoolean(true);withRig(unavailable=unavailable){rig->
+    /** Owner, 20 November ("follow Windows"): an unavailable pick gives way to the Windows default, and a pause stays one. */
+    @Test fun anUnavailableChoiceGivesWayToWindowsAndStaysPausedUntilPlay(){val unavailable=AtomicBoolean(true);withRig(unavailable=unavailable){rig->
         rig.host.dispatch(DesktopCommand.SetPlaying(true));rig.idle();rig.host.dispatch(DesktopCommand.SetOutputDevice("missing"));rig.idle()
-        assertFalse(rig.host.snapshot.isPlaying);assertEquals("missing",rig.host.snapshot.outputDeviceId);assertEquals(listOf(null,"missing"),rig.opened.toList())
-        unavailable.set(false);Thread.sleep(2200);assertFalse(rig.host.snapshot.isPlaying)
-        rig.host.dispatch(DesktopCommand.SetPlaying(true));rig.await("manual retry"){rig.host.snapshot.isPlaying};rig.idle()
-        assertTrue(rig.opened.drop(1).all{it=="missing"});assertEquals(12345,rig.host.clock.value.positionMs)
+        assertFalse(rig.host.snapshot.isPlaying);assertEquals(listOf(null,"missing"),rig.opened.toList())
+        unavailable.set(false);rig.await("the pick to give way"){rig.host.snapshot.outputDeviceId==null};rig.idle()
+        assertFalse(rig.host.snapshot.isPlaying,"no surprise resume after a failed choice")
+        rig.host.dispatch(DesktopCommand.SetPlaying(true));rig.await("Play"){rig.host.snapshot.isPlaying};rig.idle()
+        assertEquals(null,rig.opened.last(),"it plays on the Windows default");assertEquals(12345,rig.host.clock.value.positionMs)
     }}
     @Test fun rapidChoicesFinishOnTheLatestEndpoint(){val gate=CountDownLatch(1);withRig(gate=gate){rig->
         rig.host.dispatch(DesktopCommand.SetPlaying(true));rig.idle();rig.host.dispatch(DesktopCommand.SetOutputDevice("first"))
