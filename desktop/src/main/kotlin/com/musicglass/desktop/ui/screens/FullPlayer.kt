@@ -500,15 +500,18 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
 
 /**
  * Owner, 21 November 2026: lays the controls out at the phone's column width and scales the whole block, as a picture
- * would scale, to fit: no wider than the column, no taller than [heightShare] of it, between the phone zoom limits (the
+ * would scale, to fit: no wider than the column, about [heightShare] of its height and its full width, between the phone zoom limits (the
  * width always wins). The block is centred across the column.
  */
 internal fun Modifier.phoneScaled(heightShare: Float): Modifier = layout { measurable, constraints ->
     val base = RiffImmersive.phoneColumn.roundToPx()
-    val natural = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = base, maxWidth = base))
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else base
     val zoom = phoneZoom(width.toFloat(), if (constraints.hasBoundedHeight) constraints.maxHeight.toFloat() else Float.POSITIVE_INFINITY,
-        base.toFloat(), natural.height.toFloat(), heightShare)
+        base.toFloat(), measurable.maxIntrinsicHeight(base).toFloat(), heightShare)
+    // Owner, 21 November 2026: the block is stretched across the whole column; it is laid out that much wider than the
+    // phone's column so, once scaled, it spans the column edge to edge.
+    val wide = (width / zoom).roundToInt().coerceAtLeast(base)
+    val natural = measurable.measure(androidx.compose.ui.unit.Constraints(minWidth = wide, maxWidth = wide))
     val height = (natural.height * zoom).roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
     layout(width, height) {
         natural.placeWithLayer(((width - natural.width * zoom) / 2f).roundToInt(), 0) {

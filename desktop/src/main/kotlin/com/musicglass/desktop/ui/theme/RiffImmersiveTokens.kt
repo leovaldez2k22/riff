@@ -74,8 +74,8 @@ internal object RiffImmersive {
     /** Owner, 21 November 2026: the controls are laid out at the phone's width and scaled as one block, no smaller than this. */
     const val minPhoneZoom = .75f
     const val maxPhoneZoom = 1.3f
-    /** Beside the cover, the controls take at most this share of the column's height; the turntable has the rest. */
-    const val controlsHeightShare = .45f
+    /** Beside the cover, the controls take about this share of the column's height; the turntable has the rest. */
+    const val controlsHeightShare = .5f
     val seekIdle = 7.dp
     val seekHeld = 12.dp
     val volumeIdle = 6.dp
