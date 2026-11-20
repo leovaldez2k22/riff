@@ -216,6 +216,11 @@ internal val LocalNavArgs = androidx.compose.runtime.compositionLocalOf { RouteA
 private fun SidebarDestination(route: WorkspaceRoute, selected: Boolean, narrow: Boolean, labelAlpha: Float,
     modifier: Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(RiffDesktop.compactInset)
+    // Owner, 21 November 2026: the chosen destination brightens and the last one dims smoothly, not at once.
+    val motion = LocalMotionPolicy.current
+    val tone by androidx.compose.animation.animateColorAsState(
+        if (selected) RiffColors.white else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
+        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "${route.label} tone")
     RiffTooltip(route.label) {
         Row(modifier.fillMaxWidth().height(RiffSidebar.row).clip(shape)
             .riffClickable(role = Role.Tab, onClickLabel = route.label, hover = HoverKind.None, onClick = onClick)
@@ -224,14 +229,14 @@ private fun SidebarDestination(route: WorkspaceRoute, selected: Boolean, narrow:
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.Start) {
             if (narrow) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                RiffIcon(RiffIcons.route(route), tint = if (selected) RiffColors.white else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
+                RiffIcon(RiffIcons.route(route), tint = tone,
                     modifier = Modifier.size(RiffSidebar.rowIcon))
             } else {
-                RiffIcon(RiffIcons.route(route), tint = if (selected) RiffColors.white else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
+                RiffIcon(RiffIcons.route(route), tint = tone,
                     modifier = Modifier.size(RiffSidebar.rowIcon))
                 Spacer(Modifier.width(RiffDesktop.rowInset))
                 RiffText(route.label, style = RiffText.body.copy(fontSize = RiffSidebar.rowText),
-                    color = if (selected) RiffColors.white else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
+                    color = tone,
                     modifier = Modifier.weight(1f).graphicsLayer { alpha = labelAlpha })
             }
         }

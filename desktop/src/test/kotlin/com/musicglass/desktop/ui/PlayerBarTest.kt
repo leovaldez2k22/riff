@@ -83,12 +83,13 @@ class PlayerBarTest {
     /** Owner, 19 November 2026 (Home picture): transport on the left, the song in the middle, the toggles on the right. */
     @Test fun theRightHandControlsKeepThePicturesOrderAndNothingElse() = withBar { r ->
         r.settle()
-        val order = listOf("Lyrics", "Sing", "Volume", "Repeat: Off", "Shuffle", "Expand the player")
+        // Owner, 21 November 2026: no Sing in the bar.
+        val order = listOf("Lyrics", "Volume", "Repeat: Off", "Shuffle", "Expand the player")
         val descriptions = r.descriptions()
         order.forEach { assertTrue(it in descriptions, "missing $it: $descriptions") }
         val xs = order.map { r.node(it).boundsInRoot.left }
         assertEquals(xs.sorted(), xs, "the controls read left to right as $order")
-        listOf("Queue", "Cast", "Mini-player", "Replay", "More player options").forEach { label ->
+        listOf("Sing", "Queue", "Cast", "Mini-player", "Replay", "More player options").forEach { label ->
             assertFalse(label in descriptions, "$label is not a bar control: $descriptions")
         }
         // The transport is on the left, the toggles on the right half.
@@ -119,14 +120,11 @@ class PlayerBarTest {
         assertEquals(listOf("play"), r.calls, "Retry dispatches the same rebuild Play does")
     }
 
-    @Test fun singIsTintedPinkOnlyWhenItIsOn() = withBar(sing = true) { r ->
+    /** Owner, 21 November 2026: Sing left the bar; it stays in the full player's tools, even while it is on. */
+    @Test fun singIsNotInTheBarEvenWhenItIsOn() = withBar(sing = true) { r ->
         r.settle()
-        assertTrue("Sing" in r.descriptions())
+        assertFalse("Sing" in r.descriptions(), "no Sing button: ${r.descriptions()}")
         assertTrue("Repeat: Off" in r.descriptions())
-        // The label stays "Sing"; its pink tint is the state, so clicking it still dispatches Sing.
-        r.click("Sing")
-        r.settle()
-        assertEquals(listOf("sing"), r.calls)
     }
 
     @Test fun theTransportStillSeeksAndChangesTrack() = withBar(playWhenReady = true) { r ->

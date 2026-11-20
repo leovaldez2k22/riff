@@ -32,6 +32,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -187,6 +189,16 @@ internal fun RiffFullPlayer(
                     RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.white,
                         modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
                 }
+                // Owner, 21 November 2026: the bottom row is the phone's three cells, so the mini-player button sits in
+                // the top-right corner, across from the close button.
+                Box(Modifier.align(Alignment.TopEnd)
+                    .padding(top = RiffDesktop.captionRowHeight + RiffSpace.item, end = RiffSpace.screenEdge)
+                    .size(RiffImmersive.closeSize).clip(CircleShape)
+                    .background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Mini-player", onClick = onMiniPlayer)
+                    .semantics { contentDescription = "Mini-player" }, contentAlignment = Alignment.Center) {
+                    RiffIcon(RiffIcons.Mini, tint = RiffColors.white, modifier = Modifier.size(RiffDesktop.largeArtworkRadius))
+                }
                 if (stacked) {
                     Column(Modifier.fillMaxSize().padding(top = squareSize + RiffImmersive.sidePad * 2, start = sidePad,
                         end = sidePad, bottom = sidePad),
@@ -194,7 +206,7 @@ internal fun RiffFullPlayer(
                         PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                             onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                             { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition)
+                            panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose)
                     }
                 } else {
                     Row(Modifier.fillMaxSize()) {
@@ -204,7 +216,7 @@ internal fun RiffFullPlayer(
                             PlayerColumn(state, position, progress, carry, motion, dispatch, onSeek, onTogglePlay, onNext,
                                 onPrevious, onToggleShuffle, onToggleRepeat, onVolume, onLike, onLyrics, onQueue, onMiniPlayer,
                                 { anchor -> menuAnchor = anchor; menuOpen = true }, onAddToPlaylist = { addingTo = true },
-                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition)
+                                panel = panel, onPanel = onPanel, controlsWidth = controlsWidth, artwork = artwork, partnerPosition = partnerPosition, onClose = onClose)
                         }
                     }
                 }
@@ -276,18 +288,18 @@ private fun PlayerColumn(
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     onMore: (Rect) -> Unit, onAddToPlaylist: () -> Unit, panel: PlayerPanel, onPanel: (PlayerPanel) -> Unit,
     controlsWidth: Dp, artwork: androidx.compose.ui.graphics.ImageBitmap? = null,
-    partnerPosition: State<Long> = remember { mutableStateOf(0L) },
+    partnerPosition: State<Long> = remember { mutableStateOf(0L) }, onClose: () -> Unit = {},
 ) {
     val rise = with(LocalDensity.current) { RiffImmersive.riseDistance.toPx() }
     val scale = (controlsWidth / RiffImmersive.controlReferenceWidth)
         .coerceIn(RiffImmersive.minControlScale, RiffImmersive.maxControlScale)
     val target = RiffImmersive.circle * scale
     val accessory = RiffImmersive.accessoryGlyph * scale
-    // Owner, 20 November 2026: one zoom for the whole transport row, capped so the five slots always fit.
-    val transportZoom = (scale * (RiffImmersive.playGlyph / RiffImmersive.phonePlayGlyph))
+    // Owner, 21 November 2026: the seek bar, times, transport, volume and bottom row are the phone's, scaled together by
+    // how much wider this column is than the phone's 328 dp one, so they keep the phone's proportions at every size.
+    val transportZoom = (controlsWidth / RiffImmersive.phoneColumn)
+        .coerceIn(RiffImmersive.minPhoneZoom, RiffImmersive.maxPhoneZoom)
         .coerceAtMost(controlsWidth / (RiffImmersive.toggleSlot * 2 + RiffImmersive.skipSlot * 2 + RiffImmersive.playSlot))
-    val outputSlot = (controlsWidth / 3)
-        .coerceAtMost(RiffImmersive.transportSlot * scale * RiffImmersive.outputSlotMultiplier)
     @Composable fun group(index: Int, content: @Composable () -> Unit) {
         val start = .12f + index * .1f
         val shown = motionRamp(carry, start, (start + .45f).coerceAtMost(1f))
@@ -319,6 +331,8 @@ private fun PlayerColumn(
                         RiffText(state.track.artist, style = RiffText.body.copy(fontSize = RiffImmersive.artistSize),
                             color = RiffColors.muted,
                             modifier = Modifier.riffClickable(role = Role.Button, label = "View artist", hover = HoverKind.None) {
+                                // Owner, 21 November 2026: the player gets out of the way, so the artist's page is in front.
+                                onClose()
                                 dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
                             }.semantics { contentDescription = "Player artist" })
                     }
@@ -351,18 +365,15 @@ private fun PlayerColumn(
         val lyricHost = LocalDesktopHost.current
         group(3) {
             Column(Modifier.fillMaxWidth()) {
-                PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time", countdown = true,
+                // Owner, 21 November 2026: the phone's seek bar (thin, no thumb at rest, white on 26 %), scaled with the row.
+                PlayerTimeline(position, state.track.durationMs, onSeek, probeName = "player-time", showTimes = false,
                     peakMs = state.replay?.positionMs,
                     onReplayJump = state.replay?.let { peak -> { dispatch(DesktopCommand.JumpToReplayPeak(peak)) } },
                     seekLyric = { ms -> val s = lyricHost?.state?.value
-                        seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) })
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RiffIcon(RiffIcons.Headphones, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
-                         modifier = Modifier.size(accessory))
-                    Spacer(Modifier.width(RiffDesktop.compactGap))
-                    RiffText("High quality", style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha))
-                }
+                        seekLyricLine((s?.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == state.track.id }, ms) },
+                    barIdle = RiffImmersive.seekIdle * transportZoom, barHeld = RiffImmersive.seekHeld * transportZoom,
+                    playedAlpha = RiffImmersive.playedAlpha, restAlpha = RiffImmersive.restAlpha, zoom = transportZoom)
+                PlayerTimes(position, state.track.durationMs, transportZoom)
             }
         }
         group(4) {
@@ -374,7 +385,7 @@ private fun PlayerColumn(
                 val skipGlyph = RiffImmersive.skipGlyph * transportZoom
                 val playGlyph = RiffImmersive.phonePlayGlyph * transportZoom
                 PlayerIconToggle(RiffIcons.Shuffle, if (state.shuffle) "Shuffle on" else "Shuffle", state.shuffle,
-                    toggle, toggleGlyph, onToggleShuffle)
+                    toggle, toggleGlyph, onToggleShuffle, dot = RiffImmersive.activeDot * transportZoom)
                 PlayerIconToggle(RiffIcons.Previous, "Previous", false, skip, skipGlyph, onPrevious)
                 Box(Modifier.size(RiffImmersive.playSlot * transportZoom)
                     .riffClickable(role = Role.Button, label = if (state.playing) "Pause" else "Play",
@@ -387,42 +398,39 @@ private fun PlayerColumn(
                 PlayerIconToggle(RiffIcons.Next, "Next", false, skip, skipGlyph, onNext)
                 PlayerIconToggle(if (state.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
                     if (state.repeatMode == RepeatMode.Off) "Repeat" else "Repeat on", state.repeatMode != RepeatMode.Off,
-                    toggle, toggleGlyph, onToggleRepeat)
+                    toggle, toggleGlyph, onToggleRepeat, dot = RiffImmersive.activeDot * transportZoom)
             }
         }
-        group(5) { MobileVolumeRow(state.volume, accessory, target, RiffDesktop.compactGap * scale, onVolume) }
+        group(5) { PlayerVolumeRow(state.volume, transportZoom, onVolume) }
         group(6) {
             // The phone's "This phone" is the PC here: the sound output on the left; lyrics, queue and the mini-player on
             // the right. The desktop has no Cast.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Owner, 21 November 2026: the phone's row of three equal cells. The mini-player moved to the top corner.
+            val cell = RiffImmersive.bottomRow * transportZoom
+            val icon = RiffImmersive.bottomIcon * transportZoom
+            Row(Modifier.fillMaxWidth().height(cell), verticalAlignment = Alignment.CenterVertically) {
                 var outputs by remember { mutableStateOf(false) }
                 var outputAnchor by remember { mutableStateOf(Rect.Zero) }
-                // Audit A4 (owner, 20 November): the output takes what the three actions leave, and its name shortens
-                // with an ellipsis; the actions keep their full targets.
-                Box(Modifier.weight(1f)) {
-                Row(Modifier.heightIn(min = target).clip(RoundedCornerShape(RiffRadius.pill))
-                    .onGloballyPositioned { outputAnchor = it.boundsInWindow() }
-                    .riffClickable(role = Role.Button, label = state.outputName,
-                        onClick = { dispatch(DesktopCommand.RefreshOutputDevices); outputs = true })
-                    .semantics { contentDescription = state.outputName }
-                    .padding(horizontal = RiffDesktop.compactGap),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(accessory))
-                    Spacer(Modifier.width(RiffDesktop.compactGap))
-                    RiffText(state.outputName, style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).widthIn(max = outputSlot))
+                Box(Modifier.weight(1f).fillMaxHeight().riffClickable(role = Role.Button, label = "Lyrics", hover = HoverKind.Icon,
+                    onClick = onLyrics).semantics { contentDescription = "Lyrics" }, contentAlignment = Alignment.Center) {
+                    RiffIcon(RiffIcons.SpeakerNotes, tint = RiffColors.white, modifier = Modifier.size(icon))
                 }
+                Column(Modifier.weight(1f).fillMaxHeight()
+                    .onGloballyPositioned { outputAnchor = it.boundsInWindow() }
+                    .riffClickable(role = Role.Button, label = state.outputName, hover = HoverKind.Icon,
+                        onClick = { dispatch(DesktopCommand.RefreshOutputDevices); outputs = true })
+                    .semantics { contentDescription = state.outputName },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(icon))
+                    RiffText(state.outputName, style = RiffText.subtitle.copy(fontSize = RiffImmersive.deviceName * transportZoom),
+                        color = RiffColors.white.copy(alpha = RiffImmersive.timeAlpha),
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = RiffDesktop.microInset))
                 }
                 if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
-                PlayerFlatIcon("Lyrics", RiffColors.white, target, onClick = onLyrics) { tint ->
-                    RiffIcon(RiffIcons.Lyrics, tint = tint, modifier = Modifier.size(accessory))
-                }
-                PlayerFlatIcon("Queue", RiffColors.white, target, onClick = onQueue) { tint ->
-                    RiffIcon(RiffIcons.Queue, tint = tint, modifier = Modifier.size(accessory))
-                }
-                PlayerFlatIcon("Mini-player", RiffColors.white, target, onClick = onMiniPlayer) { tint ->
-                    RiffIcon(RiffIcons.Mini, tint = tint, modifier = Modifier.size(accessory))
+                Box(Modifier.weight(1f).fillMaxHeight().riffClickable(role = Role.Button, label = "Queue", hover = HoverKind.Icon,
+                    onClick = onQueue).semantics { contentDescription = "Queue" }, contentAlignment = Alignment.Center) {
+                    RiffIcon(RiffIcons.ListBulleted, tint = RiffColors.white, modifier = Modifier.size(icon))
                 }
             }
         }
@@ -488,38 +496,79 @@ private fun currentLyricLine(trackId: String, position: State<Long>): String? {
     return seekLyricLine(loaded, position.value)
 }
 
+/** Owner, 21 November 2026: elapsed on the left, the quality in the middle and the time left on the right, as on the phone. */
 @Composable
-private fun MobileVolumeRow(value: Float, glyph: Dp, target: Dp, gap: Dp, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.section),
-        verticalAlignment = Alignment.CenterVertically) {
-        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
-            modifier = Modifier.size(glyph))
-        Spacer(Modifier.width(gap))
-        androidx.compose.foundation.Canvas(Modifier.weight(1f).height(target)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    fun set(x: Float) = onChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
-                    set(down.position.x); down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        set(change.position.x); change.consume()
-                    }
-                }
-            }.semantics { contentDescription = "Volume" }) {
-            val centre = size.height / 2f
-            drawLine(RiffColors.white.copy(alpha = RiffImmersive.trackAlpha), androidx.compose.ui.geometry.Offset(0f, centre),
-                androidx.compose.ui.geometry.Offset(size.width, centre), RiffImmersive.volumeTrack.toPx())
-            drawLine(RiffColors.white, androidx.compose.ui.geometry.Offset(0f, centre),
-                androidx.compose.ui.geometry.Offset(size.width * value, centre), RiffImmersive.volumeTrack.toPx())
-            drawCircle(RiffColors.white, RiffImmersive.volumeThumb.toPx() / 2f,
-                androidx.compose.ui.geometry.Offset(size.width * value, centre))
+private fun PlayerTimes(position: State<Long>, durationMs: Long, zoom: Float) {
+    recompositionProbe("player-times")
+    val ms by position
+    val tone = RiffColors.white.copy(alpha = RiffImmersive.timeAlpha)
+    val style = RiffText.subtitle.copy(fontSize = RiffImmersive.timeSize * zoom,
+        fontFeatureSettings = "tnum")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        RiffText(formatDuration(ms.coerceIn(0L, durationMs.coerceAtLeast(0L))), style = style, color = tone, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RiffIcon(RiffIcons.Headphones, tint = tone, modifier = Modifier.size(RiffImmersive.qualityIcon * zoom))
+            Spacer(Modifier.width(RiffDesktop.microInset))
+            RiffText("High quality", style = style.copy(fontSize = RiffImmersive.qualitySize * zoom), color = tone, maxLines = 1)
         }
-        Spacer(Modifier.width(gap))
-        RiffIcon(RiffIcons.Volume, tint = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
-            modifier = Modifier.size(glyph))
+        RiffText("\u2212" + formatDuration((durationMs - ms).coerceAtLeast(0L)), style = style, color = tone, maxLines = 1)
+    }
+}
+
+/**
+ * Owner, 21 November 2026: the phone's volume row. The quiet and loud speakers at the ends, and between them the same
+ * thin bar as the seek bar: no thumb at rest, thicker and a glass thumb while held, following the pointer at once.
+ */
+@Composable
+private fun PlayerVolumeRow(value: Float, zoom: Float, onChange: (Float) -> Unit) {
+    val tone = RiffColors.white.copy(alpha = RiffImmersive.volumeIconAlpha)
+    Row(Modifier.fillMaxWidth().height(RiffImmersive.volumeRow * zoom), verticalAlignment = Alignment.CenterVertically) {
+        RiffIcon(RiffIcons.VolumeDown, tint = tone, modifier = Modifier.size(RiffImmersive.volumeIcon * zoom))
+        PlayerThinBar(value, onChange, RiffImmersive.volumeIdle * zoom, RiffImmersive.volumeHeld * zoom, "Volume",
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = RiffImmersive.volumeInset))
+        RiffIcon(RiffIcons.Volume, tint = tone, modifier = Modifier.size(RiffImmersive.volumeIcon * zoom))
+    }
+}
+
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@Composable
+private fun PlayerThinBar(value: Float, onChange: (Float) -> Unit, idle: Dp, held: Dp, label: String, modifier: Modifier) {
+    var holding by remember { mutableStateOf(false) }
+    val follow = rememberSliderFollow(value, holding)
+    val shown = (follow.value ?: value).coerceIn(0f, 1f)
+    val motion = LocalMotionPolicy.current
+    val thickness by androidx.compose.animation.core.animateDpAsState(if (holding) held else idle,
+        GlassMotion.timed(GlassMotion.pressMs, motion), label = "$label bar")
+    fun set(next: Float) { val v = next.coerceIn(0f, 1f); follow.value = v; onChange(v) }
+    Box(modifier
+        .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll) { event ->
+            val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+            if (delta != 0f) { set(shown - (if (delta < 0f) -1f else 1f) * RiffPlayerBar.WHEEL_STEP); event.changes.forEach { it.consume() } }
+        }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(); down.consume()
+                fun at(x: Float) = x / size.width.coerceAtLeast(1)
+                holding = true; set(at(down.position.x))
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        change.consume(); set(at(change.position.x))
+                    }
+                } finally { holding = false }
+            }
+        }
+        .semantics { contentDescription = label
+            progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(shown, 0f..1f) },
+        contentAlignment = Alignment.CenterStart) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thickness)) {
+            val corner = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+            drawRoundRect(RiffColors.white.copy(alpha = RiffImmersive.restAlpha), cornerRadius = corner)
+            if (shown > 0f) drawRoundRect(RiffColors.white.copy(alpha = RiffImmersive.playedAlpha),
+                size = androidx.compose.ui.geometry.Size(size.width * shown, size.height), cornerRadius = corner)
+        }
+        SeekThumb(holding, shown)
     }
 }
 
@@ -545,13 +594,17 @@ private fun PlayerFlatLabel(label: String, icon: androidx.compose.ui.graphics.ve
 
 @Composable
 private fun PlayerIconToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
-     modifier: Modifier, glyph: Dp, onClick: () -> Unit) {
+     modifier: Modifier, glyph: Dp, onClick: () -> Unit, dot: Dp? = null) {
+    // Owner, 21 November 2026: the phone's toggles. Shuffle and repeat ([dot] given) are white at 50 % when off and full
+    // white with a dot under them when on; previous and next are plain white.
     val motion = LocalMotionPolicy.current
-    val tint by androidx.compose.animation.animateColorAsState(if (on) RiffColors.pink else RiffColors.white,
-        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "$label colour")
+    val strength by androidx.compose.animation.core.animateFloatAsState(if (on || dot == null) 1f else 0f,
+        GlassMotion.timed(GlassMotion.selectionMs, motion), label = "$label state")
     Box(modifier.riffClickable(role = Role.Button, label = label,
         hover = HoverKind.Icon, onClick = onClick).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        RiffIcon(icon, tint = tint, modifier = Modifier.size(glyph))
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(glyph).graphicsLayer {
+            alpha = RiffImmersive.toggleOffAlpha + (1f - RiffImmersive.toggleOffAlpha) * strength })
+        if (dot != null) ActiveDot(strength, Modifier.align(Alignment.BottomCenter), dot)
     }
 }
 

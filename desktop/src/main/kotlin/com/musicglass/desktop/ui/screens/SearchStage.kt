@@ -116,11 +116,15 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
             }
         }
         item(key="search-body") {
-            AnimatedContent(targetState=filter,label="search filter",
+            // Owner, 21 November 2026: the first results of a search fade in over "Searching…", as a chip change does;
+            // each side of the fade keeps the results it was showing.
+            AnimatedContent(targetState=Triple(filter,cards,top),label="search filter",
+                contentKey={(chip,shown,_)->Triple(chip,query,shown.isEmpty())},
                 transitionSpec={
                     fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                         fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
-                }) {selected->
+                }) {(selected,cards,top)->
+                val songCards=remember(cards){cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}}
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
                     when(selected) {
                         "All" -> SearchAllResults(top,songCards,cards,dispatch)

@@ -64,7 +64,8 @@ class LibraryTabsTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val state = mutableStateOf(state())
         val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
-            RiffTheme(true) { LibraryStage(state.value, {}, {}, modifier = Modifier.fillMaxSize()) }
+            // Owner, 21 November 2026: Library opens on All; these tile checks open the Playlists tab themselves.
+            RiffTheme(true) { LibraryStage(state.value, {}, {}, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
         }
         val rig = Rig(scene, state)
         try { block(rig) } finally { scene.close() }
@@ -130,7 +131,7 @@ class LibraryTabsTest {
     @Test fun clickingATileOpensIt() = withOffscreenUi { ui ->
         val opened = mutableListOf<String>()
         val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
-            RiffTheme(true) { LibraryStage(state(), {}, {}, onOpenPlaylist = { opened += it }, modifier = Modifier.fillMaxSize()) }
+            RiffTheme(true) { LibraryStage(state(), {}, {}, onOpenPlaylist = { opened += it }, modifier = Modifier.fillMaxSize(), initialTab = "Playlists") }
         }
         val rig = Rig(scene, mutableStateOf(state()))
         try {

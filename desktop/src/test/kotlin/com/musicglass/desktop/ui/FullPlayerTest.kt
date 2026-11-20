@@ -102,15 +102,19 @@ class FullPlayerTest {
     }
 
     // The desktop has no Cast (owner review, 19 November): the output sits alone on the left.
-    @Test fun theOutputRowPutsThisPcBeforeItsThreeButtons() = withPlayer { r ->
+    /** Owner, 21 November 2026: the phone's bottom row, lyrics, the output and the queue in three equal cells. */
+    @Test fun theBottomRowIsThePhonesLyricsOutputAndQueue() = withPlayer { r ->
         r.settle()
-        val row = listOf("This PC", "Lyrics", "Queue", "Mini-player")
+        val row = listOf("Lyrics", "This PC", "Queue")
         row.forEach { assertTrue(it in r.descriptions(), "missing $it: ${r.descriptions()}") }
-        val xs = row.map { name -> r.nodes().last {
+        val bounds = row.map { name -> r.nodes().last {
             it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.toString() == name }
-        }.boundsInRoot.left }
-        assertEquals(xs.sorted(), xs, "This PC sits on the left, lyrics, queue and mini-player on the right")
-        assertTrue(xs[1] > xs[0] + 100f, "the two groups are separated")
+        }.boundsInRoot }
+        val xs = bounds.map { it.left }
+        assertEquals(xs.sorted(), xs, "lyrics, then the output, then the queue")
+        val widths = bounds.map { it.width }
+        assertTrue(widths.max() - widths.min() < 2f, "three equal cells: $widths")
+        assertTrue("Mini-player" in r.descriptions(), "the mini-player button moved to the top corner")
         assertFalse("Cast" in r.descriptions(), "no Cast on the desktop")
     }
 

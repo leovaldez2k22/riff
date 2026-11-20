@@ -384,6 +384,7 @@ fun main(rawArgs: Array<String>) {
                                 CaptionAction.Back -> host.dispatch(DesktopCommand.NavigateBack)
                                 CaptionAction.Forward -> host.dispatch(DesktopCommand.NavigateForward)
                                 CaptionAction.Refresh -> host.dispatch(DesktopCommand.RefreshPage)
+                                CaptionAction.Home -> host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
                             } },
                             onCaptionBounds = { rect -> captionBounds.set(rect); nativeChrome?.captionBounds = rect },
                             onMaximizeBounds = { rect -> maximizeBounds.set(rect); nativeChrome?.maximizeBounds = rect },

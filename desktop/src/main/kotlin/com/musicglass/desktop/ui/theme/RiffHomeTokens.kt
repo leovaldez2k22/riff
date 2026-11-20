@@ -22,6 +22,11 @@ internal object RiffPage {
 
 /** Recovery R4.11 (vision 2.1): Home's own numbers, shared by the shelves, the speed dial and later pages. */
 internal object RiffHome {
+    /**
+     * Owner, 21 November 2026: the chips start below the page's 28 dp top fade (RiffEdgeFade.topExtra) with 16 dp to
+     * spare, so they no longer run into the gradient. Scrolled content still passes under the fade.
+     */
+    val chipsTop = 44.dp
     /** The page title (32 sp) every page uses from Step 11 on. */
     val titleSize = 32.sp
     /** Owner review: compact enough to show more speed-dial choices without dominating Home. */

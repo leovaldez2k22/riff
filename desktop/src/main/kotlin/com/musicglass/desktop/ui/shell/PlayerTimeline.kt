@@ -16,6 +16,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.*
@@ -39,7 +40,9 @@ internal data class SeekDrag(val positionMs: Long, val centreX: Float, val top: 
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true,countdown:Boolean=false) {
+internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->Unit,peakMs:Long?=null,onReplayJump:(()->Unit)?=null,probeName:String="dock-time",seekLyric:((Long)->String?)?=null,loadedMs:State<Long?>?=null,onSeekDrag:((SeekDrag?)->Unit)?=null,showTimes:Boolean=true,countdown:Boolean=false,
+    barIdle:androidx.compose.ui.unit.Dp=RiffDesktop.microInset,barHeld:androidx.compose.ui.unit.Dp=RiffDesktop.smallRadius,
+    playedAlpha:Float=RiffOpacity.opaque,restAlpha:Float=RiffOpacity.selected,zoom:Float=1f) {
     recompositionProbe(probeName)
     val hostLoaded=LocalDesktopHost.current?.audioBridge?.loadedPositionMs
     val loadedState=loadedMs?:hostLoaded?.collectAsState(initial=null)
@@ -139,24 +142,28 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
         ) {
             val motion = LocalMotionPolicy.current
             val barHeight by androidx.compose.animation.core.animateDpAsState(
-                if (isDraggingSeek) RiffDesktop.smallRadius else RiffDesktop.microInset,
+                if (isDraggingSeek) barHeld else barIdle,
                 GlassMotion.timed(GlassMotion.pressMs, motion), label = "seek bar")
             Canvas(Modifier.fillMaxWidth().height(barHeight)) {
                 val corner = CornerRadius(size.height / 2)
-                drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
+                drawRoundRect(RiffColors.white.copy(alpha = restAlpha), cornerRadius = corner)
                 // R3.17: the loaded layer, read in the draw lambda so updates redraw without recomposing.
                 val loaded=(loadedState?.value?.toFloat()?.div(durationMs.coerceAtLeast(1L).toFloat())?:0f).coerceIn(0f,1f)
                 if(loaded>0f)drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.loaded),size = Size(size.width * loaded, size.height),cornerRadius = corner)
                 drawRoundRect(
-                    color = RiffColors.white,
+                    color = RiffColors.white.copy(alpha = playedAlpha),
                     size = Size(size.width * progressFraction, size.height),
                     cornerRadius = corner
                 )
             }
             SeekThumb(isDraggingSeek, progressFraction)
+            // Owner, 21 November 2026: the phone's most-replayed mark, a 2 by 10 dp pink bar at 90 %.
             if(peak!=null)Canvas(Modifier.matchParentSize().testTag("replay_peak_mark")) {
+                val mark=RiffImmersive.replayMark
+                val w=mark.width.toPx()*zoom; val h=mark.height.toPx()*zoom
                 val x=size.width*(peak.toDouble()/durationMs).toFloat()
-                drawLine(RiffColors.pink,Offset(x,size.height/2-RiffDesktop.microInset.toPx()),Offset(x,size.height/2+RiffDesktop.microInset.toPx()),strokeWidth=RiffDesktop.hairline.toPx())
+                drawRoundRect(RiffColors.pink.copy(alpha=RiffImmersive.replayMarkAlpha),Offset(x-w/2,size.height/2-h/2),Size(w,h),
+                    CornerRadius(RiffImmersive.replayMarkCorner.toPx()*zoom))
             }
             if(isDraggingSeek&&seekLyric!=null&&onSeekDrag==null){
                 val lyric=remember(dragProgress){seekLyric.invoke((dragProgress*durationMs).toLong())}
@@ -179,7 +186,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
  * Owner, 20 November 2026: the phone's seek thumb. None at rest; held, a clear glass capsule centred on the played edge,
  * grown 1.3 times as the phone's is.
  */
-@Composable private fun BoxScope.SeekThumb(held: Boolean, fraction: Float) {
+@Composable internal fun BoxScope.SeekThumb(held: Boolean, fraction: Float) {
     val motion = LocalMotionPolicy.current
     val lift by androidx.compose.animation.core.animateFloatAsState(if (held) 1f else 0f, GlassMotion.settle(motion), label = "seek thumb")
     if (lift <= .01f) return
@@ -192,4 +199,10 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
             .riffGlass(RiffGlassRole.Control, capsule)
             .border(RiffDesktop.hairline, RiffColors.white.copy(alpha = RiffOpacity.selected), capsule))
     }
+}
+
+/** Owner, 21 November 2026: the phone's dot under shuffle and repeat while on; [strength] fades it in and out. */
+@Composable internal fun ActiveDot(strength: Float, modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = RiffImmersive.activeDot) {
+    Box(modifier.size(size).graphicsLayer { alpha = strength }
+        .drawBehind { drawCircle(RiffColors.white, this.size.minDimension / 2f) })
 }

@@ -40,7 +40,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     val account = accounts.token.value.scope
                     mutableState.value = snapshot.copy(recentSearches=SearchHistoryStore.record(snapshot.recentSearches,account,query))
                     persistPlaybackSnapshot()
-                    handle(DesktopCommand.SetSearchQuery(query))
+                    search(query, immediate = true)
                 }
                 DesktopCommand.ClearSearchHistory -> {
                     mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches-accounts.token.value.scope)
@@ -117,10 +117,17 @@ internal class ProviderCommands(private val host: HostContext) {
         }
     }
 
-    /** Local matches after 450 ms, then the provider's; suggestions after their own debounce. */
-    private fun HostContext.search(text: String) {
+    /**
+     * Local matches after 450 ms, then the provider's; suggestions after their own debounce. [immediate] (Enter) skips
+     * the wait, and leaves alone a search already running or shown for the same words (owner, 21 November 2026: Enter used
+     * to throw that away and start over, so a search typed and then entered took twice as long).
+     */
+    private fun HostContext.search(text: String, immediate: Boolean = false) {
         if(snapshot.searchMode==SearchMode.Lyrics){searchLyrics(text);return}
         val query = text.take(200)
+        if (immediate && query.isNotBlank() && query == snapshot.searchQuery && (searchJob?.isActive == true ||
+                (!snapshot.searchUpdating && snapshot.searchOwner == accounts.token.value.scope && snapshot.searchCards.isNotEmpty())))
+            return
         val generation = searchGeneration.incrementAndGet()
         val keepRows = query.isNotBlank() && snapshot.searchOwner == accounts.token.value.scope
         mutableState.value = snapshot.copy(searchQuery = query,
@@ -147,7 +154,7 @@ internal class ProviderCommands(private val host: HostContext) {
         }
         searchJob = scope.launch {
             try {
-                delay(450)
+                if (!immediate) delay(450)
                 val local = library?.search(query).orEmpty()
                 enqueue { if (current()) mutableState.value = snapshot.copy(searchResults = local) }
                 val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query) else null

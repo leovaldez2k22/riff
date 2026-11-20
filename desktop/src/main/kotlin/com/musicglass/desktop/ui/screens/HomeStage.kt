@@ -42,8 +42,8 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
     Box(modifier.fillMaxSize()) {
         // M10: the picked mood's photo sits behind the page, over the artwork mesh and under the shell's glass.
         if(state.filters&&state.mood!=null&&photos!=null)MoodBackdrop(state.mood,photos)
-        RiffLazyColumn(Modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
-            contentPadding=PaddingValues(end=RiffHome.pageEnd,bottom=RiffPlayerBar.clearance),
+        RiffLazyColumn(Modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,end=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
+            contentPadding=PaddingValues(top=RiffHome.chipsTop,end=RiffHome.pageEnd,bottom=RiffPlayerBar.clearance),
             verticalArrangement=Arrangement.spacedBy(RiffHome.shelfGap)) {
             // Owner's Home picture (19 November): no page title; the chips lead, and the account's picture and name sit
             // above the first shelf instead of a big greeting.
@@ -97,7 +97,6 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         SpeedDial(speed,state.pins,dispatch,state.owner,name,
             picture=name?.let{{HomeAccountPicture(state.account,it,state.avatarKey)}},more=showSpeedDial)
     }
-    if(state.mixes.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(2)){EncoreMixShelf(state.mixes,dispatch)}
     homeDiscoveryShelves(shelves).forEachIndexed { index,shelf->
         Box(Modifier.fillMaxWidth().riseIn(3+index)) {
             RiffShelf(shelf.title,height=RiffHome.tile,large=true,more=shelf.more?.let{more->{
@@ -120,6 +119,9 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
     }else if(shelves.isEmpty()&&speed.isEmpty()){
         RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted)
     }
+    // Owner, 21 November 2026: "Made from your listening" sits at the very end of Home, after every YouTube Music shelf and this
+    // device's songs.
+    if(state.mixes.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(3+homeDiscoveryShelves(shelves).size)){EncoreMixShelf(state.mixes,dispatch)}
     (state.feed as? PageState.Ready)?.cursor?.let{cursor->HomeLoadMore(cursor){dispatch(DesktopCommand.LoadHome(cursor))}}
 }
 
