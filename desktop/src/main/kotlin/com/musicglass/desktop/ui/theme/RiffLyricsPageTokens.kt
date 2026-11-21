@@ -17,4 +17,6 @@ internal object RiffLyricsPage {
     /** Above and below each sung line, and the gap between one line and the next. */
     val linePad = 10.dp
     val lineGap = 22.dp
+    /** Lyrics markup (owner, 21 November 2026): the sung line grows this much in the player, from its start. */
+    const val activeGrow = 1.06f
 }

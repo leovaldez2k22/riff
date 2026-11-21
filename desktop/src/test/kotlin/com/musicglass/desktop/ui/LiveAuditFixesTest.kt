@@ -37,7 +37,9 @@ class LiveAuditFixesTest {
         val lead = 72.dp
         val padding = artistShelfPadding(lead)
         assertEquals(lead + RiffCollection.overPad, padding.calculateStartPadding(LayoutDirection.Ltr))
-        assertEquals(RiffCollection.overPad, padding.calculateEndPadding(LayoutDirection.Ltr))
+        // Artist markup (owner, 21 November 2026): the shelves now run to the edge with More pills, as on Home, and
+        // each shelf carries its own end inset; the page padding has none.
+        assertEquals(0.dp, padding.calculateEndPadding(LayoutDirection.Ltr))
         assertTrue(RiffCollection.overPad > 0.dp)
     }
 
@@ -131,7 +133,8 @@ class LiveAuditFixesTest {
         assertEquals(listOf<DesktopCommand>(DesktopCommand.Dj(DjAction.Open)), sent)
         assertEquals(listOf(PlayerPanel.DjOrder), panels)
         val panel = File("src/main/kotlin/com/musicglass/desktop/ui/player/PlayerPanels.kt").readText()
-        assertTrue("onOpenDj = { openPlayerDj(dispatch, onPanel) }" in panel)
+        // Queue markup (owner, 21 November 2026): the queue's waveform button opens it now.
+        assertTrue("QueuePill(RiffIcons.GraphicEq, \"DJ order\", false, Modifier.weight(1f)) { openPlayerDj(dispatch, onPanel) }" in panel)
     }
 
     @Test fun filesSortOldestFirst() {

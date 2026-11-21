@@ -93,7 +93,12 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
     LaunchedEffect(track.scope,track.id){listState.scrollToItem(0)}
     val viewportHeight=listState.layoutInfo.viewportSize.height;val motion=LocalMotionPolicy.current
     val padding=with(LocalDensity.current){(viewportHeight*RiffLyrics.fadeTop).toDp()}.coerceAtLeast(RiffDesktop.screenHorizontalInset)
-    val followOffset=-viewportHeight/3+with(LocalDensity.current){padding.roundToPx()}
+    // Lyrics markup (owner, 21 November 2026): in the player the sung line sits in the middle of the column.
+    // A followed line's top lands at the list's top padding minus this offset.
+    val centred=surface==LyricsSurface.Player
+    val topPad=if(centred)with(LocalDensity.current){(viewportHeight/2).toDp()}.coerceAtLeast(padding) else padding
+    val lineHalf=with(LocalDensity.current){(RiffLyricsPage.textLine/2).roundToPx()}
+    val followOffset=with(LocalDensity.current){topPad.roundToPx()}-if(centred)viewportHeight/2-lineHalf else viewportHeight/3
     LaunchedEffect(scrollIndex,follow.following,viewportHeight,motion.reduced,sharing){if(follow.following&&!sharing&&scrollIndex in lyrics.indices&&viewportHeight>0){
         if(motion.reduced)listState.scrollToItem(scrollIndex,followOffset)else listState.animateScrollToItem(scrollIndex,followOffset)
     }}
@@ -140,7 +145,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
             LyricsSourceControl(track,document?.source,sourceSelection,onChooseSource,document?.sourceUrl)
         }
-        RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=padding)){
+        RiffLazyColumn(state=listState,edgeFade=false,onUserScroll=follow::onUserScroll,modifier=Modifier.weight(1f).fillMaxWidth().nestedScroll(userScroll).lyricsEdgeFade(),contentPadding=PaddingValues(vertical=topPad)){
             // Audit F10: each sung line carries its own gap below, so a collapsed instrumental gap takes no room at all.
             itemsIndexed(lyrics,key={index,line->"$index-${line.startMs}"}){index,line->
                 val selectedIndex=shareableIndices.indexOf(index);val chosen=sharing&&selection?.contains(selectedIndex)==true

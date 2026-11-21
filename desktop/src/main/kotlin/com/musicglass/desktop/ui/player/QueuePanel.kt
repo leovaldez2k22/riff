@@ -53,19 +53,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 
-@Composable internal fun QueueTimeLeftText(queueEntries:List<QueueEntry>,currentEntryId:String?,currentTrack:SongItem,position:State<Long>?) {
+/** The queue's time left, e.g. "18 min left", for the panel's subtitle; null when it cannot be told. */
+@Composable internal fun queueTimeLeftText(queueEntries:List<QueueEntry>,currentEntryId:String?,currentTrack:SongItem,position:State<Long>?):String? {
     val minute by remember(position){derivedStateOf{(position?.value?:0L)/60_000}}
     val index=queueEntries.indexOfFirst{it.queueId==currentEntryId}
-    val left=remember(queueEntries,index,currentTrack.durationMs,minute){
+    return remember(queueEntries,index,currentTrack.durationMs,minute){
         queueTimeLeft(queueEntries,index,currentTrack.durationMs,minute*60_000)?.let(::queueTimeLeftLabel) }
-    left?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted,maxLines=1,modifier=Modifier.testTag("queue_time_left"))}
 }
 
 @Composable
 internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, position: State<Long>? = null, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit,
-    /** Live audit (21 November 2026): the full player shows DJ order in its own panel, so it passes how to open it. */
-    onOpenDj: (() -> Unit)? = null) {
+    /** Owner, 21 November 2026 (queue markup): History shows the songs already played, under those up next. */
+    showHistory: Boolean = false) {
     val projection=remember(queueEntries,currentEntryId){queueInspectorProjection(queueEntries,currentEntryId)}
+    val shownRows=remember(projection,showHistory){if(showHistory)projection.rows else projection.rows.filterNot{it.earlier}}
     var selectionAnchor by remember {mutableStateOf<String?>(null)}
     var clickControl by remember {mutableStateOf(false)};var clickShift by remember {mutableStateOf(false)}
     val dropHost=LocalDesktopHost.current
@@ -78,14 +79,6 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val listState = rememberLazyListState()
 
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
-        dropHost?.let{host->
-            val shuffled by remember(host){host.state.map{it.isShuffle}.distinctUntilChanged()}.collectAsState(host.state.value.isShuffle)
-            val currentIndex=queueEntries.indexOfFirst{it.queueId==currentEntryId}
-            if(currentIndex>=0&&queueEntries.drop(currentIndex+1).any{it.automatic})RiffIconButton(RiffIcons.Refresh,"Refresh suggestions"){host.dispatch(DesktopCommand.RefreshSuggestions)}
-            if(queueEntries.size-queueEntries.indexOfFirst{it.queueId==currentEntryId}-1>=2)RiffButton("DJ order",{onOpenDj?.invoke()?:host.dispatch(DesktopCommand.Dj(DjAction.Open))})
-            if(shuffled)RiffButton("Reshuffle",{host.dispatch(DesktopCommand.ReshuffleQueue)})
-        }
-        QueueTimeLeftText(queueEntries,currentEntryId,currentTrack,position)
         // Undo Banner if an item was recently removed
         if (lastRemovedItem != null) {
             Row(
@@ -111,54 +104,27 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
 
         RiffLazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(), state = listState,
-            verticalArrangement = Arrangement.spacedBy(RiffDesktop.smallRadius)
+            verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)
         ) {
-            // Now Playing Section
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(RiffColors.white.copy(alpha = RiffOpacity.border), RoundedCornerShape(RiffDesktop.rowInset))
-                        .padding(RiffDesktop.cardInset),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(RiffDesktop.desktopRowHeight)
-                            .clip(RoundedCornerShape(RiffDesktop.smallRadius))
-                            .trackArtwork(currentTrack)
-                    )
-                    Spacer(Modifier.width(RiffDesktop.rowInset))
-                    Column(Modifier.weight(1f)) {
-                        RiffText(currentTrack.title, style=RiffText.body, color=RiffColors.white)
-                        Spacer(Modifier.height(RiffDesktop.detailGap))
-                        RiffText(currentTrack.artist, style=RiffText.subtitle, color=RiffColors.muted)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(RiffDesktop.smallRadius)
-                            .background(RiffColors.pink, CircleShape)
-                    )
-                }
-                Spacer(Modifier.height(RiffDesktop.compactInset))
-                val upNextCount = projection.upNextCount
-                RiffText("UP NEXT ($upNextCount)", style=RiffText.subtitle, color=RiffColors.muted)
+            // Queue markup: the current song is on the left and in the player, so the list starts with what comes next.
+            if(projection.upNextCount==0&&!showHistory)item{
+                RiffText("Nothing up next. Add songs from any page, or open History.",style=RiffText.subtitle,color=RiffColors.muted)
             }
 
             // Up Next items with pointer dragging, keyboard reordering, multiselect, and context menu
             itemsIndexed(
-                items = projection.rows,
+                items = shownRows,
                 key = { _, row -> row.entry.queueId }
             ) { displayIndex, row ->
                 val index=row.queueIndex
                 val entry=row.entry
-                if(row.earlier && (displayIndex==0 || !projection.rows[displayIndex-1].earlier))RiffText("EARLIER IN QUEUE (${projection.rows.size-projection.upNextCount})", style=RiffText.subtitle, color=RiffColors.muted)
+                if(row.earlier && (displayIndex==0 || !shownRows[displayIndex-1].earlier))RiffText("Played earlier", style=RiffText.rowTitle, color=RiffColors.white,
+                    modifier=Modifier.padding(top=RiffSpace.item,bottom=RiffDesktop.detailGap))
                 val track = entry.song
                 val isSelected = entry.queueId in selectedQueueIds
                 val isCurrentlyDragged = entry.queueId == draggingEntryId
                 var isRowFocused by remember { mutableStateOf(false) }
                 var rowBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-                var moreBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
 
                 val rowMotion = LocalMotionPolicy.current
                 Box(
@@ -264,16 +230,30 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                 }
                             )
                         }
-                        .padding(horizontal = RiffDesktop.smallRadius, vertical = RiffDesktop.compactGap)
+                        .padding(vertical = RiffDesktop.compactGap)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Drag Grip Handle with Pointer Drag Gestures
                         Box(
                             modifier = Modifier
-                                .size(RiffDesktop.largeArtworkRadius, RiffDesktop.screenHorizontalInset)
+                                .size(RiffQueuePanel.art)
+                                .clip(RoundedCornerShape(RiffDesktop.smallRadius))
+                                .trackArtwork(track)
+                        )
+                        Spacer(Modifier.width(RiffQueuePanel.rowGap))
+                        Column(Modifier.weight(1f).riffSongDragSource(track)) {
+                            RiffText(track.title, style=RiffText.body, color=RiffColors.white)
+                            Spacer(Modifier.height(RiffDesktop.detailGap))
+                            RiffText(track.artist, style=RiffText.subtitle, color=RiffColors.muted)
+                        }
+
+                        RiffIconButton(RiffIcons.RemoveCircle, "Remove from queue", shortcut = "Delete") { onRemoveEntry(entry.queueId) }
+                        // Queue markup: the drag handle sits at the end of the row, as on the phone.
+                        Box(
+                            modifier = Modifier
+                                .size(RiffDesktop.iconTarget).pointerHoverIcon(PointerIcon.Hand)
                                 .pointerInput(entry.queueId, queueRevision, currentEntryId) {
                                     detectVerticalDragGestures(
                                         onDragStart = {
@@ -283,7 +263,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                         onDragEnd = {
                                             // Audit F6: the drop lands on the row under the dragged row's centre, from
                                             // the rows' measured places, not a fixed row height.
-                                            val ids = projection.rows.associate { it.entry.queueId to it.queueIndex }
+                                            val ids = shownRows.associate { it.entry.queueId to it.queueIndex }
                                             val placed = listState.layoutInfo.visibleItemsInfo
                                                 .filter { it.key is String && it.key in ids }
                                                 .map { QueueRowPlace(it.key as String, it.offset, it.size) }
@@ -305,55 +285,18 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                         }
                                     )
                                 }
-                                .padding(end = RiffDesktop.microInset),
+                                .semantics { contentDescription = "Drag to reorder" },
                             contentAlignment = Alignment.Center
                         ) {
-                            Canvas(Modifier.size(RiffDesktop.cardInset, RiffDesktop.panelRadius)) {
-                                val dotRadius = RiffDesktop.lyricStrokeThin.toPx()
-                                val color = if (isCurrentlyDragged) RiffColors.pink else RiffColors.muted.copy(alpha = RiffOpacity.secondary)
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.microInset.toPx()))
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.microInset.toPx()))
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.smallRadius.toPx()))
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.smallRadius.toPx()))
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.detailGap.toPx(), RiffDesktop.rowInset.toPx()))
-                                drawCircle(color, dotRadius, Offset(RiffDesktop.compactGap.toPx(), RiffDesktop.rowInset.toPx()))
+                            Canvas(Modifier.size(RiffQueuePanel.handleWidth, RiffQueuePanel.handleGap + RiffQueuePanel.handleBar * 2)) {
+                                val color = if (isCurrentlyDragged) RiffColors.pink else RiffColors.white.copy(alpha = RiffOpacity.secondary)
+                                val bar = RiffQueuePanel.handleBar.toPx()
+                                val corner = androidx.compose.ui.geometry.CornerRadius(bar / 2)
+                                drawRoundRect(color, size = androidx.compose.ui.geometry.Size(size.width, bar), cornerRadius = corner)
+                                drawRoundRect(color, topLeft = Offset(0f, size.height - bar),
+                                    size = androidx.compose.ui.geometry.Size(size.width, bar), cornerRadius = corner)
                             }
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .size(RiffDesktop.compactArtwork)
-                                .clip(RoundedCornerShape(RiffDesktop.smallRadius))
-                                .trackArtwork(track)
-                        )
-                        Spacer(Modifier.width(RiffDesktop.cardInset))
-                        Column(Modifier.weight(1f).riffSongDragSource(track)) {
-                            RiffText(track.title, style=RiffText.body, color=RiffColors.white)
-                            Spacer(Modifier.height(RiffDesktop.detailGap))
-                            RiffText(track.artist, style=RiffText.subtitle, color=RiffColors.muted)
-                        }
-
-                        // Move Up Action (revision-safe)
-                        if (index > 0) {
-                            ActionMiniIcon("Move Up (Alt+Up)", onClick = {
-                                onReorderEntry(entry.queueId, true, queueRevision)
-                            })
-                        }
-
-                        // Move Down Action (revision-safe)
-                        if (index < queueEntries.size - 1) {
-                            ActionMiniIcon("Move Down (Alt+Down)", onClick = {
-                                onReorderEntry(entry.queueId, false, queueRevision)
-                            })
-                        }
-
-                        // Overflow / Context Menu Action Button
-                        Box(Modifier.onGloballyPositioned { moreBounds = it.boundsInWindow() }) {
-                            ActionMiniIcon("More Actions", onClick = { contextMenuAnchor = moreBounds; contextMenuEntry = entry })
-                        }
-
-                        // Remove Action
-                        ActionMiniIcon("Remove from queue", onClick = { onRemoveEntry(entry.queueId) })
                     }
                 }
             }
@@ -371,13 +314,6 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
 
         }
     }
-}
-
-@Composable private fun ActionMiniIcon(action:String,onClick:()->Unit) {
-    val icon=when(action){"More Actions"->RiffIcons.More;"Remove from queue"->RiffIcons.Close;else->RiffIcons.Back}
-    val angle=when{action.startsWith("Move Up")->90f;action.startsWith("Move Down")->-90f;else->0f}
-    RiffIconButton(icon,action,shortcut=when{action.startsWith("Move Up")->"Alt+Up";action.startsWith("Move Down")->"Alt+Down";action=="More Actions"->"Shift+F10";action=="Remove from queue"->"Delete";else->null},
-        modifier=Modifier.rotate(angle),onClick=onClick)
 }
 
 /** A visible queue row's place in the list, in pixels. */

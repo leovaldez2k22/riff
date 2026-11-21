@@ -249,7 +249,7 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val baseColor by animateColorAsState(if (active) White.copy(alpha = if (parts.isEmpty()) 1f else .38f)
         else White.copy(alpha = RiffOpacity.quiet), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
     val rtlLine = remember(layout) { layout?.let { it.getParagraphDirection(0) == ResolvedTextDirection.Rtl } ?: false }
-    val scale = animateFloatAsState(if (active && !motion.reduced) 1.025f else 1f,
+    val scale = animateFloatAsState(if (active && !motion.reduced) (if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else 1.025f) else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
     BasicText(text, style = style.copy(color = baseColor), onTextLayout = { layout = it },
         modifier = modifier.fillMaxWidth()

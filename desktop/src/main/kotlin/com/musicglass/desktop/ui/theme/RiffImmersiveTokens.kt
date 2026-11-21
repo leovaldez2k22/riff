@@ -138,3 +138,14 @@ internal object RiffImmersive {
     /** The right column rises this far, in order, while the player opens (M23). */
     val riseDistance = 12.dp
 }
+
+/** Owner, 21 November 2026 (queue markup, from the phone's queue): the glass buttons, the artwork and the drag handle. */
+internal object RiffQueuePanel {
+    val pillHeight = 52.dp
+    val pillGlyph = 22.dp
+    val art = 56.dp
+    val rowGap = 14.dp
+    val handleWidth = 22.dp
+    val handleBar = 3.dp
+    val handleGap = 5.dp
+}
