@@ -32,7 +32,7 @@ internal val RiffClearType=androidx.compose.ui.text.PlatformTextStyle(null,andro
     textAlign:androidx.compose.ui.text.style.TextAlign?=null,
     onTextLayout:(TextLayoutResult)->Unit={}
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
+    BasicText(text,modifier=modifier,style=style.phoneTracked().copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow,onTextLayout=onTextLayout)
 }
 
 /** Annotated text uses the same typography and truncation as plain text. */
@@ -45,5 +45,5 @@ internal val RiffClearType=androidx.compose.ui.text.PlatformTextStyle(null,andro
     overflow:TextOverflow=TextOverflow.Ellipsis,
     textAlign:androidx.compose.ui.text.style.TextAlign?=null
 ) {
-    BasicText(text,modifier=modifier,style=style.copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
+    BasicText(text,modifier=modifier,style=style.phoneTracked().copy(color=color,textAlign=textAlign?:style.textAlign,platformStyle=RiffClearType),maxLines=maxLines,softWrap=maxLines>1,overflow=overflow)
 }

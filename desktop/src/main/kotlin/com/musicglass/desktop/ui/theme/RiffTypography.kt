@@ -5,6 +5,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.platform.Font
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 
 private fun interFamily(opticalSize: Float) = FontFamily(listOf(300, 400, 500, 600, 700, 800).map { weight ->
     Font("fonts/inter_variable.ttf", FontWeight(weight), variationSettings = FontVariation.Settings(
@@ -31,3 +33,18 @@ internal val Pink = RiffColors.pink
 internal val Ink = RiffColors.ink
 internal val Raised = RiffColors.raised
 internal val Muted = RiffColors.muted
+
+/**
+ * Owner, 22 November 2026 (overnight): the phone's letter spacing. The phone sets every Material style with Inter's
+ * published dynamic metrics, -0.0223 + 0.185 e^(-0.1745 size) em, so small text opens up and large text closes in; the
+ * desktop had fixed values that ran tighter at every size (17 sp: -0.4 sp against the phone's -0.22). The amount is in em,
+ * so it follows whatever size a style is given.
+ */
+internal fun riffTracking(sizeSp: Float) = (-.0223f + .185f * kotlin.math.exp(-.1745f * sizeSp)).em
+
+/** A style with the phone's spacing for its size. Open, positive spacing (small capitals such as "ALEX") is kept as set. */
+internal fun androidx.compose.ui.text.TextStyle.phoneTracked(): androidx.compose.ui.text.TextStyle {
+    if (!fontSize.isSp) return this
+    if (letterSpacing.isSpecified && letterSpacing.value > 0f) return this
+    return copy(letterSpacing = riffTracking(fontSize.value))
+}
