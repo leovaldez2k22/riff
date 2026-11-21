@@ -19,6 +19,8 @@ internal object RiffCollection {
     val artwork = 40.dp
     val mark = 16.dp
     val lengthWidth = 52.dp
+    /** Downloads: a file size ("10.4 MB") needs more room than a length. */
+    val sizeWidth = 72.dp
     val more = 30.dp
     val coverCorner = 0.dp
     /** The artist photo fades into the colour from this point down. */

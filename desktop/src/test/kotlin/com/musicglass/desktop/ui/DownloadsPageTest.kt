@@ -20,8 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.17 (vision 2.8): Downloads. The header line, chips and pending count, search, each status's words and
- * action, the Ready offline tick, and removal with Undo. Offscreen.
+ * Recovery R4.17 (vision 2.8) and the owner's Downloads markup (21 November 2026): the header line with the folder, the
+ * soft chips and pending count, search behind its icon, each status's words and action, the Downloading and Ready
+ * offline groups, the Ready offline tick, removal from the song menu with Undo, and the empty card. Offscreen.
  */
 class DownloadsPageTest {
     private val tracks = FixtureTracks.all
@@ -46,6 +47,7 @@ class DownloadsPageTest {
         fun text(label: String) = nodes().firstOrNull {
             it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
         }
+        fun tagged(tag: String) = nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
         fun described(label: String) = nodes().firstOrNull {
             it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.toString() == label }
         }
@@ -73,34 +75,70 @@ class DownloadsPageTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun theHeaderLineCountsSongsAndSize() = withPage { r ->
+    @Test fun theHeaderLineCountsSongsSizeAndFolder() = withPage { r ->
         r.settle()
         val bytes = rows.sumOf { it.job.bytes }
-        assertTrue(r.text("Kept on this PC \u00b7 4 songs, ${downloadSizeText(bytes)}") != null,
+        assertTrue(r.text("4 songs · ${downloadSizeText(bytes)} · /tmp/downloads") != null,
             "the header line: ${r.scene.renderedText()}")
+        assertTrue(r.described("Change folder") != null, "the folder pill")
         assertEquals("1.9 MB", downloadSizeText(2_000_000))
         assertEquals("976 KB", downloadSizeText(1_000_000))
     }
 
     @Test fun theChipsCarryThePendingCount() = withPage { r ->
         r.settle()
-        assertTrue(r.text("All") != null && r.text("Downloaded") != null, "the chips")
-        assertTrue(r.text("Pending (3)") != null, "three pending downloads: ${r.scene.renderedText()}")
+        assertTrue(r.text("All") != null && r.text("Ready offline") != null, "the chips")
+        assertTrue(r.text("Downloading 3") != null, "three pending downloads: ${r.scene.renderedText()}")
     }
 
     @Test fun eachStatusUsesThePhonesWordsAndItsAction() = withPage { r ->
         r.settle()
-        listOf("Ready offline", "Paused", "Retry needed", "Downloading 50%").forEach { word ->
+        listOf("Paused", "Retry needed", "Downloading 50%").forEach { word ->
             assertTrue(r.text(word) != null, "the status $word: ${r.scene.renderedText()}")
         }
-        listOf("Resume download", "Retry download", "Pause download", "Remove download").forEach { action ->
+        listOf("Resume download", "Retry download", "Pause download").forEach { action ->
             assertTrue(r.described(action) != null, "the action $action")
         }
+    }
+
+    @Test fun removeDownloadIsInTheSongMenu() = withPage { r ->
+        r.settle()
+        val more = r.described("More for ${tracks[0].title}") ?: error("the song menu")
+        r.click(more)
+        r.settle()
+        val remove = r.text("Remove download") ?: error("Remove download in the menu: ${r.scene.renderedText()}")
+        r.click(remove)
+        r.settle()
+        assertTrue(r.calls.any { it == DesktopCommand.RemoveDownload("local", tracks[0].id) }, "Remove dispatches: ${r.calls}")
+    }
+
+    @Test fun downloadingComesBeforeReadyOffline() = withPage { r ->
+        r.settle()
+        val moving = r.tagged("downloads_group:Downloading").firstOrNull() ?: error("the Downloading group")
+        val ready = r.tagged("downloads_group:Ready offline").firstOrNull() ?: error("the Ready offline group")
+        assertTrue(moving.boundsInRoot.top < ready.boundsInRoot.top, "Downloading first")
+        assertTrue(r.described("Pause all") != null && r.described("Play all") != null, "each group's action")
+    }
+
+    @Test fun aClickPlaysTheSong() = withPage { r ->
+        r.settle()
+        val row = r.described("Play ${tracks[0].title}") ?: error("the cover's play")
+        r.click(row)
+        r.settle()
+        assertTrue(r.calls.any { it is DesktopCommand.PlayCollection }, "a ready song plays from the group: ${r.calls}")
     }
 
     @Test fun readyOfflineHasItsTick() = withPage { r ->
         r.settle()
         assertTrue(r.described("Ready offline") != null, "the tick's label")
+    }
+
+    @Test fun searchHidesBehindItsIcon() = withPage { r ->
+        r.settle()
+        assertTrue(r.described("Search downloaded songs") == null, "no field until asked")
+        r.click(r.described("Search downloads") ?: error("the search icon"))
+        r.settle()
+        assertTrue(r.described("Search downloaded songs") != null, "the field opens")
     }
 
     @Test fun searchFiltersTheTable() = withPage(search = "Cinnamon") { r ->
@@ -111,8 +149,15 @@ class DownloadsPageTest {
 
     @Test fun pendingChipFiltersTheTable() = withPage(chip = "Pending") { r ->
         r.settle()
-        assertTrue(r.text("Ready offline") == null, "the complete download is hidden")
+        assertTrue(r.tagged("downloads_group:Ready offline").isEmpty(), "the complete download is hidden")
+        assertTrue(r.text(tracks[0].title) == null, "its song too")
         assertTrue(r.text("Paused") != null && r.text("Retry needed") != null, "the pending ones stay")
+    }
+
+    @Test fun anEmptyPageHasTheCardAndNoTableHeader() = withPage(rows = emptyList()) { r ->
+        r.settle()
+        assertTrue(r.text("No downloads yet") != null && r.text("Browse Home") != null, "the empty card: ${r.scene.renderedText()}")
+        assertTrue(r.text("Title") == null && r.text("Status") == null, "no table header")
     }
 
     @Test fun removalOffersUndo() = withPage(pending = "local" to tracks[0].id) { r ->

@@ -153,6 +153,7 @@ internal object AuditSweep {
             "PodcastsFilled" to at(WorkspaceRoute.Podcasts).copy(podcastFeed = com.musicglass.data.PageState.Ready(ReviewGallery.podcasts)),
             "RadioFilled" to at(WorkspaceRoute.Radio).copy(radioFeed = com.musicglass.data.PageState.Ready(ReviewGallery.radio)),
             "Downloads" to at(WorkspaceRoute.Downloads),
+            "DownloadsFilled" to at(WorkspaceRoute.Downloads).copy(downloads = ReviewGallery.downloads(tracks), downloadFolder = "D:/Music/Riff"),
             "Encore" to at(WorkspaceRoute.Encore),
             "Settings" to at(WorkspaceRoute.Settings),
             "Account" to at(WorkspaceRoute.Account),
