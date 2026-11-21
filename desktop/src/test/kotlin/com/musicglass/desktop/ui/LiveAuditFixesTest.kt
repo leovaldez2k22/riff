@@ -66,6 +66,16 @@ class LiveAuditFixesTest {
         assertEquals("", playerArtistLabel("Song • 3:49"), "a length is not an artist")
     }
 
+    @Test fun countsJoinedByANoBreakSpaceAreNotArtists() {
+        // The live en-GB response: "7.1m plays" showed as the artist of every song in the top card.
+        assertEquals("", playerArtistLabel("7.1m plays"))
+        assertEquals("", playerArtistLabel("71 lakh plays"))
+        assertEquals("", playerArtistLabel("1.7 crore plays"))
+        assertEquals("", playerArtistLabel("Song • 12M views"))
+        assertEquals("Radiohead", playerArtistLabel("Radiohead • 7.1m plays"))
+        assertEquals("The 1975", playerArtistLabel("The 1975"), "a name with a number is still a name")
+    }
+
     @Test fun songsInAnArtistsTopCardTakeThatArtist() {
         // The live response for "radiohead": the card's songs read "Song • 3:49" and name no artist.
         fun run(text: String, browse: String? = null, page: String? = null) = buildJsonObject {

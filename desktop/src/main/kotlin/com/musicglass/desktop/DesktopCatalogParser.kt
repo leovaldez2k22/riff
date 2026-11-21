@@ -170,7 +170,9 @@ internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').map(St
     .let{parts->parts.dropWhile{it.lowercase() in BYLINE_TYPES}.ifEmpty{parts}}.firstOrNull().orEmpty()
     .takeUnless{BYLINE_COUNT.matches(it)||rowLength.matches(it)}.orEmpty()
 private val BYLINE_TYPES=setOf("song","video","episode","single","ep","album","playlist","podcast","artist","profile")
-private val BYLINE_COUNT=Regex("(?i)(?:[\\d.,]+\\s*[KMB]?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
+// Live audit, 21 November 2026: the provider joins a count to its word with a no-break space ("7.1m plays" in en-GB) and
+// writes Indian units as words ("71 lakh plays" in en-IN); (?U) lets \s match that space, and the unit may be a word.
+private val BYLINE_COUNT=Regex("(?iU)(?:[\\d.,]+(?:\\s*\\p{L}{1,5})?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
 internal fun notInterestedToken(node:JsonElement?):String?=catalogValue(node,"feedbackToken")
 internal fun providerThumbnail(node:JsonElement?):String? {
     val urls=mutableListOf<Pair<String,Int>>()
