@@ -49,6 +49,8 @@ internal object RiffDesktop {
     val chartHeight=260.dp
     val equalizerPanelWidth=340.dp
     val inspectorOverlayWidth=360.dp
+    /** Live audit (21 November 2026): the sound-output menu, wide enough for Windows device names at the desktop's text scale. */
+    val outputMenuWidth=360.dp
     val dialogWidth=420.dp
     val miniExpandedHeight=460.dp
     val dialogMaximumHeight=480.dp

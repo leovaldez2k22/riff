@@ -257,8 +257,10 @@ internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.
         // Audit F14: single-choice menus keep the check's slot on every row, so the words never move.
         else if (reserveIcon) Spacer(Modifier.size(RiffMenu.icon))
         Column(Modifier.weight(1f)) {
+            // Live audit (21 November 2026): a label too long for the row ends in "…" instead of being cut mid-word.
             androidx.compose.foundation.text.BasicText(label,
-                style = RiffMenu.text.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1)
+                style = RiffMenu.text.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             detail?.let {
                 androidx.compose.foundation.text.BasicText(it, style = RiffMenu.detail.copy(color = RiffColors.muted), maxLines = 2)
             }

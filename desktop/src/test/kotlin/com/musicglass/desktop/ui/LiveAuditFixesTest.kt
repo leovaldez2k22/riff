@@ -101,6 +101,18 @@ class LiveAuditFixesTest {
         assertEquals("", cards.getValue("Creep").subtitle, "a row outside the card is not given the card's artist")
     }
 
+    @Test fun menuLabelsEndInAnEllipsisAndTheOutputMenuIsWider() {
+        // "This PC (Windows default)" read "This PC (Windows" and device names were cut mid-word: desktop text is 1.12x
+        // the phone's, the menu the phone's 290 dp.
+        assertTrue(RiffDesktop.outputMenuWidth >= RiffMenu.maxWidth * RiffDesktop.textScale + 24.dp)
+        val player = File("src/main/kotlin/com/musicglass/desktop/ui/screens/FullPlayer.kt").readText()
+        val chooser = player.substringAfter("private fun OutputChooser(").substringBefore("RiffMenuGroupLabel(")
+        assertTrue("width = RiffDesktop.outputMenuWidth" in chooser, chooser)
+        val popup = File("src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlassPopup.kt").readText()
+        val row = popup.substringAfter("internal fun RiffGlassMenuRow(").substringBefore("detail?.let")
+        assertTrue("TextOverflow.Ellipsis" in row, row)
+    }
+
     @Test fun filesSortOldestFirst() {
         val directory = Files.createTempDirectory("riff-order").toFile()
         try {
