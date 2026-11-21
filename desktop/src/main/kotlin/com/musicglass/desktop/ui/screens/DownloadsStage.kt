@@ -100,7 +100,7 @@ internal fun DownloadsStage(rows: List<DesktopDownloadItem>, pending: Pair<Strin
                 RiffText(downloadsHeaderLine(rows.size, totalBytes, folder), style = RiffText.body, color = RiffColors.muted,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            DownloadsPill("Change folder", RiffIcons.Folder, onClick = chooseFolder)
+            RiffSoftPill("Change folder", RiffIcons.Folder, onClick = chooseFolder)
         }
         if (pending != null) Row(Modifier.then(edge), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -164,26 +164,13 @@ private fun downloadsChip(name: String) = when (name) {
     else -> "All"
 }
 
-/** A soft filled pill, like the shelves' More, with an optional icon. */
-@Composable
-private fun DownloadsPill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector?, onClick: () -> Unit) {
-    Row(Modifier.height(RiffHome.arrow).clip(RoundedCornerShape(RiffRadius.pill))
-        .background(RiffColors.white.copy(alpha = RiffHome.softFill))
-        .riffClickable(focusShape = RoundedCornerShape(RiffRadius.pill), role = Role.Button, label = label, onClick = onClick)
-        .semantics { contentDescription = label }.padding(horizontal = RiffHome.morePad),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        icon?.let { RiffIcon(it, tint = RiffColors.white, modifier = Modifier.size(RiffLibrary.playGlyph)) }
-        RiffText(label, style = RiffText.subtitle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white)
-    }
-}
-
 @Composable
 private fun DownloadsGroupHeading(title: String, action: String, icon: androidx.compose.ui.graphics.vector.ImageVector,
     top: Boolean = false, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = if (top) RiffSpace.block else RiffDesktop.zero, bottom = RiffSpace.item)
         .testTag("downloads_group:$title"), verticalAlignment = Alignment.CenterVertically) {
         RiffText(title, style = RiffSearch.sectionHeading, modifier = Modifier.weight(1f))
-        DownloadsPill(action, icon, onClick = onAction)
+        RiffSoftPill(action, icon, onClick = onAction)
     }
 }
 

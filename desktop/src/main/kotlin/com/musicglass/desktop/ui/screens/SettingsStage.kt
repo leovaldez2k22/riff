@@ -45,7 +45,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
             if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,contentModifier);return}
             if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,contentModifier);return}
             RiffLazyColumn(contentModifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                item{RiffText(section.label,style=RiffPage.title,modifier=Modifier.riseIn(0))}
+                if(!embedded)item{RiffText(section.label,style=RiffPage.title,modifier=Modifier.riseIn(0))}
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
                     SettingsSection.Appearance->{

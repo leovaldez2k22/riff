@@ -77,7 +77,10 @@ internal object RiffEncoreText {
 
 /** Recovery R4.19: Settings' home rows and tiles. */
 internal object RiffSettingsHome {
-    val accountRow = 88.dp
+    /** Owner, 21 November 2026 (Settings markup): a slimmer account row with a bigger portrait; the tiles' badges. */
+    val accountRow = 72.dp
+    val portrait = 48.dp
+    val badge = 44.dp
     val moodsRow = 52.dp
     val tileMin = 112.dp
     val tileGap = 14.dp

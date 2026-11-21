@@ -2,12 +2,10 @@
 package com.musicglass.desktop
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,12 +24,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 
 /** R4.19: the six sections on Settings' opening page, in the phone's order. */
-internal enum class SettingsTile(val label: String, val summary: String, val section: SettingsSection, val color: Color) {
+internal enum class SettingsTile(val label: String, val summary: String, val section: SettingsSection, val color: Color,
+    val short: String = label) {
     Sound("Sound", "Output, equalizer and volume", SettingsSection.Sound, RiffSettingsHome.sound),
-    Look("Look & feel", "Glass strength, accent and motion", SettingsSection.Appearance, RiffSettingsHome.look),
+    Look("Look & feel", "Glass strength, accent and motion", SettingsSection.Appearance, RiffSettingsHome.look, "Look"),
     Lyrics("Lyrics", "Blur and translation", SettingsSection.Lyrics, RiffSettingsHome.lyrics),
-    Downloads("Downloads & data", "Storage, transfers and streaming", SettingsSection.Downloads, RiffSettingsHome.downloads),
-    Library("Library & privacy", "History, search and blocked songs", SettingsSection.Privacy, RiffSettingsHome.library),
+    Downloads("Downloads & data", "Storage, transfers and streaming", SettingsSection.Downloads, RiffSettingsHome.downloads, "Downloads"),
+    Library("Library & privacy", "History, search and blocked songs", SettingsSection.Privacy, RiffSettingsHome.library, "Privacy"),
     About("About", "Build, diagnostics and what's new", SettingsSection.About, RiffSettingsHome.about),
 }
 
@@ -56,9 +54,10 @@ internal val settingsTerms = listOf(
 )
 
 /**
- * Recovery R4.19 (vision 4.3): Settings opens as search, the thick account row, the thin expanding Moods row and six
- * tinted 3 x 2 tiles. A section opens the existing setting controls with the phone's transitions and a Back chevron;
- * no setting was removed.
+ * Recovery R4.19 (vision 4.3), rebuilt on the owner's Settings markup of 21 November 2026: the window's full width with
+ * search beside the title; a slim account row with Manage account; the sound moods inline as chips with Keep current;
+ * six tiles each with its own icon in a tinted badge; typing lists the matching settings themselves; and a section opens
+ * under one header row - back, its title and chips to the other sections. No setting was removed.
  */
 @Composable
 internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, account: AccountState,
@@ -68,132 +67,189 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
     scrobbling: ScrobblingState = ScrobblingState()) {
     var open by remember { mutableStateOf<SettingsSection?>(null) }
     val policy=LocalMotionPolicy.current
+    val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
     AnimatedContent(targetState=open,transitionSpec={RiffTransitions.settings(targetState!=null,policy)},label="settings section") { section->
     if (section != null) {
-        Column(modifier.fillMaxSize().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.screenEdge),
-            verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            RiffLink("\u2039 Settings", { open = null })
+        // Change 6: back, the section's title and chips to every other section, on one row.
+        Column(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge),
+            verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                Box(Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { open = null }
+                    .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
+                    RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
+                }
+                RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f))
+                val shown = SettingsTile.entries
+                RiffChipGroup(shown.map { it.short }, shown.indexOfFirst { it.section == section }.coerceAtLeast(0),
+                    onSelect = { open = shown[it].section }, soft = true)
+            }
             Box(Modifier.weight(1f)) {
-                SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                    neverPlayToken, scrobbling, section, embedded = true)
+                key(section) {
+                    SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
+                        neverPlayToken, scrobbling, section, embedded = true)
+                }
             }
         }
     } else SettingsHome(state, dispatch, account, moods, mood, { open = it }, modifier)
     }
 }
 
+/** The tile a section belongs to, for its header's title. */
+private fun settingsTileFor(section: SettingsSection) = SettingsTile.entries.firstOrNull { it.section == section }
+
+/** Change 4: each tile's own icon. */
+internal fun settingsTileIcon(tile: SettingsTile) = when (tile) {
+    SettingsTile.Sound -> RiffIcons.Volume
+    SettingsTile.Look -> RiffIcons.Palette
+    SettingsTile.Lyrics -> RiffIcons.Lyrics
+    SettingsTile.Downloads -> RiffIcons.Download
+    SettingsTile.Library -> RiffIcons.Lock
+    SettingsTile.About -> RiffIcons.Info
+}
+
 @Composable
 private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, account: AccountState,
     moods: List<HomeMood>, mood: HomeMood?, onSection: (SettingsSection) -> Unit, modifier: Modifier) {
     var query by remember { mutableStateOf("") }
-    var moodsOpen by remember { mutableStateOf(false) }
     var keepingMood by remember { mutableStateOf(false) }
     val soundMoods=desktopSoundMoods+state.savedSoundMoods
     val activeMood=activeSoundMood(state)
-    val tiles = remember(query) {
-        if (query.isBlank()) SettingsTile.entries
-        else SettingsTile.entries.filter { tile ->
-            tile.label.contains(query, true) || settingsTerms.any {
-                it.tile == tile && it.name.contains(query, true)
+    val matches = remember(query) {
+        if (query.isBlank()) emptyList()
+        else SettingsTile.entries.filter { it.label.contains(query, true) }.map { SettingsTerm(it.label, it) } +
+            settingsTerms.filter { it.name.contains(query, true) }
+    }
+    val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
+    RiffLazyColumn(modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge,
+            bottom = RiffPlayerBar.clearance),
+        verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+        item(key = "settings-title") {
+            // Change 1: the window's full width, search beside the title.
+            Row(Modifier.fillMaxWidth().riseIn(0), verticalAlignment = Alignment.CenterVertically) {
+                RiffText("Settings", style = RiffPage.title, modifier = Modifier.weight(1f))
+                Row(Modifier.width(RiffCollection.searchWidth).height(RiffDesktop.iconTarget)
+                    .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
+                    .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                    RiffIcon(RiffIcons.Search, tint = RiffColors.muted, modifier = Modifier.size(RiffLibrary.playGlyph))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) RiffText("Search settings", style = RiffText.subtitle, color = RiffColors.muted)
+                        BasicTextField(query, { query = it }, singleLine = true,
+                            textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            modifier = Modifier.fillMaxWidth().testTag("settings_search").semantics { contentDescription = "Search settings" })
+                    }
+                }
             }
         }
-    }
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.screenEdge),
-        verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        item(key = "settings-title") { RiffText("Settings", style = RiffPage.title, modifier = Modifier.riseIn(0)) }
-        item(key = "settings-search") {
-            Box(Modifier.fillMaxWidth().riseIn(1).height(RiffDesktop.iconTarget)
-                .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
-                .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) RiffText("Search settings", style = RiffText.subtitle, color = RiffColors.muted)
-                BasicTextField(query, { query = it }, singleLine = true,
-                    textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier = Modifier.fillMaxWidth().testTag("settings_search").semantics { contentDescription = "Search settings" })
+        if (query.isNotBlank()) {
+            // Change 5: the matching settings themselves, each opening its section.
+            if (matches.isEmpty()) item(key = "settings-none") {
+                RiffText("No setting matches “$query”.", color = RiffColors.muted)
             }
+            items(matches, key = { "result:" + it.name }) { term -> SettingsResultRow(term) { onSection(term.tile.section) } }
+            return@RiffLazyColumn
         }
         item(key = "settings-account") {
-            Box(Modifier.fillMaxWidth().height(RiffSettingsHome.accountRow).riseIn(2).testTag("settings_account_row")
-                .clip(RoundedCornerShape(RiffRadius.card)).riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
+            // Change 2: a slimmer row with a bigger portrait and a Manage account pill.
+            Row(Modifier.fillMaxWidth().height(RiffSettingsHome.accountRow).riseIn(1).testTag("settings_account_row")
+                .clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffOpacity.hover))
                 .riffClickable(role = Role.Button, label = "Account settings") {
                     dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))
-                }.padding(horizontal = RiffSpace.block), contentAlignment = Alignment.CenterStart) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                    AccountPortrait(account,Modifier.size(RiffDesktop.iconTarget))
-                    Column(Modifier.weight(1f)) {
-                        RiffText(accountSummary(account), style = RiffText.rowTitle)
-                        RiffText(if (account is AccountState.SignedIn) "YouTube Music account connected" else "Not signed in",
-                            style = RiffText.subtitle, color = RiffColors.muted)
-                    }
-                    RiffIcon(RiffIcons.ChevronRight, tint = RiffColors.muted)
+                }.padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                AccountPortrait(account, Modifier.size(RiffSettingsHome.portrait))
+                Column(Modifier.weight(1f)) {
+                    RiffText(accountSummary(account), style = RiffText.rowTitle)
+                    RiffText(if (account is AccountState.SignedIn) "YouTube Music connected" else "Not signed in",
+                        style = RiffText.subtitle, color = RiffColors.muted)
+                }
+                RiffSoftPill(if (account is AccountState.SignedIn) "Manage account" else "Account", RiffIcons.Account) {
+                    dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))
                 }
             }
         }
         item(key = "settings-moods") {
-            Column(Modifier.fillMaxWidth().riseIn(3).animateContentSize(GlassMotion.settle(LocalMotionPolicy.current))
-                .clip(RoundedCornerShape(RiffRadius.card)).riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))) {
-                Row(Modifier.fillMaxWidth().height(RiffSettingsHome.moodsRow).testTag("settings_moods_row")
-                    .riffClickable(role = Role.Button, label = "Moods") { moodsOpen = !moodsOpen }
-                    .padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                    RiffIcon(RiffIcons.Encore, tint = RiffColors.pink)
-                    RiffText("Moods", style = RiffText.rowTitle, modifier = Modifier.weight(1f))
-                    RiffText(activeMood?.name ?: "Custom", style = RiffText.subtitle, color = RiffColors.muted)
-                    val rotation by animateFloatAsState(if (moodsOpen) 180f else 0f,
-                        GlassMotion.timed(GlassMotion.selectionMs, LocalMotionPolicy.current), label = "moods chevron")
-                    Box(Modifier.graphicsLayer { rotationZ = rotation }) {
-                        RiffIcon(RiffIcons.ArrowDown, tint = RiffColors.muted)
+            // Change 3: the sound moods inline, no bar to open first.
+            Column(Modifier.fillMaxWidth().riseIn(2), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                Row(Modifier.fillMaxWidth().height(RiffSettingsHome.moodsRow).testTag("settings_moods_row"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    RiffText("Sound moods", style = RiffText.rowTitle)
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                        // "Custom" only says that what is set matches no mood; it is not something to pick.
+                        if (activeMood == null) RiffChip("Custom", true, {})
+                        soundMoods.forEach { value -> RiffChip(value.name, activeMood == value,
+                            { dispatch(DesktopCommand.ApplySoundMood(value)) }) }
                     }
+                    RiffSoftPill("Keep current", RiffIcons.Add) { keepingMood = true }
                 }
-                AnimatedVisibility(moodsOpen, enter = fadeIn(GlassMotion.timed(GlassMotion.selectionMs,LocalMotionPolicy.current)) + scaleIn(GlassMotion.pop(LocalMotionPolicy.current),initialScale = .96f)) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.block).padding(bottom = RiffSpace.block),
-                        verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                            soundMoods.forEach { value->RiffChip(value.name,activeMood==value,
-                                {dispatch(DesktopCommand.ApplySoundMood(value))}) }
-                        }
-                        RiffLink("Keep what's set now as a mood",{keepingMood=true})
-                        state.savedSoundMoods.forEach { saved->
-                            RiffLink("Remove ${saved.name}",{dispatch(DesktopCommand.RemoveSoundMood(saved.name))})
-                        }
+                if (state.savedSoundMoods.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    state.savedSoundMoods.forEach { saved ->
+                        RiffLink("Remove ${saved.name}", { dispatch(DesktopCommand.RemoveSoundMood(saved.name)) })
                     }
                 }
             }
         }
         item(key="settings-tiles") { BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=if(maxWidth>=RiffRevamp.bentoBreak)3 else if(maxWidth>=RiffDesktop.tableDurationWidth*5)2 else 1
-        Column(verticalArrangement=Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
-        repeat((tiles.size+columns-1)/columns) { row ->
-            Row(Modifier.fillMaxWidth().riseIn(4 + row), horizontalArrangement = Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
-                repeat(columns) { column ->
-                    val tile = tiles.getOrNull(row * columns + column)
-                    Box(Modifier.weight(1f)) {
-                        if (tile != null) SettingsTileCard(tile, state, onSection)
+            val columns=if(maxWidth>=RiffRevamp.bentoBreak)3 else if(maxWidth>=RiffDesktop.tableDurationWidth*5)2 else 1
+            val tiles = SettingsTile.entries
+            Column(verticalArrangement=Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
+                repeat((tiles.size+columns-1)/columns) { row ->
+                    Row(Modifier.fillMaxWidth().riseIn(3 + row), horizontalArrangement = Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
+                        repeat(columns) { column ->
+                            val tile = tiles.getOrNull(row * columns + column)
+                            Box(Modifier.weight(1f)) {
+                                if (tile != null) SettingsTileCard(tile, state, onSection)
+                            }
+                        }
                     }
                 }
             }
-        }
-        }
         } }
     }
     if(keepingMood)NameDialog("Keep this mood","",{keepingMood=false}) { name->
         dispatch(DesktopCommand.KeepSoundMood(name));keepingMood=false
     }
+}
 
+/** A search result: the setting's name, the section that holds it, and the way there. */
+@Composable
+private fun SettingsResultRow(term: SettingsTerm, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(RiffCollection.row).clip(RoundedCornerShape(RiffRadius.artwork))
+        .riffClickable(role = Role.Button, label = term.name, onClick = onOpen).padding(horizontal = RiffSpace.item)
+        .testTag("settings_result:${term.name}"), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        SettingsBadge(term.tile, RiffDesktop.iconTarget)
+        RiffText(term.name, style = RiffText.body)
+        RiffText("· ${term.tile.label}", style = RiffText.body, color = RiffColors.muted, modifier = Modifier.weight(1f))
+        RiffIcon(RiffIcons.ChevronRight, tint = RiffColors.muted)
+    }
+}
+
+/** A tile's icon in a round badge of its own colour. */
+@Composable
+private fun SettingsBadge(tile: SettingsTile, size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(CircleShape).background(tile.color.copy(alpha = RiffOpacity.quiet)),
+        contentAlignment = Alignment.Center) {
+        RiffIcon(settingsTileIcon(tile), tint = tile.color, modifier = Modifier.size(RiffLibrary.playGlyph))
+    }
 }
 
 @Composable
 private fun SettingsTileCard(tile: SettingsTile, state:DesktopSettings, onOpen: (SettingsSection) -> Unit) {
-    Box(Modifier.fillMaxWidth().height(RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
+    Box(Modifier.fillMaxWidth().heightIn(min = RiffSettingsHome.tileMin).testTag("settings_tile:${tile.label}")
         .clip(RoundedCornerShape(RiffRadius.card))
         .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card))
         .riffClickable(role = Role.Button, label = tile.label) { onOpen(tile.section) }) {
         // The tint sits above the glass surface; icon and words sit above the tint.
         Box(Modifier.matchParentSize().background(tile.color.copy(alpha = RiffSettingsHome.tileTint)))
-        Column(Modifier.fillMaxSize().padding(RiffSpace.block), verticalArrangement = Arrangement.SpaceBetween) {
-            RiffIcon(if (tile == SettingsTile.Sound) RiffIcons.Volume else if (tile == SettingsTile.About) RiffIcons.Settings
-            else if (tile == SettingsTile.Downloads) RiffIcons.Download else RiffIcons.Library, tint = tile.color,
-                modifier = Modifier.size(RiffSettingsHome.icon))
+        // The badge added height; the tile grows to fit rather than clipping its summary.
+        Column(Modifier.fillMaxWidth().padding(RiffSpace.block), verticalArrangement = Arrangement.spacedBy(RiffSettingsHome.tileGap)) {
+            SettingsBadge(tile, RiffSettingsHome.badge)
             Column {
                 RiffText(tile.label, style = RiffText.rowTitle)
                 RiffText(settingsTileSummary(tile,state), style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)

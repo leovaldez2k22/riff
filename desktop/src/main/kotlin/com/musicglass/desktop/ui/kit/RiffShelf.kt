@@ -89,6 +89,18 @@ import kotlinx.coroutines.launch
     }
 }
 
+/** Owner's markups (21 November 2026): a soft filled pill with an icon - Change folder, Save CSV, Manage account. */
+@Composable internal fun RiffSoftPill(label:String,icon:androidx.compose.ui.graphics.vector.ImageVector?,modifier:Modifier=Modifier,onClick:() -> Unit) {
+    Row(modifier.height(RiffHome.arrow).clip(androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill))
+        .background(RiffColors.white.copy(alpha=RiffHome.softFill))
+        .riffClickable(focusShape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.pill),role=androidx.compose.ui.semantics.Role.Button,label=label,onClick=onClick)
+        .semantics{contentDescription=label}.padding(horizontal=RiffHome.morePad),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+        icon?.let{RiffIcon(it,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.playGlyph))}
+        RiffText(label,style=RiffText.subtitle.copy(fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold),color=RiffColors.white)
+    }
+}
+
 /** A round, softly filled page arrow, dimmed at the shelf's end, as in the owner's Home picture. */
 @Composable private fun ShelfArrow(icon:androidx.compose.ui.graphics.vector.ImageVector,label:String,enabled:Boolean,onClick:() -> Unit) {
     RiffTooltip(label) {
