@@ -51,11 +51,13 @@ class SearchResultsTest {
         }
     }
 
-    private fun withResults(block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private fun withResults(
+        state: SearchScreenState = SearchScreenState("dua", DesktopCatalog(), SearchSuggestions(),
+            emptyList(), null, top, cards),
+        block: suspend (Rig) -> Unit,
+    ) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val calls = mutableListOf<String>()
-        val state = SearchScreenState("dua", DesktopCatalog(emptyList(), emptyList(), emptyList()), SearchSuggestions(),
-            emptyList(), null, top, cards)
         val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
@@ -71,6 +73,27 @@ class SearchResultsTest {
         }
         try { block(Rig(scene, calls)) } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    @Test fun pendingSearchDoesNotShowNoResults() = withResults(
+        SearchScreenState("local fixture", DesktopCatalog(), SearchSuggestions(), emptyList(),
+            "Searching…", null, emptyList(), updating = true),
+    ) { r ->
+        r.settle()
+        assertTrue(r.text("Searching…").isNotEmpty())
+        assertTrue(r.text("No results").isEmpty())
+    }
+
+    @Test fun localMatchIsPlayableWhileTheProviderIsPending() = withResults(
+        SearchScreenState("local fixture", DesktopCatalog(), SearchSuggestions(), emptyList(),
+            "Searching…", null, emptyList(), updating = true,
+            matches = listOf(EmptyDesktopTrack.copy(id = "fixture", title = "Local fixture", sourcePath = "fixture.flac"))),
+    ) { r ->
+        r.settle()
+        val row = r.text("Local fixture").single()
+        r.click(row)
+        r.settle()
+        assertEquals(listOf("play:Local fixture"), r.calls)
     }
 
     @Test fun theHeaderUsesTheQuerysWording() = withResults { r ->

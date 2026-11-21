@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.*
 import androidx.compose.foundation.window.WindowDraggableArea
 import java.awt.Dimension
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -190,21 +191,25 @@ fun main(rawArgs: Array<String>) {
                         savedMainWindowPosition=windowState.position
                         savedMainWindowPlacement=windowState.placement
                     }
-                    // One ordered effect: clear AWT's old minimum before requesting the smaller frame.
-                    window.minimumSize=when(mode){
+                    val minimum=when(mode){
                         WindowMode.Main->Dimension(800,600)
                         WindowMode.MiniCompact->Dimension(360,160)
                         WindowMode.MiniExpanded->Dimension(360,460)
                     }
-                    // Increasing the AWT minimum posts a resize to that minimum. Let Compose
-                    // consume it before restoring the saved main size; otherwise its delayed
-                    // component event overwrites our requested geometry (observed 1280x800 -> 800x600).
-                    if(mode==WindowMode.Main && appliedWindowMode!=null)withFrameNanos { }
                     if(mode==WindowMode.Main){
                         windowState.size=savedMainWindowSize
+                        if(leaving!=null&&leaving!=WindowMode.Main){
+                            // Growing the AWT minimum first exposes an intermediate minimum-size frame.
+                            // Resize the floating peer directly to the saved bounds before raising its minimum.
+                            window.setSize(savedMainWindowSize.width.value.roundToInt().coerceAtLeast(minimum.width),
+                                savedMainWindowSize.height.value.roundToInt().coerceAtLeast(minimum.height))
+                        }
+                        window.minimumSize=minimum
                         windowState.position=savedMainWindowPosition
                         windowState.placement=savedMainWindowPlacement
                     }else{
+                        // Clear the old main minimum before requesting the smaller floating frame.
+                        window.minimumSize=minimum
                         windowState.placement=WindowPlacement.Floating
                         withFrameNanos { }
                         val (miniWidth,miniHeight)=miniSizeFor(miniGeometry,mode)!!
@@ -225,6 +230,9 @@ fun main(rawArgs: Array<String>) {
                 var nativeChrome by remember { mutableStateOf<WindowsChrome?>(null) }
 
                 DisposableEffect(window) {
+                    // Cover areas the native window exposes before Compose paints its next resized frame.
+                    window.background = java.awt.Color.BLACK
+                    window.contentPane.background = java.awt.Color.BLACK
                     var disposed = false
                     var chrome: WindowsChrome? = null
                     javax.swing.SwingUtilities.invokeLater {
