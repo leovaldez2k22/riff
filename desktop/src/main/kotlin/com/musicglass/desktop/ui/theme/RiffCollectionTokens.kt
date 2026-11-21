@@ -64,6 +64,15 @@ internal object RiffEncoreText {
     val facts = 14.sp
     val calendarCell = 14.dp
     val calendarGap = 3.dp
+    /** Owner, 21 November 2026 (Encore markup): the calendar grows with the page up to this cell, beside a weekday column;
+     *  the headline's number tiles; the top lists' artwork. */
+    val calendarMaxCell = 32.dp
+    val weekdayWidth = 36.dp
+    val tileNumber = 32.sp
+    val tilePad = 20.dp
+    val topArt = 44.dp
+    const val headlineWeight = 2.2f
+    const val calendarWeight = 2f
 }
 
 /** Recovery R4.19: Settings' home rows and tiles. */
