@@ -77,6 +77,15 @@ internal object ReviewGallery {
     internal val radio = listOf(
         ProviderHomeSection("Live now", List(8) { card(54 + it, CatalogKind.Live, listOf("lofi beats to study to", "jazz café radio", "synthwave 24/7", "deep house live", "rain & piano", "ambient drift", "chillhop", "classical calm")[it], "${(it + 2) * 3}K watching") }),
         ProviderHomeSection("Lofi & chill", List(8) { card(62 + it, CatalogKind.Live, "Lofi station ${it + 1}", "${it + 1}K watching") }))
+    /** Downloads as they stand mid-session: two arriving, one paused, one failed and six ready offline. */
+    internal fun downloads(tracks: List<SongItem>): List<DesktopDownloadItem> = tracks.take(10).mapIndexed { index, song ->
+        val state = when (index) { 0 -> com.musicglass.data.DownloadState.Transferring; 1 -> com.musicglass.data.DownloadState.Queued
+            2 -> com.musicglass.data.DownloadState.Paused; 3 -> com.musicglass.data.DownloadState.Failed
+            else -> com.musicglass.data.DownloadState.Complete }
+        val total = 6_000_000L + index * 700_000L
+        val bytes = when (index) { 0 -> total * 42 / 100; 1 -> 0L; 2 -> total / 5; 3 -> 0L; else -> total }
+        DesktopDownloadItem(com.musicglass.data.DownloadJob(song.scope, song.id, state, bytes, total), song)
+    }
     internal val home = listOf(
         ProviderHomeSection("Listen again", listOf(
             card(0, CatalogKind.Album, "Night drive", "Album · Riff Soundscapes"), card(1, CatalogKind.Playlist, "Evening rotation", "Alex · 42 tracks"),

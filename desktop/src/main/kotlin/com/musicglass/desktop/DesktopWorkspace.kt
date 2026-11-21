@@ -291,7 +291,7 @@ internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCa
 
 /** Owner, 21 November 2026 (markups): pages that use the window's full width instead of the 1280 dp column. */
 internal val FULL_WIDTH_ROUTES = setOf(WorkspaceRoute.Home, WorkspaceRoute.Search, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio,
-    WorkspaceRoute.Library)
+    WorkspaceRoute.Library, WorkspaceRoute.Downloads)
 
 /** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
 internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)
