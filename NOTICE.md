@@ -14,6 +14,11 @@ Design reference images and retired prototype assets are not bundled in the APK.
 The app bundles [Inter 4.1](https://github.com/rsms/inter) (the variable font), copyright The Inter Project Authors,
 under the SIL Open Font License 1.1. See [licenses/INTER-OFL.txt](licenses/INTER-OFL.txt).
 
+The desktop app bundles [Satoshi](https://www.fontshare.com/fonts/satoshi) (the variable font), copyright Indian Type
+Foundry, under the ITF Free Font License 2.0, which allows embedding it in apps but not sharing the font file itself. It
+is therefore not in this repository: a build reads it from the git-ignored `local-fonts/` folder and falls back to Inter
+without it. See [licenses/SATOSHI-ITF-FFL.txt](licenses/SATOSHI-ITF-FFL.txt).
+
 From the 0.30.0 edition split, Riff+ alone bundles Automix's beat model, [Beat This!](https://github.com/CPJKU/beat_this) `small0`, converted to ONNX and its
 weights quantized to int8 (`assets/automix/beat-this-small0-int8.onnx`), copyright 2024 Institute of Computational
 Perception, JKU Linz, Austria, under the MIT License. See [licenses/BEAT-THIS-MIT.txt](licenses/BEAT-THIS-MIT.txt).

@@ -46,13 +46,19 @@ val acceptanceJar = tasks.register<Jar>("acceptanceJar") {
 // launcher (createDistributable below); a release image never has either.
 if (acceptanceImage) dependencies { runtimeOnly(files(acceptanceJar)) }
 
-val copyRiffFont = tasks.register<Copy>("copyRiffFont") {
+// Owner, 21 November 2026: Satoshi's licence (ITF FFL) lets the app ship it but not the public repository hold it, so it
+// is read from the git-ignored local-fonts folder. Without it the app keeps Inter, and the build says so.
+val localSatoshi = rootProject.file("local-fonts/Satoshi-Variable.ttf")
+val copyRiffFont = tasks.register<Sync>("copyRiffFont") { // Sync, so a removed local font does not linger in the build
     from(rootProject.file("app/src/main/res/font/inter_variable.ttf"))
+    if (localSatoshi.isFile) from(localSatoshi) { rename { "satoshi_variable.ttf" } }
     into(layout.buildDirectory.dir("generated/riffResources/fonts"))
+    val missing = !localSatoshi.isFile
+    doFirst { if (missing) logger.warn("Riff: local-fonts/Satoshi-Variable.ttf is missing, so this desktop build uses Inter.") }
 }
 sourceSets.main { resources.srcDir(layout.buildDirectory.dir("generated/riffResources")) }
 val copyFontLicense = tasks.register<Copy>("copyFontLicense") {
-    from(rootProject.file("licenses/ZXING-APACHE-2.0.txt"),rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"),rootProject.file("licenses/KYANT-BACKDROP-APACHE-2.0.txt"))
+    from(rootProject.file("licenses/ZXING-APACHE-2.0.txt"),rootProject.file("licenses/INTER-OFL.txt"),rootProject.file("licenses/SATOSHI-ITF-FFL.txt"),rootProject.file("licenses/ICU4J-78.3-LICENSE.txt"),rootProject.file("licenses/ONNXRUNTIME-MIT.txt"),rootProject.file("licenses/BEAT-THIS-MIT.txt"),rootProject.file("licenses/KYANT-BACKDROP-APACHE-2.0.txt"))
     into(layout.buildDirectory.dir("generated/riffResources/META-INF/licenses"))
 }
 tasks.processResources { dependsOn(copyRiffFont, copyFontLicense) }

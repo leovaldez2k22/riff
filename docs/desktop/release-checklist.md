@@ -18,6 +18,7 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 ## Lanes (Claude can run these)
 
 - [ ] `.\gradlew.bat -PriffDesktop=true :desktop:test` — full suite passes.
+- [ ] `local-fonts/Satoshi-Variable.ttf` is on the build machine with the SHA-256 in `docs/desktop/sbom.md`, and the build log has no "uses Inter" warning (owner, 21 November 2026: the font stays out of git under its licence).
 - [ ] `:desktop:createDistributable`, then `python -I scripts/desktop/audit-phase1-package.py` — 8 native DLLs, system imports only, jar hashes written.
 - [ ] `python scripts/quality/verify.py --lane pr` for the phone editions (Riff and Riff+).
 - [ ] `docs/desktop/sbom.md` inventory regenerated from the final image.
