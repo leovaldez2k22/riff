@@ -513,8 +513,10 @@ private fun PlayerColumn(
 private fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
     val host = LocalDesktopHost.current
     val snapshot = host?.state?.collectAsState()?.value
+    // Live audit (21 November 2026): at the 290 dp menu width "This PC (Windows default)" and device names such as
+    // "Headphones (Google …)" were cut mid-word.
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = anchor, placement = PopupPlacement.End,
-        paneTitle = "Sound output") {
+        width = RiffDesktop.outputMenuWidth, paneTitle = "Sound output") {
         RiffMenuGroupLabel("Play on")
         RiffGlassMenuRow("This PC (Windows default)", RiffIcons.Computer) {
             onDismiss(); dispatch(DesktopCommand.SetOutputDevice(null))
