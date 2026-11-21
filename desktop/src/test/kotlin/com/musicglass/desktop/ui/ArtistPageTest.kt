@@ -19,8 +19,9 @@ import kotlin.math.abs
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.16 (vision 2.7): the artist page's half-height photo, its name and button order, the disabled signed-out
- * Subscribe, Top songs in two columns, the shelf order and round fans. Offscreen.
+ * Recovery R4.16 (vision 2.7) and the artist markup (21 November 2026): the half-height photo, or the shorter band with
+ * a round portrait when there is none, the name and button order, Top songs in two columns, the shelf order and round
+ * fans. Offscreen.
  */
 class ArtistPageTest {
     private val tracks = FixtureTracks.all.take(10)
@@ -51,13 +52,14 @@ class ArtistPageTest {
         }
     }
 
-    private fun withPage(albums: List<AlbumItem> = emptyList(), block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private fun withPage(albums: List<AlbumItem> = emptyList(), page: CollectionScreenState = state,
+        block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val scene = ImageComposeScene(1200, 800, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    ArtistPage(state, albums, {}, Modifier.fillMaxSize())
+                    ArtistPage(page, albums, {}, Modifier.fillMaxSize())
                 }
             }
         }
@@ -65,17 +67,30 @@ class ArtistPageTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun thePhotoFillsHalfTheStage() = withPage { r ->
+    @Test fun thePhotoFillsHalfTheStage() = withPage(page = state.copy(artwork = tracks.first()
+        .copy(artworkUrl = "https://example.invalid/lana.jpg"))) { r ->
         r.settle()
+        assertTrue(r.tagged("artist_portrait").isEmpty(), "a real photo needs no portrait")
         val photo = r.tagged("artist_photo").firstOrNull() ?: error("the photo")
         assertTrue(abs(photo.boundsInRoot.height - 400f) <= 2f, "half of 800: ${photo.boundsInRoot}")
         assertTrue(r.text("Lana Del Rey") != null, "the name over the photo")
         assertTrue(r.text("2.1M subscribers") != null, "the subscriber line")
     }
 
-    @Test fun theButtonsRunPlayShuffleSubscribeRadio() = withPage { r ->
+    @Test fun withNoPhotoAShorterBandShowsARoundPortrait() = withPage { r ->
         r.settle()
-        val order = listOf("Play", "Shuffle", "Subscribe", "Radio").map { label ->
+        val band = r.tagged("artist_photo").firstOrNull() ?: error("the band")
+        assertTrue(abs(band.boundsInRoot.height - RiffCollection.photoMin.value) <= 2f, "the shorter band: ${band.boundsInRoot}")
+        val portrait = r.tagged("artist_portrait").firstOrNull() ?: error("the portrait")
+        val name = r.text("Lana Del Rey") ?: error("the name")
+        assertTrue(portrait.boundsInRoot.right <= name.boundsInRoot.left, "the portrait sits beside the name")
+        assertTrue(r.text("ARTIST") != null, "the eyebrow")
+    }
+
+    @Test fun theButtonsRunPlayShuffleRadio() = withPage { r ->
+        r.settle()
+        assertTrue(r.described("Subscribe") == null, "Subscribe is gone")
+        val order = listOf("Play", "Shuffle", "Radio").map { label ->
             label to (r.described(label) ?: error("missing $label: ${r.scene.renderedText()}"))
         }
         order.zipWithNext().forEach { (a, b) ->
@@ -84,12 +99,16 @@ class ArtistPageTest {
         }
     }
 
-    @Test fun subscribeIsDisabledWhenSignedOut() = withPage { r ->
+    @Test fun aLongNameWrapsInTheSmallerTitle() = withPage(page = state.copy(title = "The Extraordinarily Long Named Orchestra")) { r ->
         r.settle()
-        val subscribe = r.described("Subscribe") ?: error("the Subscribe pill")
-        r.click(subscribe)
+        val name = r.text("The Extraordinarily Long Named Orchestra") ?: error("the name")
+        assertTrue(name.boundsInRoot.height < RiffPage.artistName.lineHeight.value * 2f, "in the smaller title: ${name.boundsInRoot}")
+    }
+
+    @Test fun albumTilesShowTheirCovers() = withPage(albums = listOf(
+        AlbumItem("al-1", "Norman Fucking Rockwell!", "Lana Del Rey", 2019, RiffColors.raised, tracks.take(4)))) { r ->
         r.settle()
-        assertTrue(r.text("Subscribe to Lana Del Rey?") == null, "signed out, Subscribe asks nothing: ${r.scene.renderedText()}")
+        assertTrue(r.tagged("library_tile_square:Norman Fucking Rockwell!").isNotEmpty(), "the album is a cover tile")
     }
 
     @Test fun topSongsAreTwoColumnsOfFiveRows() = withPage { r ->

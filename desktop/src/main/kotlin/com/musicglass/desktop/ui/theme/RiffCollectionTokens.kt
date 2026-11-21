@@ -45,6 +45,11 @@ internal object RiffCollection {
     val headerRow = 36.dp
     const val albumWeight = .8f
     val moreTile = 160.dp
+    /** Owner, 21 November 2026 (artist markup): the big Play's width, the round portrait shown when the artist has no
+     *  photo, and the name length past which the name drops to the smaller title and may wrap. */
+    val artistPlayWidth = 160.dp
+    val portrait = 200.dp
+    const val longName = 24
     /** The song list starts below the top bar. */
     val listTop = 56.dp
     /** Stacked (a narrow window), the cover band takes this share of the page's height. */
