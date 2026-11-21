@@ -20,8 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * Recovery R4.18 (vision 4.1): Encore's five periods, the count-up number sentence, facts line, top-list switch,
- * single bright peak, and lower section order.
+ * Recovery R4.18 (vision 4.1) and the owner's Encore markup (21 November 2026): the five period chips and the period in
+ * words, the count-up number with its tiles, the facts line, the three top lists side by side and what their rows open,
+ * the single bright peak, the lower section order, Save CSV and the quiet page.
  */
 class EncorePageTest {
     private val period = EncorePeriod(EncoreRange.Week, LocalDate.of(2026, 11, 9), LocalDate.of(2026, 11, 16))
@@ -55,14 +56,19 @@ class EncorePageTest {
         }
     }
 
-    private fun withPage(next: (() -> Unit)? = null, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private val opened = mutableListOf<EncoreItem>()
+    private var exported = 0
+
+    private fun withPage(next: (() -> Unit)? = null, shown: EncoreSummary = summary, block: suspend (Rig) -> Unit) =
+        withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val ranges = mutableListOf<EncoreRange>()
         val scene = ImageComposeScene(1200, 1000, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    EncorePage(summary, EncoreRange.Week, { ranges += it }, "9 Nov \u2013 15 Nov", null, next, {})
+                    EncorePage(shown, EncoreRange.Week, { ranges += it }, "9 Nov \u2013 15 Nov", null, next, { exported++ },
+                        onOpenItem = { opened += it })
                 }
             }
         }
@@ -87,13 +93,46 @@ class EncorePageTest {
         assertEquals("4 day streak \u00b7 30% new to you \u00b7 80% finished, not skipped", factsLine(summary))
     }
 
-    @Test fun theTopSwitchChangesTheRows() = withPage { r ->
+    @Test fun theTopListsSitSideBySideAndOpenTheirRows() = withPage { r ->
         r.settle()
-        assertTrue(r.text("Song 1") != null, "songs start: ${r.scene.renderedText()}")
-        r.click(r.text("Artists") ?: error("the Artists chip"))
+        val songs = r.text("Top songs") ?: error("Top songs: ${r.scene.renderedText()}")
+        val artists = r.text("Top artists") ?: error("Top artists")
+        assertTrue(r.text("Top albums") != null, "Top albums")
+        assertTrue(kotlin.math.abs(songs.boundsInRoot.top - artists.boundsInRoot.top) <= 1f &&
+            songs.boundsInRoot.left < artists.boundsInRoot.left, "side by side")
+        assertTrue(r.text("Song 1") != null && r.text("Artist 1") != null, "both lists show at once")
+        r.click(r.text("Artist 1") ?: error("the artist row"))
         r.settle()
-        assertTrue(r.text("Artist 1") != null, "the artist rows replace the songs")
-        assertTrue(r.text("Song 1") == null, "the song rows are gone")
+        assertEquals(listOf("a1"), opened.map { it.key }, "the row opens its artist")
+    }
+
+    @Test fun theHeadlineHasItsTilesAndSaveCsvIsAPill() = withPage { r ->
+        r.settle()
+        listOf("42 plays", "12 songs", "6 artists").forEach { assertTrue(r.described(it) != null, "the tile $it") }
+        r.click(r.described("Save CSV") ?: error("the Save CSV pill"))
+        r.settle()
+        assertEquals(1, exported, "Save CSV exports")
+        assertTrue(r.described("Encore options") == null, "no options menu")
+    }
+
+    @Test fun aQuietPeriodKeepsTheChipsAndOffersHome() = withPage(shown = summary.copy(plays = 0, listenedMs = 0L)) { r ->
+        r.settle()
+        assertTrue(r.text("Week") != null, "the chips stay: ${r.scene.renderedText()}")
+        assertTrue(r.text("Your Encore is quiet") != null && r.text("Play something") != null, "the empty card")
+    }
+
+    @Test fun thePeriodReadsInWords() {
+        val today = LocalDate.of(2026, 11, 21)
+        assertEquals("This week · 16–22 Nov", encorePeriodWords(EncorePeriod(EncoreRange.Week,
+            LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23)), today))
+        assertEquals("Last week · 9–15 Nov", encorePeriodWords(period, today))
+        assertEquals("27 Oct – 2 Nov", encorePeriodWords(EncorePeriod(EncoreRange.Week,
+            LocalDate.of(2026, 10, 27), LocalDate.of(2026, 11, 3)), today))
+        assertEquals("Today", encorePeriodWords(EncorePeriod(EncoreRange.Day, today, today.plusDays(1)), today))
+        assertEquals("October 2026", encorePeriodWords(EncorePeriod(EncoreRange.Month,
+            LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1)), today))
+        assertEquals("2025", encorePeriodWords(EncorePeriod(EncoreRange.Year, LocalDate.of(2025, 1, 1),
+            LocalDate.of(2026, 1, 1)), today))
     }
 
     @Test fun thePeakLabelNamesTheBusiestHour() = withPage { r ->

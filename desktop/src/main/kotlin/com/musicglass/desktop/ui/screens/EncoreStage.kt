@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
     if(error!=null)RiffText(error!!,color=RiffColors.muted,modifier=modifier)
     val prior=period.previous()?.takeIf{historyStart?.let{start->it.end.isAfter(start)}==true}
     EncorePage(summary=summary,range=range,onRange={range=it;anchor=today},
-        periodLabel=if(range==EncoreRange.All)"All time"else "${period.start} \u2013 ${period.end.minusDays(1)}",
+        periodLabel=encorePeriodWords(period,today),
         onPrevious=prior?.let{{anchor=it.start;range=it.range}},
         onNext=period.next(today)?.let{next->{anchor=next.start;range=next.range}},
         onExportCsv={
@@ -39,5 +39,14 @@ import kotlinx.coroutines.withContext
                     scope.launch{try{withContext(Dispatchers.IO){DesktopEncoreExport.write(file,value,"csv",false)}}catch(_:Exception){}}
                 }
             }
-        },modifier=modifier)
+        },modifier=modifier,
+        onOpenHome={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))},
+        // Encore markup, change 4: a song plays, an artist or album opens.
+        onOpenItem={item->when(item.kind){
+            EncoreKind.SONG->scope.launch{source.encoreTrack(item.key)?.let{dispatch(DesktopCommand.PlayTrack(it))}}
+            EncoreKind.ARTIST->dispatch(if(item.key.startsWith("id:"))DesktopCommand.BrowseProvider(item.key.removePrefix("id:"))
+                else DesktopCommand.OpenArtistDetail("artist:${item.title}"))
+            EncoreKind.ALBUM->dispatch(DesktopCommand.OpenAlbumDetail("album:${item.title}:${item.subtitle}"))
+            else->Unit
+        }})
 }

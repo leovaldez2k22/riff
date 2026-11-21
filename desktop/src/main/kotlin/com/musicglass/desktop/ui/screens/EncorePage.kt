@@ -1,59 +1,57 @@
 package com.musicglass.desktop
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.data.encore.*
 import java.time.LocalDate
 
-/** Recovery R4.18 (vision 4.1, G37-G39, M6/M35/M39): Encore, calm and one thing at a time. */
+/**
+ * Recovery R4.18 (vision 4.1, G37-G39, M6/M35/M39): Encore, rebuilt on the owner's Encore markup of 21 November 2026.
+ * The window's full width with the title alone and a Save CSV pill; soft period chips with a friendly period between the
+ * arrows; the listening time with the personality line beside three number tiles; Top songs, artists and albums side by
+ * side, each row playing or opening what it names; open sections with 28 sp headings (the calendar across the page
+ * beside Peak hours, milestones as badges, where it played from); and, when quiet, the shared card at the left.
+ */
 @Composable
 internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (EncoreRange) -> Unit,
     periodLabel: String, onPrevious: (() -> Unit)?, onNext: (() -> Unit)?, onExportCsv: () -> Unit,
     extra: @Composable (EncoreSummary) -> Unit = {}, modifier: Modifier = Modifier,
-    onOpenHome: () -> Unit = {}) {
-    val motion = LocalMotionPolicy.current
-    var kind by remember { mutableStateOf("song") }
-    var menu by remember { mutableStateOf(false) }
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.screenEdge),
+    onOpenHome: () -> Unit = {}, onOpenItem: (EncoreItem) -> Unit = {}) {
+    val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
+    RiffLazyColumn(modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge,
+            bottom = RiffPlayerBar.clearance),
         verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         item(key = "encore-header") {
-            Row(Modifier.fillMaxWidth().riseIn(0), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    RiffText("Encore", style = RiffPage.title)
-                    RiffText("Your listening, kept on this computer", style = RiffText.body, color = RiffColors.muted)
+            // Change 1: the title alone, and Save CSV out of the ⋮ menu.
+            Column(Modifier.fillMaxWidth().riseIn(0), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    RiffText("Encore", style = RiffPage.title, modifier = Modifier.weight(1f))
+                    if (summary != null && !summary.empty) EncorePill("Save CSV", RiffIcons.Download, onExportCsv)
                 }
-                Box {
-                    RiffIconButton(RiffIcons.More, "Encore options") { menu = true }
-                    RiffMenuPopup(listOf(
-                        MenuAction("csv", "Save CSV", RiffIcons.Download) { onExportCsv(); menu = false }
-                    ), expanded = menu, onDismiss = { menu = false })
+                // Change 2: soft chips, and the period in words between its arrows.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    RiffChipGroup(listOf("Day", "Week", "Month", "Year", "All time"), range.ordinal,
+                        onSelect = { onRange(EncoreRange.entries[it]) }, soft = true)
+                    Box(Modifier.weight(1f))
+                    RiffIconButton(RiffIcons.ChevronLeft, "Previous period", enabled = onPrevious != null) { onPrevious?.invoke() }
+                    RiffText(periodLabel, style = RiffText.body.copy(fontWeight = FontWeight.SemiBold))
+                    RiffIconButton(RiffIcons.ChevronRight, "Next period", enabled = onNext != null) { onNext?.invoke() }
                 }
-            }
-        }
-        item(key = "encore-period") {
-            Row(Modifier.fillMaxWidth().riseIn(1), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                RiffTabs(listOf("Day", "Week", "Month", "Year", "All time"), range.ordinal,
-                    { onRange(EncoreRange.entries[it]) }, "encore-range",
-                    modifier = Modifier.widthIn(max = RiffDesktop.dialogWidth))
-                RiffIconButton(RiffIcons.ChevronLeft, "Previous period", enabled = onPrevious != null) { onPrevious?.invoke() }
-                RiffText(periodLabel, style = RiffText.body, color = RiffColors.muted)
-                RiffIconButton(RiffIcons.ChevronRight, "Next period", enabled = onNext != null) { onNext?.invoke() }
             }
         }
         if (summary == null) {
@@ -61,89 +59,69 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
             return@RiffLazyColumn
         }
         if (summary.empty) {
+            // Change 6: the chips above stay; the shared card lines up at the left.
             item { RiffEmptyState(RiffIcons.Encore, "Your Encore is quiet",
-                "Play music to build your Encore. Episodes are not included.", "Open Home", onOpenHome) }
+                "Play some music and this ${rangeWord(range)} fills in. Episodes aren't counted.", "Play something",
+                onOpenHome, alignStart = true) }
             return@RiffLazyColumn
         }
         item(key = "encore-number") {
+            // Change 3: the time and who you were, beside three number tiles.
             val counted = animateCountUp(summary.listenedMs, summary.period.toString())
-            Column(Modifier.riseIn(0), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                RiffText("This ${rangeWord(range)} you listened for", style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
-                    color = RiffColors.muted)
-                RiffText(encoreNumberText(counted.value), style = RiffPage.encoreNumber)
-                RiffText("${counted(summary.plays, "play")} across ${counted(summary.songs, "song")} and ${counted(summary.artists, "artist")}.",
-                    style = RiffText.body.copy(fontSize = RiffEncoreText.sentence), maxLines = 3)
-                summary.personality?.let { personality ->
-                    RiffText(personalitySentence(personality), style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
-                        color = RiffColors.pink, maxLines = 2)
+            Row(Modifier.fillMaxWidth().riseIn(1), verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                Column(Modifier.weight(RiffEncoreText.headlineWeight), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    RiffText("This ${rangeWord(range)} you listened for", style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
+                        color = RiffColors.muted)
+                    RiffText(encoreNumberText(counted.value), style = RiffPage.encoreNumber)
+                    summary.personality?.let { personality ->
+                        RiffText(personalitySentence(personality), style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
+                            color = RiffColors.pink, maxLines = 2)
+                    }
+                    RiffText(factsLine(summary), style = RiffText.body, color = RiffColors.muted, maxLines = 2)
                 }
-                RiffText(factsLine(summary), style = RiffText.body, color = RiffColors.muted, maxLines = 2)
+                EncoreTile(summary.plays, "play", Modifier.weight(1f))
+                EncoreTile(summary.songs, "song", Modifier.weight(1f))
+                EncoreTile(summary.artists, "artist", Modifier.weight(1f))
             }
         }
-        item(key = "encore-side") {
+        item(key = "encore-tops") {
+            // Change 4: the three lists side by side, each row playing or opening what it names.
             Row(Modifier.fillMaxWidth().riseIn(2), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap),
                 verticalAlignment = Alignment.Top) {
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                    .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        RiffTabs(listOf("Songs", "Artists", "Albums"),
-                            listOf("song", "artist", "album").indexOf(kind), { kind = listOf("song", "artist", "album")[it] },
-                            "encore-top-kind")
-                        AnimatedContent(targetState = kind, label = "encore top",
-                            transitionSpec = {
-                                fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
-                                    fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
-                            }) { selected ->
-                            Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                                summary.top(selected).take(5).forEachIndexed { index, item ->
-                                    Row(Modifier.fillMaxWidth().height(RiffSpace.listRow), verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                                        RiffText("${index + 1}", style = RiffText.subtitle, color = RiffColors.muted)
-                                        item.artwork?.let { url ->
-                                            Box(Modifier.size(RiffSpace.listArtwork)
-                                                .clip(RoundedCornerShape(RiffRadius.artwork))
-                                                .trackArtwork(encoreArtworkSong(item, url), requestPixels = 128))
-                                        }
-                                        Column(Modifier.weight(1f)) {
-                                            RiffText(item.title, style = RiffText.body)
-                                            RiffText("${counted(item.plays, "play")}", style = RiffText.subtitle, color = RiffColors.muted)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                listOf("song" to "Top songs", "artist" to "Top artists", "album" to "Top albums").forEach { (kind, title) ->
+                    Column(Modifier.weight(1f).testTag("encore_top:$kind"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        RiffText(title, style = RiffSearch.sectionHeading)
+                        val items = summary.top(kind).take(ENCORE_TOP_ROWS)
+                        if (items.isEmpty()) RiffText("Nothing yet.", color = RiffColors.muted)
+                        items.forEachIndexed { index, item -> EncoreTopRow(index, item) { onOpenItem(item) } }
                     }
-                }
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                    .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block)) {
-                    PeakHours(summary)
                 }
             }
         }
         item(key = "encore-lower") {
+            // Change 5: open sections with Search's headings instead of glass cards.
             Column(Modifier.fillMaxWidth().riseIn(3), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card))
-                    .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block)) {
-                    RiffText("Listening habits", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
-                    Spacer(Modifier.height(RiffSpace.item))
-                    if (summary.calendar.isNotEmpty()) EncoreCalendar(summary.calendar)
-                    else RiffText("Listening history starts inside this period.", color = RiffColors.muted)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap),
+                    verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(RiffEncoreText.calendarWeight), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        RiffText("Listening habits", style = RiffSearch.sectionHeading)
+                        if (summary.calendar.isNotEmpty()) EncoreCalendar(summary.calendar)
+                        else RiffText("Listening history starts inside this period.", color = RiffColors.muted)
+                    }
+                    Box(Modifier.weight(1f)) { PeakHours(summary) }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap),
                     verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                        .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block),
-                        verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        RiffText("Milestones", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
-                        summary.milestones.forEach { milestone ->
-                            RiffText(milestoneLabel(milestone), style = RiffText.body, color = RiffColors.muted)
-                        }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        RiffText("Milestones", style = RiffSearch.sectionHeading)
                         if (summary.milestones.isEmpty()) RiffText("Keep listening to reach the first one.", color = RiffColors.muted)
+                        else Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                            summary.milestones.forEach { milestone -> EncoreBadge(milestoneLabel(milestone)) }
+                        }
                     }
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(RiffRadius.card))
-                        .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.block),
-                        verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        RiffText("Where it played from", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        RiffText("Where it played from", style = RiffSearch.sectionHeading)
                         SourceBars(summary.habits.sources)
                     }
                 }
@@ -153,25 +131,139 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
     }
 }
 
+/** How many rows each top list shows. */
+internal const val ENCORE_TOP_ROWS = 5
+
+/** The period between Encore's arrows in words: "This week · 16–22 Nov", "October 2026", "2025". */
+internal fun encorePeriodWords(period: EncorePeriod, today: LocalDate): String {
+    val last = period.end.minusDays(1)
+    fun day(d: LocalDate) = "${d.dayOfMonth} ${d.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)}"
+    val current = !today.isBefore(period.start) && today.isBefore(period.end)
+    return when (period.range) {
+        EncoreRange.All -> "All time"
+        EncoreRange.Day -> when {
+            current -> "Today"
+            period.start == today.minusDays(1) -> "Yesterday"
+            else -> day(period.start) + if (period.start.year != today.year) " ${period.start.year}" else ""
+        }
+        EncoreRange.Week -> {
+            val span = if (period.start.month == last.month) "${period.start.dayOfMonth}–${day(last)}"
+                else "${day(period.start)} – ${day(last)}"
+            val name = when {
+                current -> "This week"
+                !today.isBefore(period.end) && today.isBefore(period.end.plusDays(7)) -> "Last week"
+                else -> null
+            }
+            listOfNotNull(name, span + if (last.year != today.year) " ${last.year}" else "").joinToString(" · ")
+        }
+        EncoreRange.Month -> {
+            val month = "${period.start.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK)} ${period.start.year}"
+            if (current) "This month · $month" else month
+        }
+        EncoreRange.Year -> if (current) "This year · ${period.start.year}" else "${period.start.year}"
+    }
+}
+
+/** A soft filled pill with an icon, like the shelves' More. */
+@Composable
+private fun EncorePill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(Modifier.height(RiffHome.arrow).clip(RoundedCornerShape(RiffRadius.pill))
+        .background(RiffColors.white.copy(alpha = RiffHome.softFill))
+        .riffClickable(focusShape = RoundedCornerShape(RiffRadius.pill), role = Role.Button, label = label, onClick = onClick)
+        .semantics { contentDescription = label }.padding(horizontal = RiffHome.morePad),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffLibrary.playGlyph))
+        RiffText(label, style = RiffText.subtitle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white)
+    }
+}
+
+/** A milestone reached, as a small soft badge. */
+@Composable
+private fun EncoreBadge(label: String) {
+    Box(Modifier.clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+        .padding(horizontal = RiffHome.morePad, vertical = RiffSpace.tight)) {
+        RiffText(label, style = RiffText.subtitle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white)
+    }
+}
+
+/** One of the headline's number tiles: the count large, the word below. */
+@Composable
+private fun EncoreTile(count: Int, noun: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha = RiffHome.softFill))
+        .padding(RiffEncoreText.tilePad).semantics { contentDescription = counted(count, noun) }) {
+        RiffText("%,d".format(count), style = RiffText.sectionHeading.copy(fontSize = RiffEncoreText.tileNumber,
+            fontWeight = FontWeight.Bold))
+        RiffText(if (count == 1) noun else "${noun}s", style = RiffText.body, color = RiffColors.muted)
+    }
+}
+
+/** A top-list row: its rank, picture (round for an artist), name and plays. A click plays or opens it. */
+@Composable
+private fun EncoreTopRow(index: Int, item: EncoreItem, onOpen: () -> Unit) {
+    val shape = if (item.kind == EncoreKind.ARTIST) CircleShape else RoundedCornerShape(RiffRadius.artwork)
+    Row(Modifier.fillMaxWidth().height(RiffCollection.row).clip(RoundedCornerShape(RiffRadius.artwork))
+        .riffClickable(role = Role.Button, label = item.title, onClick = onOpen).padding(horizontal = RiffSpace.tight),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        RiffText("${index + 1}", style = RiffText.subtitle.copy(fontFeatureSettings = RiffText.TABULAR), color = RiffColors.muted,
+            modifier = Modifier.width(RiffSpace.block))
+        Box(Modifier.size(RiffEncoreText.topArt).clip(shape).background(RiffColors.white.copy(alpha = RiffHome.placeholder))) {
+            item.artwork?.let { url -> Box(Modifier.matchParentSize().trackArtwork(encoreArtworkSong(item, url), requestPixels = 128)) }
+        }
+        Column(Modifier.weight(1f)) {
+            RiffText(item.title, style = RiffText.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            RiffText(listOfNotNull(item.subtitle.takeIf { item.kind != EncoreKind.ARTIST && it.isNotBlank() },
+                counted(item.plays, "play")).joinToString(" · "), style = RiffText.subtitle, color = RiffColors.muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Sixteen weeks of listening across the section's width, with weekday labels and a month label where one starts. */
 @Composable
 private fun EncoreCalendar(days: Map<java.time.LocalDate, Long>) {
     val last = days.keys.maxOrNull() ?: return
     val first = last.minusDays(111)
     val top = days.values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-    Column(verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
-        RiffText(first.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US),
-            style = RiffText.subtitle, color = RiffColors.muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(RiffEncoreText.calendarGap)) {
-            (0 until 16).forEach { week ->
-                Column(verticalArrangement = Arrangement.spacedBy(RiffEncoreText.calendarGap)) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = RiffEncoreText.calendarGap
+        val cell = ((maxWidth - RiffEncoreText.weekdayWidth) / 16 - gap)
+            .coerceIn(RiffEncoreText.calendarCell, RiffEncoreText.calendarMaxCell)
+        Column(verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
+            Row {
+                Spacer(Modifier.width(RiffEncoreText.weekdayWidth))
+                (0 until 16).forEach { week ->
+                    val start = first.plusDays(week * 7L)
+                    val label = if (week == 0 || start.month != start.minusDays(7).month)
+                        start.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US) else ""
+                    Box(Modifier.width(cell + gap)) {
+                        if (label.isNotEmpty()) RiffText(label, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1,
+                            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+                    }
+                }
+            }
+            Row {
+                Column(Modifier.width(RiffEncoreText.weekdayWidth), verticalArrangement = Arrangement.spacedBy(gap)) {
                     repeat(7) { day ->
-                        val date = first.plusDays((week * 7 + day).toLong())
-                        val value = days[date] ?: 0L
-                        val alpha = if (value > 0) (RiffOpacity.hover + RiffOpacity.strong * value / top).coerceIn(0f, 1f)
-                        else RiffOpacity.border
-                        Box(Modifier.size(RiffEncoreText.calendarCell).clip(RoundedCornerShape(RiffEncore.cellCorner))
-                            .background(RiffColors.white.copy(alpha = alpha))
-                            .semantics { contentDescription = "$date" })
+                        val name = first.plusDays(day.toLong()).dayOfWeek
+                        Box(Modifier.height(cell), contentAlignment = Alignment.CenterStart) {
+                            if (day % 2 == 0) RiffText(name.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK),
+                                style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    (0 until 16).forEach { week ->
+                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                            repeat(7) { day ->
+                                val date = first.plusDays((week * 7 + day).toLong())
+                                val value = days[date] ?: 0L
+                                val alpha = if (value > 0) (RiffOpacity.hover + RiffOpacity.strong * value / top).coerceIn(0f, 1f)
+                                else RiffOpacity.border
+                                Box(Modifier.size(cell).clip(RoundedCornerShape(RiffEncore.cellCorner))
+                                    .background(RiffColors.white.copy(alpha = alpha))
+                                    .semantics { contentDescription = "$date" })
+                            }
+                        }
                     }
                 }
             }
@@ -190,7 +282,7 @@ private fun PeakHours(summary: EncoreSummary) {
     }
     val most = hours.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-        RiffText("Peak at ${"%02d".format(peak)}:00", style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
+        RiffText("Peak at ${"%02d".format(peak)}:00", style = RiffSearch.sectionHeading)
         Row(Modifier.fillMaxWidth().height(RiffDesktop.chartHeight), verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(RiffDesktop.hairline)) {
             hours.forEachIndexed { hour, value ->
@@ -199,6 +291,9 @@ private fun PeakHours(summary: EncoreSummary) {
                     .clip(RoundedCornerShape(RiffDesktop.microInset))
                     .background(if (hour == peak) RiffColors.pink else RiffColors.white.copy(alpha = RiffOpacity.selected)))
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("00", "06", "12", "18", "23").forEach { RiffText(it, style = RiffText.subtitle, color = RiffColors.muted) }
         }
     }
 }
@@ -213,7 +308,7 @@ private fun SourceBars(sources: Map<String, Int>) {
                 label = "source bar").value
             Column(verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    RiffText(name, style = RiffText.subtitle, color = RiffColors.muted)
+                    RiffText(name, style = RiffText.body)
                     RiffText("${(count * 100 / total)}%", style = RiffText.subtitle, color = RiffColors.muted)
                 }
                 Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline)
