@@ -74,7 +74,7 @@ class CatalogPageTest {
         podcastChips, 0, PageState.Ready(listOf(ProviderHomeSection("Shows for you", listOf(podcast)))),
         endLink = "Find a podcast") { r ->
         r.settle()
-        assertTrue(r.text("Shows and episodes for you").isNotEmpty(), "the subtitle")
+        assertTrue(r.text("Shows and episodes for you").isEmpty(), "the subtitle repeated the title (markup, change 1)")
         val positions = podcastChips.map { label ->
             label to (r.text(label).firstOrNull() ?: error("missing chip $label: ${r.scene.renderedText()}"))
         }
@@ -88,7 +88,8 @@ class CatalogPageTest {
     @Test fun radioChipsAreFeaturedAllThenTheCatalogsOrder() = compose("Radio", "Live now on YouTube",
         radioCategories, 0, PageState.Empty) { r ->
         r.settle()
-        assertTrue(r.text("Live now on YouTube").isNotEmpty(), "the subtitle")
+        assertTrue(r.text("Live now on YouTube").isEmpty(), "no subtitle")
+        assertTrue(r.text("No items yet").isNotEmpty(), "the empty card: ${r.scene.renderedText()}")
         assertEquals(listOf("Featured", "All"), radioCategories.take(2))
         val positions = radioCategories.map { label ->
             label to (r.text(label).firstOrNull() ?: error("missing chip $label"))
@@ -132,5 +133,42 @@ class CatalogPageTest {
                 "and searches for podcasts: $calls")
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    /** Owner, 21 November 2026 (Podcasts and Radio markup): episodes as rows, Radio's On air card, and the empty wording. */
+    @Test fun episodeShelvesShowAsRowsInTwoColumns() = compose("Podcasts", "", podcastChips, 0,
+        PageState.Ready(listOf(ProviderHomeSection("Latest episodes", (1..6).map { episode.copy(title = "Ep $it", videoId = "ep-$it") })))) { r ->
+        r.settle()
+        assertEquals(2, r.nodes().count { it.config.getOrNull(SemanticsProperties.TestTag) == "episode_column" })
+        assertTrue(r.tagged("pick:Ep 1") != null, "an episode row")
+        assertTrue(r.tagged("tile:Ep 1") == null, "not a square tile")
+        assertTrue(isEpisodeShelf(listOf(episode, episode, podcast)))
+        assertTrue(!isEpisodeShelf(listOf(podcast, episode)))
+    }
+
+    @Test fun theEmptyCardNamesTheCategory() {
+        val empty = CatalogEmpty("shows", "Search podcasts")
+        assertEquals("No shows yet", empty.heading(null))
+        assertEquals("No shows in Tech yet", empty.heading("Tech"))
+    }
+
+    @Test fun radioOpensOnTheFirstLiveStation() = withOffscreenUi { ui ->
+        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+            RiffTheme(true) {
+                CompositionLocalProvider(LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full),
+                    LocalArtworkRepository provides null) {
+                    RadioStage(PageState.Ready(listOf(ProviderHomeSection("Live now", listOf(video, live, live.copy(title = "Jazz", videoId = "live-2"))))),
+                        "Featured", {})
+                }
+            }
+        }
+        try {
+            val rig = Rig(scene, mutableListOf())
+            rig.settle()
+            assertTrue(rig.tagged("on_air") != null, "the On air card: ${scene.renderedText()}")
+            assertTrue(rig.text("On air · Live").isNotEmpty(), "its line")
+            assertTrue(rig.tagged("tile:Lofi Girl") == null, "the station is not repeated in its shelf")
+            assertTrue(rig.tagged("tile:Jazz") != null, "the other station stays")
+        } finally { scene.close() }
     }
 }

@@ -81,13 +81,7 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
                         if(shown)Box(Modifier.matchParentSize().background(Color.Black.copy(alpha=RiffHome.hoverDarken)))
                     }
                     // R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge.
-                    if(card.kind==CatalogKind.Live)Box(Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap)
-                        .clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
-                        .padding(horizontal=RiffHome.livePadX,vertical=RiffHome.livePadY)
-                        .testTag("live_badge:${card.title}")) {
-                        RiffText("LIVE",style=RiffText.subtitle.copy(fontSize=RiffHome.liveSize,
-                            fontWeight=androidx.compose.ui.text.font.FontWeight.Bold),color=RiffColors.white)
-                    }
+                    if(card.kind==CatalogKind.Live)RiffLiveBadge(card.title,Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
                     if(playAlpha>0f)Box(Modifier.align(Alignment.BottomEnd).padding(RiffSpace.item)
                         .size(RiffHome.hoverPlay).grafics(playAlpha,playScale)) {
                         RiffTooltip("Play ${card.title}") { CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
@@ -117,4 +111,13 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
 /** The play circle's fade and scale without touching the tile's geometry (M41: 0.9 -> 1, no lift). */
 private fun Modifier.grafics(alpha: Float, scale: Float) = this.graphicsLayer {
     this.alpha = alpha; scaleX = scale; scaleY = scale
+}
+
+/** R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge, on tiles and the On air card alike. */
+@Composable internal fun RiffLiveBadge(title:String,modifier:Modifier=Modifier) {
+    Box(modifier.clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
+        .padding(horizontal=RiffHome.livePadX,vertical=RiffHome.livePadY).testTag("live_badge:$title")) {
+        RiffText("LIVE",style=RiffText.subtitle.copy(fontSize=RiffHome.liveSize,
+            fontWeight=androidx.compose.ui.text.font.FontWeight.Bold),color=RiffColors.white)
+    }
 }

@@ -17,5 +17,6 @@ import androidx.compose.ui.Modifier
         onEndLink = {
             dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
             dispatch(DesktopCommand.SubmitSearch("live music"))
-        }, modifier = modifier)
+        }, modifier = modifier, empty = CatalogEmpty("stations", "Search live music",
+            "Try another category, or search for live music."), onAir = true)
 }

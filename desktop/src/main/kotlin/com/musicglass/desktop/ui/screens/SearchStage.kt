@@ -290,21 +290,23 @@ private data class SearchCatalogBody(
  * Owner, 21 November 2026 (Search markup, change 3): the top result as a wide card - the artwork on the left, a big
  * name and its kind line, and a round white Play beside them - so the songs no longer squeeze in beside a tall card.
  */
-@Composable private fun SearchTopCard(card:ProviderHomeCard,dispatch:HostCommandSink) {
+@Composable internal fun SearchTopCard(card:ProviderHomeCard,dispatch:HostCommandSink,line:String=topResultLine(card),
+    tag:String="search_top") {
     val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
         else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))};Unit}
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card))
         .riffGlass(RiffGlassRole.Card,RoundedCornerShape(RiffRadius.card))
-        .riffClickable(label=card.title,onClick=action).testTag("search_top")
+        .riffClickable(label=card.title,onClick=action).testTag(tag)
         .padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
         Box(Modifier.size(RiffSearch.wideArt)
             .clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.card))) {
             Box(Modifier.matchParentSize().trackArtwork(card.song()))
+            if(card.kind==CatalogKind.Live)RiffLiveBadge(card.title,Modifier.align(Alignment.TopStart).padding(RiffHome.liveGap))
         }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText(card.title,style=RiffText.headline.copy(fontSize=RiffSearch.wideName),maxLines=2)
-            RiffText(topResultLine(card),style=RiffText.body,color=RiffColors.muted,maxLines=2)
+            RiffText(line,style=RiffText.body,color=RiffColors.muted,maxLines=2)
         }
         Box(Modifier.size(RiffSearch.widePlay).clip(CircleShape).background(RiffColors.white)
             .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None,

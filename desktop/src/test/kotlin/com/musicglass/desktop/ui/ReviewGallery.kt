@@ -69,6 +69,14 @@ internal object ReviewGallery {
         List(6) { card(8 + it, CatalogKind.Album, songs[(it + 3) % songs.size].first, "Album · " + songs[(it + 3) % songs.size].second) } +
         List(5) { card(16 + it, CatalogKind.Artist, songs[(it + 5) % songs.size].second, "Artist · 2.4M subscribers") } +
         List(4) { card(24 + it, CatalogKind.Playlist, listOf("Night moves", "Late night jazz", "Night shift", "Midnight city")[it], "Playlist · Riff") }
+    /** Podcasts and Radio as the provider sends them: shows, episodes and live stations. */
+    internal val podcasts = listOf(
+        ProviderHomeSection("Shows for you", List(8) { card(30 + it, CatalogKind.Podcast, listOf("The Deep End", "Signal & Noise", "Night Owls", "Slow Science", "Long Story", "Field Notes", "Small Hours", "Two Coffees")[it], "Podcast · Riff Studios") }),
+        ProviderHomeSection("Latest episodes", List(8) { card(38 + it, CatalogKind.Episode, "Episode ${120 - it}: " + listOf("Sound of cities", "Why we hum", "Tape culture", "The quiet loud", "Night radio", "Folk revival", "Synth history", "Studio lore")[it], "Episode · 48 min") }),
+        ProviderHomeSection("Trending in Tech", List(8) { card(46 + it, CatalogKind.Podcast, listOf("Bits Daily", "Patch Notes", "Kernel", "Byte Size", "Open Source", "Latency", "Dev Hour", "Stack")[it], "Podcast · Tech") }))
+    internal val radio = listOf(
+        ProviderHomeSection("Live now", List(8) { card(54 + it, CatalogKind.Live, listOf("lofi beats to study to", "jazz café radio", "synthwave 24/7", "deep house live", "rain & piano", "ambient drift", "chillhop", "classical calm")[it], "${(it + 2) * 3}K watching") }),
+        ProviderHomeSection("Lofi & chill", List(8) { card(62 + it, CatalogKind.Live, "Lofi station ${it + 1}", "${it + 1}K watching") }))
     internal val home = listOf(
         ProviderHomeSection("Listen again", listOf(
             card(0, CatalogKind.Album, "Night drive", "Album · Riff Soundscapes"), card(1, CatalogKind.Playlist, "Evening rotation", "Alex · 42 tracks"),
