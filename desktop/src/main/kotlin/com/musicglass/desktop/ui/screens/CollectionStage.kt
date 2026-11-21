@@ -12,9 +12,13 @@ import androidx.compose.ui.Modifier
     RiffSwap(state,{it.kind to it.id to it.page::class},Modifier,"album page"){shown->
         if(!CollectionStatus(shown,dispatch)) {
             val shownKeys=shown.tracks.indices.map{"${songSelectionKey(shown.tracks[it])}:${shown.offset+it}"}
+            // Owner, 21 November 2026 (collection markup, change 6): the artist's other albums in this library.
+            val catalog=LocalDesktopCatalog.current
+            val more=androidx.compose.runtime.remember(catalog,shown.subtitle,shown.id){moreByArtist(catalog,shown.subtitle,shown.id,shown.title)}
             CollectionPage(CollectionPageModel(kind="album",title=shown.title,subtitle=shown.subtitle,tracks=shown.tracks,
                 description="",color=shown.tracks.firstOrNull()?.dominantColor?:RiffColors.raised,count=shown.count,
-                ownPlaylist=false,keys=shownKeys),dispatch,
+                ownPlaylist=false,keys=shownKeys,moreTitle="More by ${shown.subtitle}",more=more,
+                onOpenMore={dispatch(DesktopCommand.OpenAlbumDetail(it.key))}),dispatch,
                 onPlay={dispatch(DesktopCommand.PlayTrack(it))},
                 onPlayCollection={tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},
                 onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
@@ -37,3 +41,8 @@ internal fun PlaylistDetailStage(playlist:PlaylistItem?,dispatch:HostCommandSink
         onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
     }
 }
+
+/** The artist's other albums in the library, by name; none when the artist line is blank. */
+internal fun moreByArtist(catalog:DesktopCatalog,artist:String,albumId:String,title:String):List<LibraryTile> =
+    if(artist.isBlank())emptyList() else albumTiles(catalog).zip(catalog.albums)
+        .filter{(_,album)->album.artist.equals(artist,ignoreCase=true)&&album.id!=albumId&&album.title!=title}.map{it.first}

@@ -36,11 +36,15 @@ internal object RiffCollection {
     val playHeight = 56.dp
     val playGlyph = 26.dp
     val playText = 20.sp
-    /** The controls row and Download all songs never run wider than this. */
-    val controlsWidth = 440.dp
+    /** The controls row never runs wider than this (owner, 21 November: Play and four round buttons). */
+    val controlsWidth = 500.dp
     val downloadHeight = 44.dp
     val outline = 1.dp
     const val outlineAlpha = .45f
+    /** Owner, 21 November 2026 (collection markup): the list's column header and the More by shelf's tiles. */
+    val headerRow = 36.dp
+    const val albumWeight = .8f
+    val moreTile = 160.dp
     /** The song list starts below the top bar. */
     val listTop = 56.dp
     /** Stacked (a narrow window), the cover band takes this share of the page's height. */
