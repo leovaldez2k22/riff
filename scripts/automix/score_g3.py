@@ -4,7 +4,8 @@ Usage: python scripts/automix/score_g3.py <set.json> <pcm folder> <marks.json> <
 
 G3 passes when, on the set, after fix 1.1:
 - (a) the same song's head and tail tempos agree within 0.5 % for 90 % of steady songs;
-- (b) beat times are within 10 ms of the reference for 90 % of beats.
+- (b) beat times are within 20 ms of the reference for 90 % of beats (owner, 21 November: restated from 10 ms, since
+  the reference sits on its own 20 ms frames and within 10 ms only counted the same frame).
 
 (a) reads the app's own tempo per window (`bpm`, the line fitted over the longest steady run). Steady songs are the
 set's "steady" group, both windows with a tempo. Also given: the same where the reference's own head and tail agree
@@ -12,7 +13,7 @@ within 0.5 % (a line fitted to its beats the same way), since a song that change
 (b) matches each reference beat one to one with the app's nearest beat within 70 ms (score_beats.py's window), in
 windows whose tempo is right (Acc1, within 4 %): a beat at the wrong metrical level is a tempo miss, not a timing one.
 The error is |app - reference|. The reference (Beat This!, the full model) sits on its own 20 ms frames, so it is
-itself up to 10 ms from the true beat; the share within 20 ms is given beside the one within 10 ms.
+itself up to 10 ms from the true beat; the share within 10 ms is given beside the target's 20 ms.
 """
 import json
 import os
@@ -72,7 +73,7 @@ def main(set_path, pcm, marks_path, report_path, estimate=None):
             if len(ref) >= 8 and bpm is not None and tempo_match(60 / statistics.median(b - a for a, b in zip(ref, ref[1:])), bpm):
                 e = errors(ref, est)
                 beat_errors += e
-                per_window.append((n, part, len(ref), len(e), sum(x <= 10 for x in e)))
+                per_window.append((n, part, len(ref), len(e), sum(x <= 20 for x in e)))
         (h, rh), (t, rt) = tempos["head"], tempos["tail"]
         songs_rows.append(dict(n=n, file=song["file"], group=song["group"], head=h, tail=t, ref_head=rh, ref_tail=rt,
                                app_agrees=agree(h, t), ref_agrees=agree(rh, rt)))
@@ -91,8 +92,8 @@ def main(set_path, pcm, marks_path, report_path, estimate=None):
              "| Measure | Result | Target |", "|---|---|---|",
              f"| (a) head and tail tempo within 0.5 %, steady songs | {a} of {len(steady)} ({pct(a, len(steady))}) | 90 % |",
              f"| (a) the same, where the reference's own head and tail agree | {a_ref} of {len(ref_steady)} ({pct(a_ref, len(ref_steady))}) | (context) |",
-             f"| (b) beats within 10 ms of the reference | {within10} of {total} ({pct(within10, total)}) | 90 % |",
-             f"| (b) beats within 20 ms (the reference's own frame) | {within20} of {total} ({pct(within20, total)}) | (context) |",
+             f"| (b) beats within 20 ms of the reference (one of its frames) | {within20} of {total} ({pct(within20, total)}) | 90 % |",
+             f"| (b) beats within 10 ms (the same frame as the reference) | {within10} of {total} ({pct(within10, total)}) | (context) |",
              f"| (b) error median, 95th percentile | {statistics.median(beat_errors):.1f} ms, {q[18]:.1f} ms |" if q else "| (b) error | n/a |",
              f"| (b) windows scored (tempo right) | {len(per_window)} |  |", "",
              "## (a) Steady songs whose head and tail disagree", "",
@@ -102,8 +103,8 @@ def main(set_path, pcm, marks_path, report_path, estimate=None):
         if not s["app_agrees"]:
             lines.append(f"| {s['n']} | {f(s['head'])} | {f(s['tail'])} | {f(s['ref_head'])} | {f(s['ref_tail'])} | "
                          f"{'yes' if s['ref_agrees'] else 'no'} | {s['file']} |")
-    lines += ["", "## (b) Windows with the fewest beats within 10 ms", "",
-              "| # | Part | Reference beats | Matched | Within 10 ms |", "|---|---|---|---|---|"]
+    lines += ["", "## (b) Windows with the fewest beats within 20 ms", "",
+              "| # | Part | Reference beats | Matched | Within 20 ms |", "|---|---|---|---|---|"]
     for n, part, refs, matched, ok in sorted(per_window, key=lambda w: w[4] / max(w[3], 1))[:12]:
         lines.append(f"| {n} | {part} | {refs} | {matched} | {ok} ({pct(ok, matched)}) |")
     open(report_path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
