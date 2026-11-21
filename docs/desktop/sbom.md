@@ -22,6 +22,7 @@ This is a manually maintained inventory, not a complete generated/audited SBOM. 
 | **Kotlinx Coroutines** | 1.11.0 | JetBrains | Apache-2.0 | Asynchronous IO, clock flows, IPC streaming | `kotlinx-coroutines-core-jvm` |
 | **Java Native Access (JNA)** | 5.19.1 | JNA Contributors | Apache-2.0 / LGPL-2.1 | Win32 interop (DwmSetWindowAttribute, SetThreadExecutionState) | `net.java.dev.jna:jna:5.19.1` |
 | **Inter Variable Font** | Android-identical bundled binary | Rasmus Andersson | SIL Open Font License 1.1 | Optical typography and interface rendering | `app/src/main/res/font/inter_variable.ttf` (SHA-256 validated) |
+| **Satoshi Variable Font** | Fontshare download, 21 November 2026 | Indian Type Foundry | ITF Free Font License 2.0 (embedding allowed, no redistribution or modification) | Interface typography (owner, 21 November 2026) | `local-fonts/Satoshi-Variable.ttf`, git-ignored; SHA-256 `02ad131926aa46d282b6af73ad2bcaecb0ec6ef3b830a2f08dcabef44f1140ff` |
 | **Kyant Backdrop** | 2.0.1 | Kyant (`io.github.kyant0`) | Apache-2.0 | Compose Multiplatform liquid glass (R3.22 spike; the app keeps its own glass until the owner accepts the spike) | `gradle/verification-metadata.xml`; `licenses/KYANT-BACKDROP-APACHE-2.0.txt` |
 | **Kyant Shapes** | 1.2.1 | Kyant (`io.github.kyant0`) | Apache-2.0 | Backdrop's companion shapes library, pulled in by it | `gradle/verification-metadata.xml`; `licenses/KYANT-BACKDROP-APACHE-2.0.txt` |
 

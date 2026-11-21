@@ -1,7 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.musicglass.desktop
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -9,9 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,6 +83,20 @@ import kotlinx.coroutines.withContext
 }
 
 @Composable internal fun BlendQr(text:String,modifier:Modifier=Modifier.fillMaxWidth().aspectRatio(1f)){
-    val bitmap=remember(text){val m=blendMatrix(text);opaqueArtworkBitmap(IntArray(m.width*m.height){if(m[it%m.width,it/m.width])0xff000000.toInt()else 0xffffffff.toInt()},m.width,m.height)}
-    Image(bitmap,"Your Riff Blend code",modifier.background(Color.White).testTag("blend_code"),filterQuality=FilterQuality.None)
+    val matrix=remember(text){blendMatrix(text)}
+    // Every module is a whole number of pixels, centred on white. Scaled as one bitmap, a 100-song code came out with
+    // modules of 2 and 3 pixels that read or failed by where the panel put it (Satoshi moved it 8 px, 21 November 2026).
+    Canvas(modifier.background(Color.White).testTag("blend_code").semantics{contentDescription="Your Riff Blend code"}){
+        val cell=kotlin.math.floor(minOf(size.width,size.height)/matrix.width).coerceAtLeast(1f)
+        val left=kotlin.math.floor((size.width-cell*matrix.width)/2);val top=kotlin.math.floor((size.height-cell*matrix.height)/2)
+        for(y in 0 until matrix.height){
+            var x=0
+            while(x<matrix.width){
+                if(!matrix[x,y]){x++;continue}
+                val start=x;while(x<matrix.width&&matrix[x,y])x++
+                drawRect(Color.Black,androidx.compose.ui.geometry.Offset(left+start*cell,top+y*cell),
+                    androidx.compose.ui.geometry.Size((x-start)*cell,cell))
+            }
+        }
+    }
 }
