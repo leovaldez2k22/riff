@@ -1097,6 +1097,25 @@ Each item here **depends on the gate of section 8** and must not start before it
   instrumental parts as separate lanes: vocals of the outgoing song out first, drums-and-bass bridge. Needs the
   mixer.
 - Acceptance: rated above the EQ transition by 0.5 on pairs with vocal clashes (the research report's 3.1).
+- Design (owner, 21 November: separate just before the blend, only on vocal clashes, Automix only):
+  - When: an Automix plan whose vocal clash the planner could not avoid (`vocalBeats` over `VOCAL_CLASH_BEATS`, no
+    echo-out), once the blend's start is within `STEMS_AHEAD_MS` (60 s) of the outgoing song's position. Spleeter ran
+    at about a quarter of real time on the phone (a whole song in 55–65 s, 20 Nov), so two windows of at most 26 s
+    take about 15 s. Not while Sing is on (its instrumental already has no vocals), a Sing preparation runs, or the
+    phone is too hot.
+  - What: the outgoing window [start − 1 s, end + 1 s] and the incoming one [entry − 1 s, entry + blend + 1 s],
+    decoded from the file or the cache as the analysis reads them, separated in memory (`SingChain`), kept as the
+    decoded samples and their vocals (song less instrumental). Nothing is written to storage. A stream whose window
+    is not in the cache is left to today's blend.
+  - How it plays: `StemLaneProcessor`, after Sing in both songs' chains, takes away (1 − g) of the vocals, where g
+    is 1 → 0 over the first 40 % of the blend for the outgoing song and 0 → 1 from 50 % to 90 % for the incoming one,
+    so the outgoing vocals go first and a bar or so of the two instrumentals bridges them. The blend's actual span is
+    read from its lanes (a late start is shorter than the plan). It lines the played samples up with the decoded ones
+    within ±5 ms on the first sounding buffer (the 1 ms Opus offset after a seek, 2.6) and stops, gliding back, if
+    they then differ by more than −20 dB. Armed by the lanes hook, disarmed when the blend ends or is cancelled;
+    windows not ready by then are today's blend (`blend_stems why=late`).
+  - Not needed: the mixer. Each song's chain already has its own processor in both the two-player blend and shape C,
+    so this works in release builds too.
 
 ---
 

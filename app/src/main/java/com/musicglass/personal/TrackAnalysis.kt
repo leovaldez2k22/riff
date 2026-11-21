@@ -200,6 +200,19 @@ internal object TrackAnalysis {
         decode({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) },
             { duration -> (duration * atShare.coerceIn(0.0, 1.0)).toLong().coerceAtMost((duration - lengthMs).coerceAtLeast(0)) }, lengthMs, null, makeSink = sink)
 
+    /**
+     * Automix plan 4.4 (Riff+): [lengthMs] from [fromMs] of a song on the phone, decoded into the [sink] made for its
+     * rate, channels and start. The song's length, or null when nothing could be decoded.
+     */
+    fun span(context: Context, source: Uri, fromMs: Long, lengthMs: Long, sink: (rate: Int, channels: Int, startMs: Long) -> PcmSink): Long? =
+        decode({ PlatformDemuxer(MediaExtractor().also { it.setDataSource(context, source, null) }) }, { fromMs }, lengthMs, null, makeSink = sink)
+
+    /** The same from a stream's bytes in the cache ([cachedSource], [cachedHead] or, [partial], [cachedPrefix]). */
+    fun span(context: Context, cached: CachedTail, knownDurationMs: Long?, fromMs: Long, lengthMs: Long, partial: Boolean,
+             sink: (rate: Int, channels: Int, startMs: Long) -> PcmSink): Long? = cached.source.use { bytes ->
+        decode({ Media3Demuxer(MediaExtractorCompat(context).also { it.setDataSource(bytes) }) }, { fromMs }, lengthMs, knownDurationMs, partial, sink)
+    }
+
     private fun envelope(open: () -> Demuxer, fromMs: Long, lengthMs: Long, knownDurationMs: Long?, model: BeatAnalysis?, beats: Boolean,
                          partial: Boolean = false, vocals: ((Int, Int, Long) -> VocalReader?)? = null): TrackEnvelope? {
         var builder: EnvelopeBuilder? = null
