@@ -97,4 +97,17 @@ class BlendLanesTest {
         val dueAt = rate / 4
         assertTrue("heard ${heardAt - dueAt} frames from its sample", abs(heardAt - dueAt) <= rate / 1_000)
     }
+
+    @Test fun theOutgoingLaneGlidesToItsFirstCutAndTheIncomingOneDoesNot() {
+        val cut = .92f
+        val out = BlendLanes(10_000_000, 1_000, floatArrayOf(cut, .5f), leadInUs = 1_000_000)
+        assertEquals(1f, out.gainAt(8_000_000.0), 0f)
+        assertEquals(1f, out.gainAt(9_000_000.0), 0f)
+        assertEquals(1f + (cut - 1f) / 2, out.gainAt(9_500_000.0), 1e-6f)
+        assertEquals(cut, out.gainAt(10_000_000.0), 0f)
+        val incoming = BlendLanes(10_000_000, 1_000, floatArrayOf(0f, .5f))
+        assertEquals(0f, incoming.gainAt(9_500_000.0), 0f)
+        assertEquals(LANE_LEAD_IN_US, blendLanes(200_000, 6_000, 0, null, shelved = false).outgoing.leadInUs)
+        assertEquals(0L, blendLanes(200_000, 6_000, 0, null, shelved = false).incoming.leadInUs)
+    }
 }

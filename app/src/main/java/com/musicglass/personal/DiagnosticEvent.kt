@@ -49,7 +49,7 @@ internal class DiagnosticEvent private constructor(val text: String) {
             "handover_delta_ms", "lead_ms", "meet_ms",
             // 4.2, shape C (debug builds): the deck's places, in frames or song milliseconds.
             "deck", "start_ms", "entry_ms", "end_ms", "out_frame", "end_at", "ring_first", "ring_last", "first_frame", "place",
-            "written", "late_frames", "missing_frames", "next", "tap_rate", "track_rate")
+            "written", "late_frames", "missing_frames", "next", "tap_rate", "track_rate", "main_db", "deck_db", "step_db")
         private val booleans = setOf(
             "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
             "name", "owner_changed", "photo", "play_when_ready", "playing", "po_token", "power_save", "premium_hint", "preprocessed", "smart", "songs_chip",

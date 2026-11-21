@@ -15,10 +15,20 @@ package com.musicglass.personal
 internal class BlendLanes(val startUs: Long, val stepUs: Long, val gain: FloatArray, val lowCutDb: FloatArray? = null,
     val aboveCutDb: FloatArray? = null,
     /** Automix plan 3.3 (Riff+): the outgoing song's high-pass cutoff in Hz; null where it is not swept. */
-    val highPassHz: FloatArray? = null) {
-    init { require(stepUs > 0 && gain.isNotEmpty()) }
+    val highPassHz: FloatArray? = null,
+    /**
+     * 4.2: the outgoing song's lane glides from 1 to its first gain over this much before [startUs]. With one output
+     * the outgoing song is deck B's from the handover, seconds before the blend, and a cut at the lane's start (3.2's
+     * headroom) read from there on was a step of up to 0.7 dB on loud songs. 0 for the incoming song, silent before.
+     */
+    val leadInUs: Long = 0) {
+    init { require(stepUs > 0 && gain.isNotEmpty() && leadInUs >= 0) }
     val endUs: Long get() = startUs + (gain.size - 1) * stepUs
-    fun gainAt(us: Double): Float = at(gain, us)
+    fun gainAt(us: Double): Float {
+        if (leadInUs == 0L || us >= startUs) return at(gain, us)
+        val share = ((us - (startUs - leadInUs)) / leadInUs).coerceIn(0.0, 1.0).toFloat()
+        return 1f + (gain[0] - 1f) * share
+    }
     fun lowCutAt(us: Double): Float = lowCutDb?.let { at(it, us) } ?: 0f
     fun aboveCutAt(us: Double): Float = aboveCutDb?.let { at(it, us) } ?: 0f
     /** 3.3: the high-pass cutoff at [us], 0 when there is none. */
@@ -82,8 +92,11 @@ internal fun blendLanes(endMs: Long, overlapMs: Long, entryMs: Long, plan: Smart
     // 3.2: where the two songs' peaks would sum past full scale, both are turned down together.
     plan?.peaks?.let { applyHeadroom(outGain, inGain, outFrom, entryMs, it, boost) }
     val step = BLEND_LANE_STEP_MS * 1_000
-    return BlendLanePair(BlendLanes(outFrom * 1_000, step, outGain, outLow, outAbove, highPass), BlendLanes(entryMs * 1_000, step, inGain, inLow, inAbove))
+    return BlendLanePair(BlendLanes(outFrom * 1_000, step, outGain, outLow, outAbove, highPass, LANE_LEAD_IN_US), BlendLanes(entryMs * 1_000, step, inGain, inLow, inAbove))
 }
+
+/** 4.2: how long before its blend the outgoing song's gain glides to its lane's first value ([BlendLanes.leadInUs]). */
+internal const val LANE_LEAD_IN_US = 1_000_000L
 
 /** Automix plan 1.2 (AM-25): how far down an echo-out's incoming song comes in, while the first echoes ring. */
 internal const val ECHO_ENTRY_TRIM_DB = -1.5f

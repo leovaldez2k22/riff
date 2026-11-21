@@ -2,6 +2,7 @@ package com.musicglass.personal
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Automix plan 4.2's prototype (shape C): the arithmetic of one output for two songs. */
@@ -86,5 +87,13 @@ class DeckMixTest {
         assertEquals(480_050L, tap.songAt(50))
         assertEquals(30L, tap.songAt(130))
         assertEquals(140L, tap.outFrames)
+    }
+
+    @Test fun theLevelIsInDecibelsBelowFullScaleAndSilenceHasNone() {
+        val half = ShortArray(400) { if (it % 2 == 0) 16384 else -16384 }
+        assertEquals(-6.02, levelDb(half, 0, half.size)!!, 0.01)
+        val quarter = ShortArray(400) { if (it % 2 == 0) 8192 else -8192 }
+        assertEquals(-6.02, levelDb(quarter, 0, 400)!! - levelDb(half, 0, 400)!!, 0.01)
+        assertNull(levelDb(ShortArray(400), 0, 400))
     }
 }
