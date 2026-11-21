@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.yield
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -86,16 +87,17 @@ class CollectionPageTest {
         assertTrue(cover.boundsInRoot.width >= 959f, "the cover spans the page")
     }
 
-    @Test fun theHeaderRunsTitleDetailsButtonsAndDescription() = withPage(playlist) { r ->
+    /** Owner, 21 November 2026 (collection markup, change 3): the description is one line between details and buttons. */
+    @Test fun theHeaderRunsTitleDetailsDescriptionAndButtons() = withPage(playlist) { r ->
         r.settle()
         val title = r.text("Evening rotation").firstOrNull() ?: error("the title")
         val details = r.text("Playlist \u00b7 ${tracks.size} songs \u00b7 ${formatDuration(tracks.sumOf { it.durationMs })}")
             .firstOrNull() ?: error("the details: ${r.scene.renderedText()}")
         val play = r.text("Play").firstOrNull() ?: error("the Play pill")
         val description = r.text("A local playlist for the evening.").firstOrNull() ?: error("the description")
-        assertTrue(title.boundsInRoot.top < details.boundsInRoot.top && details.boundsInRoot.top < play.boundsInRoot.top &&
-            play.boundsInRoot.top < description.boundsInRoot.top,
-            "title, details, buttons, description: ${title.boundsInRoot} ${details.boundsInRoot} ${play.boundsInRoot} ${description.boundsInRoot}")
+        assertTrue(title.boundsInRoot.top < details.boundsInRoot.top && details.boundsInRoot.top < description.boundsInRoot.top &&
+            description.boundsInRoot.top < play.boundsInRoot.top,
+            "title, details, description, buttons: ${title.boundsInRoot} ${details.boundsInRoot} ${play.boundsInRoot} ${description.boundsInRoot}")
     }
 
     @Test fun downloadIsOnPlaylistsOnly() = withPage(playlist) { r ->
@@ -103,9 +105,10 @@ class CollectionPageTest {
         assertTrue(r.described("Download all songs") != null, "a playlist offers Download all songs")
     }
 
-    @Test fun albumsHaveNoDownload() = withPage(album) { r ->
+    @Test fun albumsDownloadToo() = withPage(album) { r ->
         r.settle()
-        assertTrue(r.described("Download all songs") == null, "an album has no Download all songs")
+        // Owner, 21 November 2026 (collection markup, change 2): one action row on both pages.
+        assertTrue(r.described("Download all songs") != null, "an album downloads too")
         assertTrue(r.text("Lana Del Rey").isNotEmpty(), "the album shows its artist line")
     }
 
@@ -166,9 +169,24 @@ class CollectionPageTest {
         withPage(playlist.copy(ownPlaylist = false)) { r -> r.settle(); assertTrue(r.described("Save") != null, "an account playlist can be saved") }
     }
 
-    @Test fun theListCountsSongsWithoutAnEmptySelection() = withPage(playlist) { r ->
+    @Test fun theListHasAColumnHeaderAndNoRepeatedCount() = withPage(playlist) { r ->
         r.settle()
-        assertTrue(r.text("${tracks.size} songs").isNotEmpty(), "the count: ${r.scene.renderedText()}")
+        assertTrue(r.tagged("collection_header") != null, "the column header")
+        assertTrue(r.text("Album").isNotEmpty() && r.text("Time").isNotEmpty(), "a playlist's columns: ${r.scene.renderedText()}")
+        assertTrue(r.text("${tracks.size} songs").isEmpty(), "the count is in the details only: ${r.scene.renderedText()}")
         assertTrue(r.scene.renderedText().none { it.contains("selected") }, "no '0 selected'")
+        assertTrue(r.described("Search field") == null, "the search field opens from its icon")
+        r.click(r.described("Search this playlist") ?: error("the search icon"))
+        r.settle()
+        assertTrue(r.described("Search field") != null, "the icon opens the field")
+    }
+
+    @Test fun moreByArtistListsTheArtistsOtherAlbums() {
+        val songs = FixtureTracks.all.take(3).mapIndexed { i, t -> t.copy(id = "m$i", artist = "Same", album = "Album $i") }
+        val catalog = DesktopCatalog(songs, songs, emptyList())
+        val first = catalog.albums.first()
+        val more = moreByArtist(catalog, "Same", first.id, first.title)
+        assertEquals(catalog.albums.size - 1, more.size, "every other album by the artist: $more")
+        assertTrue(moreByArtist(catalog, "", first.id, first.title).isEmpty())
     }
 }

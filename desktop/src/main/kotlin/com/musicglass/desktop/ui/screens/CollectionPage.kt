@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -40,6 +41,8 @@ internal data class CollectionPageModel(
     val description: String, val color: Color, val count: Long, val ownPlaylist: Boolean,
     val playlistId: String? = null, val keys: List<String> = emptyList(),
     val artwork:SongItem?=null,val onLoadMore:(()->Unit)?=null,
+    /** Change 6: the artist's other albums, shown under a short list. */
+    val moreTitle:String="",val more:List<LibraryTile> = emptyList(),val onOpenMore:(LibraryTile)->Unit={},
 )
 
 /**
@@ -208,35 +211,23 @@ private fun CollectionOverTitle(model: CollectionPageModel, details: String, sav
             color = RiffColors.white, modifier = Modifier.riseIn(0))
         RiffText(details, style = RiffText.body.copy(fontSize = RiffCollection.detailSize), color = RiffColors.muted,
             modifier = Modifier.riseIn(1))
-        // As on the phone: round Shuffle, the big white Play, round Save; then Download all songs. The desktop adds ⋮.
+        // Owner, 21 November 2026 (collection markup, change 3): the description is one quiet line under the details;
+        // a click opens all of it, so no separate More link floats beside it.
+        if (model.description.isNotBlank()) RiffText(model.description, style = RiffText.body, color = RiffColors.muted,
+            maxLines = 1, modifier = Modifier.riseIn(1).widthIn(max = RiffCollection.controlsWidth)
+                .riffClickable(label = "Description", onClick = onDescription).testTag("collection_description"))
+        // Change 2: one row on both pages - the big white Play first, then round Shuffle, Download, Save and More.
         Row(Modifier.riseIn(2).padding(top = RiffCollection.detailGap).widthIn(max = RiffCollection.controlsWidth),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffCollection.buttonGap)) {
-            CollectionPill("Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) }
             PlayPill(model, onPlayCollection, Modifier.weight(1f))
+            CollectionPill("Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) }
+            if (model.tracks.isNotEmpty()) CollectionPill("Download all songs", RiffIcons.Download) {
+                model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } }
             // Your own playlist is already saved here, so it has no Save.
             if (!model.ownPlaylist) CollectionPill(if(partial)"Save loaded songs"else"Save", RiffIcons.Add,
                 enabled=model.tracks.isNotEmpty()) {saving=true}
             CollectionPill("More", RiffIcons.More, onBounds = onMoreBounds, onClick = onMore)
-        }
-        if (model.kind == "playlist" && model.tracks.isNotEmpty()) Box(Modifier.riseIn(3)
-            .widthIn(max = RiffCollection.controlsWidth).fillMaxWidth().height(RiffCollection.downloadHeight)
-            .clip(RoundedCornerShape(RiffRadius.pill))
-            .border(RiffCollection.outline, RiffColors.white.copy(alpha = RiffCollection.outlineAlpha), RoundedCornerShape(RiffRadius.pill))
-            .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role = Role.Button, label = "Download all songs", onClick = {
-                model.tracks.forEach { dispatch(DesktopCommand.DownloadTrack(it)) } })
-            .semantics { contentDescription = "Download all songs" }, contentAlignment = Alignment.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RiffIcon(RiffIcons.Download, tint = RiffColors.white, modifier = Modifier.size(RiffSearch.playGlyph))
-                Spacer(Modifier.width(RiffSpace.item))
-                RiffText("Download all songs", style = RiffText.body, color = RiffColors.white)
-            }
-        }
-        if (model.description.isNotBlank()) Row(Modifier.riseIn(4).widthIn(max = RiffCollection.controlsWidth),
-            verticalAlignment = Alignment.Top) {
-            RiffText(model.description, style = RiffText.body, color = RiffColors.muted, maxLines = 2,
-                modifier = Modifier.weight(1f))
-            RiffLink("More", onDescription)
         }
     }
 }
@@ -276,9 +267,34 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
     onSearch: (String) -> Unit, sort: TrackSort, onSort: () -> Unit, onPlay: (SongItem) -> Unit,
     dispatch: HostCommandSink, snapshot: HostSnapshot?, modifier: Modifier, top: androidx.compose.ui.unit.Dp = RiffCollection.listTop,
     onSortBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}) {
+    var searching by remember { mutableStateOf(search.isNotEmpty()) }
+    val selection = LocalRowSelection.current
+    val picked = selection?.selected?.size ?: 0
     Column(modifier.fillMaxSize().padding(top = top)) {
-        Row(Modifier.fillMaxWidth().height(RiffDesktop.iconTarget).padding(horizontal = RiffCollection.overPad),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        // Owner, 21 November 2026 (collection markup, change 4): a thin column header carries Search and Sort as icons,
+        // instead of an always-open search field and a second "12 songs" line.
+        Row(Modifier.fillMaxWidth().height(RiffCollection.headerRow).padding(horizontal = RiffCollection.overPad)
+            .testTag("collection_header"), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            Box(Modifier.size(RiffCollection.mark))
+            RiffText("#", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.artwork),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            RiffText("Title", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.weight(1f))
+            if (model.kind == "playlist") RiffText("Album", style = RiffText.subtitle, color = RiffColors.muted,
+                modifier = Modifier.weight(RiffCollection.albumWeight))
+            RiffText("Time", style = RiffText.subtitle, color = RiffColors.muted, modifier = Modifier.width(RiffCollection.lengthWidth),
+                textAlign = androidx.compose.ui.text.style.TextAlign.End)
+            Row(Modifier.width(RiffCollection.more * 2 + RiffSpace.item), horizontalArrangement = Arrangement.End) {
+                HeaderIcon(if (model.kind == "album") "Search this album" else "Search this playlist", RiffIcons.Search) {
+                    searching = !searching; if (!searching) onSearch("") }
+                Box(Modifier.onGloballyPositioned { onSortBounds(it.boundsInWindow()) }) { HeaderIcon("Sort", RiffIcons.Sort, onClick = onSort) }
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = RiffCollection.overPad).height(RiffCollection.one)
+            .background(RiffColors.white.copy(alpha = RiffSearch.dividerAlpha)))
+        if (searching || search.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = RiffCollection.overPad,
+            end = RiffCollection.overPad, top = RiffSpace.item).height(RiffDesktop.iconTarget),
+            verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.widthIn(max = RiffCollection.searchWidth).weight(1f).height(RiffDesktop.iconTarget)
                 .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
                 .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
@@ -287,18 +303,15 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                 BasicTextField(search, onSearch, singleLine = true, textStyle = RiffText.subtitle.copy(color = RiffColors.white),
                     cursorBrush = SolidColor(RiffColors.pink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier.fillMaxWidth().semantics {
-                        contentDescription = if (model.kind == "album") "Search this album" else "Search this playlist" })
-            }
-            Box {
-                CollectionPill("Sort", RiffIcons.Sort, size = RiffDesktop.iconTarget, onBounds = onSortBounds, onClick=onSort)
+                        contentDescription = if (model.kind == "album") "Search field" else "Search field" })
             }
         }
-        val selection = LocalRowSelection.current
-        val picked = selection?.selected?.size ?: 0
-        RiffText(if (picked > 0) "$picked of ${counted(model.tracks.size, "song")} selected"
-            else if (search.isNotBlank()) "${rows.size} of ${counted(model.tracks.size, "song")}" else "${counted(model.tracks.size, "song")}",
+        // The count returns only when it says something the details do not: a search's matches or a selection.
+        if (picked > 0 || search.isNotBlank()) RiffText(if (picked > 0) "$picked of ${counted(model.tracks.size, "song")} selected"
+            else "${rows.size} of ${counted(model.tracks.size, "song")}",
             style = RiffText.subtitle, color = RiffColors.muted,
-            modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item, bottom = RiffSpace.item))
+            modifier = Modifier.padding(start = RiffCollection.overPad, end = RiffCollection.overPad, top = RiffSpace.item))
+        Spacer(Modifier.height(RiffSpace.tight))
         RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = RiffPlayerBar.footprint + RiffSpace.item)) {
             items(rows, key = { model.keys.getOrNull(it.index)?:"${it.value.scope}:${it.value.id}:${it.index}" }) { row ->
@@ -306,7 +319,28 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                     onPlay = onPlay, dispatch = dispatch)
             }
             model.onLoadMore?.let{load->item{RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
+            // Change 6: under the songs, the artist's other albums, so a short album does not leave the side empty.
+            if (model.more.isNotEmpty() && search.isBlank()) item(key = "more-by") {
+                Column(Modifier.fillMaxWidth().padding(start = RiffCollection.overPad, end = RiffCollection.overPad,
+                    top = RiffSpace.section).testTag("more_by"), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                    RiffText(model.moreTitle, style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
+                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                        model.more.forEach { tile -> Box(Modifier.width(RiffCollection.moreTile)) { LibraryTileCard(tile) { model.onOpenMore(tile) } } }
+                    }
+                }
+            }
         }
+    }
+}
+
+/** A small round icon in the list's header. */
+@Composable
+private fun HeaderIcon(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Box(Modifier.size(RiffCollection.more).clip(CircleShape)
+        .riffClickable(focusShape = CircleShape, role = Role.Button, label = label, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        RiffIcon(icon, tint = RiffColors.muted, modifier = Modifier.size(RiffSearch.playGlyph))
     }
 }
 
@@ -337,7 +371,9 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
             .padding(horizontal = RiffCollection.overPad), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Box(Modifier.size(RiffCollection.mark), contentAlignment = Alignment.Center) {
-                if (playing) Box(Modifier.size(RiffDesktop.detailGap).clip(CircleShape).background(RiffColors.pink))
+                // Change 5: the song that is playing is marked and its name turns pink.
+                if (playing) RiffIcon(RiffIcons.Volume, tint = RiffColors.pink, modifier = Modifier.size(RiffCollection.mark),
+                    label = "Playing")
                 else if (liked) RiffIcon(RiffIcons.likeFilled, tint = RiffColors.pink,
                     modifier = Modifier.size(RiffSearch.playGlyph), label = "Liked")
             }
@@ -346,9 +382,12 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
             } else Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
                 .trackArtwork(song, requestPixels = 96))
             Column(Modifier.weight(1f)) {
-                RiffText(song.title, style = RiffText.body)
+                RiffText(song.title, style = RiffText.body, color = if (playing) RiffColors.pink else RiffColors.white)
                 RiffText(song.artist, style = RiffText.subtitle, color = RiffColors.muted)
             }
+            // A playlist mixes albums, so it shows which one each song is from.
+            if (model.kind == "playlist") RiffText(song.album, style = RiffText.subtitle, color = RiffColors.muted,
+                modifier = Modifier.weight(RiffCollection.albumWeight))
             RiffText(formatDuration(song.durationMs), style = RiffText.subtitle, color = RiffColors.muted,
                 modifier = Modifier.width(RiffCollection.lengthWidth),
                 textAlign = androidx.compose.ui.text.style.TextAlign.End)
