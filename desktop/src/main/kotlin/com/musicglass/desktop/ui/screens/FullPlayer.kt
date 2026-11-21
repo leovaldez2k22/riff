@@ -246,7 +246,8 @@ internal fun RiffFullPlayer(
                     RiffGlassMenuRow(if (state.sleepText != null) "Sleep timer · ${state.sleepText}" else "Sleep timer",
                         RiffIcons.Timer) { menuOpen = false; sheet = "sleep" }
                     RiffGlassMenuRow("Playback speed", RiffIcons.Play) { menuOpen = false; sheet = "speed" }
-                    RiffGlassMenuRow("Equalizer", null) { menuOpen = false; sheet = "eq" }
+                    // Overnight walk, 22 November 2026: the two rows without an icon started their words under the icons.
+                    RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq) { menuOpen = false; sheet = "eq" }
                     RiffMenuGroupLabel("This song")
                     RiffGlassMenuRow("Add to playlist", RiffIcons.Add) { menuOpen = false; addingTo = true }
                     RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank()) {
@@ -267,7 +268,7 @@ internal fun RiffFullPlayer(
                             songShareText(song.title, song.artist, id, false)?.let(copyLink)
                         }
                     }
-                    RiffGlassMenuRow("Stats for nerds", null) {
+                    RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
                         menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
                     }
                 }
