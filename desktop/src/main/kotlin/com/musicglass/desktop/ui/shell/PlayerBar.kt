@@ -92,6 +92,9 @@ internal fun PlayerBar(
     val barShape = RoundedCornerShape(RiffPlayerBar.corner)
     RiffGlassSurface(RiffGlassRole.Dock, Modifier.fillMaxSize()
         .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, barShape), barShape, readPage = true) {
+        // Owner, 21 November 2026 (Home markup, change 5, keeping the glass): a film of its own over the Dock glass, so
+        // a page heading passing behind reads as colour, not as ghost words; the rim still bends the page.
+        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = RiffPlayerBar.FILM)))
         Row(Modifier.fillMaxSize()
             .onGloballyPositioned { barBounds = it.boundsInWindow() }
             .padding(horizontal = RiffDesktop.rowInset), verticalAlignment = Alignment.CenterVertically) {

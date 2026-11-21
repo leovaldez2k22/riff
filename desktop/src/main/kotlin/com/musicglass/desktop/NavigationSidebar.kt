@@ -91,12 +91,15 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     val narrow = narrowProgress > .5f
     // Owner, 20 November 2026 (concept B): a floating card of Kyant liquid glass with a hard rounded edge, replacing the
     // flat sidebar whose wash smeared into the cover beside it.
+    // Owner, 21 November 2026 (Home markup, change 2, keeping the glass): the card ends below its last playlist instead of
+    // running empty to the bottom; a long list still fills the height and scrolls.
     val dockShape = RoundedCornerShape(RiffSidebar.dockCorner)
-    Box(modifier.fillMaxSize().riffGlass(RiffGlassRole.Dock, dockShape, readPage = readsPage)
+    Box(modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top).riffGlass(RiffGlassRole.Dock, dockShape, readPage = readsPage)
         .border(RiffDesktop.hairline, RiffGlassRoles.of(RiffGlassRole.Dock).rim, dockShape)
         .padding(RiffSidebar.panelInset).testTag("sidebar_dock")) {
-        Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = if (narrow) RiffDesktop.compactGap else RiffDesktop.rowInset)) {
                 // The collapse button: top right when wide, centred over the icons on the rail.
                 Row(Modifier.fillMaxWidth().height(RiffSidebar.toggleRow), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (narrow) Arrangement.Center else Arrangement.End) {
@@ -105,13 +108,13 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 }
 
                 // The five destinations, then the divider and every playlist. One lens spans both.
-                Box(Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false).onGloballyPositioned { listOrigin = it.boundsInWindow().topLeft }) {
                     val target = bounds[selectedKey]?.translate(-listOrigin.x, -listOrigin.y)
                     if (target != null) {
                         // While the list scrolls the lens must stay on its row rather than glide after it.
                         RiffSidebarLens(listOf(target), 0, snap = listState.isScrollInProgress)
                     }
-                    RiffLazyColumn(Modifier.fillMaxSize(), state = listState,
+                    RiffLazyColumn(Modifier.fillMaxWidth(), state = listState, wrapHeight = true,
                         verticalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
                         itemsIndexed(destinations, key = { _, route -> "route:${route.name}" }) { _, route ->
                             SidebarDestination(route, route == currentRoute || (route == WorkspaceRoute.Library && currentRoute in LIBRARY_PAGES),
@@ -157,6 +160,7 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                 // Owner, 20 November (bug 12): no account row at the foot of the dock; the top bar's picture opens it.
             }
         }
+    }
     }
 
     // The playlist's menu: Open and Play until the library's own playlist menu arrives in Step 15/20.

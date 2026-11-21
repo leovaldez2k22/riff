@@ -37,11 +37,22 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
  * tile larger; [forcedHover] is the gallery's stand-in for a pointer.
  */
 @Composable internal fun ProviderTile(card:ProviderHomeCard,pinned:Boolean,dispatch:HostCommandSink,compact:Boolean=false,owner:String=com.musicglass.data.Scopes.GUEST,forcedHover:Boolean=false,
-    size: Dp = RiffDesktop.providerTileWidth, nameSize: TextUnit = RiffHome.shelfName) {
+    size: Dp = RiffDesktop.providerTileWidth, nameSize: TextUnit = RiffHome.shelfName, pick: Boolean = false) {
     val extra=listOf(MenuAction("pin",if(pinned)"Unpin from speed dial"else"Pin to speed dial",RiffIcons.Add){dispatch(DesktopCommand.PinHomeCard(card,!pinned))})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
-        if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
+        // Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's rows, artwork beside two lines.
+        if(pick)Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffHome.pickArtCorner)).riffClickable(label=card.title,onClick=action)
+            .semantics{contentDescription=card.title}.testTag("pick:${card.title}"),
+            horizontalArrangement=Arrangement.spacedBy(RiffHome.pickTextGap),verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(RiffHome.pickArt).clip(RoundedCornerShape(RiffHome.pickArtCorner))
+                .background(RiffColors.white.copy(alpha=RiffHome.placeholder)).trackArtwork(card.song(owner)))
+            Column(Modifier.weight(1f)){
+                RiffText(card.title)
+                RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)
+            }
+        }
+        else if(compact)Row(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).riffClickable(label=card.title,onClick=action).padding(RiffSpace.item),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.size(RiffSpace.listArtwork).clip(RoundedCornerShape(RiffRadius.artwork)).trackArtwork(card.song(owner)))
             Column(Modifier.weight(1f)){RiffText(card.title);RiffText(card.subtitle,style=RiffText.subtitle,color=RiffColors.muted)}
         }else {

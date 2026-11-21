@@ -156,6 +156,8 @@ internal object AuditSweep {
             "Album" to at(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = album.id)),
             "Artist" to at(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = artist.id)),
             "HomeRail" to at(WorkspaceRoute.Home).copy(sidebarWidthDp = 72f),
+            // The whole of Home in one picture, down to its last shelf.
+            "HomeTall" to at(WorkspaceRoute.Home),
             "PlaylistRail" to at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")).copy(sidebarWidthDp = 72f),
             "Player" to at(WorkspaceRoute.Home).copy(playerOpen = true),
             "PlayerQueue" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Queue),
@@ -174,6 +176,7 @@ internal object AuditSweep {
         val sizes = listOf(IntSize(800, 600), IntSize(1280, 800), IntSize(1920, 1080))
         val mini = mapOf("MiniCompact" to IntSize(360, 160), "MiniExpanded" to IntSize(360, 460))
         for ((name, snapshot) in screens) {
+            if (name == "HomeTall") { shot(host, name, snapshot, IntSize(1920, 2400), 1f)?.let(files::add); continue }
             val own = mini[name]
             if (own != null) { for (scale in listOf(1f, 1.25f, 1.5f)) shot(host, name, snapshot, own, scale)?.let(files::add); continue }
             for (size in sizes) for (scale in listOf(1f, 1.25f, 1.5f)) shot(host, name, snapshot, size, scale)?.let(files::add)

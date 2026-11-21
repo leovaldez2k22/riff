@@ -32,6 +32,11 @@ internal object RiffPlayerBar {
      * 58 % black veil, which hid the glass.
      */
     val corner = 22.dp
+    /**
+     * Owner, 21 November 2026 (Home markup, change 5): the bar's own film over the Dock glass. With the Dock's 30 % this
+     * makes about 55 %, short of the 58 % veil that hid the glass on 20 November, enough to stop words reading through.
+     */
+    const val FILM = .35f
     val artwork = 52.dp
     val artworkCorner = 8.dp
     /** The seek bar's own limit. */
