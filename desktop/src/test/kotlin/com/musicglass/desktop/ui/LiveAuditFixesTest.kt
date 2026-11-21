@@ -4,6 +4,11 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -58,6 +63,42 @@ class LiveAuditFixesTest {
         assertEquals("", playerArtistLabel("Song • 259M plays"))
         assertEquals("Lana Del Rey", playerArtistLabel("Lana Del Rey • 259M plays"))
         assertEquals("Single", playerArtistLabel("Single"), "a lone word is kept: it may be the artist's name")
+        assertEquals("", playerArtistLabel("Song • 3:49"), "a length is not an artist")
+    }
+
+    @Test fun songsInAnArtistsTopCardTakeThatArtist() {
+        // The live response for "radiohead": the card's songs read "Song • 3:49" and name no artist.
+        fun run(text: String, browse: String? = null, page: String? = null) = buildJsonObject {
+            put("text", text)
+            if (browse != null) putJsonObject("navigationEndpoint") { putJsonObject("browseEndpoint") {
+                put("browseId", browse)
+                if (page != null) putJsonObject("browseEndpointContextSupportedConfigs") {
+                    putJsonObject("browseEndpointContextMusicConfig") { put("pageType", page) } }
+            } }
+        }
+        fun column(vararg runs: JsonObject) = buildJsonObject { putJsonObject("musicResponsiveListItemFlexColumnRenderer") {
+            putJsonObject("text") { put("runs", JsonArray(runs.toList())) } } }
+        fun song(title: String, id: String, vararg byline: JsonObject) = buildJsonObject { putJsonObject("musicResponsiveListItemRenderer") {
+            put("flexColumns", JsonArray(listOf(column(run(title)), column(*byline))))
+            putJsonObject("playlistItemData") { put("videoId", id) }
+        } }
+        val root = buildJsonObject { putJsonObject("contents") { put("items", JsonArray(listOf(
+            buildJsonObject { putJsonObject("musicCardShelfRenderer") {
+                putJsonObject("title") { put("runs", JsonArray(listOf(run("Radiohead", "UCradiohead00000000000", "MUSIC_PAGE_TYPE_ARTIST")))) }
+                putJsonObject("subtitle") { put("runs", JsonArray(listOf(run("Artist • 206M monthly audience")))) }
+                putJsonObject("onTap") { putJsonObject("browseEndpoint") { put("browseId", "UCradiohead00000000000")
+                    putJsonObject("browseEndpointContextSupportedConfigs") { putJsonObject("browseEndpointContextMusicConfig") {
+                        put("pageType", "MUSIC_PAGE_TYPE_ARTIST") } } } }
+                put("contents", JsonArray(listOf(song("Go Slowly", "aaaaaaaaaaa", run("Song"), run(" • "), run("3:49")))))
+            } },
+            song("Creep", "bbbbbbbbbbb", run("Song"), run(" • "), run("3:49")),
+        ))) } }
+        val result = parseDesktopSearchResult(root)
+        assertEquals("Radiohead", result.topResult?.title)
+        val cards = result.cards.associateBy { it.title }
+        assertEquals("Radiohead", cards.getValue("Go Slowly").subtitle)
+        assertEquals("UCradiohead00000000000", cards.getValue("Go Slowly").artistId)
+        assertEquals("", cards.getValue("Creep").subtitle, "a row outside the card is not given the card's artist")
     }
 
     @Test fun filesSortOldestFirst() {
