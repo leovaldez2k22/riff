@@ -147,7 +147,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.Diagnostics -> DiagnosticsStage(hostSnapshot.diagnostics,hostSnapshot.diagnosticsStatus,host::dispatch)
                             WorkspaceRoute.Podcasts -> PodcastsStage(hostSnapshot.podcastFeed,host::dispatch,personalized=hostSnapshot.podcastFeedScope!="guest",owner=hostSnapshot.podcastFeedScope)
                             WorkspaceRoute.Radio -> RadioStage(hostSnapshot.radioFeed,hostSnapshot.radioCategory,host::dispatch)
-                            WorkspaceRoute.AlbumDetail -> AlbumDetailStage(collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty()),host::dispatch)
+                            WorkspaceRoute.AlbumDetail -> { val album=collectionScreenState(hostSnapshot,catalog,"album",shownEntry.args.albumId.orEmpty())
+                                AlbumDetailStage(album,host::dispatch,moreBy=remember(catalog,album.subtitle,album.id){moreByArtist(catalog,album.subtitle,album.id,album.title)}) }
                             WorkspaceRoute.ArtistDetail -> ArtistDetailStage(collectionScreenState(hostSnapshot,catalog,"artist",shownEntry.args.artistId.orEmpty()),catalog.albums.filter{it.id in catalog.artists.firstOrNull{artist->artist.id==shownEntry.args.artistId}?.albums.orEmpty()},collectionPages,host::dispatch)
                             WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             WorkspaceRoute.FocusedPlayer -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch)

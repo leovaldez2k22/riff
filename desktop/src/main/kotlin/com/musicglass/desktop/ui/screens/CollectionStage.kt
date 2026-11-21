@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /** R4.15: the album page on the shared colour layout. The artist line comes from `state.subtitle`. */
-@Composable internal fun AlbumDetailStage(state:CollectionScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+@Composable internal fun AlbumDetailStage(state:CollectionScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier,
+    /** Owner, 21 November 2026 (collection markup, change 6): the artist's other albums, from the caller's catalog. */
+    moreBy:List<LibraryTile> = emptyList()) {
     val keys=state.tracks.indices.map{"${songSelectionKey(state.tracks[it])}:${state.offset+it}"}
     RiffTrackSelectionScope(keys,keys.zip(state.tracks).toMap(),listKey=state.kind to state.id,dispatch=dispatch) {
     // Owner, 21 November 2026: the album fades in from its loading state. The fade sits inside the selection, so loading
@@ -12,12 +14,9 @@ import androidx.compose.ui.Modifier
     RiffSwap(state,{it.kind to it.id to it.page::class},Modifier,"album page"){shown->
         if(!CollectionStatus(shown,dispatch)) {
             val shownKeys=shown.tracks.indices.map{"${songSelectionKey(shown.tracks[it])}:${shown.offset+it}"}
-            // Owner, 21 November 2026 (collection markup, change 6): the artist's other albums in this library.
-            val catalog=LocalDesktopCatalog.current
-            val more=androidx.compose.runtime.remember(catalog,shown.subtitle,shown.id){moreByArtist(catalog,shown.subtitle,shown.id,shown.title)}
             CollectionPage(CollectionPageModel(kind="album",title=shown.title,subtitle=shown.subtitle,tracks=shown.tracks,
                 description="",color=shown.tracks.firstOrNull()?.dominantColor?:RiffColors.raised,count=shown.count,
-                ownPlaylist=false,keys=shownKeys,moreTitle="More by ${shown.subtitle}",more=more,
+                ownPlaylist=false,keys=shownKeys,moreTitle="More by ${shown.subtitle}",more=moreBy,
                 onOpenMore={dispatch(DesktopCommand.OpenAlbumDetail(it.key))}),dispatch,
                 onPlay={dispatch(DesktopCommand.PlayTrack(it))},
                 onPlayCollection={tracks,index->dispatch(DesktopCommand.PlayCollection(tracks,index))},
