@@ -36,6 +36,13 @@ class LiveAuditFixesTest {
         assertTrue(RiffCollection.overPad > 0.dp)
     }
 
+    @Test fun encoreEndsClearOfThePlayerBar() {
+        // Its last row of cards sat under the player bar and could not be scrolled into view.
+        val source = File("src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt").readText()
+        val list = source.lines().single { it.trimStart().startsWith("RiffLazyColumn(modifier.fillMaxSize()") }
+        assertTrue("contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)" in list, list)
+    }
+
     @Test fun filesSortOldestFirst() {
         val directory = Files.createTempDirectory("riff-order").toFile()
         try {
