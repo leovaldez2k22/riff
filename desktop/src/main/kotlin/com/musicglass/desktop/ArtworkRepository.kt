@@ -57,7 +57,7 @@ internal class ArtworkRepository(private val directory:File,private val incoming
             val ref=File(directory,com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$artworkUrl")+".ref")
             val temp=File(directory,"${ref.name}.${java.util.UUID.randomUUID()}.tmp")
             try{temp.writeText(result.key);Files.move(temp.toPath(),ref.toPath(),ATOMIC_MOVE,REPLACE_EXISTING)}finally{temp.delete()}
-            directory.listFiles{file->file.name.endsWith(".ref")}.orEmpty().sortedByDescending{it.lastModified()}.drop(4096).forEach{it.delete()}
+            pruneArtworkRefs(directory,MAX_URL_REFS)
         }
         track.copy(artworkKey=result.key,artworkUrl=track.artworkUrl?.takeUnless{it.startsWith("incoming:")})
     }
@@ -180,9 +180,23 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         error("Cover redirect limit exceeded")
     }
     @Synchronized private fun evictDisk(keep:String){
-        val images=directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.png"))}.orEmpty().sortedBy{it.lastModified()}
+        val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.png"))}.orEmpty())
         var total=images.sumOf{it.length()}
         for(image in images){if(total<=128L*1024*1024)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
     }
 }
+private const val MAX_URL_REFS=4096
+/**
+ * Live audit, 21 November 2026: each downloaded picture used to sort every `.ref` file by date, reading the date inside
+ * the comparator (about 12,000 file reads for 1,200 refs), so both artwork workers spent a second or more per picture
+ * and Home's later shelves stayed grey for over a minute. Now nothing is sorted until there are more refs than [limit],
+ * and each file's date is read once. Returns how many refs it deleted.
+ */
+internal fun pruneArtworkRefs(directory:File,limit:Int):Int{
+    val refs=directory.listFiles{file->file.name.endsWith(".ref")}.orEmpty()
+    if(refs.size<=limit)return 0
+    return oldestFirst(refs).take(refs.size-limit).count{it.delete()}
+}
+/** Files oldest first, each date read once (a date read in the comparator costs a file-system call per comparison). */
+internal fun oldestFirst(files:Array<out File>):List<File> = files.map{it to it.lastModified()}.sortedBy{it.second}.map{it.first}
 private inline fun java.awt.Graphics2D.useGraphics(action:(java.awt.Graphics2D)->Unit){try{action(this)}finally{dispose()}}
