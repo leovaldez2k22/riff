@@ -14,8 +14,8 @@ import java.io.File
 /**
  * Automix 2.7's night acceptance, by hand on the side-by-side debug build: [prepareTheNight] downloads up to
  * [SONGS] songs of the account's saved queue (no song is played, nothing is written to the account), then clears
- * the analyses, so the analysis-ahead job finds work when the phone is idle; [reportTheMorning] counts the downloads
- * whose tail and head are back. Both log to `files/analysis-night.txt`.
+ * the analyses, so the analysis-ahead job finds work when the phone is idle; [reportTheMorning] counts, among the newest
+ * [ANALYSIS_AHEAD_SONGS] downloads (one run's batch), those whose tail and head are back. Both log to `files/analysis-night.txt`.
  */
 class AnalysisNightDeviceTest {
     private val instrumentation get()=InstrumentationRegistry.getInstrumentation()
@@ -50,10 +50,13 @@ class AnalysisNightDeviceTest {
         val analyses=AnalysisStore.get(context)
         val model=effectiveBlendMode(context.getSharedPreferences(CROSSFADE_PREFS,Context.MODE_PRIVATE))==BlendMode.Automix && Edition.plus
         val rows=complete(store)
-        val ready=rows.count {analyses.read("yt:${it.track.videoId}:tail",model)!=null && analyses.read("yt:${it.track.videoId}:head",model)!=null}
-        note("morning downloads=${rows.size} both_windows=$ready")
+        fun ready(row:OfflineSong)=analyses.read("yt:${row.track.videoId}:tail",model)!=null && analyses.read("yt:${row.track.videoId}:head",model)!=null
+        // One run takes the newest [ANALYSIS_AHEAD_SONGS]; the job repeats every 6 h at most, so a short night is one run.
+        val batch=rows.sortedByDescending {it.downloadedAt}.take(ANALYSIS_AHEAD_SONGS)
+        val inBatch=batch.count(::ready)
+        note("morning downloads=${rows.size} both_windows=${rows.count(::ready)} newest=${batch.size} newest_both_windows=$inBatch")
         assertTrue("downloads",rows.isNotEmpty())
-        assertTrue("$ready of ${rows.size} have both windows (90 % wanted)",ready*10>=rows.size*9)
+        assertTrue("$inBatch of the newest ${batch.size} have both windows (90 % wanted)",inBatch*10>=batch.size*9)
     }
 
     private companion object { const val SONGS=20 }
