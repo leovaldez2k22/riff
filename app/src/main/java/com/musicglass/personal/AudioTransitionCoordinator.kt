@@ -215,8 +215,15 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             planSmartTransition(tail, head, onBeat = onBeat, outgoingVocals = vocalsOut, incomingVocals = vocalsIn,
                 outgoingGainDb = gainOut, incomingGainDb = gainIn, shelved = shelved, outgoingSong = songOut, incomingSong = songIn)
         }
-        plan?.let { notePlan(outgoing, incoming, it) }
+        plan?.let { notePlan(outgoing, incoming, it); if (onBeat) stemsAhead(outgoing, incoming, it) }
         return SmartBlend(plan)
+    }
+    /** Automix plan 4.4 (Riff+): a clash the plan could not avoid has its two windows separated, a minute ahead. */
+    private fun stemsAhead(outgoing: MediaItem, incoming: MediaItem, plan: SmartPlan) {
+        if ((plan.vocalBeats ?: 0.0) <= VOCAL_CLASH_BEATS || plan.echo != null) return
+        val main = player() ?: return
+        if (main.currentMediaItem?.mediaId != outgoing.mediaId || plan.startMs - main.currentPosition !in 0..STEMS_AHEAD_MS) return
+        editionAudio.prepareStems(outgoing, main.duration, incoming, plan) { events.append(it) }
     }
     private val planMemo = PlanMemo()
     /**

@@ -18,7 +18,7 @@ class SeekBackBufferTest {
     @Test fun theMainPlayerAndTheCrossfadeTailBothKeepIt() {
         val source = File("src/main/java/com/musicglass/personal")
         for (name in listOf("MusicPlaybackService.kt", "AudioTransitionCoordinator.kt")) {
-            val builders = Regex("""ExoPlayer\.Builder\([^\n]*""").findAll(File(source, name).readText()).map { it.value }.toList()
+            val builders = Regex("""ExoPlayer\.Builder\([\s\S]*?\.build\(\)""") /* the whole builder: 4.2 splits the tail's over lines */.findAll(File(source, name).readText()).map { it.value }.toList()
             assertTrue(name, builders.isNotEmpty())
             builders.forEach { assertTrue("$name: $it", it.contains(if (name == "MusicPlaybackService.kt") ".setLoadControl(riffWholeSongLoadControl(this))" else ".setLoadControl(riffLoadControl())")) }
         }
