@@ -32,10 +32,12 @@ import kotlinx.coroutines.flow.collect
 @Composable internal fun RiffLazyColumn(
     modifier:Modifier=Modifier,state:LazyListState=rememberLazyListState(),contentPadding:PaddingValues=PaddingValues(RiffDesktop.zero),
     reverseLayout:Boolean=false,verticalArrangement:Arrangement.Vertical=Arrangement.Top,
-    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,edgeFade:Boolean=true,content:LazyListScope.()->Unit
+    horizontalAlignment:Alignment.Horizontal=Alignment.Start,userScrollEnabled:Boolean=true,onUserScroll:(()->Unit)?=null,edgeFade:Boolean=true,
+    wrapHeight:Boolean=false,content:LazyListScope.()->Unit
 ) {
+    // [wrapHeight]: the list is only as tall as its rows, up to the space it is given (the sidebar card, 21 November 2026).
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize().then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        LazyColumn((if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
     }
 }
 @Composable internal fun RiffLazyRow(

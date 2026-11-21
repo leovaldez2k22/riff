@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.testTag
 @Composable
 internal fun SpeedDial(cards: List<ProviderHomeCard>, pins: List<ProviderHomeCard>, dispatch: HostCommandSink,
     owner: String = "guest", name: String? = null, picture: (@Composable () -> Unit)? = null, more: (() -> Unit)? = null,
-    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState()) {
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(), endPad: androidx.compose.ui.unit.Dp = RiffDesktop.zero) {
     RiffShelf("Speed dial", state = state, height = RiffHome.speedTile, large = true, picture = picture, overline = name,
-        more = more) {
+        more = more, endPad = endPad) {
         items(cards, key = { it.key() }) { card ->
             ProviderTile(card, pins.any { it.key() == card.key() }, dispatch, owner = owner,
                 size = RiffHome.speedTile, nameSize = RiffHome.tileName)

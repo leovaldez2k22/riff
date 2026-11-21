@@ -67,22 +67,26 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
     ChipControl(text,selected,enabled,Role.Checkbox,onClick,modifier)
 }
 
-/** Several chips where exactly one is selected (radio semantics; arrow keys move while the group has focus). */
-@Composable internal fun RiffChipGroup(labels:List<String>,selected:Int,onSelect:(Int)->Unit,modifier:Modifier=Modifier) {
+/**
+ * Several chips where at most one is selected (radio semantics; arrow keys move while the group has focus). [soft] is
+ * Home's look (owner, 21 November 2026, Home markup change 3): softly filled chips with no glass lens and no check slot,
+ * the chosen one white with dark text. A [selected] outside the labels chooses none.
+ */
+@Composable internal fun RiffChipGroup(labels:List<String>,selected:Int,onSelect:(Int)->Unit,modifier:Modifier=Modifier,soft:Boolean=false) {
     // R4.4: one Control lens glides behind the chips, carrying the selected chip's white face; the chips keep their own
     // Chip glass, and the chosen one skips its face so the lens shows through it.
     val bounds=remember{androidx.compose.runtime.mutableStateMapOf<Int,androidx.compose.ui.geometry.Rect>()}
-    val chosen=selected.coerceIn(0,labels.lastIndex.coerceAtLeast(0))
+    val chosen=if(soft)selected else selected.coerceIn(0,labels.lastIndex.coerceAtLeast(0))
     Box(modifier.onPreviewKeyEvent{event->
             if(event.type!=KeyEventType.KeyDown||labels.isEmpty())false else when(event.key){
                 Key.DirectionRight,Key.DirectionDown->{onSelect((selected+1)%labels.size);true}
-                Key.DirectionLeft,Key.DirectionUp->{onSelect((selected-1+labels.size)%labels.size);true}
+                Key.DirectionLeft,Key.DirectionUp->{onSelect(if(selected<0)labels.lastIndex else (selected-1+labels.size)%labels.size);true}
                 else->false
             }
         }.focusable()) {
         // R4.11/13: one row that scrolls when the chips outgrow the width, as the phone's does.
         Box(Modifier.horizontalScroll(rememberScrollState())) {
-        RiffChipLens(bounds[chosen])
+        if(!soft)RiffChipLens(bounds[chosen])
         Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset),verticalAlignment=Alignment.CenterVertically) {
             labels.forEachIndexed{index,label->
                 val on=index==chosen
@@ -90,7 +94,10 @@ internal enum class ButtonEmphasis { Primary, Secondary, Quiet }
                     .onGloballyPositioned{coords->bounds[index]=coords.boundsInParent()}
                     .riffClickable(role=Role.RadioButton,label=label){onSelect(index)}.focusable()
                     .semantics{this.selected=on;role=Role.RadioButton}) {
-                    ChipFace(on,hovered=false) {
+                    if(soft)Box(Modifier.background(if(on)RiffColors.white else RiffColors.white.copy(alpha=RiffHome.softFill))
+                        .padding(horizontal=RiffDesktop.compactInset).fillMaxHeight(),contentAlignment=Alignment.Center) {
+                        RiffText(label,style=RiffText.subtitle,color=if(on)RiffColors.ink else RiffColors.white)
+                    } else ChipFace(on,hovered=false) {
                         Row(Modifier.padding(horizontal=RiffDesktop.compactInset),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)) {
                             // Audit S14: every chip keeps the check slot, so selecting one never moves its neighbours.

@@ -105,11 +105,12 @@ class HomeLayoutTest {
         }
     }
 
-    @Test fun speedDialCategoryHidesOtherShelvesAndAllRestoresThemWithoutFetching() = withHome(
+    // Owner, 21 November 2026 (Home markup, change 3): Speed dial is no longer a chip; its More pill opens the grid.
+    @Test fun speedDialMoreHidesOtherShelvesAndAllRestoresThemWithoutFetching() = withHome(
         home(shelves=listOf(ProviderHomeSection("Quick picks",listOf(song,otherSong))))) { r->
         r.settle()
         assertTrue("Quick picks" in r.scene.renderedText())
-        r.click(r.textNodes("Speed dial").first())
+        r.click(r.described("More Speed dial") ?: error("More pill: ${r.scene.renderedText()}"))
         r.settle(50)
         assertFalse("Quick picks" in r.scene.renderedText())
         assertTrue("Cinnamon Girl" in r.scene.renderedText())
@@ -119,26 +120,26 @@ class HomeLayoutTest {
         assertTrue("Quick picks" in r.scene.renderedText())
     }
 
-    @Test fun speedDialAndProviderCategoriesStayAvailableWithMoodPhotographsOff() = withHome(home(filters=false)) { r->
+    @Test fun providerCategoriesStayAvailableWithMoodPhotographsOff() = withHome(home(filters=false)) { r->
         r.settle()
-        assertTrue(r.textNodes("Speed dial").isNotEmpty())
         assertTrue(r.textNodes("Chill").isNotEmpty())
+        assertTrue(r.textNodes("Speed dial").isEmpty(),"Speed dial is a shelf, not a chip")
     }
 
     @Test fun theChipsAreAllPlusTheProvidersMoodsInOrder() = withHome(home()) { r ->
         r.settle()
         val all = r.textNodes("All").firstOrNull() ?: error("All chip: ${r.scene.renderedText()}")
-        val positions = listOf("All" to all, "Speed dial" to (r.textNodes("Speed dial").firstOrNull() ?: error("Speed dial chip"))) + moods.map { mood ->
+        val positions = listOf("All" to all) + moods.map { mood ->
             mood.title to (r.textNodes(mood.title).firstOrNull() ?: error("missing ${mood.title}"))
         }
-        assertEquals(listOf("All", "Speed dial", "Chill", "Energy", "Feel good"), positions.map { it.first })
+        assertEquals(listOf("All", "Chill", "Energy", "Feel good"), positions.map { it.first })
         positions.zipWithNext().forEach { (a, b) ->
             assertTrue(a.second.boundsInRoot.left < b.second.boundsInRoot.left,
                 "${a.first} comes before ${b.first}: ${a.second.boundsInRoot} / ${b.second.boundsInRoot}")
             assertTrue(abs(a.second.boundsInRoot.top - b.second.boundsInRoot.top) <= 1f,
                 "${a.first} and ${b.first} share the single chip row")
         }
-        // No fixed list: a provider with no categories leaves "All" and "Speed dial".
+        // No fixed list: a provider with no categories leaves "All" alone.
         assertTrue(r.described("All") != null || r.textNodes("All").isNotEmpty())
     }
 

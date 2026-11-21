@@ -125,7 +125,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
-                    StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,resizedConstraints.mainContentMaxWidth,
+                    // Owner, 21 November 2026 (Home markup, change 1): Home's shelves use the whole width instead of a
+                    // centred 1280 dp column, so a 1920 px window shows seven tiles, not five and a half.
+                    StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
+                        if(shownEntry.route==WorkspaceRoute.Home)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,

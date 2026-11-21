@@ -17,6 +17,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.launch
 
 /**
@@ -26,11 +34,11 @@ import kotlinx.coroutines.launch
  */
 @Composable internal fun RiffShelf(title:String, modifier:Modifier=Modifier, state:LazyListState=rememberLazyListState(),
     height:Dp=RiffDesktop.homeShelfHeight, large:Boolean=false, picture:(@Composable () -> Unit)?=null, overline:String?=null, more:(() -> Unit)?=null,
-    trailing:@Composable RowScope.() -> Unit = {}, content:LazyListScope.() -> Unit) {
+    trailing:@Composable RowScope.() -> Unit = {}, endPad:Dp=RiffDesktop.zero, labels:Boolean=true, content:LazyListScope.() -> Unit) {
     val scope=rememberCoroutineScope()
     val reduced=LocalMotionPolicy.current.reduced
     Column(modifier,verticalArrangement=Arrangement.spacedBy(if(large)RiffHome.headerGap else RiffDesktop.zero)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        Row(Modifier.fillMaxWidth().padding(end=endPad),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffHome.eyebrowGap)) {
                 picture?.let{Box{it()}}
                 Column {
@@ -54,14 +62,18 @@ import kotlinx.coroutines.launch
                 ShelfArrow(RiffIcons.ChevronRight,"Next page of $title",state.canScrollForward){paged(true)}
             }
         }
-        RiffLazyRow(Modifier.fillMaxWidth().height(height + if(large)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock).onPointerEvent(PointerEventType.Scroll){event->
+        // Owner, 21 November 2026 (Home markup, change 4): with [endPad] the row runs on to the window's edge and fades
+        // out there while more tiles follow; the heading and arrows keep the page's margin.
+        val fade=endPad>RiffDesktop.zero&&state.canScrollForward
+        RiffLazyRow(Modifier.fillMaxWidth().height(height + if(!labels)RiffDesktop.zero else if(large)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock)
+            .then(if(fade)Modifier.railFade() else Modifier).onPointerEvent(PointerEventType.Scroll){event->
             // Shift + wheel scrolls the shelf; a plain vertical wheel still scrolls the page.
             val scroll=event.changes.firstOrNull()?.scrollDelta?:return@onPointerEvent
             val step=if(scroll.y!=0f)scroll.y else scroll.x
             if(step!=0f&&event.keyboardModifiers.isShiftPressed){
                 event.changes.forEach{it.consume()};scope.launch{state.scrollBy(step)}
             }
-        },state=state,horizontalArrangement=Arrangement.spacedBy(if(large)RiffHome.tileGap else RiffSpace.block),
+        },state=state,contentPadding=PaddingValues(end=endPad),horizontalArrangement=Arrangement.spacedBy(if(large)RiffHome.tileGap else RiffSpace.block),
             scrollbar=false,content=content)
     }
 }
@@ -87,4 +99,12 @@ import kotlinx.coroutines.launch
             RiffIcon(icon,label,tint=if(enabled)RiffColors.white else RiffColors.muted.copy(alpha=RiffOpacity.quiet))
         }
     }
+}
+
+/** The rail's last [RiffHome.railFade] fades to nothing, so tiles that run on past the window's edge melt away. */
+private fun Modifier.railFade():Modifier=graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent{
+    drawContent()
+    val width=RiffHome.railFade.toPx().coerceAtMost(size.width)
+    drawRect(Brush.horizontalGradient(listOf(Color.Black,Color.Transparent),startX=size.width-width,endX=size.width),
+        topLeft=Offset(size.width-width,0f),size=Size(width,size.height),blendMode=BlendMode.DstIn)
 }

@@ -86,4 +86,17 @@ internal object RiffHome {
     val liveSize = 10.sp
     /** The mood photo covers the top 60 % of the window and fades out by its bottom. */
     const val photoShare = .60f
+    /**
+     * Owner, 21 November 2026 (Home markup, change 4): rails run to the window's edge and fade over this width when more
+     * tiles follow, so a cut tile reads as "more this way" rather than a hard cut.
+     */
+    val railFade = 96.dp
+    /** Change 6: Quick picks as the phone's row shelf: columns of four 58 dp rows, 10 dp apart (340 dp wide here, 300 on the phone). */
+    val pickColumn = 340.dp
+    val pickArt = 58.dp
+    val pickArtCorner = 9.dp
+    const val PICK_ROWS = 4
+    val pickGap = 10.dp
+    val pickTextGap = 12.dp
+    val pickColumnGap = 24.dp
 }
