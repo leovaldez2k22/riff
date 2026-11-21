@@ -36,8 +36,17 @@ import kotlinx.coroutines.flow.collect
     wrapHeight:Boolean=false,content:LazyListScope.()->Unit
 ) {
     // [wrapHeight]: the list is only as tall as its rows, up to the space it is given (the sidebar card, 21 November 2026).
+    // Owner, 21 November 2026: a page's list ends at least the player bar's height above the window's bottom, so its last
+    // rows can scroll clear of the bar. The lists inside it (and their pop-ups) get no clearance of their own.
+    val clearance=LocalPageBottomClearance.current
+    val direction=androidx.compose.ui.platform.LocalLayoutDirection.current
+    val padding=if(clearance>RiffDesktop.zero&&contentPadding.calculateBottomPadding()<clearance)PaddingValues(
+        start=contentPadding.calculateStartPadding(direction),top=contentPadding.calculateTopPadding(),
+        end=contentPadding.calculateEndPadding(direction),bottom=clearance) else contentPadding
     Box(modifier) {
-        LazyColumn((if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,contentPadding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
+        LazyColumn((if(wrapHeight)Modifier.fillMaxWidth() else Modifier.fillMaxSize()).then(if(edgeFade)Modifier.riffEdgeFade()else Modifier),state,padding,reverseLayout,verticalArrangement,horizontalAlignment,userScrollEnabled=userScrollEnabled,content=content)
+        }
     }
 }
 @Composable internal fun RiffLazyRow(

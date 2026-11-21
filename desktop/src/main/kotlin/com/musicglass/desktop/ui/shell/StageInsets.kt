@@ -32,3 +32,9 @@ internal val LocalPageTopInset = compositionLocalOf { Dp(0f) }
 internal fun ProvideStageInsets(top: Dp, bottom: Dp, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalStageInsets provides StageInsets(top, bottom), content = content)
 }
+
+/**
+ * Owner, 21 November 2026: how far a page's scrolling list keeps its end above the window's bottom, so nothing stays
+ * under the floating player bar. The stage sets it for pages; [RiffLazyColumn] uses it once and clears it inside.
+ */
+internal val LocalPageBottomClearance = compositionLocalOf { Dp(0f) }
