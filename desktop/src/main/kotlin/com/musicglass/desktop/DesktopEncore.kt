@@ -89,7 +89,9 @@ import kotlinx.coroutines.flow.*
         scope.launch{host.observeEncore(next).filterNotNull().first().let{story=it;dispatch(DesktopCommand.MarkEncoreStorySeen(it.period))}}
     }}
     val artistPhotos=rememberEncoreArtistPhotos(summary,host)
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),verticalArrangement=Arrangement.spacedBy(RiffDesktop.largeArtworkRadius)){
+    // Live audit (21 November 2026): the list ends clear of the player bar, like every other page; its last row of cards
+    // sat under the bar and could not be scrolled into view.
+    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),verticalArrangement=Arrangement.spacedBy(RiffDesktop.largeArtworkRadius)){
         if(host.selectionHistoryAvailable)item{RiffButton("Listening history",{selectingHistory=true})}
         item{RiffText("Encore", style=RiffText.largeTitle, color=RiffColors.white);RiffText("Your listening, kept on this computer", style=RiffText.body, color=RiffColors.muted)}
         item{RiffTabs(listOf("Day","Week","Month","Year","All time"),range.ordinal,{range=EncoreRange.entries[it];anchor=today},"encore-range")}
