@@ -146,6 +146,7 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         WorkspaceRoute.AlbumDetail -> entry.args.albumId?.let { loadCollection("album", it, entry.args.collectionOffset) }
         WorkspaceRoute.ArtistDetail -> entry.args.artistId?.let { loadCollection("artist", it, entry.args.collectionOffset) }
         WorkspaceRoute.PlaylistDetail -> entry.args.playlistId?.let { library?.selectPlaylist(it, entry.args.playlistOffset) }
+        WorkspaceRoute.Home -> homeFeed.shown()
         WorkspaceRoute.Discover -> {
             if (savedCatalog != null) catalogJob?.cancel()
             else entry.args.catalogRequest?.let { handle(it) }

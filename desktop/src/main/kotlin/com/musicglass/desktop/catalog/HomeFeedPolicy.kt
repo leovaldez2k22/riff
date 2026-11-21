@@ -88,3 +88,14 @@ internal fun mergeHomeSections(previous:List<ProviderHomeSection>,next:List<Prov
 }
 
 internal fun homeFeedKey(scope:String,command:DesktopCommand.BrowseProvider)=ScopedFeedKey(scope,"home:${command.id}:${command.params.orEmpty()}",command.cursor)
+
+/**
+ * Android PageMemoryCache's feed windows: Home is fresh for one window, 06:00 to 18:00 or 18:00 to 06:00 local time,
+ * so a Riff left open all day shows the evening's feed after 18:00 instead of the morning's.
+ */
+internal fun feedWindow(now:java.time.ZonedDateTime):java.time.Instant {
+    val date=now.toLocalDate();val hour=now.hour
+    return (if(hour<6)date.minusDays(1).atTime(18,0) else date.atTime(if(hour<18)6 else 18,0)).atZone(now.zone).toInstant()
+}
+internal fun nextFeedRefresh(now:java.time.ZonedDateTime):java.time.Instant =
+    (when{now.hour<6->now.toLocalDate().atTime(6,0);now.hour<18->now.toLocalDate().atTime(18,0);else->now.toLocalDate().plusDays(1).atTime(6,0)}).atZone(now.zone).toInstant()
