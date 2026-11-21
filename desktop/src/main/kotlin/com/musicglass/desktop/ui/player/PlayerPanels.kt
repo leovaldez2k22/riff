@@ -67,7 +67,10 @@ internal fun PlayerQueuePanel(
                 onUndoRemove = { dispatch(DesktopCommand.UndoQueueAction) },
                 // Owner, 21 November 2026: the player closes first, so the page opens in front instead of behind it.
                 onOpenAlbum = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenAlbumDetail(it)) },
-                onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) })
+                onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) },
+                // Live audit (21 November 2026): the queue's DJ order pill opened nothing inside the player; it now does
+                // what the ⋮ menu's DJ order does.
+                onOpenDj = { openPlayerDj(dispatch, onPanel) })
         }
     }
     if (menu) {
@@ -75,8 +78,7 @@ internal fun PlayerQueuePanel(
             placement = PopupPlacement.End, paneTitle = "Queue options") {
             RiffGlassMenuRow("DJ order", null) {
                 menu = false
-                dispatch(DesktopCommand.Dj(DjAction.Open))
-                onPanel(PlayerPanel.DjOrder)
+                openPlayerDj(dispatch, onPanel)
             }
             RiffGlassMenuRow("Refresh suggestions", RiffIcons.Refresh) {
                 menu = false; dispatch(DesktopCommand.RefreshSuggestions)
@@ -202,4 +204,10 @@ private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> 
                 size = Size(size.width * shown, size.height), cornerRadius = corner)
         }
     }
+}
+
+/** Opens DJ order inside the full player: loads it and shows its panel in place of the queue. */
+internal fun openPlayerDj(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> Unit) {
+    dispatch(DesktopCommand.Dj(DjAction.Open))
+    onPanel(PlayerPanel.DjOrder)
 }

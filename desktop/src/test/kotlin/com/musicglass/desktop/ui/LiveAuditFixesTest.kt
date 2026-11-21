@@ -113,6 +113,17 @@ class LiveAuditFixesTest {
         assertTrue("TextOverflow.Ellipsis" in row, row)
     }
 
+    @Test fun theQueuesDjOrderPillOpensThePlayersDjPanel() {
+        // Inside the full player the pill only sent Dj(Open), which nothing there shows; the ⋮ menu also switched panels.
+        val sent = mutableListOf<DesktopCommand>()
+        val panels = mutableListOf<PlayerPanel>()
+        openPlayerDj({ sent += it }, { panels += it })
+        assertEquals(listOf<DesktopCommand>(DesktopCommand.Dj(DjAction.Open)), sent)
+        assertEquals(listOf(PlayerPanel.DjOrder), panels)
+        val panel = File("src/main/kotlin/com/musicglass/desktop/ui/player/PlayerPanels.kt").readText()
+        assertTrue("onOpenDj = { openPlayerDj(dispatch, onPanel) }" in panel)
+    }
+
     @Test fun filesSortOldestFirst() {
         val directory = Files.createTempDirectory("riff-order").toFile()
         try {

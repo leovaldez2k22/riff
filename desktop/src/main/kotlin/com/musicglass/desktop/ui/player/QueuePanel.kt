@@ -62,7 +62,9 @@ import kotlinx.coroutines.launch
 }
 
 @Composable
-internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, position: State<Long>? = null, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit) {
+internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, position: State<Long>? = null, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit,
+    /** Live audit (21 November 2026): the full player shows DJ order in its own panel, so it passes how to open it. */
+    onOpenDj: (() -> Unit)? = null) {
     val projection=remember(queueEntries,currentEntryId){queueInspectorProjection(queueEntries,currentEntryId)}
     var selectionAnchor by remember {mutableStateOf<String?>(null)}
     var clickControl by remember {mutableStateOf(false)};var clickShift by remember {mutableStateOf(false)}
@@ -80,7 +82,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
             val shuffled by remember(host){host.state.map{it.isShuffle}.distinctUntilChanged()}.collectAsState(host.state.value.isShuffle)
             val currentIndex=queueEntries.indexOfFirst{it.queueId==currentEntryId}
             if(currentIndex>=0&&queueEntries.drop(currentIndex+1).any{it.automatic})RiffIconButton(RiffIcons.Refresh,"Refresh suggestions"){host.dispatch(DesktopCommand.RefreshSuggestions)}
-            if(queueEntries.size-queueEntries.indexOfFirst{it.queueId==currentEntryId}-1>=2)RiffButton("DJ order",{host.dispatch(DesktopCommand.Dj(DjAction.Open))})
+            if(queueEntries.size-queueEntries.indexOfFirst{it.queueId==currentEntryId}-1>=2)RiffButton("DJ order",{onOpenDj?.invoke()?:host.dispatch(DesktopCommand.Dj(DjAction.Open))})
             if(shuffled)RiffButton("Reshuffle",{host.dispatch(DesktopCommand.ReshuffleQueue)})
         }
         QueueTimeLeftText(queueEntries,currentEntryId,currentTrack,position)
