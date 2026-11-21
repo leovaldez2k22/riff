@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
@@ -92,7 +93,8 @@ internal fun RiffVolumePill(expanded: Boolean, volume: Float, onVolumeChange: (F
                     }
                 }
                 .focusable()
-                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f) }
+                .semantics { contentDescription = "Volume"; stateDescription = "${(volume * 100).roundToInt()} percent"
+                    progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f) }
                 .pointerInput(Unit) {
                     // Audit A1/S16: up is louder, and the pointer meets the thumb's centre. Owner, 20 November 2026: as
                     // the phone's slider, a press moves the thumb at once and every move after it follows, with no slop.

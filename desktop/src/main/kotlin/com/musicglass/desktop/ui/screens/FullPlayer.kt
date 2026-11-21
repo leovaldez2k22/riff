@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -639,6 +640,7 @@ private fun PlayerThinBar(value: Float, onChange: (Float) -> Unit, idle: Dp, hel
             }
         }
         .semantics { contentDescription = label
+            stateDescription = "${(shown * 100).roundToInt()} percent"
             progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(shown, 0f..1f) },
         contentAlignment = Alignment.CenterStart) {
         androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(thickness)) {
