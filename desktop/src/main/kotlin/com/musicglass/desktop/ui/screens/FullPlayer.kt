@@ -494,7 +494,13 @@ private fun PlayerColumn(
                     PlayerPanel.Lyrics -> Column(Modifier.fillMaxSize()) {
                         // Owner, 20 November (bug 10): no bar under the lyrics; the way back sits at the top, as the queue's.
                         Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
-                            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            verticalAlignment = Alignment.CenterVertically) {
+                            // Lyrics markup (owner, 21 November 2026): the song and its artist head the lyrics.
+                            Column(Modifier.weight(1f)) {
+                                RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                                    color = RiffColors.white, maxLines = 1)
+                                RiffText(state.track.artist, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                            }
                             RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) { LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player) }

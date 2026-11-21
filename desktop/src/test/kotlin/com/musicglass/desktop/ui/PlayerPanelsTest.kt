@@ -120,12 +120,23 @@ class PlayerPanelsTest {
         assertTrue(PlayerPanel.Controls in r.panels, "the queue's ✕ returns to the controls")
     }
 
-    @Test fun theQueuesOptionsHoldDjOrder() = withOverlay(initial = PlayerPanel.Queue) { r ->
+    // Owner, 21 November 2026 (queue markup, from the phone): four glass buttons, "Continue playing" and History.
+    @Test fun theQueueHasItsFourButtonsAndContinuePlaying() = withOverlay(initial = PlayerPanel.Queue) { r ->
         r.settle(8)
-        r.click("Queue options")
+        listOf("Shuffle off", "Repeat off", "Refresh suggestions", "DJ order").forEach {
+            assertTrue(r.node(it) != null, "the button $it")
+        }
+        assertTrue("Continue playing" in r.text() && "History" in r.text(), "the heading and History: ${r.text()}")
+        assertTrue(r.node("Queue options") == null && r.node("More Actions") == null, "no … menus")
+        r.click("DJ order")
         r.settle(6)
-        assertTrue("DJ order" in r.text(), "the queue's … holds DJ order: ${r.text()}")
-        assertTrue("Refresh suggestions" in r.text() || "Reshuffle" in r.text())
+        assertEquals(PlayerPanel.DjOrder, r.panels.last(), "the waveform button opens DJ order")
+    }
+
+    // Owner, 21 November 2026 (lyrics markup): the song and its artist head the lyrics.
+    @Test fun theLyricsAreHeadedByTheSong() = withOverlay(initial = PlayerPanel.Lyrics) { r ->
+        r.settle(8)
+        assertTrue("Cinnamon Girl" in r.text() && "Lana Del Rey" in r.text(), "the song heads the lyrics: ${r.text()}")
     }
 
     @Test fun theBarsLyricsButtonOpensThePlayerAtLyrics() {

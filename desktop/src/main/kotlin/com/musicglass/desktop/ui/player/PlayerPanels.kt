@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,25 +38,39 @@ internal fun PlayerQueuePanel(
     modifier: Modifier = Modifier,
 ) {
     val host = LocalDesktopHost.current ?: return
-    var menu by remember { mutableStateOf(false) }
-    var anchor by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val snapshot by host.state.collectAsState()
+    // Owner, 21 November 2026 (queue markup): the phone's queue. Four glass buttons on top, "Continue playing" with
+    // where it plays from, History on the right, and rows with a remove button and a drag handle.
+    var history by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                RiffText("Queue", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
-                    color = RiffColors.white)
-                RiffText("Playing from the queue", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+        Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            QueuePill(RiffIcons.Shuffle, if (snapshot.isShuffle) "Shuffle on" else "Shuffle off", snapshot.isShuffle,
+                Modifier.weight(1f)) { dispatch(DesktopCommand.ToggleShuffle) }
+            QueuePill(if (snapshot.repeatMode == RepeatMode.One) RiffIcons.RepeatOne else RiffIcons.Repeat,
+                when (snapshot.repeatMode) { RepeatMode.One -> "Repeat one"; RepeatMode.Off -> "Repeat off"; else -> "Repeat all" },
+                snapshot.repeatMode != RepeatMode.Off, Modifier.weight(1f)) { dispatch(DesktopCommand.ToggleRepeat) }
+            QueuePill(RiffIcons.Refresh, "Refresh suggestions", false, Modifier.weight(1f)) {
+                dispatch(DesktopCommand.RefreshSuggestions)
             }
-            Box(Modifier.onGloballyPositioned {
-                anchor = it.boundsInWindow()
-            }) {
-                RiffIconButton(RiffIcons.More, "Queue options") { menu = true }
-            }
+            QueuePill(RiffIcons.GraphicEq, "DJ order", false, Modifier.weight(1f)) { openPlayerDj(dispatch, onPanel) }
             RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
         }
         Spacer(Modifier.height(RiffSpace.item))
+        Row(Modifier.fillMaxWidth().padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                RiffText("Continue playing", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
+                    color = RiffColors.white, maxLines = 1)
+                val source = snapshot.queueSourcePlaylistId?.let { id -> snapshot.libraryPlaylists.firstOrNull { it.id == id }?.name }
+                val left = queueTimeLeftText(snapshot.queueEntries, snapshot.currentEntryId, snapshot.currentTrack, position)
+                RiffText(listOfNotNull(source?.let { "From $it" }, left).joinToString(" · ").ifBlank { "From your queue" },
+                    style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1, modifier = Modifier.testTag("queue_time_left"))
+            }
+            if (snapshot.isShuffle) RiffButton("Reshuffle", { dispatch(DesktopCommand.ReshuffleQueue) }, emphasis = ButtonEmphasis.Quiet)
+            RiffButton(if (history) "Hide history" else "History", { history = !history }, emphasis = ButtonEmphasis.Quiet)
+        }
+        Spacer(Modifier.height(RiffSpace.item))
         Box(Modifier.weight(1f)) {
-            val snapshot by host.state.collectAsState()
             QueueView(currentTrack = snapshot.currentTrack, queueEntries = snapshot.queueEntries,
                 queueRevision = snapshot.queueRevision, currentEntryId = snapshot.currentEntryId,
                 lastRemovedItem = snapshot.lastRemovedQueueItem, position = position,
@@ -68,24 +83,25 @@ internal fun PlayerQueuePanel(
                 // Owner, 21 November 2026: the player closes first, so the page opens in front instead of behind it.
                 onOpenAlbum = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenAlbumDetail(it)) },
                 onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) },
-                // Live audit (21 November 2026): the queue's DJ order pill opened nothing inside the player; it now does
-                // what the ⋮ menu's DJ order does.
-                onOpenDj = { openPlayerDj(dispatch, onPanel) })
+                showHistory = history)
         }
     }
-    if (menu) {
-        RiffGlassPopup(expanded = true, onDismissRequest = { menu = false }, anchor = anchor,
-            placement = PopupPlacement.End, paneTitle = "Queue options") {
-            RiffGlassMenuRow("DJ order", null) {
-                menu = false
-                openPlayerDj(dispatch, onPanel)
-            }
-            RiffGlassMenuRow("Refresh suggestions", RiffIcons.Refresh) {
-                menu = false; dispatch(DesktopCommand.RefreshSuggestions)
-            }
-            RiffGlassMenuRow("Reshuffle", RiffIcons.Shuffle) { menu = false; dispatch(DesktopCommand.ReshuffleQueue) }
+}
+
+/** One of the queue's four glass buttons: an icon on a glass pill, pink while it is on. */
+@Composable
+private fun QueuePill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean, modifier: Modifier,
+    onClick: () -> Unit) {
+    val shape = RoundedCornerShape(RiffQueuePanel.pillHeight / 2)
+    // The weight belongs on the Row's own child, outside the tooltip, or the pill shrinks to its icon.
+    Box(modifier) { RiffTooltip(label, null) {
+        RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxWidth().height(RiffQueuePanel.pillHeight).clip(shape)
+            .riffClickable(focusShape = shape, role = Role.Button, label = label, hover = HoverKind.Row, onClick = onClick)
+            .semantics { contentDescription = label }, shape) {
+            RiffIcon(icon, tint = if (on) RiffColors.pink else RiffColors.white,
+                modifier = Modifier.size(RiffQueuePanel.pillGlyph).align(Alignment.Center))
         }
-    }
+    } }
 }
 
 /** R4.9: the DJ order panel in place of the queue; its x returns to the queue. */
