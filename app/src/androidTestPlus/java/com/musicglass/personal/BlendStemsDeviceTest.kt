@@ -20,7 +20,7 @@ import java.nio.ByteOrder
 
 /**
  * Automix plan 4.4 on the phone, playing nothing: for pairs of songs this debug build has downloaded (up to
- * `-e stemPairs 4`), a 12 s blend from 20 s before the outgoing song's end into the incoming one's 10 s. The windows are
+ * `-e stemPairs 4`; first pairs whose timed lyrics clash in the windows, then any), a 12 s blend from 20 s before the outgoing song's end into the incoming one's 10 s. The windows are
  * separated as the app does (time and memory written), then each song is decoded through Media3's extractor from a
  * few seconds before its part, as playback reads it, and run through [StemLaneProcessor]: it must line up and take the
  * vocals away. Each pair's blend is written as two WAVs in `files/stems/`, today's and with stems, for the owner's
@@ -48,9 +48,22 @@ class BlendStemsDeviceTest {
         val store = OfflineMusicStore.get(context)
         val songs = store.downloadList(store.currentScope).mapNotNull { t -> store.audio(store.currentScope, t.videoId)?.let { f -> t.durationMs?.takeIf { it > 60_000 }?.let { Triple("yt:${t.videoId}", f, it) } } }
         assumeTrue("fewer than two downloaded songs in this build", songs.size >= 2)
+        // Real clashes first: both songs sung in their windows by their downloaded timed lyrics, as Automix reads them.
+        val sung = songs.associate { (id, _, ms) ->
+            val spans = store.lyrics(store.currentScope, id.removePrefix("yt:"))?.takeIf { it.timed }?.let { vocalSpans(it.lines) }.orEmpty()
+            fun sungIn(from: Long, to: Long) = spans.sumOf { maxOf(0L, minOf(it.last, to) - maxOf(it.first, from)) } >= 3_000
+            id to (sungIn(ms - 20_000, ms - 8_000) to sungIn(10_000, 22_000))
+        }
+        val clashing = songs.flatMap { a -> songs.filter { b -> b !== a && sung[a.first]!!.first && sung[b.first]!!.second }.map { a to it } }
+        val chosen = ArrayList<Pair<Triple<String, File, Long>, Triple<String, File, Long>>>()
+        for (pair in clashing) if (chosen.size < pairs && chosen.none { it.first === pair.first || it.second === pair.second }) chosen += pair
+        val clashes = chosen.size
+        for (k in 0 until songs.size - 1) if (chosen.size < pairs) chosen += songs[k] to songs[k + 1]
+        log("songs=${songs.size} with_lyrics=${sung.values.count { it.first || it.second }} clash_pairs=$clashes of ${chosen.size}")
         var good = 0; var tried = 0
-        for (k in 0 until minOf(pairs, songs.size - 1)) {
-            val (outId, outFile, outMs) = songs[k]; val (inId, inFile, _) = songs[k + 1]
+        for ((k, pair) in chosen.withIndex()) {
+            val (outId, outFile, outMs) = pair.first; val (inId, inFile, _) = pair.second
+            log("pair=$k clash=${if (k < clashes) 1 else 0} out=$outId in=$inId")
             val plan = SmartPlan(startMs = outMs - 20_000, endMs = outMs - 8_000, incomingStartMs = 10_000, vocalBeats = 8.0)
             val lines = ArrayList<String>()
             val stems = BlendStems(context)
@@ -69,6 +82,16 @@ class BlendStemsDeviceTest {
             stems.lanes(null, null)
             val arms = lines.drop(lines.indexOfFirst { it.startsWith("blend_stems_ready") } + 1)
             arms.forEach { log("pair=$k $it") }
+            // How much the lanes took away where each song's vocals are fully out: the window's vocals, as heard.
+            fun removedDb(p: Played?, fromMs: Long, toMs: Long): String {
+                p ?: return "none"
+                val a = ((fromMs - p.startMs) * p.rate / 1_000).toInt() * p.channels; val b = minOf(p.raw.size, ((toMs - p.startMs) * p.rate / 1_000).toInt() * p.channels)
+                var raw = 0.0; var gone = 0.0
+                for (i in a until b) { val r = p.raw[i].toDouble(); val d = r - p.processed[i]; raw += r * r; gone += d * d }
+                return if (raw <= 0) "none" else "%.1f".format(java.util.Locale.ROOT, 10 * kotlin.math.log10(maxOf(gone, 1e-9) / raw))
+            }
+            val share = { x: Double -> (plan.blendMs * x).toLong() }
+            log("pair=$k out_removed_db=${removedDb(out, plan.startMs + share(STEM_OUT_GONE), plan.endMs)} in_removed_db=${removedDb(inc, plan.incomingStartMs, plan.incomingStartMs + share(STEM_IN_FROM))}")
             if (arms.size == 2 && arms.all { it.contains("applied=true") && !it.contains("why=") }) good++
             if (out != null && inc != null && out.rate == inc.rate && out.channels == inc.channels) {
                 render(File(dir, "pair$k-today.wav"), out, inc, plan, lanes, processed = false)
@@ -76,7 +99,7 @@ class BlendStemsDeviceTest {
             } else log("pair=$k render=skipped (rates differ)")
             stems.release()
         }
-        log("pairs=$tried lined_up=$good")
+        log("pairs=$tried clash_pairs=$clashes lined_up=$good")
         assertTrue("not every pair's windows lined up with playback", tried > 0 && good == tried)
     }
 
