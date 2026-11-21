@@ -164,7 +164,12 @@ internal fun providerArtworkUrl(id:String)="https://i.ytimg.com/vi/$id/hqdefault
  * Owner, 20 November: a byline's first part, unless it is a count or an age ("259M plays", "3 years ago"), which on an
  * artist's Top songs became the song's artist. The phone skips the same lines (AccountProfile.kt).
  */
-internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').first().trim().takeUnless{BYLINE_COUNT.matches(it)}.orEmpty()
+internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').map(String::trim)
+    // Live audit, 21 November 2026: a search row's byline starts with its type ("Song \u2022 Radiohead \u2022 OK Computer"), and
+    // "Song" became the artist; a leading type word is skipped (desktop only so far).
+    .let{parts->parts.dropWhile{it.lowercase() in BYLINE_TYPES}.ifEmpty{parts}}.firstOrNull().orEmpty()
+    .takeUnless{BYLINE_COUNT.matches(it)}.orEmpty()
+private val BYLINE_TYPES=setOf("song","video","episode","single","ep","album","playlist","podcast","artist","profile")
 private val BYLINE_COUNT=Regex("(?i)(?:[\\d.,]+\\s*[KMB]?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
 internal fun notInterestedToken(node:JsonElement?):String?=catalogValue(node,"feedbackToken")
 internal fun providerThumbnail(node:JsonElement?):String? {

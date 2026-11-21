@@ -207,7 +207,7 @@ private data class SearchCatalogBody(
             }
         }
         RiffText(card.title,style=RiffText.headline.copy(fontSize=RiffSearch.topCardName),maxLines=2)
-        RiffText("${card.kind.name} \u00b7 ${card.subtitle}",style=RiffText.body,color=RiffColors.muted,maxLines=2)
+        RiffText(topResultLine(card),style=RiffText.body,color=RiffColors.muted,maxLines=2)
         RiffButton("Play",{dispatch(DesktopCommand.PlayTrack(card.song()))},emphasis=ButtonEmphasis.Primary,
             icon=RiffIcons.Play)
     }
@@ -326,5 +326,19 @@ internal fun lyricsSearchExcerpt(hit:LyricsSearchHit):androidx.compose.ui.text.A
         if(match!=null && match.first>=start && match.last<end)addStyle(
             androidx.compose.ui.text.SpanStyle(color=RiffColors.pink,fontWeight=FontWeight.Bold),prefix+match.first-start,prefix+match.last+1-start)
         if(end<hit.excerpt.length)append("…")
+    }
+}
+
+/**
+ * Live audit, 21 November 2026: the top result's line under its name. The provider's own line usually starts with the
+ * kind already ("Artist • 206M monthly audience"), which read "Artist · Artist • …"; the kind is added only when missing.
+ */
+internal fun topResultLine(card:ProviderHomeCard):String {
+    val kind=card.kind.name
+    val words=card.subtitle.trim()
+    return when {
+        words.isEmpty()->kind
+        words.startsWith(kind,ignoreCase=true)&&words.drop(kind.length).let{it.isEmpty()||!it.first().isLetterOrDigit()}->words
+        else->"$kind · $words"
     }
 }
