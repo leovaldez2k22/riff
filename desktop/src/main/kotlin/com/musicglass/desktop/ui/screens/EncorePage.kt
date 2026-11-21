@@ -40,7 +40,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
             Column(Modifier.fillMaxWidth().riseIn(0), verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     RiffText("Encore", style = RiffPage.title, modifier = Modifier.weight(1f))
-                    if (summary != null && !summary.empty) EncorePill("Save CSV", RiffIcons.Download, onExportCsv)
+                    if (summary != null && !summary.empty) RiffSoftPill("Save CSV", RiffIcons.Download, onClick = onExportCsv)
                 }
                 // Change 2: soft chips, and the period in words between its arrows.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -161,19 +161,6 @@ internal fun encorePeriodWords(period: EncorePeriod, today: LocalDate): String {
             if (current) "This month · $month" else month
         }
         EncoreRange.Year -> if (current) "This year · ${period.start.year}" else "${period.start.year}"
-    }
-}
-
-/** A soft filled pill with an icon, like the shelves' More. */
-@Composable
-private fun EncorePill(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Row(Modifier.height(RiffHome.arrow).clip(RoundedCornerShape(RiffRadius.pill))
-        .background(RiffColors.white.copy(alpha = RiffHome.softFill))
-        .riffClickable(focusShape = RoundedCornerShape(RiffRadius.pill), role = Role.Button, label = label, onClick = onClick)
-        .semantics { contentDescription = label }.padding(horizontal = RiffHome.morePad),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-        RiffIcon(icon, tint = RiffColors.white, modifier = Modifier.size(RiffLibrary.playGlyph))
-        RiffText(label, style = RiffText.subtitle.copy(fontWeight = FontWeight.SemiBold), color = RiffColors.white)
     }
 }
 
