@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import com.musicglass.data.PageState
 
 /**
@@ -22,16 +23,22 @@ import com.musicglass.data.PageState
  */
 @Composable internal fun CatalogPage(title:String,subtitle:String,chips:List<String>,selected:Int,
     onChip:(Int)->Unit,feed:PageState<ProviderHomeSection>,dispatch:HostCommandSink,retry:DesktopCommand,
-    endLink:String,onEndLink:()->Unit,modifier:Modifier=Modifier,owner:String="guest") {
+    endLink:String,onEndLink:()->Unit,modifier:Modifier=Modifier,owner:String="guest",
+    empty:CatalogEmpty=CatalogEmpty("items","Search"),onAir:Boolean=false) {
     val motion=LocalMotionPolicy.current
     LaunchedEffect(feed){if(feed==PageState.Empty)dispatch(retry)}
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
+    // Owner, 21 November 2026 (Podcasts and Radio markup, change 1): the window's full width, as Home and Search use;
+    // shelves run on to the edge and everything else keeps the page's right margin. The subtitle repeated the title.
+    val pageEnd=RiffSpace.screenEdge+RiffHome.pageEnd
+    val edge=Modifier.padding(end=pageEnd)
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,top=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
+        contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
         verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         item(key="catalog-header") {
-            Column(Modifier.fillMaxWidth().riseIn(0),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            Column(Modifier.fillMaxWidth().then(edge).riseIn(0),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 RiffText(title,style=RiffPage.title)
-                RiffText(subtitle,style=RiffText.body,color=RiffColors.muted,maxLines=3)
-                RiffChipGroup(chips,selected,onSelect=onChip)
+                // Change 2: Home's soft chips.
+                RiffChipGroup(chips,selected,onSelect=onChip,soft=true)
             }
         }
         item(key="catalog-body") {
@@ -43,36 +50,77 @@ import com.musicglass.data.PageState
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
                     when(val state=feed) {
                         PageState.Loading->CatalogSkeleton()
-                        PageState.Empty->RiffEmptyState(RiffIcons.Search,"Nothing here yet",
-                            "Try another mood or refresh the page.","Refresh",{dispatch(retry)})
-                        PageState.NotFound->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-                        is PageState.Failed->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-                        is PageState.Unsupported->RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
+                        // Change 6: words that fit the page, lined up under the chips, and a way on to Search.
+                        PageState.Empty->Box(edge){RiffEmptyState(RiffIcons.Search,
+                            empty.heading(chips.getOrNull(selected)?.takeIf{selected>0}),empty.line,empty.button,onEndLink,
+                            alignStart=true)}
+                        PageState.NotFound->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+                        is PageState.Failed->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+                        is PageState.Unsupported->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
                         is PageState.Ready->{
-                            if(state.cached)RiffText("Showing cached results",color=RiffColors.muted)
+                            if(state.cached)RiffText("Showing cached results",color=RiffColors.muted,modifier=edge)
+                            // Change 5: Radio opens on the first live station as a wide On air card.
+                            val hero=if(onAir)state.items.firstNotNullOfOrNull{shelf->shelf.cards.firstOrNull{it.kind==CatalogKind.Live}} else null
+                            if(hero!=null)Box(Modifier.fillMaxWidth().then(edge).riseIn(1)) {
+                                SearchTopCard(hero,dispatch,line="On air · ${hero.subtitle}",tag="on_air")
+                            }
                             state.items.forEachIndexed{index,shelf->
-                                Box(Modifier.fillMaxWidth().riseIn(1+index)) {
-                                    RiffShelf(shelf.title,height=RiffDesktop.providerTileWidth,trailing={
-                                        shelf.more?.let{more->RiffLink("See all",{
-                                            dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,
-                                                accountScope=owner.takeIf{it.startsWith("account_")}))
-                                        })}
-                                    }){
-                                        items(shelf.cards,key={it.key()}){card->
-                                            ProviderTile(card,false,dispatch,owner=owner)
+                                val cards=shelf.cards.filter{it.key()!=hero?.key()}
+                                if(cards.isEmpty())return@forEachIndexed
+                                val more=shelf.more?.let{more->{
+                                    dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,
+                                        accountScope=owner.takeIf{it.startsWith("account_")}))
+                                }}
+                                Box(Modifier.fillMaxWidth().riseIn(2+index)) {
+                                    if(isEpisodeShelf(cards))CatalogEpisodeRows(shelf.title,cards,dispatch,owner,edge,more)
+                                    // Change 3: 28 sp headings, Home's 200 dp tiles with 16 sp names, rails to the edge.
+                                    else RiffShelf(shelf.title,height=RiffHome.tile,more=more,endPad=pageEnd,
+                                        titleStyle=RiffSearch.sectionHeading){
+                                        items(cards,key={it.key()}){card->
+                                            ProviderTile(card,false,dispatch,owner=owner,size=RiffHome.tile,nameSize=RiffHome.tileName)
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    // Overnight audit (21 November 2026): under a centred empty or failed card the link sits centred too,
-                    // not alone at the left edge; after the shelves it starts where they do.
-                    Box(Modifier.fillMaxWidth().riseIn(2),contentAlignment=if(feed is PageState.Ready)Alignment.CenterStart else Alignment.Center) {
+                    if(feed is PageState.Ready)Box(Modifier.fillMaxWidth().then(edge).riseIn(2)) {
                         RiffLink(endLink,onEndLink,Modifier.semantics{contentDescription=endLink})
                     }
                 }
             }
+        }
+    }
+}
+
+/** Change 6: what an empty Podcasts or Radio page says, in the page's own words. */
+internal data class CatalogEmpty(val noun:String,val button:String,val line:String="Try another category, or search for one.") {
+    fun heading(category:String?)=if(category==null)"No $noun yet" else "No $noun in $category yet"
+}
+
+/** A shelf of episodes, which the provider sends as squares but are better read as a list. */
+internal fun isEpisodeShelf(cards:List<ProviderHomeCard>)=cards.isNotEmpty()&&cards.count{it.kind==CatalogKind.Episode}*2>cards.size
+
+/**
+ * Change 4: episodes as rows in two columns - artwork, the episode's name, its show and length - as Home's Quick picks
+ * shows songs, so episodes no longer look like albums.
+ */
+@Composable private fun CatalogEpisodeRows(title:String,cards:List<ProviderHomeCard>,dispatch:HostCommandSink,owner:String,
+    edge:Modifier,more:(() -> Unit)?) {
+    val shown=cards.take(RiffHome.PICK_ROWS*RiffSearch.SONG_COLUMNS)
+    val perColumn=(shown.size+RiffSearch.SONG_COLUMNS-1)/RiffSearch.SONG_COLUMNS
+    Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffHome.headerGap)) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            RiffText(title,style=RiffSearch.sectionHeading,modifier=Modifier.weight(1f))
+            more?.let{RiffMorePill(title,it)}
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSearch.songColumnGap)) {
+            shown.chunked(perColumn.coerceAtLeast(1)).forEach{column->
+                Column(Modifier.weight(1f).testTag("episode_column"),verticalArrangement=Arrangement.spacedBy(RiffHome.pickGap)) {
+                    column.forEach{card->ProviderTile(card.copy(subtitle=searchSongLine(card.subtitle)),false,dispatch,owner=owner,pick=true)}
+                }
+            }
+            repeat(RiffSearch.SONG_COLUMNS-shown.chunked(perColumn.coerceAtLeast(1)).size){Box(Modifier.weight(1f)){}}
         }
     }
 }

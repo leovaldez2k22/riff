@@ -19,5 +19,6 @@ internal val podcastChips = listOf("For you", "Tech", "True crime", "Politics", 
         onEndLink = {
             dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))
             dispatch(DesktopCommand.SubmitSearch("podcasts"))
-        }, modifier = modifier, owner = owner)
+        }, modifier = modifier, owner = owner, empty = CatalogEmpty("shows", "Search podcasts",
+            "Try another category, or search for a show."))
 }
