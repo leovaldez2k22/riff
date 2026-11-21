@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,7 +169,11 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
                             RiffLink("Keyboard shortcuts",{section=SettingsSection.Shortcuts})
                         }}
-                        item{SettingsCard(DesktopBuildIdentity.displayName){RiffText(DesktopBuildIdentity.platformName,color=RiffColors.muted)
+                        item{SettingsCard(DesktopBuildIdentity.displayName){
+                            // Overnight walk, 22 November 2026: About named the platform but never the version.
+                            val version=remember{DesktopBuildIdentity.version()}
+                            RiffText(listOfNotNull(version?.let{"Version $it"},DesktopBuildIdentity.platformName).joinToString(" · "),
+                                color=RiffColors.muted,modifier=Modifier.testTag("about_version"))
                             RiffLink("Diagnostics",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))})
                         }}
                         item{WhatsNew()}
