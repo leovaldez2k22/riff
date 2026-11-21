@@ -88,7 +88,14 @@ class CrossfadeDeviceTest {
         suspend fun await(label:String="condition",timeout:Long=15_000,predicate:()->Boolean) {
             try {withTimeout(timeout) {while(!withContext(Dispatchers.Main) {predicate()}) delay(25)}}
             catch(e:TimeoutCancellationException) {
-                val status=withContext(Dispatchers.Main) {"events=$events index=${main?.currentMediaItemIndex} position=${main?.currentPosition} volume=${main?.volume} progress=${visual?.progress} tailReleased=$tailReleased"}
+                // The sync lines (four a second) crowded the rest out of the instrumentation's message: they are left out,
+                // but for the last three, and every event goes to a file (files/crossfade-<scenario>-timeout.txt).
+                val syncs=events.filter {it.startsWith("crossfade_sync")}
+                val shown=events.filterNot {it.startsWith("crossfade_sync")}+syncs.takeLast(3)
+                val status=withContext(Dispatchers.Main) {"events=$shown syncs=${syncs.size} index=${main?.currentMediaItemIndex} position=${main?.currentPosition} " +
+                    "volume=${main?.volume} progress=${visual?.progress} tailReleased=$tailReleased main_playing=${main?.isPlaying} main_state=${main?.playbackState} " +
+                    "tail_playing=${tail?.isPlaying} tail_state=${tail?.playbackState} tail_position=${tail?.currentPosition}"}
+                runCatching { File(context.filesDir,"crossfade-$scenario-timeout.txt").writeText("$label\n$status\n"+events.joinToString("\n")+"\n") }
                 throw AssertionError("$scenario timed out at $label: $status",e)
             }
         }
