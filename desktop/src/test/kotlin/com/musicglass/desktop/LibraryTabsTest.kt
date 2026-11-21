@@ -156,4 +156,26 @@ class LibraryTabsTest {
         } finally { scene.close() }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+
+    /** Owner, 21 November 2026 (Library markup): All is shelves plus the first songs; empty tabs lead somewhere. */
+    @Test fun allShowsShelvesAndTheFirstSongsAndEmptyTabsOfferAWayOn() = withOffscreenUi { ui ->
+        val calls = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(1200, 1600, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(state(), { calls += it }, {}, modifier = Modifier.fillMaxSize()) }
+        }
+        val r = Rig(scene, mutableStateOf(state()))
+        try {
+            r.settle()
+            assertTrue(r.textNode("Playlists") != null && r.textNode("Morning mix") != null, "the Playlists shelf: ${r.text()}")
+            assertTrue(r.textNode("Your YouTube Music collection") == null, "no subtitle")
+            assertTrue(r.textNode("Song") == null, "no Type pill on every row: ${r.text()}")
+            val more = FixtureTracks.all.size > LIBRARY_ALL_SONGS
+            if (more) assertTrue(r.textNode("See all ${FixtureTracks.all.size} songs") != null, "the way on to Songs: ${r.text()}")
+            r.clickChip("History")
+            val button = r.textNode("Open Encore") ?: error("the History card's button: ${r.text()}")
+            assertTrue(r.textNode("No history here yet") != null)
+            r.click(button); r.settle()
+            assertTrue(calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Encore }, "$calls")
+        } finally { scene.close() }
+    }
 }

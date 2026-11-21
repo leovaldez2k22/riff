@@ -40,9 +40,9 @@ private fun songCount(count: Int) = counted(count, "song")
  * line below), artists round, instead of a table. The grid fills the width and scrolls clear of the player bar.
  */
 @Composable
-internal fun LibraryTileGrid(tiles: List<LibraryTile>, empty: String, onOpen: (LibraryTile) -> Unit, modifier: Modifier = Modifier) {
+internal fun LibraryTileGrid(tiles: List<LibraryTile>, empty: LibraryEmpty, onOpen: (LibraryTile) -> Unit, modifier: Modifier = Modifier) {
     if (tiles.isEmpty()) {
-        Box(modifier.fillMaxSize().padding(RiffSpace.section)) { RiffText(empty, color = RiffColors.muted, maxLines = 3) }
+        LibraryEmptyCard(empty, modifier)
         return
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -63,7 +63,7 @@ internal fun LibraryTileGrid(tiles: List<LibraryTile>, empty: String, onOpen: (L
 }
 
 @Composable
-private fun LibraryTileCard(tile: LibraryTile, onOpen: () -> Unit) {
+internal fun LibraryTileCard(tile: LibraryTile, onOpen: () -> Unit) {
     val host = LocalDesktopHost.current
     val actions = if (host == null) emptyList() else listOfNotNull(
         MenuAction("open", "Open", RiffIcons.Open) { onOpen() },
@@ -90,5 +90,17 @@ private fun LibraryTileCard(tile: LibraryTile, onOpen: () -> Unit) {
                 color = RiffColors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align,
                 modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+/**
+ * Owner, 21 November 2026 (Library markup, change 6): an empty tab is the shared empty card, lined up at the left, with
+ * a button that leads somewhere useful, instead of a grey sentence.
+ */
+internal data class LibraryEmpty(val heading: String, val line: String, val button: String, val onButton: () -> Unit)
+
+@Composable internal fun LibraryEmptyCard(empty: LibraryEmpty, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().padding(top = RiffSpace.item)) {
+        RiffEmptyState(RiffIcons.Library, empty.heading, empty.line, empty.button, empty.onButton, alignStart = true)
     }
 }

@@ -318,7 +318,7 @@ private data class SearchCatalogBody(
 }
 
 /** Change 4: songs fill two columns, top to bottom, so six fit where three did. */
-@Composable private fun SearchSongColumns(songs:List<SongItem>,dispatch:HostCommandSink) {
+@Composable internal fun SearchSongColumns(songs:List<SongItem>,dispatch:HostCommandSink) {
     val perColumn=(songs.size+RiffSearch.SONG_COLUMNS-1)/RiffSearch.SONG_COLUMNS
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSearch.songColumnGap)) {
         songs.chunked(perColumn.coerceAtLeast(1)).let{columns->columns+List(RiffSearch.SONG_COLUMNS-columns.size){emptyList()}}
