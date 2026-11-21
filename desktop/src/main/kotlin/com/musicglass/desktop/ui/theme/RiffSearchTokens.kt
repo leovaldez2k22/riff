@@ -52,7 +52,7 @@ internal object RiffSearch {
     val dividerHeight = 20.dp
     const val dividerAlpha = .24f
     const val outlineAlpha = .36f
-    val recentClose = 18.dp
+    val recentClose = 24.dp // overnight audit, 22 November 2026: the smallest click target is 24 dp; the remove button was 18
     val recentGlyph = 12.dp
     val moodTile = 220.dp
     val moodHeight = 96.dp
