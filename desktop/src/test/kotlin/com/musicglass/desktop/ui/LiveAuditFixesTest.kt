@@ -27,6 +27,15 @@ class LiveAuditFixesTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun artistShelvesEndWhereTheNameDoes() {
+        // A shelf's › arrow sat on the window's right edge, half cut, because the shelves had a start inset only.
+        val lead = 72.dp
+        val padding = artistShelfPadding(lead)
+        assertEquals(lead + RiffCollection.overPad, padding.calculateStartPadding(LayoutDirection.Ltr))
+        assertEquals(RiffCollection.overPad, padding.calculateEndPadding(LayoutDirection.Ltr))
+        assertTrue(RiffCollection.overPad > 0.dp)
+    }
+
     @Test fun filesSortOldestFirst() {
         val directory = Files.createTempDirectory("riff-order").toFile()
         try {
