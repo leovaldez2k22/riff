@@ -597,6 +597,17 @@ tasks.test { systemProperty("java.awt.headless","true") }
 tasks.named<JavaExec>("renderGallery") { systemProperty("java.awt.headless","true") }
 
 // Owner, 21 November 2026: the overnight UI audit's offscreen sweep (pictures plus every node's bounds), test-only.
+// Owner, 22 November 2026: the overnight walk presses every clickable of the sweep's screens, offscreen and offline.
+tasks.register<JavaExec>("auditWalk") {
+    dependsOn(tasks.testClasses)
+    classpath=sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.musicglass.desktop.AuditWalk")
+    args(providers.gradleProperty("riffAuditOutput").getOrElse(rootProject.file("artifacts/desktop/audit/walk").absolutePath))
+    providers.gradleProperty("riffAuditOnly").orNull?.let{args(it)}
+    systemProperty("java.awt.headless","true")
+    maxHeapSize="2048m"
+}
+
 tasks.register<JavaExec>("auditSweep") {
     dependsOn(tasks.testClasses)
     classpath=sourceSets.test.get().runtimeClasspath

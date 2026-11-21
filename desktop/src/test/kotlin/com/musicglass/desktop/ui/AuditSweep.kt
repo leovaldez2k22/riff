@@ -33,7 +33,7 @@ import java.io.File
 internal object AuditSweep {
     var output = File("../artifacts/desktop/audit")
 
-    @Composable private fun Window(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long) {
+    @Composable internal fun Window(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long) {
         val catalog = ReviewGallery.catalog
         val topBarTone = remember { TopBarTone() }
         CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
@@ -72,7 +72,7 @@ internal object AuditSweep {
 
     private fun Rect4(node: SemanticsNode) = node.boundsInRoot.let { JsonArray(listOf(it.left, it.top, it.right, it.bottom).map { v -> JsonPrimitive(Math.round(v * 10) / 10.0) }) }
 
-    private fun dump(scene: ImageComposeScene): JsonArray {
+    internal fun dump(scene: ImageComposeScene): JsonArray {
         val rows = mutableListOf<JsonObject>()
         fun walk(node: SemanticsNode, parent: Int, depth: Int) {
             val id = rows.size
@@ -123,7 +123,8 @@ internal object AuditSweep {
             } finally { scene.close() }
         }
 
-    fun render(host: DesktopHost, only: String? = null): List<File> {
+    /** Every screen the sweep renders, by name; the overnight walk (AuditWalk) clicks through the same ones. */
+    fun screens(host: DesktopHost): LinkedHashMap<String, HostSnapshot> {
         ReviewGallery.seedCovers(checkNotNull(host.artworkRepository))
         val tracks = ReviewGallery.tracks
         val catalog = ReviewGallery.catalog
@@ -179,7 +180,12 @@ internal object AuditSweep {
             "AccountOut" to at(WorkspaceRoute.Account).copy(accountState = AccountState.SignedOut),
             "MiniCompact" to at(WorkspaceRoute.Home).copy(windowMode = WindowMode.MiniCompact),
             "MiniExpanded" to at(WorkspaceRoute.Home).copy(windowMode = WindowMode.MiniExpanded),
-        ).filterKeys { only == null || it in only.split(',') }
+        )
+        return screens
+    }
+
+    fun render(host: DesktopHost, only: String? = null): List<File> {
+        val screens = screens(host).filterKeys { only == null || it in only.split(',') }
         val files = mutableListOf<File>()
         val sizes = listOf(IntSize(800, 600), IntSize(1280, 800), IntSize(1920, 1080))
         val mini = mapOf("MiniCompact" to IntSize(360, 160), "MiniExpanded" to IntSize(360, 460))
