@@ -282,7 +282,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 /** What the Search page and the top bar's field read. */
 internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog)=SearchScreenState(s.searchQuery,catalog,
     s.suggestions,s.recentSearches[host.accounts.token.value.scope].orEmpty(),s.searchStatus,s.searchTopResult,s.searchCards,
-    s.searchMode,s.lyricsSearchHits,s.searchUpdating)
+    s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults)
 
 /** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
 internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)

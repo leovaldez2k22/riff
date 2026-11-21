@@ -153,9 +153,10 @@ internal class ProviderCommands(private val host: HostContext) {
             }
         }
         searchJob = scope.launch {
+            var local = emptyList<SongItem>()
             try {
                 if (!immediate) delay(450)
-                val local = library?.search(query).orEmpty()
+                local = library?.search(query).orEmpty()
                 enqueue { if (current()) mutableState.value = snapshot.copy(searchResults = local) }
                 val response = if (searchProvider == null) publicCatalogProvider.value.searchResults(query) else null
                 val remote = response?.tracks ?: checkNotNull(searchProvider).invoke(query)
@@ -173,7 +174,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 enqueue {
                     if (current()) {
                         mutableState.value = snapshot.copy(searchStatus = "Provider unavailable; showing matching local/cached tracks", notificationMessage = "Provider search failed (${t.javaClass.simpleName})",
-                            searchResults = emptyList(), searchCards = emptyList(), searchTopResult = null, searchUpdating = false, searchOwner = null)
+                            searchResults = local, searchCards = emptyList(), searchTopResult = null, searchUpdating = false, searchOwner = token.scope)
                     }
                 }
             }

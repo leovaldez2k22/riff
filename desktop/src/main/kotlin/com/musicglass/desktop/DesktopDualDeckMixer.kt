@@ -753,7 +753,10 @@ internal class DesktopDualDeckMixer(
     fun setPlaying(value: Boolean) {
         playbackIntent.incrementAndGet()
         val ack=CompletableFuture<Unit>()
-        control {
+        fun applyIntent(rewindAtEnd:Boolean):Boolean=control {
+            // A restored or fully drained last track has no frames with which to start the output.
+            if(value&&rewindAtEnd&&!playing&&deckA?.exhausted==true&&deckB==null&&awaitingSource==null&&
+                rendered<=(output?.presentedFrames()?:0L))return@control false
             if(value) { check(deckA!=null){"No playable track is loaded"};if(output==null){
                 val created=outputFactory()
                 try{producerScheduling=created.acquireProducerScheduling();output=created}catch(error:Throwable){created.close();throw error}
@@ -767,6 +770,11 @@ internal class DesktopDualDeckMixer(
                 startAck=ack
                 if(rendered>(output?.presentedFrames()?:0))startOutput()
             }
+            true
+        }
+        if(!applyIntent(rewindAtEnd=true)){
+            seek(0)
+            applyIntent(rewindAtEnd=false)
         }
         ack.get(30,TimeUnit.SECONDS)
         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),isPlaying(),currentId,currentPosition))
@@ -923,7 +931,9 @@ internal class DesktopDualDeckMixer(
                         playing = false; out.setPlaying(false);outputActive=false;if(sleepDraining){sleep=SleepPlan();sleepDraining=false}
                         if(buffering){buffering=false;onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(),epoch.get(),false,bufferedValue()))}
                         emitClockAnchor()
-                        onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition)); continue
+                        onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition))
+                        startAck?.complete(Unit);startAck=null
+                        continue
                     }
                     // PLAN.md Task 2.5: the handoff follows deckB's entry, not a position, so patches can move it.
                     val handed=checkNotNull(deckBEntry){"The next deck has no entry"}

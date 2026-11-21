@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import com.musicglass.data.Scopes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,7 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false)
+internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false,val matches:List<SongItem> = catalog.searchResults)
 /** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
 /**
  * The Search page. Owner, 19 November 2026: the field lives in the top bar ([TopBarSearch]); this page shows what it
@@ -86,12 +87,16 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     val query=state.query
     val cards=state.cards
     val motion=LocalMotionPolicy.current
-    val songCards=remember(cards){cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}}
+    val songs=remember(cards,state.matches) {
+        val providerSongs=cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}.map{it.song()}
+        val matches=state.matches.filter{it.scope==Scopes.LOCAL||cards.isEmpty()}
+        (matches+providerSongs).distinctBy{it.scope to it.id}
+    }
     // R4.12: the chips are the kinds the provider actually sent, in the phone's order; Lyrics is Riff's own mode.
-    val filters=remember(cards){
+    val filters=remember(cards,songs){
         buildList {
             add("All")
-            if(songCards.isNotEmpty())add("Songs")
+            if(songs.isNotEmpty())add("Songs")
             listOf(CatalogKind.Live to "Videos",CatalogKind.Album to "Albums",CatalogKind.Artist to "Artists",
                 CatalogKind.Playlist to "Playlists",CatalogKind.Podcast to "Podcasts").forEach{(kind,label)->
                 if(cards.any{it.kind==kind})add(label)
@@ -118,20 +123,22 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
         item(key="search-body") {
             // Owner, 21 November 2026: the first results of a search fade in over "Searching…", as a chip change does;
             // each side of the fade keeps the results it was showing.
-            AnimatedContent(targetState=Triple(filter,cards,top),label="search filter",
-                contentKey={(chip,shown,_)->Triple(chip,query,shown.isEmpty())},
+            val body=SearchCatalogBody(filters[chosen],cards,top,songs)
+            AnimatedContent(targetState=body,label="search filter",
+                contentKey={Triple(it.filter,query,it.hasResults)},
                 transitionSpec={
                     fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                         fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
-                }) {(selected,cards,top)->
-                val songCards=remember(cards){cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null}}
+                }) { shown ->
+                if(state.updating&&!shown.hasResults)return@AnimatedContent
+                val (selected,cards,top,songs)=shown
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
                     when(selected) {
-                        "All" -> SearchAllResults(top,songCards,cards,dispatch)
+                        "All" -> SearchAllResults(top,songs,cards,dispatch)
                         "Songs" -> Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
                             RiffText("Songs",style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
-                            if(songCards.isEmpty())EmptySearchResults(dispatch) else songCards.forEach{songCard->
-                                SearchSongRow(songCard,dispatch)
+                            if(songs.isEmpty())EmptySearchResults(dispatch) else songs.forEach{song->
+                                SearchSongRow(song,dispatch)
                             }
                         }
                         else -> {
@@ -150,8 +157,17 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     }
 }
 
+private data class SearchCatalogBody(
+    val filter:String,
+    val cards:List<ProviderHomeCard>,
+    val top:ProviderHomeCard?,
+    val songs:List<SongItem>,
+) {
+    val hasResults get()=top!=null||cards.isNotEmpty()||songs.isNotEmpty()
+}
+
 /** "All": the big top result beside Songs, then the albums, artists and playlists shelves. */
-@Composable private fun SearchAllResults(top:ProviderHomeCard?,songs:List<ProviderHomeCard>,
+@Composable private fun SearchAllResults(top:ProviderHomeCard?,songs:List<SongItem>,
     cards:List<ProviderHomeCard>,dispatch:HostCommandSink) {
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         if(top!=null||songs.isNotEmpty()) Row(Modifier.fillMaxWidth(),
@@ -216,13 +232,12 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
  * R4.12: a table-like song row - artwork that plays on hover, title and artist, the length and a menu - as the Library
  * table shows a song. The menu is the shared song action list, so every entry is a real command.
  */
-@Composable private fun SearchSongRow(card:ProviderHomeCard,dispatch:HostCommandSink) {
+@Composable private fun SearchSongRow(song:SongItem,dispatch:HostCommandSink) {
     val motion=LocalMotionPolicy.current
     val interaction=remember{MutableInteractionSource()}
     val hovered by interaction.collectIsHoveredAsState()
     val playAlpha by animateFloatAsState(if(hovered)1f else 0f,GlassMotion.timed(GlassMotion.selectionMs,motion),
         label="search play")
-    val song=card.song()
     var menu by remember{mutableStateOf(false)}
     val host=LocalDesktopHost.current
     val snapshot=host?.state?.collectAsState()?.value

@@ -147,6 +147,7 @@ class AudioEngineContractTest {
 
     /** A runtime on test audio that records every event, with an optional gate on opening one source. */
     private class BoundaryRig(private val gated: String? = null) : AutoCloseable {
+        private val root = kotlin.io.path.createTempDirectory("riff-audio-boundary-").toFile()
         val gate = java.util.concurrent.CountDownLatch(1)
         val output = TestPcmOutput()
         val events = java.util.concurrent.CopyOnWriteArrayList<AudioEvent>()
@@ -156,7 +157,7 @@ class AudioEngineContractTest {
             opened += source
             if (source == gated) check(gate.await(30, java.util.concurrent.TimeUnit.SECONDS)) { "gate never opened" }
             TestDecoderFactory.open(source)
-        })
+        }, analysisDirectory = root)
         fun run(command: AudioCommand) = runtime.execute(command).also { check(it.success) { "${command::class.simpleName}: ${it.error}" } }
         fun id() = ids.incrementAndGet()
         fun start(entries: List<Pair<String, String>>, positionMs: Long, crossfade: Boolean = false) {
@@ -169,10 +170,39 @@ class AudioEngineContractTest {
             val deadline = System.nanoTime() + seconds * 1_000_000_000
             while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what; last anchor ${all<AudioEvent.ClockAnchor>().lastOrNull()}" }; Thread.sleep(5) }
         }
-        override fun close() = runtime.close()
+        override fun close() {
+            try { runtime.close() } finally { root.deleteRecursively() }
+        }
     }
 
     private fun duration(track: String) = FixtureTracks.all.first { it.id == track }.durationMs
+
+    @Test(timeout = 10_000)
+    fun playRestartsTheLastTrackFromARestoredEndPosition() = BoundaryRig().use { rig ->
+        rig.start(listOf("e1" to "track-1"), duration("track-1"))
+        rig.await("the restarted track playing from the beginning") {
+            rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let {
+                it.currentEntryId == "e1" && it.contentPositionMs in 1L..5_000L &&
+                    rig.all<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == true
+            } == true
+        }
+        assertTrue(rig.all<AudioEvent.Fault>().isEmpty())
+    }
+
+    @Test(timeout = 10_000)
+    fun playRestartsTheLastTrackAfterItFinishesNaturally() = BoundaryRig().use { rig ->
+        rig.start(listOf("e1" to "track-1"), duration("track-1") - 1_000)
+        rig.await("the final track finishing") { rig.all<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == false }
+        val endedEpoch = rig.all<AudioEvent.ClockAnchor>().last().timelineEpoch
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("the new playback timeline after the end") {
+            rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let {
+                it.timelineEpoch > endedEpoch && it.contentPositionMs in 1L..5_000L &&
+                    rig.all<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == true
+            } == true
+        }
+        assertTrue(rig.all<AudioEvent.Fault>().isEmpty())
+    }
 
     @Test
     fun aNextDeckStillOpeningAtTheBoundaryBuffersThenContinues() = BoundaryRig(gated = "track-2").use { rig ->
