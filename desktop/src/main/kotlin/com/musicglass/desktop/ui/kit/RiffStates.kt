@@ -56,8 +56,8 @@ private fun rememberShimmerPhase(): Float {
 
 @Composable
 internal fun RiffEmptyState(icon: ImageVector, heading: String, line: String, button: String, onButton: () -> Unit,
-    modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+    modifier: Modifier = Modifier, alignStart: Boolean = false) {
+    Box(modifier.fillMaxWidth(), contentAlignment = if (alignStart) Alignment.TopStart else Alignment.Center) {
         Column(Modifier.widthIn(max = RiffStates.emptyMax).clip(RoundedCornerShape(RiffRadius.card))
             .riffGlass(RiffGlassRole.Card, RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.section),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {

@@ -39,12 +39,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false,val matches:List<SongItem> = catalog.searchResults)
+internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false,val matches:List<SongItem> = catalog.searchResults,val moods:List<HomeMood> = emptyList())
 /** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
 /**
  * The Search page. Owner, 19 November 2026: the field lives in the top bar ([TopBarSearch]); this page shows what it
@@ -53,13 +56,108 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
 @Composable internal fun SearchPage(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     Column(modifier.fillMaxSize().padding(top=RiffSpace.screenEdge),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        if(state.query.isBlank()&&state.mode==SearchMode.Catalog) {
-            RiffText("Search",style=RiffPage.title,modifier=Modifier.padding(horizontal=RiffSpace.screenEdge))
-            Column(Modifier.padding(horizontal=RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-                RiffChipGroup(listOf("Catalog","Lyrics"),0,{index->if(index==1)dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
-                RiffText("Type in the search field at the top to find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
+        if(state.query.isBlank()&&state.mode==SearchMode.Catalog)SearchLanding(state,dispatch,Modifier.weight(1f).fillMaxWidth())
+        else SearchStage(state,dispatch,Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+/** The page's right margin; shelves run past it to the window's edge and fade, as Home's do. */
+private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
+
+/**
+ * Owner, 21 November 2026 (Search markup, change 2): Home's soft chips for the kinds, then a thin divider and Lyrics as an
+ * outlined chip, since it switches the mode rather than narrowing the results.
+ */
+@Composable private fun SearchChips(filters:List<String>,chosen:Int,lyrics:Boolean,onFilter:(Int)->Unit,onLyrics:()->Unit) {
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        RiffChipGroup(filters,if(lyrics)-1 else chosen,onFilter,soft=true)
+        Box(Modifier.width(RiffSearch.divider).height(RiffSearch.dividerHeight)
+            .background(RiffColors.white.copy(alpha=RiffSearch.dividerAlpha)))
+        val shape=RoundedCornerShape(RiffRadius.pill)
+        Box(Modifier.height(RiffDesktop.iconTarget).clip(shape)
+            .then(if(lyrics)Modifier.background(RiffColors.white)
+                else Modifier.border(RiffSearch.divider,RiffColors.white.copy(alpha=RiffSearch.outlineAlpha),shape))
+            .riffClickable(focusShape=shape,role=Role.RadioButton,label="Lyrics",onClick=onLyrics)
+            .semantics{selected=lyrics;role=Role.RadioButton}
+            .padding(horizontal=RiffDesktop.compactInset),contentAlignment=Alignment.Center) {
+            RiffText("Lyrics",style=RiffText.subtitle,color=if(lyrics)RiffColors.ink else RiffColors.white)
+        }
+    }
+}
+
+/**
+ * Change 6: before anything is typed, the page offers the account's recent searches (x removes one) and the mood tiles
+ * Home's chips carry, instead of one sentence.
+ */
+@Composable private fun SearchLanding(state:SearchScreenState,dispatch:HostCommandSink,modifier:Modifier) {
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,end=searchPageEnd),
+        contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
+        verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+        item(key="landing-header") {
+            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                RiffText("Search",style=RiffPage.title)
+                SearchChips(listOf("All"),0,lyrics=false,onFilter={},onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
+                if(state.recent.isEmpty()&&state.moods.isEmpty())
+                    RiffText("Type in the search field at the top to find songs, albums, artists, playlists and podcasts.",color=RiffColors.muted,maxLines=2)
             }
-        } else SearchStage(state,dispatch,Modifier.weight(1f).fillMaxWidth())
+        }
+        if(state.recent.isNotEmpty())item(key="landing-recent") {
+            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                RiffText("Recent searches",style=RiffSearch.sectionHeading)
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                    horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                    state.recent.forEach{query->RecentSearchChip(query,dispatch)}
+                }
+            }
+        }
+        if(state.moods.isNotEmpty())item(key="landing-moods") {
+            Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                RiffText("Browse moods",style=RiffSearch.sectionHeading)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val columns=adaptiveGridColumns(maxWidth,RiffSearch.moodTile)
+                    Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                        state.moods.chunked(columns).forEach{row->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                                row.forEach{mood->Box(Modifier.weight(1f)){MoodTile(mood,dispatch)}}
+                                repeat(columns-row.size){Box(Modifier.weight(1f)){}}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun RecentSearchChip(query:String,dispatch:HostCommandSink) {
+    val shape=RoundedCornerShape(RiffRadius.pill)
+    Row(Modifier.height(RiffDesktop.iconTarget).clip(shape).background(RiffColors.white.copy(alpha=RiffHome.softFill))
+        .testTag("recent:$query"),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.fillMaxHeight().riffClickable(focusShape=shape,role=Role.Button,label=query,onClick={
+            dispatch(DesktopCommand.SetSearchQuery(query));dispatch(DesktopCommand.SubmitSearch(query))
+        }).padding(start=RiffDesktop.compactInset,end=RiffDesktop.microInset),contentAlignment=Alignment.Center) {
+            RiffText(query,style=RiffText.subtitle,color=RiffColors.white)
+        }
+        Box(Modifier.padding(end=RiffDesktop.microInset).size(RiffSearch.recentClose).clip(CircleShape)
+            .riffClickable(focusShape=CircleShape,role=Role.Button,label="Remove $query",hover=HoverKind.None,
+                onClick={dispatch(DesktopCommand.RemoveRecentSearch(query))})
+            .semantics{contentDescription="Remove $query"},contentAlignment=Alignment.Center) {
+            RiffIcon(RiffIcons.Close,tint=RiffColors.muted,modifier=Modifier.size(RiffSearch.recentGlyph))
+        }
+    }
+}
+
+/** A mood tile: a colour drawn from the mood's name, its title in the corner; it opens Home on that mood. */
+@Composable private fun MoodTile(mood:HomeMood,dispatch:HostCommandSink) {
+    val hue=remember(mood.title){(mood.title.hashCode().toLong() and 0xFFFF).toFloat()%360f}
+    val shape=RoundedCornerShape(RiffRadius.card)
+    Box(Modifier.fillMaxWidth().height(RiffSearch.moodHeight).clip(shape)
+        .background(Brush.linearGradient(listOf(Color.hsl(hue,RiffSearch.moodSaturation,RiffSearch.moodLightness),
+            Color.hsl((hue+40f)%360f,RiffSearch.moodSaturation,RiffSearch.moodLightness*.6f))))
+        .riffClickable(focusShape=shape,role=Role.Button,label=mood.title,onClick={
+            dispatch(DesktopCommand.SelectHomeMood(mood));dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Home))
+        }).testTag("mood:${mood.title}").padding(RiffSpace.block),contentAlignment=Alignment.BottomStart) {
+        RiffText(mood.title,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle),color=RiffColors.white,maxLines=2)
     }
 }
 
@@ -107,16 +205,17 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
     var filter by remember(query){mutableStateOf("All")}
     val chosen=filters.indexOf(filter).coerceAtLeast(0)
     val top=state.top
-    RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
+    // Owner, 21 November 2026 (Search markup, change 1): the results use the window's full width, as Home does.
+    val edge=Modifier.padding(end=searchPageEnd)
+    val kinds=filters.filter{it!="Lyrics"}
+    RiffLazyColumn(modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,top=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
         contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),
         verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
         item(key="search-header") {
-            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+            Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 RiffText("Results for \"$query\"",style=RiffPage.title)
-                RiffChipGroup(filters,chosen,onSelect={index->
-                    val label=filters[index]
-                    if(label=="Lyrics")dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics)) else filter=label
-                })
+                SearchChips(kinds,kinds.indexOf(filter).coerceAtLeast(0),lyrics=false,onFilter={filter=kinds[it]},
+                    onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
                 state.status?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
             }
         }
@@ -134,18 +233,16 @@ internal data class SearchScreenState(val query:String,val catalog:DesktopCatalo
                 val (selected,cards,top,songs)=shown
                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
                     when(selected) {
-                        "All" -> SearchAllResults(top,songs,cards,dispatch)
-                        "Songs" -> Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
-                            RiffText("Songs",style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
-                            if(songs.isEmpty())EmptySearchResults(dispatch) else songs.forEach{song->
-                                SearchSongRow(song,dispatch)
-                            }
+                        "All" -> SearchAllResults(top,songs,cards,dispatch,edge)
+                        "Songs" -> Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
+                            RiffText("Songs",style=RiffSearch.sectionHeading)
+                            if(songs.isEmpty())EmptySearchResults(dispatch) else SearchSongColumns(songs,dispatch)
                         }
                         else -> {
                             val label=selected
                             val filtered=cards.filter{kindLabel(it.kind)==label}
-                            if(filtered.isEmpty())EmptySearchResults(dispatch) else Column(Modifier.fillMaxWidth()) {
-                                RiffText(label,style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
+                            if(filtered.isEmpty())Box(edge){EmptySearchResults(dispatch)} else Column(Modifier.fillMaxWidth().then(edge)) {
+                                RiffText(label,style=RiffSearch.sectionHeading)
                                 Spacer(Modifier.height(RiffSpace.item))
                                 SearchResultGrid(filtered,dispatch)
                             }
@@ -168,49 +265,80 @@ private data class SearchCatalogBody(
 
 /** "All": the big top result beside Songs, then the albums, artists and playlists shelves. */
 @Composable private fun SearchAllResults(top:ProviderHomeCard?,songs:List<SongItem>,
-    cards:List<ProviderHomeCard>,dispatch:HostCommandSink) {
+    cards:List<ProviderHomeCard>,dispatch:HostCommandSink,edge:Modifier) {
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
-        if(top!=null||songs.isNotEmpty()) Row(Modifier.fillMaxWidth(),
-            horizontalArrangement=Arrangement.spacedBy(RiffSpace.section),verticalAlignment=Alignment.Top) {
-            if(top!=null)Box(Modifier.weight(RiffSearch.topCardShare)){SearchTopCard(top,dispatch)}
-            if(songs.isNotEmpty())Column(Modifier.weight(1f-RiffSearch.topCardShare),
-                verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
-                RiffText("Songs",style=RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle))
-                songs.take(5).forEach{SearchSongRow(it,dispatch)}
-            }
+        // Changes 3 and 4: the top result as a wide card, then six songs in two columns below it.
+        if(top!=null)Box(Modifier.fillMaxWidth().then(edge)){SearchTopCard(top,dispatch)}
+        if(songs.isNotEmpty())Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
+            RiffText("Songs",style=RiffSearch.sectionHeading)
+            SearchSongColumns(songs.take(RiffSearch.ALL_SONGS),dispatch)
         }
         for((kind,title) in listOf(CatalogKind.Album to "Albums",CatalogKind.Artist to "Artists",
             CatalogKind.Playlist to "Playlists",CatalogKind.Podcast to "Podcasts")) {
             val shelf=cards.filter{it.kind==kind&&it.key()!=top?.key()}
             if(shelf.isEmpty())continue
-            RiffShelf(title,height=RiffDesktop.providerTileWidth) {
-                items(shelf,key={it.key()}){card->ProviderTile(card,false,dispatch)}
+            // Change 5: 28 sp headings, Home's 16 sp names, and rails that run to the edge.
+            RiffShelf(title,height=RiffDesktop.providerTileWidth,endPad=searchPageEnd,titleStyle=RiffSearch.sectionHeading) {
+                items(shelf,key={it.key()}){card->ProviderTile(card,false,dispatch,nameSize=RiffHome.tileName)}
             }
         }
-        if(top==null&&songs.isEmpty()&&cards.isEmpty())EmptySearchResults(dispatch)
+        if(top==null&&songs.isEmpty()&&cards.isEmpty())Box(edge){EmptySearchResults(dispatch)}
     }
 }
 
-/** G23: the top result card: large artwork, the name at 28 sp, the kind and artist, and a white Play pill. */
+/**
+ * Owner, 21 November 2026 (Search markup, change 3): the top result as a wide card - the artwork on the left, a big
+ * name and its kind line, and a round white Play beside them - so the songs no longer squeeze in beside a tall card.
+ */
 @Composable private fun SearchTopCard(card:ProviderHomeCard,dispatch:HostCommandSink) {
     val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
         else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))};Unit}
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.card))
         .riffGlass(RiffGlassRole.Card,RoundedCornerShape(RiffRadius.card))
-        .riffClickable(label=card.title,onClick=action)
-        .padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        BoxWithConstraints(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-            val side=minOf(maxWidth,RiffSearch.topCardArtwork)
-            Box(Modifier.size(side)
-                .clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.card))) {
-                Box(Modifier.matchParentSize().trackArtwork(card.song()))
-            }
+        .riffClickable(label=card.title,onClick=action).testTag("search_top")
+        .padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(RiffSpace.section)) {
+        Box(Modifier.size(RiffSearch.wideArt)
+            .clip(if(card.kind==CatalogKind.Artist)CircleShape else RoundedCornerShape(RiffRadius.card))) {
+            Box(Modifier.matchParentSize().trackArtwork(card.song()))
         }
-        RiffText(card.title,style=RiffText.headline.copy(fontSize=RiffSearch.topCardName),maxLines=2)
-        RiffText(topResultLine(card),style=RiffText.body,color=RiffColors.muted,maxLines=2)
-        RiffButton("Play",{dispatch(DesktopCommand.PlayTrack(card.song()))},emphasis=ButtonEmphasis.Primary,
-            icon=RiffIcons.Play)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            RiffText(card.title,style=RiffText.headline.copy(fontSize=RiffSearch.wideName),maxLines=2)
+            RiffText(topResultLine(card),style=RiffText.body,color=RiffColors.muted,maxLines=2)
+        }
+        Box(Modifier.size(RiffSearch.widePlay).clip(CircleShape).background(RiffColors.white)
+            .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None,
+                onClick={dispatch(DesktopCommand.PlayTrack(card.song()))})
+            .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
+            RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffSearch.widePlayGlyph))
+        }
     }
+}
+
+/** Change 4: songs fill two columns, top to bottom, so six fit where three did. */
+@Composable private fun SearchSongColumns(songs:List<SongItem>,dispatch:HostCommandSink) {
+    val perColumn=(songs.size+RiffSearch.SONG_COLUMNS-1)/RiffSearch.SONG_COLUMNS
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSearch.songColumnGap)) {
+        songs.chunked(perColumn.coerceAtLeast(1)).let{columns->columns+List(RiffSearch.SONG_COLUMNS-columns.size){emptyList()}}
+            .forEach{column->
+                Column(Modifier.weight(1f).testTag("song_column"),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
+                    column.forEach{SearchSongRow(it,dispatch)}
+                }
+            }
+    }
+}
+
+/** The provider's song line starts with its kind ("Song · Artist"); the row already says it is a song. */
+internal fun searchSongLine(line:String):String {
+    val trimmed=line.trim()
+    for(kind in listOf("Song","Video","Episode")) {
+        if(trimmed.startsWith(kind,ignoreCase=true)) {
+            val rest=trimmed.drop(kind.length).trimStart()
+            if(rest.isEmpty())return ""
+            if(rest.first() in "·•-|")return rest.drop(1).trim()
+        }
+    }
+    return trimmed
 }
 
 /** A results grid for one filter: the shared tiles in as many columns as fit. */
@@ -265,7 +393,7 @@ private data class SearchCatalogBody(
         }
         Column(Modifier.weight(1f)) {
             RiffText(song.title,style=RiffText.body)
-            RiffText(song.artist,style=RiffText.subtitle,color=RiffColors.muted)
+            RiffText(searchSongLine(song.artist),style=RiffText.subtitle,color=RiffColors.muted)
         }
         RiffText(if(song.durationMs>0)formatDuration(song.durationMs) else "",style=RiffText.subtitle,
             color=RiffColors.muted,modifier=Modifier.width(RiffSearch.songLengthWidth),textAlign=androidx.compose.ui.text.style.TextAlign.End)
@@ -283,8 +411,9 @@ private data class SearchCatalogBody(
 }
 
 @Composable private fun EmptySearchResults(dispatch:HostCommandSink) {
+    // Change 6: the card lines up under the heading rather than floating in the middle.
     RiffEmptyState(RiffIcons.Search, "No results", "Try a different search or another filter.",
-        "Open Library", { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) })
+        "Open Library", { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }, alignStart = true)
 }
 
 /** The provider's kinds as the chips name them. */
@@ -298,9 +427,7 @@ internal fun kindLabel(kind:CatalogKind):String=when(kind) {
     RiffTrackSelectionScope(tracks.map(::songSelectionKey),tracks.associateBy(::songSelectionKey),listKey=state.query,dispatch=dispatch){
         RiffLazyColumn(modifier.fillMaxSize().padding(horizontal=RiffDesktop.screenHorizontalInset,vertical=RiffDesktop.screenVerticalInset),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance),verticalArrangement=Arrangement.spacedBy(RiffSpace.screenEdge)){
             item {RiffText("Search",style=RiffText.largeTitle);RiffText("Complete downloads · saved lyrics only",color=RiffColors.muted)}
-            item {Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
-                RiffChipGroup(listOf("Catalog","Lyrics"),1,{index->if(index==0)dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))})
-            }}
+            item {SearchChips(listOf("All"),-1,lyrics=true,onFilter={dispatch(DesktopCommand.SetSearchMode(SearchMode.Catalog))},onLyrics={})}
             state.status?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=3)}}
             items(state.lyricHits,key={songSelectionKey(it.track)}){hit->
                 Column {

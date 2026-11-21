@@ -63,6 +63,12 @@ internal object ReviewGallery {
     private fun card(index: Int, kind: CatalogKind, title: String, subtitle: String) = ProviderHomeCard(title, subtitle, coverUrl(index),
         videoId = if (kind == CatalogKind.Song) "review" + index.toString().padStart(7, '0') else null,
         browseId = if (kind == CatalogKind.Song) null else "VLreview$index", kind = kind)
+    /** A search for "night": a top result, songs, albums, artists and playlists, as the provider sends them. */
+    internal val searchTop = card(0, CatalogKind.Song, "Night drive", "Song · Riff Soundscapes")
+    internal val searchCards = List(6) { card(it * 3 + 1, CatalogKind.Song, songs[it].first, "Song · " + songs[it].second) } +
+        List(6) { card(8 + it, CatalogKind.Album, songs[(it + 3) % songs.size].first, "Album · " + songs[(it + 3) % songs.size].second) } +
+        List(5) { card(16 + it, CatalogKind.Artist, songs[(it + 5) % songs.size].second, "Artist · 2.4M subscribers") } +
+        List(4) { card(24 + it, CatalogKind.Playlist, listOf("Night moves", "Late night jazz", "Night shift", "Midnight city")[it], "Playlist · Riff") }
     internal val home = listOf(
         ProviderHomeSection("Listen again", listOf(
             card(0, CatalogKind.Album, "Night drive", "Album · Riff Soundscapes"), card(1, CatalogKind.Playlist, "Evening rotation", "Alex · 42 tracks"),

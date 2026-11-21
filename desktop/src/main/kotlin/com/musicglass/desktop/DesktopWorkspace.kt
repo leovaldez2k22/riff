@@ -128,7 +128,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                     // Owner, 21 November 2026 (Home markup, change 1): Home's shelves use the whole width instead of a
                     // centred 1280 dp column, so a 1920 px window shows seven tiles, not five and a half.
                     StagePageFrame(runsUnderDock(shownEntry.route,hostSnapshot.catalogRequest,hostSnapshot.catalogPage),clearance,
-                        if(shownEntry.route==WorkspaceRoute.Home)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
+                        if(shownEntry.route==WorkspaceRoute.Home||shownEntry.route==WorkspaceRoute.Search)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
                             WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
@@ -285,7 +285,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 /** What the Search page and the top bar's field read. */
 internal fun searchScreenState(host:DesktopHost,s:HostSnapshot,catalog:DesktopCatalog)=SearchScreenState(s.searchQuery,catalog,
     s.suggestions,s.recentSearches[host.accounts.token.value.scope].orEmpty(),s.searchStatus,s.searchTopResult,s.searchCards,
-    s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults)
+    s.searchMode,s.lyricsSearchHits,s.searchUpdating,s.searchResults,
+    s.homeMoods.filterNot{it.title=="All"||it.title=="Speed dial"})
 
 /** Pages whose artwork runs under the floating dock; they keep their words clear of it with [LocalSidebarClearance]. */
 internal val FULL_BLEED_ROUTES = setOf(WorkspaceRoute.AlbumDetail, WorkspaceRoute.PlaylistDetail, WorkspaceRoute.ArtistDetail)
