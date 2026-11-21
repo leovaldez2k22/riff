@@ -55,6 +55,14 @@ class SettingsRowsTest {
         assertTrue(DesktopCommand.SetFrostedGlass(false) in r.sent)
     }
 
+    /** Overnight walk, 22 November 2026: About named the platform but never the version. */
+    @Test fun aboutShowsTheVersion()=withRig(SettingsSection.About){r->
+        r.frames()
+        val version=checkNotNull(DesktopBuildIdentity.version()){"the build's version resource"}
+        val text=r.scene.renderedText().joinToString(" | ")
+        assertTrue("Version $version · Windows 11 x64" in text,"the version beside the platform: $text")
+    }
+
     /** Owner, 19 November 2026: the phone's rules, so no cache-size slider; the page says what happens instead. */
     @Test fun streamingExplainsWholeSongLoadingAndTheFreeSpaceRule()=withRig(SettingsSection.Playback){r->
         r.frames()
