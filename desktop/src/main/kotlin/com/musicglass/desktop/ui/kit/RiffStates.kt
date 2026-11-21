@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import com.musicglass.data.PageState
 
@@ -100,16 +104,30 @@ internal fun <T> RiffPageState(state: PageState<T>, loading: @Composable () -> U
     }
 }
 
+/**
+ * Android ShelfSkeleton: a page's placeholder is announced once ("Loading Home"), politely, and its blocks are hidden
+ * from screen readers.
+ */
+internal fun Modifier.riffLoading(label: String) = clearAndSetSemantics {
+    contentDescription = label; liveRegion = LiveRegionMode.Polite
+}
+
+/** A page skeleton's one shimmer phase: still under reduced motion, as the single placeholder's and the phone's are. */
+@Composable
+private fun rememberPagePhase(label: String): Float {
+    if (LocalMotionPolicy.current.reduced) return 0f
+    return rememberInfiniteTransition(label = "shimmer")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart), label = label).value
+}
+
 @Composable
 internal fun HomeSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "home shimmer")
+    val phase = rememberPagePhase("home shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
         // Audit F16: only the feed is a placeholder. Home's own chips stay above it, and the page already supplies the
         // edges, so the shelves sit on the loaded shelves' grid: 200 dp tiles, 28 dp apart, overflowing to the right
         // rather than squeezing.
-        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffHome.shelfGap)) {
+        Column(modifier.riffLoading("Loading Home").fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffHome.shelfGap)) {
             repeat(2) {
                 Column(verticalArrangement = Arrangement.spacedBy(RiffHome.headerGap)) {
                     RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint * 2).height(RiffDesktop.iconTarget))
@@ -129,11 +147,9 @@ internal fun HomeSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun LibrarySkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "library shimmer")
+    val phase = rememberPagePhase("library shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        Column(modifier.riffLoading("Loading your library").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 repeat(3) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffLibrary.shortcutHeight)) }
             }
@@ -145,11 +161,9 @@ internal fun LibrarySkeleton(modifier: Modifier = Modifier) {
 /** R4.22: a collection page's cover square and rows, in the real split. */
 @Composable
 internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "collection shimmer")
+    val phase = rememberPagePhase("collection shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Row(modifier.fillMaxSize().padding(RiffSpace.screenEdge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+        Row(modifier.riffLoading("Loading").fillMaxSize().padding(RiffSpace.screenEdge), horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
             RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.weight(.58f).fillMaxHeight())
             Column(Modifier.weight(.42f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.fillMaxWidth().height(RiffStates.headingHint))
@@ -162,11 +176,9 @@ internal fun CollectionSkeleton(modifier: Modifier = Modifier) {
 /** R4.22: search results' top card and four rows. */
 @Composable
 internal fun SearchSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "search shimmer")
+    val phase = rememberPagePhase("search shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
+        Column(modifier.riffLoading("Loading results").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.section)) {
                 RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.width(RiffSearch.topCardArtwork).height(RiffSearch.topCardArtwork))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -180,11 +192,9 @@ internal fun SearchSkeleton(modifier: Modifier = Modifier) {
 /** R4.22: a catalogue page's chips and two shelves. */
 @Composable
 internal fun CatalogSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "catalog shimmer")
+    val phase = rememberPagePhase("catalog shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+        Column(modifier.riffLoading("Loading").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 repeat(5) { RiffPlaceholder(RoundedCornerShape(RiffRadius.pill), Modifier.width(RiffStates.chipHint).height(RiffDesktop.iconTarget)) }
             }
@@ -196,11 +206,9 @@ internal fun CatalogSkeleton(modifier: Modifier = Modifier) {
 /** R4.22: Encore's number block and two cards. */
 @Composable
 internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "encore shimmer")
+    val phase = rememberPagePhase("encore shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+        Column(modifier.riffLoading("Loading Encore").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffDesktop.sectionGap)) {
             RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.fillMaxWidth().height(RiffStates.headingHint))
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
                 repeat(2) { RiffPlaceholder(RoundedCornerShape(RiffRadius.card), Modifier.weight(1f).height(RiffHome.speedTile)) }
@@ -212,11 +220,9 @@ internal fun EncoreSkeleton(modifier: Modifier = Modifier) {
 /** R4.22: a downloads table's eight rows. */
 @Composable
 internal fun DownloadsSkeleton(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(GlassMotion.ambientMs), RepeatMode.Restart),
-        label = "downloads shimmer")
+    val phase = rememberPagePhase("downloads shimmer")
     CompositionLocalProvider(LocalShimmer provides phase) {
-        Column(modifier.fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+        Column(modifier.riffLoading("Loading downloads").fillMaxWidth().padding(RiffSpace.screenEdge), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             repeat(8) { RiffPlaceholder(RoundedCornerShape(RiffRadius.artwork), Modifier.fillMaxWidth().height(RiffLibrary.row)) }
         }
     }
