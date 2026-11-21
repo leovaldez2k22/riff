@@ -10,11 +10,12 @@ internal object RiffLibrary {
     val row = 56.dp
     val artwork = 40.dp
     val playGlyph = 18.dp
-    val shortcutHeight = 120.dp
+    /** Owner, 21 November 2026 (Library markup, change 3): a compact strip, every card laid out alike. */
+    val shortcutHeight = 72.dp
     val shortcutArt = 26.dp
-    val collage = 56.dp
+    val collage = 48.dp
     val shortcutGap = 4.dp
-    val shortcutTitle = 17.sp
+    val shortcutTitle = 16.sp
     val shortcutDetail = 13.sp
     val pillCorner = 6.dp
     val pillPadX = 8.dp

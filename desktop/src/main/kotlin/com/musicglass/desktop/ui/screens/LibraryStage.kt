@@ -46,71 +46,112 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
         (page as? PageState.Ready)?.items.orEmpty().filter{it.kind==CatalogKind.Song&&it.videoId!=null}
             .map{it.song(state.account.owner ?: com.musicglass.data.Scopes.GUEST)}
     }
-    Column(modifier.fillMaxSize().padding(horizontal=RiffSpace.screenEdge,vertical=RiffSpace.screenEdge),
-        verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
-        Row(Modifier.fillMaxWidth().riseIn(0),verticalAlignment=Alignment.CenterVertically) {
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                RiffText("Library",style=RiffPage.title)
-                RiffText("Your YouTube Music collection",style=RiffText.body.copy(fontSize=RiffLibrary.subtitle),
-                    color=RiffColors.muted)
-            }
-            RiffIconButton(RiffIcons.History,"History"){selectedCategory="History"}
-        }
-        // Owner review, 19 November: New playlist lives in the sidebar only, as in the guide.
-        Box(Modifier.fillMaxWidth().riseIn(1)) {
+    // Owner, 21 November 2026 (Library markup, change 1): the window's full width; the subtitle (wrong for songs on this
+    // PC) and the History button (the History chip does the same) are gone. Shelves on All run on to the window's edge.
+    val pageEnd=RiffSpace.screenEdge+RiffHome.pageEnd
+    val edge=Modifier.padding(end=pageEnd)
+    val search={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Search))}
+    Column(modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,top=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
+        verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+        RiffText("Library",style=RiffPage.title,modifier=Modifier.riseIn(0))
+        // Owner review, 19 November: New playlist lives in the sidebar only, as in the guide. Change 2: soft chips.
+        Box(Modifier.fillMaxWidth().then(edge).riseIn(1)) {
             RiffChipGroup(libraryChips,libraryChips.indexOf(selectedCategory).coerceAtLeast(0),
-                onSelect={selectedCategory=libraryChips[it]})
+                onSelect={selectedCategory=libraryChips[it]},soft=true)
         }
         LibraryShortcuts(downloadRows,songs=catalog.all.size,onDownloads={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},
             onThisPc={selectedCategory="Songs"},onEncore={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore))},
-            modifier=Modifier.riseIn(2))
+            modifier=edge.riseIn(2))
         Box(Modifier.weight(1f)) {
             AnimatedContent(targetState=selectedCategory,label="library tab",
                 transitionSpec={fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                     fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))}) {tab->
-                when(tab) {
+                if(tab=="All"){
+                    LibraryOverview(catalog,dispatch,pageEnd,onOpenAlbum,onOpenArtist,onOpenPlaylist,
+                        onAllSongs={selectedCategory="Songs"},onSearch=search)
+                    return@AnimatedContent
+                }
+                Box(Modifier.fillMaxSize().then(edge)) { when(tab) {
                     "Songs" -> {
                         val pages=state.pages
                         if(pages!=null)LibraryTable(pages,dispatch,Modifier.fillMaxSize())
                         else RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)){items(catalog.all){track->TrackListRow(track=track){onPlayTrack(track)}}}
                     }
-                    "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack)
+                    "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack,LibraryEmpty("No liked songs yet",
+                        "Songs you like on YouTube Music list here once your account library loads.","Search",search))
                     // Owner review, 19 November: the collection tabs are tiles, like Home; artists are round.
-                    "Playlists" -> LibraryTileGrid(playlistTiles(catalog),"Playlists you make or save will show here.",
-                        onOpen={onOpenPlaylist(it.key)})
-                    "Albums" -> LibraryTileGrid(albumTiles(catalog),"Albums in your library will show here.",
-                        onOpen={onOpenAlbum(it.key)})
-                    "Artists" -> LibraryTileGrid(artistTiles(catalog),"Artists in your library will show here.",
-                        onOpen={onOpenArtist(it.key)})
-                    "Podcasts" -> LibraryTileGrid(emptyList(),"Podcasts in your account library will show here once the account sends them.",
-                        onOpen={})
-                    "History" -> EmptyLibraryTab("Your listening history is in Encore; a Library history list is not stored yet.")
-                    else -> LibraryDataTable(allRows(catalog),libraryAllColumns,
-                        onOpen={row->when(row.type){ "Playlist"->onOpenPlaylist(row.key);"Album"->onOpenAlbum(row.key);
-                            "Artist"->onOpenArtist(row.key);else->row.song?.let(onPlayTrack)}},
-                        onPlay={row->row.song?.let(onPlayTrack)},modifier=Modifier.fillMaxSize())
+                    "Playlists" -> LibraryTileGrid(playlistTiles(catalog),LibraryEmpty("No playlists yet",
+                        "Playlists you make or save show here.","Search",search),onOpen={onOpenPlaylist(it.key)})
+                    "Albums" -> LibraryTileGrid(albumTiles(catalog),LibraryEmpty("No albums yet",
+                        "Albums in your library show here.","Search",search),onOpen={onOpenAlbum(it.key)})
+                    "Artists" -> LibraryTileGrid(artistTiles(catalog),LibraryEmpty("No artists yet",
+                        "Artists in your library show here.","Search",search),onOpen={onOpenArtist(it.key)})
+                    "Podcasts" -> LibraryTileGrid(emptyList(),LibraryEmpty("No saved podcasts yet",
+                        "Shows you save on YouTube Music show here once the account sends them.","Browse podcasts",
+                        {dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))}),onOpen={})
+                    else -> LibraryEmptyCard(LibraryEmpty("No history here yet","Encore keeps what you've played.",
+                        "Open Encore",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Encore))}))
+                } }
+            }
+        }
+    }
+}
+
+/**
+ * Change 4: All is an overview - the playlists, albums and artists as Home's rails (artists round), then the first
+ * songs in two columns with a way on to the Songs tab - instead of one table where everything came after every song.
+ */
+@Composable private fun LibraryOverview(catalog:DesktopCatalog,dispatch:HostCommandSink,pageEnd:androidx.compose.ui.unit.Dp,
+    onOpenAlbum:(String)->Unit,onOpenArtist:(String)->Unit,onOpenPlaylist:(String)->Unit,onAllSongs:()->Unit,onSearch:()->Unit) {
+    val shelves=remember(catalog){listOf(
+        Triple("Playlists",playlistTiles(catalog),onOpenPlaylist),
+        Triple("Albums",albumTiles(catalog),onOpenAlbum),
+        Triple("Artists",artistTiles(catalog),onOpenArtist)).filter{it.second.isNotEmpty()}}
+    if(shelves.isEmpty()&&catalog.all.isEmpty()) {
+        Box(Modifier.padding(end=pageEnd)){LibraryEmptyCard(LibraryEmpty("Your library is empty",
+            "Import audio with Ctrl+O, or search YouTube Music and save what you like.","Search",onSearch))}
+        return
+    }
+    RiffLazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(top=RiffSpace.item,bottom=RiffPlayerBar.clearance),
+        verticalArrangement=Arrangement.spacedBy(RiffDesktop.sectionGap)) {
+        shelves.forEach{(title,tiles,open)->
+            item(key="shelf-$title") {
+                RiffShelf(title,height=RiffLibrary.tile,endPad=pageEnd,titleStyle=RiffSearch.sectionHeading) {
+                    items(tiles,key={it.key}){tile->
+                        Box(Modifier.width(RiffLibrary.tile)){LibraryTileCard(tile){open(tile.key)}}
+                    }
+                }
+            }
+        }
+        if(catalog.all.isNotEmpty())item(key="songs") {
+            // Change 5: the songs read as songs - artwork that plays on hover, artist, length - with no Type pill.
+            Column(Modifier.fillMaxWidth().padding(end=pageEnd),verticalArrangement=Arrangement.spacedBy(RiffSearch.songsGap)) {
+                RiffText("Songs",style=RiffSearch.sectionHeading)
+                SearchSongColumns(catalog.all.take(LIBRARY_ALL_SONGS),dispatch)
+                if(catalog.all.size>LIBRARY_ALL_SONGS)Box(Modifier.height(RiffHome.arrow)
+                    .clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha=RiffHome.softFill))
+                    .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role=Role.Button,
+                        label="See all ${catalog.all.size} songs",onClick=onAllSongs)
+                    .padding(horizontal=RiffHome.morePad),contentAlignment=Alignment.Center) {
+                    RiffText("See all ${catalog.all.size} songs",style=RiffText.subtitle,color=RiffColors.white)
                 }
             }
         }
     }
 }
 
-@Composable private fun EmptyLibraryTab(message:String) {
-    Box(Modifier.fillMaxSize().padding(RiffSpace.section)) { RiffText(message,color=RiffColors.muted,maxLines=3) }
-}
+/** The songs All shows before "See all": two columns of four. */
+internal const val LIBRARY_ALL_SONGS = 8
 
 /** G27: the three shortcut cards, equal height, over every tab. */
 @Composable private fun LibraryShortcuts(downloads:List<DesktopDownloadItem>,songs:Int,onDownloads:()->Unit,
     onThisPc:()->Unit,onEncore:()->Unit,modifier:Modifier=Modifier) {
     Row(modifier.fillMaxWidth().height(RiffLibrary.shortcutHeight),
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        ShortcutCard(Modifier.weight(1f),onDownloads) {
-            Row(Modifier.fillMaxSize().padding(RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
-                horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        ShortcutCard(Modifier.weight(1f),onDownloads,"Downloads",counted(downloads.size,"song")) {
                 // Owner review, 19 November: with nothing downloaded the card shows its icon, not grey squares.
-                if(downloads.isEmpty())Box(Modifier.size(RiffLibrary.collage),contentAlignment=Alignment.CenterStart) {
-                    RiffIcon(RiffIcons.Download,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
-                } else Row(Modifier.size(RiffLibrary.collage),horizontalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
+                if(downloads.isEmpty())ShortcutIcon(RiffIcons.Download)
+                else Row(Modifier.size(RiffLibrary.collage),horizontalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
                     repeat(2){column->
                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffLibrary.shortcutGap)) {
                             repeat(2){index->
@@ -123,38 +164,30 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                         }
                     }
                 }
-                Column {
-                    RiffText("Downloads",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
-                    RiffText("${counted(downloads.size, "song")}",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),
-                        color=RiffColors.muted)
-                }
-            }
         }
-        ShortcutCard(Modifier.weight(1f),onThisPc) {
-            Column(Modifier.fillMaxSize().padding(RiffSpace.block),verticalArrangement=Arrangement.SpaceBetween) {
-                RiffIcon(RiffIcons.Computer,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
-                Column {
-                    RiffText("On this PC",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
-                    RiffText("${counted(songs, "song")}",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),color=RiffColors.muted)
-                }
-            }
-        }
-        ShortcutCard(Modifier.weight(1f),onEncore) {
-            Column(Modifier.fillMaxSize().padding(RiffSpace.block),verticalArrangement=Arrangement.SpaceBetween) {
-                RiffIcon(RiffIcons.Encore,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
-                Column {
-                    RiffText("Encore",style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
-                    RiffText("What you came back to",style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),
-                        color=RiffColors.muted)
-                }
-            }
+        ShortcutCard(Modifier.weight(1f),onThisPc,"On this PC",counted(songs,"song")){ShortcutIcon(RiffIcons.Computer)}
+        ShortcutCard(Modifier.weight(1f),onEncore,"Encore","What you came back to"){ShortcutIcon(RiffIcons.Encore)}
+    }
+}
+
+/** Change 3: every shortcut is laid out alike - its picture on the left, then its name and count. */
+@Composable private fun ShortcutCard(modifier:Modifier,onClick:()->Unit,title:String,detail:String,art:@Composable ()->Unit) {
+    Row(modifier.fillMaxHeight().clip(RoundedCornerShape(RiffRadius.card)).riffGlass(RiffGlassRole.Card,RoundedCornerShape(RiffRadius.card))
+        .riffClickable(role=Role.Button,label=title,onClick=onClick).padding(horizontal=RiffSpace.block),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        Box(Modifier.size(RiffLibrary.collage)){art()}
+        Column {
+            RiffText(title,style=RiffText.rowTitle.copy(fontSize=RiffLibrary.shortcutTitle))
+            RiffText(detail,style=RiffText.subtitle.copy(fontSize=RiffLibrary.shortcutDetail),color=RiffColors.muted)
         }
     }
 }
 
-@Composable private fun ShortcutCard(modifier:Modifier,onClick:()->Unit,content:@Composable ()->Unit) {
-    Box(modifier.clip(RoundedCornerShape(RiffRadius.card)).riffGlass(RiffGlassRole.Card,RoundedCornerShape(RiffRadius.card))
-        .riffClickable(role=Role.Button,onClick=onClick),contentAlignment=Alignment.TopStart) { content() }
+@Composable private fun ShortcutIcon(icon:androidx.compose.ui.graphics.vector.ImageVector) {
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RiffRadius.artwork)).background(RiffColors.white.copy(alpha=RiffHome.softFill)),
+        contentAlignment=Alignment.Center) {
+        RiffIcon(icon,tint=RiffColors.white,modifier=Modifier.size(RiffLibrary.shortcutArt))
+    }
 }
 
 // ---- Rows and columns -------------------------------------------------------------------------------------------
@@ -188,14 +221,14 @@ private val libraryAllColumns=listOf(
     LibraryColumn("Added",.8f,{it.values["added"]}))
 
 /** Liked songs use the same table shape as the other non-song tabs; a click on a song row plays it. */
-@Composable private fun SongLibraryTable(songs:List<SongItem>,onPlay:(SongItem)->Unit) {
+@Composable private fun SongLibraryTable(songs:List<SongItem>,onPlay:(SongItem)->Unit,empty:LibraryEmpty) {
     val rows=songs.map{songRow(it,type="Song")}
     val columns=listOf(
         LibraryColumn("Title",2.2f,{it.title}),
         LibraryColumn("Artist",1.3f,{it.values["artist"]},{it.values["artist"]}),
         LibraryColumn("Album",1.3f,{it.values["album"]},{it.values["album"]}),
         LibraryColumn("Time",.5f,{it.values["length"]}))
-    if(rows.isEmpty())EmptyLibraryTab("Songs you like on YouTube Music will list here after the account library loads.")
+    if(rows.isEmpty())LibraryEmptyCard(empty)
     else LibraryDataTable(rows,columns,onOpen={row->row.song?.let(onPlay)},onPlay={row->row.song?.let(onPlay)},
         modifier=Modifier.fillMaxSize())
 }
