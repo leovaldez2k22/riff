@@ -19,6 +19,7 @@ Every feature of [docs/feasibility-glass-font-lyrics-artwork-2026-10-27.md](docs
 - Read the feature's section and its row in the implementation log.
 - For Automix, the design reference is [docs/automix-engine-report-2026-10-28.md](docs/automix-engine-report-2026-10-28.md).
 - The Automix overhaul plan is [docs/automix-audit-and-improvement-plan-2026-11-13.md](docs/automix-audit-and-improvement-plan-2026-11-13.md) (owner, 13 November): started on the owner's word; Phases 0 and 1 are done on the laptop (its implementation log). Start each later phase only when the owner says so.
+- The Wi-Fi sync and remote control plan is [docs/wifi-sync-and-remote-plan-2026-11-14.md](docs/wifi-sync-and-remote-plan-2026-11-14.md) (owner, 14 November): version 0.40.0, released together with the desktop app, so check the desktop app's `PLAN.md` progress before each phase. Queued after the Automix overhaul and then the cache reduction plan (owner, 14 November); start each phase only when the owner says so.
 - Line references in the plans are to commit 9ea71f4; check them against the current code.
 - If the code or a measurement disagrees with the plan, update the plan in the same change and say why.
 - Ask the owner before decisions the plan leaves open, and before anything that publishes, pushes or writes to their YouTube Music account.
