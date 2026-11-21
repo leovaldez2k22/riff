@@ -133,8 +133,9 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 }
                 // Overnight audit (21 November 2026): the shelves start where the name and Top songs do; they sat 32 dp
                 // further left, at the dock's clearance alone.
+                // Live audit (21 November 2026): and they end where those do, so a shelf's › arrow is not cut by the window's edge.
                 if (albums.isNotEmpty()) item(key = "artist-albums") {
-                    Box(Modifier.padding(start = lead + RiffCollection.overPad)) {
+                    Box(Modifier.padding(artistShelfPadding(lead))) {
                         RiffShelf("Albums", height = RiffDesktop.providerTileWidth) {
                             items(albums, key = { it.id }) { album ->
                                 ProviderTile(ProviderHomeCard(album.title, album.artist, null, browseId = album.id,
@@ -145,7 +146,7 @@ internal fun ArtistPage(state: CollectionScreenState, albums: List<AlbumItem>, d
                 }
                 state.shelves.forEachIndexed { index, shelf ->
                     if (shelf !== songsShelf && shelf.cards.isNotEmpty()) item(key = "artist-provider-shelf:$index") {
-                        Box(Modifier.padding(start = lead + RiffCollection.overPad)) {
+                        Box(Modifier.padding(artistShelfPadding(lead))) {
                             RiffShelf(shelf.title, height = RiffDesktop.providerTileWidth, trailing = { shelf.more?.let { more ->
                                 RiffLink("See all", { dispatch(DesktopCommand.BrowseProvider(more.browseId, params = more.params,
                                     accountScope = state.owner.takeIf { it.startsWith("account_") })) })
@@ -220,3 +221,7 @@ private fun ArtistSongRow(song: SongItem, index: Int, all: List<SongItem>, dispa
         }
     }
 }
+
+/** The artist page's shelves line up with its name and Top songs on both sides (the overnight and live audits). */
+internal fun artistShelfPadding(lead: androidx.compose.ui.unit.Dp): PaddingValues =
+    PaddingValues(start = lead + RiffCollection.overPad, end = RiffCollection.overPad)
