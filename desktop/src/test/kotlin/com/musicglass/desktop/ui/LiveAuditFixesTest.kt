@@ -43,6 +43,23 @@ class LiveAuditFixesTest {
         assertTrue("contentPadding=PaddingValues(bottom=RiffPlayerBar.clearance)" in list, list)
     }
 
+    @Test fun theTopResultNamesItsKindOnce() {
+        fun card(kind: CatalogKind, subtitle: String) = ProviderHomeCard("Radiohead", subtitle, null, browseId = "UC1", kind = kind)
+        assertEquals("Artist • 206M monthly audience", topResultLine(card(CatalogKind.Artist, "Artist • 206M monthly audience")))
+        assertEquals("Album · Radiohead • 1997", topResultLine(card(CatalogKind.Album, "Radiohead • 1997")))
+        assertEquals("Artist", topResultLine(card(CatalogKind.Artist, "")))
+        // A subtitle that merely begins with the same letters still gets the kind.
+        assertEquals("Album · Albumen", topResultLine(card(CatalogKind.Album, "Albumen")))
+    }
+
+    @Test fun aSearchRowsTypeWordIsNotItsArtist() {
+        assertEquals("Radiohead", playerArtistLabel("Song • Radiohead • OK Computer • 4:24"))
+        assertEquals("Radiohead", playerArtistLabel("Video • Radiohead • 12M views"))
+        assertEquals("", playerArtistLabel("Song • 259M plays"))
+        assertEquals("Lana Del Rey", playerArtistLabel("Lana Del Rey • 259M plays"))
+        assertEquals("Single", playerArtistLabel("Single"), "a lone word is kept: it may be the artist's name")
+    }
+
     @Test fun filesSortOldestFirst() {
         val directory = Files.createTempDirectory("riff-order").toFile()
         try {
