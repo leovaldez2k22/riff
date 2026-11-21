@@ -429,6 +429,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
             // 4.2: while shape C is armed the main player's frames before its seek are heard, so its lane waits unsilenced.
             lanes = { out, inc -> tailNormalization?.second?.lane = out; volumeBoost.boost.arm(inc, silent = deck?.output?.armed == null)
                 editionAudio.shelfLanes?.invoke(out, inc) },
+            mainLane = { volumeBoost.boost.lane = it },
             boostGain = ::currentBoostGain, deck = deck,
             skipBlend = ::plainJoin) { events.append(it) }
     }

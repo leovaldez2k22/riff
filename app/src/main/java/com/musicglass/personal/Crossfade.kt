@@ -255,6 +255,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
      * gain law, the loudness trim (1.2) and, with [shelved], the shelves, so this loop writes no volume during a blend.
      */
     private val lanes:(BlendLanes?,BlendLanes?)->Unit={_,_->},
+    /** 4.2, two players: the outgoing lane on the main player too, until the handover, so both copies meet at one level. */
+    private val mainLane:(BlendLanes?)->Unit={},
     /** Automix plan 3.2: the booster's gain now, so the headroom of the blend's sum allows for it. */
     private val boostGain:()->Float={1f},
     /** Automix plan 4.2 (debug builds): shape C's one output; null keeps the two players' handover. */
@@ -425,6 +427,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 log("crossfade_skipped reason=tail_seek_not_ready ahead=${target-main.currentPosition} tailState=${tail.playbackState} mainState=${main.playbackState}");return
             }
             tail.play()
+            // Both copies on the outgoing lane from now: its lead-in (3.2's first cut) plays before the handover on both.
+            val early=blendLanes(endMs,fadeMs,entryMs,plan,smart && shelved,boostGain()).also {lanes(it.outgoing,null);mainLane(it.outgoing)}
             // 3.4: where the incoming song will come from decides how early the handover starts.
             val leadKind=runCatching { source(main.getMediaItemAt(main.nextMediaItemIndex)) }.getOrDefault("unknown")
             val leadMs=seekLead.leadMs(leadKind)+HANDOFF_MS
@@ -511,7 +515,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 if(step<HANDOFF_STEPS) wait(HANDOFF_STEP_MS)
             }
             // 3.1: the whole blend, in each song's time, before the seek, so the incoming song's first frame has its level.
-            val pair=blendLanes(endMs,overlap,entryMs,plan,smart && shelved,boostGain())
+            val pair=early.takeIf {overlap==fadeMs} ?: blendLanes(endMs,overlap,entryMs,plan,smart && shelved,boostGain())
             lanes(pair.outgoing,pair.incoming)
             val visual=SongCrossfade(songPresentation(item),incomingId,clockMs)
             visualBlend=visual;onBlend(visual)
