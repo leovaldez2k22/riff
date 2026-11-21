@@ -314,11 +314,13 @@ internal fun StagePageFrame(fullBleed:Boolean,clearance:androidx.compose.ui.unit
     top:androidx.compose.ui.unit.Dp=RiffDesktop.titleBarHeight,content:@Composable ()->Unit) {
     // A full-bleed page starts at the window's top edge (owner, 20 November 2026: no band over album, playlist and artist
     // pages); its words and lists keep the bar's height through [LocalPageTopInset].
+    CompositionLocalProvider(LocalPageBottomClearance provides RiffPlayerBar.clearance) {
     if(fullBleed) CompositionLocalProvider(LocalSidebarClearance provides clearance,LocalPageTopInset provides RiffDesktop.titleBarHeight) {
         Box(Modifier.fillMaxSize()) { content() }
     } else Box(Modifier.fillMaxSize().padding(start=clearance,top=top),contentAlignment=Alignment.TopCenter) {
         Box((if(maxWidth!=androidx.compose.ui.unit.Dp.Unspecified)Modifier.widthIn(max=maxWidth) else Modifier.fillMaxWidth())
             .fillMaxHeight()) { content() }
+    }
     }
 }
 
