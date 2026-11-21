@@ -1,0 +1,38 @@
+package com.musicglass.desktop
+
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Live audit, 21 November 2026: the clear-cut bugs a walk through the real window found. */
+class LiveAuditFixesTest {
+    @Test fun artworkRefsArePrunedOnlyAboveTheLimitOldestFirst() {
+        val directory = Files.createTempDirectory("riff-refs").toFile()
+        try {
+            val refs = (0 until 5).map { i ->
+                File(directory, "$i.ref").apply { writeText("k"); setLastModified(1_000_000L + i * 10_000L) }
+            }
+            File(directory, "keep.png").writeText("not a ref")
+            assertEquals(0, pruneArtworkRefs(directory, 5), "at the limit nothing is touched")
+            assertTrue(refs.all(File::isFile))
+            assertEquals(2, pruneArtworkRefs(directory, 3))
+            assertEquals(listOf(false, false, true, true, true), refs.map(File::isFile), "the two oldest go")
+            assertTrue(File(directory, "keep.png").isFile)
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun filesSortOldestFirst() {
+        val directory = Files.createTempDirectory("riff-order").toFile()
+        try {
+            val newer = File(directory, "a").apply { writeText("a"); setLastModified(2_000_000L) }
+            val older = File(directory, "b").apply { writeText("b"); setLastModified(1_000_000L) }
+            assertEquals(listOf(older, newer), oldestFirst(arrayOf(newer, older)))
+        } finally { directory.deleteRecursively() }
+    }
+}
