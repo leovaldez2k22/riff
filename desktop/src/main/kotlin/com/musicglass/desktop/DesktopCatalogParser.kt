@@ -168,7 +168,7 @@ internal fun playerArtistLabel(text:String)=text.split('\u2022','\u00b7').map(St
     // Live audit, 21 November 2026: a search row's byline starts with its type ("Song \u2022 Radiohead \u2022 OK Computer"), and
     // "Song" became the artist; a leading type word is skipped (desktop only so far).
     .let{parts->parts.dropWhile{it.lowercase() in BYLINE_TYPES}.ifEmpty{parts}}.firstOrNull().orEmpty()
-    .takeUnless{BYLINE_COUNT.matches(it)}.orEmpty()
+    .takeUnless{BYLINE_COUNT.matches(it)||rowLength.matches(it)}.orEmpty()
 private val BYLINE_TYPES=setOf("song","video","episode","single","ep","album","playlist","podcast","artist","profile")
 private val BYLINE_COUNT=Regex("(?i)(?:[\\d.,]+\\s*[KMB]?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
 internal fun notInterestedToken(node:JsonElement?):String?=catalogValue(node,"feedbackToken")
@@ -208,5 +208,11 @@ internal fun parseDesktopSearchResult(root: JsonElement): DesktopSearchResult {
     val shelf=catalogRenderer(root,"musicCardShelfRenderer")
     val top=shelf?.let { parseCatalogCards(buildJsonObject { put("musicCardShelfRenderer",it) }).firstOrNull() }
         ?.takeIf { it.kind in setOf(CatalogKind.Artist,CatalogKind.Album) && it.browseId!=null }
-    return DesktopSearchResult(cards,top)
+    // Live audit, 21 November 2026: the songs inside an artist's top card come as "Song • 3:49", naming no artist (the
+    // card is the artist), so they showed "Song" and then the length. They take the card's artist.
+    val inCard=(shelf?.get("contents") as? JsonArray)?.let{contents->parseCatalogCards(contents).map{it.key()}.toSet()}.orEmpty()
+    val artist=top?.takeIf{it.kind==CatalogKind.Artist}
+    val named=if(artist==null)cards else cards.map{card->
+        if(card.videoId!=null&&card.subtitle.isBlank()&&card.key() in inCard)card.copy(subtitle=artist.title,artistId=card.artistId?:artist.browseId)else card}
+    return DesktopSearchResult(named,top)
 }
