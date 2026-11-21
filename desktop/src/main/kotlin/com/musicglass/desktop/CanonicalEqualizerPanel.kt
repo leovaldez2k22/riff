@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
                 config.manual.forEachIndexed{index,gain->
                     Column(horizontalAlignment=Alignment.CenterHorizontally){
                         RiffText(eqLabel(gain), style=RiffText.subtitle, color=RiffColors.pink)
-                        CanonicalEqAxis(gain,-12f,12f,true,"${EqLayout.manualLabels[index]} Hz gain",{manualStep(it)}){value->
+                        CanonicalEqAxis(gain,-12f,12f,true,"${EqLayout.manualLabels[index]} Hz gain",{manualStep(it)},spoken=::spokenGain){value->
                             val gains=config.manual.toMutableList().apply{set(index,value)}
                             update(config.copy(manual=gains,preset=EQ_PRESETS.entries.firstOrNull{it.value==gains}?.key?:"Custom"))
                         }
@@ -68,7 +68,7 @@ import kotlin.math.roundToInt
             drawPath(path,RiffColors.pink,style=Stroke(RiffDesktop.detailGap.toPx()))
         }
         RiffText("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}", style=RiffText.subtitle, color=RiffColors.muted)
-        CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f}){update(config.copy(balance=it))}
+        CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f},spoken=::spokenBalance){update(config.copy(balance=it))}
     }
 }
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
@@ -90,11 +90,11 @@ import kotlin.math.roundToInt
         drawCircle(RiffColors.pink,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
     }
 }
-@Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,keyboardStep:Float=if(vertical).5f else .05f,onChange:(Float)->Unit){
+@Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,keyboardStep:Float=if(vertical).5f else .05f,spoken:(Float)->String={"%.1f".format(it)},onChange:(Float)->Unit){
     val callback by rememberUpdatedState(onChange);val snapper by rememberUpdatedState(snap)
     val fraction=(value-minimum)/(maximum-minimum)
     Canvas((if(vertical)Modifier.width(RiffDesktop.equalizerControlHeight).height(RiffDesktop.searchMinimum)else Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight))
-        .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,minimum..maximum);setProgress{callback(snapper(it.coerceIn(minimum,maximum)));true}}
+        .semantics{contentDescription=label;stateDescription=spoken(value);progressBarRangeInfo=ProgressBarRangeInfo(value,minimum..maximum);setProgress{callback(snapper(it.coerceIn(minimum,maximum)));true}}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else{val step=keyboardStep;when(event.key){
             Key.DirectionUp,Key.DirectionRight->{callback(snapper((value+step).coerceAtMost(maximum)));true}
             Key.DirectionDown,Key.DirectionLeft->{callback(snapper((value-step).coerceAtLeast(minimum)));true}
@@ -115,3 +115,11 @@ import kotlin.math.roundToInt
         drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(RiffColors.pink,RiffDesktop.equalizerThumbRadius.toPx(),centre)
     }
 }
+
+/** What a screen reader says for a band, as the phone's sliders do (Q18-033): "plus 3.5 decibels", not a bare percentage. */
+internal fun spokenGain(db:Float):String{val r=(db*10).roundToInt()/10f
+    return if(r==0f)"0 decibels" else "${if(r>0)"plus" else "minus"} ${"%.1f".format(kotlin.math.abs(r)).removeSuffix(".0")} decibels"}
+
+/** "Centre", or which side and how far: "Left 40 percent". */
+internal fun spokenBalance(balance:Float):String{val p=(balance*100).roundToInt()
+    return if(p==0)"Centre" else "${if(p<0)"Left" else "Right"} ${kotlin.math.abs(p)} percent"}

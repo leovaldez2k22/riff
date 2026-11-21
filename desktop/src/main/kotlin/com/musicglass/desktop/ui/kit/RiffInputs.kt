@@ -48,7 +48,7 @@ import androidx.compose.ui.semantics.*
     fun set(v:Float){val next=v.coerceIn(range.start,range.endInclusive);follow.value=next;callback(next)}
     @Suppress("NAME_SHADOWING") val value=follow.value?:value
     Column(modifier.fillMaxWidth().padding(vertical=RiffDesktop.compactGap).riffFocusRing(RiffRadius.pill)
-        .semantics{contentDescription=label;progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it);true}}
+        .semantics{contentDescription=label;stateDescription=valueText(value);progressBarRangeInfo=ProgressBarRangeInfo(value,range);setProgress{set(it);true}}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
             Key.DirectionRight,Key.DirectionUp->{set(value+step);true}
             Key.DirectionLeft,Key.DirectionDown->{set(value-step);true}

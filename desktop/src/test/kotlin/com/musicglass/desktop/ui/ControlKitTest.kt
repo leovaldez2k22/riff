@@ -123,6 +123,27 @@ class ControlKitTest {
         }
     }
 
+    /** As on the phone (Q18-033): a screen reader says the value the slider shows, not a bare percentage. */
+    @Test fun theSliderSaysItsValue() {
+        withRig({
+            RiffSlider("Glass intensity",1.5f,0f..1.5f,{},Modifier.testTag("slider"),valueText={"${(it*100).toInt()} %"})
+        }){r->
+            r.frames()
+            val node=r.tag("slider")
+            assertEquals("150 %",node.config.getOrNull(SemanticsProperties.StateDescription))
+            assertEquals(listOf("Glass intensity"),node.config.getOrNull(SemanticsProperties.ContentDescription))
+        }
+    }
+
+    @Test fun equalizerAxesSpeakDecibelsAndSides() {
+        assertEquals("plus 3.5 decibels",spokenGain(3.5f))
+        assertEquals("minus 12 decibels",spokenGain(-12f))
+        assertEquals("0 decibels",spokenGain(.04f))
+        assertEquals("Centre",spokenBalance(0f))
+        assertEquals("Left 40 percent",spokenBalance(-.4f))
+        assertEquals("Right 100 percent",spokenBalance(1f))
+    }
+
     @Test fun theSegmentedRowReportsTheChosenIndex()=withRig({
         var chosen by mutableStateOf(0)
         RiffSegmentedRow("Quality",listOf("Low","High","Lossless"),chosen,{chosen=it},"kit_seg")
