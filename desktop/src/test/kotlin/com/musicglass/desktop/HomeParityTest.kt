@@ -47,6 +47,20 @@ class HomeParityTest {
         assertEquals(listOf("category-1","category-2","category-3","category-4","category-5"),categories.map{it.params})
     }
 
+    /** Android PageMemoryCache: Home's feed belongs to a 06:00-18:00 or 18:00-06:00 window, and the next one starts on time. */
+    @Test fun homeFeedWindowsTurnOverAtSixAndEighteen() {
+        val zone=java.time.ZoneId.of("Asia/Kolkata")
+        fun at(day:Int,hour:Int,minute:Int=0)=java.time.ZonedDateTime.of(2026,11,day,hour,minute,0,0,zone)
+        assertEquals(at(22,6).toInstant(),feedWindow(at(22,6)))
+        assertEquals(at(22,6).toInstant(),feedWindow(at(22,17,59)))
+        assertEquals(at(22,18).toInstant(),feedWindow(at(22,23,30)))
+        assertEquals(at(21,18).toInstant(),feedWindow(at(22,3)),"before 06:00 is still the evening before")
+        assertEquals(at(22,6).toInstant(),nextFeedRefresh(at(22,3)))
+        assertEquals(at(22,18).toInstant(),nextFeedRefresh(at(22,9)))
+        assertEquals(at(23,6).toInstant(),nextFeedRefresh(at(22,18)))
+        assertNotEquals(feedWindow(at(22,17,59)),feedWindow(at(22,18)),"18:00 starts a new window")
+    }
+
     @Test fun aFilteredResponseDoesNotRemoveOtherHomeCategories() {
         val categories=listOf(HomeMood("Music","FEmusic_home","music"),HomeMood("Podcasts","FEmusic_home","podcasts"))
         val original=parseDesktopCatalogPage(Json.parseToJsonElement(payload))

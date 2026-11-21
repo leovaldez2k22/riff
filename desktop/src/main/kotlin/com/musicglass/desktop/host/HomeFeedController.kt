@@ -9,9 +9,25 @@ internal class HomeFeedController(private val host:HostContext) {
     @Volatile private var generation=0L
     private val memory=ScopedFeedMemory<DesktopCatalogPage>()
     private var requested=false
+    // Android PageMemoryCache's twice-daily window: the window the shown feed was loaded in, and the watch for the next.
+    internal var clock:()->java.time.ZonedDateTime={java.time.ZonedDateTime.now()}
+    private var loadedWindow:java.time.Instant?=null
+    private var windowWatch:Job?=null
+    /** Home is shown again: a feed from an earlier window is replaced, as the phone's cache is cleared at 06:00 and 18:00. */
+    fun shown(){if(requested&&loadedWindow!=null&&loadedWindow!=feedWindow(clock()))load(null)}
+    private fun watchWindow():Unit=with(host){
+        if(windowWatch?.isActive==true)return@with
+        windowWatch=scope.launch{while(isActive){
+            val now=clock()
+            delay(java.time.Duration.between(now.toInstant(),nextFeedRefresh(now)).toMillis().coerceIn(1,60_000))
+            // Not under the listener's eyes: a Home that is open waits for its next showing ([shown]).
+            enqueue{if(snapshot.running&&snapshot.currentRoute!=WorkspaceRoute.Home)shown()}
+        }}
+    }
     fun accountChanged()=with(host){job?.cancel();generation++;mutableState.value=snapshot.copy(homeFeed=PageState.Empty,homeMood=null,homeMoods=emptyList());if(requested)load(null,true)}
     fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
         requested=true
+        if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}
         require((cursor?.length?:0)<=32768)
         job?.cancel();val ticket=++generation;val token=accounts.token.value;val mood=snapshot.homeMood;val accountState=accounts.state.value
         val lease=musicSessions.lease(token);val owner=lease?.token?.scope?:Scopes.GUEST
