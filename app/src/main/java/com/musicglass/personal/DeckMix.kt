@@ -78,6 +78,16 @@ internal fun usToFrames(us: Long, rate: Int): Long = Math.floorDiv(us * rate + 5
 internal fun incomingPlace(holdAt: Long, outAtHold: Long, startOut: Long, entry: Long, firstIn: Long): Long =
     holdAt + (startOut - outAtHold) + (firstIn - entry)
 
+/** How much of the outgoing song before the hold the level check compares: 100 ms at [DECK_RATE]. */
+internal const val LEVEL_FRAMES = DECK_RATE / 10
+
+/** The level of [count] samples of [samples] from [from], in dB below full scale; null for silence. */
+internal fun levelDb(samples: ShortArray, from: Int, count: Int): Double? {
+    var sum = 0.0
+    for (i in from until from + count) { val v = samples[i] / 32768.0; sum += v * v }
+    return if (count == 0 || sum == 0.0) null else 10 * kotlin.math.log10(sum / count)
+}
+
 /** Adds [deck] into [main] (16-bit samples), held at full scale. */
 internal fun mixInto(main: ShortArray, deck: ShortArray, samples: Int) {
     for (i in 0 until samples) main[i] = (main[i] + deck[i]).coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
@@ -253,6 +263,10 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
     private var feeder: Thread? = null
     private var mix = ShortArray(0)
     private var deck = ShortArray(0)
+    /** The last [LEVEL_FRAMES] frames Media3 wrote straight through, ending at [recentEnd], for the level check at the hold. */
+    private val recent = ShortArray(LEVEL_FRAMES * channels)
+    private var recentEnd = 0L
+    private var recentFrames = 0
 
     val rate: Int get() = config.sampleRate
     /** The song's frame the next written frame carries, while Media3 writes an ordinary stream; null otherwise. */
@@ -273,8 +287,9 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         if (!streamStarted) startStream()
         // Outside a blend: straight through, counted.
         if (mode != Mode.HELD && output.plan == null && output.written == null && dropping == 0L && realWritten >= streamBase) {
+            val copy = audioData.duplicate().order(ByteOrder.LITTLE_ENDIAN)
             val n = super.write(audioData, sizeInBytes, writeMode)
-            if (n > 0) realWritten += n / frameBytes
+            if (n > 0) { keepRecent(copy, n / frameBytes); realWritten += n / frameBytes }
             return n
         }
         var consumed = 0
@@ -366,6 +381,7 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         output.hold(this)
         if (super.getPlayState() != PLAYSTATE_PLAYING) super.play()
         output.log("deck_mix_hold at=${plan.holdAt} out_frame=${plan.outAtHold} end_at=${plan.endAt} ring_first=${plan.ring.held().first} ring_last=${plan.ring.held().last}")
+        logLevelStep(plan)
         startFeeder()
     }
 
@@ -393,6 +409,38 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         }
         streamBase = place
         output.log("deck_mix_place first_frame=$first place=$place written=$realWritten late_frames=$dropping")
+    }
+
+    /** Keeps the [frames] frames just written from [bytes] as the newest of [recent]. */
+    private fun keepRecent(bytes: ByteBuffer, frames: Int) {
+        val shorts = bytes.asShortBuffer()
+        val keep = minOf(frames, LEVEL_FRAMES)
+        // The newest of the frames already kept, if they run on into these, move back to make room.
+        val kept = if (recentEnd == realWritten) minOf(recentFrames, LEVEL_FRAMES - keep) else 0
+        System.arraycopy(recent, (LEVEL_FRAMES - kept) * channels, recent, (LEVEL_FRAMES - kept - keep) * channels, kept * channels)
+        shorts.position((frames - keep) * channels); shorts.get(recent, (LEVEL_FRAMES - keep) * channels, keep * channels)
+        recentEnd = realWritten + frames; recentFrames = kept + keep
+    }
+
+    /**
+     * G2's level step: the outgoing song's last [LEVEL_FRAMES] frames as the main player wrote them, against the same
+     * frames of the song as deck B rendered them. From the hold on the outgoing song is deck B's, so their difference
+     * is the step heard at the handover, whatever the music.
+     */
+    private fun logLevelStep(plan: DeckPlan) {
+        val from = plan.outAtHold - LEVEL_FRAMES
+        val why = when {
+            recentEnd != plan.holdAt || recentFrames < LEVEL_FRAMES -> "short"
+            songAt(plan.holdAt - LEVEL_FRAMES) != from -> "flush"
+            from < plan.ring.held().first -> "ring"
+            else -> null
+        }
+        if (why != null) { output.log("deck_mix_level why=$why"); return }
+        val theirs = ShortArray(LEVEL_FRAMES * channels)
+        plan.ring.read(from, LEVEL_FRAMES, theirs)
+        val main = levelDb(recent, 0, recent.size); val deck = levelDb(theirs, 0, theirs.size)
+        if (main == null || deck == null) { output.log("deck_mix_level why=silent"); return }
+        output.log("deck_mix_level main_db=${"%.2f".format(java.util.Locale.ROOT, main)} deck_db=${"%.2f".format(java.util.Locale.ROOT, deck)} step_db=${"%.2f".format(java.util.Locale.ROOT, deck - main)}")
     }
 
     /** Deck B's frames for the next [frames] output frames, added into [into]; returns how many deck B did not have. */
