@@ -125,8 +125,9 @@ class SearchResultsTest {
         listOf("Albums", "Artists", "Playlists").forEach { shelf ->
             assertTrue(r.text(shelf).isNotEmpty(), "the $shelf shelf: ${r.scene.renderedText()}")
         }
-        // The top card's Play pill dispatches the song.
-        val play = r.text("Play").firstOrNull() ?: error("the top card's Play pill")
+        // The top card's round Play dispatches the song.
+        val play = r.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            .any { d -> d == "Play Levitating" } } ?: error("the top card's Play")
         r.click(play)
         r.settle()
         assertTrue("play:Levitating" in r.calls, "Play dispatches the top song: ${r.calls}")
@@ -140,5 +141,20 @@ class SearchResultsTest {
         assertTrue(r.text("Future Nostalgia").isNotEmpty(), "the album tile: ${r.scene.renderedText()}")
         assertTrue(r.text("Levitating").isEmpty(), "the song rows are gone")
         assertTrue(r.text("Don't Start Now").isEmpty(), "the other song is gone")
+    }
+
+    /** Owner, 21 November 2026 (Search markup): the songs' kind prefix goes, songs sit in two columns, and Lyrics is set apart. */
+    @Test fun songLinesDropTheKindAndSongsFillTwoColumns() = withResults { r ->
+        r.settle()
+        assertEquals("Dua Lipa", searchSongLine("Song · Dua Lipa"))
+        assertEquals("Ivy Hale", searchSongLine("Video • Ivy Hale"))
+        assertEquals("Songbird Choir", searchSongLine("Songbird Choir"))
+        val columns = r.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == "song_column" }
+        assertEquals(2, columns.size, "two song columns")
+        val lyrics = r.text("Lyrics").single()
+        val playlists = r.text("Playlists").first { it.boundsInRoot.top < lyrics.boundsInRoot.bottom }
+        assertTrue(lyrics.boundsInRoot.left > playlists.boundsInRoot.right, "Lyrics follows the kinds")
+        r.click(lyrics); r.settle()
+        assertTrue("SetSearchMode" in r.calls, "Lyrics switches the mode: ${r.calls}")
     }
 }

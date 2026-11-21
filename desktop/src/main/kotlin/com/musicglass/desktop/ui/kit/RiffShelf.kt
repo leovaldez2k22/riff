@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  */
 @Composable internal fun RiffShelf(title:String, modifier:Modifier=Modifier, state:LazyListState=rememberLazyListState(),
     height:Dp=RiffDesktop.homeShelfHeight, large:Boolean=false, picture:(@Composable () -> Unit)?=null, overline:String?=null, more:(() -> Unit)?=null,
-    trailing:@Composable RowScope.() -> Unit = {}, endPad:Dp=RiffDesktop.zero, labels:Boolean=true, content:LazyListScope.() -> Unit) {
+    trailing:@Composable RowScope.() -> Unit = {}, endPad:Dp=RiffDesktop.zero, labels:Boolean=true, titleStyle:androidx.compose.ui.text.TextStyle?=null, content:LazyListScope.() -> Unit) {
     val scope=rememberCoroutineScope()
     val reduced=LocalMotionPolicy.current.reduced
     Column(modifier,verticalArrangement=Arrangement.spacedBy(if(large)RiffHome.headerGap else RiffDesktop.zero)) {
@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
                 picture?.let{Box{it()}}
                 Column {
                     overline?.let{RiffText(it.uppercase(),style=RiffHome.eyebrowName,color=RiffColors.muted)}
-                    RiffText(title,style=if(large)RiffHome.shelfHeading else RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle,
+                    RiffText(title,style=titleStyle?:if(large)RiffHome.shelfHeading else RiffText.sectionHeading.copy(fontSize=RiffHome.shelfTitle,
                         fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold))
                 }
             }
@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
         // Owner, 21 November 2026 (Home markup, change 4): with [endPad] the row runs on to the window's edge and fades
         // out there while more tiles follow; the heading and arrows keep the page's margin.
         val fade=endPad>RiffDesktop.zero&&state.canScrollForward
-        RiffLazyRow(Modifier.fillMaxWidth().height(height + if(!labels)RiffDesktop.zero else if(large)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock)
+        RiffLazyRow(Modifier.fillMaxWidth().height(height + if(!labels)RiffDesktop.zero else if(large||titleStyle!=null)RiffHome.tileLabelBlockLarge else RiffHome.tileLabelBlock)
             .then(if(fade)Modifier.railFade() else Modifier).onPointerEvent(PointerEventType.Scroll){event->
             // Shift + wheel scrolls the shelf; a plain vertical wheel still scrolls the page.
             val scroll=event.changes.firstOrNull()?.scrollDelta?:return@onPointerEvent

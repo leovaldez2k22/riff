@@ -33,4 +33,29 @@ internal object RiffSearch {
     val none = 0.dp
     /** The highlight lens's wash. */
     const val highlightAlpha = .10f
+    /**
+     * Owner, 21 November 2026 (Search markup): section headings at 28 sp, between Home's 36 and the old 20; the top
+     * result as a wide card with 160 dp art and a 56 dp round Play; six songs in two columns; the Lyrics chip set apart
+     * by a thin divider; the landing's mood tiles.
+     */
+    val sectionHeading = androidx.compose.ui.text.TextStyle(
+        fontFamily = InterDisplayFamily, fontSize = 28.sp, lineHeight = 34.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.6).sp)
+    val wideArt = 160.dp
+    val wideName = 32.sp
+    val widePlay = 56.dp
+    val widePlayGlyph = 26.dp
+    const val SONG_COLUMNS = 2
+    const val ALL_SONGS = 6
+    val songColumnGap = 32.dp
+    val divider = 1.dp
+    val dividerHeight = 20.dp
+    const val dividerAlpha = .24f
+    const val outlineAlpha = .36f
+    val recentClose = 18.dp
+    val recentGlyph = 12.dp
+    val moodTile = 220.dp
+    val moodHeight = 96.dp
+    const val moodSaturation = .45f
+    const val moodLightness = .32f
 }
