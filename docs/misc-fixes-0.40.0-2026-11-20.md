@@ -75,3 +75,108 @@ These say what leaves the phone or who can read a file. Removing them is the own
 - Three chips did not fit at 360 dp, so the choice is the app's segmented control; the gradients are swatches under it.
 - Checks: `ShellBackgroundTest` 3/3 (keys, meshes, every gradient at or under 0.08 mean luminance with no darkening, a white cover darkened to the limit, the choice kept); `ShellBackgroundPictureTest` draws Look & feel over the glow, Nightshade, Lagoon and the wash with nothing playing (`app/build/reports/backgrounds`); both editions assemble. Not yet seen: the wash over a real cover, and Home, Library and the player on the phone (tonight).
 
+
+## M3. Bug survey (owner, 22 November)
+
+**Source:** an outside code survey of `app/src/main`, `app/src/plus` and `app/src/riff`, made at `0258ae56` (20 November) and cross-checked against `codex/desktop`. The report is kept as [docs/quality/mobile-bug-survey-2026-11-20.md](quality/mobile-bug-survey-2026-11-20.md); its links point to the surveyor's worktree, so line numbers can be off. It lists 1 critical, 16 high, 27 medium and 18 low items, plus the ones it disproved itself (not listed here).
+
+**Rule for every item:** confirm it in the current code first. Write a test that fails on today's code, then fix it, and keep the test. An item that does not reproduce is marked "not a bug" here with the reason. A fix that changes what the user sees or hears, beyond removing the fault, is asked first. The IDs below are the report's (C critical, H high, M medium, L low).
+
+**Kept apart:**
+- Automix engine items (H2, M1, M3, M4, M5, M7, M8): check them against the open phases of the [Automix overhaul plan](automix-audit-and-improvement-plan-2026-11-13.md) first. Fix the fault only, and leave transition design to the overhaul.
+- Kyant files (M26's `RiffKyantBottomTabs`/`RiffLiquidSlider`, L18's `KyantTabMotion`): fix them on the Kyant branch as well, if they live there.
+- Phone-only checks: H1 (Cast), H9 (wide-window rail), M22 and the doubtful `MediaKeyHold` item need a device to confirm the fix. The code and JVM tests can be done without one.
+
+### Critical
+- **C1** Adding a selection with no music items to a playlist crashes: `PlaylistPicker` runs `tracks.first()` on an empty list (`SongSelection.kt`, `PlaylistEditing.kt`).
+
+### High
+- **H1** A queue edit while casting truncates the Cast queue: `CastSync` calls `topUp()` before the async `removeMediaItems` lands (`CastSupport.kt`).
+- **H2** `echoOut` mutes the incoming song's whole first bar when its first downbeat is earlier than one bar (`SmartTransition.kt`, `BlendLanes.kt`, `Crossfade.kt`).
+- **H3** The song-count sleep timer never counts down under Crossfade, Automix or Skip end silence, because those advance by seek. Its "Close" button also cancels it (`MusicPlaybackService.kt`, `SleepTimer.kt`).
+- **H4** Encore records every song ended by Crossfade, Automix or Skip end silence as skipped, for the same reason (`encoreEndedBy`, `EncoreRepository.summary`).
+- **H5** A PO-token `TimeoutCancellationException` escapes `ProviderStreamResolver.resolve()` as a cancellation (`AndroidTokenRuntime.kt`, `AndroidStreamTokenProvider.kt`, `ProviderStreamResolver.kt`).
+- **H6** A failed export of one account deletes that account's last good backup file (`LocalBackup.backUp`).
+- **H7** Riff+: `BlendCamera` binds the camera after it is disposed, leaving it open and using a shut-down executor (`BlendScreen.kt`).
+- **H8** Riff+: `SingDialog` checks once after 2 s and then stays on "Loading" (`SingDialog.kt`).
+- **H9** On a wide window, taps on the `GlassRail` tabs do nothing: `NavItem` has no click handler there (`ShellRail.kt`, `ShellChrome.kt`).
+- **H10** `InlineYouTubeVideo` destroys the WebView still on screen when the id changes, and the fading video passes the new song's id (`InlineYouTubeVideo.kt`, `NowPlaying.kt`).
+- **H11** Download and Remove from a menu, and Download from the selection bar, run on the menu's own scope. Closing the menu cancels them before the coordinator, undo notice and snackbar run (`DownloadsScreen.kt`, `SongSelection.kt` and the three callers).
+- **H12** Lyrics share selection throws when the lyrics are replaced by a shorter document. The anchor is not clamped (`LyricsPanel.kt`, `LyricsShare.kt`).
+- **H13** `parseTtml` drops the last word's timing when a span ends in a space (`LyricsModels.kt`).
+- **H14** Scrobbling: a replay after the song ends is never scrobbled. A song whose length or scope is not ready on the first tick is skipped. A non-JSON HTTP 200 deletes the queued scrobbles, and the ids cover more rows than were sent (`Scrobble.kt`, `MusicPlaybackService.kt`).
+- **H15** Encore's record, listened-time and ended writes run unordered on IO, and `onDestroy` cancels the final "stopped" write (`MusicPlaybackService.kt`, `EncoreStore.kt`).
+- **H16** Four flows break:
+  - Bar-chart scrubbing is swallowed by the TalkBack overlay (`EncoreCharts.kt`).
+  - `SaveTracksPlaylistDialog` stays busy after an account change (`PlaylistEditing.kt`).
+  - Search "Load more" stays disabled after the query changes mid-load (`CatalogScreens.kt`).
+  - `parseYouTubeLink` keeps trailing punctuation and rejects Riff's own song.link shares (`SharedLinks.kt`).
+
+### Medium
+- **M1** Crossfader uses the old next song's `SmartPlan` when the next song changes mid-blend (`Crossfade.kt`).
+- **M2** `QueueCoordinator.providerItem()`: unsynchronized `autoEntries` read from the player thread (worst case a wrong `automatic` flag).
+- **M3** A cancelled shape C blend: `DeckOutput.abandon()` spins the feeder and writes up to about 2 s of silence (`DeckMix.kt`).
+- **M4** `Crossfader.blend()`'s `finally` clears the shared deck, lanes and echo unconditionally.
+- **M5** Riff+: switching from Smart to Automix lets in-flight Smart analyses write beat-less envelopes into the Automix cache (`AudioTransitionCoordinator.kt`).
+- **M6** `AudioSessionEffects.apply()` leaves `LoudnessEnhancer` on when it switches to the PCM fallback (a possible double boost).
+- **M7** Riff+: a race between the 30 s watchdog and close on `OrtSession.RunOptions` (`OrtBeatLogits.kt`).
+- **M8** Riff+: `SongStructureReader.read()` holds about 200 MB for a 12-minute 48 kHz song while resampling, and does not catch OOM.
+- **M9** Riff+: `SingProcessor.prepare()` leaves a song bypassed after a store generation change, until the next flush (`Sing.kt`).
+- **M10** Riff+: `PcmEcho` collapses its delay line to one frame when the cue clears while it still rings (`EchoProcessor.kt`).
+- **M11** Riff+: `PitchSteps` does not follow an outside pitch change (`PitchControl.kt`).
+- **M12** Riff+: the launcher `<activity-alias>` labels hardcode `@string/app_name`, so preview and debug builds all show "Riff+" (`plus/AndroidManifest.xml`).
+- **M13** Riff+: TonePad's vertical padding pushes the bottom row and the puck out of reach (`EqualizerScreen.kt`).
+- **M14** `RemoteCipherClient.connect()` counts a caller's cancellation as the solver being unavailable.
+- **M15** `OfflineDownloadEngine.plan()` enqueues without a scope, so a smart download can land in another account during a switch.
+- **M16** Bounded-range downloads use 1 MB chunks, past the 512 KB cap for `ANDROID_VR` and `TVHTML5_SIMPLY` (HTTP 403).
+- **M17** A manual download during a Smart Downloads pass gives up on `tryLock()` and waits for JobScheduler backoff (`OfflineDownloadService.kt`).
+- **M18** `RingtoneDialog` leaks the `MediaPlayer` on error, works on the main thread, and `cutAudio` sends Vorbis WebM to an MP4 muxer (`Ringtone.kt`).
+- **M19** `UpdateInstaller`: the commit broadcast races saving the session id, and Cancel just after verification can still launch the installer.
+- **M20** Gap dots flash back to full after fading out (`LyricGapDots.kt`).
+- **M21** `PlayerLyricLine` stays on the old line when scrubbing while paused.
+- **M22** `LyricsPanel`'s first auto-scroll runs with a zero viewport height (needs a phone to confirm).
+- **M23** Encore:
+  - The calendar's `pointerInput(daily)` keeps a stale period and cell.
+  - The longest session counts instant skips as up to 3 minutes.
+  - `firstHeard` and `summary` use different artist keys (`EncoreCharts.kt`, `EncoreRepository.kt`).
+- **M24** Home, voice search and saved collections:
+  - Home adds "No recommendations available" to mood feeds that have only album and playlist shelves.
+  - Voice search's cancel is not wired, and its status is hidden in lyrics search mode.
+  - `LocalCollections.saveProvider` races the scope merge and the legacy import.
+- **M25** Widgets keep stale blurred artwork and stale accent filters on reapply (`RiffWidgets.kt`).
+- **M26** Right-to-left layouts:
+  - Library's glass chips swap their hitboxes (`offset` instead of `absoluteOffset`).
+  - Player morphs, thin and liquid sliders, selection checks, double-tap seek and the Kyant tab glow use physical left.
+- **M27** Predictive back on wide windows always drops the docked player pane. Configuration changes keep stale `remember` and `pointerInput` keys (`RiffApp.kt`, `CardPeek.kt`, `RiffLiquidToggle.kt`, `PrivacyDataScreen.kt`, `GlassSegmented.kt`, `ShellChrome.kt`).
+
+### Low
+- **L1** `RouteWatch` checks `mainPlayer` instead of `session.player`, so its local-playback guard is always true while casting.
+- **L2** `QueueCoordinator.restore()` does not restore `collectionTitle`.
+- **L3** `QueueCoordinator.carQueue()` does not call `audio.cancelBlend()` before resetting.
+- **L4** Riff+: `SingModel` and `OrtBeatLogits` leak `SessionOptions`.
+- **L5** Riff+: `SingProcessor` never cancels its loader scope.
+- **L6** Riff+: a double tap on "Analyse" in `DjOrderDialog` starts a second job, whose `finally` clears the first one's progress.
+- **L7** Riff+: `M4aExport` re-queues end-of-stream on clips under 1 s, and does not frame-align odd channel counts.
+- **L8** `ChromaBuilder` and `OnsetBuilder` downsample with `if` instead of `while` (only below 11,025 Hz).
+- **L9** `DownloadRepack` does not update the cached byte sizes.
+- **L10** Auth and WebView hygiene:
+  - `refreshAccount` installs changed cookies before detaching.
+  - `signInOutsideLink` checks `scheme == "https"` instead of using `WebBoundaries`.
+  - `dispose()` and `getPoToken()` race.
+- **L11** Lyric and Encore story cards encode their PNGs on the main thread.
+- **L12** Three small faults:
+  - `InlineQueue` multi-touch drag overwrites `autoScroll`.
+  - `PlayerTitleMarquee` fades the physical right edge in right-to-left layouts.
+  - A `\r` in a mood name corrupts the saved moods.
+- **L13** The song-count timer's last-song deadline drifts on pause, seek or skip (it heals within 5 s).
+- **L14** `SabrSpool.append()` doubles memory when `spillFile()` returns null.
+- **L15** The weekly recap skips a week when opened on a Monday in Monday-first locales.
+- **L16** `EqualizerSettings.parseManual` passes NaN through (hand-edited backup only).
+- **L17** Unlocked reads of `best` and `shownAt` in `LyricsRepository.lyrics()`.
+- **L18** The tab lens divides by zero at zero width. `ACTION_BLUETOOTH_SETTINGS` is not guarded on API 31–33.
+
+**Order:** C1, then the report's top six (H1, H3, H4, H6, H9, H11), then the remaining highs, mediums and lows.
+
+**Done when:** every item is fixed with a test, or marked "not a bug" with the reason. Both editions build. The focused tests pass, plus both unit suites once at the end. Phone checks are listed for the next phone night.
+
+**Status:** added 22 November 2026; not started.
