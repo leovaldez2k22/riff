@@ -1,29 +1,39 @@
 package com.musicglass.personal
 
+import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.FrameLink
+import com.musicglass.sync.HandoffState
 import com.musicglass.sync.LaptopSync
 import com.musicglass.sync.MemorySyncStore
+import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.PairedPhones
 import com.musicglass.sync.PairingWindow
+import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SecureChannel
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.SyncIdentity
 import com.musicglass.sync.SyncPeerHandler
 import com.musicglass.sync.SyncRecord
 import com.musicglass.sync.SyncSession
+import com.musicglass.sync.SyncSong
 import java.io.DataInputStream
 import java.io.File
 import java.io.OutputStream
+import java.lang.reflect.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -85,6 +95,121 @@ class WifiSyncDeviceTest {
             context.deleteDatabase("wifi_sync.db")
             note("cleaned: laptop forgotten, test entries removed, change log deleted; searches as before: " +
                 "${SearchHistory.get(context).stored(GUEST_SCOPE_KEY) == searchesBefore}")
+        }
+    }
+
+    /**
+     * Wi-Fi sync Phases 3 and 4 on the phone itself over loopback WebSocket with real Keystore seal:
+     * handoff both ways, remote control both ways, album/playlist PlayOn/AddToQueue, and one-time settings copy.
+     * Uses a recording PlaybackGateway proxy so zero audio plays and no account is touched.
+     */
+    @Test fun handoffAndRemoteControlOverLoopback() {
+        val laptopHandoff = AtomicReference<HandoffState?>()
+        val laptopRemotes = CopyOnWriteArrayList<RemoteCommand>()
+        val laptopCopied = AtomicReference<Map<String, String>?>()
+        val laptopHandedOff = CountDownLatch(1)
+        val laptopSessionRef = AtomicReference<SyncSession?>()
+        val laptopConnected = CountDownLatch(1)
+        val laptop = StandInLaptop { peer, channel, link ->
+            val session = SyncSession(peer.id, channel, link, store = null, handler = object : SyncPeerHandler {
+                override fun onHandoff(state: HandoffState): Boolean { laptopHandoff.set(state); return true }
+                override fun onHandedOff() { laptopHandedOff.countDown() }
+                override fun onRemote(command: RemoteCommand) { laptopRemotes.add(command) }
+                override fun onSettingsCopied(values: Map<String, String>) { laptopCopied.set(values) }
+            })
+            laptopSessionRef.set(session)
+            laptopConnected.countDown()
+            session.run()
+        }
+        val store = WifiSyncStore.get(context)
+        var laptopId: String? = null
+        var syncLink: WifiSyncLink? = null
+        var phoneState = PlaybackUiState(
+            mediaId = "yt:fxsong00001", title = "Device Track", artist = "Device Artist",
+            playing = true, positionMs = 31_000, durationMs = 190_000, shuffle = true, repeat = Player.REPEAT_MODE_ALL,
+            index = 0, queue = listOf(
+                QueueEntry("yt:fxsong00001", "Device Track", "Device Artist", null, durationMs = 190_000),
+                QueueEntry("yt:fxsong00002", "Device Next", "Device Artist", null, durationMs = 200_000),
+            ))
+        val calls = CopyOnWriteArrayList<String>()
+        val backgrounds = CopyOnWriteArrayList<String>()
+        val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, args ->
+            when (method.name) {
+                "getState" -> phoneState
+                "playHandoff" -> {
+                    @Suppress("UNCHECKED_CAST") val tracks = args[0] as List<ProviderTrack>
+                    calls += "handoff:${tracks.joinToString(",") { it.videoId }}@${args[1]}:${args[3]}"; null
+                }
+                "playCollection" -> {
+                    @Suppress("UNCHECKED_CAST") val tracks = args[0] as List<ProviderTrack>
+                    calls += "play:${tracks.joinToString(",") { it.videoId }}"; null
+                }
+                "seekTo" -> { calls += "seek:${args[0]}"; null }
+                "pause" -> { phoneState = phoneState.copy(playing = false); calls += "pause"; null }
+                "resume" -> { phoneState = phoneState.copy(playing = true); calls += "resume"; null }
+                "next", "previous" -> { calls += method.name; null }
+                "hashCode" -> 0; "equals" -> false; "toString" -> "device-gateway"
+                else -> null
+            }
+        } as PlaybackGateway
+
+        fun await(timeoutMs: Long = 5_000, check: () -> Boolean) {
+            val until = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < until) { if (check()) return; Thread.sleep(25) }
+            assertTrue("timed out waiting on loopback sync", check())
+        }
+
+        try {
+            val paired = WifiSyncPhone.pair(store, "127.0.0.1", laptop.port, laptop.window.open())
+            laptopId = paired.id
+            val row = store.laptops().single { it.id == paired.id }
+            val link = WifiSyncLink(context, gateway, onNotice = {}, onBackground = backgrounds::add, store = store, dataStore = { null })
+                .also { syncLink = it }
+            assertTrue(link.connect(row))
+            assertTrue(laptopConnected.await(5, TimeUnit.SECONDS))
+            await { link.connected != null }
+
+            // Handoff phone -> laptop
+            assertTrue(link.handOff())
+            await { laptopHandoff.get() != null && "pause" in calls }
+            assertEquals(listOf("fxsong00001", "fxsong00002"), laptopHandoff.get()!!.queue.map { it.id })
+            assertEquals(31_000L, laptopHandoff.get()!!.positionMs)
+            note("handoff phone->laptop: ok")
+
+            // Remote control phone -> laptop + album/playlist PlayOn/AddToQueue + one-time settings copy
+            val batch = listOf(ProviderTrack("fxsong00011", "A1", "Band", null), ProviderTrack("fxsong00012", "A2", "Band", null))
+            link.remote(RemoteCommand.Play)
+            link.remote(RemoteCommand.Seek(9_500))
+            link.playOn(batch)
+            link.addToQueue(batch)
+            assertTrue(link.copySettings(phoneCopyableSettings(context, setOf(CopiedSettings.BACKGROUND, CopiedSettings.CROSSFADE))))
+            await { laptopRemotes.size >= 4 && laptopCopied.get() != null }
+            assertTrue(laptopRemotes.any { it is RemoteCommand.PlayOn && it.songs.size == 2 })
+            assertTrue(laptopRemotes.any { it is RemoteCommand.AddToQueue && it.songs.size == 2 })
+            note("remote phone->laptop + settings copy: ok")
+
+            // Handoff laptop -> phone
+            val laptopSession = laptopSessionRef.get()!!
+            laptopSession.handoff(HandoffState(listOf(SyncSong("fxsong00021", "L1", "Art", "", 150_000)), 0, 44_000))
+            assertTrue(laptopHandedOff.await(5, TimeUnit.SECONDS))
+            await { calls.any { it.startsWith("handoff:fxsong00021@0:44000") } }
+            note("handoff laptop->phone: ok")
+
+            // Remote control laptop -> phone + NowPlaying + latest-to-play
+            calls.clear(); phoneState = phoneState.copy(playing = true)
+            laptopSession.remote(RemoteCommand.Next)
+            laptopSession.remote(RemoteCommand.Seek(21_000))
+            laptopSession.remote(RemoteCommand.PlayOn(listOf(SyncSong("fxsong00031", "From Lap", "Art", "", 100_000))))
+            laptopSession.nowPlaying(NowPlaying("fxsong00031", "From Lap", "Art", "", 5_000, 100_000, true, 1_000))
+            laptopSession.copySettings(mapOf(CopiedSettings.BACKGROUND to "ocean"))
+            laptopSession.playing()
+            await { "play:fxsong00031" in calls && "seek:21000" in calls && "pause" in calls && "ocean" in backgrounds && link.handler.laptopPlaying?.title == "From Lap" }
+            note("remote laptop->phone + latest-to-play: ok")
+        } finally {
+            syncLink?.shutdown()
+            laptopId?.let { store.forget(it); phoneSyncLog(context).forgetPeer(it) }
+            laptop.stop()
+            note("handoff/remote cleanup: ok")
         }
     }
 
