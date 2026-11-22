@@ -1888,6 +1888,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Automated semantics checks first, porting `AccessibilitySemanticsTest`. Keyboard-only journey, contrast, reduced motion, then NVDA.
   - **Verification Step:** Offscreen semantics tests. **Owner screen check:** full NVDA journey.
   - **Progress (20 November, overnight):** `AccessibilityAuditTest` renders the workspace offscreen on nine pages and fails on any clickable without a name; it found three unnamed search fields (Downloads, Settings, album/playlist), now named. A contrast test pins white, muted and pink on ink and ink on white to WCAG AA. **Open:** keyboard-only journey, reduced motion and the NVDA journey are screen checks (hold).
+  - **Progress (22 November):** `KeyboardAndMotionAuditTest` runs both offscreen. Keyboard: Tab walks the real Home workspace through 28 named stops (mood chip, Search, the songs, sidebar, then the player bar's controls and seek slider), none hidden or unnamed; Shift+Tab steps back; Enter on Library opens it; the shortcut table has no two actions on the same keys. Reduced motion: a loading Home is pixel-identical 640 ms apart with reduced motion and shimmers without it. Observation for the owner's screen check: Tab visits the page before the sidebar, because the page is composed first; Android has no sidebar to compare with. **Open:** the NVDA journey (screen check, held).
 
 - **[ ] Task 11.7: Screen acceptance**
   - **Goal:** Clear UI-01 to UI-17, once the owner lifts the hold.
