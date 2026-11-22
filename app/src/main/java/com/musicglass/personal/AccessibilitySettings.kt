@@ -63,6 +63,16 @@ internal class AccessibilitySettings(context: Context) {
     fun updateFrostedIntensity(value:Float) {frostedIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("frosted_intensity",frostedIntensity).apply()}
     fun updateFrostedGlass(enabled:Boolean) {frostedGlass=enabled;prefs.edit().putBoolean("frosted_glass",enabled).apply()}
     fun updateGlassIntensity(value:Float) {glassIntensity=value.coerceIn(0f,1.5f);prefs.edit().putFloat("glass_intensity",glassIntensity).apply()}
+    /** M2: the page background; the gradient chosen last comes back when Gradient is picked again. */
+    var background by mutableStateOf(ShellBackground.of(prefs.getString("shell_background",null)))
+        private set
+    var lastGradient by mutableStateOf(ShellBackground.of(prefs.getString("last_gradient",null)).takeIf{it.gradient}?:ShellBackground.Nightshade)
+        private set
+    fun updateBackground(value:ShellBackground) {
+        background=value
+        if(value.gradient) lastGradient=value
+        prefs.edit().putString("shell_background",value.key).apply { if(value.gradient) putString("last_gradient",value.key) }.apply()
+    }
 
     /** Reads the stored values again, after an import wrote them. */
     fun reload() {
@@ -79,6 +89,8 @@ internal class AccessibilitySettings(context: Context) {
         frostedGlass = prefs.getBoolean("frosted_glass", FROSTED_GLASS_DEFAULT)
         glassIntensity = prefs.getFloat("glass_intensity", GLASS_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
         frostedIntensity = prefs.getFloat("frosted_intensity", FROSTED_INTENSITY_DEFAULT).coerceIn(0f, 1.5f)
+        background = ShellBackground.of(prefs.getString("shell_background", null))
+        lastGradient = ShellBackground.of(prefs.getString("last_gradient", null)).takeIf { it.gradient } ?: ShellBackground.Nightshade
     }
 
     fun updateSolidControls(enabled: Boolean) {
