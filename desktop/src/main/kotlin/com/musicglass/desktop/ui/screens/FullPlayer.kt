@@ -93,6 +93,9 @@ internal data class FullPlayerState(
     val shape: com.musicglass.desktop.automix.SongShape? = null,
     /** The other song heard while Automix blends, shown as a second record. */
     val partner: BlendPartner? = null,
+    /** The playing queue entry and its format line ("Opus · 48.0 kHz · 160 kbps · Stereo") once the engine knows it. */
+    val entryId: String? = null,
+    val formatLine: String? = null,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -101,7 +104,8 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
     sing = snapshot.singEnabled, saved = snapshot.isCurrentTrackSaved,
     accountLike = canLikeOnAccount(snapshot.currentTrack, snapshot), visualizerShown = snapshot.visualizerShown,
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
-    replay = snapshot.replayTarget(),
+    replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
+    formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
 )
 
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
@@ -129,6 +133,13 @@ internal fun RiffFullPlayer(
     partnerPosition: State<Long> = remember { mutableStateOf(0L) },
 ) {
     if (state.track.id.isBlank()) return
+    // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
+    // after a song opens, so the player asks until it has this entry's line.
+    val known = state.formatLine != null
+    LaunchedEffect(state.entryId, known) {
+        if (known || state.entryId == null) return@LaunchedEffect
+        repeat(AUDIO_FORMAT_TRIES) { dispatch(DesktopCommand.ReadAudioFormat); kotlinx.coroutines.delay(AUDIO_FORMAT_POLL_MS) }
+    }
     val motion = LocalMotionPolicy.current
     val artwork = state.artwork ?: rememberTrackArtworkBitmap(state.track)
     val coverOpacity = rememberTrackArtworkOpacity(artwork)
@@ -337,7 +348,7 @@ private fun PlayerColumn(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                RiffText(if (state.track.sourcePath != null) "Local file · Stereo" else "YouTube Music · Stereo",
+                RiffText(state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music",
                     style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha), maxLines = 1,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Audio format" })
@@ -837,3 +848,6 @@ internal fun Modifier.playerCornerButton(): Modifier =
     shadow(RiffImmersive.buttonShadow, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
         .clip(CircleShape)
         .riffGlass(RiffGlassRole.Pill, CircleShape, tint = Color.Black.copy(alpha = RiffImmersive.buttonHalo))
+
+private const val AUDIO_FORMAT_TRIES = 20
+private const val AUDIO_FORMAT_POLL_MS = 1_500L

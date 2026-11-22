@@ -354,14 +354,14 @@ fun main(rawArgs: Array<String>) {
                     LocalDesktopWindow provides window,
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
-                    LocalGlassStyle provides desktopGlassStyle(hostSnapshot.glassQuality,hostSnapshot.glassIntensity,hostSnapshot.frostedGlass,hostSnapshot.frostIntensity),
+                    LocalGlassStyle provides desktopGlassStyle(ShownGlassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
                     LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui),
                     LocalTopBarTone provides topBarTone
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
-                    RiffShellSurface({hostSnapshot.currentTrack},hostSnapshot.glassQuality,
+                    RiffShellSurface({hostSnapshot.currentTrack},ShownGlassQuality,
                         rememberLivingGlow(hostSnapshot.currentTrack,hostSnapshot.homeMood?.title,
-                            rememberPausedFor(hostSnapshot.playWhenReady),hostSnapshot.glassQuality),
+                            rememberPausedFor(hostSnapshot.playWhenReady),ShownGlassQuality),
                         ShellBackground.of(hostSnapshot.shellBackground)) {
                     Box(Modifier.fillMaxSize()) {
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.

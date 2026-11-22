@@ -30,6 +30,12 @@ internal class ShellCommands(private val host: HostContext) {
                         mutableState.value=snapshot.copy(diagnostics=parsed?:JsonObject(emptyMap()),diagnosticsStatus=if(parsed==null)"Audio diagnostics unavailable"else null)
                     }
                 }
+                DesktopCommand.ReadAudioFormat -> audio(AudioCommand.QueryDiagnostics(audioBridge.nextId()),failed={}) {result->
+                    val raw=result.details.orEmpty()
+                    val parsed=if(raw.length<=1_000_000)runCatching{Json.parseToJsonElement(raw) as? JsonObject}.getOrNull()else null
+                    val line=parsed?.let(::audioFormatLine)
+                    if(line!=null&&line!=snapshot.audioFormat)mutableState.value=snapshot.copy(audioFormat=line)
+                }
                 is DesktopCommand.PinHomeCard -> {
                     val clean=decodeSpeedDialPins(encodeSpeedDialPins(listOf(command.card))).singleOrNull()?:error("This card cannot be pinned")
                     val previous=snapshot.speedDialPins.filterNot{it.key()==clean.key()}

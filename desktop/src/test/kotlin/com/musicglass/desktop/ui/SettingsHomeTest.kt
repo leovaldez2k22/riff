@@ -138,7 +138,8 @@ class SettingsHomeTest {
         r.settle(100)
         val glass = r.text("Glass intensity") ?: error("Glass intensity")
         val accent = r.text("Accent") ?: error("Accent")
-        assertTrue(glass.boundsInRoot.top < accent.boundsInRoot.top, "glass before accent")
+        // Owner, 22 November 2026: the settings cards sit side by side, so "before" is reading order: above, or to the left.
+        assertTrue(glass.boundsInRoot.top < accent.boundsInRoot.top || glass.boundsInRoot.left < accent.boundsInRoot.left, "glass before accent")
         r.scene.sendPointerEvent(PointerEventType.Move, androidx.compose.ui.geometry.Offset(600f, 500f))
         r.scene.sendPointerEvent(PointerEventType.Scroll, androidx.compose.ui.geometry.Offset(600f, 500f),
             scrollDelta = androidx.compose.ui.geometry.Offset(0f, 500f))
