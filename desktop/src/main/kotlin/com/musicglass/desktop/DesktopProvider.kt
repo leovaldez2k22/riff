@@ -87,7 +87,7 @@ internal class DesktopProvider(
         })?:throw java.io.IOException("Provider returned no playable source")
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
-    suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withTimeout(15000){
+    suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
         require(query.length in 1..100)
         val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
         check(response.status.value==200){"Suggestions HTTP ${response.status.value}"}
@@ -96,7 +96,7 @@ internal class DesktopProvider(
         parseSearchSuggestions(json.parseToJsonElement(bytes.toString(Charsets.UTF_8)),query)
     }}
     suspend fun search(query: String): List<SongItem> = searchResults(query).tracks
-    suspend fun searchResults(query: String): DesktopSearchResult = withTimeout(45_000) { kotlinx.coroutines.coroutineScope {
+    suspend fun searchResults(query: String): DesktopSearchResult = withinProviderDeadline(45_000) { kotlinx.coroutines.coroutineScope {
         require(query.length in 1..200)
         // Owner, 21 November 2026 (search was slow): the Songs-filtered search starts alongside the main one instead of
         // after it, and is dropped when the main one already has a strong song match.
@@ -119,7 +119,7 @@ internal class DesktopProvider(
         if (merged.tracks.isNotEmpty()) merged else merged.copy(cards=(merged.cards+searchPage(query).cards).distinctBy{it.key()})
     } }
 
-    suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
+    suspend fun searchPage(query:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
         require(query.length in 1..200 && (cursor?.length?:0)<=32768)
         val response=tube.search(YouTubeClient.WEB,query=query,continuation=cursor,setLogin=false)
         check(response.status.value==200){"Public video search HTTP ${response.status.value}"}
@@ -127,7 +127,7 @@ internal class DesktopProvider(
         (payload as? JsonObject)?.get("responseContext")?.jsonObject?.get("visitorData")?.jsonPrimitive?.contentOrNull?.let{tube.visitorData=it}
         parseDesktopCatalogPage(payload)
     }
-    suspend fun catalog(browseId:String="FEmusic_home",cursor:String?=null,params:String?=null):DesktopCatalogPage=withTimeout(45_000){
+    suspend fun catalog(browseId:String="FEmusic_home",cursor:String?=null,params:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
         require(browseId.length in 1..300 && (cursor?.length?:0)<=32768)
         val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=if(cursor==null)browseId else null,params=if(cursor==null)params else null,continuation=cursor,setLogin=musicSession!=null)}
         val payload=musicPayload(response)
@@ -136,7 +136,7 @@ internal class DesktopProvider(
             if(browseId in LIKED_MUSIC_IDS&&cursor==null)page.copy(artworkUrl=LIKED_MUSIC_ART)else page
         }
     }
-    suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withTimeout(45_000){
+    suspend fun recommendations(videoId:String,cursor:String?=null):DesktopCatalogPage=withinProviderDeadline(45_000){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         resolveRadioPage(videoId,cursor,next={token->
             val response=tube.next(YouTubeClient.WEB_REMIX,videoId=videoId,playlistId="RDAMVM$videoId",params="wAEB",continuation=token)
@@ -191,7 +191,7 @@ internal class DesktopProvider(
     }
 
     override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=catalog(command.id,command.cursor,command.params)
-    override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withTimeout(45000){
+    override suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=withinProviderDeadline(45000){
         check(musicSession!=null){"Connect a Music account to read its library"}
         val response=musicRequest{tube.browse(YouTubeClient.WEB_REMIX,browseId=command.id,continuation=command.cursor,params=command.params,setLogin=true)}
         parseDesktopCatalogPage(musicPayload(response))
@@ -237,7 +237,7 @@ internal class DesktopProvider(
         val length=stream.contentLengthBytes?.takeIf{it>0}?:return null
         return com.musicglass.data.SqliteLibraryRepository.digest("original-v1:${musicSession?.let{musicScopeFor(it.syncId)}?:"anonymous"}:direct:${quality.name}:${stream.videoId}:${stream.itag}:${stream.mimeType}:${stream.codecs}:${stream.bitrate}:$length:$modified")
     }
-    suspend fun captureResolvedStream(stream: ExtractedStream, destination: File): Long = withTimeout(150_000) {
+    suspend fun captureResolvedStream(stream: ExtractedStream, destination: File): Long = withinProviderDeadline(150_000) {
         destination.parentFile.mkdirs()
         var bytes = 0L
         destination.outputStream().use { output ->
