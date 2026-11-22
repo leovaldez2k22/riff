@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 
@@ -38,9 +40,9 @@ internal fun GlassRail(model: ShellModel, modifier: Modifier = Modifier) {
         Column(Modifier.padding(vertical = RiffSpace.item), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
             names.forEach { name ->
-                NavItem(name, model.tab == name, true, Modifier.fillMaxWidth().height(RiffShell.railItem)) {
-                    uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis())
-                }
+                val select: () -> Unit = { uiHaptic(HapticCue.Selection); model.selectFromTap(name, android.os.SystemClock.uptimeMillis()) }
+                NavItem(name, model.tab == name, true, Modifier.fillMaxWidth().height(RiffShell.railItem)
+                    .pointerInput(name, model) { detectTapGestures { select() } }, onClick = select)
             }
         }
     }

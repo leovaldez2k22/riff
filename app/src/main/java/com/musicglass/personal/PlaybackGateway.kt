@@ -19,7 +19,7 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 
 internal data class PlaybackUiState(
-    val sleepDeadlineMs:Long=0,
+    val sleepDeadlineMs:Long=0,val sleepSongsLeft:Int=0,
     /** Feature 15: the player's speed, 1 normally. */
     val speed:Float=1f,
     /** Feature 23: the player's pitch as a ratio, 1 normally; [remote] while a speaker plays (Cast). */
@@ -310,7 +310,7 @@ internal class MusicPlaybackGateway(context: Context,
         )
         val updated = PlaybackUiState(
             playback = typed,
-            sleepDeadlineMs=player.sessionExtras.getLong("sleepDeadlineMs"),
+            sleepDeadlineMs=player.sessionExtras.getLong("sleepDeadlineMs"),sleepSongsLeft=player.sessionExtras.getInt("sleepSongsLeft"),
             speed=player.playbackParameters.speed,
             pitch=player.playbackParameters.pitch,
             remote=player.deviceInfo.playbackType==androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE,

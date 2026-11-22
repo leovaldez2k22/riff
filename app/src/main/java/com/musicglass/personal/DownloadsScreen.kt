@@ -77,9 +77,10 @@ internal object DownloadRemovals {
  * song menu uses this one. The store is read off the main thread, so the item appears once it is known, and it
  * follows the store while the menu is open. [scope] should outlive the menu when the caller has one.
  */
-@Composable internal fun DownloadSongAction(track:ProviderTrack,onNotice:(String)->Unit={},onDismiss:()->Unit={},scope:CoroutineScope=rememberCoroutineScope()) {
+@Composable internal fun DownloadSongAction(track:ProviderTrack,onNotice:(String)->Unit={},onDismiss:()->Unit={},scope:CoroutineScope?=null) {
     if(track.isLive || !track.isMusic) return
     val context=LocalContext.current;val store=remember {OfflineMusicStore.get(context)}
+    val menuContext=rememberCoroutineScope().coroutineContext
     val revision by store.revision.collectAsStateWithLifecycle()
     val offer by produceState<String?>(null,track.videoId,revision) {
         value=withContext(Dispatchers.IO) {
@@ -87,9 +88,11 @@ internal object DownloadRemovals {
             if(store.awaitingRemoval(scopeName,track.videoId)) "Download song" else songDownloadOffer(store.song(scopeName,track.videoId),store.audio(scopeName,track.videoId)!=null)
         }
     }
+    // If no outer scope was passed, detach from the menu's Job while keeping Compose's dispatcher (M3 H11).
+    fun runAction(block:suspend CoroutineScope.()->Unit) { (scope?:CoroutineScope(menuContext.minusKey(Job)+SupervisorJob())).launch(block=block) }
     when(offer) {
-        "Remove download"->SongActionItem("Remove download",onClick={onDismiss();scope.launch {requestSongRemoval(context,track,onNotice)}})
-        "Download song"->SongActionItem("Download song",onClick={onDismiss();scope.launch {requestSongDownload(context,track,onNotice)}})
+        "Remove download"->SongActionItem("Remove download",onClick={onDismiss();runAction {requestSongRemoval(context,track,onNotice)}})
+        "Download song"->SongActionItem("Download song",onClick={onDismiss();runAction {requestSongDownload(context,track,onNotice)}})
     }
 }
 internal fun storageLabel(bytes:Long)=if(bytes>=1024L*1024*1024) "%.1f GB".format(bytes/(1024.0*1024*1024)) else "%.1f MB".format(bytes/(1024.0*1024))

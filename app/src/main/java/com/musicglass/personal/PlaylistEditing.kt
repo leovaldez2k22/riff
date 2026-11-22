@@ -62,7 +62,7 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
 @Composable internal fun PlaylistPicker(track:ProviderTrack,onDismiss:()->Unit,onNotice:(String)->Unit)=PlaylistPicker(listOf(track),onDismiss,onNotice)
 /** Feature 22: [tracks] in the order picked, to every playlist chosen; songs already in a playlist are left alone. */
 @Composable internal fun PlaylistPicker(tracks:List<ProviderTrack>,onDismiss:()->Unit,onNotice:(String)->Unit) {
-    val track=tracks.first()
+    val track=tracks.firstOrNull() ?: run { LaunchedEffect(Unit) { onDismiss() }; return }
     val provider=YouTubeMusicProvider.shared(LocalContext.current)
     val scope=rememberCoroutineScope()
     var pages by remember {mutableStateOf<List<ProviderHomeCard>>(emptyList())}

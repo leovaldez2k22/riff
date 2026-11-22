@@ -99,6 +99,7 @@ private fun Modifier.sleepListHints(list:LazyListState)=graphicsLayer {compositi
     fun set(minutes:Int) {playback.setSleepTimer(minutes);uiHaptic(HapticCue.Confirm);onDismiss()}
     fun setSongs(songs:Int) {playback.setSleepTimerSongs(songs);uiHaptic(HapticCue.Confirm);onDismiss()}
     val context=androidx.compose.ui.platform.LocalContext.current
+    val timerActive=playback.state.sleepDeadlineMs>0 || playback.state.sleepSongsLeft>0
     FrostedAlertDialog(onDismissRequest=onDismiss,title={Text(string(R.string.sleep_timer))},text={Column(Modifier.testTag("sleep_timer")) {
         if(playback.state.sleepDeadlineMs>0) Text(string(R.string.x_minutes_remaining, sleepMinutesRemaining(playback.state.sleepDeadlineMs,sleepTimerNow(playback.state.sleepDeadlineMs,60_000))))
         val list=rememberLazyListState()
@@ -123,7 +124,7 @@ private fun Modifier.sleepListHints(list:LazyListState)=graphicsLayer {compositi
         }
         OutlinedTextField(custom,{custom=it.filter(Char::isDigit).take(4)},singleLine=true,shape=RoundedCornerShape(RiffSleep.fieldCorner),label={Text(string(R.string.custom_minutes_1_1440))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.testTag("sleep_timer_custom"))
     }},confirmButton={TextButton({set(custom.toIntOrNull()?:0)},enabled=custom.toIntOrNull() in 1..1440) {Text(string(R.string.set_timer))}},
-        dismissButton={TextButton({set(0)}) {Text(if(playback.state.sleepDeadlineMs>0) string(R.string.cancel_timer) else string(R.string.close))}})
+        dismissButton={TextButton({if(timerActive) set(0) else onDismiss()}) {Text(if(timerActive) string(R.string.cancel_timer) else string(R.string.close))}})
 }
 
 /** Feature 18: the fade-out length, kept on this phone. */

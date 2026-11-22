@@ -226,7 +226,7 @@ import kotlinx.coroutines.launch
                     } else Text(card.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
                     Box {IconButton({ uiHaptic(); menu=true}) {Icon(Icons.Rounded.MoreVert,string(R.string.song_options),tint=White.copy(alpha=.6f))}
                         SongActionMenu(menu,{menu=false}) {
-                            card.track()?.let {DownloadSongAction(it,onNotice,onDismiss={menu=false});AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}}
+                            card.track()?.let {DownloadSongAction(it,onNotice,onDismiss={menu=false},scope=scope);AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}}
                             if(caps.removeEntries.available && card.setVideoId!=null) SongActionItem(string(R.string.remove_from_playlist_2)) {menu=false;removing=card}
                             SongActionItem("Add to queue",onClick={ menu=false;scope.launch {enqueueRealTrack(provider,playback,card,onNotice)}})
                             SendToLaptopActions(card.track()) {menu=false}

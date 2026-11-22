@@ -342,6 +342,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                         main.hasNextMediaItem(), main.repeatMode == Player.REPEAT_MODE_ONE, crossfadeSkipsItem(item),
                         sought?.takeIf { it.first == silenceKey(main) }?.second, end)) {
                     events.append("silence_skip at=${main.currentPosition} quiet_ms=$quiet path=${if (end == null) "b" else "a"}")
+                    val nextIndex = main.nextMediaItemIndex
+                    if (nextIndex >= 0) markAutoAdvance("$nextIndex:${main.getMediaItemAt(nextIndex).mediaId}")
                     main.seekToNextMediaItem()
                 }
             }
@@ -431,13 +433,21 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 editionAudio.shelfLanes?.invoke(out, inc) },
             mainLane = { volumeBoost.boost.lane = it }, onBluetooth = { mediaOnBluetooth(context) },
             boostGain = ::currentBoostGain, deck = deck,
-            skipBlend = ::plainJoin) { events.append(it) }
+            skipBlend = ::plainJoin, onAutoAdvance = ::markAutoAdvance) { events.append(it) }
+    }
+    /** M3 H3/H4: tracks an automatic seek initiated by Crossfade, Automix, or Skip End Silence so it counts as finished. */
+    @Volatile private var pendingAutoAdvance: String? = null
+    internal fun markAutoAdvance(target: String) { pendingAutoAdvance = target }
+    internal fun consumeAutoAdvance(index: Int, mediaId: String?): Boolean {
+        val expected = pendingAutoAdvance ?: return false
+        pendingAutoAdvance = null
+        return mediaId != null && expected == "$index:$mediaId"
     }
     /** Called while the main player is being built, once it has an audio session. */
     fun attach(main: ExoPlayer) { audioEffects.attach(main.audioSessionId); crossfader?.start(main); watchSilence(main) }
     fun audioSessionChanged(audioSessionId: Int) = audioEffects.attach(audioSessionId)
     /** Ends a blend in progress at once: the queue is being replaced, or a sleep timer was set. */
-    fun cancelBlend() { crossfader?.cancel() }
+    fun cancelBlend() { pendingAutoAdvance = null; crossfader?.cancel() }
     fun release() {
         boostPrefs.unregisterOnSharedPreferenceChangeListener(boostListener)
         editionAudio.release()

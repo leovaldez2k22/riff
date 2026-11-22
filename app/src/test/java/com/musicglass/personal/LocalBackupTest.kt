@@ -221,4 +221,30 @@ class LocalBackupTest {
         readAgainAfterRestore(context, settings)
         assertTrue(settings.reduceMotion)
     }
+
+    /** M3 H6: a transient export failure for one owner must keep that owner's last good backup file on disk. */
+    @Test fun aFailedExportKeepsThatOwnersLastGoodBackupFile() = runBlocking {
+        var failFor: String? = null
+        val flakyFolder = object : BackupFolder {
+            override fun list() = documents.listFiles().orEmpty().associate { f -> f.name to { f.inputStream() as InputStream } }
+            override fun output(name: String): OutputStream {
+                if (name == failFor) throw java.io.IOException("simulated transient I/O error")
+                return File(documents, name).outputStream()
+            }
+            override fun delete(name: String) { File(documents, name).delete() }
+        }
+        val install = Install()
+        val backup = LocalBackup(context, install.transfer, Dispatchers.Unconfined, clock::wallTimeMillis, shared = { flakyFolder }, picked = { null },
+            pendingDir = File(context.filesDir, "backup-pending-test"))
+        install.play(accountA, 1); install.play(accountB, 2)
+        assertEquals(BackupOutcome.Done(3), backup.backUp(force = true))
+        val accountBFile = "riff-backup-account-${digest16(accountB)}.jsonl"
+        val original = File(documents, accountBFile).readText()
+        assertTrue(original.isNotEmpty())
+
+        failFor = accountBFile
+        assertEquals(BackupOutcome.Failed(1), backup.backUp(force = true))
+        assertTrue("last good backup file must not be deleted on failed export", File(documents, accountBFile).exists())
+        assertEquals(original, File(documents, accountBFile).readText())
+    }
 }

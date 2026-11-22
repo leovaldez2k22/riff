@@ -55,6 +55,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     }
 }
 @Composable internal fun CatalogCardRow(card:ProviderHomeCard,onEnqueue:(()->Unit)?=null,onOpen:()->Unit) {
+    val scope=rememberCoroutineScope()
     var menu by remember(card.key()) {mutableStateOf(false)}
     var playlistTrack by remember {mutableStateOf<ProviderTrack?>(null)}
     playlistTrack?.let {PlaylistPicker(it,{playlistTrack=null},{})}
@@ -71,7 +72,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             SongActionMenu(menu,{menu=false}) {
                 SongActionItem("Add to queue",onClick={ menu=false;onEnqueue()})
                 SendToLaptopActions(card.track()) {menu=false}
-                card.track()?.let {DownloadSongAction(it,onDismiss={menu=false});AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}
+                card.track()?.let {DownloadSongAction(it,onDismiss={menu=false},scope=scope);AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}
                     EncoreHistoryAction(EncoreKind.SONG,encoreSongKey(it.videoId),card.title) {menu=false}}
             }
         }

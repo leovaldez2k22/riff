@@ -168,10 +168,10 @@ class MusicPlaybackService : MediaLibraryService() {
         val entry=player.currentMediaItem?.entryId().orEmpty().takeIf(sources::isResolving).orEmpty()
         val signal=recoverySignal
         val owner=persistence.owner
-        val key="$sleepDeadlineMs|${order.queueRevision}|$owner|$entry|$signal"
+        val key="$sleepDeadlineMs|${sleepSongs.songsLeft}|${order.queueRevision}|$owner|$entry|$signal"
         if(key==publishedState) return
         publishedState=key
-        media.setSessionExtras(Bundle().apply {putLong("sleepDeadlineMs",sleepDeadlineMs);putLong("queueRevision",order.queueRevision)
+        media.setSessionExtras(Bundle().apply {putLong("sleepDeadlineMs",sleepDeadlineMs);putInt("sleepSongsLeft",sleepSongs.songsLeft);putLong("queueRevision",order.queueRevision)
             putString("queueOwner",owner);putString("resolving",entry);putString("recovery",signal.recovery?.wire.orEmpty())
             putString("failure",signal.failure?.name.orEmpty());putBoolean("recoveryHeld",signal.held)})
         sessionPlayer?.refresh()
@@ -290,12 +290,12 @@ class MusicPlaybackService : MediaLibraryService() {
                     if(kotlin.math.abs(this@apply.playbackParameters.speed-wanted)>.001f || kotlin.math.abs(this@apply.playbackParameters.pitch-pitch)>.0001f)
                         this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(wanted,pitch)
                     if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || mediaItem!==queue.replacement) {
-                        encore.ended(encoreEndedBy(reason))
-                        cacheSkips.moved(offline.currentScope,mediaItem?.takeIf {it.mediaId.startsWith("yt:")}?.let {queue.trackFromItem(it).videoId},encoreEndedBy(reason))
+                        val ended=encoreEndedBy(reason,reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && audio.consumeAutoAdvance(this@apply.currentMediaItemIndex,mediaItem?.mediaId))
+                        encore.ended(ended)
+                        cacheSkips.moved(offline.currentScope,mediaItem?.takeIf {it.mediaId.startsWith("yt:")}?.let {queue.trackFromItem(it).videoId},ended)
                         if(sleepSongs.active) {
-                            val finished=reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason==Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-                            if(finished && sleepSongs.finishedOne()) {this@apply.pause();sleepTimer.close();events.append("sleep_timer_songs_done")}
-                            else serviceScope.launch {rearmSleepSong()}
+                            if(ended==EncoreEnded.FINISHED && sleepSongs.finishedOne()) {audio.cancelBlend();this@apply.pause();sleepTimer.close();events.append("sleep_timer_songs_done")}
+                            else {publishState();serviceScope.launch {rearmSleepSong()}}
                         }
                         listeningId="";plays.started();scrobbler.restart();lastListenTick=android.os.SystemClock.elapsedRealtime()
                         queue.replacement=null
@@ -384,7 +384,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     val songs=args.getInt("songs",0)
                     if(songs>0) {
                         // Feature 18: counted in songs; the crossfade stays off once the last one is playing.
-                        audio.cancelBlend();sleepTimer.close();sleepSongs.set(songs);rearmSleepSong()
+                        audio.cancelBlend();sleepTimer.close();sleepSongs.set(songs);publishState();rearmSleepSong()
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     val minutes=args.getInt("minutes")
