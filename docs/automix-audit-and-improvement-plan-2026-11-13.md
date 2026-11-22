@@ -1116,6 +1116,14 @@ Each item here **depends on the gate of section 8** and must not start before it
     windows not ready by then are today's blend (`blend_stems why=late`).
   - Not needed: the mixer. Each song's chain already has its own processor in both the two-player blend and shape C,
     so this works in release builds too.
+- Phone, 22 November (`BlendStemsDeviceTest`, plays nothing; 41 downloads, 4 lyric-clash pairs; renders in
+  `artifacts/device/night-2026-11-21/stems/`): **changed from the design above.** Every outgoing window was refused
+  (`why=mismatch`, residual -4.8 to -6.7 dB) while every incoming one lined up. A window's decode starts cold at its
+  seek (the platform extractor puts an Opus file's seek on the exact packet, with no pre-roll), so its first frames
+  are not yet the song, and the outgoing song, playing into its window, was judged right there. The match is now
+  judged only after the window's first `STEM_SETTLE_MS` (200 ms, inside the 1 s pad) and only where every shift
+  within the reach fits. After it: 4 of 4 pairs, both windows applied, residual -65 to -203 dB. Not yet: the
+  owner's rating of the renders, and a blend heard through the real player.
 
 ---
 
