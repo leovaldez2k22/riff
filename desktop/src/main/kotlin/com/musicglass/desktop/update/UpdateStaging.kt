@@ -122,7 +122,9 @@ internal class VerifiedStagingStore(val directory: File) {
  * signed file, with Range and If-Range on a strong validator, and only on a matching 206; a 200 starts again from zero.
  * Cancelling removes the partial file; a network failure leaves it to be resumed; a full disk removes it.
  */
-internal class BoundedArtifactDownloader(private val http: UpdateHttpClient, private val staging: VerifiedStagingStore) {
+internal class BoundedArtifactDownloader(private val http: UpdateHttpClient, private val staging: VerifiedStagingStore,
+    /** Writes one chunk at [written]; tests replace it to make the disk fill up part way. */
+    private val writeChunk: (RandomAccessFile, ByteArray, Int, Long) -> Unit = { out, bytes, count, _ -> out.write(bytes, 0, count) }) {
     suspend fun stage(offer: EligibleUpdate, progress: MutableStateFlow<DownloadProgress>): StagedArtifact {
         val artifact = offer.manifest.artifact
         return stage(URI(artifact.url), artifact.sizeBytes, artifact.sha256, offer.manifest.payloadSha256, progress)
@@ -174,7 +176,7 @@ internal class BoundedArtifactDownloader(private val http: UpdateHttpClient, pri
                         val n = response.body.read(buffer)
                         if (n < 0) break
                         if (written + n > size) throw UpdateTransportException(UpdateTransportError.SIZE_LIMIT)
-                        try { out.write(buffer, 0, n) } catch (error: IOException) {
+                        try { writeChunk(out, buffer, n, written) } catch (error: IOException) {
                             if (diskFull(error)) { staging.discard(target.file, target.sidecar); throw UpdateTransportException(UpdateTransportError.DISK_FULL, cause = error) }
                             throw error
                         }
