@@ -228,6 +228,8 @@ baselineProfile {
 }
 
 dependencies {
+    // Wi-Fi sync's protocol, shared with the desktop app: plain Kotlin, no library.
+    implementation(project(":riff-sync"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

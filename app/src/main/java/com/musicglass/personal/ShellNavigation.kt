@@ -25,7 +25,9 @@ internal enum class SettingsSection(val wire: String) {
     /** Feature 21 (Riff+): icon style, accent colour and tint. */
     Appearance("appearance"),
     /** Cache reduction (0.40.0): each store's size and a clear for each, opened from Downloads and data. */
-    Storage("settings_storage");
+    Storage("settings_storage"),
+    /** Wi-Fi sync (0.40.0), Phase 1: pairing with a laptop. Debug builds only until the desktop app can pair. */
+    WifiSync("wifi_sync");
     /** One of the opening page's sections, as opposed to a screen of its own. */
     val tile get() = this in setOf(Sound, Look, Lyrics, Downloads, Library, About, Moods)
 }

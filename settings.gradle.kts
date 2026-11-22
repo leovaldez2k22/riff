@@ -23,3 +23,5 @@ dependencyResolutionManagement {
 rootProject.name = "Riff"
 include(":app")
 include(":benchmark")
+// Wi-Fi sync: the protocol the phone and the desktop app share (desktop decision D17).
+include(":riff-sync")
