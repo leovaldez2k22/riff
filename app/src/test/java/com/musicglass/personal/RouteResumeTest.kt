@@ -42,6 +42,14 @@ class RouteResumeTest {
         assertTrue(r.waiting)
     }
 
+    @Test fun musicOnBluetoothIsTheMediaProfilesNotTheCallOne() {
+        assertTrue(bluetoothMedia(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)))
+        assertTrue(bluetoothMedia(listOf(AudioDeviceInfo.TYPE_BLE_HEADSET)))
+        assertFalse(bluetoothMedia(listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BLUETOOTH_SCO)))
+        assertFalse(bluetoothMedia(listOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)))
+        assertFalse(bluetoothMedia(emptyList()))
+    }
+
     @Test fun onlyBluetoothOutputsAreRoutes() {
         assertEquals("AA|Buds", bluetoothRouteKey(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, true, "Buds", "AA"))
         assertEquals(bluetoothRouteKey(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, true, "Buds", "AA"),

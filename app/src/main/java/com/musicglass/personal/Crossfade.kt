@@ -257,6 +257,8 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     private val lanes:(BlendLanes?,BlendLanes?)->Unit={_,_->},
     /** 4.2, two players: the outgoing lane on the main player too, until the handover, so both copies meet at one level. */
     private val mainLane:(BlendLanes?)->Unit={},
+    /** 3.4 (owner, 22 Nov): media on Bluetooth, where a new player's place is not yet its sound's, so the lead learns nothing. */
+    private val onBluetooth:()->Boolean={false},
     /** Automix plan 3.2: the booster's gain now, so the headroom of the blend's sum allows for it. */
     private val boostGain:()->Float={1f},
     /** Automix plan 4.2 (debug builds): shape C's one output; null keeps the two players' handover. */
@@ -547,13 +549,13 @@ internal class Crossfader(private val context: Context, private val scope: Corou
                 sound.observe(now,main.isPlaying,main.currentPosition)?.let {
                     heardAt=now
                     // 3.4: the next blend from this source starts by what this one took.
-                    seekLead.note(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,it)
+                    if(!onBluetooth()) seekLead.note(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,it)
                 }
                 // 3.4: where the songs meet, half a second after the incoming one is heard, when a new player's place has settled.
                 if(!timed && heardAt!=null && now-heardAt!!>=500 && tail.isPlaying) {
                     timed=true
                     val meet=meetErrorMs(main.currentPosition,entryMs,tail.currentPosition,endMs-overlap)
-                    seekLead.noteMeeting(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,meet)
+                    if(!onBluetooth()) seekLead.noteMeeting(sourceKind.takeUnless { k -> k=="pending" } ?: leadKind,meet) else log("crossfade_lead_untaught reason=bluetooth")
                     log(crossfadeTimingLine(handoverDelta,sound.soundMs,sourceKind,leadMs,plan?.why?.ifEmpty {null},meet))
                 }
                 // Someone else ended the blend and has the level back: write nothing more.
