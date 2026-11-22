@@ -1073,7 +1073,11 @@ internal class HostContext(
      * after it is applied, and [failed] replaces the usual notice when the engine refuses.
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        val earlierPlayWaiting=playRequestPending
         val request=++playRequestSerial;playRequestPending=false
+        // Audit W3 (22 November 2026): a Pause while a Play still waits for sound would queue behind it on the audio lane.
+        // It is also posted at once; the worker reads it and retires the waiting Play. The lane's own Pause follows.
+        if(!value&&earlierPlayWaiting)audioBridge.post(AudioCommand.SetPlaying(audioBridge.nextId(),false))
         streamRecoveryPlayIntent=value
         if(value&&snapshot.playbackFailure!=null)mutableState.value=snapshot.copy(playbackFailure=null)
         if(value&&neverPlayPlan().current!=snapshot.currentEntryId){enforceNeverPlay();if(neverPlayPlan().current==null)return}

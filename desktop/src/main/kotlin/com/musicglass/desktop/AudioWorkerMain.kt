@@ -13,6 +13,8 @@ internal object AudioWorkerMain {
         }
         val metadata=java.util.concurrent.ThreadPoolExecutor(2,2,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue(32),{r->Thread(r,"RiffMetadataProbe").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         val configuration=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,ArrayBlockingQueue(32),{r->Thread(r,"RiffAudioConfiguration").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
+        // Audit W3 (22 November 2026): a Play's wait for sound runs here, so the reader can take the Pause that cancels it.
+        val transportWaits=java.util.concurrent.Executors.newCachedThreadPool{r->Thread(r,"RiffTransportWait").apply{isDaemon=true}}
         val longOperations=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,ArrayBlockingQueue(1),{r->Thread(r,"RiffLongAudioOperation").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         var activeOperation:java.util.concurrent.FutureTask<Unit>?=null
         val running = AtomicBoolean(true)
@@ -34,6 +36,8 @@ internal object AudioWorkerMain {
             } catch (_: Exception) { running.set(false) }
         }, "RiffWorkerEvents").apply { isDaemon = true; start() }
         try {
+            // Audit W9: scratch files a killed worker left behind.
+            runCatching{AudioScratch.reclaim(File(DesktopPaths.root,"audio-cache"))}
             val streamingPolicy=DesktopStreamingPolicyState()
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
             com.musicglass.desktop.automix.SongShapeRecorder(File(DesktopPaths.root,"song-shapes")).use { shapes ->
@@ -79,6 +83,11 @@ internal object AudioWorkerMain {
                     if((command is AudioCommand.ProbeMedia||command is AudioCommand.AcquireSingSource) && handshake) {
                         try {metadata.execute{val result=runtime.execute(command);check(reliable.offer(AudioIpcTransport.IpcMessage.Result(result),2,java.util.concurrent.TimeUnit.SECONDS))}}
                         catch(_:java.util.concurrent.RejectedExecutionException){reliable.offer(AudioIpcTransport.IpcMessage.Result(AudioResult(command.requestId,false,0,"Metadata probe queue is busy")))}
+                        continue
+                    }
+                    if(handshake&&command is AudioCommand.SetPlaying){
+                        val finish=runtime.beginSetPlaying(command)
+                        transportWaits.execute{check(reliable.offer(AudioIpcTransport.IpcMessage.Result(finish()),2,java.util.concurrent.TimeUnit.SECONDS))}
                         continue
                     }
                     val result = if (!handshake && command !is AudioCommand.Handshake) AudioResult(command.requestId, false, 0, "Handshake required")

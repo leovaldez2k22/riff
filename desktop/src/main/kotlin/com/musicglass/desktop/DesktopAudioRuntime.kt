@@ -75,12 +75,7 @@ internal class DesktopAudioRuntime(
             }
             is AudioCommand.SetPlaying -> {
                 mixer.setPlaying(command.isPlaying)
-                details=buildJsonObject{
-                    put("isPlaying",mixer.isPlaying());put("positionMs",mixer.getCurrentPositionMs())
-                    val anchor=mixer.checkpoint()
-                    anchor?.presentation?.let{p->put("presentation",buildJsonObject{put("entryId",p.entryId);put("positionMs",p.positionMs);put("rate",p.playbackRate);put("cycle",p.cycle);put("startedAtFrame",p.startedAtFrame);put("secondary",p.secondary)})}
-                    put("entryId",anchor?.currentEntryId);put("secondary",anchor?.secondaryEntryId);put("secondaryPositionMs",anchor?.secondaryPositionMs?:0)
-                }.toString()
+                details=playingDetails()
             }
             is AudioCommand.Seek -> {mixer.seek(command.positionMs, command.timelineEpoch);details=buildJsonObject{put("positionMs",mixer.getCurrentPositionMs())}.toString()}
             is AudioCommand.SetSleepTimer -> mixer.configureSleep(command.plan)
@@ -146,7 +141,8 @@ internal class DesktopAudioRuntime(
             }
         }
         AudioResult(command.requestId, true, mixer.getTimelineEpoch(), details = details)
-    } catch (t: Throwable) {
+    } catch (t: Throwable) { failed(command,t) }
+    private fun failed(command: AudioCommand, t: Throwable): AudioResult {
         if(t is VirtualMachineError || t is ThreadDeath)throw t
         val causes=generateSequence<Throwable>(t){it.cause}.toList()
         val failure=causes.filterIsInstance<AudioOperationException>().firstOrNull()
@@ -154,8 +150,20 @@ internal class DesktopAudioRuntime(
         if(cause is java.util.concurrent.TimeoutException)mixer.signalTimeout()
         val code=failure?.code?:when(cause){is java.util.concurrent.TimeoutException->"ENGINE_TIMEOUT";is LinkageError->"NATIVE_DEPENDENCY_UNAVAILABLE";is java.io.IOException->"SOURCE_IO_FAILED";is InterruptedException->"CANCELLED";else->"AUDIO_COMMAND_REJECTED"}
         val message=failure?.message?:"${cause.javaClass.simpleName}: ${if(cause is IllegalArgumentException || cause is IllegalStateException)cause.message.orEmpty().take(160) else "Audio source or output operation failed"}"
-        AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
+        return AudioResult(command.requestId,false,mixer.getTimelineEpoch(),message,
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
     }
+    private fun playingDetails():String=buildJsonObject{
+                    put("isPlaying",mixer.isPlaying());put("positionMs",mixer.getCurrentPositionMs())
+                    val anchor=mixer.checkpoint()
+                    anchor?.presentation?.let{p->put("presentation",buildJsonObject{put("entryId",p.entryId);put("positionMs",p.positionMs);put("rate",p.playbackRate);put("cycle",p.cycle);put("startedAtFrame",p.startedAtFrame);put("secondary",p.secondary)})}
+                    put("entryId",anchor?.currentEntryId);put("secondary",anchor?.secondaryEntryId);put("secondaryPositionMs",anchor?.secondaryPositionMs?:0)
+    }.toString()
+    /** Audit W3: the SetPlaying intent now, and its wait for sound as a separate step the worker runs off its reader. */
+    fun beginSetPlaying(command: AudioCommand.SetPlaying): () -> AudioResult = try {
+        val ack=mixer.requestPlaying(command.isPlaying)
+        ({ try { mixer.finishPlaying(ack); AudioResult(command.requestId,true,mixer.getTimelineEpoch(),details=playingDetails()) } catch (t: Throwable) { failed(command,t) } })
+    } catch (t: Throwable) { val result=failed(command,t); ({ result }) }
+
     @Synchronized override fun close() {if(closed)return;closed=true;try{routeMonitor?.close();routeMonitor=null}finally{try{visualizer.close();mixer.close()}finally{musicSessions.close()}}}
 }
