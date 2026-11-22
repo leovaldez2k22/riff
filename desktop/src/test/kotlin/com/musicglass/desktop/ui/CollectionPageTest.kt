@@ -91,7 +91,7 @@ class CollectionPageTest {
     @Test fun theHeaderRunsTitleDetailsDescriptionAndButtons() = withPage(playlist) { r ->
         r.settle()
         val title = r.text("Evening rotation").firstOrNull() ?: error("the title")
-        val details = r.text("Playlist \u00b7 ${tracks.size} songs \u00b7 ${formatDuration(tracks.sumOf { it.durationMs })}")
+        val details = r.text("Playlist · " + collectionSummary(null, tracks.map { it.durationMs }, true)!!)
             .firstOrNull() ?: error("the details: ${r.scene.renderedText()}")
         val play = r.text("Play").firstOrNull() ?: error("the Play pill")
         val description = r.text("A local playlist for the evening.").firstOrNull() ?: error("the description")

@@ -137,6 +137,7 @@ internal fun HostContext.publishNavigation(loadContent: Boolean = false) {
         activePlaylistId = entry.args.playlistId,
         catalogArtwork=if(restoreCatalog)savedCatalog?.artwork else snapshot.catalogArtwork,
         catalogSubtitle=if(restoreCatalog)savedCatalog?.subtitle.orEmpty()else snapshot.catalogSubtitle,
+        catalogHeaderSongCount=if(restoreCatalog)null else snapshot.catalogHeaderSongCount,
         catalogSections=if(restoreCatalog)savedCatalog?.sections.orEmpty()else snapshot.catalogSections,
         catalogTitle = if (restoreCatalog) savedCatalog?.title ?: "Discover" else snapshot.catalogTitle,
         catalogPage = if (restoreCatalog) savedCatalog?.page ?: if (entry.args.catalogRequest == null) PageState.Empty else PageState.Loading else snapshot.catalogPage,

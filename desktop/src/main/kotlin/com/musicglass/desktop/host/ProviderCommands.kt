@@ -221,7 +221,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 page.raw?.let { runCatching{cache?.put(cacheOwner, key, command.cursor, it, page.next)} }
                 enqueue {
                     if (accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey) {
-                        mutableState.value=snapshot.copy(catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,catalogSubtitle=page.subtitle,catalogSections=mergeHomeSections(snapshot.catalogSections,page.sections))
+                        mutableState.value=snapshot.copy(catalogArtwork=page.artworkUrl?:snapshot.catalogArtwork,catalogSubtitle=page.subtitle,catalogHeaderSongCount=if(command.cursor==null)page.headerSongCount else snapshot.catalogHeaderSongCount,catalogSections=mergeHomeSections(snapshot.catalogSections,page.sections))
                         showCatalogNavigation(token, page.title.ifBlank { "Discover" },
                             if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
