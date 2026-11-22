@@ -64,6 +64,19 @@ fun main(rawArgs: Array<String>) {
     try {
         application {
             val host = remember { DesktopHost(replayPeaks=ReplayPeaks()) }
+            val launchPrompts = remember { DesktopLaunchPrompts(DesktopPaths.root) }
+            var releaseCards by remember { mutableStateOf(emptyList<ReleaseNotes>()) }
+            var showLinksTip by remember { mutableStateOf(false) }
+            var launchPromptsLoaded by remember { mutableStateOf(false) }
+            var linksTipTaken by remember { mutableStateOf(false) }
+            LaunchedEffect(launchPrompts) {
+                releaseCards = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        launchPrompts.takeReleaseCards(DesktopBuildIdentity.version(), desktopReleaseNotes())
+                    }.getOrDefault(emptyList())
+                }
+                launchPromptsLoaded = true
+            }
             val hostSnapshot by host.state.collectAsState()
             // PLAN.md Task 3.2: the shell never reads the position; the composables that show time take this State.
             val playbackPosition=rememberPlaybackPosition(host.clock)
@@ -135,6 +148,14 @@ fun main(rawArgs: Array<String>) {
             }
 
             var windowVisible by remember { mutableStateOf(true) }
+            val canShowLaunchPrompt = windowVisible && !windowState.isMinimized &&
+                hostSnapshot.initialized && hostSnapshot.windowMode == WindowMode.Main
+            LaunchedEffect(launchPromptsLoaded, canShowLaunchPrompt, releaseCards.isEmpty()) {
+                if (launchPromptsLoaded && canShowLaunchPrompt && releaseCards.isEmpty() && !linksTipTaken) {
+                    linksTipTaken = true
+                    showLinksTip = runCatching { launchPrompts.takeLinksTip() }.getOrDefault(false)
+                }
+            }
             var trayMenuPoint by remember { mutableStateOf<java.awt.Point?>(null) }
             var restoreGeneration by remember { mutableIntStateOf(0) }
             val currentQuit by rememberUpdatedState(quit)
@@ -421,6 +442,16 @@ fun main(rawArgs: Array<String>) {
                                 hostSnapshot.currentRoute, host::dispatch, searchFocusRequester, searchFocusGeneration, modifier) })
                         }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
+                        if (canShowLaunchPrompt && (releaseCards.isNotEmpty() || showLinksTip)) {
+                            LaunchPrompt(releaseCards) {
+                                if (releaseCards.isNotEmpty()) {
+                                    releaseCards = emptyList()
+                                } else {
+                                    runCatching { launchPrompts.dismissLinksTip() }
+                                    showLinksTip = false
+                                }
+                            }
+                        }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
                         val undo = noticeUndo(hostSnapshot, host::dispatch)
                         RiffNotice(hostSnapshot.notificationMessage,
