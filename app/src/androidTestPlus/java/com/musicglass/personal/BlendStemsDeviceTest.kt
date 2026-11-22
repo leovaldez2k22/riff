@@ -98,7 +98,7 @@ class BlendStemsDeviceTest {
             }
             val share = { x: Double -> (plan.blendMs * x).toLong() }
             log("pair=$k out_removed_db=${removedDb(out, plan.startMs + share(STEM_OUT_GONE), plan.endMs)} in_removed_db=${removedDb(inc, plan.incomingStartMs, plan.incomingStartMs + share(STEM_IN_FROM))}")
-            if (arms.size == 2 && arms.all { it.contains("applied=true") && !it.contains("why=") }) good++
+            if (arms.size == (if (STEM_INCOMING) 2 else 1) && arms.all { it.contains("applied=true") && !it.contains("why=") }) good++
             if (out != null && inc != null && out.rate == inc.rate && out.channels == inc.channels) {
                 render(File(dir, "pair$k-today.wav"), out, inc, plan, lanes, processed = false)
                 render(File(dir, "pair$k-stems.wav"), out, inc, plan, lanes, processed = true)

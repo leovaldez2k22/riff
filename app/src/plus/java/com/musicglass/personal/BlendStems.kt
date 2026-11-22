@@ -32,6 +32,12 @@ internal const val STEM_MAX_BLEND_MS = 24_000L
 internal const val STEM_OUT_GONE = .4
 internal const val STEM_IN_FROM = .5
 internal const val STEM_IN_FULL = .9
+/**
+ * Whether the incoming song's vocals are held back too. Owner's blind listen, 22 Nov: a tie with today's blend; the
+ * outgoing fade was liked, and the pair rated best was the one whose incoming singer was barely held. So the incoming
+ * song keeps its vocals and its window is not separated (half the work); true brings the hold back.
+ */
+internal const val STEM_INCOMING = false
 /** How far the played samples are looked for in the decoded ones: the 1 ms Opus offset after a seek (2.6), and more. */
 /** 4.4: a window's first frames are a cold decode; the match with playback is judged after them (inside the pad). */
 internal const val STEM_SETTLE_MS = 200L
@@ -103,7 +109,7 @@ internal class StemArm(val window: StemWindow, val outgoing: Boolean, val startU
 /**
  * Automix plan 4.4 (Riff+): a blend whose two songs would sing over each other. Its two windows are separated with Sing's
  * model a minute ahead, in memory; the lanes hook arms them when the blend starts, and [StemLaneProcessor], in both
- * songs' chains, takes the outgoing song's vocals away first and brings the incoming one's in after.
+ * songs' chains, takes the outgoing song's vocals away first ([STEM_INCOMING]: the incoming one's are left as they are).
  */
 internal class BlendStems(private val context: Context, private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)) {
     private class Prepared(val key: String, val outgoing: StemWindow?, val incoming: StemWindow?)
@@ -148,14 +154,14 @@ internal class BlendStems(private val context: Context, private val scope: Corou
         job = scope.launch {
             val began = SystemClock.elapsedRealtime()
             val out = separate(outgoing, outgoingDurationMs, false, plan.startMs - STEM_PAD_MS, length)
-            val inc = if (out == null) null else separate(incoming, incomingDurationMs, true, (plan.incomingStartMs - STEM_PAD_MS).coerceAtLeast(0), length)
+            val inc = if (out == null || !STEM_INCOMING) null else separate(incoming, incomingDurationMs, true, (plan.incomingStartMs - STEM_PAD_MS).coerceAtLeast(0), length)
             coroutineContext.ensureActive()
-            if (out == null || inc == null) {
+            if (out == null || (STEM_INCOMING && inc == null)) {
                 if (key == k) log("blend_stems why=${if (singTooHot(context)) "hot" else "source"} part=${if (out == null) "out" else "in"}")
                 return@launch
             }
             synchronized(this@BlendStems) { if (key != k) return@launch; ready = Prepared(k, out, inc) }
-            log("blend_stems_ready ms=${SystemClock.elapsedRealtime() - began} out_ms=${out.frames * 1_000L / out.rate} in_ms=${inc.frames * 1_000L / inc.rate}")
+            log("blend_stems_ready ms=${SystemClock.elapsedRealtime() - began} out_ms=${out.frames * 1_000L / out.rate}" + (inc?.let { " in_ms=${it.frames * 1_000L / it.rate}" } ?: ""))
         }
     }
 
