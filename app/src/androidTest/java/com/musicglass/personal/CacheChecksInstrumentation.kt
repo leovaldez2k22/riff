@@ -87,21 +87,37 @@ class CacheChecksInstrumentation : Instrumentation() {
                     // Stage 1, rule "skip": each song plays a few seconds (so part of it is cached), then is skipped.
                     withContext(Dispatchers.Main) { gateway.playCollection(queue, 0, "Cache checks", false) }
                     var played = 0
+                    val durations = HashMap<String, Long>()
                     for (i in queue.indices) {
                         val id = "yt:${queue[i].videoId}"
                         val ok = withTimeoutOrNull(60_000) { while (playingId() != id) delay(250); true } == true
-                        if (ok) { played++; delay(8_000) }
+                        if (ok) {
+                            played++
+                            val d = withContext(Dispatchers.Main) { controller.duration }
+                            if (d > 0L) durations[queue[i].videoId] = d
+                            delay(8_000)
+                        }
                         if (i < queue.lastIndex) withContext(Dispatchers.Main) { controller.seekToNextMediaItem() }
                         delay(1_000); gather()
                     }
                     withContext(Dispatchers.Main) { controller.pause() }
                     status("skipped", "$played of ${queue.size} played then skipped")
-                    delay(3_000); gather()
+                    delay(4_000); gather()
                     status("census_after_skips", withContext(Dispatchers.IO) { MusicDiskCache.census(context) })
 
-                    // Stage 1, rule "downloaded": one song is played whole into the cache's head, then downloaded.
+                    // Stage 1, rule "downloaded": one short cached song (<= 6 min, since search leaves durationMs null) is downloaded.
                     val store = OfflineMusicStore.get(context)
-                    val toDownload = queue.last()
+                    val toDownload = queue.lastOrNull { (durations[it.videoId] ?: Long.MAX_VALUE) in 60_000L..360_000L } ?: queue.last()
+                    if (toDownload.videoId != queue.last().videoId) {
+                        withContext(Dispatchers.Main) { gateway.playCollection(listOf(toDownload), 0, "Cache checks dl", false) }
+                        val dlId = "yt:${toDownload.videoId}"
+                        if (withTimeoutOrNull(30_000) { while (playingId() != dlId) delay(250); true } == true) delay(5_000)
+                        withContext(Dispatchers.Main) { controller.stop(); controller.clearMediaItems() }
+                        delay(2_500)
+                    } else {
+                        withContext(Dispatchers.Main) { controller.stop(); controller.clearMediaItems() }
+                        delay(2_500)
+                    }
                     if (store.canSave) {
                         store.enqueueSongs(listOf(toDownload)); DownloadCoordinator.start(context)
                         val done = withTimeoutOrNull(5 * 60_000L) { while (store.audio(store.currentScope, toDownload.videoId) == null) delay(2_000); true }
@@ -109,9 +125,17 @@ class CacheChecksInstrumentation : Instrumentation() {
                         delay(3_000); gather()
                     } else status("download", "this build cannot save downloads")
 
-                    // Stage 1, rule 7: one song blocked with never-play leaves the cache.
+                    // Stage 1, rule 7: one cached song blocked with never-play leaves the cache.
+                    // Re-cache queue.first() (rule=skip removed it above) by playing 5 s and pausing without skipping.
                     val scope = store.currentScope
-                    val blocked = NeverPlayEntry(queue.first().videoId, false, queue.first().title, System.currentTimeMillis())
+                    val blockedTrack = queue.first()
+                    withContext(Dispatchers.Main) { gateway.playCollection(listOf(blockedTrack), 0, "Cache checks block", false) }
+                    val blockedId = "yt:${blockedTrack.videoId}"
+                    if (withTimeoutOrNull(30_000) { while (playingId() != blockedId) delay(250); true } == true) delay(5_000)
+                    // Clear the player so CacheDataSink commits its span and CacheProtection releases blockedTrack.
+                    withContext(Dispatchers.Main) { controller.stop(); controller.clearMediaItems() }
+                    delay(2_500)
+                    val blocked = NeverPlayEntry(blockedTrack.videoId, false, blockedTrack.title, System.currentTimeMillis())
                     NeverPlayStore.get(context).add(scope, blocked)
                     cleanNeverPlay(context, scope, listOf(blocked))
                     delay(3_000); gather()
@@ -122,7 +146,16 @@ class CacheChecksInstrumentation : Instrumentation() {
                     status("census_after", withContext(Dispatchers.IO) { MusicDiskCache.census(context) })
 
                     // Stage 4b: a long song loads to its end; a jump near the end is instant; memory stays flat.
-                    val long = provider.search(longQuery).getOrNull().orEmpty().firstOrNull { !it.isLive && (it.durationMs ?: 0L) > 15 * 60_000L }
+                    // Search cards do not carry durationMs, so resolve up to 5 candidates per query to find a 15–45 min track.
+                    val longQueries = listOf(longQuery, "Pink Floyd Echoes", "Mike Oldfield Tubular Bells", "Beethoven Symphony 9").distinct()
+                    var long: ProviderTrack? = null
+                    outer@ for (q in longQueries) {
+                        val hits = provider.search(q).getOrNull().orEmpty().filter { !it.isLive }.take(5)
+                        for (hit in hits) {
+                            val dur = hit.durationMs ?: provider.resolve(StreamRequest(hit.videoId)).getOrNull()?.durationMs ?: 0L
+                            if (dur in (15 * 60_000L + 1)..(45 * 60_000L)) { long = hit.copy(durationMs = dur); break@outer }
+                        }
+                    }
                     if (long == null) status("long", "no song over 15 minutes found for \"$longQuery\"")
                     else {
                         status("long", "${long.durationMs!! / 60_000} min; memory before ${memoryMb()}")

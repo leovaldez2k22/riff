@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Cache reduction, stage 1 (docs/cache-reduction-plan-2026-11-13.md): removals tied to an event. Each rule picks entries
@@ -56,10 +57,27 @@ internal fun cleanCache(context: Context, rule: String, pick: (List<CacheEntryIn
 
 private val cacheCleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+/**
+ * ExoPlayer closes the skipped song's CacheDataSink asynchronously on its loader thread (~0.2–1.2 s observed on device).
+ * Waiting briefly before removing ensures we delete the committed span instead of racing while bytes == 0.
+ */
+internal const val SKIP_CLEAN_DELAY_MS = 2_000L
+
+internal fun skipNeedsRetry(rule: String, entries: List<CacheEntryInfo>): Boolean =
+    rule == "skip" && entries.isNotEmpty() && entries.all { it.bytes == 0L }
+
 /** [cleanCache] off the caller's thread, for the screens and the service. A failure only leaves the entries in place. */
-internal fun cleanCacheLater(context: Context, rule: String, pick: (List<CacheEntryInfo>) -> List<CacheEntryInfo>) {
+internal fun cleanCacheLater(context: Context, rule: String,
+    delayMs: Long = if (rule == "skip") SKIP_CLEAN_DELAY_MS else 0L,
+    pick: (List<CacheEntryInfo>) -> List<CacheEntryInfo>) {
     val app = context.applicationContext
-    cacheCleanup.launch { runCatching { cleanCache(app, rule, pick) } }
+    cacheCleanup.launch {
+        runCatching {
+            if (delayMs > 0L) delay(delayMs)
+            if (MusicDiskCache.isOpen && skipNeedsRetry(rule, pick(MusicDiskCache.entries(app)))) delay(SKIP_CLEAN_DELAY_MS)
+            cleanCache(app, rule, pick)
+        }
+    }
 }
 
 /** Rule 7: a blocked song, or an artist's songs as listening history knows them (none with history off). */
