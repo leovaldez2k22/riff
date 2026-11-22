@@ -27,7 +27,7 @@ class SeekBackBufferTest {
     @Test fun theWholeSongControlPassesEverySettingOn() {
         // Kotlin's delegation skipped Java's default methods, and Media3 threw when the player was made (phone, 9 November 2026).
         val inner = androidx.media3.exoplayer.DefaultLoadControl.Builder().setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
-        val control = WholeSongLoadControl(inner) { false }
+        val control = WholeSongLoadControl(inner, { false })
         assertEquals(5 * 60_000_000L, control.getBackBufferDurationUs(PlayerId.UNSET))
         assertTrue(control.retainBackBufferFromKeyframe(PlayerId.UNSET))
         // DefaultLoadControl may hand each call its own allocator before a player is prepared: what matters is that one comes back.
