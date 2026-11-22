@@ -102,6 +102,14 @@ class SyncProtocolTest {
             name to ms
         }
         assertEquals("Desk", result!!.first); assertTrue(result.second >= 0); assertEquals("phone-1", served!!.id)
+        // Ping still succeeds when the laptop runs a live SyncSession that immediately pushes pending changes.
+        val laptopStore = MemorySyncStore().apply { change(SyncRecord("search", "guest", "q1", 10L, "laptop-1", body = "{}".toByteArray())) }
+        val liveLaptop = LaptopSync(laptopId, window, phones) { peer, ch, l -> SyncSession(peer.id, ch, l, laptopStore, object : SyncPeerHandler {}).run() }
+        val (liveMs, _) = withLaptop(liveLaptop) { link ->
+            val (channel, _) = PhoneSync.connect(link, phone, laptop!!)
+            PhoneSync.ping(link, channel)
+        }
+        assertTrue("ping succeeded past pending changes", liveMs!! >= 0)
         // A frame accepted once is refused the second time.
         val a = SecureChannel(ByteArray(32) { 1 }, ByteArray(32) { 2 }, "phone".toByteArray(), "laptop".toByteArray())
         val b = SecureChannel(ByteArray(32) { 2 }, ByteArray(32) { 1 }, "laptop".toByteArray(), "phone".toByteArray())

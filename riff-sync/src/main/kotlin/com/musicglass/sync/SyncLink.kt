@@ -58,9 +58,18 @@ object PhoneSync {
     /** One round trip on an open link, in milliseconds: the connection test's link speed. */
     fun ping(link: FrameLink, channel: SecureChannel, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS, clock: () -> Long = System::nanoTime): Long {
         val started = clock()
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
         link.send(channel.seal(SyncMessage.of("ping", "at" to started)))
-        SyncFailure.expect(channel.open(link.receive(timeoutMs)), "pong")
-        return (clock() - started) / 1_000_000
+        while (true) {
+            val leftMs = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(1L)
+            val reply = channel.open(link.receive(leftMs))
+            when (reply.type) {
+                "pong" -> return (clock() - started) / 1_000_000
+                "error" -> throw SyncFailure.from(reply)
+                // A live SyncSession may push "changes" or "now_playing" right after the handshake before answering our ping.
+                else -> if (System.nanoTime() >= deadline) throw SyncFailure.Timeout()
+            }
+        }
     }
 
     private inline fun <T> guarded(link: FrameLink, block: () -> T): T = try { block() } catch (e: SyncFailure) { link.close(); throw e }
