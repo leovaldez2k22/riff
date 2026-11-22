@@ -14,6 +14,12 @@ internal object RiffRevamp {
     val trayWidth=360.dp
     val trayHeight=400.dp
     val dropStroke=1.dp
+    /** Overnight wireframes, 22 November 2026. */
+    val glassPreviewHeight=88.dp
+    val importDropHeight=240.dp
+    val accountPortrait=96.dp
+    val factKeyWidth=168.dp
+    val aboutLogo=56.dp
     val destructiveText=Color(0xFFFFA4B0)
     val help=Color(0xFFBCB1CC)
     const val cardTint=.08f

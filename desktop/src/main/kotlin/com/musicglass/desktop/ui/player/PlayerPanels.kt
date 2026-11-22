@@ -111,6 +111,11 @@ internal fun PlayerDjPanel(dispatch: HostCommandSink, onPanel: (PlayerPanel) -> 
     val snapshot by host.state.collectAsState()
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current), verticalAlignment = Alignment.CenterVertically) {
+            // Overnight wireframe, 22 November 2026: a back arrow to the queue beside the title, as on the phone's sheet.
+            RiffIconButton(RiffIcons.ChevronLeft, "Queue") {
+                dispatch(DesktopCommand.Dj(DjAction.Close))
+                onPanel(PlayerPanel.Queue)
+            }
             RiffText("DJ order", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
                 color = RiffColors.white, modifier = Modifier.weight(1f))
             RiffIconButton(RiffIcons.Close, "Back to the queue") {

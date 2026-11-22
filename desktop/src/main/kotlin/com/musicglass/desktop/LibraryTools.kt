@@ -101,19 +101,18 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         onConfirm={clearing=false;if(host.accounts.isCurrent(owner))host.dispatch(DesktopCommand.ClearHistory)},
         onDismiss={clearing=false})
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        RiffText("LISTENING HISTORY & PRIVACY", style=RiffText.subtitle, color=RiffColors.muted)
+        // Overnight wireframe, 22 November 2026: the card's title already says this; no second heading in capitals.
         RiffSwitchRow("Public search suggestions",state.searchSuggestionsEnabled,{host.dispatch(DesktopCommand.SetSearchSuggestions(it))})
         RiffSwitchRow("Save listening history",prefs.saveHistory,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(saveHistory=it)))})
         val retentions=listOf(30,90,365,0)
         RiffChipGroup(retentions.map{if(it==0)"Forever"else"$it days"},retentions.indexOf(prefs.retentionDays).coerceAtLeast(0),
             {host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(retentionDays=retentions[it])))})
-        RiffText("Retention: ${if(prefs.retentionDays==0)"Forever"else "${prefs.retentionDays} days"}. Genres: ${if(prefs.genreLookup)"On"else"Off"}.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
-        RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
-        RiffText("When enabled, sends artist names to MusicBrainz on unmetered connections; cached for 90 days.", style=RiffText.subtitle, color=RiffColors.muted)
+        RiffTooltip("Sends artist names to MusicBrainz on unmetered connections") {
+            RiffSwitchRow("Find genres for your artists",prefs.genreLookup,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(genreLookup=it)))})
+        }
         RiffSwitchRow("Preserve totals after retention",prefs.keepTotals,{host.dispatch(DesktopCommand.SetHistoryPrivacy(prefs.copy(keepTotals=it)))})
         RiffButton("Clear history and Encore",{clearing=true})
         RiffLink("Account",{host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})
-        RiffText("Connect YouTube Music from Account. Public discovery and local music work without sign-in.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
     }
 }
 

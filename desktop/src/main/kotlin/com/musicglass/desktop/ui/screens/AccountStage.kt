@@ -29,28 +29,36 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
 }
 @Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier){
     var confirm by remember(token){mutableStateOf(false)}
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    RiffLazyColumn(Modifier.widthIn(max = RiffAccount.maxWidth).fillMaxHeight().padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
-        item{RiffButton("Back",{dispatch(DesktopCommand.NavigateBack)})}
+    // Overnight wireframe, 22 November 2026: the page starts at the left edge like Settings, the title bar's arrow is the
+    // way back, the picture and name lead, and Sign out is a real button. Not built: the phone's list of Google accounts
+    // and "Change picture" (it edits the Google account itself); both need a real sign-in to build and check.
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+    RiffLazyColumn(Modifier.widthIn(max = RiffAccount.maxWidth).fillMaxHeight().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
         item{RiffText("Account",style=RiffPage.title)}
+        if(!signIn.available)item{Row(Modifier.fillMaxWidth().testTag("webview_notice"),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+            RiffIcon(RiffIcons.Info,tint=RiffColors.muted)
+            RiffText("Sign-in needs Microsoft WebView2",color=RiffColors.muted,modifier=Modifier.weight(1f,fill=false),maxLines=1)
+            RiffLink("How to fix",{runCatching{java.awt.Desktop.getDesktop().browse(java.net.URI(WEBVIEW2_HELP))}})
+        }}
         item{Column(Modifier.fillMaxWidth().riseIn(1).riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
             if(account is AccountState.SignedIn) Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)) {
-                AccountPortrait(account,Modifier.size(RiffSignIn.avatar))
+                AccountPortrait(account,Modifier.size(RiffRevamp.accountPortrait))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                    RiffText(accountSummary(account),style=RiffText.sectionHeading,modifier=Modifier.testTag("account_state"))
+                    RiffText(accountSummary(account),style=RiffPage.title,modifier=Modifier.testTag("account_state"),maxLines=1)
                     account.profile.handle?.let{RiffText(it,color=RiffColors.muted)}
-                    RiffText("YouTube Music account connected",style=RiffText.subtitle)
+                    RiffText("YouTube Music connected",color=RiffColors.muted)
                 }
-                if(!signIn.signingOut)RiffButton("Sign out",{confirm=true},emphasis=ButtonEmphasis.Quiet)
             }else RiffText(accountSummary(account),style=RiffText.subtitle,color=RiffColors.muted,modifier=Modifier.testTag("account_state"))
             when(account){
-                AccountState.SignedOut->{RiffText("Connect YouTube Music",style=RiffText.sectionHeading);RiffText("Sign-in happens on Google's own page in a separate window. Your local music remains available without signing in.",maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in with Google",dispatch)}
+                AccountState.SignedOut->{RiffText("Connect YouTube Music",style=RiffText.sectionHeading);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Sign in with Google",dispatch)}
                 AccountState.Restoring->RiffText("Checking the saved session…")
-                is AccountState.SignedIn->{if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Change account",dispatch)}
+                is AccountState.SignedIn->Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                    if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Change account",dispatch)
+                    if(!signIn.signingOut)RiffButton("Sign out",{confirm=true},emphasis=ButtonEmphasis.Secondary,icon=RiffIcons.Close)
+                }
                 is AccountState.Expired->{account.profile?.let{RiffText(it.name)};RiffText(sessionProblemText(account.reason),maxLines=5);if(signIn.available&&!signIn.signingOut&&!signIn.cleanupRequired)AccountSignInAction("Reconnect",dispatch);if(!signIn.signingOut)RiffButton("Sign out",{confirm=true})}
             }
-            if(!signIn.available)RiffText("WebView2 sign-in is unavailable. The installed WebView2 Runtime and Riff’s sign-in integration are required.",color=RiffColors.muted,maxLines=5)
             if(signIn.cleanupRequired&&!signIn.signingOut)RiffButton("Retry sign-out cleanup",{confirm=true})
             if(signIn.signingOut)RiffText("Signing out…")
             signIn.message?.let{RiffText(it,maxLines=5)}
@@ -65,6 +73,9 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     }
     }
 }
+/** Microsoft's WebView2 page, opened in the browser only when the person presses "How to fix". */
+internal const val WEBVIEW2_HELP="https://developer.microsoft.com/microsoft-edge/webview2/"
+
 @Composable internal fun SessionExpiredBanner(reason:SessionProblem,dispatch:HostCommandSink){
     Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSignIn.cardPad)){
         RiffText(sessionProblemText(reason),maxLines=4)

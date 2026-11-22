@@ -117,6 +117,9 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.ToggleSavedTrack -> {
                     check(command.track.id.isNotBlank()) { "Choose a track first" }
                     val data = checkNotNull(library) { "Library storage is unavailable" }
+                    if (command.onlySave && data.playlists.isSaved(command.track.id)) {
+                        mutableState.value = snapshot.copy(notificationMessage = "Already saved on this PC");return
+                    }
                     val saved = data.playlists.toggleSaved(command.track.record())
                     savedStateDirty = true
                     mutableState.value = snapshot.copy(notificationMessage = if (saved) "Saved locally" else "Removed from local saved tracks")

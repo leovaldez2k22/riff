@@ -127,23 +127,45 @@ private fun MiniExpanded(
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
     onRestore: () -> Unit, onToggleLike: () -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    // Audit F9: the lyrics get a readable viewport first; the artwork takes what is left, up to its old share.
-    val artworkHeight = miniExpandedArtworkHeight(maxHeight)
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(artworkHeight)) {
-            RiffSongContextMenu(currentTrack) {
-                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 1024))
+    // Overnight wireframe, 22 November 2026: the window's top edge cut the cover off, and the window buttons sat on it.
+    // The cover now sits whole beside the song and artist, with the window buttons in that row; the times sit over the
+    // controls (the window's top edge stays the seek strip).
+    val motion = LocalMotionPolicy.current
+    Column(Modifier.fillMaxSize().padding(start = RiffMini.pad, end = RiffMini.pad, bottom = RiffMini.pad,
+        top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))) {
+                RiffSongContextMenu(currentTrack) {
+                    Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
+                }
             }
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                listOf(Color.Transparent, Color.Transparent, tone), startY = 0f)))
+            Spacer(Modifier.width(RiffMini.pad))
+            Column(Modifier.weight(1f)) {
+                AnimatedContent(targetState = currentTrack,
+                    transitionSpec = {
+                        fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
+                            fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
+                    }, label = "mini expanded title") { song ->
+                    RiffText(song.title, style = RiffText.rowTitle.copy(fontSize = RiffMini.titleSize),
+                        color = RiffColors.white, maxLines = 2)
+                }
+                RiffText(if (isPlaying) currentTrack.artist else "Paused",
+                    style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted, maxLines = 1)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
+                MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore)
+                MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin)
+            }
         }
-        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = RiffMini.pad)) {
+        Box(Modifier.fillMaxWidth().weight(1f).padding(top = RiffMini.gap)) {
             LyricsView(currentTrack, position, onSeek, surface = LyricsSurface.MiniExpanded)
         }
-        Column(Modifier.fillMaxWidth().height(RiffMini.expandedControls).padding(RiffMini.pad)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
+        RiffText("${formatDuration(positionMs)} / ${formatDuration(currentTrack.durationMs)}",
+            style = RiffText.subtitle.copy(fontSize = RiffMini.artistSize), color = RiffColors.muted,
+            modifier = Modifier.align(Alignment.End).semantics { contentDescription = "Position" })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.width(RiffMini.iconButton))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 MiniCircle("Previous", RiffIcons.Previous, onPrevious)
                 Spacer(Modifier.width(RiffSpace.block))
                 MiniPlay(isPlaying, onTogglePlay)
@@ -152,17 +174,8 @@ private fun MiniExpanded(
                 Spacer(Modifier.width(RiffSpace.item))
                 MiniLike(saved, onToggleLike)
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                MiniIconButton("Compact", RiffIcons.ArrowDown, onToggleExpand)
-            }
+            MiniIconButton("Compact", RiffIcons.ArrowDown, onToggleExpand)
         }
-    }
-    Row(Modifier.align(Alignment.TopEnd).padding(top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch, end = RiffMini.pad), horizontalArrangement = Arrangement.spacedBy(RiffMini.cornerGap)) {
-        // Overnight audit (21 November 2026): these sit on the cover, where a pale one hid the white glyphs; they wear
-        // the full player's corner halo and shadow (bug 14).
-        MiniIconButton("Back to the full window", RiffIcons.Restore, onRestore, onArtwork = true)
-        MiniIconButton(if (pinned) "Unpin" else "Always on top", RiffIcons.ArrowUp, onTogglePin, onArtwork = true)
-    }
     }
 }
 
