@@ -110,6 +110,7 @@ internal fun encoreArtistKey(channelId: String) = "id:$channelId"
         if (track != null && provider != null && playback != null) SongActionItem("Add to queue") {
             onDismiss(); scope.launch { enqueueRealTrack(provider, playback, ProviderHomeCard(item.title, item.subtitle, item.artwork, videoId = track.videoId), onNotice) }
         }
+        SendToLaptopActions(track, onDismiss)
         if (item.kind != ENCORE_GENRE_KIND) EncoreHistoryAction(item.kind, item.key, item.title, onDismiss)
     }
 }

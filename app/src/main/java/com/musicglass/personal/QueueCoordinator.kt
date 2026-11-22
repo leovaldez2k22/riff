@@ -31,7 +31,9 @@ internal val PLAYABLE_ID = Regex("[A-Za-z0-9_-]{11}")
 
 /** A whole new queue built off main (2.1): its songs and their entries, and how the request asked for it to start. */
 internal class PreparedQueue(val tracks: List<ProviderTrack>, val items: List<MediaItem>, val index: Int,
-    val shuffle: Boolean, val title: String, val autoplay: Boolean, val automatic: Boolean, val growing: String? = null)
+    val shuffle: Boolean, val title: String, val autoplay: Boolean, val automatic: Boolean, val growing: String? = null,
+    /** Wi-Fi sync handoff (Phase 3): where the chosen song starts, and the repeat mode the other device had. */
+    val startPositionMs: Long = 0, val repeat: Int = Player.REPEAT_MODE_OFF)
 internal val STREAM_HEADERS = setOf("user-agent", "accept", "accept-language", "referer", "origin")
 private fun providerMediaHost(uri: Uri) = uri.scheme == "https" && (uri.host == "googlevideo.com" || uri.host.orEmpty().endsWith(".googlevideo.com"))
 
@@ -317,7 +319,8 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (tracks.any { !it.videoId.matches(PLAYABLE_ID) }) return null
         val items = tracks.map { buildCatalogItem(it, newEntryId(), offline.indexedArtwork(scope, it.videoId)) }
         return PreparedQueue(tracks, items, saved.index, saved.shuffle, saved.collectionTitle, args.getBoolean("autoplay", true), args.getBoolean("automatic"),
-            growing = args.getString("growing"))
+            growing = args.getString("growing"), startPositionMs = args.getLong("startPosition").coerceAtLeast(0),
+            repeat = args.getInt("repeat", Player.REPEAT_MODE_OFF).takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF)
     }
 
     /** Main thread: puts a [prepareCatalogQueue] result on the player. Only checks and player changes are left here. */
@@ -327,11 +330,11 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         player.stop(); resetForNewQueue()
         // Shuffled once, here: the list is the play order from now on, with the chosen song first.
         queueOrder.loaded(prepared.shuffle, if (prepared.shuffle) items.map { it.entryId() } else null)
-        player.shuffleModeEnabled = prepared.shuffle; player.repeatMode = Player.REPEAT_MODE_OFF
+        player.shuffleModeEnabled = prepared.shuffle; player.repeatMode = prepared.repeat
         queuedIds.addAll(tracks.map { it.videoId })
         // Media3's own share of the main thread, recorded apart from the app's.
         PerfTrace.block("queue_set_items") {
-            if (prepared.shuffle) player.setMediaItems(shuffledAround(items, prepared.index), 0, 0) else player.setMediaItems(items, prepared.index, 0) }
+            if (prepared.shuffle) player.setMediaItems(shuffledAround(items, prepared.index), 0, prepared.startPositionMs) else player.setMediaItems(items, prepared.index, prepared.startPositionMs) }
         chosenEntry = player.currentMediaItem?.entryId()
         growingCollection = prepared.growing
         if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }

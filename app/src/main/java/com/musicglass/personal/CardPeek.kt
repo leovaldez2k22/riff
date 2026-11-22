@@ -191,6 +191,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         peek.selecter?.let { SongActionItem("Select") { peek.select() } }
         if (track != null) {
             SongActionItem("Add to queue") { act { enqueueRealTrack(provider, playback, held, onNotice) } }
+            SendToLaptopActions(track) { peek.dismiss() }
             if (track.isMusic && !track.isLive) {
                 SongActionItem("Add to playlist") { peek.dismiss(); uiHaptic(); playlistTrack = track }
                 DownloadSongAction(track, onNotice, onDismiss = { peek.dismiss() }, scope = scope)

@@ -47,6 +47,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
         }
         onDispose {(playback as? MusicPlaybackGateway)?.onLivePlay=null}
     }
+    WifiSyncLinkHost(playback, onNotice)
     LaunchedEffect(model.tab,provider.authRevision) {
         provider.checkFeedWindow()
         if(model.tab=="Library" && provider.signedIn) provider.scanLibraryPlaylists().onFailure {onNotice(it.message?:string(R.string.could_not_check_playlists))}
