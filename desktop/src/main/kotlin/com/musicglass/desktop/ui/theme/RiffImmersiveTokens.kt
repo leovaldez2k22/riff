@@ -46,8 +46,8 @@ internal object RiffImmersive {
     const val backdropDarkenSpan = .42f
     /** Owner, 20 November: words were unreadable over light covers; then .86 was far too dark. A light edge darkens a
      * little more than usual and much sooner, so the words never sit on the bright part. */
-    const val lightBackdropDarkening = .72f
-    const val lightBackdropDarkenSpan = .1f
+    const val lightBackdropDarkening = .8f
+    const val lightBackdropDarkenSpan = .32f
     const val lightEdgeFrom = .42f
     const val lightEdgeTo = .8f
     /** The ⌄ and mini-player buttons: a dark halo and a shadow, so a white cover cannot hide them. */
@@ -86,13 +86,17 @@ internal object RiffImmersive {
     const val lyricAlpha = .92f
     /** Owner, 20 November (bug 8): the phone's player lyric line: the last line sung, held dimmed between lines. */
     const val lyricPastAlpha = .55f
+    /** A word-timed line's words before the sweep reaches them (the phone's .45). */
+    const val lyricSweepDim = .45f
     val lyricDot = 9.dp
     /** A dot's white before its third of the stretch, and how much it gains as it fills (the phone's .3 and .62). */
     const val lyricDotDim = .3f
     const val lyricDotLit = .62f
     val lyricRowHeight = 28.dp
     /** Secondary text and glyphs (format, quality, output, volume ends), and the volume track's unfilled part. */
-    const val secondaryAlpha = .72f
+    const val secondaryAlpha = .8f
+    /** The artist under the title: white at 82 %, not the app's blue-grey muted, which sank into a darkened light cover. */
+    const val artistAlpha = .82f
     const val trackAlpha = .30f
     /** The phone's readable tone: 48 % of the artwork's colour. */
     const val toneFactor = .48f
@@ -113,11 +117,12 @@ internal object RiffImmersive {
     val volumeHeld = 10.dp
     const val playedAlpha = .92f
     const val restAlpha = .26f
-    /** The times under the bar, 12 sp at 55 %, with the quality between them: 12.5 sp beside a 14 dp headphones icon. */
+    /** The times under the bar, 12 sp at 70 % (55 % until owner, 22 November 2026: too faint over light covers), with
+     * the quality between them: 12.5 sp beside a 14 dp headphones icon. */
     val timeSize = 12.sp
     val qualitySize = 12.5.sp
     val qualityIcon = 14.dp
-    const val timeAlpha = .55f
+    const val timeAlpha = .7f
     /** Most replayed: a 2 by 10 dp pink mark at 90 % on the bar, and a white pill on 12 % white above its end. */
     val replayMark = androidx.compose.ui.unit.DpSize(2.dp, 10.dp)
     val replayMarkCorner = 1.dp

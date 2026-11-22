@@ -169,6 +169,7 @@ internal object AuditSweep {
             "LibraryTall" to at(WorkspaceRoute.Library),
             "PlaylistRail" to at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")).copy(sidebarWidthDp = 72f),
             "Player" to at(WorkspaceRoute.Home).copy(playerOpen = true),
+            "PlayerLight" to at(WorkspaceRoute.Home).copy(playerOpen = true, currentTrack = ReviewGallery.lightTrack),
             "PlayerQueue" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Queue),
             "PlayerLyrics" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics),
             "PlayerDj" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.DjOrder),

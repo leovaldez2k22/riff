@@ -42,17 +42,29 @@ internal fun Modifier.playerArtworkBackdrop(image: ImageBitmap?, opacity: State<
     }
 }
 
-/** Darken the cover under the controls without introducing a tinted strip at the split. */
+/**
+ * Darken the cover under the controls without introducing a tinted strip at the split. Owner, 22 November 2026: the
+ * ramp used to start at the split itself, so over a light cover a dark band rose within a few dozen pixels of the
+ * cover's edge. It now starts where the cover's own edge fade starts ([RiffImmersive.sideFade] of the cover's width)
+ * and eases in, so the cover dissolves into the darkening backdrop.
+ */
 internal fun Modifier.playerArtworkScrim(splitPx: Float?, opacity: State<Float>, light: Float = 0f): Modifier = drawWithCache {
-    val dark = Color.Black.copy(alpha = scrimDarkening(light))
+    val darkness = scrimDarkening(light)
     val span = scrimSpan(light)
+    val stops = scrimStops(darkness)
     val scrim = if (splitPx != null && splitPx < size.width) {
-        Brush.horizontalGradient(listOf(Color.Transparent, dark), startX = splitPx,
+        Brush.horizontalGradient(*stops, startX = splitPx * (1f - RiffImmersive.sideFade),
             endX = splitPx + (size.width - splitPx) * span)
     } else {
-        Brush.verticalGradient(listOf(Color.Transparent, dark), endY = size.height * span)
+        Brush.verticalGradient(*stops, endY = size.height * span)
     }
     onDrawBehind { drawRect(scrim, alpha = opacity.value) }
+}
+
+/** Black at [darkness], eased in along the ramp (smoothstep), so the ramp has no visible start or end. */
+internal fun scrimStops(darkness: Float, steps: Int = 8): Array<Pair<Float, Color>> = Array(steps + 1) { index ->
+    val t = index.toFloat() / steps
+    t to Color.Black.copy(alpha = darkness * t * t * (3 - 2 * t))
 }
 
 internal fun scrimDarkening(light: Float) =
