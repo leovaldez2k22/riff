@@ -1949,12 +1949,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** The script passes. Adding a scratch file to `$AP` makes it fail.
   - **Progress 11 November 2026 (recovery R1.5):** The script reads `app/src/riff/java` too. The seven files the split moved keep their rows under `$AP`; 50 new rows map to a Phase 12 task, Tasks 6.16, 9.7, 11.4 and 11.5, or are not applicable (edition seams under D13, ringtone, launcher icons, the phone equalizer). Because D12 is now Yes, new work is plain `to do`, and the `phase 12` status is not needed. `--coverage-only` passes (290 files, 119 unfinished); a scratch `$AP` file makes it fail. The capability matrix was rewritten the same day (recovery R1.6).
 
-- **[ ] Task 12.3: Hosts and dependencies for Phase 12**
+- **[x] Task 12.3: Hosts and dependencies for Phase 12**
   - **Goal:** One list of every new network host and library this phase uses (needs D14).
   - **Files to Create / Modify / Delete:** Modify `docs/privacy.md`, `docs/desktop/sbom.md`, `NOTICE.md`.
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Copy each host Android's privacy entries name for these features (Last.fm, ListenBrainz, Wikipedia, MusicBrainz, any approved model host), with the same fields and trigger. Mark the desktop-only items for the owner: the AAC encoder in Task 12.15, the QR library in Task 12.23 if desktop uses a different one, and the Windows DNS-SD API in Task 12.22.
   - **Verification Step:** Every host Phase 12 code contacts is in the list. A test with a request-counting fake proves no feature calls out when its setting is off.
+  - **Done (22 November 2026):** One table in `docs/privacy.md` ("Windows Phase 12 network hosts and libraries"), one in `docs/desktop/sbom.md` ("Phase 12 summary"), and NOTICE credits ONNX Runtime for desktop. Desktop-only: FFmpeg's native AAC encoder (12.15) and the ONNX Runtime JVM artifact (12.21); ZXing is the same as Android; DNS-SD is unused (12.22 struck). Most replayed has no setting on Android or here, so its test checks its offline and no-song gates. `Phase12NetworkGateTest` (3 tests) passed.
 
 - **[x] Task 12.4: Lyric translations and choosing the source (#1, #25)**
   - **Goal:** Translations under each lyric line, and "Source for this song" in the lyrics panel. Needs Phase 8.
