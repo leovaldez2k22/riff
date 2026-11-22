@@ -1,0 +1,207 @@
+package com.musicglass.sync
+
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** Wi-Fi sync Phases 2 to 4 over a paired link: data sync and merge, settings copied once, handoff and remote control. */
+class SyncSessionTest {
+    private class Pipe {
+        private val a = LinkedBlockingQueue<ByteArray>(); private val b = LinkedBlockingQueue<ByteArray>()
+        @Volatile var closed = false
+        private fun end(out: LinkedBlockingQueue<ByteArray>, inbox: LinkedBlockingQueue<ByteArray>) = object : FrameLink {
+            override fun send(frame: ByteArray) { if (closed) throw SyncFailure.Closed(); out.put(frame) }
+            override fun receive(timeoutMs: Long): ByteArray {
+                val deadline = System.currentTimeMillis() + timeoutMs
+                while (true) {
+                    inbox.poll(10, TimeUnit.MILLISECONDS)?.let { return it }
+                    if (closed) throw SyncFailure.Closed()
+                    if (System.currentTimeMillis() > deadline) throw SyncFailure.Timeout()
+                }
+            }
+            override fun close() { closed = true }
+        }
+        val phone = end(a, b); val laptop = end(b, a)
+    }
+
+    private class Phones : PairedPhones {
+        val map = ConcurrentHashMap<String, PairedPeer>()
+        override fun find(id: String) = map[id]
+        override fun add(peer: PairedPeer) { map[peer.id] = peer }
+    }
+
+    private open class Recorder : SyncPeerHandler {
+        val events = LinkedBlockingQueue<Any>()
+        override fun onSynced(applied: List<SyncRecord>) { events.put(applied) }
+        override fun onSettingsCopied(values: Map<String, String>) { events.put(values) }
+        override fun onHandoff(state: HandoffState): Boolean { events.put(state); return true }
+        override fun onHandedOff() { events.put("handed_off") }
+        override fun onRemote(command: RemoteCommand) { events.put(command) }
+        override fun onNowPlaying(now: NowPlaying?) { events.put(now ?: "stopped") }
+        override fun onOtherPlaying() { events.put("other_playing") }
+        fun next(): Any = events.poll(5, TimeUnit.SECONDS) ?: fail("nothing arrived") as Any
+    }
+
+    /** Pairs over one pipe, then opens a session on a second, both sides running [SyncSession]. */
+    private class Linked(val phoneStore: SyncStore?, val laptopStore: SyncStore?) {
+        val phoneEvents = Recorder(); val laptopEvents = Recorder()
+        lateinit var phone: SyncSession; lateinit var laptop: SyncSession
+        private val laptopReady = CountDownLatch(1)
+        init {
+            val me = SyncIdentity("phone-1", "Pixel"); val desk = SyncIdentity("laptop-1", "Desk")
+            val window = PairingWindow(); val code = window.open(); val phones = Phones()
+            val pairing = Pipe()
+            val pairServer = thread { LaptopSync(desk, window, phones).serve(pairing.laptop, 5_000) }
+            val key = PhoneSync.pair(pairing.phone, me, code)
+            pairServer.join(5_000)
+            val pipe = Pipe()
+            thread {
+                LaptopSync(desk, window, phones) { peer, channel, link ->
+                    laptop = SyncSession(peer.id, channel, link, laptopStore, laptopEvents); laptopReady.countDown(); laptop.run()
+                }.serve(pipe.laptop, 5_000)
+            }
+            val (channel, _) = PhoneSync.connect(pipe.phone, me, key)
+            phone = SyncSession("laptop-1", channel, pipe.phone, phoneStore, phoneEvents)
+            thread { phone.run() }
+            assertTrue(laptopReady.await(5, TimeUnit.SECONDS))
+        }
+        fun close() { phone.close() }
+    }
+
+    private fun record(kind: SyncKind, id: String, at: Long, device: String, body: String = "", deleted: Boolean = false, account: String = "acc-1") =
+        SyncRecord(kind.key, account, id, at, device, deleted, body.toByteArray())
+
+    private fun waitFor(what: String, check: () -> Boolean) {
+        repeat(500) { if (check()) return; Thread.sleep(10) }
+        fail("never: $what")
+    }
+
+    @Test fun `the newest change wins, the same on both sides, and a deletion beats an equal change`() {
+        val old = record(SyncKind.Playlist, "p1", 100, "phone-1", "old")
+        val new = record(SyncKind.Playlist, "p1", 200, "laptop-1", "new")
+        assertEquals(new, mergeRecord(old, new)); assertNull(mergeRecord(new, old))
+        val tieLow = record(SyncKind.Playlist, "p1", 300, "a", "x"); val tieHigh = record(SyncKind.Playlist, "p1", 300, "b", "y")
+        assertEquals(tieHigh, mergeRecord(tieLow, tieHigh)); assertNull(mergeRecord(tieHigh, tieLow))
+        val gone = record(SyncKind.Playlist, "p1", 300, "a", deleted = true)
+        assertEquals(gone, mergeRecord(tieLow, gone))
+        assertNull("the same record twice changes nothing", mergeRecord(new, record(SyncKind.Playlist, "p1", 200, "laptop-1", "new")))
+    }
+
+    @Test fun `the first sync merges both devices' data, nothing replaced, accounts kept apart`() {
+        val phone = MemorySyncStore().apply {
+            change(record(SyncKind.History, "play-a", 10, "phone-1", "a"))
+            change(record(SyncKind.NeverPlay, "song-x", 20, "phone-1"))
+            change(record(SyncKind.Search, "q1", 30, "phone-1", "lofi", account = "acc-2"))
+        }
+        val laptop = MemorySyncStore().apply {
+            change(record(SyncKind.History, "play-b", 15, "laptop-1", "b"))
+            change(record(SyncKind.Pin, "pin-1", 25, "laptop-1", "pin"))
+            change(record(SyncKind.Hidden, "song-y", 35, "laptop-1"))
+        }
+        val linked = Linked(phone, laptop)
+        waitFor("both have six") { phone.all().size == 6 && laptop.all().size == 6 }
+        assertEquals(phone.all().map { it.key }.toSet(), laptop.all().map { it.key }.toSet())
+        assertEquals("acc-2", laptop.current(SyncKind.Search.key, "acc-2", "q1")!!.account)
+        assertNull(laptop.current(SyncKind.Search.key, "acc-1", "q1"))
+        linked.close()
+    }
+
+    @Test fun `changes made apart wait and cross on the next connection, newest wins, deletions travel and are pruned once seen`() {
+        val phone = MemorySyncStore(); val laptop = MemorySyncStore()
+        phone.change(record(SyncKind.Playlist, "p1", 100, "phone-1", "phone's"))
+        Linked(phone, laptop).apply { waitFor("first sync") { laptop.all().size == 1 }; close() }
+        // Apart: the laptop renames, later the phone deletes.
+        laptop.change(record(SyncKind.Playlist, "p1", 200, "laptop-1", "laptop's"))
+        phone.change(record(SyncKind.Playlist, "p1", 300, "phone-1", deleted = true))
+        phone.change(record(SyncKind.Saved, "fav-1", 310, "phone-1", "fav"))
+        val second = Linked(phone, laptop)
+        waitFor("deletion reached the laptop") { laptop.current(SyncKind.Playlist.key, "acc-1", "p1")?.deleted == true }
+        waitFor("phone kept its deletion") { phone.current(SyncKind.Playlist.key, "acc-1", "p1")?.deleted == true }
+        assertEquals("fav", String(laptop.current(SyncKind.Saved.key, "acc-1", "fav-1")!!.body))
+        waitFor("laptop acknowledged") { phone.cursor("laptop-1") >= 3 }
+        phone.pruneDeleted(deletionsSeenBy(phone, listOf("laptop-1")))
+        assertNull(phone.current(SyncKind.Playlist.key, "acc-1", "p1"))
+        second.close()
+    }
+
+    @Test fun `a change while connected goes across at once, and many changes go in batches`() {
+        val phone = MemorySyncStore(); val laptop = MemorySyncStore()
+        repeat(1_000) { phone.change(record(SyncKind.History, "play-$it", it.toLong(), "phone-1", "x")) }
+        val linked = Linked(phone, laptop)
+        waitFor("a thousand plays") { laptop.all().size == 1_000 }
+        laptop.change(record(SyncKind.NeverPlay, "artist-9", 5_000, "laptop-1"))
+        linked.laptop.push()
+        waitFor("never-play on the phone") { phone.current(SyncKind.NeverPlay.key, "acc-1", "artist-9") != null }
+        val synced = linked.phoneEvents.events.filterIsInstance<List<*>>().flatten().map { (it as SyncRecord).id }
+        assertTrue("artist-9" in synced)
+        linked.close()
+    }
+
+    @Test fun `settings are copied once, only the named ones`() {
+        val linked = Linked(null, null)
+        linked.phone.copySettings(mapOf(CopiedSettings.EQUALIZER to "{bands}", CopiedSettings.BACKGROUND to "lagoon", "haptics" to "strong"))
+        assertEquals(mapOf(CopiedSettings.EQUALIZER to "{bands}", CopiedSettings.BACKGROUND to "lagoon"), linked.laptopEvents.next())
+        linked.close()
+    }
+
+    @Test fun `handoff carries the song, position and queue, and the first device is told to pause`() {
+        val linked = Linked(null, null)
+        val state = HandoffState("s2", 61_500, listOf("s1", "s2", "s3"), 1, shuffle = true, repeat = HandoffState.REPEAT_ALL, account = "acc-1")
+        linked.phone.handoff(state)
+        assertEquals(state, linked.laptopEvents.next())
+        assertEquals("handed_off", linked.phoneEvents.next())
+        try { HandoffState("s9", 0, listOf("s1"), 0); fail() } catch (_: IllegalArgumentException) {}
+        linked.close()
+    }
+
+    @Test fun `remote control both ways, now playing, one device plays at a time`() {
+        val linked = Linked(null, null)
+        val commands = listOf(RemoteCommand.Play, RemoteCommand.Pause, RemoteCommand.Next, RemoteCommand.Previous, RemoteCommand.Seek(42_000),
+            RemoteCommand.PlayOn(listOf("a", "b")), RemoteCommand.AddToQueue(listOf("c")), RemoteCommand.SleepTimer(1_800_000),
+            RemoteCommand.SleepTimer(0), RemoteCommand.CallStarted(resumeAfter = true), RemoteCommand.CallEnded)
+        commands.forEach(linked.phone::remote)
+        commands.forEach { assertEquals(it, linked.laptopEvents.next()) }
+        linked.laptop.remote(RemoteCommand.Pause)
+        assertEquals(RemoteCommand.Pause, linked.phoneEvents.next())
+        val now = NowPlaying("s1", "Song", "Artist", "https://img", 10_000, 200_000, true, 1_000)
+        linked.laptop.nowPlaying(now)
+        assertEquals(now, linked.phoneEvents.next())
+        assertEquals(15_000, now.positionAt(6_000)); assertEquals(200_000, now.positionAt(10_000_000))
+        linked.laptop.nowPlaying(null)
+        assertEquals("stopped", linked.phoneEvents.next())
+        linked.phone.playing()
+        assertEquals("other_playing", linked.laptopEvents.next())
+        linked.close()
+    }
+
+    @Test fun `malformed records and commands are refused`() {
+        try { SyncCodec.records(byteArrayOf(0, 0, 0, 1, 0)); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { SyncCodec.strings(byteArrayOf(127, 0, 0, 0)); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { RemoteCommand.from(SyncMessage.of("remote", "do" to "format_disk")); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { RemoteCommand.from(SyncMessage("remote", mapOf("do" to "play_on".toByteArray(), "songs" to SyncCodec.strings(emptyList())))); fail() } catch (_: SyncFailure.BadMessage) {}
+        val round = SyncCodec.records(SyncCodec.records(listOf(record(SyncKind.Setting, "history", 1, "d", "{\"on\":true}"))))
+        assertTrue(round.single().same(record(SyncKind.Setting, "history", 1, "d", "{\"on\":true}")))
+        assertFalse(round.single().deleted)
+    }
+
+    @Test fun `dated backups keep every day of a week, then one a week for a month`() {
+        val today = LocalDate.of(2026, 11, 22)
+        val days = (0L..40L).map { today.minusDays(it) }
+        val kept = backupsToKeep(days, today)
+        assertTrue((0L..6L).all { today.minusDays(it) in kept })
+        val older = kept.filter { it.isBefore(today.minusDays(6)) }
+        assertTrue(older.all { !it.isBefore(today.minusDays(30)) })
+        assertEquals(older.size, older.map { it.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR) }.toSet().size)
+        assertTrue(older.size in 3..5)
+        assertFalse(today.minusDays(35) in kept)
+    }
+}
