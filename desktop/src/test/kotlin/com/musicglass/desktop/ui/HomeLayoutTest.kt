@@ -169,8 +169,8 @@ class HomeLayoutTest {
             assertTrue(abs(tile.boundsInRoot.top - rowTop) <= 1f, "one row: ${tile.boundsInRoot}")
         }
         // A tile at the row's edge is clipped by the viewport, so the widest visible tile carries the size check.
-        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 196f..201f,
-            "the picture's 200 dp tiles: ${tiles.map { it.boundsInRoot }}")
+        assertTrue(tiles.maxOf { it.boundsInRoot.width } in 156f..161f,
+            "160 dp tiles (owner, 22 November 2026): ${tiles.map { it.boundsInRoot }}")
         val firstBefore = tiles.minOf { it.boundsInRoot.left }
         val lastBefore = tiles.maxOf { it.config.getOrNull(SemanticsProperties.TestTag).orEmpty() }
         assertTrue(r.described("Next page of Speed dial") != null, "the round arrows sit in the heading row")

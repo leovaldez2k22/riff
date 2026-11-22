@@ -70,6 +70,8 @@ internal object ReviewGallery {
     private fun card(index: Int, kind: CatalogKind, title: String, subtitle: String) = ProviderHomeCard(title, subtitle, coverUrl(index),
         videoId = if (kind == CatalogKind.Song) "review" + index.toString().padStart(7, '0') else null,
         browseId = if (kind == CatalogKind.Song) null else "VLreview$index", kind = kind)
+    /** A full speed dial (27, as the app holds), for the Home density options of 22 November 2026. */
+    internal val fullSpeedDial = List(SPEED_DIAL_SIZE) { card(100 + it, CatalogKind.Song, songs[it % songs.size].first, "Song · " + songs[it % songs.size].second) }
     /** A search for "night": a top result, songs, albums, artists and playlists, as the provider sends them. */
     internal val searchTop = card(0, CatalogKind.Song, "Night drive", "Song · Riff Soundscapes")
     internal val searchCards = List(6) { card(it * 3 + 1, CatalogKind.Song, songs[it].first, "Song · " + songs[it].second) } +

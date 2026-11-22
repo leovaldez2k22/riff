@@ -67,7 +67,7 @@ internal fun AlbumCard(album: AlbumItem, onClick: () -> Unit) {
     RiffContextMenu(if(menuHost==null)emptyList() else listOf(MenuAction("open","Open",RiffIcons.Open){menuHost.dispatch(DesktopCommand.OpenAlbumDetail(album.id))},MenuAction("play","Play",RiffIcons.Play){menuHost.dispatch(DesktopCommand.PlayCollection(album.tracks))})) {
     Column(
         modifier = Modifier
-            .width(RiffDesktop.providerTileWidth)
+            .width(RiffDesktop.tileArtwork + RiffSpace.chipGap * 2)
             .clip(RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
             .padding(RiffSpace.chipGap)
@@ -92,7 +92,7 @@ internal fun ArtistCard(artist: ArtistItem, onClick: () -> Unit) {
     RiffContextMenu(if(menuHost==null)emptyList() else listOf(MenuAction("open","Open",RiffIcons.Open){menuHost.dispatch(DesktopCommand.OpenArtistDetail(artist.id))},MenuAction("play","Play",RiffIcons.Play){menuHost.dispatch(DesktopCommand.PlayCollection(artist.topTracks))})) {
     Column(
         modifier = Modifier
-            .width(RiffDesktop.artistTileWidth)
+            .width(RiffDesktop.artistTileArtwork + RiffSpace.chipGap * 2)
             .clip(RoundedCornerShape(RiffRadius.card))
             .riffClickable(role = Role.Button, onClick = onClick)
             .padding(RiffSpace.chipGap),

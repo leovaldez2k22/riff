@@ -109,7 +109,7 @@ class LibraryTabsTest {
         val art = r.tagged("library_tile_square:Morning mix") ?: error("the playlist tile: ${r.text()}")
         val name = r.textNode("Morning mix") ?: error("the playlist name")
         val size = art.boundsInRoot.size
-        assertTrue(abs(size.width - size.height) <= 1f && size.width >= 199f, "a square of at least 200 dp: $size")
+        assertTrue(abs(size.width - size.height) <= 1f && size.width >= 159f, "a square of at least 160 dp (owner, 22 November 2026): $size")
         assertTrue(name.boundsInRoot.top >= art.boundsInRoot.bottom, "the name sits under the cover")
         assertTrue(r.textNode("${FixtureTracks.all.size} songs") != null, "the grey line counts the songs: ${r.text()}")
         assertFalse(r.text().any { it == "Total length" }, "no table header: ${r.text()}")

@@ -29,8 +29,8 @@ internal object RiffHome {
     val chipsTop = 44.dp
     /** The page title (32 sp) every page uses from Step 11 on. */
     val titleSize = 32.sp
-    /** Owner review: compact enough to show more speed-dial choices without dominating Home. */
-    val speedTile = 200.dp
+    /** Owner, 22 November 2026 (option C, speed dial kept to one row): 160 dp, so more choices show; was 200. */
+    val speedTile = 160.dp
     val speedName = 15.sp
     val namePad = 12.dp
     /** The black gradient behind a speed-dial name: the lower 40 % of the tile. */
@@ -57,16 +57,21 @@ internal object RiffHome {
     /** The artist tile's round shape leaves no width at the very bottom, so its centred name sits a little higher. */
     val roundNamePad = 34.dp
     val shelfTitle = 20.sp
-    /** Owner's Home picture (19 November): Home's shelves have big headings, 200 dp tiles and wide gaps between them. */
+    /**
+     * Owner's Home picture (19 November): big headings and wide gaps. Owner, 22 November 2026 ("Home looks a bit empty",
+     * option C): tiles 160 dp, as everywhere (were 200) and 40 dp between shelves (were 56), and this device's songs in three columns.
+     */
     val shelfHeading = androidx.compose.ui.text.TextStyle(
         fontFamily = InterDisplayFamily, fontSize = 36.sp, lineHeight = 42.sp,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-.8).sp)
-    val tile = 200.dp
+    /** Owner, 22 November 2026: every tile in the app is 160 dp (was 200). */
+    val tile = 160.dp
     val tileName = 16.sp
     val tileGap = 28.dp
     val tileLabelBlockLarge = 52.dp
     val headerGap = 16.dp
-    val shelfGap = 56.dp
+    val shelfGap = 40.dp
+    const val LOCAL_COLUMNS = 3
     /** The account picture and name above the first shelf's heading. */
     val eyebrowPicture = 64.dp
     val eyebrowGap = 16.dp

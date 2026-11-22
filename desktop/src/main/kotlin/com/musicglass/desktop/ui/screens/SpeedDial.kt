@@ -15,12 +15,21 @@ import androidx.compose.ui.platform.testTag
 @Composable
 internal fun SpeedDial(cards: List<ProviderHomeCard>, pins: List<ProviderHomeCard>, dispatch: HostCommandSink,
     owner: String = "guest", name: String? = null, picture: (@Composable () -> Unit)? = null, more: (() -> Unit)? = null,
-    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(), endPad: androidx.compose.ui.unit.Dp = RiffDesktop.zero) {
-    RiffShelf("Speed dial", state = state, height = RiffHome.speedTile, large = true, picture = picture, overline = name,
+    state: androidx.compose.foundation.lazy.LazyListState = rememberLazyListState(), endPad: androidx.compose.ui.unit.Dp = RiffDesktop.zero,
+    tile: androidx.compose.ui.unit.Dp = RiffHome.speedTile, rows: Int = 1) {
+    // Several rows page together: each column holds [rows] tiles, one above the other, each with its name below.
+    val columns = remember(cards, rows) { cards.chunked(rows.coerceAtLeast(1)) }
+    val height = (tile + RiffHome.tileLabelBlockLarge) * columns.firstOrNull().orEmpty().size.coerceAtLeast(1) +
+        RiffHome.tileGap * (columns.firstOrNull().orEmpty().size - 1).coerceAtLeast(0) - RiffHome.tileLabelBlockLarge
+    RiffShelf("Speed dial", state = state, height = height, large = true, picture = picture, overline = name,
         more = more, endPad = endPad) {
-        items(cards, key = { it.key() }) { card ->
-            ProviderTile(card, pins.any { it.key() == card.key() }, dispatch, owner = owner,
-                size = RiffHome.speedTile, nameSize = RiffHome.tileName)
+        items(columns.size, key = { columns[it].first().key() }) { index ->
+            Column(verticalArrangement = Arrangement.spacedBy(RiffHome.tileGap)) {
+                columns[index].forEach { card ->
+                    ProviderTile(card, pins.any { it.key() == card.key() }, dispatch, owner = owner,
+                        size = tile, nameSize = RiffHome.tileName)
+                }
+            }
         }
     }
 }
