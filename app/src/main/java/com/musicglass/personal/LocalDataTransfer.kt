@@ -608,6 +608,8 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         }
         store("never-play list", got.neverPlay.isNotEmpty()) {
             val count = neverPlay().addAll(got.neverPlay) ?: return@store false
+            // Cache reduction, rule 7: what the import blocks leaves the cache.
+            got.neverPlay.forEach { (scope, entries) -> cleanNeverPlay(app, scope, entries) }
             added = added.copy(neverPlay = count); present += got.neverPlay.values.sumOf { it.size } - count
             true
         }

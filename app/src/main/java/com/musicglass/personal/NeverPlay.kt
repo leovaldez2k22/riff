@@ -122,6 +122,7 @@ internal fun toggleNeverPlay(context: Context, playback: PlaybackGateway, entry:
         return
     }
     store.add(scope, entry.copy(at = System.currentTimeMillis())); uiHaptic(HapticCue.Remove)
+    cleanNeverPlay(context, scope, listOf(entry))
     val playing = playback.state
     val current = if (entry.artist) playing.artistId == entry.key else playing.mediaId == "yt:${entry.key}"
     if (current && playing.queue.size > 1) playback.next() else if (current) playback.pause()

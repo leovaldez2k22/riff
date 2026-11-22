@@ -52,6 +52,17 @@ class EncoreRepositoryTest {
     private val repo get() = EncoreRepository(db, { ZoneOffset.UTC })
     private fun week(start: String) = EncorePeriod(EncoreRange.Week, LocalDate.parse(start), LocalDate.parse(start).plusWeeks(1))
 
+    /** Cache reduction, rule 7: a blocked artist's songs, as this owner's plays know them. */
+    @Test fun anArtistsSongsAreFoundInOneOwnersPlays() {
+        fun played(scope: String, song: String, artistId: String?) { now += 1
+            history.record(HistoryEntry("yt:$song", song, "Someone", null, now, true, "e-%06d".format(serial++), 240_000L, artistId = artistId), history.ticket(scope)) }
+        played("owner", "songAAAAAAA", "UCqueen"); played("owner", "songAAAAAAA", "UCqueen"); played("owner", "songBBBBBBB", "UCqueen")
+        played("owner", "songCCCCCCC", "UCother"); played("someone", "songDDDDDDD", "UCqueen"); played("owner", "songEEEEEEE", null)
+        assertEquals(setOf("songAAAAAAA", "songBBBBBBB"), history.artistSongs("owner", listOf("UCqueen")))
+        assertEquals(setOf("songAAAAAAA", "songBBBBBBB", "songCCCCCCC"), history.artistSongs("owner", listOf("UCqueen", "UCother")))
+        assertEquals(emptySet<String>(), history.artistSongs("owner", listOf("UCnobody")))
+    }
+
     @Test fun yourHistoryWithASongCountsAllOfItAndRanksItThisYear() {
         play("2026-08-03", 9, "songAAAAAAA", "Queen", 10)
         play("2026-10-01", 9, "songAAAAAAA", "Queen", 20); play("2026-10-02", 9, "songAAAAAAA", "Queen", 5)
