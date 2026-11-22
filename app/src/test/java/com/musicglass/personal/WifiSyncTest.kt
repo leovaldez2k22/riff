@@ -49,7 +49,8 @@ class WifiSyncTest {
      * The laptop's side, as the desktop app will run it: [LaptopSync] behind a WebSocket listener. A minimal RFC 6455
      * server (binary frames, the client's masks, close), enough for OkHttp's client.
      */
-    private class FakeLaptop(val window: PairingWindow = PairingWindow()) {
+    private class FakeLaptop(val window: PairingWindow = PairingWindow(),
+        session: (PairedPeer, com.musicglass.sync.SecureChannel, FrameLink) -> Unit = LaptopSync.Companion::answerPings) {
         class Phones : PairedPhones {
             val map = ConcurrentHashMap<String, PairedPeer>()
             override fun find(id: String) = map[id]
@@ -58,7 +59,7 @@ class WifiSyncTest {
         val phones = Phones()
         private val server = ServerSocket(0, 4, java.net.InetAddress.getLoopbackAddress())
         val port get() = server.localPort
-        private val sync = LaptopSync(SyncIdentity("laptop-1", "Desk"), window, phones)
+        private val sync = LaptopSync(SyncIdentity("laptop-1", "Desk"), window, phones, session)
         private val acceptor = thread(isDaemon = true) { while (!server.isClosed) runCatching { server.accept() }.getOrNull()?.let { s -> thread(isDaemon = true) { serve(s) } } }
         fun stop() { server.close() }
 
@@ -117,6 +118,28 @@ class WifiSyncTest {
         assertEquals(listOf("Desk"), store.laptops().map { it.name })
         store.forget("laptop-1")
         assertTrue(store.laptops().isEmpty()); assertNull(store.peer("laptop-1"))
+    }
+
+    @Test fun `Sync now sends the phone's changes, takes the laptop's, and notes when it synced`() = kotlinx.coroutines.runBlocking {
+        val owner = "s2_" + "c".repeat(64)
+        val laptopData = com.musicglass.sync.MemorySyncStore()
+        laptopData.change(com.musicglass.sync.SyncRecord("search", owner, "from the laptop", 1_700_000_000_000L, "laptop-1",
+            body = encodeRecord(DataRecord.Search("From the laptop")).toByteArray()))
+        val fake = FakeLaptop { peer, channel, link ->
+            com.musicglass.sync.SyncSession(peer.id, channel, link, laptopData, object : com.musicglass.sync.SyncPeerHandler {}).run()
+        }.also { laptop = it }
+        val store = store()
+        WifiSyncPhone.pair(store, "127.0.0.1", fake.port, fake.window.open())
+        NotInterestedStore.get(context).add(NotInterestedEntry("fxsync00001", "Hidden on the phone"))
+        val db = LibraryStateDb(context, null); val log = WifiSyncLog(context, null)
+        try {
+            val stores = WifiSyncStores(context, db, HistoryRepository(db, ScopeEpochs(db).also { it.warm() }, System::currentTimeMillis), { listOf(owner) })
+            val taken = syncWithLaptop(store, store.laptops().single(), null, PhoneSyncStore(log, stores, store.identity().id), quietMs = 500)
+            assertEquals(1, taken)
+            assertTrue(SearchHistory.get(context).stored(owner).contains("From the laptop"))
+            assertTrue(laptopData.all().any { it.kind == "hidden" && it.id == "fxsync00001" && it.device == store.identity().id })
+            assertTrue(store.laptops().single().syncedAt > 0)
+        } finally { log.close(); db.close(); NotInterestedStore.get(context).remove("fxsync00001") }
     }
 
     @Test fun `pairing over Wi-Fi with the laptop's code, then connecting and testing the link`() {

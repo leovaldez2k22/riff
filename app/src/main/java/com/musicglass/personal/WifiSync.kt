@@ -79,6 +79,9 @@ internal class WifiSyncStore internal constructor(private val prefs: SharedPrefe
     @Synchronized fun connected(id: String, name: String, host: String, port: Int) =
         write(rows().map { if (it.getString("id") == id) it.put("name", name).put("host", host).put("port", port).put("connected", clock()) else it })
 
+    /** Data with [id] was last synced now (plan 2.10's Synced time). */
+    @Synchronized fun synced(id: String) = write(rows().map { if (it.getString("id") == id) it.put("synced", clock()) else it })
+
     /** When each step of a connection last worked, for the connection test (plan 1.10). */
     fun stepWorked(step: String) = prefs.edit().putLong("step_$step", clock()).apply()
     fun stepAt(step: String): Long = prefs.getLong("step_$step", 0)

@@ -1,0 +1,200 @@
+package com.musicglass.personal
+
+import android.content.Context
+import androidx.core.content.edit
+import com.musicglass.sync.FrameLink
+import com.musicglass.sync.PhoneSync
+import com.musicglass.sync.SyncFailure
+import com.musicglass.sync.SyncKind
+import com.musicglass.sync.SyncPeerHandler
+import com.musicglass.sync.SyncRecord
+import com.musicglass.sync.SyncSession
+import com.musicglass.sync.SyncStore
+import com.musicglass.sync.deletionsSeenBy
+import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Wi-Fi sync Phase 2 on the phone: Riff's own stores read as synced records ([snapshot]) and written from records the
+ * laptop sent ([write]). A record's body is its line in the export file ([encodeRecord]), so the laptop reads it as it
+ * reads the phone's backup; a playlist travels whole ([syncPlaylistBody]). Downloads, settings other than the history
+ * one, and YouTube Music's own data do not sync (plan, "Left out on purpose").
+ */
+internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, private val history: HistoryRepository,
+    private val owners: suspend () -> List<String>, private val searches: () -> SearchHistory = { SearchHistory.get(context) },
+    private val hidden: () -> NotInterestedStore = { NotInterestedStore.get(context) }, private val neverPlay: () -> NeverPlayStore = { NeverPlayStore.get(context) },
+    private val phoneLists: () -> PhonePlaylistStore = { PhonePlaylistStore.get(context) }, private val pins: () -> SpeedDialPins = { SpeedDialPins.get(context) },
+    private val wallTime: () -> Long = System::currentTimeMillis) {
+    private val app = context.applicationContext
+
+    /** The account every device files [scope]'s records under. */
+    fun account(scope: String): String = when (scope) {
+        DEVICE_LOCAL_SCOPE_KEY -> SYNC_ACCOUNT_DEVICE
+        GUEST_SCOPE_KEY -> SYNC_ACCOUNT_GUEST
+        else -> exportScopeDigest(app, scope)
+    }
+
+    /** The scopes this phone holds, by account; an account the phone does not hold is not here. */
+    suspend fun scopes(): Map<String, String> = (listOf(DEVICE_LOCAL_SCOPE_KEY, GUEST_SCOPE_KEY) + owners())
+        .filter { it != UNVERIFIED_SCOPE_KEY }.distinct().associateBy(::account)
+
+    /** Every synced record as the stores hold it now. */
+    suspend fun snapshot(scopes: Map<String, String>): Map<Triple<String, String, String>, ByteArray> {
+        val out = LinkedHashMap<Triple<String, String, String>, ByteArray>()
+        fun put(kind: SyncKind, account: String, id: String, body: ByteArray) { out[Triple(kind.key, account, id)] = body }
+        fun line(record: DataRecord) = encodeRecord(record).toByteArray()
+        for ((account, scope) in scopes) {
+            if (scope == DEVICE_LOCAL_SCOPE_KEY) {
+                hidden().entries.forEach { put(SyncKind.Hidden, account, it.key, line(DataRecord.Hidden(it))) }
+                pins().cards.forEach { put(SyncKind.Pin, account, it.key(), pinRecord(it).toString().toByteArray()) }
+                put(SyncKind.Setting, account, SYNC_HISTORY_SETTING, syncHistorySetting(historyEnabled(app), historyRetentionDays(app)))
+                continue
+            }
+            for ((name, pref) in SYNC_SAVED_LISTS) storedCollection(app, scope, pref).forEach { put(SyncKind.Saved, account, syncSavedId(name, it.videoId), line(DataRecord.Saved(pref, it))) }
+            searches().stored(scope).forEach { put(SyncKind.Search, account, it.lowercase(), line(DataRecord.Search(it))) }
+            neverPlay().entries(scope).forEach { put(SyncKind.NeverPlay, account, syncNeverPlayId(it), line(DataRecord.NeverPlay(it))) }
+            phoneLists().lists(scope).forEach { put(SyncKind.Playlist, account, it.id, syncPlaylistBody(it)) }
+            var cursor: HistoryCursor? = null
+            do {
+                val page = history.page(scope, cursor, limit = 500)
+                page.entries.forEach { if (validHistoryEvent(it)) put(SyncKind.History, account, it.eventId, line(DataRecord.Play(it))) }
+                cursor = page.next
+            } while (cursor != null)
+        }
+        return out
+    }
+
+    /**
+     * Writes records that won the merge into the stores. Returns each as it is logged: with this phone's own encoding of
+     * what was stored, so the next [snapshot] matches it and it is not sent back as a change.
+     */
+    suspend fun write(records: List<SyncRecord>, scopes: Map<String, String>): List<SyncRecord> {
+        val now = wallTime(); var plays = false
+        val logged = records.map { r ->
+            val scope = scopes[r.account] ?: return@map r
+            val stored: ByteArray? = runCatching { if (r.deleted) { remove(r, scope); null } else add(r, scope, now)?.also { if (r.kind == SyncKind.History.key) plays = true } }.getOrNull()
+            if (r.deleted || stored == null) r else SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, stored)
+        }
+        if (plays) history.changed()
+        return logged
+    }
+
+    private fun parsed(r: SyncRecord, now: Long): DataRecord? = runCatching {
+        parseRecord(when (r.account) { SYNC_ACCOUNT_DEVICE -> OwnerKind.Device; SYNC_ACCOUNT_GUEST -> OwnerKind.Guest; else -> OwnerKind.Provider }, JSONObject(String(r.body)), now)
+    }.getOrNull()
+
+    private suspend fun add(r: SyncRecord, scope: String, now: Long): ByteArray? = when (SyncKind.of(r.kind)) {
+        SyncKind.Saved -> (parsed(r, now) as? DataRecord.Saved)?.let { s -> addToCollections(app, mapOf(scope to mapOf(s.list to listOf(s.track)))); encodeRecord(s).toByteArray() }
+        SyncKind.Search -> (parsed(r, now) as? DataRecord.Search)?.let { s -> searches().importEntries(mapOf(scope to listOf(s.query))); encodeRecord(s).toByteArray() }
+        SyncKind.NeverPlay -> (parsed(r, now) as? DataRecord.NeverPlay)?.let { n ->
+            neverPlay().remove(scope, n.entry.key, n.entry.artist); neverPlay().addAll(mapOf(scope to listOf(n.entry)))
+            // Cache reduction, rule 7: what is blocked leaves the cache, as on an import.
+            cleanNeverPlay(app, scope, listOf(n.entry)); encodeRecord(n).toByteArray()
+        }
+        SyncKind.Hidden -> (parsed(r, now) as? DataRecord.Hidden)?.let { h -> hidden().remove(h.entry.key); hidden().addAll(listOf(h.entry)); encodeRecord(h).toByteArray() }
+        SyncKind.Pin -> (parsed(r, now) as? DataRecord.Pin)?.let { p -> pins().addAll(listOf(p.card)); pinRecord(p.card).toString().toByteArray() }
+        SyncKind.Playlist -> parseSyncPlaylist(r.id, r.body, now)?.let { list ->
+            val store = phoneLists()
+            val here = store.lists(scope).firstOrNull { it.id == r.id }
+            if (here == null) store.importAll(mapOf(scope to listOf(list))) else store.update(scope, r.id) { list.copy(remoteId = it.remoteId, copied = it.copied) }
+            syncPlaylistBody(store.lists(scope).firstOrNull { it.id == r.id } ?: list)
+        }
+        SyncKind.History -> (parsed(r, now) as? DataRecord.Play)?.takeIf { historyEnabled(app) }?.let { p ->
+            db.write { d -> if (insertHistoryEvent(d, scope, p.entry)) encoreRecordPlay(d, scope, p.entry) }
+            encodeRecord(p).toByteArray()
+        }
+        SyncKind.Setting -> if (r.id == SYNC_HISTORY_SETTING) runCatching {
+            val o = JSONObject(String(r.body))
+            app.getSharedPreferences("music_collections", Context.MODE_PRIVATE).edit(commit = true) { putBoolean("history_enabled", o.getBoolean("on")) }
+            setHistoryRetentionDays(app, o.optInt("days").takeIf { it > 0 })
+            syncHistorySetting(historyEnabled(app), historyRetentionDays(app))
+        }.getOrNull() else null
+        null -> null
+    }
+
+    private fun remove(r: SyncRecord, scope: String) {
+        when (SyncKind.of(r.kind)) {
+            SyncKind.Saved -> SYNC_SAVED_LISTS[r.id.substringBefore(':')]?.let { removeFromCollection(app, scope, it, r.id.substringAfter(':')) }
+            SyncKind.Search -> runBlocking { searches().removeStored(scope, r.id) }
+            SyncKind.NeverPlay -> neverPlay().remove(scope, r.id.substringAfter(':'), r.id.startsWith("artist:"))
+            SyncKind.Hidden -> hidden().remove(r.id)
+            SyncKind.Pin -> pins().unpin(r.id)
+            SyncKind.Playlist -> phoneLists().delete(scope, r.id)
+            // Plays and the history setting are never deleted by sync.
+            SyncKind.History, SyncKind.Setting, null -> Unit
+        }
+    }
+}
+
+/** Which saved lists sync, by the export file's names. */
+internal val SYNC_SAVED_LISTS = mapOf("favorites" to "online_favorites", "playlist" to "online_playlist", "recents" to "online_history")
+
+/** Removes one song from a saved list of [owner], as stored; the screen picks it up on its next reload. */
+@android.annotation.SuppressLint("UseKtx", "ApplySharedPref")
+internal fun removeFromCollection(context: Context, owner: String, name: String, videoId: String): Boolean {
+    val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
+    val key = "account_${owner}_$name"
+    val kept = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+    val next = JSONArray().apply { for (i in 0 until kept.length()) kept.optJSONObject(i)?.takeIf { it.optString("id") != videoId }?.let(::put) }
+    return next.length() == kept.length() || prefs.edit().putString(key, next.toString()).commit()
+}
+
+/**
+ * The phone's [SyncStore]: the change log, brought up to date with the stores before each batch is read, and writing
+ * what the laptop sends into the stores. [onChanged] runs after records were written, for screens to reload.
+ */
+internal class PhoneSyncStore(private val log: WifiSyncLog, private val stores: WifiSyncStores, private val device: String,
+    private val clock: () -> Long = System::currentTimeMillis, private val onChanged: () -> Unit = {}) : SyncStore by log {
+    /** Logs what changed in the stores since the last time. Called before each sync starts and on Sync now, not per batch: it reads every store. */
+    fun refresh(): Int = runBlocking { val scopes = stores.scopes(); log.refresh(stores.snapshot(scopes), scopes.keys, device, clock()) }
+
+    override fun apply(records: List<SyncRecord>) {
+        val written = runBlocking { stores.write(records, stores.scopes()) }
+        log.apply(written)
+        onChanged()
+    }
+}
+
+/**
+ * Sync now (plan 2.10): connects to [laptop], sends this phone's changes and takes the laptop's, and closes once both
+ * sides have gone quiet for [quietMs]. Blocking: call on I/O. Returns how many of the laptop's records were taken.
+ */
+internal fun syncWithLaptop(store: WifiSyncStore, laptop: PairedLaptop, found: FoundLaptop?, data: PhoneSyncStore,
+    open: (String, Int) -> FrameLink = WifiSyncSocket::open, quietMs: Long = 1_500, limitMs: Long = 120_000): Int {
+    val host = found?.host ?: laptop.host ?: throw SyncUnreachable(null)
+    val port = found?.port ?: laptop.port ?: throw SyncUnreachable(null)
+    val peer = store.peer(laptop.id) ?: throw SyncFailure.UnknownDevice()
+    val link = open(host, port)
+    try {
+        val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
+        store.connected(laptop.id, name, host, port)
+        data.refresh()
+        val taken = java.util.concurrent.atomic.AtomicInteger(); val problem = java.util.concurrent.atomic.AtomicReference<SyncFailure?>()
+        val session = SyncSession(laptop.id, channel, link, data, object : SyncPeerHandler {
+            override fun onSynced(applied: List<SyncRecord>) { taken.addAndGet(applied.size) }
+            override fun onClosed(failure: SyncFailure?) { problem.set(failure) }
+        })
+        val reader = thread(name = "riff-wifi-sync") { session.run() }
+        val until = System.currentTimeMillis() + limitMs
+        while (session.open && !session.settled(quietMs) && System.currentTimeMillis() < until) Thread.sleep(100)
+        session.close(); reader.join(5_000)
+        problem.get()?.let { throw it }
+        store.synced(laptop.id)
+        // A deletion every paired laptop has seen is no longer needed (plan 2.5).
+        data.pruneDeleted(deletionsSeenBy(data, store.laptops().map { it.id }))
+        return taken.get()
+    } finally { link.close() }
+}
+
+private var sharedSyncLog: WifiSyncLog? = null
+internal fun phoneSyncLog(context: Context): WifiSyncLog = synchronized(WifiSyncLog::class) { sharedSyncLog ?: WifiSyncLog(context).also { sharedSyncLog = it } }
+
+/** The phone's sync data, over the app's own stores. One change log for the process. */
+internal fun phoneSyncStore(context: Context): PhoneSyncStore {
+    val app = AppContainer.get(context)
+    val log = phoneSyncLog(context)
+    val stores = WifiSyncStores(context, app.libraryState, app.history, { app.localTransfer.inventory().map { it.key } })
+    return PhoneSyncStore(log, stores, WifiSyncStore.get(context).identity().id)
+}
