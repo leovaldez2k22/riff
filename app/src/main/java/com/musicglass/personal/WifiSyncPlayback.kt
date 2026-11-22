@@ -1,17 +1,23 @@
 package com.musicglass.personal
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
+import com.musicglass.sync.CopiedSettings
+import com.musicglass.sync.FrameLink
 import com.musicglass.sync.HandoffState
 import com.musicglass.sync.NowPlaying
+import com.musicglass.sync.PhoneSync
 import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.SyncPeerHandler
 import com.musicglass.sync.SyncRecord
+import com.musicglass.sync.SyncSession
 import com.musicglass.sync.SyncSong
-import com.musicglass.sync.CopiedSettings
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Wi-Fi sync Phases 3 and 4 on the phone: what the laptop sends, done on the phone's player. Handoff plays the laptop's
@@ -21,7 +27,9 @@ import com.musicglass.sync.CopiedSettings
 internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, private val post: (() -> Unit) -> Unit,
     private val laptopName: () -> String, private val onNotice: (String) -> Unit = {}, private val onSyncedData: (Int) -> Unit = {},
     private val onBackground: (String) -> Unit = {}, private val onSleepTimer: (Long) -> Unit = {},
-    private val clock: () -> Long = System::currentTimeMillis) : SyncPeerHandler {
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val onSyncedRecords: (List<SyncRecord>) -> Unit = {},
+    private val onLinkError: (SyncFailure) -> Unit = {}) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
     @Volatile var closed: SyncFailure? = null; private set
@@ -30,12 +38,14 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
 
     private fun player(block: PlaybackGateway.() -> Unit) = post { playback()?.block() }
 
-    override fun onSynced(applied: List<SyncRecord>) = onSyncedData(applied.size)
+    override fun onSynced(applied: List<SyncRecord>) { onSyncedData(applied.size); onSyncedRecords(applied) }
 
     override fun onSettingsCopied(values: Map<String, String>) {
         // A one-time copy (item 20). The equalizer, crossfade and Automix are kept in each app's own form, so only the
         // background, whose keys both apps share, is taken here.
-        values[CopiedSettings.BACKGROUND]?.let { key -> post { onBackground(key) } }
+        values[CopiedSettings.BACKGROUND]?.let { key ->
+            post { onBackground(key); onNotice(string(R.string.wifi_sync_settings_received, laptopName())) }
+        }
     }
 
     override fun onHandoff(state: HandoffState): Boolean {
@@ -79,7 +89,79 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
 
     override fun onOtherPlaying() = player { if (state.playing) pause() }
 
-    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null }
+    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; if (failure != null) onLinkError(failure) }
+}
+
+/**
+ * Plan item 20: gathers the phone's selected device settings for a one-time copy to the laptop. Device settings never
+ * sync automatically; this snapshot is sent once on demand.
+ */
+internal fun phoneCopyableSettings(context: Context, choices: Set<String> = CopiedSettings.names): Map<String, String> = buildMap {
+    val app = context.applicationContext
+    if (CopiedSettings.BACKGROUND in choices) put(CopiedSettings.BACKGROUND, AccessibilitySettings(app).background.key)
+    val crossfade = CrossfadeSettings.get(app)
+    if (CopiedSettings.CROSSFADE in choices) put(CopiedSettings.CROSSFADE, JSONObject()
+        .put("enabled", crossfade.enabled).put("seconds", crossfade.seconds).put("mode", crossfade.mode.wire).toString())
+    if (CopiedSettings.AUTOMIX in choices) put(CopiedSettings.AUTOMIX, JSONObject()
+        .put("enabled", crossfade.enabled && crossfade.mode == BlendMode.Automix).put("mode", crossfade.mode.wire).toString())
+    if (CopiedSettings.EQUALIZER in choices) {
+        val eq = EqualizerSettings.read(EqualizerSettings.prefs(app))
+        put(CopiedSettings.EQUALIZER, JSONObject()
+            .put("enabled", eq.enabled).put("mode", eq.mode.key).put("preset", eq.preset)
+            .put("toneX", eq.toneX).put("toneY", eq.toneY).put("focused", eq.focused).put("balance", eq.balance.toDouble())
+            .put("manual", JSONArray(eq.manual.map { it.toDouble() })).toString())
+    }
+}
+
+/** Plan item 20: sends a one-time settings copy to [laptop] over a short-lived connection when no live link is open. */
+internal fun copySettingsOnce(store: WifiSyncStore, laptop: PairedLaptop, found: FoundLaptop?, values: Map<String, String>,
+    open: (String, Int) -> FrameLink = WifiSyncSocket::open) {
+    val host = found?.host ?: laptop.host ?: throw SyncUnreachable(null)
+    val port = found?.port ?: laptop.port ?: throw SyncUnreachable(null)
+    val peer = store.peer(laptop.id) ?: throw SyncFailure.UnknownDevice()
+    val link = open(host, port)
+    try {
+        val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
+        store.connected(laptop.id, name, host, port)
+        val session = SyncSession(laptop.id, channel, link, store = null, handler = object : SyncPeerHandler {})
+        session.copySettings(values)
+        session.close()
+    } catch (e: Exception) {
+        store.recordError(laptop.id, wifiSyncProblem(e))
+        throw e
+    } finally { link.close() }
+}
+
+/**
+ * Plan item 24: decides when to show the "Continue on laptop?" prompt after the phone joins Wi-Fi while playing.
+ * Pure state machine so joining/leaving Wi-Fi, deduping per arrival, and non-transferable tracks are unit-tested.
+ */
+internal class WifiHandoffPromptState(initialOnWifi: Boolean = false, private val windowMs: Long = 2 * 60_000L) {
+    private var onWifi = initialOnWifi
+    private var joinedWifiAt = 0L
+    private var dismissedForJoin = false
+    var offered by mutableStateOf<PairedLaptop?>(null); private set
+
+    /** Called when Android reports Wi-Fi availability changed. Joining while [playing] opens the arrival window. */
+    fun wifiChanged(nowOnWifi: Boolean, playing: Boolean, now: Long = System.currentTimeMillis()) {
+        if (!nowOnWifi) {
+            onWifi = false; joinedWifiAt = 0L; dismissedForJoin = false; offered = null
+            return
+        }
+        if (!onWifi) {
+            onWifi = true; dismissedForJoin = false
+            joinedWifiAt = if (playing) now else 0L
+        }
+    }
+
+    /** Re-evaluates whether [laptop] should be offered for handoff given current playback and sync state. */
+    fun update(laptop: PairedLaptop?, playing: Boolean, transferable: Boolean, syncEnabled: Boolean, now: Long = System.currentTimeMillis()) {
+        if (!syncEnabled || !onWifi || laptop == null || !playing || !transferable) { offered = null; return }
+        if (dismissedForJoin || joinedWifiAt <= 0L) return
+        if (now - joinedWifiAt <= windowMs) offered = laptop
+    }
+
+    fun dismiss() { dismissedForJoin = true; offered = null }
 }
 
 /** A song of this phone's queue as it travels; null for one that is only on this phone (its files) or live. */

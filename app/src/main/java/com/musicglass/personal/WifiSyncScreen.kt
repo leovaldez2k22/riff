@@ -2,6 +2,8 @@ package com.musicglass.personal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -9,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
+import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.parseTypedAddress
 import kotlinx.coroutines.CancellationException
@@ -42,15 +46,18 @@ internal fun wifiSyncProblem(failure: Throwable?): String = when (failure) {
 private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_never)
     else android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 
-/** Wi-Fi sync, Phase 1: laptops on this Wi-Fi, pairing with the code a laptop shows, and the paired laptops. */
+/** Wi-Fi sync screen (plan Phases 1–4): Sync on/off (18), laptops on Wi-Fi, pairing, status/errors (17), one-time settings copy (20). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun WifiSyncScreen(model: ShellModel, bottom: Dp, onNotice: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { WifiSyncStore.get(context) }
     var found by remember { mutableStateOf(emptyList<FoundLaptop>()) }
     var searchedLong by remember { mutableStateOf(false) }
+    val storeChanges by store.changes.collectAsState()
     var revision by remember { mutableIntStateOf(0) }
-    val paired = remember(revision) { store.laptops() }
+    val syncEnabled = remember(revision, storeChanges) { store.isSyncEnabled() }
+    val paired = remember(revision, storeChanges) { store.laptops() }
     // Pairing: with a found laptop, or at a typed address (plan 1.5).
     var pairing by remember { mutableStateOf<Pair<String, Int>?>(null) }
     var pairingName by remember { mutableStateOf("") }
@@ -63,6 +70,9 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     var testing by remember { mutableStateOf<PairedLaptop?>(null) }
     var tested by remember { mutableStateOf<SyncTestResult?>(null) }
     var syncing by remember { mutableStateOf<String?>(null) }
+    var copying by remember { mutableStateOf<PairedLaptop?>(null) }
+    var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
+    var copyBusy by remember { mutableStateOf(false) }
 
     DisposableEffect(context) {
         val discovery = WifiSyncDiscovery(context) { found = it }
@@ -137,8 +147,53 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
             confirmButton = { TextButton({ testing = null; tested = null }) { Text(string(R.string.close)) } })
     }
 
+    copying?.let { laptop ->
+        val options = listOf(
+            CopiedSettings.BACKGROUND to R.string.wifi_sync_copy_background,
+            CopiedSettings.EQUALIZER to R.string.wifi_sync_copy_equalizer,
+            CopiedSettings.CROSSFADE to R.string.wifi_sync_copy_crossfade,
+            CopiedSettings.AUTOMIX to R.string.wifi_sync_copy_automix,
+        )
+        FrostedAlertDialog(onDismissRequest = { if (!copyBusy) copying = null },
+            modifier = Modifier.testTag("wifi_sync_copy_dialog"),
+            title = { Text(string(R.string.wifi_sync_copy_title, laptop.name)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                Text(string(R.string.wifi_sync_copy_detail), color = Muted, fontSize = RiffType.detail)
+                options.forEach { (key, labelRes) ->
+                    SettingsToggleRow(string(labelRes), key in copyChoices, { on ->
+                        uiHaptic()
+                        copyChoices = if (on) copyChoices + key else copyChoices - key
+                    }, Icons.Rounded.Sync, "wifi_sync_copy_opt_$key")
+                }
+            } },
+            confirmButton = { TextButton(enabled = !copyBusy && copyChoices.isNotEmpty(), modifier = Modifier.testTag("wifi_sync_copy_confirm"), onClick = {
+                copyBusy = true
+                val values = phoneCopyableSettings(context, copyChoices)
+                val activeLink = wifiSyncLink?.takeIf { it.connected?.id == laptop.id }
+                scope.launch {
+                    val result = if (activeLink != null && activeLink.copySettings(values)) Result.success(Unit)
+                    else withContext(Dispatchers.IO) {
+                        try { copySettingsOnce(store, laptop, found.firstOrNull { it.id == laptop.id }, values); Result.success(Unit) }
+                        catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+                    }
+                    copyBusy = false; copying = null; revision++
+                    result.onSuccess { uiHaptic(HapticCue.Confirm); onNotice(string(R.string.wifi_sync_copy_sent, laptop.name)) }
+                        .onFailure { uiHaptic(HapticCue.Reject); onNotice(wifiSyncProblem(it)) }
+                }
+            }) { Text(string(R.string.wifi_sync_copy_confirm, laptop.name), color = Pink) } },
+            dismissButton = { TextButton(enabled = !copyBusy, onClick = { copying = null }) { Text(string(R.string.cancel)) } })
+    }
+
     SettingsPage(model, bottom, string(R.string.wifi_sync)) {
         item { Text(string(R.string.wifi_sync_detail), color = Muted, fontSize = RiffType.detail) }
+        item(key = "master_toggle") {
+            BentoTile(Modifier.fillMaxWidth(), lit = syncEnabled, tag = "wifi_sync_master") {
+                SettingsToggleRow(string(R.string.wifi_sync_enabled_toggle), syncEnabled, { on ->
+                    uiHaptic(); store.setSyncEnabled(on); revision++
+                }, Icons.Rounded.Sync, "wifi_sync_master_toggle")
+                if (!syncEnabled) BentoHelp(string(R.string.wifi_sync_off_detail))
+            }
+        }
         item(key = "found") {
             BentoTile(Modifier.fillMaxWidth(), tag = "wifi_sync_found") {
                 BentoTitle(string(R.string.wifi_sync_on_this_wifi))
@@ -153,21 +208,34 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
             }
         }
         item(key = "paired") {
-            BentoTile(Modifier.fillMaxWidth(), lit = paired.isNotEmpty(), tag = "wifi_sync_paired") {
+            BentoTile(Modifier.fillMaxWidth(), lit = paired.isNotEmpty() && syncEnabled, tag = "wifi_sync_paired") {
                 BentoTitle(string(R.string.wifi_sync_paired_title))
                 if (paired.isEmpty()) BentoHelp(string(R.string.wifi_sync_none_paired))
                 paired.forEach { laptop ->
                     Column(Modifier.fillMaxWidth().testTag("wifi_sync_laptop_${laptop.id}")) {
                         Text(laptop.name, color = White, style = RiffText.settingsRow)
                         BentoHelp(string(R.string.wifi_sync_laptop_detail, whenText(laptop.connectedAt), whenText(laptop.syncedAt)))
+                        if (laptop.lastSummary.isNotBlank()) {
+                            Text(string(R.string.wifi_sync_last_change, laptop.lastSummary), color = Muted, fontSize = RiffType.detail,
+                                modifier = Modifier.testTag("wifi_sync_summary_${laptop.id}"))
+                        }
+                        if (laptop.lastError.isNotBlank()) {
+                            Text(string(R.string.wifi_sync_last_error, laptop.lastError), color = Pink, fontSize = RiffType.detail,
+                                modifier = Modifier.testTag("wifi_sync_error_${laptop.id}"))
+                        }
                         val link = wifiSyncLink
                         if (link?.connected?.id == laptop.id) {
                             BentoHelp(string(R.string.wifi_sync_linked))
                             link.handler.laptopPlaying?.let { BentoHelp(string(R.string.wifi_sync_laptop_plays, it.title, it.artist)) }
+                        } else if (!laptop.syncEnabled) {
+                            BentoHelp(string(R.string.wifi_sync_laptop_off))
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        SettingsToggleRow(string(R.string.wifi_sync_laptop_toggle), laptop.syncEnabled, { on ->
+                            uiHaptic(); store.setLaptopSyncEnabled(laptop.id, on); revision++
+                        }, Icons.Rounded.Sync, "wifi_sync_toggle_${laptop.id}")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                             TextButton({ uiHaptic(); testing = laptop }, modifier = Modifier.testTag("wifi_sync_test_${laptop.id}")) { Text(string(R.string.wifi_sync_test)) }
-                            TextButton(enabled = syncing == null, modifier = Modifier.testTag("wifi_sync_now_${laptop.id}"), onClick = {
+                            TextButton(enabled = syncing == null && syncEnabled && laptop.syncEnabled, modifier = Modifier.testTag("wifi_sync_now_${laptop.id}"), onClick = {
                                 uiHaptic(); syncing = laptop.id
                                 scope.launch {
                                     val result = withContext(Dispatchers.IO) {
@@ -179,6 +247,7 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                                         .onFailure { uiHaptic(HapticCue.Reject); onNotice(wifiSyncProblem(it)) }
                                 }
                             }) { Text(string(if (syncing == laptop.id) R.string.wifi_sync_syncing else R.string.wifi_sync_now)) }
+                            TextButton({ uiHaptic(); copyChoices = CopiedSettings.names; copying = laptop }, modifier = Modifier.testTag("wifi_sync_copy_${laptop.id}")) { Text(string(R.string.wifi_sync_copy_settings)) }
                             TextButton({ uiHaptic(); forgetting = laptop }, modifier = Modifier.testTag("wifi_sync_forget_${laptop.id}")) { Text(string(R.string.wifi_sync_forget)) }
                         }
                     }

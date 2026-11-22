@@ -122,13 +122,17 @@ import kotlinx.coroutines.launch
                 CatalogArtwork(data.artworkUrl,collectionId,Modifier.fillMaxSize().testTag("collection_artwork"))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.18f),.46f to Color.Transparent,1f to tone)))
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.back),model::back,overPicture=true)}
-                if(manageable) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal=RiffSpace.item)) {
+                val canSendCollection = wifiSyncShown && !artist && tracks.isNotEmpty() && wifiSyncLink?.connected != null
+                if(manageable || canSendCollection) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal=RiffSpace.item)) {
                     IconButton({ uiHaptic(); playlistMenu=true},modifier=Modifier.testTag("playlist_options")) {
                         Icon(Icons.Rounded.MoreVert,string(R.string.playlist_options),tint=White)
                     }
                     SongActionMenu(playlistMenu,{playlistMenu=false}) {
-                        SongActionItem(string(R.string.rename_playlist)) {playlistMenu=false;renaming=true}
-                        SongActionItem(string(R.string.delete_playlist)) {playlistMenu=false;deleting=true}
+                        if (!artist) SendCollectionToLaptopActions(tracks, onNotice) { playlistMenu = false }
+                        if (manageable) {
+                            SongActionItem(string(R.string.rename_playlist)) {playlistMenu=false;renaming=true}
+                            SongActionItem(string(R.string.delete_playlist)) {playlistMenu=false;deleting=true}
+                        }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),

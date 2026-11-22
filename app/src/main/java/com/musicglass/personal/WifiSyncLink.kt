@@ -1,16 +1,26 @@
 package com.musicglass.personal
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -19,8 +29,10 @@ import com.musicglass.sync.PhoneSync
 import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SyncSession
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -29,16 +41,23 @@ import kotlinx.coroutines.withContext
  * thread; the state below is read by the screens.
  */
 internal class WifiSyncLink(private val context: Context, private val playback: PlaybackGateway, onNotice: (String) -> Unit,
-    onBackground: (String) -> Unit = {}, private val open: (String, Int) -> FrameLink = WifiSyncSocket::open) {
+    onBackground: (String) -> Unit = {}, private val open: (String, Int) -> FrameLink = WifiSyncSocket::open,
+    private val store: WifiSyncStore = WifiSyncStore.get(context),
+    private val dataStore: () -> PhoneSyncStore? = { phoneSyncStore(context) }) {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor { Thread(it, "riff-wifi-link").apply { isDaemon = true } }
-    private val store = WifiSyncStore.get(context)
     /** The laptop this phone is linked to now; null when there is none. */
     var connected by mutableStateOf<PairedLaptop?>(null); private set
     @Volatile private var session: SyncSession? = null
     private var data: PhoneSyncStore? = null
     val handler = PhoneSyncHandler({ playback }, { main.post(it) }, { connected?.name.orEmpty() }, onNotice,
-        onSyncedData = { connected?.id?.let(store::synced) }, onBackground = onBackground, onSleepTimer = { sleepEndsAt = it })
+        onBackground = onBackground, onSleepTimer = { sleepEndsAt = it },
+        onSyncedRecords = { applied ->
+            connected?.id?.let { id ->
+                store.recordSync(id, 0, applied.size, syncChangeSummary(0, applied.size, applied.map { it.kind }))
+            }
+        },
+        onLinkError = { failure -> connected?.id?.let { id -> store.recordError(id, wifiSyncProblem(failure)) } })
     private var lastPlaying = false
     private var lastSentAt = 0L
     private var lastSong = ""
@@ -47,6 +66,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 
     /** Connects to [laptop] at the address it last answered on; blocking, so call on I/O. False when it is not reached. */
     fun connect(laptop: PairedLaptop): Boolean {
+        if (!store.canSync(laptop.id)) return false
         if (session?.open == true) return true
         val host = laptop.host ?: return false; val port = laptop.port ?: return false
         val peer = store.peer(laptop.id) ?: return false
@@ -54,8 +74,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         return try {
             val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
             store.connected(laptop.id, name, host, port)
-            val data = phoneSyncStore(context).also { it.refresh(); this.data = it }
-            val s = SyncSession(laptop.id, channel, link, data, handler)
+            val syncData = dataStore()?.also { it.refresh(); this.data = it }
+            val s = SyncSession(laptop.id, channel, link, syncData, handler)
             session = s
             main.post { connected = laptop.copy(name = name) }
             Thread({
@@ -63,7 +83,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
                 main.post { if (session === s) { session = null; connected = null } }
             }, "riff-wifi-session").apply { isDaemon = true }.start()
             true
-        } catch (e: Exception) { link.close(); false }
+        } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); link.close(); false }
     }
 
     fun close() { val s = session; session = null; connected = null; if (s != null) io.execute { s.close() } }
@@ -71,7 +91,18 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     private fun send(block: (SyncSession) -> Unit) { val s = session ?: return; io.execute { runCatching { block(s) } } }
 
     /** Item 15: what changed here goes across while linked; the stores are compared again first. */
-    fun pushChanges() = send { s -> data?.refresh(); s.push() }
+    fun pushChanges() = send { s ->
+        val id = connected?.id ?: return@send
+        if (!store.canSync(id)) return@send
+        data?.refresh(); s.push()
+    }
+
+    /** Item 20: sends a one-time settings copy over the open link. Returns false if no session is open. */
+    fun copySettings(values: Map<String, String>): Boolean {
+        if (session == null || values.isEmpty()) return false
+        send { it.copySettings(values) }
+        return true
+    }
 
     /** Item 21: hands this phone's queue to the laptop; it pauses here once the laptop has taken it. False when it cannot travel. */
     fun handOff(): Boolean {
@@ -110,17 +141,29 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 /** The shell's link, for the menus that send to the laptop; null when Wi-Fi sync is hidden or nothing is linked yet. */
 internal var wifiSyncLink by mutableStateOf<WifiSyncLink?>(null)
 
+/** True when Android currently has a validated Wi-Fi network. */
+internal fun isOnWifi(context: Context): Boolean = runCatching {
+    val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return false
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+}.getOrDefault(false)
+
 /**
  * Keeps the link while Riff is in front or playing (plan, "battery"): it connects to the most recently connected
- * paired laptop when Riff comes to the front, tries again every minute while it is not reached, sends what changed each
- * minute while linked, and closes when Riff
- * goes to the back with nothing playing.
+ * paired laptop when Riff comes to the front or joins Wi-Fi, tries again every minute while it is not reached, sends
+ * what changed each minute while linked, and closes when Riff goes to the back with nothing playing or sync is off.
+ * Also handles plan item 24 ("Continue on laptop?" prompt when joining Wi-Fi while playing).
  */
 @Composable internal fun WifiSyncLinkHost(playback: PlaybackGateway, onNotice: (String) -> Unit) {
     if (!wifiSyncShown) return
     val context = LocalContext.current
     val look = LocalAccessibilitySettings.current
+    val store = remember(context) { WifiSyncStore.get(context) }
+    val storeRev by store.changes.collectAsState()
+    val syncEnabled = remember(storeRev) { store.isSyncEnabled() }
     val link = remember(playback) { WifiSyncLink(context, playback, onNotice, onBackground = { look.updateBackground(ShellBackground.of(it)) }) }
+    val handoffPrompt = remember(context) { WifiHandoffPromptState(initialOnWifi = isOnWifi(context)) }
+    var wifiJoinTick by remember { mutableIntStateOf(0) }
     var front by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, link) {
@@ -131,18 +174,66 @@ internal var wifiSyncLink by mutableStateOf<WifiSyncLink?>(null)
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); if (wifiSyncLink === link) wifiSyncLink = null; link.shutdown() }
     }
-    val wanted = front || playback.state.playing
-    LaunchedEffect(wanted, link) {
+    // Plan item 24: watch Wi-Fi transitions so joining home Wi-Fi while playing links immediately and offers handoff.
+    DisposableEffect(context, link, handoffPrompt) {
+        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java)
+        val main = Handler(Looper.getMainLooper())
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                main.post {
+                    handoffPrompt.wifiChanged(true, playback.state.playing)
+                    wifiJoinTick++
+                }
+            }
+            override fun onLost(network: Network) {
+                main.post { handoffPrompt.wifiChanged(isOnWifi(context), playback.state.playing) }
+            }
+        }
+        val registered = cm != null && runCatching {
+            cm.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback)
+        }.isSuccess
+        onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
+    }
+    val wanted = syncEnabled && (front || playback.state.playing)
+    LaunchedEffect(wanted, link, storeRev, wifiJoinTick) {
         if (!wanted) { link.close(); return@LaunchedEffect }
+        val active = link.connected
+        if (active != null && !store.canSync(active.id)) link.close()
         while (true) {
             // Changes made here go across each minute while linked (item 15); a dropped link is tried again.
-            if (link.connected != null) link.pushChanges()
-            else WifiSyncStore.get(context).laptops().maxByOrNull { it.connectedAt }?.let { laptop -> withContext(Dispatchers.IO) { link.connect(laptop) } }
+            val current = link.connected
+            if (current != null) {
+                if (store.canSync(current.id)) link.pushChanges() else link.close()
+            } else {
+                store.laptops().filter { it.syncEnabled }.maxByOrNull { it.connectedAt }
+                    ?.let { laptop -> withContext(Dispatchers.IO) { link.connect(laptop) } }
+            }
             delay(60_000)
         }
     }
     val state = playback.state
     LaunchedEffect(state.playing, state.mediaId, state.positionMs / 5_000, state.sleepDeadlineMs, link.connected) { link.onPlayback(state) }
+    val transferable = remember(state.mediaId, state.live, state.queue.size, state.index) { handoffFrom(state, "") != null }
+    LaunchedEffect(link.connected, state.playing, transferable, syncEnabled, wifiJoinTick) {
+        handoffPrompt.update(link.connected, state.playing, transferable, syncEnabled)
+    }
+    handoffPrompt.offered?.let { laptop ->
+        FrostedAlertDialog(onDismissRequest = handoffPrompt::dismiss,
+            modifier = Modifier.testTag("wifi_sync_handoff_prompt"),
+            title = { Text(string(R.string.wifi_sync_handoff_prompt_title, laptop.name)) },
+            text = { Text(string(R.string.wifi_sync_handoff_prompt_body, state.title.ifBlank { string(R.string.app_name) }, laptop.name)) },
+            confirmButton = {
+                TextButton(modifier = Modifier.testTag("wifi_sync_handoff_confirm"), onClick = {
+                    handoffPrompt.dismiss(); uiHaptic(HapticCue.Confirm)
+                    if (!link.handOff()) onNotice(string(R.string.wifi_sync_cannot_hand_off))
+                }) { Text(string(R.string.wifi_sync_handoff_prompt_confirm), color = Pink) }
+            },
+            dismissButton = {
+                TextButton(modifier = Modifier.testTag("wifi_sync_handoff_dismiss"), onClick = {
+                    handoffPrompt.dismiss(); uiHaptic()
+                }) { Text(string(R.string.wifi_sync_handoff_prompt_dismiss)) }
+            })
+    }
     // Item 32: a call on the phone pauses the laptop, which plays on after it. Android's audio mode says so without a permission.
     DisposableEffect(link) {
         val audio = context.getSystemService(android.media.AudioManager::class.java)
@@ -158,6 +249,7 @@ internal var wifiSyncLink by mutableStateOf<WifiSyncLink?>(null)
 
 /** "Continue on laptop" in the player's options (item 21), while a laptop is linked and the song can travel. */
 @Composable internal fun ContinueOnLaptopAction(onNotice: (String) -> Unit, onDismiss: () -> Unit) {
+    if (!wifiSyncShown) return
     val link = wifiSyncLink ?: return
     val laptop = link.connected ?: return
     SongActionItem(string(R.string.wifi_sync_continue_on, laptop.name)) {
@@ -166,11 +258,52 @@ internal var wifiSyncLink by mutableStateOf<WifiSyncLink?>(null)
     }
 }
 
-/** "Play on laptop" and "Add to laptop's queue" (item 25) in a song's options, while a laptop is linked. */
+/** "Play on laptop" and "Add to laptop's queue" (item 30) in a song's options, while a laptop is linked. */
 @Composable internal fun SendToLaptopActions(track: ProviderTrack?, onDismiss: () -> Unit) {
+    if (!wifiSyncShown) return
     val link = wifiSyncLink ?: return
     val laptop = link.connected ?: return
     if (track == null || track.isLive) return
     SongActionItem(string(R.string.wifi_sync_play_on, laptop.name)) { onDismiss(); uiHaptic(); link.playOn(listOf(track)) }
     SongActionItem(string(R.string.wifi_sync_queue_on, laptop.name)) { onDismiss(); uiHaptic(); link.addToQueue(listOf(track)) }
+}
+
+/** "Play on laptop" and "Add to laptop's queue" (item 30) for an album or playlist whose tracks are loaded. */
+@Composable internal fun SendCollectionToLaptopActions(tracks: List<ProviderTrack>, onNotice: (String) -> Unit, onDismiss: () -> Unit) {
+    if (!wifiSyncShown) return
+    val link = wifiSyncLink ?: return
+    val laptop = link.connected ?: return
+    val playable = tracks.filter { !it.isLive }
+    if (playable.isEmpty()) return
+    SongActionItem(string(R.string.wifi_sync_play_on, laptop.name)) {
+        onDismiss(); uiHaptic(); link.playOn(playable); onNotice(string(R.string.wifi_sync_sent_play_on, laptop.name))
+    }
+    SongActionItem(string(R.string.wifi_sync_queue_on, laptop.name)) {
+        onDismiss(); uiHaptic(); link.addToQueue(playable); onNotice(string(R.string.wifi_sync_sent_queue_on, playable.size, laptop.name))
+    }
+}
+
+/** "Play on laptop" and "Add to laptop's queue" (item 30) for an album or playlist card whose tracks are fetched on tap. */
+@Composable internal fun SendBrowseCollectionToLaptopActions(browseId: String?, kind: CatalogKind, provider: YouTubeMusicProvider,
+    scope: CoroutineScope, onNotice: (String) -> Unit, onDismiss: () -> Unit) {
+    if (!wifiSyncShown) return
+    val link = wifiSyncLink ?: return
+    val laptop = link.connected ?: return
+    val id = browseId?.takeIf { it.isNotBlank() && !it.startsWith("UC") } ?: return
+    if (kind != CatalogKind.Album && kind != CatalogKind.Playlist) return
+    fun send(replace: Boolean) {
+        onDismiss(); uiHaptic()
+        scope.launch {
+            val tracks = provider.completeCollection(id).getOrNull()?.albumTracks?.mapNotNull { it.track() }?.filter { !it.isLive }.orEmpty()
+            if (tracks.isEmpty()) {
+                uiHaptic(HapticCue.Reject); onNotice(string(R.string.wifi_sync_collection_load_failed, laptop.name))
+            } else if (replace) {
+                link.playOn(tracks); onNotice(string(R.string.wifi_sync_sent_play_on, laptop.name))
+            } else {
+                link.addToQueue(tracks); onNotice(string(R.string.wifi_sync_sent_queue_on, tracks.size, laptop.name))
+            }
+        }
+    }
+    SongActionItem(string(R.string.wifi_sync_play_on, laptop.name)) { send(replace = true) }
+    SongActionItem(string(R.string.wifi_sync_queue_on, laptop.name)) { send(replace = false) }
 }

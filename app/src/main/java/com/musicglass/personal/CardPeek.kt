@@ -203,6 +203,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
             EncoreHistoryAction(EncoreKind.SONG, encoreSongKey(track.videoId), held.title) { peek.dismiss() }
         } else {
             SongActionItem("Open") { peek.openCard() }
+            SendBrowseCollectionToLaptopActions(held.browseId, held.kind, provider, scope, onNotice) { peek.dismiss() }
             held.browseId?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
             // Encore keys an album by its browse id and an artist by their channel; a playlist has no history of its own.
             held.browseId?.let { id ->
