@@ -72,6 +72,23 @@ internal fun shouldResumeOnUnmute(enabled: Boolean, mutePaused: Boolean, playWhe
 private val BLUETOOTH_OUTPUTS = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
     AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
 
+/** Bluetooth outputs music plays through (not the call profile). */
+private val BLUETOOTH_MEDIA = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID)
+internal fun bluetoothMedia(outputTypes: Collection<Int>) = outputTypes.any { it in BLUETOOTH_MEDIA }
+
+/**
+ * Automix 3.4 (owner, 22 Nov): whether music plays over Bluetooth now. Android 13 and later say where media goes;
+ * on Android 12 a connected Bluetooth media output is where it goes.
+ */
+internal fun mediaOnBluetooth(context: Context): Boolean = runCatching {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return false
+    val types = if (android.os.Build.VERSION.SDK_INT >= 33)
+        audio.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()).map { it.type }
+    else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+    bluetoothMedia(types)
+}.getOrDefault(false)
+
 /** One Bluetooth output, the same across its A2DP and call profiles; null for anything else. */
 internal fun bluetoothRouteKey(type: Int, sink: Boolean, name: String, address: String): String? =
     if (sink && type in BLUETOOTH_OUTPUTS) "$address|$name" else null
