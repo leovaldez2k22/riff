@@ -157,23 +157,55 @@ internal class PhoneSyncStore(private val log: WifiSyncLog, private val stores: 
     }
 }
 
+/** Human-readable summary of what a sync moved (plan item 17). */
+internal fun syncChangeSummary(sent: Int, taken: Int, kinds: Collection<String> = emptyList()): String {
+    val base = when {
+        sent <= 0 && taken <= 0 -> string(R.string.wifi_sync_up_to_date)
+        sent > 0 && taken > 0 -> string(R.string.wifi_sync_summary_both, sent, taken)
+        sent > 0 -> string(R.string.wifi_sync_summary_sent, sent)
+        else -> string(R.string.wifi_sync_summary_taken, taken)
+    }
+    val labels = kinds.distinct().mapNotNull { kind ->
+        when (SyncKind.of(kind)) {
+            SyncKind.History -> "plays"
+            SyncKind.Playlist -> "playlists"
+            SyncKind.Saved -> "saved"
+            SyncKind.NeverPlay -> "never-play"
+            SyncKind.Hidden -> "hidden"
+            SyncKind.Pin -> "pins"
+            SyncKind.Search -> "searches"
+            SyncKind.Setting -> "history setting"
+            null -> null
+        }
+    }
+    return if (labels.isEmpty()) base else "$base (${labels.joinToString(", ")})"
+}
+
 /**
- * Sync now (plan 2.10): connects to [laptop], sends this phone's changes and takes the laptop's, and closes once both
- * sides have gone quiet for [quietMs]. Blocking: call on I/O. Returns how many of the laptop's records were taken.
+ * Sync now (plan 2.10 / item 17): connects to [laptop], sends this phone's changes and takes the laptop's, and closes
+ * once both sides have gone quiet for [quietMs]. Blocking: call on I/O. Returns how many of the laptop's records were
+ * taken, and records the change summary or error on [store].
  */
 internal fun syncWithLaptop(store: WifiSyncStore, laptop: PairedLaptop, found: FoundLaptop?, data: PhoneSyncStore,
     open: (String, Int) -> FrameLink = WifiSyncSocket::open, quietMs: Long = 1_500, limitMs: Long = 120_000): Int {
-    val host = found?.host ?: laptop.host ?: throw SyncUnreachable(null)
-    val port = found?.port ?: laptop.port ?: throw SyncUnreachable(null)
-    val peer = store.peer(laptop.id) ?: throw SyncFailure.UnknownDevice()
-    val link = open(host, port)
+    if (!store.canSync(laptop.id)) return 0
+    val host = found?.host ?: laptop.host ?: run { val e = SyncUnreachable(null); store.recordError(laptop.id, wifiSyncProblem(e)); throw e }
+    val port = found?.port ?: laptop.port ?: run { val e = SyncUnreachable(null); store.recordError(laptop.id, wifiSyncProblem(e)); throw e }
+    val peer = store.peer(laptop.id) ?: run { val e = SyncFailure.UnknownDevice(); store.recordError(laptop.id, wifiSyncProblem(e)); throw e }
+    val link = try { open(host, port) } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); throw e }
     try {
         val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
         store.connected(laptop.id, name, host, port)
         data.refresh()
+        val beforeCursor = data.cursor(laptop.id)
+        val pendingOut = data.changesSince(beforeCursor, 10_000).records
+        val takenKinds = java.util.Collections.synchronizedList(mutableListOf<String>())
         val taken = java.util.concurrent.atomic.AtomicInteger(); val problem = java.util.concurrent.atomic.AtomicReference<SyncFailure?>()
         val session = SyncSession(laptop.id, channel, link, data, object : SyncPeerHandler {
-            override fun onSynced(applied: List<SyncRecord>) { taken.addAndGet(applied.size) }
+            override fun onSynced(applied: List<SyncRecord>) {
+                taken.addAndGet(applied.size)
+                applied.forEach { takenKinds.add(it.kind) }
+            }
             override fun onClosed(failure: SyncFailure?) { problem.set(failure) }
         })
         val reader = thread(name = "riff-wifi-sync") { session.run() }
@@ -181,10 +213,15 @@ internal fun syncWithLaptop(store: WifiSyncStore, laptop: PairedLaptop, found: F
         while (session.open && !session.settled(quietMs) && System.currentTimeMillis() < until) Thread.sleep(100)
         session.close(); reader.join(5_000)
         problem.get()?.let { throw it }
-        store.synced(laptop.id)
+        val sentCount = if (data.cursor(laptop.id) > beforeCursor) pendingOut.size else 0
+        val kinds = (if (sentCount > 0) pendingOut.map { it.kind } else emptyList()) + takenKinds
+        store.recordSync(laptop.id, sentCount, taken.get(), syncChangeSummary(sentCount, taken.get(), kinds))
         // A deletion every paired laptop has seen is no longer needed (plan 2.5).
         data.pruneDeleted(deletionsSeenBy(data, store.laptops().map { it.id }))
         return taken.get()
+    } catch (e: Exception) {
+        store.recordError(laptop.id, wifiSyncProblem(e))
+        throw e
     } finally { link.close() }
 }
 

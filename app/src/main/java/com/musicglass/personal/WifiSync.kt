@@ -17,6 +17,8 @@ import com.musicglass.sync.SyncIdentity
 import com.musicglass.sync.isLocalAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -38,7 +40,8 @@ internal const val WIFI_SYNC_PREFS = "wifi_sync"
 
 /** A laptop this phone paired with, as the list shows it. The key stays sealed until a connection needs it. */
 internal data class PairedLaptop(val id: String, val name: String, val host: String?, val port: Int?, val pairedAt: Long,
-    val connectedAt: Long, val syncedAt: Long)
+    val connectedAt: Long, val syncedAt: Long, val syncEnabled: Boolean = true,
+    val lastSent: Int = 0, val lastTaken: Int = 0, val lastSummary: String = "", val lastError: String = "")
 
 /**
  * The phone's identity and its paired laptops. Pairing keys are sealed with their own Android Keystore key and never
@@ -46,16 +49,33 @@ internal data class PairedLaptop(val id: String, val name: String, val host: Str
  */
 internal class WifiSyncStore internal constructor(private val prefs: SharedPreferences, private val seal: TokenSeal,
     private val deviceName: () -> String, private val clock: () -> Long = System::currentTimeMillis) {
+    /** Bumped on every change to paired laptops, sync status, errors or off switches so screens and the link host react. */
+    val changes = MutableStateFlow(0)
 
     @Synchronized fun identity(): SyncIdentity {
         val id = prefs.getString("id", null) ?: SyncIdentity.newId().also { prefs.edit().putString("id", it).apply() }
         return SyncIdentity(id, deviceName().take(80).ifBlank { "Android phone" })
     }
 
+    /** Plan item 18: master off switch for Wi-Fi sync and automatic linking. */
+    @Synchronized fun isSyncEnabled(): Boolean = prefs.getBoolean("sync_enabled", true)
+    @Synchronized fun setSyncEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("sync_enabled", enabled).apply()
+        changes.update { it + 1 }
+    }
+
     @Synchronized fun laptops(): List<PairedLaptop> = rows().map { o ->
         PairedLaptop(o.getString("id"), o.getString("name"), o.optString("host").ifEmpty { null }, o.optInt("port").takeIf { it > 0 },
-            o.optLong("paired"), o.optLong("connected"), o.optLong("synced"))
+            o.optLong("paired"), o.optLong("connected"), o.optLong("synced"), o.optBoolean("sync_on", true),
+            o.optInt("last_sent", 0), o.optInt("last_taken", 0), o.optString("last_summary", ""), o.optString("last_error", ""))
     }
+
+    /** Plan item 18: whether syncing with [id] is currently allowed (both master and per-laptop switches on). */
+    @Synchronized fun canSync(id: String): Boolean =
+        isSyncEnabled() && rows().firstOrNull { it.getString("id") == id }?.optBoolean("sync_on", true) == true
+
+    @Synchronized fun setLaptopSyncEnabled(id: String, enabled: Boolean) =
+        write(rows().map { if (it.getString("id") == id) it.put("sync_on", enabled) else it })
 
     /** The pairing key of [id], opened from its seal, or null when it cannot be (Keystore lost it: pair again). */
     @Synchronized fun peer(id: String): PairedPeer? {
@@ -69,7 +89,7 @@ internal class WifiSyncStore internal constructor(private val prefs: SharedPrefe
         val sealed = seal.seal(Base64.encodeToString(peer.key, Base64.NO_WRAP)) ?: return false
         val now = clock()
         write(rows().filter { it.getString("id") != peer.id } + JSONObject().put("id", peer.id).put("name", peer.name).put("key", sealed)
-            .put("host", host ?: "").put("port", port ?: 0).put("paired", now).put("connected", now))
+            .put("host", host ?: "").put("port", port ?: 0).put("paired", now).put("connected", now).put("sync_on", true))
         return true
     }
 
@@ -77,10 +97,22 @@ internal class WifiSyncStore internal constructor(private val prefs: SharedPrefe
 
     /** A connection to [id] worked, at [host]:[port], under the name it gave now. */
     @Synchronized fun connected(id: String, name: String, host: String, port: Int) =
-        write(rows().map { if (it.getString("id") == id) it.put("name", name).put("host", host).put("port", port).put("connected", clock()) else it })
+        write(rows().map { if (it.getString("id") == id) it.put("name", name).put("host", host).put("port", port).put("connected", clock()).put("last_error", "") else it })
 
     /** Data with [id] was last synced now (plan 2.10's Synced time). */
-    @Synchronized fun synced(id: String) = write(rows().map { if (it.getString("id") == id) it.put("synced", clock()) else it })
+    @Synchronized fun synced(id: String) = write(rows().map { if (it.getString("id") == id) it.put("synced", clock()).put("last_error", "") else it })
+
+    /** Plan item 17: records what changed in the last sync with [id] and clears any prior error. */
+    @Synchronized fun recordSync(id: String, sent: Int, taken: Int, summary: String) =
+        write(rows().map {
+            if (it.getString("id") == id) it.put("synced", clock()).put("last_sent", sent).put("last_taken", taken)
+                .put("last_summary", summary.take(200)).put("last_error", "")
+            else it
+        })
+
+    /** Plan item 17: records the last sync or connection error for [id]. */
+    @Synchronized fun recordError(id: String, error: String) =
+        write(rows().map { if (it.getString("id") == id) it.put("last_error", error.take(240)) else it })
 
     /** When each step of a connection last worked, for the connection test (plan 1.10). */
     fun stepWorked(step: String) = prefs.edit().putLong("step_$step", clock()).apply()
@@ -89,7 +121,10 @@ internal class WifiSyncStore internal constructor(private val prefs: SharedPrefe
     private fun rows(): List<JSONObject> = runCatching {
         val array = JSONArray(prefs.getString("laptops", "[]")); (0 until array.length()).map(array::getJSONObject)
     }.getOrDefault(emptyList())
-    private fun write(rows: List<JSONObject>) = prefs.edit().putString("laptops", JSONArray(rows).toString()).apply()
+    private fun write(rows: List<JSONObject>) {
+        prefs.edit().putString("laptops", JSONArray(rows).toString()).apply()
+        changes.update { it + 1 }
+    }
 
     companion object {
         @Volatile private var shared: WifiSyncStore? = null
