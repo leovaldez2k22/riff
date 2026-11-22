@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="$(var.ProductId)" UpgradeCode="{B7221F82-D321-4D12-9E81-DBE40E4C0476}"
+        Name="Riff side-by-side fixture $(var.Version)" Language="1033" Version="$(var.Version)" Manufacturer="Riff Test">
+        <Package InstallerVersion="500" InstallScope="perUser" Platform="x64" Compressed="yes" />
+        <MediaTemplate EmbedCab="yes" />
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="LocalAppDataFolder">
+                <Directory Id="FixtureRoot" Name="Riff MSI Fixture">
+                    <Directory Id="Versions" Name="versions">
+                        <Directory Id="VersionDirectory" Name="$(var.VersionFolder)">
+                            <Component Id="VersionPayload" Guid="$(var.ComponentId)" Win64="yes">
+                                <File Id="Payload" Name="payload.txt" Source="$(var.Payload)" />
+                                <RegistryValue Root="HKCU" Key="Software\Riff MSI Fixture\Versions\$(var.Version)"
+                                    Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+                                <RemoveFolder Id="RemoveVersionDirectory" On="uninstall" />
+                            </Component>
+                        </Directory>
+                    </Directory>
+                </Directory>
+            </Directory>
+        </Directory>
+        <Feature Id="VersionFeature" Level="1">
+            <ComponentRef Id="VersionPayload" />
+        </Feature>
+    </Product>
+</Wix>
