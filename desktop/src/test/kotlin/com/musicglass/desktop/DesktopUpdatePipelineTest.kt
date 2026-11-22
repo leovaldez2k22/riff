@@ -61,4 +61,19 @@ class DesktopUpdatePipelineTest {
         assertEquals(1, requests.get(), "only the feed was fetched; the fixture's releases.example.invalid was never contacted")
         assertTrue(staging.directory.listFiles().orEmpty().isEmpty()); assertEquals(0, verified)
     }
+
+    /** Pass E: whatever way the Authenticode step fails, the staged installer is removed, and the failure is kept. */
+    @Test fun anyVerificationFailureRemovesTheStagedInstaller() {
+        fun staged(): StagedArtifact {
+            val file = File(staging.directory, "Riff-0.2.0.msi").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            return StagedArtifact(file, 3, "0".repeat(64), "1".repeat(64), "test")
+        }
+        val refused = verifyStagedOrClean(staging, staged()) { throw UpdateTransportException(UpdateTransportError.PUBLISHER_MISMATCH, "test") }
+        assertEquals(UpdatePipelineResult.TransportFailed(UpdateTransportError.PUBLISHER_MISMATCH), refused)
+        assertTrue(staging.directory.listFiles().orEmpty().isEmpty(), "a refused installer is removed")
+
+        val unexpected = assertFailsWith<IllegalStateException> { verifyStagedOrClean(staging, staged()) { error("WinVerifyTrust unavailable") } }
+        assertEquals("WinVerifyTrust unavailable", unexpected.message, "the original failure is not hidden")
+        assertTrue(staging.directory.listFiles().orEmpty().isEmpty(), "an installer whose check failed unexpectedly is removed too")
+    }
 }

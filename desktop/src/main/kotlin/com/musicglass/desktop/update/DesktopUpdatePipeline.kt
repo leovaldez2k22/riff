@@ -37,7 +37,16 @@ internal class DesktopUpdatePipeline(
             else -> return UpdatePipelineResult.NotOffered(check)
         }
         val staged = try { downloader.stage(offer, progress) } catch (error: UpdateTransportException) { return UpdatePipelineResult.TransportFailed(error.code) }
-        return try { UpdatePipelineResult.Ready(verify(staged)) }
-        catch (error: UpdateTransportException) { staging.clean(); UpdatePipelineResult.TransportFailed(error.code) }
+        return verifyStagedOrClean(staging, staged, verify)
     }
 }
+
+/**
+ * Pass E (23 November 2026): a staged installer that did not pass verification never stays in staging, however the
+ * check failed. A refusal becomes [UpdatePipelineResult.TransportFailed]; any other failure is passed on unchanged.
+ */
+internal fun verifyStagedOrClean(staging: VerifiedStagingStore, staged: StagedArtifact,
+    verify: (StagedArtifact) -> AuthenticatedInstaller): UpdatePipelineResult =
+    try { UpdatePipelineResult.Ready(verify(staged)) }
+    catch (error: UpdateTransportException) { staging.clean(); UpdatePipelineResult.TransportFailed(error.code) }
+    catch (error: Throwable) { staging.clean(); throw error }
