@@ -65,5 +65,14 @@ internal object Feature28StatesGallery {
         shot("Collection-Loading") { Column(Modifier.padding(RiffSpace.screenEdge)) { CollectionStatus(collection(PageState.Loading)) {} } },
         shot("Collection-Empty") { Column(Modifier.padding(RiffSpace.screenEdge)) { CollectionStatus(collection(PageState.Empty)) {} } },
         shot("Collection-Offline") { Column(Modifier.padding(RiffSpace.screenEdge)) { CollectionStatus(collection(offline)) {} } },
-        shot("FirstRun-WhatsNew") { Column(Modifier.padding(RiffSpace.screenEdge)) { WhatsNew() } })
+        shot("FirstRun-LinksTip") {
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                LaunchPromptPanel(emptyList()) {}
+            }
+        },
+        shot("Upgrade-WhatsNew") {
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                LaunchPromptPanel(desktopReleaseNotes()) {}
+            }
+        })
 }

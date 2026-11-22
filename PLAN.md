@@ -75,7 +75,7 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D24 | Cookie rotation | Task 9.3 | **Owner, 22 November 2026:** Desktop saves session cookies Google refreshes, as Android does. |
 | D25 | Session health | Task 9.3 / R2.2 | **Owner, 22 November 2026:** An unverified session stays signed in. Recheck after six hours on return and force a recheck 30 seconds after a 401. Expire only on confirmed refusal. Revises R2.2. |
 | D26 | Automatic local backup | Task 6.17 | **Owner, 22 November 2026:** First-release exception. Windows retains %LOCALAPPDATA% across reinstalls, Export writes the same file on demand, and Task 11.5 data generations protect updates. |
-| D27 | First-run tips and release cards | Feature 29 | **Owner, 22 November 2026:** One links tip. What's new cards appear only on the first launch after an update. |
+| D27 | First-run tips and release cards | Feature 29 | **Owner, 22 November 2026:** One links tip. What's new cards appear only on the first launch after an update. Desktop saves links-tip dismissal and records the build version on first launch. The About release history stays available on demand. |
 | D28 | Updater packaging | Task 11.5 | **Owner, 22 November 2026:** Use a native bootstrapper/helper built with the existing native C++ toolchain. WiX is approved as a side-by-side per-user MSI experiment. Download requires approval of the version and licence. Automatic updates stay off if side-by-side cannot be proven. |
 
 ---
