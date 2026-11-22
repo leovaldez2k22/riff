@@ -169,17 +169,21 @@ internal fun riffLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
 
 /**
- * How far ahead the main player loads (owner, 9 November 2026): to the end of nearly every song, so a jump anywhere in
- * it is instant and the whole song lands in the music cache. Starting is unchanged (0.5 s, as above): only the loading
- * after that goes on. The byte target stops a video long before its end.
+ * How far ahead the main player loads in memory (owner, 9 November 2026): to the end of nearly every song, so a jump
+ * anywhere in it is instant and the whole song lands in the music cache. Starting is unchanged (0.5 s, as above): only
+ * the loading after that goes on. The byte target stops a video long before its end.
  */
 internal const val RIFF_AHEAD_MAX_MS = 15 * 60_000
 internal const val RIFF_AHEAD_BYTES = 48 * 1024 * 1024
-/** Under Data saver, no further ahead than before. */
+/** Under Data saver, and on a metered network (cache reduction stage 4), no further ahead than before. */
 internal const val RIFF_AHEAD_SAVER_MS = 60_000
 
-/** True while loading may go on, given how much is loaded and whether Data saver is on. */
-internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean): Boolean = !dataSaver || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
+/** Whether a song may load past one minute ahead: Data saver off and an unmetered network (stage 4). */
+internal fun wholeSongAllowed(dataSaver: Boolean, metered: Boolean): Boolean = !dataSaver && !metered
+
+/** True while loading may go on, given how much is loaded, Data saver and the network, read per decision. */
+internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean, metered: Boolean): Boolean =
+    wholeSongAllowed(dataSaver, metered) || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
 
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffWholeSongLoadControl(context: android.content.Context): androidx.media3.exoplayer.LoadControl {
@@ -188,7 +192,8 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
         .setBufferDurationsMs(30_000, RIFF_AHEAD_MAX_MS, 500, 1_500)
         .setTargetBufferBytes(RIFF_AHEAD_BYTES)
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
-    return WholeSongLoadControl(inner) { prefs.getBoolean("enabled", false) }
+    val app = context.applicationContext
+    return WholeSongLoadControl(inner, { prefs.getBoolean("enabled", false) }) { MeteredNetwork.metered(app) }
 }
 
 /**
@@ -197,9 +202,9 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean) :
-    androidx.media3.exoplayer.LoadControl {
-    private fun more(load: Boolean, bufferedUs: Long) = load && wholeSongMayLoad(bufferedUs, dataSaver())
+internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean,
+    private val metered: () -> Boolean = { false }) : androidx.media3.exoplayer.LoadControl {
+    private fun more(load: Boolean, bufferedUs: Long) = load && wholeSongMayLoad(bufferedUs, dataSaver(), metered())
     override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onPrepared(playerId)
     override fun onPrepared() = inner.onPrepared()
     override fun onTracksSelected(parameters: androidx.media3.exoplayer.LoadControl.Parameters, trackGroups: androidx.media3.exoplayer.source.TrackGroupArray,
