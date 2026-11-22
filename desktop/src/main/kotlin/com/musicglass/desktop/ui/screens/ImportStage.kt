@@ -12,9 +12,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import java.io.File
 
+/** The playlists an import saved ([PlaylistImportRepository.save] marks them), the latest three. The library lists playlists
+ * most recently changed first (PlaylistRepository.list). */
+internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
+    playlists.filter{it.description.startsWith("Imported playlist")}.take(3)
+
 /** Mockup 20: a real drop target, a review of every match, then the saved playlist's actions. */
 @Composable internal fun ImportStage(state:PlaylistImportState,dispatch:HostCommandSink,modifier:Modifier=Modifier,chooseFile:(()->File?)?=null) {
     val window=LocalDesktopWindow.current
+    val recent=recentImports(LocalDesktopHost.current?.state?.collectAsState()?.value?.libraryPlaylists.orEmpty())
     var name by remember(state.id,state.owner,state.picked){mutableStateOf(state.name)}
     fun act(action:PlaylistImportAction){dispatch(DesktopCommand.PlaylistImport(action,state.id))}
     val keep=state.matches.count{it.chosen!=null}
@@ -22,18 +28,26 @@ import java.io.File
     Box(modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
     RiffLazyColumn(Modifier.widthIn(max=RiffRevamp.readingWidth).fillMaxSize().padding(RiffSpace.screenEdge),
         verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-        item{RiffLink("Back to Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))})}
+        // Overnight wireframe, 22 November 2026: the title bar's back arrow replaces "Back to Library"; one taller drop area
+        // with the formats under its title; the file limit shows only when a file is refused (the host's message).
         item{RiffText("Import playlist",style=RiffPage.title)}
         if(state.id.isBlank()||state.saved)item{
-            RiffSectionCard {
-                RiffText("From a CSV, Spotify account-data JSON, or an M3U/M3U8 file. Riff reads the file; matching fetches song names.",color=RiffColors.muted,maxLines=4)
-                RiffDropZone("Drop a playlist file here","Up to 2 MB · 5,000 songs · saved on this PC") {
-                    RiffButton("Choose playlist file",{
-                        val file=chooseFile?.invoke()?:if(chooseFile==null)chooseDesktopOpenFile(window,"Import playlist","*.csv;*.m3u;*.m3u8;*.json")else null
-                        file?.let{act(PlaylistImportAction.Read(it))}
-                    },emphasis=ButtonEmphasis.Primary,icon=RiffIcons.Open)
-                }
+            RiffDropZone("Drop a playlist file","CSV · Spotify JSON · M3U · M3U8 · up to 5,000 songs",Modifier.heightIn(min=RiffRevamp.importDropHeight).testTag("import_drop")) {
+                RiffButton("Choose playlist file",{
+                    val file=chooseFile?.invoke()?:if(chooseFile==null)chooseDesktopOpenFile(window,"Import playlist","*.csv;*.m3u;*.m3u8;*.json")else null
+                    file?.let{act(PlaylistImportAction.Read(it))}
+                },emphasis=ButtonEmphasis.Primary,icon=RiffIcons.Open)
             }
+        }
+        if(state.id.isBlank()||state.saved){
+            if(recent.isNotEmpty())item{RiffSectionCard("Recent imports",Modifier.testTag("recent_imports")) {
+                recent.forEach{playlist->Row(Modifier.fillMaxWidth().riffClickable(label="Open ${playlist.name}"){dispatch(DesktopCommand.OpenPlaylistDetail(playlist.id))}
+                    .padding(vertical=RiffSpace.tight),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                    RiffIcon(RiffIcons.ListBulleted,tint=RiffColors.muted)
+                    RiffText(playlist.name,style=RiffText.rowTitle,modifier=Modifier.weight(1f),maxLines=1)
+                    RiffText(counted(playlist.trackCount,"song"),color=RiffColors.muted)
+                }}
+            }}
         }
         state.message?.let{item{RiffSectionCard {RiffText(it,color=RiffColors.muted,maxLines=6)}}}
         if(state.busy)item{RiffSectionCard {RiffText("Working… ${state.progress}",modifier=Modifier.testTag("import_matching"));RiffPlaceholder(modifier=Modifier.fillMaxWidth().height(RiffDesktop.progressThickness))}}

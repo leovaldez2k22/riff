@@ -10,18 +10,15 @@ import kotlin.math.roundToInt
 @Composable internal fun TransitionTile(enabled:Boolean,mode:BlendMode,lengthMs:Int,onChange:(Boolean,BlendMode,Int)->Unit) {
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffSwitchRow("Between songs",enabled,{onChange(it,mode,lengthMs)})
-        RiffText(when {
-            !enabled->"No crossfade"
-            mode==BlendMode.Crossfade->"${lengthMs/1000} s between songs"
-            mode==BlendMode.Smart->"3 to 12 s, from each song"
-            else->"From each song, on the beat where possible"
+        // Overnight wireframe, 22 November 2026: while off, the modes and length read as if crossfade were on, so they
+        // show only when it is on; the description lines went (misc plan M1).
+        if(!enabled)return@Column
+        RiffText(when(mode) {
+            BlendMode.Crossfade->"${lengthMs/1000} s between songs"
+            BlendMode.Smart->"3 to 12 s, from each song"
+            BlendMode.Automix->"From each song, on the beat where possible"
         },color=RiffColors.muted)
         RiffTabs(listOf("Crossfade","Smart","Automix (beta)"),mode.ordinal,{onChange(true,BlendMode.entries[it],lengthMs)},"transition-mode")
-        RiffText(when(mode) {
-            BlendMode.Crossfade->"The same length of blend at the end of every song."
-            BlendMode.Smart->"Blends over each song’s own ending, 3 to 12 seconds, and swaps the bass halfway. Reads local, downloaded and fully acquired audio."
-            BlendMode.Automix->"Smart, and lines the blend up on the beat where both songs have a steady one. Falls back when analysis is unavailable."
-        },color=RiffColors.muted,maxLines=5)
         if(mode==BlendMode.Crossfade) {
             RiffText("Crossfade length · ${lengthMs/1000} s",style=RiffText.rowTitle)
             CanonicalEqAxis(lengthMs/1000f,1f,12f,false,"Crossfade length in seconds",{it.roundToInt().toFloat()},keyboardStep=1f){onChange(enabled,mode,it.roundToInt().coerceIn(1,12)*1000)}

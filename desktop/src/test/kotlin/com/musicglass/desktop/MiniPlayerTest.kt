@@ -105,6 +105,14 @@ class MiniPlayerTest {
         assertEquals(listOf("expand"), r.calls)
     }
 
+    /** Overnight wireframe, 22 November 2026: the expanded player names the song beside its whole cover, with the times. */
+    @Test fun expandedNamesTheSongBesideItsCover() = withMini(expanded = true) { r ->
+        r.settle()
+        val text = r.scene.renderedText()
+        assertTrue("Cinnamon Girl" in text && "Lana Del Rey" in text, "the song and artist: $text")
+        assertTrue(text.any { it.startsWith("0:42 / ") }, "the times: $text")
+    }
+
     @Test fun aSavedSongShowsTheFilledHeart() = withMini(expanded = false, saved = true) { r ->
         r.settle()
         assertTrue("Unlike" in r.descriptions(), "saved reads Unlike: ${r.descriptions()}")

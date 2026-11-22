@@ -142,7 +142,8 @@ internal sealed interface DesktopCommand {
     data object ClearHistory: Library
     data class SetSleepTimer(val plan:SleepPlan): Playback
     data class AccountWrite(val action:AccountWriteAction):Library
-    data class ToggleSavedTrack(val track:SongItem): Library
+    /** [onlySave]: the menu did not know the saved state, so it offered "Save on this PC"; a saved song stays saved. */
+    data class ToggleSavedTrack(val track:SongItem,val onlySave:Boolean=false): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
     /** Owner, 20 November 2026: the top bar's Refresh button reloads the page on screen from the network. */

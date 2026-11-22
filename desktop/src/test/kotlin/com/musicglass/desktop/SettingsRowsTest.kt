@@ -59,8 +59,9 @@ class SettingsRowsTest {
     @Test fun aboutShowsTheVersion()=withRig(SettingsSection.About){r->
         r.frames()
         val version=checkNotNull(DesktopBuildIdentity.version()){"the build's version resource"}
-        val text=r.scene.renderedText().joinToString(" | ")
-        assertTrue("Version $version · Windows 11 x64" in text,"the version beside the platform: $text")
+        val text=r.scene.renderedText()
+        // Overnight wireframe, 22 November 2026: the name and version lead the Riff card, the platform under them.
+        assertTrue("${DesktopBuildIdentity.displayName} $version" in text&&"Windows 11 x64" in text,"the version and the platform: $text")
     }
 
     /** Owner, 19 November 2026: the phone's rules, so no cache-size slider; the page says what happens instead. */

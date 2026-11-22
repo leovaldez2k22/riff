@@ -50,23 +50,22 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                 when(section) {
                     SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
                     SettingsSection.Appearance->{
-                        item{SettingsCard("Background") {
+                        // Overnight wireframe, 22 November 2026: "Background" once, Glass and Frosted in one card over a live
+                        // preview, and no explanatory sentences (misc plan M1).
+                        item{SettingsCard(null) {
                             RiffSegmentedRow("Background",ShellBackground.entries.map{it.label},
                                 ShellBackground.of(state.shellBackground).ordinal,
-                                {dispatch(DesktopCommand.SetShellBackground(ShellBackground.entries[it].key))},"settings_shell_background",
-                                description="The artwork wash spreads the song's colours over the whole window. The dark glow keeps it darker.")
+                                {dispatch(DesktopCommand.SetShellBackground(ShellBackground.entries[it].key))},"settings_shell_background")
                         }}
-                        item{RiffBentoPair({ m->SettingsCard("Glass",m) {
-                            RiffText("How much the glass bends what's behind it.",color=RiffColors.muted,maxLines=2)
+                        item{SettingsCard("Glass") {
+                            GlassPreview()
                             RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
                                 Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})
-                        }},{m->SettingsCard("Frosted",m) {
                             RiffSwitchRow("Frosted glass",state.frostedGlass,{dispatch(DesktopCommand.SetFrostedGlass(it))})
                             if(state.frostedGlass)RiffSlider("Frost intensity",state.frostIntensity,0f..1.5f,{dispatch(DesktopCommand.SetFrostIntensity(it))},
                                 Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})
-                        }})}
+                        }}
                         item{SettingsCard("Accent") {
-                            RiffText("Colours actions, switches and selections. Artwork keeps its own colour.",color=RiffColors.muted,maxLines=3)
                             FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
                                 AccentPreset.entries.forEach{preset->AccentSwatch(preset,preset.key==state.accent){dispatch(DesktopCommand.SetAccent(preset.key,state.accentTint))}}
                             }
@@ -75,18 +74,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{RiffBentoPair({m->SettingsCard("Motion",m) {
                             RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
                             RiffSegmentedRow("Calm transitions",MotionPace.entries.map{it.key.replaceFirstChar{c->c.uppercase()}},
-                                MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace",
-                                description="Calm by default. Reduced motion takes priority.")
+                                MotionPace.entries.indexOf(motionPaceFrom(state.motionPace)),{dispatch(DesktopCommand.SetMotionPace(MotionPace.entries[it].key))},"motion_pace")
                         }},{m->SettingsCard("Visualizer",m) {
                             RiffSwitchRow("Show visualizer",state.visualizerShown,{dispatch(DesktopCommand.SetVisualizerShown(it))})
-                            RiffText("Bars above the seek bar in the full player.",color=RiffColors.muted,maxLines=3)
                         }})}
                         item{RiffBentoPair({m->SettingsCard("Glass quality",m) {
                             RiffSegmentedRow("Glass quality",GlassQuality.entries.map{it.name},state.glassQuality.ordinal,
                                 {dispatch(DesktopCommand.SetGlassQuality(GlassQuality.entries[it]))},"settings_glass_quality")
                         }},{m->SettingsCard("Home",m) {
                             RiffSwitchRow("Mood filters",state.moodFiltersEnabled,{dispatch(DesktopCommand.SetMoodFilters(it))})
-                            RiffText("Show mood photographs behind Home. Category tabs remain available.",color=RiffColors.muted,maxLines=3)
                         }})}
                     }
                     SettingsSection.Lyrics->{
@@ -114,10 +110,14 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         }}
                     }
                     SettingsSection.Sound->{
-                        item{SettingsCard("Blends & playback") {
+                        // Overnight wireframe, 22 November 2026: the blend's choices show only while it is on, and the link to
+                        // the Playback page became cards that say what each setting is now.
+                        item{SettingsCard(null) {
                             TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
-                            RiffLink("Playback tools, silence & streaming",{section=SettingsSection.Playback})
                         }}
+                        item{RiffBentoPair({m->SettingsLinkCard("Silence",when{state.skipAllSilence->"Skipped everywhere";state.skipEndSilence->"Skipped at song ends";else->"Off"},m){section=SettingsSection.Playback}},
+                            {m->SettingsLinkCard("Streaming","${state.unmeteredQuality.name} quality"+if(state.dataSaver)" · Data saver" else "",m){section=SettingsSection.Playback}})}
+                        item{SettingsLinkCard("Speed and sleep timer","On the Playback page"){section=SettingsSection.Playback}}
                         item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         item{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
@@ -125,8 +125,9 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
                             if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
                                 Modifier.width(RiffDesktop.sliderWidth),step=10f,valueText={"${it.roundToInt()}%"})
-                            RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
-                            RiffText("Normalization attenuates known provider loudness. Unknown and local recordings keep their level.",color=RiffColors.muted,maxLines=3)
+                            RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
+                                RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
+                            }
                         }}
                     }
                     SettingsSection.Playback->{
@@ -148,10 +149,11 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         }
                     }
                     SettingsSection.Privacy->{
-                        item{SettingsCard("Library") {RiffLink("Blocked songs and Sing storage",{section=SettingsSection.Library})}}
-                        item{RiffLink("Scrobbling",{section=SettingsSection.Scrobbling})}
+                        // Overnight wireframe, 22 November 2026: Scrobbling gets a card beside Blocked songs, each with its state.
+                        // The Search card went: it was a second switch for "Public search suggestions" in the history card.
+                        item{RiffBentoPair({m->SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}",m){section=SettingsSection.Library}},
+                            {m->SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"},m){section=SettingsSection.Scrobbling}})}
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
-                        item{SettingsCard("Search") {RiffSwitchRow("Provider suggestions",state.searchSuggestionsEnabled,{dispatch(DesktopCommand.SetSearchSuggestions(it))})}}
                         item{RiffText("Mood photographs send mood words to Openverse and Wikimedia Commons. Image attribution appears on the mood header. Lyrics lookup sends the playing track’s title, artist, album and duration to the approved lyrics services.",color=RiffColors.muted,maxLines=8)}
                     }
                     SettingsSection.Desktop->{
@@ -163,19 +165,29 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     }
                     SettingsSection.Shortcuts->items(ShortcutRegistry.helpRows()){(label,keys)->SettingsCard(label){RiffText(keys,color=RiffColors.muted)}}
                     SettingsSection.About->{
+                        // Overnight wireframe, 22 November 2026: the Riff card leads, with the logo and the version; the
+                        // shortcuts and Diagnostics are cards; the notes are the desktop's own, for listeners.
+                        item{SettingsCard(null){
+                            val version=remember{DesktopBuildIdentity.version()}
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                                androidx.compose.foundation.Image(RiffIcons.Logo,null,Modifier.size(RiffRevamp.aboutLogo))
+                                Column(Modifier.weight(1f)) {
+                                    RiffText(listOfNotNull(DesktopBuildIdentity.displayName,version).joinToString(" "),style=RiffText.sectionHeading,modifier=Modifier.testTag("about_version"))
+                                    RiffText(DesktopBuildIdentity.platformName,color=RiffColors.muted)
+                                }
+                                // PLAN.md Task 11.5 switches updating on; until then the button is shown but cannot be pressed.
+                                RiffTooltip("Updates are not switched on yet") {
+                                    RiffButton("Check for updates",{},emphasis=ButtonEmphasis.Secondary,enabled=false)
+                                }
+                            }
+                        }}
                         item{SettingsCard("On this desktop") {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
-                            RiffLink("Keyboard shortcuts",{section=SettingsSection.Shortcuts})
                         }}
-                        item{SettingsCard(DesktopBuildIdentity.displayName){
-                            // Overnight walk, 22 November 2026: About named the platform but never the version.
-                            val version=remember{DesktopBuildIdentity.version()}
-                            RiffText(listOfNotNull(version?.let{"Version $it"},DesktopBuildIdentity.platformName).joinToString(" · "),
-                                color=RiffColors.muted,modifier=Modifier.testTag("about_version"))
-                            RiffLink("Diagnostics",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))})
-                        }}
+                        item{RiffBentoPair({m->SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut"),m){section=SettingsSection.Shortcuts}},
+                            {m->SettingsLinkCard("Diagnostics","Audio now and a report",m){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}})}
                         item{WhatsNew()}
                     }
                 }
@@ -211,8 +223,45 @@ private fun accentName(preset:AccentPreset)=when(preset){
     }
 }
 
-@Composable private fun SettingsCard(title:String,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
+@Composable private fun SettingsCard(title:String?,modifier:Modifier=Modifier,content:@Composable ColumnScope.()->Unit) {
     RiffSectionCard(title,modifier.riseIn(0),LocalSettingsTint.current,content)
+}
+
+private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleService.ListenBrainz->"ListenBrainz";else->"Last.fm"}
+
+/** A card that opens another settings page, saying what its setting is now (overnight wireframe, 22 November 2026). */
+@Composable internal fun SettingsLinkCard(title:String,value:String,modifier:Modifier=Modifier,onClick:()->Unit) {
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
+    Row(modifier.fillMaxWidth().riseIn(0).riffGlass(RiffGlassRole.Card,shape)
+        .background(LocalSettingsTint.current.copy(alpha=RiffRevamp.cardTint),shape)
+        .riffClickable(label="$title, $value",onClick=onClick).padding(RiffSpace.block).testTag("settings_link:$title"),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+        Column(Modifier.weight(1f)) {
+            RiffText(title,style=RiffText.rowTitle)
+            RiffText(value,color=RiffColors.muted,maxLines=1)
+        }
+        RiffIcon(RiffIcons.ChevronRight,tint=RiffColors.muted)
+    }
+}
+
+/** A glass pill over the playing song's artwork and the accent colours, drawn with the settings above it. */
+@Composable private fun GlassPreview() {
+    val host=LocalDesktopHost.current
+    val track=host?.state?.collectAsState()?.value?.currentTrack
+    val surfaces=rememberSurfaceBackdrops(1)
+    val shape=androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
+    Box(Modifier.fillMaxWidth().height(RiffRevamp.glassPreviewHeight).clip(shape).testTag("glass_preview"),contentAlignment=Alignment.Center) {
+        Box(Modifier.matchParentSize().kyantBackdropSource(surfaces.parts[0])) {
+            Row(Modifier.matchParentSize()) {AccentPreset.entries.forEach{Box(Modifier.weight(1f).fillMaxHeight().background(Color(it.ui)))}}
+            if(track!=null&&track.artworkKey!=null)Box(Modifier.matchParentSize().trackArtwork(track))
+        }
+        CompositionLocalProvider(LocalSurfaceBackdrops provides surfaces) {
+            Row(Modifier.riffGlass(RiffGlassRole.Pill,CircleShape).padding(horizontal=RiffSpace.block,vertical=RiffSpace.item),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                RiffIcon(RiffIcons.Play,tint=RiffColors.white);RiffText("Glass",style=RiffText.rowTitle,color=RiffColors.white)
+            }
+        }
+    }
 }
 
 @Composable internal fun OutputDeviceControls(selected:String?,devices:OutputDeviceState,dispatch:HostCommandSink) {
@@ -225,16 +274,18 @@ private fun accentName(preset:AccentPreset)=when(preset){
             if(devices.enumerated)"Selected device is unavailable. Riff will wait for it when you play."else "An audio output is saved. Refresh to see available devices.",color=RiffColors.muted,maxLines=3)
         RiffButton(if(devices.loading)"Refreshing outputs…"else "Refresh audio outputs",{dispatch(DesktopCommand.RefreshOutputDevices)},emphasis=ButtonEmphasis.Secondary,enabled=!devices.loading)
         devices.error?.let{RiffText(it,color=RiffColors.muted,maxLines=3)}
-        RiffText("Uses Windows shared mode. Changing output briefly pauses playback and restores the last heard position.",color=RiffColors.muted,maxLines=4)
     }
 }
 
 @Composable internal fun RouteOptions(resume:Boolean,mute:Boolean,dispatch:HostCommandSink){
     SettingsCard("Output behavior"){
-        RiffSwitchRow("Resume when the output comes back",resume,{dispatch(DesktopCommand.SetRouteOptions(it,mute))})
-        RiffText("Only the same device, within ten minutes, after Riff paused it. Manual playback changes cancel the wait.",color=RiffColors.muted,maxLines=4)
-        RiffSwitchRow("Pause on mute",mute,{dispatch(DesktopCommand.SetRouteOptions(resume,it))})
-        RiffText("Windows output mute or zero volume pauses. Unmuting resumes what the mute paused, with no time limit, unless you changed playback.",color=RiffColors.muted,maxLines=4)
+        // Misc plan M1: one line per switch; what it does is the row's tooltip.
+        RiffTooltip("The same device, within ten minutes, after Riff paused it") {
+            RiffSwitchRow("Resume when the output comes back",resume,{dispatch(DesktopCommand.SetRouteOptions(it,mute))})
+        }
+        RiffTooltip("Muting Windows pauses; unmuting resumes") {
+            RiffSwitchRow("Pause on mute",mute,{dispatch(DesktopCommand.SetRouteOptions(resume,it))})
+        }
     }
 }
 

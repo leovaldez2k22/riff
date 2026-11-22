@@ -16,7 +16,7 @@ class DjUiTest {
  @Test fun showsCoveragePreviewModesAndLocalOnlyDisclosureWithoutAnalysing():Unit=withOffscreenUi{ui->
   val actions=mutableListOf<DesktopCommand>();val scene=ImageComposeScene(800,600,Density(1f),ui){RiffTheme(true){DjOrderPanel(djUiFixture(),DjMode.WindDown,{actions+=it})}}
   try{repeat(6){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)};val text=scene.renderedText()
-   assertTrue(text.contains("Steady"));assertTrue(text.contains("Build up"));assertTrue(text.contains("Wind down"));assertTrue(text.any{it.contains("3 of 4 songs analysed")});assertTrue(text.any{it.contains("completed downloads only")});assertTrue(text.any{it.contains("Stays in place")});assertTrue(text.contains("Apply DJ order"));assertTrue(actions.isEmpty())
+   assertTrue(text.contains("Steady"));assertTrue(text.contains("Build up"));assertTrue(text.contains("Wind down"));assertTrue(text.any{it.contains("3 of 4 songs analysed")});assertFalse(text.any{it.contains("completed downloads only")},"misc plan M1: the explanation is the Analyse tooltip");assertTrue(text.any{it.contains("Stays in place")});assertTrue(text.contains("Apply DJ order"));assertTrue(actions.isEmpty())
   }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
  @Test fun analysisHeldForPlaybackHasStopAndNoApply():Unit=withOffscreenUi{ui->
