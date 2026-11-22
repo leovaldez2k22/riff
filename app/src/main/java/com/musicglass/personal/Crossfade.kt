@@ -277,7 +277,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     private var handoff=false
     internal val owner=CrossfadeOwner()
     private var visualBlend:SongCrossfade?=null
-    private var activeTail:ExoPlayer?=null
+    private var activeTail:ExoPlayer?=null; private var blendSeq=0L
     private var expectedTransition:String?=null
     private var expectedSeek:String?=null
     /** Automix plan 3.4: each source's usual seek delay, from this service's blends. */
@@ -362,13 +362,14 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         latePlan: (() -> SmartPlan?)? = null) {
         var plan = firstPlan; var fadeMs = firstFadeMs; var endMs = firstEndMs
         var entryMs = plan?.incomingStartMs ?: 0L
+        val nextId = main.nextMediaItemIndex.takeIf { it >= 0 }?.let { main.getMediaItemAt(it).mediaId }
         // A copy that cannot be built is a skipped blend, not a failure of the service that plays.
         val (tail, releaseTail) = try { createTail() } catch (e: CancellationException) { throw e }
             catch (e: Exception) { log("crossfade_skipped reason=tail_unavailable type=${e::class.simpleName}"); return }
-        activeTail=tail
+        activeTail=tail; val myBlend=++blendSeq
         log("crossfade_tail_created")
-        // Asked again at every step up to the handoff: the user may turn repeat-one or the sleep timer on at any time.
-        fun abandoned()=itemKey(main)!=key || !main.playWhenReady || sleepActive() || main.repeatMode==Player.REPEAT_MODE_ONE
+        // Asked again at every step up to the handoff: the user may turn repeat-one, sleep timer, or change next track.
+        fun abandoned()=itemKey(main)!=key || !main.playWhenReady || sleepActive() || main.repeatMode==Player.REPEAT_MODE_ONE || main.nextMediaItemIndex.let { it<0 || main.getMediaItemAt(it).mediaId!=nextId }
         var grant:CrossfadeOwner.Grant?=null
         try {
             tail.volume = 0f
@@ -576,15 +577,14 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         catch (e: Exception) { log("crossfade_failed type=${e::class.simpleName}") }
         finally {
             runCatching { tail.volume=0f }
-            // 4.2: a blend still mixing when it ends early stops adding deck B; one that finished has nothing to drop.
-            deck?.abandon()
-            lanes(null,null)
-            if(plan?.echo!=null) echo?.invoke(null)
+            // M3 M4: only clear shared deck, lanes, echo and expected-transition if no newer blend has started.
+            if (blendSeq == myBlend) {
+                deck?.abandon(); lanes(null,null); if(plan?.echo!=null) echo?.invoke(null)
+                expectedTransition=null; expectedSeek=null
+            }
             // Only a blend that still holds the level puts it back; cancel() may already have, once.
             owner.release(grant)?.let {clearVisualBlend();main.volume=it}
             if(activeTail===tail) activeTail=null
-            expectedTransition=null
-            expectedSeek=null
             runCatching { tail.stop() }
             runCatching { releaseTail() }
             runCatching { tail.release() }

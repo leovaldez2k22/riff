@@ -403,19 +403,25 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
     private fun prepare() {
         val s = store() ?: return
         val generation = s.generation.value
-        if (generation != openedGeneration) { opened.clear(); missing.clear(); openedGeneration = generation }
+        if (generation != openedGeneration) {
+            opened.clear(); missing.clear()
+            loading.values.forEach { it.cancel() }; loading.clear()
+            openedGeneration = generation
+        }
         opened.keys.retainAll(wanted.toSet())
         for (id in wanted) {
             if (opened.containsKey(id) || id in missing || loading.containsKey(id)) continue
-            loading[id] = loader.launch {
+            lateinit var job: Job
+            job = loader.launch {
                 try {
                     val track = s.open(id)
                     // A generation that moved meanwhile (an instrumental added or removed) is opened again next time.
                     if (s.generation.value == generation && openedGeneration == generation) {
                         if (track != null) opened[id] = track else missing += id
                     }
-                } finally { loading.remove(id) }
+                } finally { loading.remove(id, job) }
             }
+            loading[id] = job
         }
     }
 

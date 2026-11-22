@@ -106,6 +106,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     }
     /** Whether [envelopes] were read for Automix, with the beat model. */
     @Volatile private var envelopesWithModel: Boolean? = null
+    /** Bumped on mode switch so in-flight Smart analyses never poison Automix's cache (M3 M5). */
+    @Volatile private var analysisEpoch = 0
     /** Each song's analysis, kept on the phone so it is decoded once (engine report, stage A). */
     private val analysisStore = AnalysisStore.get(context)
     /** Automix plan 2.8 (Riff+, Automix): each song's whole-song structure, read with its analysis; absent where none is kept. */
@@ -131,7 +133,8 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         val model = mode == BlendMode.Automix && Edition.plus
         // Automix plan 1.8: only Automix reads beats; Smart and the silence skip build no onsets.
         val beats = mode == BlendMode.Automix
-        if (model != envelopesWithModel) { envelopes.clear(); failures.clear(); partialBytes.clear(); envelopesWithModel = model }
+        if (model != envelopesWithModel) { analysisEpoch++; envelopes.clear(); failures.clear(); partialBytes.clear(); envelopesWithModel = model }
+        val epoch = analysisEpoch
         val wanted = smart || part == "tail" && boostPrefs.getBoolean(SKIP_END_SILENCE_KEY, false)
         if (!wanted) return
         // Automix plan 1.5: a read that failed is tried again a minute later, twice.
@@ -140,6 +143,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
         failed?.let { failures[key] = it.copy(atMs = Long.MAX_VALUE) }
         envelopes[key] = null
         scope.launch(runtime.dispatchers.io) {
+            if (epoch != analysisEpoch) return@launch
             if (smart && item.mediaId !in classical) classical[item.mediaId] =
                 AppContainer.get(context).encoreGenres.cached(artistNames(item.mediaMetadata.artist?.toString())).values.any(::classicalGenres)
             if (model && item.mediaId !in songs) Edition.songStructure(context, item.mediaId)?.let { songs[item.mediaId] = it }
@@ -151,6 +155,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 ?.takeIf { part == "head" || !onPhone || !shortLocalTail(it) }
                 // Automix plan 2.6: read again once Sing has kept the song's instrumental, for where it is sung.
                 ?.takeIf { it.vocalDb != null || !Edition.hasVocals(context, item.mediaId) }?.let {
+                if (epoch != analysisEpoch) return@launch
                 envelopes[key] = it; origins[key] = "store"; envelopes.remove("$key$PARTIAL_KEY_SUFFIX")
                 events.append("automix_analysis part=$part found=1 source=store"); return@launch
             }
@@ -185,6 +190,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
                 part == "tail" -> TrackAnalysis.envelope(context, local!!, -ANALYSIS_LOCAL_TAIL_MS, ANALYSIS_LOCAL_TAIL_MS, model, beats, item.mediaId)
                 else -> TrackAnalysis.envelope(context, local!!, 0, ANALYSIS_HEAD_MS, model, beats, item.mediaId)
             }
+            if (epoch != analysisEpoch) return@launch
             envelopes[key] = envelope
             if (envelope == null) failed(key) else failures.remove(key)
             if (envelope != null) { origins[key] = if (cached != null) "cache" else "file"; envelopes.remove("$key$PARTIAL_KEY_SUFFIX") }

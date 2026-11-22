@@ -84,7 +84,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     /** The item this class put in place of a failed one. Its arrival is not a new play. */
     var replacement: MediaItem? = null
     /** Entries added by recommendations. Only these may be passed over when they cannot be played. */
-    private val autoEntries = hashSetOf<String>()
+    private val autoEntries = ConcurrentHashMap.newKeySet<String>()
     /** The stream resolved for each queue entry, by entry id (4.2): not by the whole MediaItem, whose hash covers its metadata. */
     private val resolvedStreams = ConcurrentHashMap<String, ProviderStream>()
     private var radioJob: Job? = null

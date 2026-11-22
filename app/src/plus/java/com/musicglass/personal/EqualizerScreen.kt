@@ -162,7 +162,7 @@ import kotlin.math.roundToInt
     val current by rememberUpdatedState(x to y)
     val description = string(R.string.eq_tone_position, eqStepLabel(x), eqStepLabel(y))
     val steps = EqLayout.TONE_STEPS; val count = steps * 2 + 1
-    Canvas(Modifier.fillMaxWidth().aspectRatio(1f).padding(vertical = RiffSpace.item).testTag("equalizer_tone_pad")
+    Canvas(Modifier.fillMaxWidth().padding(vertical = RiffSpace.item).aspectRatio(1f).testTag("equalizer_tone_pad")
         .semantics { contentDescription = description }
         .pointerInput(Unit) {
             fun stepAt(position: Offset): Pair<Int, Int> {

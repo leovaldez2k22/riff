@@ -158,29 +158,42 @@ internal object SongStructureReader {
         } ?: return null
         if (durationMs <= 0) return null
         if (durationMs > SONG_MAX_MS) return SongStructure.none(durationMs)
-        var builder: EnvelopeBuilder? = null
-        var mono = FloatArray(0); var n = 0; var rate = 0; var startMs = 0L
-        val frames = ArrayList<DoubleArray?>()
-        val decoded = TrackAnalysis.window(context, Uri.fromFile(audio), 0.0, durationMs) { r, channels, at ->
-            rate = r; startMs = at
-            val b = EnvelopeBuilder(r, channels, at, beats = false).also { builder = it }
-            val chroma = ChromaBuilder(r, channels) { i, c -> while (frames.size < i) frames += null; frames += c }
-            // One channel for the model, sized from the file's length: about 40 MB for four minutes at 44.1 kHz.
-            mono = FloatArray((r * (durationMs / 1_000.0)).toInt())
-            PcmSink { samples, count ->
-                b.add(samples, count); chroma.add(samples, count)
-                var i = 0
-                while (i + channels <= count && n < mono.size) {
-                    var m = 0f
-                    for (c in 0 until channels) m += samples[i + c] / 32768f
-                    mono[n++] = m / channels; i += channels
+        return try {
+            var builder: EnvelopeBuilder? = null
+            var mono = FloatArray(0); var n = 0; var startMs = 0L
+            val frames = ArrayList<DoubleArray?>()
+            val decoded = TrackAnalysis.window(context, Uri.fromFile(audio), 0.0, durationMs) { r, channels, at ->
+                startMs = at
+                val b = EnvelopeBuilder(r, channels, at, beats = false).also { builder = it }
+                val chroma = ChromaBuilder(r, channels) { i, c -> while (frames.size < i) frames += null; frames += c }
+                // M3 M8: downsample streaming to MODEL_RATE so a 12-min 48 kHz song holds ~63 MB instead of ~200 MB.
+                mono = FloatArray((MODEL_RATE * (durationMs / 1_000.0)).toInt() + 1)
+                val step = r.toDouble() / MODEL_RATE
+                var pos = 0.0; var acc = 0f; var accCount = 0
+                PcmSink { samples, count ->
+                    b.add(samples, count); chroma.add(samples, count)
+                    var i = 0
+                    while (i + channels <= count && n < mono.size) {
+                        var m = 0f
+                        for (c in 0 until channels) m += samples[i + c] / 32768f
+                        i += channels
+                        acc += m / channels; accCount++
+                        pos += 1.0
+                        if (pos >= step) {
+                            val avg = acc / accCount
+                            acc = 0f; accCount = 0
+                            while (pos >= step && n < mono.size) { pos -= step; mono[n++] = avg }
+                        }
+                    }
                 }
-            }
-        } ?: return null
-        val envelope = builder?.build(decoded) ?: return null
-        if (n < mono.size - rate) mono = mono.copyOf(n)
-        val grid = modelBeats(mono, rate, startMs, model)?.let { bassChecked(it, envelope) }
-        return readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb, peakDb = envelope.peakDb), ChromaFrames(startMs, frames))
+            } ?: return null
+            val envelope = builder?.build(decoded) ?: return null
+            if (n < mono.size - MODEL_RATE) mono = mono.copyOf(n)
+            val grid = modelBeats(mono, MODEL_RATE, startMs, model)?.let { bassChecked(it, envelope) }
+            readStructure(TrackEnvelope(envelope.startMs, envelope.loudnessDb, envelope.lowDb, envelope.durationMs, grid, envelope.kDb, peakDb = envelope.peakDb), ChromaFrames(startMs, frames))
+        } catch (_: OutOfMemoryError) {
+            null
+        }
     }
 }
 

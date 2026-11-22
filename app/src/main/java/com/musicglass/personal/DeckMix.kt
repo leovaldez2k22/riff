@@ -226,7 +226,10 @@ internal class DeckOutput(val log: (String) -> Unit = {}) {
 
     /** The blend is given up (the player stopped or failed while a track was held): the held track is released. */
     fun abandon() {
-        val keep = synchronized(lock) { armed = null; plan = null; held.also { held = null } } ?: return
+        val keep = synchronized(lock) {
+            armed = null; plan = null; track?.cancelFeed()
+            held.also { held = null }
+        } ?: return
         log("deck_mix_abandoned reason=released"); keep.realRelease()
     }
 
@@ -477,6 +480,9 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
         return wrote
     }
 
+    /** Called under [lock] by [DeckOutput.abandon]: stops any pending deck-feeder silence before [streamBase]. */
+    fun cancelFeed() { if (mode == Mode.REISSUED && realWritten < streamBase) streamBase = realWritten; dropping = 0L }
+
     /** While held, and until the incoming song's place, deck B alone keeps the track fed, 5 ms at a time. */
     private fun startFeeder() {
         if (feeder?.isAlive == true) return
@@ -485,7 +491,7 @@ internal class DeckTrack(attributes: android.media.AudioAttributes, format: andr
             val chunk = ShortArray(step * channels)
             while (true) {
                 val wrote = synchronized(lock) {
-                    val feeding = mode == Mode.HELD || (mode == Mode.REISSUED && (!streamStarted || realWritten < streamBase))
+                    val feeding = output.plan != null && (mode == Mode.HELD || (mode == Mode.REISSUED && (!streamStarted || realWritten < streamBase)))
                     if (!feeding) return@Thread
                     val frames = if (mode == Mode.REISSUED && streamStarted) minOf(step.toLong(), streamBase - realWritten).toInt() else step
                     java.util.Arrays.fill(chunk, 0, frames * channels, 0)
