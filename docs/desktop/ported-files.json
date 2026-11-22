@@ -2178,6 +2178,12 @@
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/MusicCookieRotation.kt",
       "portedFrom": "04db2e1d8b48064135d0cea0f126aa6df5af6b16",
       "note": "D24: successful YouTube responses, five rotating cookies only and no deletions. A generation-fenced private worker event and the DPAPI vault replace Android's WebView CookieManager persistence."
+    },
+    {
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/PreprocessedPlayerCache.kt",
+      "android": "app/src/main/java/com/musicglass/personal/PreprocessedPlayerCache.kt",
+      "portedFrom": "93814acbcc769b9572810b586d8a2843e75a7350",
+      "note": "Ported 23 November 2026 (night): copied with the solver-process wording adapted; attached in DesktopProvider.prepareCipher."
     }
   ]
 }
