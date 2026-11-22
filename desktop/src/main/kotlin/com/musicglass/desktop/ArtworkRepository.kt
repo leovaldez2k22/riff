@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import kotlinx.coroutines.future.await
 import com.musicglass.data.TrackRecord
 import androidx.compose.ui.graphics.ImageBitmap
 import java.io.File
@@ -131,7 +132,9 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     }}
     /** Memory-only fast path for moving the same artwork between desktop surfaces. */
     fun cachedBitmap(key:String):ImageBitmap?=synchronized(bitmaps){bitmaps[key]?.first}
-    suspend fun bitmap(key:String):ImageBitmap?=withContext(dispatcher){
+    /** The cover at full size; a cached file that will not decode is removed (audit W12), so it can be fetched again. */
+    suspend fun bitmap(key:String):ImageBitmap?=checkedDecode(key){decodeBitmap(key)}
+    private suspend fun decodeBitmap(key:String):ImageBitmap?=withContext(dispatcher){
         synchronized(bitmaps){bitmaps[key]?.let{return@withContext it.first}}
         val metadata=metadata(key)?:return@withContext null
         val image=ImageIO.createImageInputStream(File(metadata.path)).use{stream->
@@ -145,7 +148,8 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     }
     /** A decoded size is part of the memory key; high-resolution player art cannot reuse a thumbnail. */
     fun cachedBitmap(key:String,pixels:Int):ImageBitmap?=synchronized(bitmaps){bitmaps["$key@$pixels"]?.first}
-    suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
+    suspend fun bitmap(key:String,pixels:Int):ImageBitmap?=checkedDecode(key){decodeBitmap(key,pixels)}
+    private suspend fun decodeBitmap(key:String,pixels:Int):ImageBitmap?=withContext(dispatcher){
         require(pixels in 64..2048)
         val cacheKey="$key@$pixels"
         synchronized(bitmaps){bitmaps[cacheKey]?.let{return@withContext it.first}}
@@ -166,14 +170,37 @@ internal class ArtworkRepository(private val directory:File,private val incoming
         synchronized(bitmaps){while(memoryBytes+bytes>32L*1024*1024&&bitmaps.isNotEmpty()){val first=bitmaps.keys.first();memoryBytes-=bitmaps.remove(first)!!.second};bitmaps.put(cacheKey,bitmap to bytes)?.let{memoryBytes-=it.second};memoryBytes+=bytes}
         bitmap
     }
+    /*
+     * Audit W12 (22 November 2026): a damaged cover file counted as cached forever: its decode failed on every visit and
+     * nothing replaced it. A decode that fails (with the file there) now removes the entry, and the next obtain fetches it.
+     */
+    private suspend fun checkedDecode(key:String,decode:suspend()->ImageBitmap?):ImageBitmap? {
+        val image=try{decode()}catch(cancel:kotlinx.coroutines.CancellationException){throw cancel}catch(error:Exception){invalidate(key);throw error}
+        if(image==null)invalidate(key)
+        return image
+    }
+    /** True when [key]'s files were there and are now removed. */
+    suspend fun invalidate(key:String):Boolean=withContext(dispatcher){
+        if(!key.matches(Regex("[0-9a-f]{64}")))return@withContext false
+        val image=File(directory,"$key.png");if(!image.isFile)return@withContext false
+        synchronized(bitmaps){bitmaps.keys.filter{it==key||it.startsWith("$key@")}.forEach{memoryBytes-=bitmaps.remove(it)!!.second}}
+        image.delete();File(directory,"$key.json").delete();true
+    }
+    /** Audit W13: a cached cover's width, read on the artwork threads rather than the UI's. */
+    suspend fun width(key:String):Int?=withContext(dispatcher){metadata(key)?.width}
     private fun boundedFile(file:File):ByteArray{require(file.length() in 1..16L*1024*1024);return file.inputStream().use{it.readNBytes(16*1024*1024+1)}.also{require(it.size<=16*1024*1024)}}
-    private fun download(initial:URI):ByteArray {
+    /*
+     * Audit W10 (22 November 2026): the cover request was waited for with a blocking get, which cancelling the screen
+     * could not stop, so two covers already scrolled away held both artwork slots for up to 25 s. The wait now suspends
+     * (freeing its slot) and a cancelled wait cancels the request.
+     */
+    private suspend fun download(initial:URI):ByteArray {
         networkFetches.incrementAndGet()
         var uri=initial
         repeat(5){
             val host=uri.host?.lowercase().orEmpty();require(uri.scheme=="https"&&uri.userInfo==null&&listOf("ytimg.com","ggpht.com","googleusercontent.com").any{host==it||host.endsWith(".$it")}){"Unsupported artwork host"}
             val exchange=http.sendAsync(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(20)).GET().build(),HttpResponse.BodyHandler<ByteArray>{BoundedMediaBody(16L*1024*1024)})
-            val response=try{exchange.get(25,java.util.concurrent.TimeUnit.SECONDS)}catch(error:Exception){exchange.cancel(true);throw error}
+            val response=try{kotlinx.coroutines.withTimeout(25_000){exchange.await()}}catch(error:Throwable){exchange.cancel(true);throw error}
             if(response.statusCode() in 300..399){uri=uri.resolve(response.headers().firstValue("Location").orElseThrow());return@repeat}
             check(response.statusCode()==200){"Cover request failed (${response.statusCode()})"};return response.body()
         }
