@@ -41,6 +41,9 @@ internal fun SweptPlayerLyric(text: String, parts: List<LyricPart>, style: TextS
         }
     }
     val lit = RiffColors.white.copy(alpha = RiffImmersive.lyricAlpha)
+    // Audit O3 (22 November 2026): every sung word redrew the whole line through its own clip on every frame. The sung
+    // words now share one clip, rebuilt only when that set changes; only the word being sung draws on its own.
+    val sung = remember(words) { SungClip() }
     BasicText(text, style = style.copy(color = RiffColors.white.copy(alpha = RiffImmersive.lyricSweepDim)), maxLines = 1,
         overflow = TextOverflow.Ellipsis, onTextLayout = { layout = it },
         modifier = modifier.drawWithContent {
@@ -48,21 +51,29 @@ internal fun SweptPlayerLyric(text: String, parts: List<LyricPart>, style: TextS
             val measured = layout ?: return@drawWithContent
             val now = position()
             val soft = RiffLyrics.sweepEdge.toPx()
+            var signature = 0L
+            words.forEachIndexed { index, word -> if (playerLyricSweep(word.part, now) >= 1f) signature = signature * 31 + index + 1 }
+            if (signature != sung.signature) {
+                sung.signature = signature
+                sung.path = Path().apply { words.forEach { if (playerLyricSweep(it.part, now) >= 1f) addPath(it.path) } }
+            }
+            if (signature != 0L) clipPath(sung.path) { drawText(measured, color = lit) }
             for (word in words) {
                 val fraction = playerLyricSweep(word.part, now)
-                if (fraction <= 0f) continue
+                if (fraction <= 0f || fraction >= 1f) continue
                 val bounds = word.bounds
-                val brush = if (fraction >= 1f) null else {
+                val brush = run {
                     val edge = if (word.rtl) bounds.right - bounds.width * fraction else bounds.left + bounds.width * fraction
                     if (word.rtl) Brush.horizontalGradient(listOf(Color.Transparent, lit), startX = edge - soft / 2, endX = edge + soft / 2)
                     else Brush.horizontalGradient(listOf(lit, Color.Transparent), startX = edge - soft / 2, endX = edge + soft / 2)
                 }
-                clipPath(word.path) {
-                    if (brush == null) drawText(measured, color = lit) else drawText(measured, brush = brush)
-                }
+                clipPath(word.path) { drawText(measured, brush = brush) }
             }
         })
 }
+
+/** The sung words' shared clip, and which words it holds. */
+private class SungClip { var signature = 0L; var path = Path() }
 
 private class SweptWord(val part: LyricPart, val path: Path, val bounds: Rect, val rtl: Boolean)
 

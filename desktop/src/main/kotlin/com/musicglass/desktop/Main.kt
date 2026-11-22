@@ -213,13 +213,14 @@ fun main(rawArgs: Array<String>) {
                         windowState.placement=WindowPlacement.Floating
                         withFrameNanos { }
                         val (miniWidth,miniHeight)=miniSizeFor(miniGeometry,mode)!!
-                        windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
                         // Coming from the main window, the mini-player returns to where it was last left, kept on screen.
+                        // Audit W15 (22 November 2026): its size is kept on screen too; it used to keep only the position.
                         val miniX=miniGeometry.miniX;val miniY=miniGeometry.miniY
                         if((leaving==WindowMode.Main||leaving==null)&&miniX!=null&&miniY!=null){
                             val place=windowStateManager.clampToScreenWorkArea(miniX.toInt(),miniY.toInt(),miniWidth.toInt(),miniHeight.toInt())
+                            windowState.size=DpSize(place.width.dp,place.height.dp)
                             windowState.position=WindowPosition(place.x.dp,place.y.dp)
-                        }
+                        }else windowState.size=DpSize(miniWidth.dp,miniHeight.dp)
                     }
                     appliedWindowMode=mode
                 }
