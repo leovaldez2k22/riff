@@ -110,6 +110,38 @@ class KeyboardAndMotionAuditTest {
         assertEquals(sixth, ws.focused()?.let(::name), "Shift+Tab returns to the previous control")
     }
 
+    /**
+     * Night plan 5C (23 November 2026): the same walk on every other main page. Each Tab stop has a name and is not
+     * hidden, the walk moves through several controls, and Shift+Tab steps back to the stop before.
+     */
+    @Test fun everyMainPageWalksByTabWithNamedStopsAndShiftTabStepsBack() {
+        val pages = listOf(WorkspaceRoute.Library, WorkspaceRoute.Search, WorkspaceRoute.ImportPlaylist, WorkspaceRoute.Downloads,
+            WorkspaceRoute.Diagnostics, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Settings,
+            WorkspaceRoute.Account, WorkspaceRoute.Encore)
+        val problems = mutableListOf<String>()
+        for (route in pages) workspace(reduced = false, route) { ws ->
+            val visited = mutableListOf<String>()
+            repeat(50) {
+                ws.press(Key.Tab)
+                val node = ws.focused() ?: return@repeat
+                val label = name(node)
+                if (label.isBlank()) problems += "$route: a Tab stop has no name at ${node.boundsInRoot}"
+                if (node.config.getOrNull(SemanticsProperties.InvisibleToUser) != null) problems += "$route: Tab stopped on hidden \"$label\""
+                visited += label
+            }
+            if (visited.distinct().size < 5) problems += "$route: Tab reached only ${visited.distinct()}"
+            val before = ws.focused()?.let(::name)
+            ws.press(Key.Tab)
+            ws.scene.sendKeyEvent(KeyEvent(Key.ShiftLeft, KeyEventType.KeyDown))
+            ws.scene.sendKeyEvent(KeyEvent(Key.Tab, KeyEventType.KeyDown, isShiftPressed = true))
+            ws.scene.sendKeyEvent(KeyEvent(Key.Tab, KeyEventType.KeyUp, isShiftPressed = true))
+            ws.scene.sendKeyEvent(KeyEvent(Key.ShiftLeft, KeyEventType.KeyUp)); ws.settle(3)
+            if (ws.focused()?.let(::name) != before) problems += "$route: Shift+Tab did not return to \"$before\""
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     @Test fun everyListedShortcutIsReachableFromTheKeyboardAlone() {
         assertEquals("search", ShortcutRegistry.find(KeyCombo(Key.K, ctrl = true), typing = false)?.id)
         assertEquals("help", ShortcutRegistry.find(KeyCombo(Key.F1), typing = true)?.id, "help opens even while typing")
