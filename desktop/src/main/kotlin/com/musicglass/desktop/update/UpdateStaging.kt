@@ -158,8 +158,12 @@ internal class BoundedArtifactDownloader(private val http: UpdateHttpClient, pri
                     partial = staging.newPartial(offerDigest, size, sha256, etag)
                 } else staging.writeSidecar(partial!!.sidecar, offerDigest, size, sha256, partial!!.etag)
                 val target = partial!!
-                // A blocking socket read ignores cancellation, so a cancel closes the connection to end it at once.
-                val watcher = launch { try { awaitCancellation() } finally { response.close() } }
+                // A blocking socket read ignores cancellation, so a cancel closes the connection to end it at once. The close
+                // runs on the cancelling thread (unconfined, started at once): waiting for a free IO thread could take as
+                // long as the read timeout when the pool is busy, which the full desktop suite showed.
+                val watcher = launch(Dispatchers.Unconfined, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    try { awaitCancellation() } finally { response.close() }
+                }
                 try { RandomAccessFile(target.file, "rw").use { out ->
                     var written = if (append) resumeFrom else 0L
                     out.setLength(written); out.seek(written)
