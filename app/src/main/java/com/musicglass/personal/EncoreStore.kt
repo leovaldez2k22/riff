@@ -175,8 +175,10 @@ internal class EncoreListening(private val write: (scope: String, eventId: Strin
     }
 }
 
-/** Feature 12: how a play ended, from why the player moved on. */
-internal fun encoreEndedBy(transitionReason: Int): Int = when (transitionReason) {
-    androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EncoreEnded.FINISHED
+/** Feature 12: how a play ended, from why the player moved on (and whether Crossfade/Automix/Skip-silence advanced it). */
+internal fun encoreEndedBy(transitionReason: Int, automaticAdvance: Boolean = false): Int = when {
+    automaticAdvance -> EncoreEnded.FINISHED
+    transitionReason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+        transitionReason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EncoreEnded.FINISHED
     else -> EncoreEnded.SKIPPED
 }

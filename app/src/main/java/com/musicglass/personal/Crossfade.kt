@@ -264,7 +264,9 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     /** Automix plan 4.2: shape C's one output; null keeps the two players' handover. */
     private val deck:DeckMixer?=null,
     /** Automix plan 1.11: two songs of one album that run into each other play without a blend, in every mode. */
-    private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},private val log: (String) -> Unit) {
+    private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},
+    /** M3 H3/H4: tells the coordinator before an automatic blend seek so sleep-songs and Encore count it as finished. */
+    private val onAutoAdvance:(String)->Unit={},private val log: (String) -> Unit) {
     private val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
     private val dataSaver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
     private val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
@@ -528,6 +530,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
             var sourceKind="pending"
             val sourceLookup=scope.launch { sourceKind=runCatching { source(incomingItem) }.getOrDefault("unknown") }
             handoff=true
+            onAutoAdvance(expectedTransition!!)
             val sound=SeekToSound(clock(),entryMs)
             try {if(entryMs>0) main.seekTo(main.nextMediaItemIndex,entryMs) else main.seekToNextMediaItem()} finally {handoff=false}
             // The incoming player's lane holds it silent until its new song's first frame, and then sets its level.
@@ -646,6 +649,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
         deck.arm(DeckBlend(startOut*1_000,entryMs*1_000,endMs*1_000))
         lanes(pair.outgoing,pair.incoming)
         handoff=true
+        onAutoAdvance(expectedTransition!!)
         val sound=SeekToSound(clock(),entryMs)
         try {if(entryMs>0) main.seekTo(incomingIndex,entryMs) else main.seekToNextMediaItem()} finally {handoff=false}
         val next=itemKey(main)

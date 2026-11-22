@@ -112,4 +112,43 @@ class CastOwnerChangeTest {
         sync.ownerChanged()
         assertFalse("stop" in speakerCalls)
     }
+
+    @Test fun queueEditWhileCastingWaitsForAsyncRemoveBeforeToppingUp() = runBlocking {
+        // M3 H1: RemoteCastPlayer.removeMediaItems is async; calling topUp() before the removal lands truncates the Cast queue.
+        val localItems = mutableListOf(item("a"), item("b"), item("c"), item("d"))
+        val local = player(localItems, mutableListOf())
+        val held = mutableListOf<MediaItem>()
+        val listeners = mutableListOf<Player.Listener>()
+        var pendingRemove: Pair<Int, Int>? = null
+        val asyncSpeaker = Proxy.newProxyInstance(Player::class.java.classLoader, arrayOf(Player::class.java)) { _, method, args ->
+            when (method.name) {
+                "getMediaItemCount" -> held.size
+                "getMediaItemAt" -> held[args!![0] as Int]
+                "getCurrentMediaItemIndex" -> 0
+                "getCurrentMediaItem" -> held.firstOrNull()
+                "addListener" -> { listeners += args!![0] as Player.Listener; null }
+                "removeListener" -> { listeners -= args!![0] as Player.Listener; null }
+                "setMediaItems" -> { held.clear(); @Suppress("UNCHECKED_CAST") held += args!![0] as List<MediaItem>; null }
+                "addMediaItem" -> { held += args!![0] as MediaItem; null }
+                "removeMediaItems" -> { pendingRemove = (args!![0] as Int) to (args[1] as Int); null }
+                "hashCode" -> 0
+                "equals" -> false
+                else -> null
+            }
+        } as Player
+        val sync = CastSync(scope, { local }, { stream }, {}) {}
+        sync.remote = asyncSpeaker
+        sync.start(local)
+        assertEquals(listOf("yt:a", "yt:b", "yt:c", "yt:d"), held.map { it.mediaId })
+
+        // Insert "x" as Play Next on the phone while casting.
+        localItems.add(1, item("x"))
+        sync.localListener.onTimelineChanged(androidx.media3.common.Timeline.EMPTY, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED)
+        val range = pendingRemove ?: error("expected async removeMediaItems")
+        held.subList(range.first, range.second).clear()
+        pendingRemove = null
+        listeners.forEach { it.onTimelineChanged(androidx.media3.common.Timeline.EMPTY, Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) }
+
+        assertEquals(listOf("yt:a", "yt:x", "yt:b", "yt:c"), held.map { it.mediaId })
+    }
 }

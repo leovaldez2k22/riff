@@ -127,26 +127,29 @@ internal suspend fun addTracksToPlaylist(reader: ProviderCatalogReader, mutation
         shown.targetState = selection.active
         val density = androidx.compose.ui.platform.LocalDensity.current
         val top = WindowInsets.statusBars.getTop(density)
+        val scope = rememberCoroutineScope()
         if (shown.currentState || shown.targetState) androidx.compose.ui.window.Popup(alignment = Alignment.TopCenter,
             offset = androidx.compose.ui.unit.IntOffset(0, top),
             properties = androidx.compose.ui.window.PopupProperties(focusable = false, clippingEnabled = false)) {
             AnimatedVisibility(shown,
                 enter = slideInVertically(GlassMotion.timed(GlassMotion.selectionMs, policy)) { -it } + fadeIn(GlassMotion.timed(GlassMotion.selectionMs, policy)),
                 exit = slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, policy)) { -it } + fadeOut(GlassMotion.exit(GlassMotion.selectionMs, policy))) {
-                SongSelectionBar(selection, provider, playback, onNotice,
+                SongSelectionBar(selection, provider, playback, scope, onNotice,
                     Modifier.padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.item))
             }
         }
     }
 }
 
+internal fun playlistSelectionTracks(tracks: List<ProviderTrack>) = tracks.filter { it.isMusic && !it.isLive }
+
 @Composable private fun SongSelectionBar(selection: SongSelection, provider: YouTubeMusicProvider, playback: PlaybackGateway,
-    onNotice: (String) -> Unit, modifier: Modifier) {
+    scope: kotlinx.coroutines.CoroutineScope, onNotice: (String) -> Unit, modifier: Modifier) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf<List<ProviderTrack>?>(null) }
     picking?.let { PlaylistPicker(it, { picking = null }, onNotice) }
     val count = selection.count
+    val playlistable = playlistSelectionTracks(selection.tracks)
     val shape = RoundedCornerShape(RiffRadius.card)
     // The count has a line of its own, so it never squeezes to one letter's width beside the actions (owner's screenshot).
     Column(modifier.fillMaxWidth().clip(shape).frostedPopupBackground(RiffRadius.card)
@@ -171,14 +174,15 @@ internal suspend fun addTracksToPlaylist(reader: ProviderCatalogReader, mutation
                 scope.launch {
                     val songs = picks.filter { !it.isLive && it.isMusic }
                     val count = withContext(Dispatchers.IO) { OfflineMusicStore.get(context).enqueueSongs(songs) }
+                    if (count > 0) DownloadCoordinator.start(context)
                     uiHaptic(if (count > 0) HapticCue.Download else HapticCue.Reject)
                     onNotice(listOfNotNull(quantity(R.plurals.n_songs_downloading, count),
                         (picks.size - count).takeIf { it > 0 }?.let { quantity(R.plurals.n_not_downloadable_or_repeated, it) }).joinToString(" "))
                 }
                 selection.clear()
             }
-            SelectionAction(Icons.AutoMirrored.Rounded.PlaylistAdd, string(R.string.selection_add_to_playlist), provider.signedIn, "selection_playlist") {
-                uiHaptic(); picking = selection.tracks.filter { it.isMusic && !it.isLive }
+            SelectionAction(Icons.AutoMirrored.Rounded.PlaylistAdd, string(R.string.selection_add_to_playlist), provider.signedIn && playlistable.isNotEmpty(), "selection_playlist") {
+                if (playlistable.isEmpty()) uiHaptic(HapticCue.Reject) else { uiHaptic(); picking = playlistable }
             }
         }
     }

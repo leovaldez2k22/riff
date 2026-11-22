@@ -119,13 +119,15 @@ internal class CastSync(
     private val refused: (MediaItem) -> Unit,
 ) : CastPlayer.TransferCallback {
     var remote: Player? = null
-        set(value) { field?.removeListener(remoteListener); field = value; value?.addListener(remoteListener) }
+        set(value) { field?.removeListener(remoteListener); field = value; pendingTopUp = false; value?.addListener(remoteListener) }
     /** True while a speaker plays. */
     var casting = false; private set
     /** Whether the listener wants the speaker playing; read when a load finishes, so a later press wins. */
     private var wantPlay = false
     private var load: Job? = null
     private var ahead: Job? = null
+    /** Waiting for an async [RemoteCastPlayer.removeMediaItems] to shrink the speaker queue before topping up. */
+    private var pendingTopUp = false
     /** Bumped when the queue's owner changes (main thread only): a resolution from before never reaches the speaker. */
     private var generation = 0
 
@@ -135,6 +137,7 @@ internal class CastSync(
      */
     fun ownerChanged() {
         generation++
+        pendingTopUp = false
         load?.cancel(); ahead?.cancel()
         if (casting) remote?.let { it.stop(); it.clearMediaItems() }
     }
@@ -160,7 +163,7 @@ internal class CastSync(
 
     private fun stop(source: Player, target: Player) {
         val entry = source.currentMediaItem?.entryId().orEmpty(); val position = source.currentPosition; val play = source.playWhenReady
-        casting = false; load?.cancel(); ahead?.cancel()
+        casting = false; pendingTopUp = false; load?.cancel(); ahead?.cancel()
         val index = nearestEntry(entries(target), entry, target.currentMediaItemIndex)
         events("cast_ended found=${index >= 0} playing=$play")
         if (index >= 0) target.seekTo(index, position)
@@ -181,6 +184,7 @@ internal class CastSync(
      * following songs behind it.
      */
     private fun send(from: Int, position: Long) {
+        pendingTopUp = false
         load?.cancel(); ahead?.cancel()
         val mine = generation
         load = scope.launch {
@@ -213,6 +217,10 @@ internal class CastSync(
         val speaker = remote ?: return
         val player = local() ?: return
         val count = speaker.mediaItemCount
+        if (pendingTopUp) {
+            if (count > speaker.currentMediaItemIndex + 1) return
+            pendingTopUp = false
+        }
         if (count == 0 || count - speaker.currentMediaItemIndex - 1 >= CAST_AHEAD) return
         val wanted = CAST_AHEAD - (count - speaker.currentMediaItemIndex - 1)
         val last = nearestEntry(entries(player), speaker.getMediaItemAt(count - 1).entryId(), player.currentMediaItemIndex)
@@ -244,12 +252,21 @@ internal class CastSync(
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (!casting || reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || load?.isActive == true) return
-            // Songs after the current one changed: the speaker's are sent again.
+            // Songs after the current one changed: the speaker's are sent again once its async removal lands.
             val speaker = remote ?: return
             val next = speaker.currentMediaItemIndex + 1
             ahead?.cancel()
-            if (next < speaker.mediaItemCount) speaker.removeMediaItems(next, speaker.mediaItemCount)
-            topUp()
+            if (next < speaker.mediaItemCount) {
+                pendingTopUp = true
+                speaker.removeMediaItems(next, speaker.mediaItemCount)
+                if (pendingTopUp && speaker.mediaItemCount <= next) {
+                    pendingTopUp = false
+                    topUp()
+                }
+            } else {
+                pendingTopUp = false
+                topUp()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -268,6 +285,15 @@ internal class CastSync(
             // The phone follows the speaker, paused; its own transition then matches and sends nothing.
             if (index >= 0 && index != player.currentMediaItemIndex) player.seekTo(index, 0)
             topUp()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (!casting || !pendingTopUp) return
+            val speaker = remote ?: return
+            if (speaker.mediaItemCount <= speaker.currentMediaItemIndex + 1) {
+                pendingTopUp = false
+                topUp()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (casting) wantPlay = playWhenReady }

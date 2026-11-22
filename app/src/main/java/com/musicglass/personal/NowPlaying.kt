@@ -458,7 +458,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         tint = White, modifier = Modifier.size(RiffPlayer.circleIcon))
                 }
                 PlayerActionMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }, anchorBounds=moreAnchor) {
-                    if(state.source=="YouTube Music") DownloadSongAction(providerTrack(),onNotice,onDismiss={moreExpanded=false})
+                    if(state.source=="YouTube Music") DownloadSongAction(providerTrack(),onNotice,onDismiss={moreExpanded=false},scope=scope)
                     ContinueOnLaptopAction(onNotice) {moreExpanded=false}
                     // Encore keys a play by its media id, so a file on the phone has a history too; live radio has none.
                     if(!state.live) EncoreHistoryAction(EncoreKind.SONG,state.mediaId,state.title) {moreExpanded=false}

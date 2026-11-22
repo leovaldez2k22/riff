@@ -179,4 +179,5 @@ These say what leaves the phone or who can read a file. Removing them is the own
 
 **Done when:** every item is fixed with a test, or marked "not a bug" with the reason. Both editions build. The focused tests pass, plus both unit suites once at the end. Phone checks are listed for the next phone night.
 
-**Status:** added 22 November 2026; not started.
+**Status:** in progress, 22 November 2026.
+- Fixed with tests (Batch 1 — C1 + top six): C1 (`PlaylistPicker` empty guard + disabled non-music selection), H1 (`CastSync` async `removeMediaItems` wait + `remoteListener.onTimelineChanged`), H3 & H4 (Crossfade/Automix/Skip-silence automatic seeks marked for `encoreEndedBy` and `SleepSongs`; `sleepSongsLeft` published so `SleepTimerDialog` shows Cancel timer / Close does not cancel), H6 (`LocalBackup.backUp` preserves last good backup on export failure), H9 (`GlassRail` touch tap handler), H11 (`DownloadSongAction` detached from menu Job + callers pass outer scope; `SongSelectionBar` uses host scope). Phone checks still needed for H1 (Cast) and H9 (wide-window rail).
