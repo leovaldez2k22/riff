@@ -43,6 +43,7 @@ internal class AudioSessionEffects(private val context: Context, private val fal
             effect.setTargetGain(millibels)
             effect.setEnabled(millibels > 0) == AudioEffect.SUCCESS && (millibels == 0 || effect.hasControl())
         } catch (e: Exception) { log("loudness_enhancer_failed type=${e::class.simpleName}"); false }
+        if (!native && effect != null) runCatching { effect.setEnabled(false) }
         fallback.targetGain = if (native) 1f else gain
     }
 
