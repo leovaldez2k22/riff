@@ -1,5 +1,6 @@
 package com.musicglass.desktop
 
+import androidx.compose.ui.layout.layout
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
@@ -249,10 +250,21 @@ private fun KaraokeText(text: String, parts: List<LyricPart>, active: Boolean, p
     val baseColor by animateColorAsState(if (active) White.copy(alpha = if (parts.isEmpty()) 1f else .38f)
         else White.copy(alpha = RiffOpacity.quiet), GlassMotion.timed(if (active) LYRIC_LIGHT_MS else GlassMotion.selectionMs, motion), label = "lyric focus")
     val rtlLine = remember(layout) { layout?.let { it.getParagraphDirection(0) == ResolvedTextDirection.Rtl } ?: false }
-    val scale = animateFloatAsState(if (active && !motion.reduced) (if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else 1.025f) else 1f,
+    val grow = if (size == RiffLyricsPage.text) RiffLyricsPage.activeGrow else 1.025f
+    val scale = animateFloatAsState(if (active && !motion.reduced) grow else 1f,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "lyric emphasis")
     BasicText(text, style = style.copy(color = baseColor), onTextLayout = { layout = it },
         modifier = modifier.fillMaxWidth()
+            // Owner, 22 November 2026: the current line grows from its start, so every line wraps that much short of
+            // the column's edge; grown, the current line's last words no longer run off it. Every line wraps the same
+            // way, so a line does not re-wrap as it lights.
+            .layout { measurable, constraints ->
+                val width = constraints.maxWidth
+                if (!constraints.hasBoundedWidth) return@layout measurable.measure(constraints).let { layout(it.width, it.height) { it.place(0, 0) } }
+                val inner = (width / grow).toInt().coerceAtMost(width)
+                val placeable = measurable.measure(constraints.copy(minWidth = inner, maxWidth = inner))
+                layout(width, placeable.height) { placeable.place(if (rtlLine) width - inner else 0, 0) }
+            }
             // Grown from the start of the line, not its middle: from the middle a full-width line pushed its first
             // letters into the left margin's dark edge as it lit (phone checks 29 Oct, bug 15).
             .graphicsLayer { scaleX = scale.value; scaleY = scale.value
