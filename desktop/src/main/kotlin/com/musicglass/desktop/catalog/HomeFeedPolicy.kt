@@ -32,11 +32,26 @@ internal fun withoutSpeedDialSongs(shelf:ProviderHomeSection,speed:List<Provider
     if(speed.isEmpty())return shelf
     val shown=speed.mapTo(HashSet()){it.key()}
     val shownIds=speed.mapNotNullTo(HashSet()){it.videoId}
-    val kept=shelf.cards.filterNot{it.key() in shown}
+    val kept=shelf.cards.filterNot{it.key() in shown||it.videoId in shownIds}
     if(kept.size==shelf.cards.size)return shelf
     val keptIds=kept.mapNotNullTo(HashSet()){it.videoId}
     val extra=refill.filterNot{it.key() in shown||it.videoId in shownIds||it.videoId in keptIds}
     return shelf.copy(cards=(kept+extra).distinctBy{it.key()}.take(shelf.cards.size)).takeIf{it.cards.isNotEmpty()}
+}
+/** The song a card plays or is a radio mix of ("RDAMVM" + its video id), for spotting a song speed dial already shows. */
+internal fun ProviderHomeCard.seedSong():String?=videoId
+    ?:browseId?.removePrefix("VL")?.takeIf{it.startsWith("RDAMVM")}?.removePrefix("RDAMVM")?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{11}"))}
+
+/**
+ * Owner, 22 November 2026: Song mixes offered the same music as speed dial: YouTube Music makes one mix per song you
+ * play, from the same songs speed dial shows. A shelf other than Quick picks leaves out the songs and song mixes speed dial
+ * already shows, and goes away when nothing is left.
+ */
+internal fun withoutSpeedDialRepeats(shelf:ProviderHomeSection,speed:List<ProviderHomeCard>):ProviderHomeSection? {
+    if(speed.isEmpty())return shelf
+    val keys=speed.mapTo(HashSet()){it.key()};val songs=speed.mapNotNullTo(HashSet()){it.seedSong()}
+    val kept=shelf.cards.filterNot{it.key() in keys||it.seedSong() in songs}
+    return if(kept.size==shelf.cards.size)shelf else shelf.copy(cards=kept).takeIf{kept.isNotEmpty()}
 }
 internal fun parseHomeSections(root:JsonElement):List<ProviderHomeSection> {
     val sections=mutableListOf<ProviderHomeSection>()

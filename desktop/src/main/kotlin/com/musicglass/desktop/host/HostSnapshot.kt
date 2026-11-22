@@ -126,7 +126,8 @@ internal sealed interface DesktopCommand {
     data object LoadEncoreMixes:Provider
     data class LoadHome(val cursor:String?=null):Provider
     /** Owner, 22 November 2026: songs to top up Quick picks once speed dial has taken some of its own. */
-    data class RefillHomePicks(val seed:String):Provider
+    /** [mixes]: for Song mixes, which repeats speed dial the same way (owner, 22 November 2026). */
+    data class RefillHomePicks(val seed:String,val mixes:Boolean=false):Provider
     data class SelectHomeMood(val mood:HomeMood?):Provider
     data class PinHomeCard(val card:ProviderHomeCard,val pinned:Boolean):Shell
     data class SetMoodFilters(val enabled:Boolean):Shell
@@ -326,6 +327,7 @@ internal data class HostSnapshot(
     val homeMood:HomeMood?=null,
     val speedDialPins:List<ProviderHomeCard> = emptyList(),
     val homePicksRefill:HomePicksRefill=HomePicksRefill(),
+    val homeMixesRefill:HomePicksRefill=HomePicksRefill(),
     val accountLibrary:AccountLibraryView=AccountLibraryView(),
     val homeFeedScope:String="guest",
     /** R3.18: the last Home failure was a network failure, so the error row offers Downloads. */

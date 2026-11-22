@@ -10,6 +10,7 @@ internal class HomeFeedController(private val host:HostContext) {
     private val memory=ScopedFeedMemory<DesktopCatalogPage>()
     private var requested=false
     private var picksJob:Job?=null
+    private var mixesJob:Job?=null
     // Android PageMemoryCache's twice-daily window: the window the shown feed was loaded in, and the watch for the next.
     internal var clock:()->java.time.ZonedDateTime={java.time.ZonedDateTime.now()}
     private var loadedWindow:java.time.Instant?=null
@@ -31,17 +32,21 @@ internal class HomeFeedController(private val host:HostContext) {
      * its first song (read-only, the same request the queue's radio uses). One request per seed; a failure leaves the
      * shelf as it is.
      */
-    fun refillPicks(seed:String):Unit=with(host) {
-        if(!seed.matches(Regex("[A-Za-z0-9_-]{11}"))||snapshot.homePicksRefill.seed==seed)return@with
-        picksJob?.cancel()
-        mutableState.value=snapshot.copy(homePicksRefill=HomePicksRefill(seed))
-        picksJob=scope.launch(Dispatchers.IO) {
+    /** Tops up Quick picks, or Song mixes with [mixes], from [seed]'s radio; each shelf has its own slot. */
+    fun refillPicks(seed:String,mixes:Boolean=false):Unit=with(host) {
+        fun slot()=if(mixes)snapshot.homeMixesRefill else snapshot.homePicksRefill
+        fun put(value:HomePicksRefill)=snapshot.copy(homePicksRefill=if(mixes)snapshot.homePicksRefill else value,homeMixesRefill=if(mixes)value else snapshot.homeMixesRefill)
+        if(!seed.matches(Regex("[A-Za-z0-9_-]{11}"))||slot().seed==seed)return@with
+        (if(mixes)mixesJob else picksJob)?.cancel()
+        mutableState.value=put(HomePicksRefill(seed))
+        val job=scope.launch(Dispatchers.IO) {
             try {
                 val page=catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId=seed))?:publicCatalogProvider.value.recommendations(seed)
                 val cards=page.cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null&&it.videoId!=seed&&!it.podcastLike()}.distinctBy{it.videoId}
-                enqueue{if(snapshot.homePicksRefill.seed==seed)mutableState.value=snapshot.copy(homePicksRefill=HomePicksRefill(seed,cards))}
+                enqueue{if(slot().seed==seed)mutableState.value=put(HomePicksRefill(seed,cards))}
             }catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
         }
+        if(mixes)mixesJob=job else picksJob=job
     }
     fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
         requested=true

@@ -16,7 +16,8 @@ import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
     val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false,val accountName:String?=null,
-    val account:AccountState=AccountState.SignedOut,val avatarKey:String?=null,val picksRefill:HomePicksRefill=HomePicksRefill())
+    val account:AccountState=AccountState.SignedOut,val avatarKey:String?=null,val picksRefill:HomePicksRefill=HomePicksRefill(),
+    val mixesRefill:HomePicksRefill=HomePicksRefill())
 
 /**
  * Home after the owner's 17 November review: a personal greeting, all provider categories plus Speed dial,
@@ -115,7 +116,7 @@ internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{
             picture=name?.let{{HomeAccountPicture(state.account,it,state.avatarKey)}},more=showSpeedDial,endPad=pageEnd,
             tile=density.speedTile,rows=density.speedRows)
     }
-    homeDiscoveryShelves(shelves).forEachIndexed { index,shelf->
+    homeDiscoveryShelves(shelves).mapNotNull{shelf->if(isPicksShelf(shelf)||isSongMixesShelf(shelf))shelf else withoutSpeedDialRepeats(shelf,speed)}.forEachIndexed { index,shelf->
         val more=shelf.more?.let{more->{
             dispatch(DesktopCommand.BrowseProvider(more.browseId,params=more.params,
                 accountScope=state.owner.takeIf{it.startsWith("account_")}))
@@ -128,6 +129,23 @@ internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{
                 if(taken&&seed!=null)LaunchedEffect(seed){dispatch(DesktopCommand.RefillHomePicks(seed))}
                 val refill=state.picksRefill.takeIf{it.seed==seed}?.cards.orEmpty()
                 withoutSpeedDialSongs(shelf,speed,refill)?.let{picks->HomePicksShelf(picks,state,dispatch,pageEnd,more)}
+            }
+            else if(isSongMixesShelf(shelf)) {
+                // Owner, 22 November 2026: Song mixes offered speed dial's songs again. Like Quick picks, it leaves them
+                // out and is topped up from its first song's radio to its own length.
+                val seed=quickPicksSeed(shelf)
+                val shown=speed.mapNotNullTo(HashSet()){it.seedSong()}
+                val taken=speed.isNotEmpty()&&shelf.cards.any{card->card.seedSong() in shown||speed.any{it.key()==card.key()}}
+                if(taken&&seed!=null)LaunchedEffect(seed){dispatch(DesktopCommand.RefillHomePicks(seed,mixes=true))}
+                val refill=state.mixesRefill.takeIf{it.seed==seed}?.cards.orEmpty()
+                withoutSpeedDialSongs(shelf,speed,refill)?.let{mixes->
+                    RiffShelf(mixes.title,height=density.tile,large=true,more=more,endPad=pageEnd){
+                        items(mixes.cards,key={it.key()}){card->
+                            ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner,
+                                size=density.tile,nameSize=RiffHome.tileName)
+                        }
+                    }
+                }
             }
             else RiffShelf(shelf.title,height=density.tile,large=true,more=more,endPad=pageEnd){
                 items(shelf.cards,key={it.key()}){card->
@@ -162,6 +180,8 @@ internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{
 
 /** The phone's rule (`HomeFeed.kt`): a shelf called Quick picks shows as rows of songs, not tiles. */
 internal fun isPicksShelf(shelf:ProviderHomeSection):Boolean=shelf.title.contains("quick picks",ignoreCase=true)
+/** YouTube Music's Song mixes: a list of songs, like Quick picks, drawn from the songs you play. */
+internal fun isSongMixesShelf(shelf:ProviderHomeSection):Boolean=shelf.title.contains("song mixes",ignoreCase=true)
 
 /**
  * Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's row shelf, columns of four songs with
