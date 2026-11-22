@@ -57,4 +57,25 @@ class MusicCacheRulesTest {
         val entries = listOf(entry("blocked"), entry("by-artist"), entry("kept"))
         assertEquals(listOf("blocked", "by-artist"), CacheRules.ofSongs(entries, "me", setOf("blocked") + setOf("by-artist")).map { it.key })
     }
+
+    @Test fun `age expiry removes songs not played for each period, and nothing with Never`() {
+        val entries = listOf(entry("13", playedDaysAgo = 13), entry("29", playedDaysAgo = 29), entry("31", playedDaysAgo = 31),
+            entry("61", playedDaysAgo = 61), entry("91", playedDaysAgo = 91), entry("other", scope = null, track = null, playedDaysAgo = 200))
+        fun aged(days: Int) = CacheRules.aged(entries, now, days).map { it.key }
+        assertEquals(listOf("29", "31", "61", "91"), aged(14))
+        assertEquals(listOf("31", "61", "91"), aged(30))
+        assertEquals(listOf("61", "91"), aged(60))
+        assertEquals(listOf("91"), aged(90))
+        assertEquals(emptyList<String>(), aged(0))
+        assertEquals(listOf(14, 30, 60, 90, 0), CACHE_AGE_CHOICES); assertEquals(30, CACHE_AGE_DEFAULT_DAYS)
+    }
+
+    @Test fun `the sweep applies its rules in order and counts each entry once`() {
+        val entries = listOf(entry("unheard-old", heard = false, playedDaysAgo = 40), entry("downloaded-old", playedDaysAgo = 40),
+            entry("auto", quality = "AUTO"), entry("aged", playedDaysAgo = 40), entry("fresh"))
+        val picks = sweepPicks(entries, now, 30, setOf("HIGH", "LOW")) { _, id -> id == "downloaded-old" }
+        assertEquals(listOf("never_heard", "downloaded", "quality", "aged"), picks.keys.toList())
+        assertEquals(mapOf("never_heard" to listOf("unheard-old"), "downloaded" to listOf("downloaded-old"), "quality" to listOf("auto"),
+            "aged" to listOf("aged")), picks.mapValues { (_, v) -> v.map { it.key } })
+    }
 }

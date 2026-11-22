@@ -90,3 +90,64 @@ internal class CacheSkips(private val onSkip: (scope: String, trackId: String) -
         if (ended == EncoreEnded.SKIPPED && left != null && left.second != now) onSkip(left.first, left.second)
     }
 }
+
+// Stage 2: age expiry and the daily sweep.
+
+internal const val MUSIC_CACHE_PREFS = "music_cache"
+internal const val CACHE_MAX_AGE_KEY = "max_age_days"
+private const val CACHE_SWEPT_AT_KEY = "swept_at"
+/** "Remove cached songs not played in": 14, 30, 60 or 90 days, or 0 for Never. Owner, 13 Nov: 30 days by default. */
+internal val CACHE_AGE_CHOICES = listOf(14, 30, 60, 90, 0)
+internal const val CACHE_AGE_DEFAULT_DAYS = 30
+
+internal fun cacheMaxAgeDays(context: Context): Int =
+    context.getSharedPreferences(MUSIC_CACHE_PREFS, Context.MODE_PRIVATE).getInt(CACHE_MAX_AGE_KEY, CACHE_AGE_DEFAULT_DAYS)
+        .takeIf { it in CACHE_AGE_CHOICES } ?: CACHE_AGE_DEFAULT_DAYS
+
+internal fun setCacheMaxAgeDays(context: Context, days: Int) {
+    require(days in CACHE_AGE_CHOICES)
+    context.getSharedPreferences(MUSIC_CACHE_PREFS, Context.MODE_PRIVATE).edit().putInt(CACHE_MAX_AGE_KEY, days).apply()
+}
+
+/** A song entry not played for [days] (0: never removed by age). Whole entries, by their newest span touch, no play bonus. */
+internal fun CacheRules.aged(entries: List<CacheEntryInfo>, nowMs: Long, days: Int) =
+    if (days <= 0) emptyList() else entries.filter { it.trackId != null && nowMs - it.lastPlayedMs >= days * 86_400_000L }
+
+/**
+ * The sweep's picks, rule by rule in the plan's order (never heard for three days, downloaded, stale quality, age); an
+ * entry is counted under the first rule that picks it.
+ */
+internal fun sweepPicks(entries: List<CacheEntryInfo>, nowMs: Long, maxAgeDays: Int, inUse: Set<String>,
+    downloaded: (scope: String, trackId: String) -> Boolean): LinkedHashMap<String, List<CacheEntryInfo>> {
+    val taken = HashSet<String>()
+    val picks = linkedMapOf<String, List<CacheEntryInfo>>()
+    fun rule(name: String, chosen: List<CacheEntryInfo>) { picks[name] = chosen.filter { taken.add(it.key) } }
+    rule("never_heard", CacheRules.neverHeard(entries, nowMs))
+    rule("downloaded", entries.filter { it.scope != null && it.trackId != null && downloaded(it.scope, it.trackId) })
+    rule("quality", CacheRules.staleQuality(entries, inUse))
+    rule("aged", CacheRules.aged(entries, nowMs, maxAgeDays))
+    return picks
+}
+
+/**
+ * The daily sweep: run after the disk cache opens, on I/O, at most once in 24 hours unless [force]. Writes one
+ * `cache_sweep` line with what each rule removed. Returns false when it did not run.
+ */
+internal fun sweepCache(context: Context, nowMs: Long = System.currentTimeMillis(), force: Boolean = false,
+    log: (String) -> Unit = { PlaybackEventLog(context).append(it) }): Boolean {
+    if (!MusicDiskCache.isOpen) return false
+    val prefs = context.getSharedPreferences(MUSIC_CACHE_PREFS, Context.MODE_PRIVATE)
+    val last = prefs.getLong(CACHE_SWEPT_AT_KEY, 0L)
+    if (!force && last in (nowMs - 86_400_000L + 1)..nowMs) return false
+    val started = android.os.SystemClock.elapsedRealtime()
+    val saver = context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
+    val inUse = cacheQualitiesInUse(networkSongQuality(saver, metered = false), networkSongQuality(saver, metered = true))
+    val offline = OfflineMusicStore.get(context)
+    val picks = sweepPicks(MusicDiskCache.entries(context), nowMs, cacheMaxAgeDays(context), inUse) { scope, id -> offline.audio(scope, id) != null }
+    val removed = picks.mapValues { (_, chosen) -> MusicDiskCache.remove(context, chosen) }
+    prefs.edit().putLong(CACHE_SWEPT_AT_KEY, nowMs).apply()
+    val mb = removed.values.flatten().sumOf { it.bytes } / 1_048_576.0
+    log("cache_sweep " + removed.entries.joinToString(" ") { (rule, gone) -> "$rule=${gone.size}" } +
+        " mb=${"%.1f".format(java.util.Locale.ROOT, mb)} ms=${android.os.SystemClock.elapsedRealtime() - started}")
+    return true
+}
