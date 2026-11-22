@@ -54,7 +54,8 @@ internal object RiffSearch {
     const val outlineAlpha = .36f
     val recentClose = 24.dp // overnight audit, 22 November 2026: the smallest click target is 24 dp; the remove button was 18
     val recentGlyph = 12.dp
-    val moodTile = 220.dp
+    /** Owner, 22 November 2026: every tile in the app is 160 dp (was 220). */
+    val moodTile = 160.dp
     val moodHeight = 96.dp
     const val moodSaturation = .45f
     const val moodLightness = .32f

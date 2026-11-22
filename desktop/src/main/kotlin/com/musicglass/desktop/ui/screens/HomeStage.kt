@@ -24,6 +24,15 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
  * (G19, M40), then the provider's own shelves with their names inside the artwork (G18, G20). The feed cross-fades when
  * a chip changes (M6); each section rises in once per visit (M35).
  */
+/**
+ * Owner, 22 November 2026 ("Home looks a bit empty"): Home's density in one place, so options can be rendered side by
+ * side. The defaults are Home as built (option C, speed dial kept to one row): the [RiffHome] sizes and
+ * three columns of this device's songs.
+ */
+internal data class HomeDensity(val tile:androidx.compose.ui.unit.Dp=RiffHome.tile,val speedTile:androidx.compose.ui.unit.Dp=RiffHome.speedTile,
+    val speedRows:Int=1,val shelfGap:androidx.compose.ui.unit.Dp=RiffHome.shelfGap,val localColumns:Int=RiffHome.LOCAL_COLUMNS)
+internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{HomeDensity()}
+
 @Composable internal fun HomeStage(state:HomeScreenState,dispatch:HostCommandSink,photos:DailyMoodPhotos?,modifier:Modifier=Modifier) {
     recompositionProbe("stage")
     LaunchedEffect(state.mixOwner,state.initialized){if(state.initialized)dispatch(DesktopCommand.LoadEncoreMixes)}
@@ -48,7 +57,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         if(state.filters&&state.mood!=null&&photos!=null)MoodBackdrop(state.mood,photos)
         RiffLazyColumn(Modifier.fillMaxSize().padding(start=RiffSpace.screenEdge,bottom=RiffSpace.screenEdge),
             contentPadding=PaddingValues(top=RiffHome.chipsTop,bottom=RiffPlayerBar.clearance),
-            verticalArrangement=Arrangement.spacedBy(RiffHome.shelfGap)) {
+            verticalArrangement=Arrangement.spacedBy(LocalHomeDensity.current.shelfGap)) {
             // Owner's Home picture (19 November): no page title; the chips lead, and the account's picture and name sit
             // above the first shelf instead of a big greeting.
             item(key="home-header") {
@@ -67,7 +76,7 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
                     }) { _ ->
-                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(RiffHome.shelfGap)) {
+                    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(LocalHomeDensity.current.shelfGap)) {
                         HomeFeedBody(state,shelves,speed,dispatch,speedOnly,pageEnd){speedOnly=true}
                     }
                 }
@@ -100,9 +109,11 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
     }
     if(speedOnly)return
     val name=state.accountName?.trim()?.takeIf{it.isNotEmpty()}
+    val density=LocalHomeDensity.current
     if(speed.isNotEmpty())Box(Modifier.fillMaxWidth().riseIn(1)){
         SpeedDial(speed,state.pins,dispatch,state.owner,name,
-            picture=name?.let{{HomeAccountPicture(state.account,it,state.avatarKey)}},more=showSpeedDial,endPad=pageEnd)
+            picture=name?.let{{HomeAccountPicture(state.account,it,state.avatarKey)}},more=showSpeedDial,endPad=pageEnd,
+            tile=density.speedTile,rows=density.speedRows)
     }
     homeDiscoveryShelves(shelves).forEachIndexed { index,shelf->
         val more=shelf.more?.let{more->{
@@ -118,10 +129,10 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
                 val refill=state.picksRefill.takeIf{it.seed==seed}?.cards.orEmpty()
                 withoutSpeedDialSongs(shelf,speed,refill)?.let{picks->HomePicksShelf(picks,state,dispatch,pageEnd,more)}
             }
-            else RiffShelf(shelf.title,height=RiffHome.tile,large=true,more=more,endPad=pageEnd){
+            else RiffShelf(shelf.title,height=density.tile,large=true,more=more,endPad=pageEnd){
                 items(shelf.cards,key={it.key()}){card->
                     ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner,
-                        size=RiffHome.tile,nameSize=RiffHome.tileName)
+                        size=density.tile,nameSize=RiffHome.tileName)
                 }
             }
         }
@@ -130,7 +141,15 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
         Column(Modifier.fillMaxWidth().then(edge).riseIn(3+homeDiscoveryShelves(shelves).size),
             verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("On this device",style=RiffHome.shelfHeading)
-            state.localTracks.take(12).forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
+            val songs=state.localTracks.take(12)
+            if(density.localColumns<=1)songs.forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
+            else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffHome.tileGap)) {
+                songs.chunked((songs.size+density.localColumns-1)/density.localColumns).forEach{column->
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                        column.forEach{song->TrackListRow(song){dispatch(DesktopCommand.PlayTrack(song))}}
+                    }
+                }
+            }
         }
     }else if(shelves.isEmpty()&&speed.isEmpty()){
         RiffText("Use Ctrl+O to import audio, or Ctrl+K to search.",color=RiffColors.muted,modifier=edge)

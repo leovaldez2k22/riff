@@ -115,9 +115,9 @@ internal object RiffDesktop {
     val sliderWidth=240.dp
     val searchMaximum=280.dp
     // R3.11: the kit's own geometry, moved out of the components so every literal has a name.
-    val tileArtwork=148.dp
-    val artistTileWidth=130.dp
-    val artistTileArtwork=110.dp
+    /** Owner, 22 November 2026: every tile in the app is 160 dp (album art 148, artist 110 before). */
+    val tileArtwork=160.dp
+    val artistTileArtwork=160.dp
     val listArtworkGap=14.dp
     val menuMinimumWidth=220.dp
     val menuMaximumWidth=360.dp
