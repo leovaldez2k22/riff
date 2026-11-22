@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Share
@@ -93,6 +94,11 @@ private suspend fun buildReport(context: Context, io: CoroutineContext) = withCo
         if (BuildConfig.DEBUG) item(key = "glass") {
             SettingsLinkRow(string(R.string.glass_gallery), icon = Icons.Rounded.AutoAwesome, tag = "diagnostics_glass_gallery") {
                 model.push(Route.Settings(SettingsSection.GlassGallery))
+            }
+        }
+        if (wifiSyncShown) item(key = "wifi_sync") {
+            SettingsLinkRow(string(R.string.wifi_sync), icon = Icons.Rounded.Lan, tag = "diagnostics_wifi_sync") {
+                model.push(Route.Settings(SettingsSection.WifiSync))
             }
         }
         item(key = "exits") {

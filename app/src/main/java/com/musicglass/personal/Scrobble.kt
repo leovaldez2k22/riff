@@ -170,14 +170,16 @@ internal interface TokenSeal {
     fun open(sealed: String): String?
 }
 
-/** AES-GCM with a key that lives in Android Keystore and never leaves it. */
-internal object KeystoreSeal : TokenSeal {
-    private const val ALIAS = "riff_scrobble_tokens"
+/** AES-GCM with a key that lives in Android Keystore and never leaves it. Scrobbling's tokens. */
+internal object KeystoreSeal : TokenSeal by KeystoreTokenSeal("riff_scrobble_tokens")
+
+/** AES-GCM under the Keystore key [alias], made on first use; Wi-Fi sync's pairing keys use their own alias. */
+internal class KeystoreTokenSeal(private val alias: String) : TokenSeal {
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
         }.generateKey()
     }

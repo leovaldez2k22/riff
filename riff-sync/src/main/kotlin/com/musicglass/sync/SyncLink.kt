@@ -1,0 +1,126 @@
+package com.musicglass.sync
+
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/**
+ * One connection's frames, in order, whatever carries them (a WebSocket on both apps, a queue in tests). [receive]
+ * throws [SyncFailure.Timeout] or [SyncFailure.Closed].
+ */
+interface FrameLink {
+    fun send(frame: ByteArray)
+    fun receive(timeoutMs: Long): ByteArray
+    fun close()
+}
+
+/** A [FrameLink] fed from another thread (a WebSocket listener): [deliver] each frame, [closed] once. */
+open class QueuedFrameLink(private val sender: (ByteArray) -> Unit, private val closer: () -> Unit) : FrameLink {
+    private val frames = LinkedBlockingQueue<Any>()
+    private object End
+    fun deliver(frame: ByteArray) { frames.put(frame) }
+    fun closed() { frames.put(End) }
+    override fun send(frame: ByteArray) = sender(frame)
+    override fun receive(timeoutMs: Long): ByteArray = when (val next = frames.poll(timeoutMs, TimeUnit.MILLISECONDS)) {
+        null -> throw SyncFailure.Timeout()
+        End -> { frames.put(End); throw SyncFailure.Closed() }
+        else -> next as ByteArray
+    }
+    override fun close() = closer()
+}
+
+/** How long one side waits for the other's next handshake message. SPAKE2's modular powers take well under a second. */
+const val SYNC_STEP_TIMEOUT_MS = 15_000L
+
+/** The phone's runs over a link it opened. Blocking: call on a background thread. */
+object PhoneSync {
+    /** Pairs with the laptop showing [code]. */
+    fun pair(link: FrameLink, me: SyncIdentity, code: String, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS): PairedPeer = guarded(link) {
+        val pairing = PhonePairing(me, code)
+        link.send(pairing.start().encode())
+        val confirm = try { pairing.onReply(SyncMessage.decode(link.receive(timeoutMs))) }
+            catch (wrong: SyncFailure.WrongCode) { runCatching { link.send(wrong.toMessage().encode()) }; throw wrong }
+        link.send(confirm.encode())
+        pairing.onDone(SyncMessage.decode(link.receive(timeoutMs)))
+    }
+
+    /** Opens an authenticated, encrypted link to a paired laptop; the laptop's current name comes with it. */
+    fun connect(link: FrameLink, me: SyncIdentity, laptop: PairedPeer, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS): Pair<SecureChannel, String> = guarded(link) {
+        val hello = PhoneHello(me, laptop)
+        link.send(hello.start().encode())
+        link.send(hello.onReply(SyncMessage.decode(link.receive(timeoutMs))).encode())
+        val frame = link.receive(timeoutMs)
+        // An error arrives in the clear: the laptop could not check the proof.
+        runCatching { SyncMessage.decode(frame) }.getOrNull()?.takeIf { it.type == "error" }?.let { throw SyncFailure.from(it) }
+        val channel = hello.onReady(frame)
+        channel to laptop.name
+    }
+
+    /** One round trip on an open link, in milliseconds: the connection test's link speed. */
+    fun ping(link: FrameLink, channel: SecureChannel, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS, clock: () -> Long = System::nanoTime): Long {
+        val started = clock()
+        link.send(channel.seal(SyncMessage.of("ping", "at" to started)))
+        SyncFailure.expect(channel.open(link.receive(timeoutMs)), "pong")
+        return (clock() - started) / 1_000_000
+    }
+
+    private inline fun <T> guarded(link: FrameLink, block: () -> T): T = try { block() } catch (e: SyncFailure) { link.close(); throw e }
+}
+
+/** What the laptop keeps about paired phones. The desktop app backs it with DPAPI; tests with a map. */
+interface PairedPhones {
+    fun find(id: String): PairedPeer?
+    fun add(peer: PairedPeer)
+}
+
+/**
+ * The laptop's handling of one incoming link: a phone pairing (only while [window] shows a code) or a paired phone
+ * connecting. A failure is told to the phone as an `error` and the link closed. After the handshake, [session] runs
+ * with the open channel; the default answers pings until the link closes (Phase 1 has nothing else to say).
+ */
+class LaptopSync(private val me: SyncIdentity, private val window: PairingWindow, private val phones: PairedPhones,
+    private val session: (PairedPeer, SecureChannel, FrameLink) -> Unit = ::answerPings) {
+
+    /** Serves [link] until it closes. Returns the phone it paired with or talked to, or null after a failure. */
+    fun serve(link: FrameLink, timeoutMs: Long = SYNC_STEP_TIMEOUT_MS): PairedPeer? {
+        try {
+            val first = SyncMessage.decode(link.receive(timeoutMs))
+            return when (first.type) {
+                "pair_start" -> {
+                    val pairing = LaptopPairing(me, window)
+                    link.send(pairing.onStart(first).encode())
+                    val next = SyncMessage.decode(link.receive(timeoutMs))
+                    val (phone, done) = pairing.onConfirm(next)
+                    phones.add(phone)
+                    link.send(done.encode())
+                    phone
+                }
+                "hello" -> {
+                    val hello = LaptopHello(me, phones::find)
+                    link.send(hello.onHello(first).encode())
+                    val (channel, ready) = hello.onConfirm(SyncMessage.decode(link.receive(timeoutMs)))
+                    link.send(ready)
+                    val phone = checkNotNull(hello.phone)
+                    session(phone, channel, link)
+                    phone
+                }
+                else -> throw SyncFailure.BadMessage("unexpected ${first.type}")
+            }
+        } catch (failure: SyncFailure) {
+            if (failure !is SyncFailure.Closed && failure !is SyncFailure.Timeout) runCatching { link.send(failure.toMessage().encode()) }
+            link.close()
+            return null
+        }
+    }
+
+    companion object {
+        /** Answers each ping with a pong until the phone closes the link or goes quiet. */
+        fun answerPings(phone: PairedPeer, channel: SecureChannel, link: FrameLink) {
+            try {
+                while (true) {
+                    val message = channel.open(link.receive(5 * 60_000L))
+                    if (message.type == "ping") link.send(channel.seal(SyncMessage("pong", message.fields)))
+                }
+            } catch (_: SyncFailure) { link.close() }
+        }
+    }
+}
