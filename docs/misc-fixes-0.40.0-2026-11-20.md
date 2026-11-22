@@ -46,3 +46,26 @@ These say what leaves the phone or who can read a file. Removing them is the own
 **Done when:** every string above is removed, shortened or kept as listed, with unreferenced strings deleted. Both editions build. A screenshot pass covers Settings, Encore, Library, the full player, the equalizer and Sing, so that no empty space is left where a line was. Checks: `assembleRiffDebug` and `assemblePlusDebug`, and the string and screenshot tests that name these texts. Expect each removed string to show up there and in the static checks.
 
 **Status:** queued; not started.
+
+## M2. Background choice: Artwork wash and Gradients (owner, 22 November)
+
+**Owner:** the desktop's artwork wash "looks extremely pretty"; the phone app gets the same background choice, with the Gradients the desktop now has.
+
+**Today on the phone:** one background only, the time-of-day glow (`AmbientBackdrop` in `AmbientTheme.kt`, drawn by `ShellScene.kt`). There is no setting for it.
+
+**What the desktop has (branch `desktop/foundation`, 22 November):** Look & feel → Background, three choices:
+
+- **Artwork wash:** the playing song's 6×6 artwork colour mesh stretched over the whole window, darkened just enough that its average sits at or under 0.08 relative luminance (`washScrim`, at least 25 %).
+- **Dark glow:** today's phone glow.
+- **Gradient:** nine fixed 6×6 meshes, drawn as the wash is, shown as swatches with their names. Nightshade is an artwork wash the owner liked, sampled from their screenshot; Aurora, Ember, Lagoon, Orchid, Sunset, Forest, Wine and Glacier keep its layout in other colours. The colours are in `ShellBackground` (`desktop/src/main/kotlin/com/musicglass/desktop/ui/theme/ShellBackdrop.kt`); copy them as they are, so the two apps match.
+
+**Phone version:**
+
+- Settings → Look & feel: a Background row with Artwork wash, Dark glow (the default, as today) and Gradient. Picking Gradient shows the nine swatches; the last one chosen is kept.
+- The wash follows the song and crossfades with the artwork, as the desktop's does. It reads the song's artwork mesh, which the phone already makes for the player.
+- The glass that reads the page backdrop (`LocalPageBackdrop`) must bend whichever background is shown, not only the glow.
+- Wi-Fi sync copies settings once ("copy settings once", 14 November): the background key (`wash`, `glow`, `nightshade`, …) uses the desktop's names so a copied setting means the same thing on both.
+
+**Done when:** all three choices draw on the phone, text keeps its contrast over every gradient and over a light cover in the wash, and both editions build. Checks: `assembleRiffDebug` and `assemblePlusDebug`, a unit test of the nine meshes and the setting's key, and a screenshot pass of Home, Library, the player and Settings on the wash, the glow and two gradients.
+
+**Status:** queued; not started.
