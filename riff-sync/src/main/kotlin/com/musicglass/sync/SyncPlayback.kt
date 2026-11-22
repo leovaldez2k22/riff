@@ -4,20 +4,25 @@ import java.time.LocalDate
 import java.time.temporal.IsoFields
 
 /**
- * Wi-Fi sync Phase 3, handoff: only the song ids and the position travel (plan item 23); each device fetches its own
- * stream, and songs it cannot play (files only on the other device) are skipped there.
+ * One song as it travels in a handoff or a "play on": its YouTube Music video id, and what the other device shows for
+ * it until its own lookup answers (owner, 22 November 2026: titles travel, not only ids). Never a stream address: each
+ * device fetches its own (plan item 23). Songs only on one device (its files) do not travel.
  */
-data class HandoffState(val songId: String, val positionMs: Long, val queue: List<String>, val index: Int,
-    val shuffle: Boolean = false, val repeat: Int = REPEAT_OFF, val account: String = "") {
-    init { require(index in queue.indices && queue[index] == songId) { "the queue's current song is $songId" } }
+data class SyncSong(val id: String, val title: String, val artist: String, val artworkUrl: String = "", val durationMs: Long = 0)
 
-    fun toMessage() = SyncMessage("handoff", mapOf("song" to songId.utf8(), "position" to positionMs.toString().utf8(), "queue" to SyncCodec.strings(queue),
-        "index" to index.toString().utf8(), "shuffle" to shuffle.toString().utf8(), "repeat" to repeat.toString().utf8(), "account" to account.utf8()))
+/** Wi-Fi sync Phase 3, handoff: the queue with the current song and its position, shuffle and repeat. */
+data class HandoffState(val queue: List<SyncSong>, val index: Int, val positionMs: Long,
+    val shuffle: Boolean = false, val repeat: Int = REPEAT_OFF, val account: String = "") {
+    init { require(index in queue.indices) { "the current song is outside the queue" } }
+    val song: SyncSong get() = queue[index]
+
+    fun toMessage() = SyncMessage("handoff", mapOf("queue" to SyncCodec.songs(queue), "index" to index.toString().utf8(),
+        "position" to positionMs.toString().utf8(), "shuffle" to shuffle.toString().utf8(), "repeat" to repeat.toString().utf8(), "account" to account.utf8()))
 
     companion object {
         const val REPEAT_OFF = 0; const val REPEAT_ALL = 1; const val REPEAT_ONE = 2
         fun from(m: SyncMessage) = try {
-            HandoffState(m.text("song"), m.long("position"), SyncCodec.strings(m.bytes("queue")), m.int("index"), m.text("shuffle") == "true",
+            HandoffState(SyncCodec.songs(m.bytes("queue")), m.int("index"), m.long("position").coerceAtLeast(0), m.text("shuffle") == "true",
                 m.int("repeat").takeIf { it in REPEAT_OFF..REPEAT_ONE } ?: REPEAT_OFF, m.textOrNull("account").orEmpty())
         } catch (e: IllegalArgumentException) { throw SyncFailure.BadMessage(e.message ?: "bad handoff") }
     }
@@ -46,9 +51,9 @@ sealed class RemoteCommand(val name: String) {
     object Previous : RemoteCommand("previous")
     data class Seek(val positionMs: Long) : RemoteCommand("seek")
     /** "Play on laptop": these songs replace the other device's queue and start. */
-    data class PlayOn(val songIds: List<String>) : RemoteCommand("play_on")
+    data class PlayOn(val songs: List<SyncSong>) : RemoteCommand("play_on")
     /** "Add to laptop's queue". */
-    data class AddToQueue(val songIds: List<String>) : RemoteCommand("add_to_queue")
+    data class AddToQueue(val songs: List<SyncSong>) : RemoteCommand("add_to_queue")
     /** A sleep timer set on one device for both: [endsAt] in wall-clock milliseconds, 0 cancels it. */
     data class SleepTimer(val endsAt: Long) : RemoteCommand("sleep_timer")
     /** The phone rang: the other device pauses, and resumes after the call when [resumeAfter] is set. */
@@ -57,8 +62,8 @@ sealed class RemoteCommand(val name: String) {
 
     fun toMessage(): SyncMessage = when (this) {
         is Seek -> SyncMessage.of("remote", "do" to name, "position" to positionMs)
-        is PlayOn -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.strings(songIds)))
-        is AddToQueue -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.strings(songIds)))
+        is PlayOn -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.songs(songs)))
+        is AddToQueue -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.songs(songs)))
         is SleepTimer -> SyncMessage.of("remote", "do" to name, "ends" to endsAt)
         is CallStarted -> SyncMessage.of("remote", "do" to name, "resume" to resumeAfter)
         else -> SyncMessage.of("remote", "do" to name)
@@ -68,8 +73,8 @@ sealed class RemoteCommand(val name: String) {
         fun from(m: SyncMessage): RemoteCommand = when (val name = m.text("do")) {
             "play" -> Play; "pause" -> Pause; "next" -> Next; "previous" -> Previous; "call_ended" -> CallEnded
             "seek" -> Seek(m.long("position").coerceAtLeast(0))
-            "play_on" -> PlayOn(SyncCodec.strings(m.bytes("songs")).also { if (it.isEmpty()) throw SyncFailure.BadMessage("play_on without songs") })
-            "add_to_queue" -> AddToQueue(SyncCodec.strings(m.bytes("songs")))
+            "play_on" -> PlayOn(SyncCodec.songs(m.bytes("songs")).also { if (it.isEmpty()) throw SyncFailure.BadMessage("play_on without songs") })
+            "add_to_queue" -> AddToQueue(SyncCodec.songs(m.bytes("songs")))
             "sleep_timer" -> SleepTimer(m.long("ends").coerceAtLeast(0))
             "call_started" -> CallStarted(m.text("resume") == "true")
             else -> throw SyncFailure.BadMessage("unknown remote $name")
