@@ -62,7 +62,7 @@ class HostQueueEditTest {
             assertEquals(anchor.timelineEpoch, anchor().timelineEpoch, "$command started a new timeline")
             assertEquals(current, anchor().currentEntryId); assertEquals(current, host.snapshot.currentEntryId)
             assertFalse(host.snapshot.busy, "$command left the host busy"); assertTrue(host.snapshot.isPlaying)
-            assertNull(host.snapshot.notificationMessage)
+            assertTrue(host.snapshot.notificationMessage in setOf(null, REMOVED_FROM_QUEUE), "no error notice; a removal's Undo notice is Feature 26")
         }
         /** Seeks near the end of the current entry and returns the entry that follows it. */
         fun playOn(): String {
@@ -119,7 +119,7 @@ class HostQueueEditTest {
             assertEquals(selects + 1, rig.count(AudioCommand.SelectEntry::class.java))
             // Once the engine has the pick, the host follows its anchors again.
             rig.await("the host to follow $target") { rig.host.snapshot.currentEntryId == target && rig.host.liveSnapshot.playbackPositionMs > 300 }
-            assertNull(rig.host.snapshot.notificationMessage)
+            assertTrue(rig.host.snapshot.notificationMessage in setOf(null, REMOVED_FROM_QUEUE), "no error notice; a removal's Undo notice is Feature 26")
         }
         pick(DesktopCommand.PlayQueueEntry("q3", rig.host.snapshot.queueRevision), "q3")
         pick(DesktopCommand.NextTrack, "q4")
@@ -144,7 +144,7 @@ class HostQueueEditTest {
         rig.host.dispatch(DesktopCommand.PlayCollection(FixtureTracks.all.take(3), 1))
         rig.await("the collection to play") { rig.host.snapshot.queueEntries.size == 3 && rig.anchor().currentEntryId == rig.host.snapshot.queueEntries[1].queueId && rig.anchor().contentPositionMs > 300 }
         assertEquals(1, rig.count(AudioCommand.LoadQueue::class.java))
-        assertNull(rig.host.snapshot.notificationMessage)
+        assertTrue(rig.host.snapshot.notificationMessage in setOf(null, REMOVED_FROM_QUEUE), "no error notice; a removal's Undo notice is Feature 26")
     }
 
     @Test

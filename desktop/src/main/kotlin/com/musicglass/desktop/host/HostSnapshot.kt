@@ -70,6 +70,8 @@ internal sealed interface DesktopCommand {
     data object LoadAccountLibrary:Provider
     data object RefreshAccountLibrary:Provider
     data object ClearSearchHistory:Provider
+    /** Feature 26: puts back the searches the last Clear removed, ahead of any typed since. */
+    data object UndoClearSearchHistory:Provider
     /** R4.12: one past search removed from the drop-down. */
     data class RemoveRecentSearch(val query:String):Provider
     data class SetSearchQuery(val query: String) : Provider
@@ -290,6 +292,13 @@ internal data class HostSnapshot(
     val downloads:List<DesktopDownloadItem> = emptyList(),
     val playlistUndoAvailable:Boolean=false,
     val pendingDownloadRemoval:Pair<String,String>?=null,
+    /**
+     * Feature 26: the notice an Undo belongs to. The pill offers Undo only beside this message, so a later, unrelated
+     * notice never carries an earlier removal's Undo; when the notice goes, the removal stands.
+     */
+    val undoMessage:String?=null,
+    /** Feature 26: the recent searches Clear removed, kept while its notice offers Undo. */
+    val clearedSearches:List<String>?=null,
     val libraryTracks: List<SongItem> = emptyList(),
     val libraryCount:Long=0,
     val libraryOffset:Long=0,

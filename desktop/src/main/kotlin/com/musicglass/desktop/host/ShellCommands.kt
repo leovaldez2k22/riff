@@ -118,7 +118,9 @@ internal class ShellCommands(private val host: HostContext) {
                     // A download removal waiting on its undo notice is carried out when the notice goes.
                     snapshot.pendingDownloadRemoval?.let { downloads?.remove(it.first, it.second) }
                     downloadRemovalGeneration++
-                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false,djUndoAvailable=false)
+                    // Feature 26: the offer ends with its notice; a removed queue row or cleared searches stay removed.
+                    mutableState.value = snapshot.copy(notificationMessage = null, pendingDownloadRemoval = null,playlistUndoAvailable=false,djUndoAvailable=false,
+                        undoMessage = null, lastRemovedQueueItem = null, clearedSearches = null)
                 }
             }
         }

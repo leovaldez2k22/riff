@@ -17,7 +17,7 @@ internal class LibraryCommands(private val host: HostContext) {
         val repository=checkNotNull(host.library){"Library unavailable"}.playlists
         val before=repository.snapshotLocal(playlistId(id),playlistScope(id))
         action(repository);undo=before
-        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage="Local playlist updated")
+        host.mutableState.value=host.snapshot.copy(playlistUndoAvailable=true,notificationMessage="Local playlist updated",undoMessage="Local playlist updated",clearedSearches=null)
         val generation=++undoGeneration
         host.timer.schedule({host.enqueue{
             if(host.snapshot.running&&undoGeneration==generation) {
@@ -158,7 +158,7 @@ internal class LibraryCommands(private val host: HostContext) {
             snapshot.pendingDownloadRemoval?.let { manager.remove(it.first, it.second) }
             val pending = scope to id
             val generation = ++downloadRemovalGeneration
-            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, notificationMessage = "Download removed")
+            mutableState.value = snapshot.copy(pendingDownloadRemoval = pending, notificationMessage = "Download removed", undoMessage = "Download removed", clearedSearches = null)
             timer.schedule({
                 enqueue {
                     if (snapshot.running && generation == downloadRemovalGeneration) {

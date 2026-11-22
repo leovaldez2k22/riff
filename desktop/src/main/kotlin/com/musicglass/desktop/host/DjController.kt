@@ -73,7 +73,7 @@ internal class DjController(private val host:HostContext,decoder:PcmDecoderFacto
                 if(target==null){load("The queue changed. Review the new preview before applying.");return}
                 if(target==shown.queueEntries)return
                 previous=shown.queueEntries.map{it.queueId};commitQueue(target)
-                generation++;job?.cancel();mutableState.value=snapshot.copy(dj=DjView(),djUndoAvailable=true,notificationMessage="DJ order applied")
+                generation++;job?.cancel();mutableState.value=snapshot.copy(dj=DjView(),djUndoAvailable=true,notificationMessage="DJ order applied",undoMessage="DJ order applied",clearedSearches=null)
             }
             DjAction.Undo->{
                 val before=previous?:return;val shown=snapshot.asPresented();val ids=shown.queueEntries.map{it.queueId}

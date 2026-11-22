@@ -58,10 +58,21 @@ import kotlinx.coroutines.delay
     }
 }
 
-/** Which undo a notice offers, if any; the notice's own message stays the host's. */
-internal fun noticeUndo(dj:Boolean, playlist:Boolean, download:Boolean, dispatch:HostCommandSink):(() -> Unit)? = when {
-    dj -> ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) })
-    playlist -> ({ dispatch(DesktopCommand.UndoPlaylistEdit) })
-    download -> ({ dispatch(DesktopCommand.UndoDownloadRemoval) })
-    else -> null
+internal const val REMOVED_FROM_QUEUE="Removed from queue"
+internal const val SEARCHES_CLEARED="Recent searches cleared"
+
+/**
+ * Which undo a notice offers, if any (Feature 26). Only the notice the offer was made with carries it: a later notice
+ * about something else shows no Undo, and pressing Undo can never take back a removal the message does not name.
+ */
+internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> Unit)? {
+    if(snapshot.notificationMessage==null||snapshot.notificationMessage!=snapshot.undoMessage)return null
+    return when {
+        snapshot.djUndoAvailable -> ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) })
+        snapshot.playlistUndoAvailable -> ({ dispatch(DesktopCommand.UndoPlaylistEdit) })
+        snapshot.pendingDownloadRemoval != null -> ({ dispatch(DesktopCommand.UndoDownloadRemoval) })
+        snapshot.lastRemovedQueueItem != null -> ({ dispatch(DesktopCommand.UndoQueueAction) })
+        snapshot.clearedSearches != null -> ({ dispatch(DesktopCommand.UndoClearSearchHistory) })
+        else -> null
+    }
 }

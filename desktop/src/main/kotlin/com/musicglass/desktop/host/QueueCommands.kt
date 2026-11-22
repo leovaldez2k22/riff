@@ -74,7 +74,8 @@ internal class QueueCommands(private val host: HostContext) {
                     val entries = snapshot.queueEntries.toMutableList()
                     entries.add(at.coerceIn(0, entries.size), entry)
                     commitQueue(entries)
-                    mutableState.value = snapshot.copy(lastRemovedQueueItem = null)
+                    mutableState.value = snapshot.copy(lastRemovedQueueItem = null, undoMessage = null,
+                        notificationMessage = snapshot.notificationMessage?.takeUnless { it == REMOVED_FROM_QUEUE })
                 }
                 DesktopCommand.ToggleShuffle -> reorderShuffle(!snapshot.isShuffle,false)
                 DesktopCommand.ReshuffleQueue -> reorderShuffle(true,true)
@@ -162,6 +163,7 @@ internal class QueueCommands(private val host: HostContext) {
             val next=list.getOrNull(index)?:list.lastOrNull()
             commitQueue(list,next?.queueId,0)
         } else commitQueue(list)
-        mutableState.value = snapshot.copy(lastRemovedQueueItem = index to entry)
+        // Feature 26: the shared notice offers Undo too, so the queue need not be open to take it back.
+        mutableState.value = snapshot.copy(lastRemovedQueueItem = index to entry, notificationMessage = REMOVED_FROM_QUEUE, undoMessage = REMOVED_FROM_QUEUE, clearedSearches = null)
     }
 }
