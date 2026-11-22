@@ -75,10 +75,10 @@ class SignedInFeedTest {
         sessions.accept(fakeMusicSession("two"));pool.client(sessions.lease());assertEquals(2,closed.get());assertFailsWith<CancellationException>{pool.client(old)}
         sessions.signOut();pool.client(null);assertEquals(3,closed.get());pool.close();assertEquals(opened.get(),closed.get())
     }
-    private class Engine(val status:Int=200,val body:String):HttpClientEngineBase("music-feed-fixture") {
+    private class Engine(val status:Int=200,val body:String,val setCookies:List<String> = emptyList()):HttpClientEngineBase("music-feed-fixture") {
         override val supportedCapabilities=setOf(io.ktor.client.plugins.HttpTimeoutCapability)
         override val config=HttpClientEngineConfig();val calls=mutableListOf<HttpRequestData>()
-        override suspend fun execute(data:HttpRequestData):HttpResponseData {calls+=data;return HttpResponseData(HttpStatusCode.fromValue(status),io.ktor.util.date.GMTDate(),headersOf(HttpHeaders.ContentType,"application/json"),HttpProtocolVersion.HTTP_1_1,ByteReadChannel(body.toByteArray()),callContext())}
+        override suspend fun execute(data:HttpRequestData):HttpResponseData {calls+=data;return HttpResponseData(HttpStatusCode.fromValue(status),io.ktor.util.date.GMTDate(),headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.SetCookie to setCookies),HttpProtocolVersion.HTTP_1_1,ByteReadChannel(body.toByteArray()),callContext())}
     }
     @Test fun realAdapterUsesPrivateSessionOnlyForItsOwnMusicRequests():Unit=runBlocking {
         for(signedIn in listOf(false,true)){
@@ -90,6 +90,25 @@ class SignedInFeedTest {
                 assertTrue(engine.calls.size>=3)
                 engine.calls.forEach{call->assertEquals("music.youtube.com",call.url.host);assertEquals(signedIn,call.headers[HttpHeaders.Cookie].orEmpty().contains("SAPISID=invented-token-123"))}
             }
+        }
+    }
+    @Test fun successfulHostResponsesResealAndRefreshTheNextRequest(): Unit = runBlocking {
+        val accounts = AccountSessionCoordinator()
+        val vault = FakeMusicVault()
+        val sessions = DesktopMusicSessions(temporary.newFolder(), accounts, vault, acceptingMusicProbe)
+        val secret = fakeMusicSession()
+        assertTrue(sessions.accept(secret))
+        val lease = assertNotNull(sessions.lease())
+        val rotations = mutableListOf<MusicCookieRotation>()
+        val engine = Engine(body = payload("Shelf"), setCookies = listOf("SIDCC=fixture-rotated", "SAPISID=ignored"))
+        DesktopProvider(temporary.newFolder(), musicSession = secret, engine = engine, onRotatedCookies = { rotations += it }).use { provider ->
+            provider.catalog()
+            assertTrue(sessions.persistRotatedCookies(lease, rotations.single()))
+            provider.catalog()
+            val sent = engine.calls.last().headers[HttpHeaders.Cookie].orEmpty()
+            assertTrue(sent.contains("SIDCC=fixture-rotated"))
+            assertTrue(sent.contains("SAPISID=invented-token-123"))
+            assertFalse(sent.contains("SAPISID=ignored"))
         }
     }
     @Test fun authenticationRefusalIsDistinctFromRateLimitOrBotRefusal():Unit=runBlocking {

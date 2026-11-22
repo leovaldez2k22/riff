@@ -34,11 +34,41 @@ class PhaseOneProtocolSafetyTest {
         return ByteArrayOutputStream().also{DataOutputStream(it).apply{writeInt(payload.size);write(payload);flush()}}.toByteArray()
     }
 
-    @Test fun protocolIs217() {
+    @Test fun protocolIs225() {
         // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource; 2.10 (Task 2.12) added SetEntryRate;
         // 2.11 (Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame.
-        assertEquals("riff-audio/2.24",AudioProtocol.BUILD_ID)
+        assertEquals("riff-audio/2.25",AudioProtocol.BUILD_ID)
         assertEquals("riff-audio/${AudioProtocol.MAJOR_VERSION}.${AudioProtocol.MINOR_VERSION}",AudioProtocol.BUILD_ID)
+    }
+
+    @Test fun privateCookieEventsRoundTripAndRejectUnexpectedData() {
+        val owner = musicScopeFor("ipc-fixture")
+        val secret = "invented-rotation"
+        val event = AudioEvent.MusicCookiesRotated(owner, 9, MusicCookieRotation(mapOf("SIDCC" to secret)))
+        val bytes = ByteArrayOutputStream().also { AudioIpcTransport.writeEvent(DataOutputStream(it), event) }
+        fun read(frame: ByteArray) = AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(frame)))
+        val decoded = assertIs<AudioEvent.MusicCookiesRotated>(read(bytes.toByteArray()))
+        assertEquals(owner, decoded.accountScope)
+        assertEquals(9L, decoded.sessionSequence)
+        assertEquals(mapOf("SIDCC" to secret), decoded.rotation.values)
+        assertFalse(decoded.toString().contains(secret))
+        assertFalse(decoded.rotation.toString().contains(secret))
+        fun rotation(scope: String, sequence: Long, count: Int, vararg fields: Pair<String, String>) =
+            frame(AudioIpcTransport.TAG_EVT_MUSIC_COOKIES) {
+                writeUTF(scope)
+                writeLong(sequence)
+                writeByte(count)
+                fields.forEach { (name, value) -> writeUTF(name); writeUTF(value) }
+            }
+        for (invalid in listOf(
+            rotation("guest", 9, 1, "SIDCC" to secret),
+            rotation(owner, 0, 1, "SIDCC" to secret),
+            rotation(owner, 9, 6),
+            rotation(owner, 9, 1, "SAPISID" to secret),
+            rotation(owner, 9, 1, "SIDCC" to "bad;value"),
+            rotation(owner, 9, 1, "SIDCC" to "x".repeat(4097)),
+            rotation(owner, 9, 2, "SIDCC" to secret, "SIDCC" to secret)
+        )) assertFailsWith<IllegalArgumentException> { read(invalid) }
     }
 
     @Test fun newCommandsRoundTrip() {
@@ -122,7 +152,8 @@ class PhaseOneProtocolSafetyTest {
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.16",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.19",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.22",0)).success)
-            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.24",0)).success)
+            assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.24",0)).success)
+            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.25",0)).success)
             // PatchQueue (Task 2.5) and SelectEntry (Task 2.8) are applied now; before any queue they are refused cleanly.
             for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)

@@ -2,7 +2,11 @@ package com.musicglass.desktop
 
 
 /** One worker-owned credential/client; no disk storage, CLI, environment or public diagnostics. */
-internal class WorkerMusicSessions(private val create:(MusicSession)->AccountAudioClient,private val refused:(String,Long)->Unit={_,_->}):AutoCloseable {
+internal class WorkerMusicSessions(
+    private val create: (MusicSession, (MusicCookieRotation) -> Unit) -> AccountAudioClient,
+    private val refused: (String, Long) -> Unit = { _, _ -> },
+    private val rotated: (AudioEvent.MusicCookiesRotated) -> Unit = {}
+):AutoCloseable {
     internal interface AccountAudioClient:AutoCloseable { fun open(id:String):CachedByteSource }
     private val guard=Any()
     private var session:MusicSession?=null
@@ -11,7 +15,23 @@ internal class WorkerMusicSessions(private val create:(MusicSession)->AccountAud
     fun update(command:AudioCommand.MusicSessionUpdate):Boolean=synchronized(guard){
         if(command.sequence<=sequence)return false
         client?.close();client=null;session=null;sequence=command.sequence
-        command.session?.let{secret->val replacement=create(secret);session=secret;client=replacement}
+        command.session?.let { incoming ->
+            val secret = MusicSession(incoming.cookie, incoming.visitor, incoming.syncId, incoming.accountIndex, incoming.revision)
+            val installed = command.sequence
+            val owner = musicScopeFor(secret.syncId)
+            val replacement = create(secret) { rotation ->
+                synchronized(guard) {
+                    if (session === secret && sequence == installed) {
+                        secret.rotated(rotation)?.let {
+                            secret.replaceCookie(it)
+                            rotated(AudioEvent.MusicCookiesRotated(owner, installed, rotation))
+                        }
+                    }
+                }
+            }
+            session = secret
+            client = replacement
+        }
         true
     }
     fun open(scope:String,id:String):CachedByteSource {

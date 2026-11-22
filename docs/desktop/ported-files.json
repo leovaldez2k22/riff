@@ -2172,6 +2172,12 @@
       "desktop": "desktop-data/src/main/sqldelight/com/musicglass/data/15.sqm",
       "portedFrom": "aaaf00d2df6b0377269f6af7a00ff312677cd687",
       "note": "R2.31 / PLAN 8.8, 15 November 2026: reviewed shipped offline/cache lifecycle; receipt/SHA-bound SQLite adaptation, explicit network/marker/miss bounds, compatible migrations and library-owned bounded asset work. downloaded-lyrics-status.md records evidence and held owner acceptance."
+    },
+    {
+      "android": "app/src/main/java/com/musicglass/personal/CookieRotation.kt",
+      "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/MusicCookieRotation.kt",
+      "portedFrom": "04db2e1d8b48064135d0cea0f126aa6df5af6b16",
+      "note": "D24: successful YouTube responses, five rotating cookies only and no deletions. A generation-fenced private worker event and the DPAPI vault replace Android's WebView CookieManager persistence."
     }
   ]
 }

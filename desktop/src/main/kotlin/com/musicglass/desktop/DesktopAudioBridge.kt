@@ -93,7 +93,11 @@ internal class DesktopAudioBridge(
     val needSource: kotlinx.coroutines.flow.SharedFlow<AudioEvent.NeedSource> = mutableNeedSource
     private val mutablePlayback = MutableStateFlow<AudioEvent.PlaybackStateChanged?>(null)
     val playbackState: StateFlow<AudioEvent.PlaybackStateChanged?> = mutablePlayback
-    private fun event(value: AudioEvent) {
+    class WorkerCookieRotation(val connection: Long, val event: AudioEvent.MusicCookiesRotated)
+    private val mutableCookieRotations = kotlinx.coroutines.flow.MutableSharedFlow<WorkerCookieRotation>(extraBufferCapacity = 64)
+    val cookieRotations: kotlinx.coroutines.flow.SharedFlow<WorkerCookieRotation> = mutableCookieRotations
+
+    private fun event(value: AudioEvent, sourceGeneration: Long = liveGeneration) {
         when (value) {
             is AudioEvent.VisualizerFrame -> synchronized(visualizerGuard){if(visualizerEnabled&&value.generation==visualizerGeneration)mutableVisualizer.value=checkedVisualizerFrame(value)}
             is AudioEvent.OutputRoute -> check(mutableOutputRoutes.tryEmit(checkedOutputRoute(value))){"Output route event queue full"}
@@ -102,13 +106,14 @@ internal class DesktopAudioBridge(
             is AudioEvent.Fault -> {mutableFault.value=value;check(mutableFaultEvents.tryEmit(value)){"Audio fault event queue full"}}
             is AudioEvent.PlaybackStateChanged -> mutablePlayback.value = value
             is AudioEvent.BufferingState -> {mutableBuffering.value=value;mutableLoaded.value=value.bufferedPositionMs.takeIf{it>0}}
+            is AudioEvent.MusicCookiesRotated -> mutableCookieRotations.tryEmit(WorkerCookieRotation(sourceGeneration, value))
             is AudioEvent.NeedSource -> check(mutableNeedSource.tryEmit(value)) { "Source request queue full" }
             else -> Unit
         }
     }
     private fun ensureWorker() = synchronized(lifecycle) {
         check(!closed) { "Audio bridge is closed" }
-        if (runtimeFactory != null) { if (local == null) {local = runtimeFactory.invoke(::event);generation++;published()}; return@synchronized }
+        if (runtimeFactory != null) { if (local == null) {local = runtimeFactory.invoke { event(it) };generation++;published()}; return@synchronized }
         if (worker?.isAlive == true) return@synchronized
         check(worker == null) { "Audio worker exited; recreate the connection before retrying" }
         val appExecutable = System.getProperty("jpackage.app-path")?.let(::File)
@@ -132,7 +137,7 @@ internal class DesktopAudioBridge(
                 DataInputStream(BufferedInputStream(process.inputStream)).use { input ->
                     while (!closed) when (val message = AudioIpcTransport.readMessage(input)) {
                         is AudioIpcTransport.IpcMessage.Result -> pending.remove(message.result.requestId)?.complete(message.result)
-                        is AudioIpcTransport.IpcMessage.Event -> if(connectionGeneration==generation) event(message.event)
+                        is AudioIpcTransport.IpcMessage.Event -> if(connectionGeneration==generation) event(message.event, connectionGeneration)
                     }
                 }
             } catch (t: Exception) {

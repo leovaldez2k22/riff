@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 24
-    const val BUILD_ID = "riff-audio/2.24"
+    const val MINOR_VERSION = 25
+    const val BUILD_ID = "riff-audio/2.25"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -231,6 +231,20 @@ internal sealed interface AudioEvent {
          */
         val bufferedPositionMs: Long
     ) : AudioEvent
+
+    class MusicCookiesRotated(
+        val accountScope: String,
+        val sessionSequence: Long,
+        val rotation: MusicCookieRotation
+    ) : AudioEvent {
+        init {
+            require(accountScope.matches(Regex("account_[0-9a-f]{64}")) && sessionSequence > 0)
+        }
+
+        override val sequenceNumber get() = sessionSequence
+        override val timelineEpoch = 0L
+        override fun toString() = "MusicCookiesRotated([redacted])"
+    }
 
     data class Fault(
         override val sequenceNumber: Long,

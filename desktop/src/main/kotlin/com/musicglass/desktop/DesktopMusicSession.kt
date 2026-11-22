@@ -9,7 +9,10 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
 /** Private credential value; never put this class in HostSnapshot, diagnostics, receipts or a command line. */
-internal class MusicSession(val cookie:String,val visitor:String?,val syncId:String,val accountIndex:String,val revision:Long=0) {
+internal class MusicSession(cookie:String,val visitor:String?,val syncId:String,val accountIndex:String,val revision:Long=0) {
+    @Volatile var cookie: String = cookie
+        private set
+
     init {
         require(cookie.toByteArray().size in 1..32768&&!cookie.any{it=='\r'||it=='\n'||it=='\u0000'})
         require(cookie.split(';').any{it.trim().substringBefore('=') in setOf("SAPISID","__Secure-3PAPISID","__Secure-1PAPISID")&&it.substringAfter('=',"").isNotBlank()})
@@ -17,6 +20,17 @@ internal class MusicSession(val cookie:String,val visitor:String?,val syncId:Str
         require(syncId.length in 1..512&&syncId!="null"&&!syncId.contains("||")&&!syncId.any{it<' '})
         require(accountIndex.matches(Regex("[0-9]{1,2}"))&&accountIndex.toInt() in 0..31&&revision>=0)
     }
+    fun rotated(rotation: MusicCookieRotation): MusicSession? {
+        val previous = cookie
+        val next = rotation.applyTo(previous)
+        if (next == previous) return null
+        return runCatching { MusicSession(next, visitor, syncId, accountIndex, revision) }.getOrNull()
+    }
+
+    fun replaceCookie(updated: MusicSession) {
+        cookie = updated.cookie
+    }
+
     override fun toString()="MusicSession([redacted])"
     internal fun bytes():ByteArray=buildJsonObject{put("version",1);put("cookie",cookie);visitor?.let{put("visitor",it)};put("sync",syncId);put("index",accountIndex);put("revision",revision)}.toString().toByteArray().also{require(it.size<=60000)}
 }
@@ -46,7 +60,10 @@ internal sealed interface MusicProbeResult {
     data object Refused:MusicProbeResult
     data object Unverified:MusicProbeResult
 }
-internal fun interface MusicSessionProbe {suspend fun verify(session:MusicSession):MusicProbeResult}
+internal fun interface MusicSessionProbe {
+    suspend fun verify(session: MusicSession): MusicProbeResult
+    suspend fun verify(session: MusicSession, rotated: (MusicCookieRotation) -> Unit): MusicProbeResult = verify(session)
+}
 internal class MusicSessionLease(val token:AccountToken,val session:MusicSession) {override fun toString()="MusicSessionLease([redacted])"}
 /** Owns sealed cookies and active pointer, not the future WebView surface. All production acquisition is explicit. */
 internal class DesktopMusicSessions(directory:File,private val accounts:AccountSessionCoordinator,
@@ -63,8 +80,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private var lastCheck: Long? = null
     private val healthProbeGate = Mutex()
 
-    private suspend fun verify(session: MusicSession): MusicProbeResult =
-        try { probe.verify(session) }
+    private suspend fun verify(session: MusicSession, rotated: (MusicCookieRotation) -> Unit = {}): MusicProbeResult =
+        try { probe.verify(session, rotated) }
         catch (cancel: CancellationException) { throw cancel }
         catch (failure: Exception) {
             if (musicAuthenticationRefusal(failure)) MusicProbeResult.Refused else MusicProbeResult.Unverified
@@ -78,7 +95,10 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     fun cancelAttempt(){operation.incrementAndGet()}
     suspend fun accept(candidate:MusicSession,expected:AccountToken=accounts.token.value):Boolean {
         val ticket=operation.incrementAndGet()
-        val result=verify(candidate)
+        var checkedCandidate = candidate
+        val result = verify(candidate) { rotation ->
+            checkedCandidate = checkedCandidate.rotated(rotation) ?: checkedCandidate
+        }
         if(result !is MusicProbeResult.Accepted)return false
         return gate.withLock {
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
@@ -87,11 +107,11 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
             val owner=musicScopeFor(candidate.syncId);val old=activeScope
             accounts.commitMusic(expected,owner,result.profile) {
-                val bytes=candidate.bytes()
+                val bytes=checkedCandidate.bytes()
                 try{vault.store(owner,"cookies",bytes)}finally{bytes.fill(0)}
                 val pointer=buildJsonObject{put("scope",owner);put("profile",result.profile.toSessionJson())}.toString().toByteArray()
                 try{vault.store(Scopes.GUEST,"music_active",pointer)}catch(e:Exception){if(owner!=old)vault.delete(owner,"cookies");throw e}finally{pointer.fill(0)}
-                credential=candidate;activeScope=owner;profile=result.profile;lastCheck=healthClock()
+                credential=checkedCandidate;activeScope=owner;profile=result.profile;lastCheck=healthClock()
             }.also{ok->if(ok&&old!=null&&old!=owner)runCatching{vault.delete(old,"cookies")}}
         }
     }
@@ -116,7 +136,10 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             val bytes=checkNotNull(vault.load(owner,"cookies"))
             val stored=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
             check(musicScopeFor(stored.syncId)==owner)
-            val result=verify(stored)
+            var restoredSession = stored
+            val result = verify(stored) { rotation ->
+                restoredSession = restoredSession.rotated(rotation) ?: restoredSession
+            }
             gate.withLock {
                 if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock
                 if (result == MusicProbeResult.Refused) {
@@ -127,6 +150,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 } else {
                     val restoredProfile = (result as? MusicProbeResult.Accepted)?.profile ?: checkNotNull(display)
                     accounts.commitMusic(expected, owner, restoredProfile) {
+                        if (restoredSession !== stored) sealRotation(owner, stored, restoredSession)
                         credential = stored
                         activeScope = owner
                         profile = restoredProfile
@@ -148,12 +172,41 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 lease to operation.get()
             } ?: return@withLock null
             val (lease, ticket) = capture
-            val result = verify(lease.session)
+            val rotated = mutableMapOf<String, String>()
+            val result = verify(lease.session) { rotated.putAll(it.values) }
             gate.withLock result@{
                 if (!accepts(lease) || operation.get() != ticket) return@result null
                 if (result == MusicProbeResult.Refused) expireLocked(expected, ticket)
+                else if (rotated.isNotEmpty()) persistRotationLocked(lease, MusicCookieRotation(rotated))
                 result
             }
+        }
+    }
+
+    suspend fun persistRotatedCookies(
+        lease: MusicSessionLease,
+        rotation: MusicCookieRotation,
+        stillCurrent: () -> Boolean = { true }
+    ): Boolean = gate.withLock {
+        if (!accepts(lease) || !stillCurrent()) return@withLock false
+        persistRotationLocked(lease, rotation)
+    }
+
+    private fun persistRotationLocked(lease: MusicSessionLease, rotation: MusicCookieRotation): Boolean {
+        val updated = lease.session.rotated(rotation) ?: return false
+        return sealRotation(lease.token.scope, lease.session, updated)
+    }
+
+    private fun sealRotation(scope: String, old: MusicSession, updated: MusicSession): Boolean {
+        val bytes = updated.bytes()
+        return try {
+            vault.store(scope, "cookies", bytes)
+            old.replaceCookie(updated)
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            bytes.fill(0)
         }
     }
 

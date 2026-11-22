@@ -191,7 +191,7 @@ the image runs, with its SHA-256. The audit also checks each native library's im
 beside it or part of Windows 11 itself (Win32 or the Universal C Runtime API sets), so no compiler runtime or
 developer tool is needed on the user's machine. Run the script after any dependency change and paste its output here.
 
-Worker protocol: `riff-audio/2.24`.
+Worker protocol: `riff-audio/2.25`.
 
 ### Native libraries
 

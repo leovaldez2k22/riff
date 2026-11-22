@@ -29,12 +29,14 @@ internal class DesktopProvider(
     private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
     private val musicSession:MusicSession?=null,
     engine:io.ktor.client.engine.HttpClientEngine?=null,
-    private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS
+    private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS,
+    onRotatedCookies: (MusicCookieRotation) -> Unit = {}
 ) : MusicFeedClient,AccountMutationClient {
     private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
     private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
     private val client = HttpClient(originalAudioTransport) {
         followRedirects=musicSession==null
+        if (musicSession != null) install(musicCookieRotationPlugin(musicSession, onRotatedCookies))
         install(HttpTimeout) { requestTimeoutMillis = 45_000; connectTimeoutMillis = 15_000; socketTimeoutMillis = 30_000 }
         install(ContentNegotiation) { json(json) }
     }

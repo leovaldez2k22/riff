@@ -13,8 +13,10 @@ import kotlinx.serialization.json.*
 
 /** Fresh isolated provider verification, matching Android account_menu; no shared anonymous/account client. */
 internal class DesktopMusicSessionProbe(private val engineFactory:()->io.ktor.client.engine.HttpClientEngine={CIO.create{}}):MusicSessionProbe {
-    override suspend fun verify(session:MusicSession):MusicProbeResult=withContext(Dispatchers.IO){
-        val engine=engineFactory();val client=HttpClient(engine){followRedirects=false;install(ContentNegotiation){json(Json{ignoreUnknownKeys=true;encodeDefaults=true})};install(HttpTimeout){requestTimeoutMillis=20000;connectTimeoutMillis=10000;socketTimeoutMillis=20000}}
+    override suspend fun verify(session: MusicSession): MusicProbeResult = verify(session) {}
+
+    override suspend fun verify(session: MusicSession, rotated: (MusicCookieRotation) -> Unit): MusicProbeResult = withContext(Dispatchers.IO) {
+        val engine=engineFactory();val client=HttpClient(engine){followRedirects=false;install(musicCookieRotationPlugin(session, rotated));install(ContentNegotiation){json(Json{ignoreUnknownKeys=true;encodeDefaults=true})};install(HttpTimeout){requestTimeoutMillis=20000;connectTimeoutMillis=10000;socketTimeoutMillis=20000}}
         val tube=InnerTube(client)
         try{withTimeout(25000){
             tube.replaceSession(session.cookie,session.visitor,session.syncId,session.accountIndex,true)

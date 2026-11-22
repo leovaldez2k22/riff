@@ -14,7 +14,7 @@ internal class DesktopAudioRuntime(
     private val endpointEnumerator:()->List<AudioEndpoint> = {NativeAudio.listEndpoints()},
     private val deviceOutputFactory:((String?)->PcmOutput)?=null,
     private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
-    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({throw IllegalStateException("Account audio client unavailable")}),
+    private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({ _, _ -> throw IllegalStateException("Account audio client unavailable") }),
     pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
     songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null
 ) : AutoCloseable {

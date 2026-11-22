@@ -19,7 +19,7 @@ class AccountAudioRecoveryTest {
     private val faultExecutor=java.util.concurrent.Executors.newSingleThreadScheduledExecutor{r->Thread(r,"FakeMusicExpiry").apply{isDaemon=true}}
     val probes=AtomicInteger();val opens=AtomicInteger();val installs=java.util.concurrent.CopyOnWriteArrayList<AudioCommand.MusicSessionUpdate>()
     val bridge=DesktopAudioBridge(runtimeFactory={emit->
-        val sessions=WorkerMusicSessions({object:WorkerMusicSessions.AccountAudioClient{
+        val sessions=WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{
             override fun open(id:String):CachedByteSource {if(opens.incrementAndGet()<=failures)throw MusicSessionRefused();return emptyAccountBytes()}
             override fun close(){}
         }},{owner,seq->val fault=AudioEvent.Fault(seq,0,"ACCOUNT_SESSION_EXPIRED","Reconnect",true,owner,seq)
