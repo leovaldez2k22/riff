@@ -371,7 +371,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         dragX = 0f
                     }, onDragCancel = { dragX = 0f })
                 }.doubleTapSeek(!state.live && renderer != 2 && itemId == state.mediaId, seekNudge, playback, state.durationMs)) {
-                    if(renderer==2) InlineYouTubeVideo(playback,videoId,Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
                         Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
                     SeekNudgeOverlay(seekNudge)
                 }

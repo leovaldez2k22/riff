@@ -89,7 +89,7 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
                 status == SingSongStatus.NotOnPhone -> Text(string(R.string.sing_not_on_phone), color = Muted, fontSize = RiffType.detail)
                 status == SingSongStatus.Loading -> {
                     Text(string(R.string.sing_loading_song), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("sing_loading_song"))
-                    LaunchedEffect(state.mediaId) { kotlinx.coroutines.delay(2_000); recheck++ }
+                    LaunchedEffect(state.mediaId) { while (true) { kotlinx.coroutines.delay(2_000); recheck++ } }
                 }
                 status == SingSongStatus.NoModel -> Text(string(R.string.sing_failed), color = Muted, fontSize = RiffType.detail)
                 status == SingSongStatus.CanPrepare -> Column {

@@ -182,3 +182,9 @@ internal fun encoreEndedBy(transitionReason: Int, automaticAdvance: Boolean = fa
         transitionReason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EncoreEnded.FINISHED
     else -> EncoreEnded.SKIPPED
 }
+
+/** M3 H15: serializes record, addListened and markEnded writes off the main thread, outliving serviceScope.cancel(). */
+internal object EncoreWriter {
+    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "riff-encore").apply { isDaemon = true } }
+    fun post(block: () -> Unit) { executor.execute { runCatching(block) } }
+}

@@ -109,9 +109,9 @@ class MusicPlaybackService : MediaLibraryService() {
     private val sabrHttp = HttpClient(OkHttp) { engine { sharePlaybackConnections() } }
     private val offline by lazy {OfflineMusicStore.get(this)}
     private var listeningId=""
-    /** Feature 12: listened time per play for Encore, written off the main thread. */
-    private val encore=EncoreListening({s,e,ms->serviceScope.launch(Dispatchers.IO) {history.addListened(s,e,ms)}},
-        {s,e,how->serviceScope.launch(Dispatchers.IO) {history.markEnded(s,e,how);EncoreWidgets.refresh(this@MusicPlaybackService)}})
+    /** Feature 12: listened time per play for Encore, serialized off the main thread (M3 H15). */
+    private val encore=EncoreListening({s,e,ms->EncoreWriter.post {history.addListened(s,e,ms)}},
+        {s,e,how->EncoreWriter.post {history.markEnded(s,e,how);EncoreWidgets.refresh(this@MusicPlaybackService)}})
     private var lastListenTick=android.os.SystemClock.elapsedRealtime()
     /** Cache reduction stage 0: a song's cache entries are heard once a play of it counts as listened. */
     private val cacheHeard=CacheHeard {s,id->serviceScope.launch(Dispatchers.IO) {runCatching {MusicDiskCache.markHeard(this@MusicPlaybackService,s,id)}}}
@@ -269,7 +269,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     events.append("playback_state=$playbackState")
                     offline.playbackBusy=playbackState==Player.STATE_BUFFERING || this@apply.isPlaying
                     if(playbackState==Player.STATE_READY) {queue.replenish(this@apply);this@apply.currentMediaItem?.entryId()?.let(recovery::ready)}
-                    if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED)
+                    if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED);scrobbler.restart()
                         if(sleepSongs.active) {sleepSongs.cancel();sleepTimer.close()}}
                 }
                 override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime()}
@@ -563,7 +563,7 @@ class MusicPlaybackService : MediaLibraryService() {
         encore.started(scope,entry.eventId)
         // The ticket is taken now, so clearing history before the write lands rejects it.
         val ticket=history.ticket(scope)
-        serviceScope.launch(Dispatchers.IO) {
+        EncoreWriter.post {
             val outcome=history.record(entry,ticket)
             if(outcome is StoreOutcome.Failed) events.append("history_write_failed kind=${outcome.kind}")
         }

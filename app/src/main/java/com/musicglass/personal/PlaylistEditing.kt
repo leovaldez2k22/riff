@@ -166,7 +166,7 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
             scope.launch {
                 newPlaylistWithAll(provider,title,tracks) {done=it}.fold(onSuccess={count->
                     provider.refreshLibraryIndex()
-                    if(provider.authRevision==revision) {uiHaptic(HapticCue.Confirm);onSaved(title,count)}
+                    if(provider.authRevision==revision) {uiHaptic(HapticCue.Confirm);onSaved(title,count)} else {busy=false;onDismiss()}
                 },onFailure={uiHaptic(HapticCue.Reject);error=it.message;busy=false})
             }
         }) {Text(if(busy) string(R.string.saving) else string(R.string.save))}},

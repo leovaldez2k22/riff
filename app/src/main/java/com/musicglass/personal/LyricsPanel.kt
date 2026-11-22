@@ -286,7 +286,17 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
             }
         }
     }
-    val shareLines = remember(songLyrics,shareRange) { shareRange?.let { range -> songLyrics?.lines?.slice(range)?.mapNotNull(::lyricShareText) }.orEmpty() }
+    val shareLines = remember(songLyrics,shareRange) {
+        val lines = songLyrics?.lines.orEmpty()
+        shareRange?.let { range ->
+            if (lines.isEmpty() || range.first !in lines.indices) emptyList()
+            else lines.slice(range.first..minOf(range.last, lines.lastIndex)).mapNotNull(::lyricShareText)
+        }.orEmpty()
+    }
+    LaunchedEffect(songLyrics) {
+        val count = songLyrics?.lines?.size ?: 0
+        if (shareRange?.let { count == 0 || it.last >= count } == true) { shareRange = null; shareSheet = false; shareAnchor = -1 }
+    }
     if (shareSheet && shareLines.isNotEmpty()) LyricShareSheet(shareLines,state.title,playerArtistLabel(state.artist),artworkTone) {
         shareSheet = false; shareRange = null }
     if (timingDialog) LyricsTimingDialog(offsetMs, { offsetMs = it }) { timingDialog = false }

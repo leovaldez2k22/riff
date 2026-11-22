@@ -216,9 +216,12 @@ private sealed interface BlendOutcome {
         val main = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         var bound: ProcessCameraProvider? = null
+        var disposed = false
         var last: String? = null
         future.addListener({
+            if (disposed || analysis.isShutdown) return@addListener
             val cameras = runCatching { future.get() }.getOrNull() ?: return@addListener
+            if (disposed || analysis.isShutdown) return@addListener
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             // 1080p: a code of 100 songs has about 120 squares a side, too fine for the default 640×480.
             val frames = ImageAnalysis.Builder()
@@ -231,7 +234,7 @@ private sealed interface BlendOutcome {
             }
             runCatching { cameras.unbindAll(); cameras.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, frames); bound = cameras }
         }, main)
-        onDispose { runCatching { bound?.unbindAll() }; analysis.shutdown() }
+        onDispose { disposed = true; runCatching { bound?.unbindAll() }; analysis.shutdown() }
     }
     AndroidView({ view }, modifier)
 }
