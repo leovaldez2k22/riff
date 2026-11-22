@@ -42,13 +42,17 @@ internal object AudioWorkerMain {
             val streamingPolicy=DesktopStreamingPolicyState()
             DesktopProvider(File(DesktopPaths.root, "provider"),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection).use { provider ->
             com.musicglass.desktop.automix.SongShapeRecorder(File(DesktopPaths.root,"song-shapes")).use { shapes ->
-            WorkerMusicSessions({ secret ->
-                val privateProvider=DesktopProvider(File(DesktopPaths.root,"provider/"+musicScopeFor(secret.syncId)),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection,musicSession=secret)
+            WorkerMusicSessions({ secret, rotate ->
+                val privateProvider=DesktopProvider(File(DesktopPaths.root,"provider/"+musicScopeFor(secret.syncId)),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection,musicSession=secret,onRotatedCookies=rotate)
                 object:WorkerMusicSessions.AccountAudioClient {
                     override fun open(id:String)=kotlinx.coroutines.runBlocking { privateProvider.openAudio(id) }
                     override fun close()=privateProvider.close()
                 }
-            },{owner,sequence->reliable.offer(AudioIpcTransport.IpcMessage.Event(AudioEvent.Fault(sequence,0,"ACCOUNT_SESSION_EXPIRED","Music session expired",true,owner,sequence))) }).use { sessions ->
+            }, { owner, sequence ->
+                reliable.offer(AudioIpcTransport.IpcMessage.Event(AudioEvent.Fault(sequence,0,"ACCOUNT_SESSION_EXPIRED","YouTube Music refused the playback request",true,owner,sequence)))
+            }, { event ->
+                reliable.offer(AudioIpcTransport.IpcMessage.Event(event))
+            }).use { sessions ->
             DesktopAudioRuntime({ event -> when (event) {
                 is AudioEvent.ClockAnchor -> latestClock.set(event)
                 is AudioEvent.VisualizerFrame -> latestVisualizer.set(event)

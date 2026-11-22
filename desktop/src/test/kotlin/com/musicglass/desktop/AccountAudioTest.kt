@@ -11,12 +11,18 @@ internal fun emptyAccountBytes()=object:CachedByteSource(0){override fun readAt(
 internal object AccountAudioPipeFixture {
  @JvmStatic fun main(args:Array<String>){
     val input=DataInputStream(BufferedInputStream(System.`in`));val output=DataOutputStream(BufferedOutputStream(System.out))
-    WorkerMusicSessions({secret->
+    WorkerMusicSessions({secret, rotate ->
         val marker=secret.cookie.substringAfter('=').substringBefore(';')
         check(!ProcessHandle.current().info().commandLine().orElse("").contains(marker))
         check(System.getenv().values.none{it.contains(marker)})
-        object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String)=emptyAccountBytes();override fun close(){}}
-    }).use{sessions->while(true){val cmd=try{AudioIpcTransport.readCommand(input)}catch(_:EOFException){break}
+        object : WorkerMusicSessions.AccountAudioClient {
+            override fun open(id: String): CachedByteSource {
+                rotate(MusicCookieRotation(mapOf("SIDCC" to "pipe-test-value")))
+                return emptyAccountBytes()
+            }
+            override fun close() = Unit
+        }
+    }, rotated = { AudioIpcTransport.writeEvent(output, it) }).use{sessions->while(true){val cmd=try{AudioIpcTransport.readCommand(input)}catch(_:EOFException){break}
         val okay=runCatching{when(cmd){is AudioCommand.MusicSessionUpdate->sessions.update(cmd);is AudioCommand.ProbeMedia->{val (owner,id)=checkNotNull(accountAudioTicket(cmd.source));sessions.open(owner,id).close()};else->Unit}}.isSuccess
         AudioIpcTransport.writeResult(output,AudioResult(cmd.requestId,okay,0));if(cmd is AudioCommand.Shutdown)break
     }}
@@ -24,7 +30,7 @@ internal object AccountAudioPipeFixture {
 }
 class AccountAudioTest {
  @Test fun changingPreparedTicketCannotKeepAnOldPrivateDecoderAfterWipe(){
-    val sessions=WorkerMusicSessions({object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String)=emptyAccountBytes();override fun close(){}}})
+    val sessions=WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String)=emptyAccountBytes();override fun close(){}}})
     DesktopAudioRuntime({},{TestPcmOutput()},PcmDecoderFactory{TestDecoderFactory.open(FixtureTracks.all.first().id)},musicSessions=sessions).use{runtime->
         assertTrue(runtime.execute(AudioCommand.MusicSessionUpdate(1,1,fakeMusicSession("A"))).success)
         assertTrue(runtime.execute(AudioCommand.PrepareSource(2,"entry","riff-music:${musicScopeFor("A")}:fx000000001",0)).success)
@@ -51,7 +57,7 @@ class AccountAudioTest {
     assertEquals(original,sourceFromJson(original.toJson()));assertEquals("$owner|youtube:fx000000001",original.storageKey())
     for(scope in listOf("../private","local","guest","https://invalid"))assertFailsWith<IllegalArgumentException>{sourceFromJson(buildJsonObject{put("version",1);put("kind","provider");put("key","youtube:fx000000001");put("scope",scope)})}
  }
- @Test fun realPrivatePipeNeverUsesCredentialsInArgsOrEnvironmentAndRestartIsEmpty(){
+ @Test fun realPrivatePipeTransfersRotationWithoutCredentialsInArgsOrEnvironment(): Unit = runBlocking {
     val marker="pipe-only-fake-"+java.util.UUID.randomUUID();val secret=fakeMusicSession("pipe-A",marker);val owner=musicScopeFor(secret.syncId)
     val nativeBefore=System.getProperty("riff.native.dir");if(nativeBefore==null)System.setProperty("riff.native.dir",File("build/native").absolutePath)
     var launches=0
@@ -60,7 +66,16 @@ class AccountAudioTest {
         launches++;assertTrue(builder.command().none{it.contains(marker)});assertTrue(builder.environment().values.none{it.contains(marker)})
     }).use{bridge->
         fun probe()=bridge.sendCommand(AudioCommand.ProbeMedia(bridge.nextId(),"riff-music:$owner:fx000000001"),15).success
-        assertTrue(bridge.sendCommand(AudioCommand.MusicSessionUpdate(bridge.nextId(),1,secret),15).success);assertTrue(probe())
+        assertTrue(bridge.sendCommand(AudioCommand.MusicSessionUpdate(bridge.nextId(),1,secret),15).success)
+        val received = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5000) { bridge.cookieRotations.first() }
+        }
+        assertTrue(probe())
+        val envelope = received.await()
+        assertEquals(bridge.connectionGeneration, envelope.connection)
+        assertEquals(owner, envelope.event.accountScope)
+        assertEquals(1L, envelope.event.sessionSequence)
+        assertEquals(mapOf("SIDCC" to "pipe-test-value"), envelope.event.rotation.values)
         assertTrue(bridge.sendCommand(AudioCommand.MusicSessionUpdate(bridge.nextId(),2,null),15).success);assertFalse(probe())
         // A late install cannot undo sign-out.
         bridge.sendCommand(AudioCommand.MusicSessionUpdate(bridge.nextId(),1,secret),15);assertFalse(probe())
@@ -71,7 +86,7 @@ class AccountAudioTest {
  }
  @Test fun workerScopeFenceAndExpiryAreExplicitAndWipeClosesTheClient(){
     val closed=AtomicInteger();val reported=mutableListOf<Pair<String,Long>>();val secret=fakeMusicSession("A");val owner=musicScopeFor("A")
-    WorkerMusicSessions({object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String):CachedByteSource=throw MusicSessionRefused();override fun close(){closed.incrementAndGet()}}},{s,q->reported+=s to q}).use{worker->
+    WorkerMusicSessions({ _, _ -> object:WorkerMusicSessions.AccountAudioClient{override fun open(id:String):CachedByteSource=throw MusicSessionRefused();override fun close(){closed.incrementAndGet()}}},{s,q->reported+=s to q}).use{worker->
         worker.update(AudioCommand.MusicSessionUpdate(1,7,secret));assertFailsWith<AccountAudioUnavailable>{worker.open(musicScopeFor("B"),"fx000000001")}
         assertFailsWith<AccountAudioExpired>{worker.open(owner,"fx000000001")};assertEquals(listOf(owner to 7L),reported)
         worker.update(AudioCommand.MusicSessionUpdate(2,8,null));assertEquals(1,closed.get());assertFailsWith<AccountAudioUnavailable>{worker.open(owner,"fx000000001")}

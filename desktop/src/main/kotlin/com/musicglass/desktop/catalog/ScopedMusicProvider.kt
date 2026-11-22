@@ -10,16 +10,21 @@ internal interface MusicFeedClient:AutoCloseable {
     suspend fun readPodcasts():List<ProviderHomeSection>
 }
 /** One active HTTP client; replacing a verified session closes the outgoing client's requests. */
-internal class ScopedMusicProvider(private val sessions:DesktopMusicSessions,private val factory:(MusicSession?)->MusicFeedClient):AutoCloseable {
+internal class ScopedMusicProvider(private val sessions:DesktopMusicSessions,private val factory:(MusicSessionLease?)->MusicFeedClient):AutoCloseable {
     private var active:MusicFeedClient?=null
-    private var credential:MusicSession?=null
+    private var captured:MusicSessionLease?=null
     @Synchronized fun client(lease:MusicSessionLease?):MusicFeedClient {
         if(lease!=null&&!sessions.accepts(lease))throw CancellationException("Account changed")
-        val next=lease?.session
-        if(active==null||credential!==next){active?.close();active=null;credential=null;active=factory(next);credential=next}
+        if (active == null || captured?.session !== lease?.session || captured?.token != lease?.token) {
+            active?.close()
+            active = null
+            captured = null
+            active = factory(lease)
+            captured = lease
+        }
         return checkNotNull(active)
     }
-    @Synchronized override fun close(){active?.close();active=null;credential=null}
+    @Synchronized override fun close(){active?.close();active=null;captured=null}
 }
 internal data class ScopedFeedKey(val scope:String,val request:String,val cursor:String?=null){init{Scopes.validate(scope)}}
 internal class ScopedFeedMemory<T>(private val limit:Int=32,private val clock:()->Long=System::currentTimeMillis) {

@@ -210,7 +210,15 @@ internal class HostContext(
             }
         }
     }
-    internal val musicCatalog=ScopedMusicProvider(musicSessions){secret->DesktopProvider(File(directory,"feed-provider/"+(secret?.let{musicScopeFor(it.syncId)}?:Scopes.GUEST)),policy={DesktopStreamingPolicy.from(snapshot)},musicSession=secret)}
+    internal val musicCatalog = ScopedMusicProvider(musicSessions) { lease ->
+        DesktopProvider(
+            File(directory, "feed-provider/" + (lease?.token?.scope ?: Scopes.GUEST)),
+            policy = { DesktopStreamingPolicy.from(snapshot) }, musicSession = lease?.session,
+            onRotatedCookies = { rotation ->
+                if (lease != null) scope.launch(Dispatchers.IO) { musicSessions.persistRotatedCookies(lease, rotation) }
+            }
+        )
+    }
     val isAuthenticationConfigured get()=accountRuntime.state.value.available
     internal var authenticationJob:kotlinx.coroutines.Job?=null
     internal var catalogJob:kotlinx.coroutines.Job?=null
@@ -482,6 +490,19 @@ internal class HostContext(
                 if(decision==RouteDecision.Resume&&snapshot.currentEntryId!=null&&!(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis()))setPlaying(true,true)
             }
         }}}
+        scope.launch(Dispatchers.IO, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            audioBridge.cookieRotations.collect { incoming ->
+                val report = incoming.event
+                fun matchesWorker() = incoming.connection == audioBridge.liveGeneration &&
+                    report.sessionSequence == workerMusicSequence
+                val lease = synchronized(workerMusicLock) {
+                    workerMusicLease?.takeIf {
+                        report.accountScope == it.token.scope && incoming.connection == workerMusicGeneration && matchesWorker()
+                    }
+                } ?: return@collect
+                musicSessions.persistRotatedCookies(lease, report.rotation, ::matchesWorker)
+            }
+        }
         scope.launch { audioBridge.faultEvents.collect { fault -> if(fault!=null) enqueue {
             if(!snapshot.running)return@enqueue
             if(fault.errorCode=="ACCOUNT_SESSION_EXPIRED"){accountStreamExpired(fault);return@enqueue}

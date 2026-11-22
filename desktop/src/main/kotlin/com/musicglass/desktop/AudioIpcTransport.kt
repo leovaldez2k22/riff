@@ -48,6 +48,7 @@ internal object AudioIpcTransport {
     const val TAG_EVT_BUFFERING: Byte = 0x23
     const val TAG_EVT_FAULT: Byte = 0x25
     const val TAG_EVT_NEED_SOURCE: Byte = 0x26
+    const val TAG_EVT_MUSIC_COOKIES: Byte = 0x2A
 
     private fun writeSleep(out:DataOutputStream,plan:SleepPlan){out.writeInt(plan.mode.ordinal);out.writeLong(plan.deadlineMs);out.writeInt(plan.songsLeft);out.writeLong(plan.fadeMs)}
     private fun readSleep(input:DataInputStream)=SleepPlan(SleepMode.entries.getOrNull(input.readInt())?:throw IOException("Unknown sleep mode"),input.readLong(),input.readInt(),input.readLong())
@@ -390,6 +391,16 @@ internal object AudioIpcTransport {
                 dataOut.writeBoolean(evt.isBuffering)
                 dataOut.writeLong(evt.bufferedPositionMs)
             }
+            is AudioEvent.MusicCookiesRotated -> {
+                baos.write(TAG_EVT_MUSIC_COOKIES.toInt())
+                dataOut.writeUTF(evt.accountScope)
+                dataOut.writeLong(evt.sessionSequence)
+                dataOut.writeByte(evt.rotation.values.size)
+                evt.rotation.values.forEach { (name, value) ->
+                    dataOut.writeUTF(name)
+                    dataOut.writeUTF(value)
+                }
+            }
             is AudioEvent.Fault -> {
                 baos.write(TAG_EVT_FAULT.toInt())
                 dataOut.writeLong(evt.sequenceNumber)
@@ -503,6 +514,20 @@ internal object AudioIpcTransport {
                 isBuffering = dataIn.readBoolean(),
                 bufferedPositionMs = dataIn.readLong()
             )
+            TAG_EVT_MUSIC_COOKIES -> {
+                val scope = dataIn.readUTF()
+                val session = dataIn.readLong()
+                val count = dataIn.readUnsignedByte()
+                require(count in 1..MusicCookieRotation.maxCount)
+                val values = buildMap {
+                    repeat(count) {
+                        val name = dataIn.readUTF()
+                        val value = dataIn.readUTF()
+                        require(put(name, value) == null) { "Duplicate Music cookie name" }
+                    }
+                }
+                AudioEvent.MusicCookiesRotated(scope, session, MusicCookieRotation(values))
+            }
             TAG_EVT_FAULT -> AudioEvent.Fault(
                 sequenceNumber = dataIn.readLong(),
                 timelineEpoch = dataIn.readLong(),
