@@ -140,8 +140,10 @@ LaunchDecision resolve_launch(const std::filesystem::path& install_root, const s
     if (pointer->version_directory != accepted.at("version") || pointer->data_generation != accepted.at("data")) {
         // Only the candidate an unfinished activation published may run before it is accepted.
         const auto journal = read_helper_record(state_directory / L"activation.journal", "journal");
-        if (!journal || !journal->contains("state") || !journal->contains("candidate") || !journal->contains("candidateData"))
-            return recover("POINTER_NOT_ACCEPTED");
+        // Every field read below must be present: map::at on a missing one would throw out of the launcher.
+        if (!journal) return recover("POINTER_NOT_ACCEPTED");
+        for (const auto* field : {"state", "candidate", "candidateData", "previous", "previousData"})
+            if (!journal->contains(field)) return recover("POINTER_NOT_ACCEPTED");
         const auto& state = journal->at("state");
         if ((state != "PointerPublished" && state != "HealthPending") || journal->at("candidate") != pointer->version_directory ||
             journal->at("candidateData") != pointer->data_generation || journal->at("previous") != accepted.at("version") ||

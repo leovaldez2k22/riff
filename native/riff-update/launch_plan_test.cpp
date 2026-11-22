@@ -74,7 +74,12 @@ int main(int argc, char** argv) {
       layout.journal("Committed");
       expect(layout.resolve().recovery_reason == "POINTER_NOT_ACCEPTED", "a finished journal does not vouch for a pointer");
       layout.journal("Installed");
-      expect(!layout.resolve().launch, "a pointer the journal had not yet published does not launch"); }
+      expect(!layout.resolve().launch, "a pointer the journal had not yet published does not launch");
+      // Pass E, 23 November 2026: a journal without its previous pair recovers instead of throwing out of the launcher.
+      write_record(layout.state / "activation.journal", "journal", "transaction=" + std::string(32, '2') + "\ncandidate=" + candidate +
+          "\ncandidateData=g000002\nstate=HealthPending");
+      try { expect(layout.resolve().recovery_reason == "POINTER_NOT_ACCEPTED", "a journal missing its previous pair recovers"); }
+      catch (...) { expect(false, "a journal missing its previous pair must not throw"); } }
 
     { Layout layout(base / "tampered");
       std::ofstream out(layout.state / "accepted.receipt", std::ios::app); out << "starts=9\n"; out.close();
