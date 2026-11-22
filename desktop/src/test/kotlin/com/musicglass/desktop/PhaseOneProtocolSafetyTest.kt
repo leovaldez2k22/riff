@@ -37,7 +37,7 @@ class PhaseOneProtocolSafetyTest {
     @Test fun protocolIs217() {
         // 2.9 (PLAN.md Task 2.10) added PrepareSources and NeedSource; 2.10 (Task 2.12) added SetEntryRate;
         // 2.11 (Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame.
-        assertEquals("riff-audio/2.23",AudioProtocol.BUILD_ID)
+        assertEquals("riff-audio/2.24",AudioProtocol.BUILD_ID)
         assertEquals("riff-audio/${AudioProtocol.MAJOR_VERSION}.${AudioProtocol.MINOR_VERSION}",AudioProtocol.BUILD_ID)
     }
 
@@ -59,6 +59,9 @@ class PhaseOneProtocolSafetyTest {
         val bytes=ByteArrayOutputStream().also{AudioIpcTransport.writeEvent(DataOutputStream(it),anchor)}.toByteArray()
         assertEquals(anchor,AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(bytes))))
         assertEquals(0,AudioEvent.ClockAnchor(1,2,3,4,48000,5,6f).queueRevision)
+        val withLength=anchor.copy(lengthEntryId="a",lengthMs=215_000)
+        val lengthBytes=ByteArrayOutputStream().also{AudioIpcTransport.writeEvent(DataOutputStream(it),withLength)}.toByteArray()
+        assertEquals(withLength,AudioIpcTransport.readEvent(DataInputStream(ByteArrayInputStream(lengthBytes))),"the decoded length travels with the anchor")
     }
 
     @Test fun bufferingStateCarriesTheLoadedPosition() {
@@ -119,7 +122,7 @@ class PhaseOneProtocolSafetyTest {
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.16",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.19",0)).success)
             assertFalse(runtime.execute(AudioCommand.Handshake(1,"riff-audio/2.22",0)).success)
-            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.23",0)).success)
+            assertTrue(runtime.execute(AudioCommand.Handshake(2,"riff-audio/2.24",0)).success)
             // PatchQueue (Task 2.5) and SelectEntry (Task 2.8) are applied now; before any queue they are refused cleanly.
             for(command in listOf(AudioCommand.PatchQueue(3,1,listOf("a"),"a"),AudioCommand.SelectEntry(4,1,"a"))){
                 val result=runtime.execute(command)
