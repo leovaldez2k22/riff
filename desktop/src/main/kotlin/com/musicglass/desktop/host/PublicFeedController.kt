@@ -8,14 +8,18 @@ internal class PublicFeedController(private val host:HostContext) {
     private val tickets=java.util.concurrent.ConcurrentHashMap<Boolean,Long>()
     private val memory=ScopedFeedMemory<List<ProviderHomeSection>>()
     private var podcastsRequested=false
-    fun accountChanged()=with(host){jobs.remove(true)?.cancel();tickets[true]=(tickets[true]?:0)+1;mutableState.value=snapshot.copy(podcastFeed=PageState.Empty,podcastFeedScope=Scopes.GUEST);if(podcastsRequested)load(DesktopCommand.LoadPublicFeed(true),true)}
+    /** The genre chip last loaded; an account change reloads it, not the first chip. */
+    private var podcastGenre="For you"
+    fun accountChanged()=with(host){jobs.remove(true)?.cancel();tickets[true]=(tickets[true]?:0)+1;mutableState.value=snapshot.copy(podcastFeed=PageState.Empty,podcastFeedScope=Scopes.GUEST);if(podcastsRequested)load(DesktopCommand.LoadPublicFeed(true,podcastGenre),true)}
     fun load(command:DesktopCommand.LoadPublicFeed,preferCache:Boolean=false)=with(host) {
-        if(command.podcasts)podcastsRequested=true
+        // A podcast request names one of the phone's chips; anything else (the command's default) is "For you".
+        val genre=command.category.takeIf{command.podcasts&&it in podcastChips}?:"For you"
+        if(command.podcasts){podcastsRequested=true;podcastGenre=genre}
         require(command.podcasts||command.category in radioCategories)
         val kind=command.podcasts;val ticket=(tickets[kind]?:0)+1;tickets[kind]=ticket
         jobs.remove(kind)?.cancel();val token=accounts.token.value;val accountState=accounts.state.value
         val lease=if(kind)musicSessions.lease(token)else null
-        val key=publicFeedKey(lease?.token?.scope?:Scopes.GUEST,kind,command.category)
+        val key=publicFeedKey(lease?.token?.scope?:Scopes.GUEST,kind,if(kind)genre else command.category)
         mutableState.value=if(kind)snapshot.copy(podcastFeed=PageState.Loading,podcastFeedScope=key.scope)else snapshot.copy(radioFeed=PageState.Loading,radioCategory=command.category)
         fun current()=snapshot.running&&(!kind||accounts.isCurrent(token)&&accounts.state.value==accountState&&!(accountState is AccountState.SignedIn&&lease==null))&&tickets[kind]==ticket&&(lease==null||musicSessions.accepts(lease))
         fun publish(state:PageState<ProviderHomeSection>) {enqueue{if(current())mutableState.value=if(kind)snapshot.copy(podcastFeed=state,podcastFeedScope=key.scope)else snapshot.copy(radioFeed=state)}}
@@ -26,7 +30,7 @@ internal class PublicFeedController(private val host:HostContext) {
                 if(preferCache){saved()?.let{publish(if(it.isEmpty())PageState.Empty else PageState.Ready(it,cached=true));return@launch}}
                 if(!current())return@launch
                 val sections=catalogGateway?.invoke(DesktopCommand.BrowseProvider(id=key.request,accountScope=lease?.token?.scope))?.sections
-                    ?:if(kind)musicCatalog.client(lease).readPodcasts()else publicCatalogProvider.value.liveStations(command.category)
+                    ?:if(kind)musicCatalog.client(lease).readPodcasts(genre)else publicCatalogProvider.value.liveStations(command.category)
                 if(!current())return@launch
                 memory.put(key,sections);runCatching{cache?.put(key.scope,key.request,null,encodePublicFeed(sections).toString(),null)}
                 publish(if(sections.isEmpty())PageState.Empty else PageState.Ready(sections))
