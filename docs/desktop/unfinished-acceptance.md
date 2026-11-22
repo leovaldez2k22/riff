@@ -340,3 +340,13 @@ Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been 
 - [ ] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed).
 - [ ] Owner decision: Android also turns off SABR for signed-in songs and bounded-range answers outside downloads. Desktop keeps both allowed because it streams SABR itself, reads direct addresses by range and has no proof-of-origin minter. Narrowing them needs a live signed-in check first.
 - [ ] Not ported, no desktop counterpart: the visitor settle before warm-up (Q18-059) and the five-minute re-warm, because desktop has no stream prewarm. Adding one is a new feature for the owner to weigh.
+
+## Other night changes of 23 November 2026 — live checks deferred
+
+Each is covered by offscreen or fake-provider tests only.
+
+- [ ] Sign-in while changing account: with a Google session already cached, Riff does not finish by itself; it finishes once Google's account page has loaded in this attempt and YouTube Music's home page follows, or with Continue to Riff (`AccountScreenTest`; unverified on a real account).
+- [ ] Podcasts: each genre chip other than For you shows that genre's shows, and an account change keeps the chosen chip (`SignedInFeedTest`; live results unverified).
+- [ ] Radio: an automatic round adds at most 6 recommendations and stops once the queue holds 80 entries, as Android (queue suites; not heard on a long session).
+- [ ] Owner screen check (Stage 5B, visual change): an empty queue shows the shared empty card "Nothing up next" with a Show history button in the queue panel, in place of the muted line. Approve or revert screen by screen.
+- [ ] Owner screen check: page, section and shelf titles are screen-reader headings on the nine main pages (`AccessibilityAuditTest`), so NVDA's H key moves between them. The night's NVDA pass could not drive the window; unattended, NVDA announced "Riff" then "unknown", so nothing has focus at start.
