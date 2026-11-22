@@ -160,6 +160,11 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                     Column(Modifier.fillMaxWidth().testTag("wifi_sync_laptop_${laptop.id}")) {
                         Text(laptop.name, color = White, style = RiffText.settingsRow)
                         BentoHelp(string(R.string.wifi_sync_laptop_detail, whenText(laptop.connectedAt), whenText(laptop.syncedAt)))
+                        val link = wifiSyncLink
+                        if (link?.connected?.id == laptop.id) {
+                            BentoHelp(string(R.string.wifi_sync_linked))
+                            link.handler.laptopPlaying?.let { BentoHelp(string(R.string.wifi_sync_laptop_plays, it.title, it.artist)) }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                             TextButton({ uiHaptic(); testing = laptop }, modifier = Modifier.testTag("wifi_sync_test_${laptop.id}")) { Text(string(R.string.wifi_sync_test)) }
                             TextButton(enabled = syncing == null, modifier = Modifier.testTag("wifi_sync_now_${laptop.id}"), onClick = {

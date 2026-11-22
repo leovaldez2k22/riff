@@ -1413,6 +1413,17 @@
     <string name="wifi_sync_now">Sync now</string>
     <string name="wifi_sync_syncing">Syncing…</string>
     <string name="wifi_sync_synced">Synced with %1$s</string>
+    <string name="wifi_sync_from_laptop">From %1$s</string>
+    <string name="wifi_sync_continued_here">Continued from %1$s</string>
+    <string name="wifi_sync_continued_on">Playing on %1$s</string>
+    <string name="wifi_sync_handoff_failed">Could not continue what %1$s was playing</string>
+    <string name="wifi_sync_added_from">Added %1$d from %2$s</string>
+    <string name="wifi_sync_play_on">Play on %1$s</string>
+    <string name="wifi_sync_queue_on">Add to the queue on %1$s</string>
+    <string name="wifi_sync_continue_on">Continue on %1$s</string>
+    <string name="wifi_sync_cannot_hand_off">This song cannot be continued on another device</string>
+    <string name="wifi_sync_linked">Linked now</string>
+    <string name="wifi_sync_laptop_plays">Playing there: %1$s · %2$s</string>
     <string name="wifi_sync_forget_title">Forget %1$s?</string>
     <string name="wifi_sync_forget_detail">This phone stops connecting to it. To connect again, pair again with a new code.</string>
     <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on it and on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try your phone\'s hotspot.</string>

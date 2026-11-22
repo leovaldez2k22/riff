@@ -70,6 +70,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             IconButton({ uiHaptic(); menu=true},modifier=Modifier.testTag("catalog_menu_${card.key()}")) {Icon(Icons.Rounded.MoreHoriz,string(R.string.song_options),tint=Muted)}
             SongActionMenu(menu,{menu=false}) {
                 SongActionItem("Add to queue",onClick={ menu=false;onEnqueue()})
+                SendToLaptopActions(card.track()) {menu=false}
                 card.track()?.let {DownloadSongAction(it,onDismiss={menu=false});AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}
                     EncoreHistoryAction(EncoreKind.SONG,encoreSongKey(it.videoId),card.title) {menu=false}}
             }

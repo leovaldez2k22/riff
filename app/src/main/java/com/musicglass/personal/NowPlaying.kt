@@ -459,6 +459,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 }
                 PlayerActionMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }, anchorBounds=moreAnchor) {
                     if(state.source=="YouTube Music") DownloadSongAction(providerTrack(),onNotice,onDismiss={moreExpanded=false})
+                    ContinueOnLaptopAction(onNotice) {moreExpanded=false}
                     // Encore keys a play by its media id, so a file on the phone has a history too; live radio has none.
                     if(!state.live) EncoreHistoryAction(EncoreKind.SONG,state.mediaId,state.title) {moreExpanded=false}
                     // Owner, 9 November 2026: the star, the queue and the library have their own buttons; one Share asks
