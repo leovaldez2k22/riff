@@ -48,7 +48,7 @@ internal class DesktopAudioRuntime(
      * plays on the Windows default instead, and watches that.
      */
     private fun effectiveOutputId():String?=outputDeviceId?.takeIf{id->runCatching{endpointEnumerator().any{it.id==id}}.getOrDefault(false)}
-    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:effectiveOutputId().let{id->if(id==null)windowsDefaultFollowingOutput()else WasapiPcmOutput(id)}}, decoderFactory,
+    private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:effectiveOutputId().let{id->if(id==null)windowsDefaultFollowingOutput()else windowsPinnedOutput(id)}}, decoderFactory,
         onClockAnchor = emit, onTrackTransition = emit,
         onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)

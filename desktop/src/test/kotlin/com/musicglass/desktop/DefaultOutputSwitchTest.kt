@@ -23,7 +23,12 @@ class DefaultOutputSwitchTest {
         var default = "speakers"
         val active = mutableSetOf("speakers", "headphones")
         val sinks = mutableListOf<FakeSink>()
-        val output = DefaultFollowingOutput({ FakeSink(default).also { sinks += it } }, { default }, { it in active })
+        var refusals = 0
+        val waits = mutableListOf<Long>()
+        val output = DefaultFollowingOutput({
+            if (refusals > 0) { refusals--; throw AudioDeviceLostException(IOException("AUDCLNT_E_DEVICE_INVALIDATED")) }
+            FakeSink(default).also { sinks += it }
+        }, { default }, { it in active }, pause = { waits += it })
     }
     private val block = FloatArray(4096 * 2)
 
@@ -50,10 +55,42 @@ class DefaultOutputSwitchTest {
         assertEquals(1, r.sinks.size, "no reopen: a lost device pauses, as before")
     }
 
-    @Test fun aLossWithTheSameDefaultIsStillALoss() {
+    /** Owner, 22 November 2026: a Bluetooth blip on the same default reopens that device; the song carries on. */
+    @Test fun aBluetoothBlipOnTheSameDeviceReopensIt() {
         val r = Rig()
-        r.sinks[0].lost = true
+        r.output.setPlaying(true)
+        r.output.write(block, 0, 1000)
+        r.sinks[0].lost = true; r.refusals = 3 // the headphones refuse three opens while they reconnect
+        assertEquals(1000, r.output.write(block, 0, 1000), "the write lands on the reopened device")
+        assertEquals(2, r.sinks.size); assertEquals("speakers", r.sinks[1].name)
+        assertTrue(r.sinks[1].running, "it keeps playing"); assertEquals(1, r.output.reopens); assertEquals(0, r.output.switches)
+        assertEquals(listOf(SETTLE_STEP_MS, SETTLE_STEP_MS, SETTLE_STEP_MS), r.waits)
+    }
+
+    @Test fun aDeviceThatLeavesTheListForAMomentIsWaitedFor() {
+        val r = Rig()
+        r.output.setPlaying(true)
+        r.sinks[0].lost = true; r.active -= "speakers"
+        var polls = 0
+        val back = DefaultFollowingOutput({ FakeSink("speakers").also { r.sinks += it } }, { "speakers" },
+            { polls++; polls > 2 }, pause = {})
+        back.setPlaying(true); r.sinks.last().lost = true
+        back.write(block, 0, 10)
+        assertEquals(1, back.reopens, "the device came back within the settle time, so it was reopened")
+    }
+
+    @Test fun aDeviceThatNeverComesBackIsStillALoss() {
+        val r = Rig()
+        r.sinks[0].lost = true; r.refusals = 100
         assertFailsWith<AudioDeviceLostException> { r.output.presentedFrames() }
+        assertEquals(BLUETOOTH_SETTLE_MS / SETTLE_STEP_MS, r.waits.size.toLong(), "it waited the settle time, then gave up")
+    }
+
+    @Test fun playWaitsForADeviceStillConnecting() {
+        var refusals = 4
+        val output = DefaultFollowingOutput({ if (refusals-- > 0) throw AudioDeviceLostException(IOException("not yet")) else FakeSink("buds") },
+            { "buds" }, { true }, pause = {})
+        output.setPlaying(true)
     }
 
     @Test fun theRouteWatcherNoLongerReportsTheSwitchedAwayDeviceAsGone() {
