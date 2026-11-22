@@ -63,6 +63,8 @@ internal class HttpRangeByteSource(
     @Volatile private var lastForegroundNanos = 0L
     @Volatile private var fillRequest: java.util.concurrent.CompletableFuture<*>? = null
     private var filler: Thread? = null
+    /** Audit W6 (22 November 2026): counts address renewals, so a fill stopped by an expired address can resume. */
+    @Volatile private var renewals = 0
     /** Bytes the background fill fetched, for tests and diagnostics. */
     @Volatile var backgroundBytes = 0L; private set
     /** True once every block is on disk (whatever fetched it). */
@@ -77,7 +79,7 @@ internal class HttpRangeByteSource(
     init {
         require(url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
         check(directory.mkdirs() || directory.isDirectory)
-        file = File.createTempFile("riff-range-", ".media", directory)
+        file = File.createTempFile("riff-range-", ".media", AudioScratch.directory(directory))
         channel = FileChannel.open(file.toPath(), READ, WRITE)
         try { fetch(0) } catch (t: Exception) { close(); throw t }
         if (loadWholeSong) filler = Thread(::fillLoop, "RiffWholeSong").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
@@ -121,7 +123,7 @@ internal class HttpRangeByteSource(
             if(representationKey!=null&&fresh.representation!=representationKey)throw IOException("Media representation changed; reopen at content time")
             if(representationKey==null&&validator==null)throw IOException("Media representation changed or cannot be proven; reopen at content time")
             require(fresh.url.scheme=="https"||(fresh.url.host in setOf("127.0.0.1","localhost")&&fresh.url.scheme=="http"))
-            url=fresh.url;headers=fresh.headers;fetch(block,true);return
+            url=fresh.url;headers=fresh.headers;renewals++;fetch(block,true);return
         }
         store(block,response)
     }
@@ -157,22 +159,24 @@ internal class HttpRangeByteSource(
             if(response.statusCode()==200) for(b in 0..((size-1)/262144))complete+=b else complete+=block
         }
     }
-    @Synchronized override fun cachedEncodedSnapshot(destination:File):Boolean {
-        if(closed||size<=0||size>134217728L||(0..((size-1)/262144)).any{it !in complete})return false
-        copyAcquiredAudio(file,size,destination);return true
+    /*
+     * Audit W4 (22 November 2026): the analysis copy held this source's lock, which playback's reads need, while it
+     * copied the whole song and flushed it to disk. Complete blocks never change, so the copy now runs outside the lock;
+     * [copies] keeps the scratch file until the last copy ends.
+     */
+    private var copies=0
+    private fun <T> copying(action:()->T):T=try{action()}finally{synchronized(this){copies--;if(copies==0&&released)file.delete()}}
+    override fun cachedEncodedSnapshot(destination:File):Boolean {
+        val length=synchronized(this){
+            if(closed||size<=0||size>134217728L||(0..((size-1)/262144)).any{it !in complete})return false
+            copies++;size
+        }
+        return copying{copyAcquiredAudio(file,length,destination);true}
     }
-    @Synchronized override fun cachedTailSnapshot()=acquiredWindow(false)
-    @Synchronized override fun cachedHeadSnapshot()=acquiredWindow(true)
+    override fun cachedTailSnapshot()=acquiredWindow(false)
+    override fun cachedHeadSnapshot()=acquiredWindow(true)
     private fun acquiredWindow(head:Boolean):CachedTailByteSource? {
-        if(closed||size<=0||durationMs<=0||!acquiredBlock(0))return null
-        val last=(size-1)/262144
-        if(!acquiredBlock(last))return null
-        var first=last
-        while(first>0&&(last-first+2)*262144<=CachedTailByteSource.MAX_TAIL_BYTES&&acquiredBlock(first-1))first--
-        val tailStart=first*262144
-        val prefix=if(head)CachedTailByteSource.headBytes(size,durationMs)else minOf(size,262144L)
-        if(prefix>CachedTailByteSource.MAX_TAIL_BYTES||(0..((prefix-1)/262144)).any{!acquiredBlock(it)})return null
-        if(CachedTailByteSource.safeWindow(size,durationMs,tailStart)<10000)return null
+        val (size,tailStart,prefix)=synchronized(this){acquiredWindowBounds(head)?.also{copies++}}?:return null
         fun copy(position:Long,count:Int):ByteArray {
             val data=ByteArray(count);val buffer=ByteBuffer.wrap(data);var at=position
             // Interrupting analysis must not close the playback channel.
@@ -182,8 +186,23 @@ internal class HttpRangeByteSource(
             }}
             return data
         }
-        return if(head)CachedTailByteSource.fromAcquiredHead(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
-        else CachedTailByteSource.fromAcquired(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
+        return copying{
+            if(head)CachedTailByteSource.fromAcquiredHead(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
+            else CachedTailByteSource.fromAcquired(size,durationMs,copy(0,prefix.toInt()),tailStart,copy(tailStart,(size-tailStart).toInt()))
+        }
+    }
+    /** Under the lock: the size, tail start and prefix of a window that is all on disk, or null. */
+    private fun acquiredWindowBounds(head:Boolean):Triple<Long,Long,Long>? {
+        if(closed||size<=0||durationMs<=0||!acquiredBlock(0))return null
+        val last=(size-1)/262144
+        if(!acquiredBlock(last))return null
+        var first=last
+        while(first>0&&(last-first+2)*262144<=CachedTailByteSource.MAX_TAIL_BYTES&&acquiredBlock(first-1))first--
+        val tailStart=first*262144
+        val prefix=if(head)CachedTailByteSource.headBytes(size,durationMs)else minOf(size,262144L)
+        if(prefix>CachedTailByteSource.MAX_TAIL_BYTES||(0..((prefix-1)/262144)).any{!acquiredBlock(it)})return null
+        if(CachedTailByteSource.safeWindow(size,durationMs,tailStart)<10000)return null
+        return Triple(size,tailStart,prefix)
     }
     @Synchronized override fun length() = size
     /** Unsynchronized read across a ConcurrentHashMap-backed set, so a fetch in flight cannot stall the seek bar. */
@@ -217,7 +236,7 @@ internal class HttpRangeByteSource(
         // never interrupted, because an interrupt during a write would close the playback channel.
         closed=true
         fillRequest?.cancel(true)
-        synchronized(this){if(released)return;released=true;try{channel.close()}finally{file.delete();persistent?.close()}}
+        synchronized(this){if(released)return;released=true;try{channel.close()}finally{if(copies==0)file.delete();persistent?.close()}}
     }
 
     /** The next block the fill should fetch: after the play position first, then before it; null when none is due. */
@@ -249,8 +268,9 @@ internal class HttpRangeByteSource(
                     Thread.sleep(FILL_WAIT_MS); continue
                 }
                 val response = request(block, background = true)
-                // An expired address is renewed by playback's own read; the fill stops rather than racing it.
-                if (response.statusCode() in setOf(401, 403)) return
+                // An expired address is renewed by playback's own read; the fill waits for that rather than racing it,
+                // then carries on with the renewed address (audit W6: it used to stop for the rest of the song).
+                if (response.statusCode() in setOf(401, 403)) { if (!awaitRenewal()) return; failures = 0; continue }
                 synchronized(this) {
                     if (!closed && block !in complete) {
                         val before = networkBytes
@@ -264,10 +284,17 @@ internal class HttpRangeByteSource(
             } catch (error: Exception) {
                 if (closed) return
                 failures++
-                if (failures >= FILL_MAX_FAILURES) return
+                if (failures >= FILL_MAX_FAILURES) { if (!awaitRenewal()) return; failures = 0; continue }
                 try { Thread.sleep(FILL_BACKOFF_MS * failures) } catch (_: InterruptedException) { return }
             }
         }
+    }
+
+    /** Waits until playback renews the address (true) or the source closes (false). */
+    private fun awaitRenewal(): Boolean {
+        val seen = renewals
+        while (!closed && renewals == seen) Thread.sleep(FILL_WAIT_MS)
+        return !closed
     }
 
     companion object {
@@ -292,7 +319,7 @@ internal class GrowingMediaByteSource(directory: File, durationMs: Long, bytes: 
     @Volatile private var closed=false
     @Volatile private var failure:Throwable?=null
     init {
-        check(directory.mkdirs()||directory.isDirectory);file=File.createTempFile("riff-sabr-",".media",directory)
+        check(directory.mkdirs()||directory.isDirectory);file=File.createTempFile("riff-sabr-",".media",AudioScratch.directory(directory))
         channel=FileChannel.open(file.toPath(),READ,WRITE)
         scope.launch {
             var stream=bytes;var attempt=0
@@ -323,9 +350,11 @@ internal class GrowingMediaByteSource(directory: File, durationMs: Long, bytes: 
             }
         }
     }
-    override fun cachedEncodedSnapshot(destination:File):Boolean=synchronized(guard){
-        if(!done||closed||failure!=null||available<=0)return@synchronized false
-        copyAcquiredAudio(file,available,destination);true
+    /** Audit W4: copied outside [guard] (playback's lock); a finished stream's bytes never change. */
+    private var copies=0
+    override fun cachedEncodedSnapshot(destination:File):Boolean {
+        val length=synchronized(guard){if(!done||closed||failure!=null||available<=0)return false;copies++;available}
+        return try{copyAcquiredAudio(file,length,destination);true}finally{synchronized(guard){copies--;if(copies==0&&closed)file.delete()}}
     }
     override fun length():Long=if(done)available else -1
     /** SABR gives no total before the stream ends, so the layer appears only once everything has arrived. */
@@ -344,7 +373,7 @@ internal class GrowingMediaByteSource(directory: File, durationMs: Long, bytes: 
         val n=minOf(count.toLong(),available-position).toInt();val b=ByteBuffer.wrap(target,offset,n);var at=position
         while(b.hasRemaining()){val read=channel.read(b,at);if(read<=0)throw IOException("Cached media read failed");at+=read};n
     }
-    override fun close(){synchronized(guard){closed=true;guard.notifyAll()};scope.cancel();channel.close();file.delete()}
+    override fun close(){synchronized(guard){closed=true;guard.notifyAll()};scope.cancel();channel.close();synchronized(guard){if(copies==0)file.delete()}}
 }
 /** Enforces a body cap before the JDK byte-array subscriber allocates unbounded storage. */
 internal class BoundedMediaBody(private val maximum:Long):HttpResponse.BodySubscriber<ByteArray> {
@@ -387,4 +416,23 @@ private fun copyAcquiredAudio(source:File,length:Long,destination:File){
             output.force(true)
         }}
     }catch(error:Throwable){if(created)java.nio.file.Files.deleteIfExists(destination.toPath());throw error}
+}
+
+/**
+ * Audit W9 (22 November 2026): streaming scratch files live in a folder named for the worker process that made them. A
+ * worker that was killed never deleted its own; the next start removes every folder whose process is gone, and the
+ * loose scratch files older builds left in the cache folder itself.
+ */
+internal object AudioScratch {
+    private const val PREFIX = "scratch-"
+    fun directory(cache: File): File = File(cache, PREFIX + ProcessHandle.current().pid()).also { check(it.mkdirs() || it.isDirectory) }
+    fun reclaim(cache: File, alive: (Long) -> Boolean = { pid -> ProcessHandle.of(pid).map { it.isAlive }.orElse(false) }) {
+        val me = ProcessHandle.current().pid()
+        for (entry in cache.listFiles().orEmpty()) {
+            if (entry.isFile && (entry.name.startsWith("riff-range-") || entry.name.startsWith("riff-sabr-")) && entry.name.endsWith(".media"))
+                entry.delete()
+            val pid = entry.name.removePrefix(PREFIX).takeIf { entry.isDirectory && entry.name.startsWith(PREFIX) }?.toLongOrNull() ?: continue
+            if (pid != me && !alive(pid)) { entry.listFiles().orEmpty().forEach { it.delete() }; entry.delete() }
+        }
+    }
 }
