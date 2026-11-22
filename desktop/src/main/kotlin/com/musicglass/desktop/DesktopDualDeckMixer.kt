@@ -9,6 +9,8 @@ import com.musicglass.desktop.automix.*
 
 /** PLAN.md Task 2.7: frames (5 ms at 48 kHz) over which an aborted blend ramps both decks to their new levels. */
 private const val ABORT_FRAMES=240
+/** Audit O4: how long the idle mixer waits for a command before it looks at its state again. */
+private const val IDLE_WAIT_MS=250L
 /** PLAN.md Task 2.12: a speed change crossfades the old deck into the new one over 20 ms. */
 private const val RATE_SWAP_FRAMES=960
 
@@ -751,10 +753,16 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         } catch (t: Exception) { a?.close(); throw t }
     }
     private fun prepareNext() = control { if(replaceNext())analysePair() }
-    fun setPlaying(value: Boolean) {
+    fun setPlaying(value: Boolean) = finishPlaying(requestPlaying(value))
+    /**
+     * Audit W3 (22 November 2026): applies the intent at once and returns the wait for sound separately, so the worker can
+     * read a Pause while a Play still waits. A newer intent retires the earlier wait instead of queueing behind it.
+     */
+    fun requestPlaying(value: Boolean): CompletableFuture<Unit> {
         playbackIntent.incrementAndGet()
         val ack=CompletableFuture<Unit>()
         fun applyIntent(rewindAtEnd:Boolean):Boolean=control {
+            startAck?.complete(Unit);startAck=null
             // A restored or fully drained last track has no frames with which to start the output.
             if(value&&rewindAtEnd&&!playing&&deckA?.exhausted==true&&deckB==null&&awaitingSource==null&&
                 rendered<=(output?.presentedFrames()?:0L))return@control false
@@ -777,6 +785,9 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             seek(0)
             applyIntent(rewindAtEnd=false)
         }
+        return ack
+    }
+    fun finishPlaying(ack: CompletableFuture<Unit>) {
         ack.get(30,TimeUnit.SECONDS)
         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),isPlaying(),currentId,currentPosition))
     }
@@ -859,7 +870,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         try {
             while (running) {
                 while (true) { val command = commands.poll() ?: break; command() }
-                if (!playing || deckA == null) { Thread.sleep(3); continue }
+                // Audit O4 (22 November 2026): idle, the mixer waits for its next command instead of waking every 3 ms.
+                if (!playing || deckA == null) { commands.poll(IDLE_WAIT_MS, TimeUnit.MILLISECONDS)?.invoke(); continue }
                 reportLoadedLayer()
                 val out = checkNotNull(output)
                 if (rendered - out.presentedFrames() > 16800) { Thread.sleep(2); if (System.nanoTime()-lastAnchor > 100_000_000) { emitClockAnchor(); lastAnchor=System.nanoTime() }; continue }

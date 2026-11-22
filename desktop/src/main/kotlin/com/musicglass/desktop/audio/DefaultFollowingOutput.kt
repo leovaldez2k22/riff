@@ -41,6 +41,13 @@ internal class DefaultFollowingOutput(
     private var base = 0L
     private var written = 0L
     private var scheduling: AutoCloseable? = null
+    /*
+     * Audit W1 (22 November 2026): a freshly opened WASAPI sink starts only once it holds audio, and its Start waits up to
+     * five seconds for that. Starting it inside the recovery, before the mixer could write again, stalled for those five
+     * seconds and then faulted. A reopened sink is now started by the first write that gives it audio.
+     */
+    private var fresh = false
+    private var startPending = false
     /** How many times the output moved to a new default; read by the diagnostics and the tests. */
     @Volatile var switches = 0; private set
 
@@ -70,15 +77,27 @@ internal class DefaultFollowingOutput(
         base += written; written = 0
         inner = steadyOpen(); openedOn = now
         if (now == was) reopens++ else switches++
-        if (playing) inner.setPlaying(true)
+        fresh = true; startPending = playing
         return true
     }
 
-    override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int =
-        followed { it.write(samples, offsetFrames, frames) }.also { if (it > 0) written += it }
-    override fun setPlaying(playing: Boolean) { this.playing = playing; followed { it.setPlaying(playing) } }
+    override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int {
+        val count = followed { it.write(samples, offsetFrames, frames) }
+        if (count > 0) {
+            written += count; fresh = false
+            if (startPending) { startPending = false; followed(::start) }
+        }
+        return count
+    }
+    /** Starts [output], unless it is a reopened sink with no audio yet: then the next write starts it. */
+    private fun start(output: PcmOutput) { if (fresh) startPending = true else output.setPlaying(true) }
+    override fun setPlaying(playing: Boolean) {
+        this.playing = playing
+        if (playing) followed(::start) else { startPending = false; followed { it.setPlaying(false) } }
+    }
     override fun reset() { followed { it.reset() }; base = 0; written = 0 }
-    override fun presentedFrames(): Long = base + followed { it.presentedFrames() }
+    // Audit W2 (22 November 2026): the base is read after the sink, which may reopen and move it, never before.
+    override fun presentedFrames(): Long { val frames = followed { it.presentedFrames() }; return base + frames }
     override fun underrunFrames(): Long = inner.underrunFrames()
     override fun schedulingTelemetry() = inner.schedulingTelemetry()
     override fun acquireProducerScheduling(): AutoCloseable {

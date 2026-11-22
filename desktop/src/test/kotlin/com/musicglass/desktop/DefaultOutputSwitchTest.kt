@@ -113,4 +113,41 @@ class DefaultOutputSwitchTest {
         // The picked headphones are not connected: Riff follows Windows instead of failing.
         assertEquals(PinnedOutputVerdict.Clear, pinnedOutputVerdict("headphones", list("speakers"), "speakers"))
     }
+
+    /** Like the native sink: Start fails (after a five-second wait there) on a sink that holds no audio yet. */
+    private class StrictSink : PcmOutput {
+        override val sampleRate = 48000; override val channels = 2
+        var lost = false; var running = false; var written = 0L; var presented = 0L
+        private fun check() { if (lost) throw AudioDeviceLostException(IOException("AUDCLNT_E_DEVICE_INVALIDATED")) }
+        override fun write(samples: FloatArray, offsetFrames: Int, frames: Int): Int { check(); written += frames; return frames }
+        override fun setPlaying(playing: Boolean) { check(); if (playing && written == 0L) error("Audio endpoint state change failed"); running = playing }
+        override fun reset() { check() }
+        override fun presentedFrames(): Long { check(); return presented }
+        override fun close() {}
+    }
+
+    /** Audit W1, 22 November 2026: the reopened sink is started by the write that gives it audio, not before. */
+    @Test fun aReopenedSinkStartsOnceItHasAudio() {
+        val sinks = mutableListOf<StrictSink>()
+        val output = DefaultFollowingOutput({ StrictSink().also { sinks += it } }, { "buds" }, { true }, pause = {})
+        output.write(block, 0, 1000); output.setPlaying(true)
+        sinks[0].lost = true
+        assertEquals(1000, output.write(block, 0, 1000), "the write lands on the reopened sink")
+        assertTrue(sinks[1].running, "and starts it")
+        sinks[1].lost = true
+        output.setPlaying(true) // a Play that itself meets the loss waits for audio instead of failing
+        assertTrue(!sinks[2].running); output.write(block, 0, 10); assertTrue(sinks[2].running)
+        sinks[2].lost = true
+        output.presentedFrames() // a position query that reopens it, too
+        output.write(block, 0, 10); assertTrue(sinks[3].running)
+    }
+
+    /** Audit W2, 22 November 2026: a position query that reopens the sink reads the moved base, not the old one. */
+    @Test fun aPositionQueryThatReopensKeepsTheClock() {
+        val r = Rig()
+        r.output.write(block, 0, 3000); r.output.setPlaying(true)
+        r.sinks[0].presented = 2000; assertEquals(2000L, r.output.presentedFrames())
+        r.default = "headphones"; r.sinks[0].lost = true
+        assertEquals(3000L, r.output.presentedFrames(), "never behind the 2000 frames already reported")
+    }
 }
