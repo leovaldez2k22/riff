@@ -115,6 +115,8 @@ internal class LocalDataController(context: Context, private val history: Histor
             part("never-play list", runCatching { NeverPlayStore.get(app).clear(owner) }.getOrNull())
             part("playlists on this phone", runCatching { PhonePlaylistStore.get(app).clear(owner) }.getOrNull())
             part("plays not yet sent", runCatching { ScrobbleOutbox.get(app).clearScope(owner) }.getOrNull())
+            // Cache reduction, rule 6: this account's cached songs.
+            part("cached songs", runCatching { cleanCache(app, "account") { CacheRules.ofScope(it, owner) } }.getOrNull())
             val files = runCatching { downloads().deleteScope(owner) }.getOrNull()
             when {
                 files == null -> remaining += "downloads"

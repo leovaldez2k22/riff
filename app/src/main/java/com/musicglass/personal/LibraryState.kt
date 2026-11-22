@@ -233,6 +233,12 @@ internal class HistoryRepository(private val db: LibraryStateDb, private val epo
         return removed
     }
 
+    /** The video ids of [artistIds]' songs among [scope]'s plays (cache reduction, rule 7). */
+    fun artistSongs(scope: String, artistIds: List<String>): Set<String> = artistIds.flatMap { artist ->
+        db.readableDatabase.rawQuery("SELECT DISTINCT media_id FROM history_events WHERE scope=? AND artist_id=?", arrayOf(scope, artist))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    }.filter { it.startsWith("yt:") }.map { it.removePrefix("yt:") }.toSet()
+
     /** Every owner that has plays. */
     fun scopes(): List<String> = db.readableDatabase.rawQuery("SELECT DISTINCT scope FROM history_events", null)
         .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }

@@ -63,6 +63,8 @@ internal class DiagnosticEvent private constructor(val text: String) {
             "action", "cache", "causes", "class", "failed_stage", "failure", "from", "host", "kind", "owner", "part", "path", "phase",
             "player_error", "process", "profile", "quality", "reason", "result", "scheme", "session_state", "source", "stage", "to",
             "transport", "type",
+            // Cache reduction: which rule removed cached songs.
+            "rule",
             // Automix: where each window came from (store, cache, file, prefix, none), the beats' kind, why the plan chose
             // what it did, the bass swap's kind, and the seek to sound in milliseconds or none.
             "tail", "head", "beats", "why", "swap", "seek_to_sound_ms")

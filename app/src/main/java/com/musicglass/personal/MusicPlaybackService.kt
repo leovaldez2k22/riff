@@ -115,6 +115,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private var lastListenTick=android.os.SystemClock.elapsedRealtime()
     /** Cache reduction stage 0: a song's cache entries are heard once a play of it counts as listened. */
     private val cacheHeard=CacheHeard {s,id->serviceScope.launch(Dispatchers.IO) {runCatching {MusicDiskCache.markHeard(this@MusicPlaybackService,s,id)}}}
+    private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
     private var taskRemoved=false
     private var saveJob: Job?=null
@@ -282,6 +283,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     else speeds.rememberPitch(music,playbackParameters.pitch)
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     sources.selected(mediaItem?.entryId())
                     val wanted=speeds.forKind(isMusic(mediaItem))
                     val pitch=speeds.pitchFor(isMusic(mediaItem))
@@ -289,6 +291,7 @@ class MusicPlaybackService : MediaLibraryService() {
                         this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(wanted,pitch)
                     if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || mediaItem!==queue.replacement) {
                         encore.ended(encoreEndedBy(reason))
+                        cacheSkips.moved(offline.currentScope,mediaItem?.takeIf {it.mediaId.startsWith("yt:")}?.let {queue.trackFromItem(it).videoId},encoreEndedBy(reason))
                         if(sleepSongs.active) {
                             val finished=reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason==Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
                             if(finished && sleepSongs.finishedOne()) {this@apply.pause();sleepTimer.close();events.append("sleep_timer_songs_done")}
@@ -299,7 +302,6 @@ class MusicPlaybackService : MediaLibraryService() {
                     }
                     // Recovery for an entry the user has left is obsolete; its own replacement keeps the entry.
                     recovery.entryChanged(mediaItem?.entryId())
-                    CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     if(mediaItem == null) queue.reset() else {queue.passNeverPlay(this@apply);queue.replenish(this@apply)}
                 }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -514,7 +516,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 val track=queue.trackFromItem(player.currentMediaItem!!);val id=track.videoId
                 val duration=player.duration.coerceAtLeast(0);val newPlay=id!=listeningId;listeningId=id
                 recordListened(newPlay) {withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}}
-                cacheHeard.tick(offline.currentScope,id,duration,delta,newPlay)
+                cacheHeard.tick(offline.currentScope,id,duration,delta,newPlay);cacheSkips.playing(offline.currentScope,id)
             }
         }}
     }

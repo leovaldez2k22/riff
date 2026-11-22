@@ -8,6 +8,8 @@ import java.io.File
 @androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
 internal object MusicDiskCache {
     @Volatile private var instance:SimpleCache?=null
+    /** Whether the cache is open; the removal rules act only then, so they never open it themselves (or in a JVM test). */
+    val isOpen get()=instance!=null
     fun get(context:Context):SimpleCache=instance ?: synchronized(this) {instance ?: File(context.cacheDir,"audio-cache-v1").let {dir->SimpleCache(dir,FreeSpaceCacheEvictor(dir),StandaloneDatabaseProvider(context.applicationContext))}.also {instance=it}}
     fun audioFactory(context:Context,upstream:androidx.media3.datasource.DataSource.Factory):androidx.media3.datasource.cache.CacheDataSource.Factory {
         val cache=get(context)

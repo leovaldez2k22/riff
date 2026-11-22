@@ -251,6 +251,8 @@ internal object OfflineDownloadEngine {
                 catch(_:Exception) {File(dir,"lyrics.part").delete();advance("lyrics" to "failed")}
             }
             checkState();advance("state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+            // Cache reduction, rule 5: the download is played instead of the stream, so its cached copy goes.
+            cleanCacheLater(context,"downloaded") {CacheRules.ofSongs(it,scope,setOf(id))}
         } catch(e:CancellationException) {
             // The job or the service was stopped. The song waits; what was committed stays.
             store.updateDownload(scope,id,generation,"state" to DownloadState.Queued.db)
@@ -271,7 +273,8 @@ internal object OfflineDownloadEngine {
             events.append("download_failed phase=$phase kind=${error::class.simpleName} failure=${failure.wire}")
             BundleValidator.sweep(dir)
             // Audio that was committed is a finished download even if a later step threw.
-            if(store.audio(scope,id)!=null) store.updateDownload(scope,id,generation,"state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+            if(store.audio(scope,id)!=null) {store.updateDownload(scope,id,generation,"state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+                cleanCacheLater(context,"downloaded") {CacheRules.ofSongs(it,scope,setOf(id))}}
             else store.failDownload(scope,id,generation,failure)
         }
         return SongOutcome.Next
