@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Cache reduction, stage 1: the removal rules tied to an event. */
@@ -77,5 +78,13 @@ class MusicCacheRulesTest {
         assertEquals(listOf("never_heard", "downloaded", "quality", "aged"), picks.keys.toList())
         assertEquals(mapOf("never_heard" to listOf("unheard-old"), "downloaded" to listOf("downloaded-old"), "quality" to listOf("auto"),
             "aged" to listOf("aged")), picks.mapValues { (_, v) -> v.map { it.key } })
+    }
+
+    @Test fun `skip cleanup waits for uncommitted zero-byte spans before removing`() {
+        assertTrue(SKIP_CLEAN_DELAY_MS >= 2_000L)
+        assertTrue(skipNeedsRetry("skip", listOf(entry("a", heard = false).copy(bytes = 0L))))
+        assertEquals(false, skipNeedsRetry("skip", listOf(entry("a", heard = false).copy(bytes = 2_000_000L))))
+        assertEquals(false, skipNeedsRetry("never_play", listOf(entry("a", heard = false).copy(bytes = 0L))))
+        assertEquals(false, skipNeedsRetry("skip", emptyList()))
     }
 }
