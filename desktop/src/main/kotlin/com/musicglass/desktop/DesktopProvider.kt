@@ -82,6 +82,15 @@ internal class DesktopProvider(
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
     }
     suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download),download)
+    @Volatile private var preparedPlayersAttached=false
+    /** PreprocessedPlayerCache parity: the prepared player script is read from disk instead of prepared again. */
+    private suspend fun prepareCipher() {
+        if(!preparedPlayersAttached){
+            cipher.setPreprocessedPlayerCache({sharedPreparedPlayers.read(it)},{key,value->sharedPreparedPlayers.write(key,value)})
+            preparedPlayersAttached=true
+        }
+        cipher.initialize()
+    }
     private val premium=PremiumConfirmations(configDirectory)
     private val premiumScope get()=musicSession?.let{musicScopeFor(it.syncId)}
     private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality,download:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
@@ -92,7 +101,7 @@ internal class DesktopProvider(
         val excluded=desktopSongExclusions(musicSession==null,download)
         onLookup?.invoke(hints,excluded)
         ((if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
-            cipher.initialize();extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
+            prepareCipher();extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source"))
             .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
