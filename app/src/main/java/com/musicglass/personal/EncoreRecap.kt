@@ -57,7 +57,8 @@ internal object EncoreRecap {
     fun schedule(context: Context, now: ZonedDateTime = ZonedDateTime.now()) {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
         if (!encoreRecapOn(context)) { scheduler.cancel(JOB); return }
-        val sent = prefs(context).getString(SENT_KEY, null) == weekKey(now.toLocalDate())
+        val sunday = now.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        val sent = prefs(context).getString(SENT_KEY, null) == weekKey(sunday)
         val latency = (nextEncoreRecap(now, sent).toInstant().toEpochMilli() - now.toInstant().toEpochMilli()).coerceAtLeast(0)
         scheduler.schedule(JobInfo.Builder(JOB, ComponentName(context, EncoreRecapJob::class.java))
             .setMinimumLatency(latency).setOverrideDeadline(latency + RECAP_WINDOW_MS).setPersisted(true).build())

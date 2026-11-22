@@ -99,7 +99,8 @@ private fun inCall(mode: Int) = mode == AudioManager.MODE_IN_CALL || mode == Aud
     mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_CALL_SCREENING
 
 /** The Android side: listens only while the service runs; [release] stops every callback. */
-internal class RouteWatch(context: Context, private val player: Player, private val events: PlaybackEventLog) {
+internal class RouteWatch(context: Context, private val activePlayer: () -> Player, private val events: PlaybackEventLog) {
+    constructor(context: Context, player: Player, events: PlaybackEventLog) : this(context, { player }, events)
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(AUDIO_BOOST_PREFS, Context.MODE_PRIVATE)
     private val audioManager = app.getSystemService(AudioManager::class.java)
@@ -110,6 +111,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     /** The music volume when the watcher last looked, so only a change to 0 counts as muting. */
     private var lastLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
     private val settle = Runnable {
+        val player = activePlayer()
         if (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && !player.playWhenReady) {
             events.append("bluetooth_resume"); player.play()
         }
@@ -130,6 +132,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val modes = AudioManager.OnModeChangedListener { mode -> if (inCall(mode)) cancel() }
     private val volume = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
+            val player = activePlayer()
             val local = player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL
             val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, false)
             val level = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)

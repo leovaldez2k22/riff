@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -63,10 +64,11 @@ internal class SingModel private constructor(context: Context) : SpectrogramMask
     private val session: OrtSession = context.assets.openFd(SING_MODEL_ASSET).use { fd ->
         // Mapped from the uncompressed asset: ONNX Runtime reads the model from a direct buffer, without a 79 MB copy on the heap.
         fd.createInputStream().use { stream ->
-            env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength), OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(4)
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            })
+            OrtSession.SessionOptions().use { opts ->
+                opts.setIntraOpNumThreads(4)
+                opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                env.createSession(stream.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength), opts)
+            }
         }
     }
     private val shape = longArrayOf(1, SING_MODEL_FRAMES.toLong(), SING_MODEL_BINS.toLong(), 2)
@@ -394,7 +396,12 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         mix = if (SingSwitch.on && usable() != null) 1f else 0f
     }
 
-    override fun onReset() { mediaId = null; wanted = emptyList(); frame = 0; mix = 0f }
+    override fun onReset() {
+        mediaId = null; wanted = emptyList(); frame = 0; mix = 0f
+        loading.values.forEach { it.cancel() }; loading.clear()
+    }
+
+    fun release() { onReset(); loader.cancel() }
 
     /**
      * Starts opening whatever [wanted] needs and is not open yet. Never waits: it only launches work on [loader]. A

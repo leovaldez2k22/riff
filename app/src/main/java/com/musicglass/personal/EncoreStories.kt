@@ -138,9 +138,18 @@ private fun markStorySeen(context: Context, period: EncorePeriod) {
                 scope.launch {
                     held = true; capturing = true
                     withFrameNanos { }; withFrameNanos { }
-                    val picture = runCatching { encoreCard(layer.toImageBitmap().asAndroidBitmap()) }.getOrNull()
+                    val captured = runCatching { layer.toImageBitmap().asAndroidBitmap() }.getOrNull()
                     capturing = false; held = false
-                    if (picture == null || !shareEncoreCard(context, picture)) uiHaptic(HapticCue.Reject)
+                    val intent = captured?.let { bmp ->
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { lyricCardShareIntent(context, encoreCard(bmp)) }.getOrNull()
+                        }
+                    }
+                    val sent = intent != null && runCatching {
+                        context.startActivity(Intent.createChooser(intent, string(R.string.encore_share_title))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.isSuccess
+                    if (!sent) uiHaptic(HapticCue.Reject)
                 }
             }
             Box(Modifier.fillMaxSize().drawWithContent { if (capturing) layer.record { this@drawWithContent.drawContent() }; drawContent() }

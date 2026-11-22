@@ -228,7 +228,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         queueOrder.loaded(saved.shuffle)
         player.shuffleModeEnabled = saved.shuffle; player.repeatMode = saved.repeat; player.playWhenReady = false
         radioSeed = saved.radioSeed; queuedIds.addAll(saved.queue.filter { it.mediaId.startsWith("yt:") }.map { it.mediaId.removePrefix("yt:") })
-        player.setPlaylistMetadata(MediaMetadata.Builder().setSubtitle(if (radioSeed == null) "Album order" else string(R.string.restored_queue_paused)).build())
+        player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(saved.collectionTitle).setSubtitle(if (radioSeed == null) "Album order" else string(R.string.restored_queue_paused)).build())
         events.append("session_restored count=${items.size} index=${saved.index}")
         persistence().adopt(stored.ownerKey)
     }
@@ -347,7 +347,7 @@ internal class QueueCoordinator(private val context: Context, private val scope:
 
     /** Feature 14: a queue chosen in the car replaces the current one; the session sets the returned items on the player. */
     fun carQueue(player: Player, tracks: List<ProviderTrack>): List<MediaItem> {
-        player.stop(); resetForNewQueue()
+        audio.cancelBlend(); player.stop(); resetForNewQueue()
         queueOrder.loaded(false)
         player.shuffleModeEnabled = false; player.repeatMode = Player.REPEAT_MODE_OFF
         queuedIds.addAll(tracks.map { it.videoId })

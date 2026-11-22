@@ -40,9 +40,11 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     override fun createTail(): TailAudio {
         val eq = EqualizerProcessor().also { it.equalizer.config = equalizer.equalizer.config }
         val echo = EchoProcessor()
+        val tailSing = SingProcessor { SingStore.get(context) }
         tailEqualizer = eq; tailEcho = echo
         // The outgoing song in a blend keeps Sing too, so its vocals do not come back for its last seconds.
-        return TailAudio(listOf(SingProcessor { SingStore.get(context) }, StemLaneProcessor(stems), eq, echo)) {
+        return TailAudio(listOf(tailSing, StemLaneProcessor(stems), eq, echo)) {
+            tailSing.release()
             if (tailEqualizer === eq) tailEqualizer = null
             if (tailEcho === echo) tailEcho = null
         }
@@ -50,6 +52,7 @@ internal class PlusAudioEffects(private val context: Context) : EditionAudio {
     override fun release() {
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
         tailEqualizer = null; tailEcho = null
+        sing.release()
         stems.release()
     }
 }

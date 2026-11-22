@@ -96,11 +96,14 @@ internal fun djDetail(facts: DjFacts?, stays: Boolean): String {
     val byEntry = snapshot.upcoming.associateBy { it.entry }
 
     fun analyse() {
+        if (analysis?.isActive == true) return
         stopped = null
-        analysis = scope.launch {
+        lateinit var job: Job
+        job = scope.launch {
             try { stopped = analyseQueueForDj(context, snapshot.upcoming.map { it.mediaId }) { done, total -> progress = done to total } }
-            finally { progress = null; analysis = null; round++ }
+            finally { if (analysis === job) { progress = null; analysis = null; round++ } }
         }
+        analysis = job
     }
 
     fun apply(target: List<String>) {

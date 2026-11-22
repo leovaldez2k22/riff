@@ -86,7 +86,9 @@ class MusicPlaybackService : MediaLibraryService() {
     /** Points the timer's deadline at the end of the last counted song, so the fade leads up to it. */
     private fun rearmSleepSong() {
         val player=mainPlayer?:return
-        if(!sleepSongs.onLastSong || player.duration<=0) return
+        if(!sleepSongs.onLastSong) return
+        if(!player.isPlaying) { if(sleepDeadlineMs>0) sleepTimer.close(); return }
+        if(player.duration<=0) return
         val deadline=sleepSongDeadline(runtime.clocks.monotonicMillis(),player.duration,player.currentPosition,player.playbackParameters.speed)
         if(kotlin.math.abs(deadline-sleepDeadlineMs)>1_000) sleepTimer.arm(deadline)
     }
@@ -239,7 +241,7 @@ class MusicPlaybackService : MediaLibraryService() {
             nerdStats?.let { addAnalyticsListener(it.listener) }
             addAnalyticsListener(StartupAudioListener())
             audio.attach(this)
-            routeWatch = RouteWatch(this@MusicPlaybackService, this, events)
+            routeWatch = RouteWatch(this@MusicPlaybackService, { session?.player ?: this@apply }, events)
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) = audio.audioSessionChanged(audioSessionId)
@@ -249,6 +251,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     // widget or looked up ahead (3.1.1); the five-second checkpoint still runs.
                     if(onlyIncidental(events)) return
                     persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player);sources.longSongs.follow(player)
+                    if(events.contains(Player.EVENT_POSITION_DISCONTINUITY) && sleepSongs.onLastSong) rearmSleepSong()
         // Entries that left the queue give back their streams now (4.2); the log gets the counts when any went.
         if(events.contains(Player.EVENT_TIMELINE_CHANGED) && queue.trim(player)>0) queue.heldCounts().let {(copies,sabr,headers)->this@MusicPlaybackService.events.append("stream_resources copies=$copies sabr=$sabr headers=$headers")}}
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -272,7 +275,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED);scrobbler.restart()
                         if(sleepSongs.active) {sleepSongs.cancel();sleepTimer.close()}}
                 }
-                override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime()}
+                override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime();if(sleepSongs.onLastSong) rearmSleepSong()}
                 override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
                     // Feature 15: the speed asked for is remembered for this kind of item. The crossfade's own small
                     // corrections are made on its tail player, never here.

@@ -58,7 +58,7 @@ internal fun googleAccountsPage(url: String): Boolean {
 }
 
 /** Q18-013: a link to somewhere else than Google's and YouTube's sign-in hosts opens outside Riff, https only. */
-internal fun signInOutsideLink(url: String): Boolean = url.toUri().scheme == "https" && !allowedSignInUrl(url)
+internal fun signInOutsideLink(url: String): Boolean = httpsAddress(url) != null && !allowedSignInUrl(url)
 
 /** Loading deadlines apply to navigation, never to a user completing a loaded Google form. */
 internal const val SIGN_IN_TIMEOUT_MS = 45_000L

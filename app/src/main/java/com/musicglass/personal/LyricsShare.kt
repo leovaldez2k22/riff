@@ -308,7 +308,15 @@ internal fun saveLyricCard(context: Context, card: Bitmap, title: String): Boole
         },
         confirmButton = {
             Button({ val image = card ?: return@Button; uiHaptic(HapticCue.Confirm)
-                if (shareLyricCard(context, image)) onDismiss() else status = string(R.string.couldn_t_share_lyrics) },
+                scope.launch {
+                    val intent = withContext(Dispatchers.IO) { runCatching { lyricCardShareIntent(context, image) }.getOrNull() }
+                    val sent = intent != null && runCatching {
+                        context.startActivity(Intent.createChooser(intent, string(R.string.share_lyrics))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    }.isSuccess
+                    if (sent) onDismiss() else status = string(R.string.couldn_t_share_lyrics)
+                }
+            },
                 enabled = card != null, colors = ButtonDefaults.buttonColors(containerColor = Pink, contentColor = Color.Black),
                 modifier = Modifier.testTag("lyrics_share_send")) { Text(string(R.string.share)) }
         },

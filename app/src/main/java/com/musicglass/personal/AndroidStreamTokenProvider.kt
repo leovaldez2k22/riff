@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,7 +56,7 @@ internal class AndroidStreamTokenProvider(
     private var cookieValue: String? = null
     private var playerToken: String? = null
     private var expiresAt = 0L
-    private var closed = false
+    @Volatile private var closed = false
 
     override suspend fun getPoToken(
         videoId: String,
@@ -203,7 +204,14 @@ internal class AndroidStreamTokenProvider(
 
     override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { reset() } }
 
-    fun dispose() { browser?.dispose(); http.close(); closed = true }
+    fun dispose() {
+        closed = true
+        if (mutex.tryLock()) {
+            try { try { reset() } finally { http.close() } } finally { mutex.unlock() }
+        } else {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { close() } }
+        }
+    }
 
     override suspend fun close() =
         withContext(Dispatchers.IO) {

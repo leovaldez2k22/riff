@@ -105,8 +105,8 @@ internal class ChromaBuilder(sampleRate: Int, private val channels: Int,
             acc += mono / channels; accCount++
             position += 1.0
             if (position >= step) {
-                position -= step
-                push(acc / accCount); acc = 0.0; accCount = 0
+                val avg = acc / accCount; acc = 0.0; accCount = 0
+                while (position >= step) { position -= step; push(avg) }
             }
         }
     }
