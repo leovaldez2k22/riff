@@ -45,6 +45,9 @@ internal class HostContext(
     internal val djDecoder:PcmDecoderFactory?=null,
     internal val singModelFactory:((File)->SingInference)?=null,internal val singDecoder:PcmDecoderFactory?=null,internal val singSource:((SongItem)->SingInput?)?=null,internal val singPollMs:Long=2000
 ) : AutoCloseable {
+    /** The running data import or export, and whether Cancel was pressed (DesktopBackupImport.cancelDataTransfer). */
+    @Volatile internal var transferJob:kotlinx.coroutines.Job?=null
+    internal val transferStop=java.util.concurrent.atomic.AtomicBoolean()
     internal val backgroundService=lazy { DesktopSongBackground(File(directory,"song-background")) }
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     internal val mutableState = MutableStateFlow(initialState)

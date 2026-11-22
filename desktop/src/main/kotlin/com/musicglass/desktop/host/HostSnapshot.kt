@@ -104,6 +104,8 @@ internal sealed interface DesktopCommand {
     data class PlaylistImport(val action:PlaylistImportAction,val expected:String?=null):Library
     data class PreviewAndroidBackup(val file:File):Library
     data object ImportAndroidBackup:Library
+    /** Android's Cancel: the import or export stops before anything is replaced; the message says what happened. */
+    data object CancelDataTransfer:Library
     data class ExportDesktopBackup(val file:File):Library
     data class RegisterLibraryRoot(val directory:File): Library
     data class BrowseProvider(val id:String="FEmusic_home",val cursor:String?=null,val params:String?=null,val radioVideoId:String?=null,val query:String?=null,val accountScope:String?=null): Provider

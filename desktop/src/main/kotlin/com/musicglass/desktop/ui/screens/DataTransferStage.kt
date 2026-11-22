@@ -14,6 +14,7 @@ import java.io.File
         item{RiffText("Choose the backup exported by Riff on your phone. This does not sign you in, copy audio, or change your online account.",color=RiffColors.muted,maxLines=4)}
         item{RiffText("Export backup",style=RiffText.rowTitle)}
         item{RiffText("Saves compatible history, imported account lists, recent searches, pins and shared settings. Named owner playlists with public YouTube songs are included. Windows files, device-only playlists and unlinked account data are left out. Exact listening time and desktop-only settings cannot travel in this format. The result lists skipped records.",color=RiffColors.muted,maxLines=8)}
+        item{RiffText(BACKUP_NOT_ENCRYPTED,color=RiffColors.muted,maxLines=4)}
         if(!state.busy)item{RiffButton("Export backup",{
             val file=if(chooseSaveFile!=null)chooseSaveFile()else chooseDesktopSaveFile(owner,"Export Riff backup","riff-desktop-backup.jsonl")
             file?.let{dispatch(DesktopCommand.ExportDesktopBackup(it))}
@@ -38,6 +39,8 @@ import java.io.File
             if(preview.valid&&!state.busy)item{RiffButton("Import backup",{dispatch(DesktopCommand.ImportAndroidBackup)},emphasis=ButtonEmphasis.Primary)}
         }
         if(state.busy)item{RiffText("${(state.progress*100).toInt()}%",style=RiffText.rowTitle)}
+        // Android's Cancel (LocalDataTransferScreen): the work answers, so the message shown is what happened.
+        if(state.busy)item{RiffButton("Cancel",{dispatch(DesktopCommand.CancelDataTransfer)})}
         state.message?.let{message->item{RiffText(message,color=RiffColors.muted,maxLines=8)}}
     }
 }
@@ -49,3 +52,6 @@ private fun backupSettingLabel(name:String):String {
     val group=when(name.substringBefore('.')){"accessibility_display"->"Appearance";"audio_boost"->"Sound";"riff_equalizer"->"Equalizer";"streaming_data"->"Streaming";"crossfade"->"Transitions";"music_collections"->"History";else->return "Unrecognized setting"}
     return group+": "+name.substringAfter('.').replace('_',' ')
 }
+
+/** Android's words before an export (the_file_is_not_encrypted_it_contains). */
+internal const val BACKUP_NOT_ENCRYPTED="The file is not encrypted. It contains your listening history and searches, and anyone who has the file can read it. It holds no passwords or sign-in data, and no audio."

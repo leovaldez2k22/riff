@@ -18,14 +18,22 @@ internal fun HostContext.previewAndroidBackup(file:File){
         enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=DataTransferState(preview=preview,message=if(preview.valid)"Ready to import"else"Backup rejected. Nothing changed."))}
     }}
 }
+/** Android's Cancel: an import stops between records, before its copy replaces the library; an export's job is cancelled. */
+internal fun HostContext.cancelDataTransfer(){
+    if(!snapshot.dataTransfer.busy)return
+    transferStop.set(true)
+    if(snapshot.dataTransfer.message?.startsWith("Exporting")==true)transferJob?.cancel()
+    mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(message="Stopping…"))
+}
 internal fun HostContext.importAndroidBackup(){
     if(snapshot.dataTransfer.busy)return
     val preview=snapshot.dataTransfer.preview?.takeIf{it.valid}?:return
     val data=library?:return
     mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=true,message="Importing backup…"))
-    tracked {scope.launch(Dispatchers.IO){
+    val stop=transferStop.apply{set(false)}
+    transferJob=tracked {scope.launch(Dispatchers.IO){
         try{
-            val result=AndroidBackupImporter(data.store).import(preview){progress->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(progress=progress))}}
+            val result=AndroidBackupImporter(data.store).import(preview,{progress->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(progress=progress))}},stop::get)
             enqueue{if(snapshot.running){
                 try{
                     encoreMixes.accountChanged()
@@ -36,7 +44,8 @@ internal fun HostContext.importAndroidBackup(){
                         message="Imported ${result.added} entries; ${result.present} already present. Settings, recent searches and pinned items merged. "+result.notImported.filterKeys{it in setOf("expired_play","history_full","never_play_full")}.entries.joinToString{"${backupRecordLabel(it.key)}: ${it.value} not imported. "}+"Your previous library was backed up."))
                 }catch(_:Exception){mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,progress=1f,message="Database imported; some settings or device data could not be saved. The previous database backup is available; retry this file."))}
             }}
-        }catch(_:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,message="Import could not finish. Check the file and storage, then retry. If replacement began, the previous database backup is retained."))}}
+        }catch(_:kotlinx.coroutines.CancellationException){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,progress=0f,message="Import cancelled. Nothing was changed."))}}
+        catch(error:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=snapshot.dataTransfer.copy(busy=false,message=if(error.message==NEWER_BACKUP)NEWER_BACKUP else "Import could not finish. Check the file and storage, then retry. If replacement began, the previous database backup is retained."))}}
     }}
 }
 

@@ -59,6 +59,7 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.PlaylistImport -> { if(command.action is PlaylistImportAction.Read)host.handle(DesktopCommand.SetRoute(WorkspaceRoute.ImportPlaylist));playlistImports.handle(command.action,command.expected) }
                 is DesktopCommand.PreviewAndroidBackup -> previewAndroidBackup(command.file)
                 DesktopCommand.ImportAndroidBackup -> importAndroidBackup()
+                DesktopCommand.CancelDataTransfer -> cancelDataTransfer()
                 is DesktopCommand.ExportDesktopBackup -> exportDesktopBackup(command.file)
                 is DesktopCommand.RegisterLibraryRoot -> checkNotNull(library) { "Library storage is unavailable" }.register(command.directory)
                 is DesktopCommand.LocalCollectionPage -> {
