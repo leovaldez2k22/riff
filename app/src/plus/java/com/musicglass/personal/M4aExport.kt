@@ -293,8 +293,8 @@ private sealed interface ExportState {
         null -> Unit
         ExportState.Asking -> FrostedAlertDialog(onDismissRequest = { state = null }, title = { Text(string(R.string.m4a_title)) },
             text = { Column(Modifier.testTag("m4a_dialog")) {
-                Text(string(when (convert) { true -> R.string.m4a_convert_warning; false -> R.string.m4a_copy_note; null -> R.string.m4a_unsupported }),
-                    modifier = Modifier.testTag("m4a_note"))
+                when (convert) { true -> R.string.m4a_convert_warning; false -> null; null -> R.string.m4a_unsupported }?.let {
+                    Text(string(it), modifier = Modifier.testTag("m4a_note")) }
                 if (hasLyrics) SettingsToggleRow(string(R.string.m4a_lyrics), lyrics, { lyrics = it }, Icons.Rounded.Lyrics, "m4a_lyrics")
             } },
             confirmButton = { TextButton(enabled = convert != null, modifier = Modifier.testTag("m4a_choose"), onClick = {

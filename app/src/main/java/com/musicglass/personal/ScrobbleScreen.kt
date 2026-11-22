@@ -144,9 +144,9 @@ private fun serviceName(service: ScrobbleService) = when (service) {
             val nowPlaying = remember(revision) { settings.nowPlaying }; val phoneFiles = remember(revision) { settings.phoneFiles }
             BentoTile(Modifier.fillMaxWidth()) {
                 SettingsToggleRow(string(R.string.scrobble_now_playing), nowPlaying, { settings.nowPlaying = it; changed() },
-                    Icons.Rounded.Campaign, "scrobble_now_playing", string(R.string.scrobble_now_playing_help))
+                    Icons.Rounded.Campaign, "scrobble_now_playing")
                 SettingsToggleRow(string(R.string.scrobble_phone_files), phoneFiles, { settings.phoneFiles = it; changed() },
-                    Icons.Rounded.PhoneAndroid, "scrobble_phone_files", string(R.string.scrobble_phone_files_help))
+                    Icons.Rounded.PhoneAndroid, "scrobble_phone_files")
             }
         }
     }

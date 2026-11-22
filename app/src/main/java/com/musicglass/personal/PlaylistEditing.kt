@@ -106,7 +106,6 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
                         label={Text(string(R.string.playlist_name))},modifier=Modifier.weight(1f).testTag("new_playlist_name"))
                     TextButton(enabled=newName.isNotBlank() && !busy,onClick={create()},modifier=Modifier.testTag("create_playlist")) {Text(string(R.string.create))}
                 } else TextButton(enabled=!busy,onClick={naming=true;uiHaptic(HapticCue.Selection)},modifier=Modifier.testTag("new_playlist")) {Text(string(R.string.new_playlist))}
-                if(naming) Text(string(R.string.new_playlists_are_private),color=Muted)
             }
         }},confirmButton={TextButton(enabled=selected.isNotEmpty() && !busy && !loading,onClick={
             busy=true;error=null;val revision=provider.authRevision;val requested=selected
@@ -183,7 +182,6 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
             OutlinedTextField(name,{name=it.take(PLAYLIST_TITLE_LIMIT)},enabled=!busy,singleLine=true,
                 label={Text(string(R.string.playlist_name))},modifier=Modifier.fillMaxWidth().testTag("new_playlist_name"))
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=RiffSpace.item))
-            Text(string(R.string.new_playlists_are_private),color=Muted,modifier=Modifier.padding(top=RiffSpace.item))
             error?.let {Text(it,color=Pink,modifier=Modifier.padding(top=RiffSpace.item))}
         }},
         confirmButton={TextButton(enabled=name.isNotBlank() && !busy,modifier=Modifier.testTag("create_playlist"),onClick={

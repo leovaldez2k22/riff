@@ -45,7 +45,7 @@ These say what leaves the phone or who can read a file. Removing them is the own
 
 **Done when:** every string above is removed, shortened or kept as listed, with unreferenced strings deleted. Both editions build. A screenshot pass covers Settings, Encore, Library, the full player, the equalizer and Sing, so that no empty space is left where a line was. Checks: `assembleRiffDebug` and `assemblePlusDebug`, and the string and screenshot tests that name these texts. Expect each removed string to show up there and in the static checks.
 
-**Status:** queued; not started.
+**Status:** done on the laptop, 22 November 2026, except the screenshot pass, which runs on the phone tonight (`ShellLookDeviceTest`, every Settings section top and scrolled). Every listed string was removed, shortened or kept; 81 strings no longer referenced were deleted. The privacy and data notices took the default, one short line each. Where a removed line left a control without its text, the control went too or now shows a short title (widget rows are hidden when pinning is not supported; the lyrics search shows no hint). Six tests that quoted the old texts now quote the new ones, and the Q18-102 checks that prompts name "every account on this phone" and say YouTube Music is unchanged were dropped with those words. Both editions build; both unit suites pass (1,893 and 2,039 tests).
 
 ## M2. Background choice: Artwork wash and Gradients (owner, 22 November)
 

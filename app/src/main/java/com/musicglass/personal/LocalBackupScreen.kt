@@ -119,7 +119,6 @@ internal enum class BackupAsk { TurnOn, BackUpNow, Restore }
         }
         SettingsDivider()
         SettingsLinkRow(string(R.string.restore_from_a_backup), null, Icons.Rounded.Restore, "backup_restore") { asking = BackupAsk.Restore }
-        Text(string(R.string.the_backup_stays_when_riff_is_deleted), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
     }
 }
 

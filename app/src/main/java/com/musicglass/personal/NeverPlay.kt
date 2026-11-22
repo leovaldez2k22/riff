@@ -145,7 +145,6 @@ internal fun neverPlayLabel(context: Context, entry: NeverPlayEntry): String =
 /** Settings → Library → Not interested: the never-play list of the current account, each with Undo. */
 internal fun LazyListScope.neverPlayItems(entries: List<NeverPlayEntry>, onRemove: (NeverPlayEntry) -> Unit) {
     item { Text(string(R.string.never_play_heading), color = White, fontSize = RiffType.heading, modifier = Modifier.padding(top = RiffSpace.section).testTag("never_play_heading")) }
-    item { Text(string(R.string.never_play_explained), color = Muted, fontSize = RiffType.detail) }
     if (entries.isEmpty()) item { Text(string(R.string.never_play_empty), color = Muted) }
     items(entries.asReversed(), key = { "never:${it.artist}:${it.key}" }) { entry ->
         Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.compactRow).testTag("never_play_row"), verticalAlignment = Alignment.CenterVertically) {

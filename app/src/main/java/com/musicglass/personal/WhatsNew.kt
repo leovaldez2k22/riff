@@ -108,8 +108,8 @@ internal fun WhatsNewSheet(model: ShellModel) {
     val cards = remember(show) {
         val release = if (show == WhatsNewShow.Tips) emptyList() else loadWhatsNew(context)?.cards.orEmpty()
         val tips = if (show == WhatsNewShow.Release) emptyList()
-            else listOf(WhatsNewCard(string(R.string.tip_links_title), string(R.string.tip_links_body), "links"),
-                WhatsNewCard(string(R.string.tip_car_title), string(R.string.tip_car_body)))
+            else listOf(WhatsNewCard(string(R.string.tip_links_title), "", "links"),
+                WhatsNewCard(string(R.string.tip_car_title), ""))
         release + tips
     }
     val close = { whatsNewShowing = WhatsNewShow.None }
@@ -123,7 +123,7 @@ internal fun WhatsNewSheet(model: ShellModel) {
                 Column(Modifier.fillMaxWidth().riffGlass(GlassRole.Menu, RiffRadius.card).padding(RiffSpace.block),
                     verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                     Text(card.title, color = White, style = RiffText.sectionHeading)
-                    Text(card.body, color = White.copy(alpha = .7f))
+                    if (card.body.isNotBlank()) Text(card.body, color = White.copy(alpha = .7f))
                     if (card.action.isNotEmpty()) Text(string(R.string.try_it), color = Pink, modifier = Modifier.clickable {
                         uiHaptic(); close()
                         if (card.action == "links") openLinkSettings(context) else tryWhatsNew(card.action, model)

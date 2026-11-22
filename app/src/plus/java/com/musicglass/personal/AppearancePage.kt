@@ -146,10 +146,9 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                     BentoTitle(spoken, Modifier.weight(1f))
                     GlassSwitch(choice.tint)
                 }
-                BentoHelp(string(if (usable) R.string.appearance_tint_help else R.string.appearance_tint_rose))
+                if (!usable) BentoHelp(string(R.string.appearance_tint_rose))
             }
         }
-        item { Text(string(R.string.appearance_launcher_note), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(horizontal = RiffSpace.item)) }
         item {
             // The visualizer is a look, so it is switched here rather than in the player's menu (owner, 9 November 2026).
             val shown = remember(VisualizerSettings.revision) { VisualizerSettings.shown(context) }
@@ -159,7 +158,6 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
                     BentoTitle(string(R.string.appearance_visualizer), Modifier.weight(1f))
                     GlassSwitch(shown)
                 }
-                BentoHelp(string(R.string.appearance_visualizer_help))
             }
         }
         item { Spacer(Modifier.heightIn(min = RiffSpace.item)) }

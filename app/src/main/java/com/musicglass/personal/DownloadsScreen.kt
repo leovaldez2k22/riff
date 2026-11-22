@@ -44,7 +44,7 @@ internal suspend fun requestSongDownload(context:Context,track:ProviderTrack,onN
     try {
         if(!OfflineMusicStore.get(context).canSave) {uiHaptic(HapticCue.Reject);onNotice(VERIFY_TO_SAVE_NOTICE);return}
         withContext(Dispatchers.IO) {OfflineMusicStore.get(context).run {unhide(currentScope,track.videoId);enqueue(track)}}
-        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download);onNotice(string(R.string.downloading_highest_available_audio_artwork))
+        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download);onNotice(string(R.string.downloading))
     } catch(e:CancellationException) {throw e} catch(_:Exception) {uiHaptic(HapticCue.Reject);onNotice(string(R.string.could_not_start_download_retry_from_download))}
 }
 /** What a song's menu offers for its download (Q16B): to remove one that is ready or on its way, else to download it. */

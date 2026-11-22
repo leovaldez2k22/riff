@@ -194,7 +194,7 @@ private val Faint = White.copy(alpha = .08f)
             }
         }
         val detail = chosen?.let { (r, h) -> string(R.string.encore_heat_cell, days[r].getDisplayName(TextStyle.FULL, locale), encoreHourLabel(h), encoreDuration(rows[r][h])) }
-        Text(detail ?: string(R.string.encore_heat_hint), color = if (detail != null) White else Muted, fontSize = RiffType.detail)
+        detail?.let { Text(it, color = White, fontSize = RiffType.detail) }
     }
 }
 

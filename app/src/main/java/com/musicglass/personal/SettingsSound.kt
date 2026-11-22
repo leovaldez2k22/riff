@@ -86,7 +86,7 @@ import kotlin.math.sin
                 // Automix plan 2.7: for the smart blends, which read each song's end and start.
                 AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
-                        Icons.Rounded.Downloading, "settings_analyse_ahead", subtitle = string(R.string.analyse_ahead_detail))
+                        Icons.Rounded.Downloading, "settings_analyse_ahead")
                 }
             },
             {
@@ -191,8 +191,6 @@ import kotlin.math.sin
         }) },
             modes.indexOf(crossfade.mode).coerceAtLeast(0), { crossfade.updateMode(modes[it]); if (!crossfade.enabled) crossfade.updateEnabled(true) },
             "settings_blend", tags = modes.map { "settings_blend_${it.wire}" })
-        Text(string(when (crossfade.mode) { BlendMode.Crossfade -> R.string.blend_plain_detail; BlendMode.Smart -> R.string.smart_crossfade_detail
-            else -> R.string.blend_automix_detail }), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.item))
         // The length is the plain crossfade's: Smart and Automix take theirs from each song (owner, 30 Oct).
         AnimatedVisibility(crossfade.mode == BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(top = RiffSpace.item)) {

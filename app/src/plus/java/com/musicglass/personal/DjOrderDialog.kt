@@ -131,7 +131,6 @@ internal fun djDetail(facts: DjFacts?, stays: Boolean): String {
     FrostedAlertDialog(onDismissRequest = { analysis?.cancel(); onDismiss() }, title = { Text(string(R.string.dj_order)) },
         text = {
             Column(Modifier.testTag("dj_order"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                Text(string(R.string.dj_order_help), color = Muted, fontSize = RiffType.body)
                 Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                     DjMode.entries.forEach { m ->
                         val selected = m == mode

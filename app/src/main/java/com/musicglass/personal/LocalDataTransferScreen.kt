@@ -183,8 +183,6 @@ private sealed interface TransferStep {
         SettingsLinkRow(string(R.string.export_local_data), null, Icons.Rounded.FileUpload, "privacy_export") { if (step == null) startExport() }
         SettingsDivider()
         SettingsLinkRow(string(R.string.import_local_data), null, Icons.Rounded.FileDownload, "privacy_import") { if (step == null) startImport() }
-        Text(string(R.string.settings_saved_tracks_searches_and_listening),
-            color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
     }
 
     when (val now = step) {

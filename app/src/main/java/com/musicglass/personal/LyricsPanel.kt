@@ -138,7 +138,6 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     Text(string(R.string.share_lyrics),color = Pink,fontSize = 11.sp,letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
                     Text(string(R.string.x_of_y_lines,shareRange?.count() ?: 0,LYRIC_SHARE_MAX_LINES),color = White,fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,modifier = Modifier.testTag("lyrics_share_count"))
-                    Text(string(R.string.share_lyrics_hint),color = Muted,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
             } else Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -365,7 +364,6 @@ internal fun LyricsTimingDialog(offsetMs: Long, onOffset: (Long) -> Unit, onDism
     FrostedAlertDialog(onDismissRequest = onDismiss,
         title = { Text(string(R.string.lyrics_timing)) },text = {
             Column {
-                Text(string(R.string.adjust_the_highlight_if_this_recording_is))
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { uiHaptic(); onOffset(lyricsOffsetStep(offsetMs, later = false)) },modifier = Modifier.testTag("lyrics_offset_minus")) { Text(string(R.string.x_seconds_short, "\u2212 0.1")) }

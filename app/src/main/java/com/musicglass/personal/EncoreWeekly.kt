@@ -79,7 +79,6 @@ internal fun encoreGoalProgress(listenedMs: Long, hours: Int): Float =
 @Composable internal fun EncoreGoalSetting(hours: Int, onChange: (Int) -> Unit) {
     EncoreCard {
         Text(string(R.string.encore_goal), color = White, style = RiffText.body)
-        Text(string(R.string.encore_goal_detail), color = Muted, fontSize = RiffType.detail)
         GlassSegmented(ENCORE_GOAL_HOURS.map { if (it == 0) string(R.string.encore_goal_off) else string(R.string.encore_goal_hours, it) },
             ENCORE_GOAL_HOURS.indexOf(hours).coerceAtLeast(0), { onChange(ENCORE_GOAL_HOURS[it]) }, "encore_goal_setting")
     }
@@ -103,7 +102,6 @@ internal fun encoreGoalProgress(listenedMs: Long, hours: Int): Float =
         }.testTag("encore_recap_toggle"), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.encore_recap), color = White, style = RiffText.body)
-                Text(string(R.string.encore_recap_detail), color = Muted, fontSize = RiffType.detail)
             }
             Spacer(Modifier.width(RiffSpace.item))
             GlassSwitch(on)
