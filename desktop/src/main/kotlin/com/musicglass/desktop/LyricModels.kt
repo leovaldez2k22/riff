@@ -429,6 +429,13 @@ internal fun activeLyricLines(lines: List<LyricLine>, positionMs: Long): List<In
     return active
 }
 
+/** [activeLyricLines] plus the instrumental stretch ([withInstrumentalGaps]) being played, if any, so its dots show. */
+internal fun activeLyricLinesWithGap(lines: List<LyricLine>, positionMs: Long): List<Int> {
+    val gap = lines.indexOfFirst { it.gap && positionMs >= it.startMs && positionMs < it.endMs }
+    val sung = activeLyricLines(lines, positionMs)
+    return if (gap < 0 || gap in sung) sung else (sung + gap).sorted()
+}
+
 /** The most recently started line that is still being sung, or -1. */
 internal fun activeLyricLine(lines: List<LyricLine>, positionMs: Long): Int =
     activeLyricLines(lines, positionMs).lastOrNull() ?: -1

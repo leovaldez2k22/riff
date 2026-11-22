@@ -76,7 +76,8 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
     val language=if(translationEnabled?:localTranslation)translation?.takeIf {it in languages}?:languages.firstOrNull()else null
     val timed=document?.timed?:lyrics.any{it.startMs>=0}
     val latestPosition by rememberUpdatedState(position)
-    val activeIndices by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition())else emptyList()}}
+    // Owner, 22 November 2026: an instrumental stretch is current too, or its three dots never open on this page.
+    val activeIndices by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLinesWithGap(lyrics,latestPosition())else emptyList()}}
     val scrollIndex by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition()).firstOrNull()?:startedLyricLine(lyrics,latestPosition())else -1}}
     if(surface==LyricsSurface.Mini){
         val text by remember(loaded,lyrics){derivedStateOf{miniLyricText(loaded,latestPosition()-(loaded?.offsetMs?:0),lyrics)}}
@@ -128,7 +129,8 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
                     onRefresh=onRetry),buttonAnchor=toolsAnchor){tools=false}
             }
         } else {
-        if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))RiffButton(if(loaded==null)"Retry lyrics"else "Refresh lyrics",onRetry,icon=RiffIcons.Refresh)
+        // Owner, 22 November 2026: with lyrics shown, Refresh is an icon beside Select lines; the button stays for a retry.
+        if(loaded==null&&status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))RiffButton("Retry lyrics",onRetry,icon=RiffIcons.Refresh)
         if(loaded!=null){
             if(onChooseSource==null)RiffText(loaded.document.source+if(loaded.cached)" · cached"else "",style=RiffText.subtitle,color=RiffColors.muted)
             if(loaded.findingFiner)RiffText("Finding finer timing…",style=RiffText.subtitle,color=RiffColors.muted)
@@ -140,6 +142,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
                 if(lyricsCanRomanize(lyrics))RiffIconButton(RiffIcons.Romanize,"Romanisation: "+loaded.romanMode.name,selected=loaded.romanMode!=LyricsRomanMode.Original){onPreferences(loaded.offsetMs,loaded.romanMode.next)}
                 if(shareable.isNotEmpty())RiffIconButton(if(sharing)RiffIcons.Close else RiffIcons.Check,if(sharing)"Cancel selection"else "Select lines",selected=sharing){sharing=!sharing;anchor=-1;selection=null}
                 if(sharing&&selection!=null)RiffIconButton(RiffIcons.Share,"Share ${selection!!.count()} lines"){sharePopup=true}
+                if(status !in listOf(LyricsLoadState.Idle,LyricsLoadState.Loading))RiffIconButton(RiffIcons.Refresh,"Refresh lyrics",onClick=onRetry)
             }
         }
         if(onChooseSource!=null && track.title.isNotBlank() && track.artist.isNotBlank() && track.durationMs>0)
