@@ -59,4 +59,14 @@ class StreamHintsTest {
             assertFalse(dir.resolve("stream-quality.properties").readText().contains("cookie", ignoreCase = true))
         } finally { dir.deleteRecursively() }
     }
+
+    /** Pass E: recording Premium is bookkeeping. A folder it cannot write must never fail the song being played. */
+    @Test fun aPremiumRecordThatCannotBeWrittenIsDroppedQuietly() {
+        val blocker = kotlin.io.path.createTempFile("riff-not-a-folder-").toFile()
+        try {
+            val confirmations = PremiumConfirmations(java.io.File(blocker, "provider"))
+            confirmations.record("scope-a")
+            assertFalse(confirmations.confirmed("scope-a"), "nothing was kept, and nothing was thrown")
+        } finally { blocker.delete() }
+    }
 }
