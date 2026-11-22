@@ -73,11 +73,28 @@ internal class LyricImageTransferable(private val image:java.awt.Image):Transfer
     override fun isDataFlavorSupported(flavor:DataFlavor)=flavor==DataFlavor.imageFlavor
     override fun getTransferData(flavor:DataFlavor):Any {if(!isDataFlavorSupported(flavor))throw UnsupportedFlavorException(flavor);return image}
 }
-internal interface LyricsShareActions { fun copy(file:File);fun save(file:File,suggested:String):Boolean }
+/*
+ * Audit W14 (22 November 2026): Copy decoded the card, and Save read and wrote it, on the window's event thread, so a slow
+ * drive froze the window. The event thread now only shows the picker and hands the clipboard its image; the decode and
+ * the file copy run on a worker.
+ */
+internal interface LyricsShareActions {
+    fun copy(file:File)
+    fun save(file:File,suggested:String):Boolean
+    /** Off the event thread: the card decoded for the clipboard. */
+    fun prepareCopy(file:File):Any?=null
+    /** On the event thread: hands [prepared] to the clipboard; false when this implementation has no such step. */
+    fun copyPrepared(prepared:Any?):Boolean=false
+    /** On the event thread: the destination chosen, or null when cancelled; null too when [save] does it all. */
+    fun chooseSave(suggested:String):File?=null
+}
 internal val LocalLyricsShareDirectory=staticCompositionLocalOf<File?>{null}
 internal val LocalLyricsShareActions=staticCompositionLocalOf<LyricsShareActions?>{null}
 internal class AwtLyricsShareActions(private val owner:Window?):LyricsShareActions {
     override fun copy(file:File){check(EventQueue.isDispatchThread());val image=checkNotNull(ImageIO.read(file));java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(LyricImageTransferable(image),null)}
+    override fun prepareCopy(file:File):Any?=checkNotNull(ImageIO.read(file))
+    override fun copyPrepared(prepared:Any?):Boolean{check(EventQueue.isDispatchThread());java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(LyricImageTransferable(prepared as java.awt.Image),null);return true}
+    override fun chooseSave(suggested:String):File?{check(EventQueue.isDispatchThread());return chooseDesktopSaveFile(owner,"Save lyric image",suggested)}
     override fun save(file:File,suggested:String):Boolean {
         check(EventQueue.isDispatchThread())
         val target=chooseDesktopSaveFile(owner,"Save lyric image",suggested)?:return false
@@ -94,7 +111,14 @@ private suspend fun <T> onLyricsAwt(action:()->T):T=suspendCancellableCoroutine{
     val scope=rememberCoroutineScope();val owner=LocalDesktopWindow.current;val actions=LocalLyricsShareActions.current?:remember(owner){AwtLyricsShareActions(owner)}
     fun export(copy:Boolean){if(busy)return;busy=true;scope.launch{try{
         val file=renderShareImage(lines,track,look,directory)
-        val success=onLyricsAwt{if(copy){actions.copy(file);true}else actions.save(file,"Riff lyrics ${track.title.filter{it.isLetterOrDigit()||it==' '}.take(40)}.png")}
+        val suggested="Riff lyrics ${track.title.filter{it.isLetterOrDigit()||it==' '}.take(40)}.png"
+        val success=if(copy){
+            val prepared=withContext(Dispatchers.IO){actions.prepareCopy(file)}
+            onLyricsAwt{if(!actions.copyPrepared(prepared))actions.copy(file);true}
+        }else if(actions is AwtLyricsShareActions){
+            val target=onLyricsAwt{actions.chooseSave(suggested)}
+            if(target==null)false else{withContext(Dispatchers.IO){DesktopEncoreExport.writeBytes(target,file.readBytes(),replace=false)};true}
+        }else onLyricsAwt{actions.save(file,suggested)}
         status=if(!success)"Save cancelled"else if(copy)"Image copied"else "Image saved"
     }catch(cancel:CancellationException){throw cancel}catch(error:Exception){status=if(error is IllegalArgumentException)"Choose up to five lines with no more than 300 characters each."else if(error.message?.contains("already exists")==true)"That file exists. Choose a new filename."else if(copy)"Could not copy image. Try again."else "Could not save image. Choose another location."}finally{busy=false}}}
     Popup(alignment=Alignment.Center,onDismissRequest={if(!busy)onDismiss()},properties=PopupProperties(focusable=true)){

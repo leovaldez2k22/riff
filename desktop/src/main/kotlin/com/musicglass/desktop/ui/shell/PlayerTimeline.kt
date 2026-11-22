@@ -90,8 +90,10 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                     contentDescription = "Playback seek slider. Current position: ${formatDuration(positionMs)} of ${formatDuration(durationMs)}. Use Left and Right arrow keys to seek."
                 }
                 .onKeyEvent { keyEvent ->
-                    if (keyEvent.type == KeyEventType.KeyDown) {
-                        val stepMs = if (keyEvent.isShiftPressed) 15_000L else 5_000L
+                    // Audit W16 (22 November 2026): with Ctrl, Alt or the Windows key held the arrows belong to the window's
+                    // shortcuts (Ctrl+Right is Next), and the steps match theirs: 5 s, or 30 s with Shift.
+                    if (keyEvent.type == KeyEventType.KeyDown && !keyEvent.isCtrlPressed && !keyEvent.isAltPressed && !keyEvent.isMetaPressed) {
+                        val stepMs = if (keyEvent.isShiftPressed) SEEK_FAR_MS else SEEK_STEP_MS
                         when (keyEvent.key) {
                             Key.DirectionLeft -> {
                                 onSeek((positionMs - stepMs).coerceAtLeast(0L))
@@ -211,3 +213,7 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
     Box(modifier.size(size).graphicsLayer { alpha = strength }
         .drawBehind { drawCircle(RiffColors.white, this.size.minDimension / 2f) })
 }
+
+/** The seek steps of the arrow keys, here and in the window's shortcuts (ShortcutRegistry). */
+internal const val SEEK_STEP_MS = 5_000L
+internal const val SEEK_FAR_MS = 30_000L

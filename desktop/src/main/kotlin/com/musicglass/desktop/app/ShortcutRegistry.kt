@@ -42,7 +42,7 @@ internal object ShortcutRegistry {
             "play"->dispatch(DesktopCommand.TogglePlayPause);"save"->dispatch(if(canLikeOnAccount(s.currentTrack,s)&&s.accountToken!=null)DesktopCommand.AccountWrite(AccountWriteAction.Like(s.currentTrack,s.accountLikes[s.currentTrack.accountVideoId()]!=true,s.accountToken))else if(s.currentTrack.scope.startsWith("account_"))DesktopCommand.SetRoute(WorkspaceRoute.Account)else DesktopCommand.ToggleSavedTrack(s.currentTrack))
             "next"->dispatch(DesktopCommand.NextTrack);"previous"->dispatch(DesktopCommand.PreviousTrack)
             "search"->onSearch();"search-find"->onSearch();"search-slash"->onSearch();"open"->onOpen();"quit"->onQuit();"help"->onHelp()
-            "seek-back"->seek(-5000);"seek-forward"->seek(5000);"seek-back-far"->seek(-30000);"seek-forward-far"->seek(30000)
+            "seek-back"->seek(-SEEK_STEP_MS);"seek-forward"->seek(SEEK_STEP_MS);"seek-back-far"->seek(-SEEK_FAR_MS);"seek-forward-far"->seek(SEEK_FAR_MS)
             "volume-up"->dispatch(DesktopCommand.SetVolume((s.volume+.05f).coerceAtMost(1f)))
             "volume-down"->dispatch(DesktopCommand.SetVolume((s.volume-.05f).coerceAtLeast(0f)))
             "mute"->dispatch(DesktopCommand.SetVolume(if(s.volume>0)s.volume.let{0f}else .8f))
