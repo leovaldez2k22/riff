@@ -118,6 +118,23 @@ class UpdateTransportTest {
         assertEquals(UpdateTransportError.STAGE_CHANGED, assertFailsWith<UpdateTransportException> { staging.revalidate(staged) }.code)
     }
 
+    @Test fun aFullDiskPartWayRemovesThePartialFileAndSaysSo() {
+        route("/riff.msi") { it.send(200, payload, mapOf("ETag" to "\"v1\"")) }
+        val staging = VerifiedStagingStore(File(dir, "staging"))
+        val progress = MutableStateFlow(DownloadProgress())
+        // Windows' ERROR_DISK_FULL text once 128 KiB are on disk, as a nearly full drive would answer.
+        val downloader = BoundedArtifactDownloader(http, staging) { out, bytes, count, written ->
+            if (written >= 128 * 1024) throw java.io.IOException("There is not enough space on the disk")
+            out.write(bytes, 0, count)
+        }
+        failure(UpdateTransportError.DISK_FULL) { downloader.stage(url("/riff.msi"), payload.size.toLong(), sha, "offer-1", progress) }
+        assertTrue(progress.value.received in 128L * 1024 until payload.size.toLong(), "it stopped part way: ${progress.value}")
+        assertTrue(staging.directory.listFiles().orEmpty().isEmpty(), "no partial file or sidecar kept: ${staging.directory.list()?.toList()}")
+        // Space freed: the next attempt starts from zero and stages the signed bytes.
+        val staged = runBlocking { BoundedArtifactDownloader(http, staging).stage(url("/riff.msi"), payload.size.toLong(), sha, "offer-1", MutableStateFlow(DownloadProgress())) }
+        assertContentEquals(payload, staged.file.readBytes())
+    }
+
     @Test fun aWrongHashOrSizeIsNeverKept() {
         val tampered = payload.copyOf().also { it[1000] = (it[1000] + 1).toByte() }
         route("/tampered.msi") { it.send(200, tampered) }
