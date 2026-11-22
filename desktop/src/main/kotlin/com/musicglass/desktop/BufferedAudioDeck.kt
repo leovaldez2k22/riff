@@ -35,6 +35,9 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
     val exhausted:Boolean get()=eof&&availableFrames==0
     @Volatile var knownDurationMs:Long=0;private set
     @Volatile var sourceChannels=2;private set
+    @Volatile var sourceSampleRate=0;private set
+    /** The encoded file's size in bytes, for the format line's bitrate; null when unknown. */
+    fun encodedBytes():Long?=analysisDecoder?.let{it.byteLength()?:it.analysisFile?.takeIf{f->f.isFile}?.length()}
     @Volatile var sourceKind="unknown";private set
     @Volatile var seekPath="none";private set
     @Volatile var loudnessDb:Double?=null;private set
@@ -63,7 +66,7 @@ internal class BufferedAudioDeck(source:String,factory:PcmDecoderFactory,private
                     if (eof || written.get() - read.get() > 48000 - 1024) { Thread.sleep(2); continue }
                     val count = decoder.read(block, 1024)
                     if (count == 0) { eof = true; primeSeek.getAndSet(null)?.complete(contentFrame); if (!ready.isDone) ready.completeExceptionally(java.io.EOFException("Audio contains no decoded frames")); continue }
-                    sourceChannels=decoder.sourceChannelCount
+                    sourceChannels=decoder.sourceChannelCount;sourceSampleRate=decoder.sourceSampleRate
                     val at = written.get()
                     for (i in 0 until count * 2) samples[((at * 2 + i) % samples.size).toInt()] = block[i]
                     written.set(at + count)

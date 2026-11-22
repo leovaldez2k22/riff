@@ -7,8 +7,8 @@ package com.musicglass.desktop
 internal object AudioProtocol {
     const val MAJOR_VERSION = 2
     /** 2.11 (PLAN.md Task 3.9) removed SetPlaybackRate, SetDSPConfig and FeatureSpectrumFrame, which nothing sent or read. */
-    const val MINOR_VERSION = 23
-    const val BUILD_ID = "riff-audio/2.23"
+    const val MINOR_VERSION = 24
+    const val BUILD_ID = "riff-audio/2.24"
     /** Wire bounds for queue entry ids (PLAN.md Task 2.3). Host entry ids are UUIDs, 36 bytes. */
     const val MAX_QUEUE_ENTRIES = 5000
     const val MAX_ENTRY_ID_BYTES = 256
@@ -202,7 +202,14 @@ internal sealed interface AudioEvent {
         /** The last applied [AudioCommand.PatchQueue] or [AudioCommand.SelectEntry] revision (protocol 2.8). */
         val queueRevision: Long = 0,
         val presentation:AudioPresentation?=null,
-        val audibleEntries:List<AudibleEntry> = emptyList()
+        val audibleEntries:List<AudibleEntry> = emptyList(),
+        /**
+         * Owner, 22 November 2026: the main deck's entry and its length once decoding knows it (0 before). The length
+         * used to reach the host only with a whole-queue load, so a song reached later with no stated length showed a
+         * seek bar of 0:00 / -0:00 while it played.
+         */
+        val lengthEntryId:String?=null,
+        val lengthMs:Long=0
     ) : AudioEvent
 
     data class TrackTransition(

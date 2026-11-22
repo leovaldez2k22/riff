@@ -414,6 +414,7 @@ internal class HostContext(
                 val previousPosition=mutableClock.value.let{if(it.entryId==previousEntry)it.positionMs else snapshot.playbackPositionMs}
                 val previousSleep=snapshot.sleep
                 lastEpoch=anchor.timelineEpoch
+                fillLength(anchor)
                 // PLAN.md Task 2.11: only queue-derived fields wait for a pending pick or an older revision.
                 val queueFields=selectIntent.get()==null&&anchor.queueRevision>=anchorRevisionFloor
                 val entry=snapshot.queueEntries.firstOrNull { it.queueId==anchor.currentEntryId }?.takeIf{queueFields}
@@ -671,6 +672,20 @@ internal class HostContext(
             lastEpoch = maxOf(lastEpoch, result.appliedStateRevision)
             then(result)
         }
+    }
+    /**
+     * Owner, 22 November 2026: a song that reached the engine without a stated length (Home cards, radio) takes the
+     * length the engine decoded, so its seek bar and times work. A stated length is left as it is.
+     */
+    internal fun fillLength(anchor:AudioEvent.ClockAnchor){
+        val id=anchor.lengthEntryId?:return
+        if(anchor.lengthMs<=0)return
+        val entry=snapshot.queueEntries.firstOrNull{it.queueId==id}?:return
+        if(entry.song.durationMs>0||entry.song.isLive)return
+        val song=entry.song.copy(durationMs=anchor.lengthMs)
+        val entries=snapshot.queueEntries.map{if(it.queueId==id)it.copy(song=song)else it}
+        mutableState.value=snapshot.copy(queueEntries=entries,
+            currentTrack=if(snapshot.currentEntryId==id&&snapshot.currentTrack.id==song.id)song else snapshot.currentTrack)
     }
     internal fun duration(result:AudioResult):Long?=result.details?.let { kotlinx.serialization.json.Json.parseToJsonElement(it).jsonObject["durationMs"]?.jsonPrimitive?.longOrNull }?.takeIf{it>0}
     internal fun syncAudioQueue(play:Boolean) {

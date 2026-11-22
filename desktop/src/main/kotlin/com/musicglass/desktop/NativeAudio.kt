@@ -93,6 +93,8 @@ internal interface PcmDecoder : AutoCloseable {
     fun byteLength():Long?=null
     val trackNumber:Int? get()=null
     val sourceChannelCount:Int get()=2
+    /** The source's own sample rate before decoding to 48 kHz, or 0 when unknown (the player's format line). */
+    val sourceSampleRate:Int get()=0
     val playbackRate:Float get()=1f
     val pitchSemitones:Int get()=0
     val artworkBytes:ByteArray? get()=null
@@ -135,6 +137,7 @@ internal class FfmpegPcmDecoder(source: String?, private val byteSource: CachedB
     override fun loadedThroughByte()=byteSource?.loadedThroughByte()
     override fun byteLength()=byteSource?.byteLength()
     override val sourceChannelCount:Int get()=sourceChannels
+    override val sourceSampleRate:Int get()=sourceRate
     override val sourceKind:String get()=if(byteSource==null)"local"else"network"
     override val loudnessDb:Double?=if(byteSource!=null)validLoudnessDb(byteSource.loudnessDb)else source?.let{DesktopLoudnessReceipt.read(File(if(it.startsWith("file:"))java.net.URI(it).path else it))}
     override val artworkBytes:ByteArray? get()=NativeAudio.decoderArtwork(handle)

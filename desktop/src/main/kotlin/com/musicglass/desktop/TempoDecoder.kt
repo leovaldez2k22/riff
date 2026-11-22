@@ -23,6 +23,7 @@ internal class TempoDecoder(private val source:PcmDecoder,override val playbackR
     override fun byteLength()=source.byteLength()
     override val trackNumber get()=source.trackNumber
     override val sourceChannelCount get()=source.sourceChannelCount
+    override val sourceSampleRate get()=source.sourceSampleRate
     override val tags get()=source.tags
     override val artworkBytes get()=source.artworkBytes
     override fun read(target:FloatArray,frames:Int):Int{

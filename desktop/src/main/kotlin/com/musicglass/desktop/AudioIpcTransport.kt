@@ -373,6 +373,7 @@ internal object AudioIpcTransport {
                 evt.presentation?.let{value->checkedPresentation(value);dataOut.writeUTF(value.entryId);dataOut.writeLong(value.positionMs);dataOut.writeFloat(value.playbackRate);dataOut.writeLong(value.cycle);dataOut.writeLong(value.startedAtFrame);dataOut.writeBoolean(value.secondary)}
                 val audible=checkedAudibleEntries(evt.audibleEntries);dataOut.writeInt(audible.size)
                 audible.forEach{value->dataOut.writeUTF(value.entryId);dataOut.writeLong(value.positionMs);dataOut.writeFloat(value.playbackRate);dataOut.writeLong(value.cycle)}
+                dataOut.writeBoolean(evt.lengthEntryId!=null);evt.lengthEntryId?.let{dataOut.writeUTF(it)};dataOut.writeLong(evt.lengthMs.coerceAtLeast(0))
             }
             is AudioEvent.TrackTransition -> {
                 baos.write(TAG_EVT_TRANSITION.toInt())
@@ -485,7 +486,9 @@ internal object AudioIpcTransport {
                 sleep=readSleep(dataIn),
                 queueRevision = dataIn.readLong(),
                 presentation=if(dataIn.readBoolean())checkedPresentation(AudioPresentation(dataIn.readUTF(),dataIn.readLong(),dataIn.readFloat(),dataIn.readLong(),dataIn.readLong(),dataIn.readBoolean()))else null,
-                audibleEntries=run{val count=dataIn.readInt();require(count in 0..2);checkedAudibleEntries(List(count){AudibleEntry(dataIn.readUTF(),dataIn.readLong(),dataIn.readFloat(),dataIn.readLong())})}
+                audibleEntries=run{val count=dataIn.readInt();require(count in 0..2);checkedAudibleEntries(List(count){AudibleEntry(dataIn.readUTF(),dataIn.readLong(),dataIn.readFloat(),dataIn.readLong())})},
+                lengthEntryId=if(dataIn.readBoolean())dataIn.readUTF() else null,
+                lengthMs=dataIn.readLong().also{require(it>=0){"Negative length"}}
             )
             TAG_EVT_TRANSITION -> AudioEvent.TrackTransition(
                 sequenceNumber = dataIn.readLong(),

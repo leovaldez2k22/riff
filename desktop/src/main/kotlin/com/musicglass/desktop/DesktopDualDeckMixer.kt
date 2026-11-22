@@ -652,7 +652,8 @@ internal class DesktopDualDeckMixer(
     fun retireAccountSources(){ if(privateSourcesSeen) {cancelPendingOperation();loadQueue(emptyList())} }
     fun cancelPendingOperation(){operationGeneration.incrementAndGet();setPlaying(false);sources.keys.retainAll(queue.toSet());sourceParameters.keys.retainAll(queue.toSet());transitionHints.keys.retainAll(queue.toSet())}
     fun diagnostics()=control{kotlinx.serialization.json.buildJsonObject{
-        put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
+        put("primarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckA?.sourceKind?:"none"));audioFormatFacts(deckAEntry,deckA).forEach{(key,value)->put(key,value)}
+put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:"none"));put("secondarySourceKind",kotlinx.serialization.json.JsonPrimitive(deckB?.sourceKind?:"none"))
         val firstFacts=deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints
         val nextFacts=deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints
         put("primaryTrackNumber",firstFacts.trackNumber?.let{kotlinx.serialization.json.JsonPrimitive(it)}?:kotlinx.serialization.json.JsonNull)
@@ -848,7 +849,8 @@ internal class DesktopDualDeckMixer(
         val secondaryPosition = if(span?.secondaryId != null) (span.secondaryStart + (presented-span.start).coerceIn(0,span.end-span.start)*span.secondaryRateUnits/100)/48 else if(pendingSecondary!=null)(deckB?.contentFrame?:0)/48 else 0
         val anchor=AudioEvent.ClockAnchor(sequence.incrementAndGet(), epoch.get(), currentPosition, System.nanoTime(), 48000, presented, ((rendered-presented).coerceAtLeast(0)/48f), (span?.rateUnits?:kotlin.math.round((deckA?.playbackRate?:1f)*100).toLong())/100f, currentId, span?.secondaryId?:pendingSecondary, secondaryPosition,if(sleep.mode==SleepMode.Tracks&&span!=null&&span.sleepGeneration==sleepGeneration&&span.sleepRemaining>0)sleep.copy(songsLeft=span.sleepRemaining)else sleep,queueRevision=window.revision,
             presentation=span?.presentationAt(presented)?:pendingSecondary?.let{AudioPresentation(it,secondaryPosition,rateOf(checkNotNull(deckB)),cycle+1,0,true)},
-            audibleEntries=span?.audibleAt(presented).orEmpty())
+            audibleEntries=span?.audibleAt(presented).orEmpty(),
+            lengthEntryId=deckAEntry,lengthMs=deckA?.takeIf{it.sourceKind!="live"}?.knownDurationMs?:0)
         latestAnchor=anchor;onClockAnchor(anchor)
     }
     private fun loop() {
@@ -1073,4 +1075,16 @@ internal class DesktopDualDeckMixer(
         }
         synchronized(ownedDeckGuard){ownedDecks.removeIf{it.isTerminated};check(ownedDecks.isEmpty()){"Decoder ownership remains after shutdown: ${ownedDecks.size}"}}
     }
+}
+/**
+ * Owner, 22 November 2026: the facts the player's format line is made from, as the phone's stats line: the main deck's
+ * entry, codec, source sample rate, channels and an average bitrate from the encoded size over the length.
+ */
+internal fun audioFormatFacts(entry:String?,deck:BufferedAudioDeck?):Map<String,kotlinx.serialization.json.JsonElement> {
+    if(entry==null||deck==null)return emptyMap()
+    fun p(v:Any)=when(v){is Number->kotlinx.serialization.json.JsonPrimitive(v);else->kotlinx.serialization.json.JsonPrimitive(v.toString())}
+    val length=deck.knownDurationMs
+    val kbps=deck.encodedBytes()?.takeIf{it>0&&length>0}?.let{(it*8/length).toInt()}?:0
+    return mapOf("formatEntryId" to p(entry),"formatCodec" to p(deck.codecName),"formatSampleRate" to p(deck.sourceSampleRate),
+        "formatChannels" to p(deck.sourceChannels),"formatKbps" to p(kbps))
 }
