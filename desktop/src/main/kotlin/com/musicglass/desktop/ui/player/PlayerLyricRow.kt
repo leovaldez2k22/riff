@@ -7,7 +7,8 @@ package com.musicglass.desktop
  * row at all for no lyrics or an instrumental song; the desktop never writes "No lyrics" there.
  */
 internal sealed interface PlayerLyricRow {
-    data class Line(val text: String, val past: Boolean) : PlayerLyricRow
+    /** [parts] are the line's word timings while it is being sung (owner, 22 November 2026: it lights word by word). */
+    data class Line(val text: String, val past: Boolean, val parts: List<LyricPart> = emptyList()) : PlayerLyricRow
     data class Gap(val progress: Float) : PlayerLyricRow
 }
 
@@ -27,7 +28,7 @@ internal class PlayerLyrics private constructor(val timed: Boolean, private val 
             return PlayerLyricRow.Gap(((atMs - it.startMs).toFloat() / (it.endMs - it.startMs).coerceAtLeast(1)).coerceIn(0f, 1f))
         }
         val active = activeLyricLine(lines, atMs)
-        if (active >= 0 && !lines[active].gap && lines[active].text.isNotBlank()) return PlayerLyricRow.Line(lines[active].text, past = false)
+        if (active >= 0 && !lines[active].gap && lines[active].text.isNotBlank()) return PlayerLyricRow.Line(lines[active].text, past = false, parts = lines[active].parts)
         val last = lines.lastOrNull { !it.gap && it.text.isNotBlank() && it.startMs in 0..atMs }
         return PlayerLyricRow.Line(last?.text ?: first, past = true)
     }

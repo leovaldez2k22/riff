@@ -9,6 +9,7 @@ import com.musicglass.desktop.RiffImmersive
 import com.musicglass.desktop.edgeLightness
 import com.musicglass.desktop.scrimDarkening
 import com.musicglass.desktop.scrimSpan
+import com.musicglass.desktop.scrimStops
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,5 +33,14 @@ class PlayerLegibilityTest {
         val grey = 1f - scrimDarkening(white)
         val contrast = 1.05f / (grey * grey * 1f + .05f) // sRGB grey's luminance is about its value squared
         assertTrue(contrast >= 4.5f, "contrast $contrast")
+    }
+
+    /** Owner, 22 November 2026: the dark ramp rose as a band at the cover's edge; it now eases in and out. */
+    @Test fun theRampEasesWithNoStepAtEitherEnd() {
+        val stops = scrimStops(.8f)
+        assertEquals(0f, stops.first().second.alpha); assertEquals(.8f, stops.last().second.alpha, .001f)
+        val alphas = stops.map { it.second.alpha }
+        assertTrue(alphas.zipWithNext().all { (a, b) -> b >= a }, "it only darkens: $alphas")
+        assertTrue(alphas[1] < .8f / 8 && .8f - alphas[alphas.size - 2] < .8f / 8, "gentler than a straight line at both ends: $alphas")
     }
 }

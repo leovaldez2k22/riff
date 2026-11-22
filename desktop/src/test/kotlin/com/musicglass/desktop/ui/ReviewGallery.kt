@@ -29,7 +29,14 @@ internal object ReviewGallery {
             val key = runBlocking { repository.ingest(bytes) }.key
             File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:${coverUrl(index)}") + ".ref").writeText(key)
         }
+        val light = checkNotNull(ReviewGallery::class.java.getResourceAsStream("/review-covers/cover-light.jpg")) { "missing light cover" }.use { it.readBytes() }
+        File(directory, com.musicglass.data.SqliteLibraryRepository.digest("art-url-v1:$LIGHT_COVER") + ".ref")
+            .writeText(runBlocking { repository.ingest(light) }.key)
     }
+    /** A pale cover (owner, 22 November 2026: the player's right half was unreadable over a light one). */
+    internal const val LIGHT_COVER = "https://review.invalid/cover/light.jpg"
+    internal val lightTrack get() = tracks.first().copy(id = "review-light", title = "Paper planes", artist = "Ivy Hale",
+        artworkUrl = LIGHT_COVER, deckMesh = IntArray(36) { 0xFFE6E0D8.toInt() }, dominantColor = Color(0xFFE6E0D8))
 
     private val songs = listOf(
         "Night drive" to "Riff Soundscapes", "Glass harbour" to "The Synth Collective", "Slow bloom" to "Amber Lane",
