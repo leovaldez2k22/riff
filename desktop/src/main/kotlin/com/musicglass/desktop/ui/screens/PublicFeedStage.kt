@@ -13,7 +13,7 @@ import com.musicglass.data.PageState
             PageState.Loading->item{CatalogSkeleton()}
             PageState.Empty->item{RiffEmptyState(RiffIcons.Search,"Nothing here yet","Try again in a moment.","Refresh",{dispatch(retry)})}
             PageState.NotFound->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
-            is PageState.Failed->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+            is PageState.Failed->item{RiffFailedPage(state,title,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
             is PageState.Unsupported->item{RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
             is PageState.Ready->{
                 if(state.cached)item{RiffText("Showing cached feed",color=RiffColors.muted)}

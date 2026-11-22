@@ -195,7 +195,7 @@ internal fun HostContext.loadCollection(kind: String, id: String, offset: Long =
         } catch (error: Exception) {
             enqueue {
                 if (snapshot.running && collectionGeneration==generation && snapshot.collectionId == id && snapshot.collectionKind == kind && snapshot.collectionOffset == offset) {
-                    mutableState.value = snapshot.copy(collectionState = PageState.Failed(error.message ?: "Collection unavailable", true))
+                    mutableState.value = snapshot.copy(collectionState = PageState.Failed(error.message ?: "Collection unavailable", true, offline = isOfflineFailure(error)))
                 }
             }
         }

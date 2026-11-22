@@ -58,7 +58,7 @@ internal object OffscreenGallery {
     }
     @JvmStatic fun main(args:Array<String>) {
         output=File(args.first());output.mkdirs()
-        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4","phase4-selection","phase4-shell","phase4-player","phase4-mini","phase4-home","phase4-search","phase4-encore","mockup-revamp","review")))
+        require(args.size in 1..2&&(args.size==1||args[1] in listOf("data-transfer","selection","never-play","background","lyrics-translations","lyrics-search","sharing-replay","playlist-import","scrobbling","autoeq","account","signed-in-feeds","account-library","account-writes","encore-mixes","m4a-export","blend","dj-order","output-routes","pitch","visualizer","sing","all-silence","phase4","phase4-selection","phase4-shell","phase4-player","phase4-mini","phase4-home","phase4-search","phase4-encore","mockup-revamp","review","feature28")))
         if(args.getOrNull(1)=="all-silence"){finish(AllSilenceGallery.render());return}
         if(args.getOrNull(1)=="review"){
             val fixtures=DesktopHostTestFixture();fixtures.before()
@@ -76,6 +76,7 @@ internal object OffscreenGallery {
             }finally{fixtures.after()}
             return
         }
+        if(args.getOrNull(1)=="feature28"){Feature28StatesGallery.output=output;finish(Feature28StatesGallery.render());return}
         if(args.getOrNull(1)=="phase4-search"){
             PhaseFourSearchGallery.output=output
             finish(PhaseFourSearchGallery.render());return

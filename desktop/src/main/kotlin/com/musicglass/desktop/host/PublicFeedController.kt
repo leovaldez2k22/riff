@@ -34,7 +34,7 @@ internal class PublicFeedController(private val host:HostContext) {
                 if(!current())return@launch
                 if(error is MusicSessionRefused&&lease!=null){musicSessions.expire(token);return@launch}
                 val saved=saved()
-                publish(if(!saved.isNullOrEmpty())PageState.Ready(saved,cached=true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("${if(kind)"Podcasts"else"Radio"} unavailable (${error.javaClass.simpleName})",true))
+                publish(if(!saved.isNullOrEmpty())PageState.Ready(saved,cached=true)else if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("${if(kind)"Podcasts"else"Radio"} unavailable (${error.javaClass.simpleName})",true,offline=isOfflineFailure(error)))
             }
         }
     }
