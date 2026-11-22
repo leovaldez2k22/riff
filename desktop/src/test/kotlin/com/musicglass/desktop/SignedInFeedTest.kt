@@ -41,6 +41,15 @@ class SignedInFeedTest {
             assertEquals(1,calls["guest:FEmusic_home"]!!.get());assertEquals(1,calls["guest:public-podcasts"]!!.get());assertFalse(f.host.snapshot.toString().contains("invented-token"))
         }
     }
+    /** Android podcastSections(genre), audited 23 November 2026: each chip is its own feed, and an account change keeps it. */
+    @Test fun podcastGenreChipsLoadTheirOwnFeedAndAnAccountChangeKeepsTheChip():Unit=runBlocking {
+        Fixture{owner,request->parseDesktopCatalogPage(Json.parseToJsonElement(payload("$owner:${request.id}")))}.use{f->
+            f.host.dispatch(DesktopCommand.LoadPublicFeed(true,"Tech"));waitFor{f.podcastTitle()=="guest:public-podcasts:Tech"}
+            f.host.dispatch(DesktopCommand.LoadPublicFeed(true,"Featured"));waitFor{f.podcastTitle()=="guest:public-podcasts"}
+            f.host.dispatch(DesktopCommand.LoadPublicFeed(true,"True crime"));waitFor{f.podcastTitle()=="guest:public-podcasts:True crime"}
+            f.signIn("account-B");val owner=musicScopeFor("account-B");waitFor{f.podcastTitle()=="$owner:public-podcasts:True crime"}
+        }
+    }
     @Test fun lateOldAccountResponseCannotReplaceTheNewOwner():Unit=runBlocking {
         val entered=CompletableDeferred<Unit>();val release=CompletableDeferred<Unit>();val old=musicScopeFor("account-A")
         Fixture{owner,request->if(owner==old&&request.id=="FEmusic_home"){entered.complete(Unit);withContext(NonCancellable){release.await()}}
@@ -68,7 +77,7 @@ class SignedInFeedTest {
         val a=AccountSessionCoordinator();val sessions=DesktopMusicSessions(temporary.newFolder(),a,FakeMusicVault(),acceptingMusicProbe);val closed=AtomicInteger();val opened=AtomicInteger()
         val pool=ScopedMusicProvider(sessions){opened.incrementAndGet();object:MusicFeedClient {
             override suspend fun readFeed(command:DesktopCommand.BrowseProvider)=DesktopCatalogPage(emptyList(),null)
-            override suspend fun readPodcasts()=emptyList<ProviderHomeSection>()
+            override suspend fun readPodcasts(genre:String)=emptyList<ProviderHomeSection>()
             override fun close(){closed.incrementAndGet()}
         }}
         pool.client(null);sessions.accept(fakeMusicSession("one"));val old=sessions.lease()!!;pool.client(old);assertEquals(1,closed.get())

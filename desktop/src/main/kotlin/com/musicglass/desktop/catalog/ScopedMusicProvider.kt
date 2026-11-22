@@ -7,7 +7,8 @@ internal class MusicSessionRefused:java.io.IOException("YouTube Music refused th
 internal interface MusicFeedClient:AutoCloseable {
     suspend fun readFeed(command:DesktopCommand.BrowseProvider):DesktopCatalogPage
     suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=readFeed(command)
-    suspend fun readPodcasts():List<ProviderHomeSection>
+    /** Android ProviderCatalogRepository.podcastSections: "For you" is the podcast feed; any other chip is that genre's shows. */
+    suspend fun readPodcasts(genre:String="For you"):List<ProviderHomeSection>
 }
 /** One active HTTP client; replacing a verified session closes the outgoing client's requests. */
 internal class ScopedMusicProvider(private val sessions:DesktopMusicSessions,private val factory:(MusicSessionLease?)->MusicFeedClient):AutoCloseable {
