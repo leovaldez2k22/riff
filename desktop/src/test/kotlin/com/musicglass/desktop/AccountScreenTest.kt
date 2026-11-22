@@ -12,11 +12,11 @@ import org.junit.Test
 import java.io.File
 import kotlin.test.*
 
-internal class FakeMusicBrowser(override val available:Boolean=true):MusicSignInBrowser {
+internal class FakeMusicBrowser(override val available:Boolean=true,private val pages:List<String> = listOf("https://music.youtube.com/")):MusicSignInBrowser {
     val candidates=Channel<MusicSession>(Channel.UNLIMITED)
-    var failClear=false;var opens=0;var captures=0;var stops=0;var clears=0
+    var failClear=false;var opens=0;var captures=0;var stops=0;var clears=0;var lastChanging:Boolean?=null
     override fun open(owner:Long,changingAccount:Boolean,event:(MusicBrowserEvent)->Unit):MusicBrowserAttempt {
-        opens++;event(MusicBrowserEvent.Loaded("https://music.youtube.com/"))
+        opens++;lastChanging=changingAccount;pages.forEach{event(MusicBrowserEvent.Loaded(it))}
         return object:MusicBrowserAttempt {
             override suspend fun nextCandidate()=candidates.receive()
             override fun capture(){captures++}
@@ -27,6 +27,28 @@ internal class FakeMusicBrowser(override val available:Boolean=true):MusicSignIn
     override fun close(){}
 }
 class AccountScreenTest {
+    @Test fun changingAccountNeverFinishesSilentlyOnACachedGoogleSession() {
+        assertTrue(shouldFinishMusicSignIn("https://music.youtube.com/",changingAccount=false,choseOnGoogle=false))
+        assertTrue(shouldFinishMusicSignIn("https://music.youtube.com/?authuser=1",changingAccount=true,choseOnGoogle=true))
+        assertFalse(shouldFinishMusicSignIn("https://music.youtube.com/",changingAccount=true,choseOnGoogle=false))
+        assertFalse(shouldFinishMusicSignIn("https://music.youtube.com/signin?action_handle_signin=true",changingAccount=false,choseOnGoogle=false))
+        assertFalse(shouldFinishMusicSignIn("http://music.youtube.com/",changingAccount=false,choseOnGoogle=false))
+        assertFalse(shouldFinishMusicSignIn("https://music.youtube.com.example/",changingAccount=false,choseOnGoogle=false))
+        assertTrue(googleAccountsPage("https://accounts.google.com/AccountChooser"));assertTrue(googleAccountsPage("https://accounts.google.co.in/v3/signin"))
+        assertFalse(googleAccountsPage("https://accounts.google.example/"));assertFalse(googleAccountsPage("https://myaccount.google.com/"))
+    }
+    @Test fun changingAccountWaitsForGooglesPageOrContinueToRiff():Unit=runBlocking {
+        val a=AccountSessionCoordinator();val vault=FakeMusicVault()
+        DesktopMusicSessions(File("unused"),a,vault,acceptingMusicProbe).accept(fakeMusicSession())
+        val cached=FakeMusicBrowser();val runtime=DesktopAccountRuntime(File("unused"),a,this,cached,vault,acceptingMusicProbe)
+        try{runtime.begin(0);withTimeout(5000){while(cached.opens==0||runtime.state.value.phase!=MusicSignInPhase.Open)delay(10)};delay(100)
+            assertEquals(true,cached.lastChanging);assertEquals(0,cached.captures,"a cached session must not finish by itself")
+            runtime.finish();assertEquals(1,cached.captures,"Continue to Riff still finishes");runtime.cancel();runtime.authenticationJob!!.join()
+        }finally{runtime.close()}
+        val chose=FakeMusicBrowser(pages=listOf("https://accounts.google.com/AccountChooser?service=youtube","https://music.youtube.com/"))
+        val other=DesktopAccountRuntime(File("unused"),a,this,chose,vault,acceptingMusicProbe)
+        try{other.begin(0);withTimeout(5000){while(chose.captures==0)delay(10)};other.cancel();other.authenticationJob!!.join()}finally{other.close()}
+    }
     @Test fun fakeBrowserCommitsVerifiedAccountAndStopsWithoutExposingCredentials():Unit=runBlocking {
         val a=AccountSessionCoordinator();val b=FakeMusicBrowser();val runtime=DesktopAccountRuntime(File("unused"),a,this,b,FakeMusicVault(),acceptingMusicProbe)
         try{runtime.begin(0);withTimeout(5000){while(b.captures==0)delay(10)};b.candidates.send(fakeMusicSession());runtime.authenticationJob!!.join()
