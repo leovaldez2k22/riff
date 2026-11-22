@@ -77,6 +77,11 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     var draggingEntryId by remember { mutableStateOf<String?>(null) }
     var dragOffsetPx by remember { mutableStateOf(0f) }
     val listState = rememberLazyListState()
+    // Owner, 22 November 2026: a drag goes on while the song changes. The drop reads the queue as it is then.
+    val latestRows by rememberUpdatedState(shownRows)
+    val latestRevision by rememberUpdatedState(queueRevision)
+    // A dragged song that leaves the list (it started playing, or was removed) ends its drag.
+    LaunchedEffect(shownRows) { if (draggingEntryId != null && shownRows.none { it.entry.queueId == draggingEntryId }) { draggingEntryId = null; dragOffsetPx = 0f } }
 
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
         // Undo Banner if an item was recently removed
@@ -130,7 +135,14 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onGloballyPositioned { rowBounds = it.boundsInWindow() }
+                        .onGloballyPositioned {
+                            val bounds = it.boundsInWindow()
+                            // Owner, 22 November 2026: when the list moves under a dragged row (the song changed and a
+                            // row above left), the row keeps its place under the pointer instead of jumping with it.
+                            if (entry.queueId == draggingEntryId && rowBounds != androidx.compose.ui.geometry.Rect.Zero)
+                                dragOffsetPx -= bounds.top - rowBounds.top
+                            rowBounds = bounds
+                        }
                         // R4.9 (M27): a reordered row fades in, slides to its new place and fades out when removed.
                         .animateItem(fadeInSpec = GlassMotion.timed(GlassMotion.selectionMs, rowMotion),
                             placementSpec = GlassMotion.settle(rowMotion),
@@ -254,8 +266,10 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                         Box(
                             modifier = Modifier
                                 .size(RiffDesktop.iconTarget).pointerHoverIcon(PointerIcon.Hand)
-                                .pointerInput(entry.queueId, queueRevision, currentEntryId) {
-                                    detectVerticalDragGestures(
+                                // Keyed on the row alone: keyed on the revision or the playing song, a song change
+                                // restarted the listener mid-drag and left the row lifted over its neighbour.
+                                .pointerInput(entry.queueId) {
+                                    try { detectVerticalDragGestures(
                                         onDragStart = {
                                             draggingEntryId = entry.queueId
                                             dragOffsetPx = 0f
@@ -263,14 +277,14 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                         onDragEnd = {
                                             // Audit F6: the drop lands on the row under the dragged row's centre, from
                                             // the rows' measured places, not a fixed row height.
-                                            val ids = shownRows.associate { it.entry.queueId to it.queueIndex }
+                                            val ids = latestRows.associate { it.entry.queueId to it.queueIndex }
                                             val placed = listState.layoutInfo.visibleItemsInfo
                                                 .filter { it.key is String && it.key in ids }
                                                 .map { QueueRowPlace(it.key as String, it.offset, it.size) }
                                             val targetId = queueDropTarget(entry.queueId, dragOffsetPx, placed)
                                             val targetIndex = targetId?.let(ids::get)
-                                            if (targetIndex != null && targetIndex != index) {
-                                                onMoveEntryToPosition(entry.queueId, targetIndex, queueRevision)
+                                            if (targetIndex != null && targetIndex != ids[entry.queueId]) {
+                                                onMoveEntryToPosition(entry.queueId, targetIndex, latestRevision)
                                             }
                                             draggingEntryId = null
                                             dragOffsetPx = 0f
@@ -283,7 +297,10 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                             change.consume()
                                             dragOffsetPx += dragAmount
                                         }
-                                    )
+                                    ) } finally {
+                                        // The listener ended without a drop (the row left the list): never leave it lifted.
+                                        if (draggingEntryId == entry.queueId) { draggingEntryId = null; dragOffsetPx = 0f }
+                                    }
                                 }
                                 .semantics { contentDescription = "Drag to reorder" },
                             contentAlignment = Alignment.Center
