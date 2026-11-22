@@ -1130,6 +1130,12 @@ Each item here **depends on the gate of section 8** and must not start before it
   for the incoming one (pair 2) and called pair 3's fadeout near perfect, while in pair 4 the vocals went too early to
   be heard. The best-rated stems pair is the one whose incoming vocal was barely held back (-64 dB removed against -2 to
   -5 dB in the others), which points at the incoming hold (0 to 1 from 50 % to 90 %), not the outgoing fade.
+- **Retuned and accepted, 22 November.** `STEM_INCOMING` off (452088d3): the incoming song keeps its vocals and its
+  window is not separated (4.7–11.5 s a pair instead of 8–12 s); the outgoing fade is unchanged. The same four pairs,
+  re-rendered on the phone (4 of 4 lined up) and listened to blind again, reordered, stems on A twice and on B twice
+  (`artifacts/automix/listen-stems-2/`): today 4, 3, 5, 4 and stems 5, 4, 5, 5, **4.0 against 4.75, +0.75: the
+  acceptance is met.** Stems was preferred or equal on every pair ("vocals clash far less"). Not yet: a blend heard
+  through the real player on the phone.
 
 ---
 
