@@ -22,6 +22,7 @@ import org.json.JSONObject
 internal fun mergeCollectionScope(context: Context, from: String, to: String): Boolean {
     if (from == to) return false
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
+    LocalCollections.flush(prefs)
     val names = listOf("online_favorites" to 200, "online_playlist" to 200, "online_history" to 50)
     val merged = prefs.edit(); var found = false
     for ((name, limit) in names) {
@@ -72,6 +73,7 @@ internal data class CollectionImport(val saved: Int, val recents: Int, val prese
 @android.annotation.SuppressLint("UseKtx") // The result of commit() is reported; the KTX form discards it.
 internal fun addToCollections(context: Context, additions: Map<String, Map<String, List<ProviderTrack>>>): CollectionImport? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
+    LocalCollections.flush(prefs)
     val editor = prefs.edit(); var saved = 0; var recents = 0; var present = 0; var full = 0
     for ((owner, lists) in additions) for ((name, tracks) in lists) {
         val limit = COLLECTION_LIMITS[name] ?: continue
@@ -192,9 +194,17 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         onlineFavorites = (onlineFavorites + legacyFavorites).distinctBy(ProviderTrack::videoId)
         onlinePlaylist = (onlinePlaylist + legacyPlaylist).distinctBy(ProviderTrack::videoId)
         onlineHistory = (onlineHistory + legacyHistory).distinctBy(ProviderTrack::videoId).take(50)
-        saveProvider("online_favorites", onlineFavorites)
-        saveProvider("online_playlist", onlinePlaylist)
-        saveProvider("online_history", onlineHistory)
+        // Store the merged scoped lists synchronously before removing the legacy keys so a process kill cannot drop them.
+        val editor = prefs.edit()
+        val scoped = listOf("online_favorites" to onlineFavorites, "online_playlist" to onlinePlaylist, "online_history" to onlineHistory)
+        synchronized(pending) {
+            scoped.forEach { (name, tracks) ->
+                val scopedKey = accountKey(name) ?: return@forEach
+                pending.remove(scopedKey)
+                editor.putString(scopedKey, encodeTracks(tracks.take(200)))
+            }
+            if (!editor.commit()) return false
+        }
         prefs.edit().remove("online_favorites").remove("online_playlist")
             .remove("online_history").apply()
         return true
@@ -235,6 +245,22 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
     }
 
     internal companion object {
+        internal fun encodeTracks(tracks: List<ProviderTrack>): String {
+            val array = JSONArray()
+            tracks.forEach { track ->
+                array.put(JSONObject().put("id", track.videoId)
+                    .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
+                    .put("live", track.isLive).put("music", track.isMusic))
+            }
+            return array.toString()
+        }
+        /** Drains in-flight async saves synchronously into [prefs] before a direct read-modify-write. */
+        fun flush(prefs: android.content.SharedPreferences) = synchronized(pending) {
+            if (pending.isEmpty()) return@synchronized
+            val editor = prefs.edit()
+            pending.forEach { (key, tracks) -> editor.putString(key, encodeTracks(tracks)) }
+            if (editor.commit()) pending.clear()
+        }
         /** Drops saves of [keys] not stored yet; call before removing them, so a save in flight cannot bring them back. */
         fun forget(keys: Collection<String>) = synchronized(pending) { keys.forEach(pending::remove) }
         /** One thread for the lists' reads and writes, so a write is never overtaken by an earlier one. */

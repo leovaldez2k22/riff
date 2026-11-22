@@ -131,7 +131,7 @@ import kotlin.math.abs
     var dragged by remember { mutableStateOf(false) }
     val pulled = remember { floatArrayOf(0f) }
     var fraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
-    val motion = remember(scope, reduced) {
+    val motion = remember(scope, reduced, ltr, travel, slop) {
         LiquidDrag(scope, fraction, pressedScale = if (reduced) 1f else LIQUID_PRESSED_SCALE, reduced = reduced,
             onDragStopped = {
                 pulled[0] = 0f

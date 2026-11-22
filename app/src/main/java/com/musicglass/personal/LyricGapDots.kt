@@ -56,7 +56,7 @@ internal fun LyricGapRow(line: LyricLine, active: Boolean, position: () -> Long,
             .semantics { contentDescription = label; stateDescription = state }
             .graphicsLayer {
                 val untilEnd = line.endMs - position()
-                val leaving = if (untilEnd in 0 until RiffLyrics.gapExitMs) untilEnd.toFloat() / RiffLyrics.gapExitMs else 1f
+                val leaving = (untilEnd.toFloat() / RiffLyrics.gapExitMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
                 val pulse = breath?.let { 1f + RiffLyrics.gapBreath * sin(2 * PI * it.value).toFloat() } ?: 1f
                 val grow = RiffLyrics.gapRestScale + (1f - RiffLyrics.gapRestScale) * open
                 scaleX = grow * pulse * (.6f + .4f * leaving); scaleY = scaleX

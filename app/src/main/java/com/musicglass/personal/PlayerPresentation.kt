@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
@@ -452,7 +452,7 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val state = playback.state
                 val artUrl = state.artworkUrl ?: providerArtworkUrl(state.mediaId.removePrefix("yt:"))
                 val artFrame = Modifier
-                    .offset { val t = tNow(); IntOffset((miniArtX * (1f - t)).roundToPx(), (miniArtY * (1f - t)).roundToPx()) }
+                    .absoluteOffset { val t = tNow(); IntOffset((miniArtX * (1f - t)).roundToPx(), (miniArtY * (1f - t)).roundToPx()) }
                     .morphSize { val t = tNow(); artSize(t) to artHeight(t) }
                 // Q18-055: the mini player's cover as it draws it, then the player's, as for the title below.
                 Box(artFrame.graphicsLayer { val t = tNow()
@@ -474,10 +474,10 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 fun clearance(t: Float, baseY: androidx.compose.ui.unit.Dp) =
                     (artHeight(t) + 6.dp - baseY).coerceAtLeast(0.dp) * ((t - .05f) / .15f).coerceIn(0f, 1f)
                 // Both title copies sit at the same spot; so do both artist copies.
-                val titleSpot = Modifier.offset { val t = tNow(); val (fx, fy) = fullTitle()
+                val titleSpot = Modifier.absoluteOffset { val t = tNow(); val (fx, fy) = fullTitle()
                     val baseY = miniTitleY + (fy - miniTitleY) * t
                     IntOffset((miniTitleX + (fx - miniTitleX) * t).roundToPx(), (baseY + clearance(t, baseY)).roundToPx()) }
-                val artistSpot = Modifier.offset { val t = tNow(); val (fx, fy) = fullArtist()
+                val artistSpot = Modifier.absoluteOffset { val t = tNow(); val (fx, fy) = fullArtist()
                     val titleBaseY = miniTitleY + (fullTitle().second - miniTitleY) * t
                     val baseY = miniArtistY + (fy - miniArtistY) * t
                     IntOffset((miniArtistX + (fx - miniArtistX) * t).roundToPx(), (baseY + clearance(t, titleBaseY)).roundToPx()) }
@@ -539,14 +539,14 @@ internal fun PlayerMorphHost(progress: () -> Float, model: ShellModel, compact: 
                 val playIcon = if (playback.state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow
                 Icon(playIcon, contentDescription = null, tint = White,
                     modifier = Modifier
-                        .offset { val t = tNow(); val (fx, fy) = fullPlay()
+                        .absoluteOffset { val t = tNow(); val (fx, fy) = fullPlay()
                             IntOffset((miniPlayX + (fx - miniPlayX) * t).roundToPx(), (miniPlayY + (fy - miniPlayY) * t).roundToPx()) }
                         .morphSize { val side = 24.dp + 28.dp * tNow(); side to side }
                         .graphicsLayer { alpha = morphCopyAlpha(pNow()) })
                 val nextDim = if (state.queue.size > 1) 1f else .36f
                 Icon(Icons.Rounded.FastForward, contentDescription = null, tint = White,
                     modifier = Modifier
-                        .offset { val t = tNow(); val (fx, fy) = fullNext()
+                        .absoluteOffset { val t = tNow(); val (fx, fy) = fullNext()
                             IntOffset((miniNextX + (fx - miniNextX) * t).roundToPx(), (miniNextY + (fy - miniNextY) * t).roundToPx()) }
                         .morphSize { val side = 24.dp + 14.dp * tNow(); side to side }
                         .graphicsLayer {

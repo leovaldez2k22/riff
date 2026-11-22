@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -151,8 +152,13 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
     }
     var position by remember(state.mediaId) { mutableLongStateOf(playback.currentPositionMs()) }
     LaunchedEffect(visible, state.mediaId, state.playing) {
+        if (!visible) return@LaunchedEffect
         position = playback.currentPositionMs()
-        while (visible && state.playing) { delay(PLAYER_LYRIC_POLL_MS); position = playback.currentPositionMs() }
+        if (state.playing) {
+            while (visible && state.playing) { delay(PLAYER_LYRIC_POLL_MS); position = playback.currentPositionMs() }
+        } else {
+            snapshotFlow { playback.positionMs }.collect { position = playback.currentPositionMs() }
+        }
     }
     // 5.4.2: prepared when the lyrics arrive; the row is worked out from the 250 ms position, but what shows it is
     // composed again only when the row itself changes.
@@ -162,7 +168,7 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
     // A word-synced line follows the music each frame while it is shown; only its drawing reads the time.
     val parts = (row as? PlayerLyricRow.Line)?.takeUnless { it.past }?.parts.orEmpty()
     var now by remember(state.mediaId) { mutableLongStateOf(position) }
-    LaunchedEffect(visible, state.playing, parts) {
+    LaunchedEffect(visible, state.playing, parts, position) {
         now = playback.currentPositionMs()
         while (visible && state.playing && parts.isNotEmpty()) { withFrameMillis { }; now = playback.currentPositionMs() }
     }

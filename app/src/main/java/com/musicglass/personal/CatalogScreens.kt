@@ -158,8 +158,9 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={searchFor(model.searchQuery)}),
             trailingIcon={Row {
                 if(model.searchQuery.isNotEmpty()) IconButton({uiHaptic();model.searchQuery=""},modifier=Modifier.testTag("search_clear")) {Icon(Icons.Rounded.Close,string(R.string.clear_search))}
-                IconButton({ uiHaptic(); if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) voice.start {model.searchQuery=it} else micPermission.launch(Manifest.permission.RECORD_AUDIO)}) {Icon(Icons.Rounded.Mic,string(R.string.voice_search))}
+                IconButton({ uiHaptic(); if(voice.listening) voice.cancel() else if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) voice.start {model.searchQuery=it} else micPermission.launch(Manifest.permission.RECORD_AUDIO)}) {Icon(Icons.Rounded.Mic,string(R.string.voice_search))}
             }}) }
+        voice.message?.let {item(key="voice:message") {Text(it,color=Muted,fontSize=RiffType.detail)}}
         item { Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("All","Songs","Albums","Artists","Playlists","Podcasts","Videos").forEach { kind ->
                 GlassCategoryChip(kind,"search:$kind",model.searchFilter==kind) {model.searchFilter=kind}
@@ -198,7 +199,6 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             }
             items(suggestions.results,key={"quick:${it.key()}"}) {card->CatalogCardRow(card) {open(card);focusManager.clearFocus()}}
         }
-        voice.message?.let {item {Text(it,color=Muted,fontSize=RiffType.detail)}}
         // 5.6.2: while a search is on its way over rows already shown, a thin line under the sort chip says so. It is
         // drawn over the item's bottom edge, not added as a row, so the results do not move as it comes and goes.
         item {Box(Modifier.fillMaxWidth()) {

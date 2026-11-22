@@ -152,7 +152,11 @@ internal data class EncorePlay(val playedAt: Long, val mediaId: String, val titl
 internal fun encoreLongestSession(plays: List<EncorePlay>): Pair<Int, Long> {
     var best = 0 to 0L; var count = 0; var time = 0L; var lastEnd = Long.MIN_VALUE
     for (play in plays.sortedBy { it.playedAt }) {
-        val heard = play.listenedMs.takeIf { it > 0 } ?: minOf(play.durationMs ?: ENCORE_ESTIMATE_MS, ENCORE_ESTIMATE_MS)
+        val heard = when {
+            play.listenedMs > 0 -> play.listenedMs
+            play.ended == EncoreEnded.PLAYING -> minOf(play.durationMs ?: ENCORE_ESTIMATE_MS, ENCORE_ESTIMATE_MS)
+            else -> 0L
+        }
         if (play.playedAt - lastEnd > ENCORE_SESSION_GAP_MS) { count = 0; time = 0 }
         count++; time += heard; lastEnd = maxOf(lastEnd, play.playedAt + heard)
         if (count > best.first || (count == best.first && time > best.second)) best = count to time
@@ -258,9 +262,9 @@ internal class EncoreRepository(private val db: LibraryStateDb, private val zone
         }
     }
 
-    /** Each artist's first day in all of history: what "discovery" compares against. */
+    /** Each artist's first day in all of history, keyed by lowercase title: what "discovery" compares against. */
     private fun firstHeard(scopes: List<String>): Map<String, LocalDate> =
-        db.readableDatabase.rawQuery("SELECT MIN(key),MIN(day) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY lower(title)", scopes.toTypedArray())
+        db.readableDatabase.rawQuery("SELECT lower(title),MIN(day) FROM stats_daily WHERE ${scopeIn(scopes)} AND kind='artist' GROUP BY lower(title)", scopes.toTypedArray())
             .use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), LocalDate.parse(c.getString(1))) } }
 
     private fun lifetime(scopes: List<String>, before: LocalDate): Lifetime {
@@ -297,7 +301,7 @@ internal class EncoreRepository(private val db: LibraryStateDb, private val zone
         val first = firstHeard(scopes)
         val artistTime = artists.sumOf { it.listenedMs }
         val discovery = if (historyStart == null || !historyStart.isBefore(period.start) || artistTime == 0L) null
-            else artists.filter { first[it.key]?.let(period::contains) == true }.sumOf { it.listenedMs }.toFloat() / artistTime
+            else artists.filter { first[it.title.lowercase()]?.let(period::contains) == true }.sumOf { it.listenedMs }.toFloat() / artistTime
         val ended = playRows.filter { it.ended == EncoreEnded.FINISHED || it.ended == EncoreEnded.SKIPPED }
         val repeated = playRows.groupBy { Instant.ofEpochMilli(it.playedAt).atZone(zone()).toLocalDate() to it.mediaId }.maxByOrNull { it.value.size }?.value
         val session = encoreLongestSession(playRows)

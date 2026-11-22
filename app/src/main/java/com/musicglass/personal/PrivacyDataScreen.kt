@@ -192,13 +192,13 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                 }
                 SettingsDivider()
                 // Feature 12: Encore's daily totals normally go with the plays; this keeps them (no single play is kept).
-                var keepTotals by remember { mutableStateOf(keepEncoreTotals(context)) }
+                var keepTotals by remember(refresh) { mutableStateOf(keepEncoreTotals(context)) }
                 SettingsToggleRow(string(R.string.keep_encore_totals), keepTotals,
                     { on -> uiHaptic(); setKeepEncoreTotals(context, on); keepTotals = on },
                     Icons.Rounded.BarChart, "privacy_keep_encore_totals")
                 SettingsDivider()
                 // Feature 24: typing in Search is sent to YouTube Music as it is typed, for suggestions.
-                var suggestOn by remember { mutableStateOf(searchSuggestionsOn(context)) }
+                var suggestOn by remember(refresh) { mutableStateOf(searchSuggestionsOn(context)) }
                 SettingsToggleRow(string(R.string.search_suggestions), suggestOn,
                     { on -> uiHaptic(); setSearchSuggestionsOn(context, on); suggestOn = on },
                     Icons.Rounded.Search, "privacy_search_suggestions", string(R.string.search_suggestions_detail))
