@@ -330,3 +330,13 @@ Perform these after Phase 3 implementation/headless completion; do not start the
 - [ ] Owner screen check (PLAN 5.13, with Snap layouts and Win+Z): the title bar's Back and Forward sit left of the drag area, dim when there is no history, navigate with a click, and never start a window drag; the caption hover colours and red close are unchanged.
 - [x] Owner spike review (D18, before Step 20): **Done 15 November 2026** — the owner looked at `Dock-Kyant-Full`, `Dock-Kyant-Frost` and `Dock-Kyant-Solid` beside the `Cover-*` images and said the look is good. They asked that the rest of Stage C not start yet, so Steps 20–23 are unstarted; the go-ahead is theirs.
 
+
+## Stream lookup hints from Android 0.30.0 — live checks deferred (night of 23 November 2026)
+
+Ported behind fake-provider tests only (`StreamHintsTest`); none of it has been played on a real account.
+
+- [ ] Signed-out song: plays to the end with VISIONOS_SABR excluded (Android: that client's tokenless SABR stops after its first segment).
+- [ ] Signed-in song, Premium account, High quality: after the first 774 or 141 answer, later lookups ask with the Premium hint and still play; a non-Premium account never records Premium.
+- [ ] Any song: no lookup now picks an HLS answer (desktop has no HLS player, so it could only have failed).
+- [ ] Owner decision: Android also turns off SABR for signed-in songs and bounded-range answers outside downloads. Desktop keeps both allowed because it streams SABR itself, reads direct addresses by range and has no proof-of-origin minter. Narrowing them needs a live signed-in check first.
+- [ ] Not ported, no desktop counterpart: the visitor settle before warm-up (Q18-059) and the five-minute re-warm, because desktop has no stream prewarm. Adding one is a new feature for the owner to weigh.
