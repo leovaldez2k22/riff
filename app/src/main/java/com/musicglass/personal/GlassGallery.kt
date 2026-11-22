@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.Tune
     var level by remember { mutableFloatStateOf(.4f) }
     ScreenList(model, bottom) {
         item(key = "back") { BackHeading(string(R.string.diagnostics), model::back) }
-        item(key = "title") { ScreenTitle(string(R.string.glass_gallery), string(R.string.glass_gallery_detail)) }
+        item(key = "title") { ScreenTitle(string(R.string.glass_gallery)) }
         item(key = "gallery") {
             CompositionLocalProvider(LocalRiffBackdrop provides backdrop) {
                 Box(Modifier.fillMaxWidth().height(RiffGlassControl.galleryHeight).testTag("glass_gallery")) {

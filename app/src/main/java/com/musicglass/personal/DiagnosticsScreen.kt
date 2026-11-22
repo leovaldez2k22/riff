@@ -90,7 +90,7 @@ private suspend fun buildReport(context: Context, io: CoroutineContext) = withCo
         // The list's shape never changes once the records are read (the errors item is always there, empty when
         // there are none), so no row moves under a finger.
         item(key = "back") { BackHeading(string(R.string.settings), model::back) }
-        item(key = "title") { ScreenTitle(string(R.string.diagnostics), string(R.string.diagnostics_detail)) }
+        item(key = "title") { ScreenTitle(string(R.string.diagnostics)) }
         if (BuildConfig.DEBUG) item(key = "glass") {
             SettingsLinkRow(string(R.string.glass_gallery), icon = Icons.Rounded.AutoAwesome, tag = "diagnostics_glass_gallery") {
                 model.push(Route.Settings(SettingsSection.GlassGallery))

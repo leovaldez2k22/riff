@@ -65,13 +65,11 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
     }
     FrostedAlertDialog(onDismissRequest = onDismiss, title = { Text(string(R.string.sing)) }, text = {
         Column(Modifier.fillMaxWidth().testTag("sing_panel"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            Text(string(R.string.sing_help), color = Muted, fontSize = RiffType.detail)
             val spoken = string(if (on) R.string.sing_on else R.string.sing_off)
             Row(Modifier.fillMaxWidth().clickable { uiHaptic(HapticCue.Selection); on = !on; SingSwitch.set(context, on) }
                 .semantics { role = Role.Switch; stateDescription = spoken }.testTag("sing_switch"), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(string(R.string.sing_vocals_off), color = White, style = RiffText.body)
-                    Text(string(R.string.sing_vocals_off_detail), color = Muted, fontSize = RiffType.detail)
                 }
                 Spacer(Modifier.width(RiffSpace.item))
                 GlassSwitch(on)
@@ -96,7 +94,6 @@ internal fun singFailureText(failure: SingFailure): Int = when (failure) {
                 status == SingSongStatus.NoModel -> Text(string(R.string.sing_failed), color = Muted, fontSize = RiffType.detail)
                 status == SingSongStatus.CanPrepare -> Column {
                     ended?.failure?.let { Text(string(singFailureText(it)), color = Muted, fontSize = RiffType.detail, modifier = Modifier.testTag("sing_failure")) }
-                    Text(string(R.string.sing_prepare_detail), color = Muted, fontSize = RiffType.detail)
                     TextButton({ uiHaptic(); SingWork.start(context, state.mediaId, state.durationMs) }, Modifier.testTag("sing_prepare")) {
                         Text(string(R.string.sing_prepare))
                     }

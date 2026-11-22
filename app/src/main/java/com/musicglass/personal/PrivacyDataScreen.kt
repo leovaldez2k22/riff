@@ -174,13 +174,12 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
     val found = summary
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.settings), model::back) }
-        item { ScreenTitle(string(R.string.privacy_and_data), string(R.string.what_riff_keeps_on_this_phone_nothing)) }
+        item { ScreenTitle(string(R.string.privacy_and_data)) }
         item {
             SettingsSection(string(R.string.listening_history)) {
                 SettingsToggleRow(string(R.string.save_listening_history), collections.historyEnabled,
                     { on -> uiHaptic(); failure = null; asking = if (on) PrivacyAction.HistoryOn else PrivacyAction.HistoryOff },
-                    Icons.Rounded.History, "settings_history",
-                    string(R.string.for_every_account_on_this_phone_turning))
+                    Icons.Rounded.History, "settings_history")
                 SettingsDivider()
                 Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
                     Text(string(R.string.keep_history_for), color = White, fontSize = 15.sp)
@@ -190,15 +189,13 @@ internal fun privacyOutcome(action: PrivacyAction, result: DataActionResult, ret
                                 modifier = Modifier.testTag("privacy_retention_${days ?: "keep"}"))
                         }
                     }
-                    Text(string(R.string.for_every_account_on_this_phone_riff),
-                        color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 }
                 SettingsDivider()
                 // Feature 12: Encore's daily totals normally go with the plays; this keeps them (no single play is kept).
                 var keepTotals by remember { mutableStateOf(keepEncoreTotals(context)) }
                 SettingsToggleRow(string(R.string.keep_encore_totals), keepTotals,
                     { on -> uiHaptic(); setKeepEncoreTotals(context, on); keepTotals = on },
-                    Icons.Rounded.BarChart, "privacy_keep_encore_totals", string(R.string.keep_encore_totals_detail))
+                    Icons.Rounded.BarChart, "privacy_keep_encore_totals")
                 SettingsDivider()
                 // Feature 24: typing in Search is sent to YouTube Music as it is typed, for suggestions.
                 var suggestOn by remember { mutableStateOf(searchSuggestionsOn(context)) }

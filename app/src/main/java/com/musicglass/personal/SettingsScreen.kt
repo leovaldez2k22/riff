@@ -106,7 +106,7 @@ import kotlinx.coroutines.withContext
                     SettingIcon(Icons.Rounded.AutoAwesome,true,tint=Lavender)
                     Column(Modifier.weight(1f)) {
                         BentoTitle(string(R.string.settings_moods))
-                        BentoHelp(mood?.let {string(R.string.mood_on_x,moodName(it))} ?: string(R.string.moods_detail))
+                        mood?.let { BentoHelp(string(R.string.mood_on_x,moodName(it))) }
                     }
                     Icon(Icons.Rounded.ChevronRight,null,tint=Muted)
                 }
@@ -248,10 +248,10 @@ internal fun songQualityLabel(choice:SongQuality) = string(when(choice) {
 @Composable internal fun WidgetSettings(onNotice:(String)->Unit) {
     val context=androidx.compose.ui.platform.LocalContext.current
     val manager=remember(context) {android.appwidget.AppWidgetManager.getInstance(context)}
-    riffWidgetPresets.forEach {preset->
+    // M1: a launcher that cannot add widgets from an app shows no rows, rather than a how-to.
+    if(manager.isRequestPinAppWidgetSupported) riffWidgetPresets.forEach {preset->
         SettingsLinkRow(preset.title,icon=Icons.Rounded.Widgets,tag="widget_add_${preset.title.lowercase()}") {
-            if(manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(android.content.ComponentName(context,preset.receiver),null,null)
-            else onNotice(string(R.string.touch_and_hold_your_home_screen_choose))
+            manager.requestPinAppWidget(android.content.ComponentName(context,preset.receiver),null,null)
         }
     }
 }

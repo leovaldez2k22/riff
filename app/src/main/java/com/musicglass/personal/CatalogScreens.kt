@@ -165,10 +165,9 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         } }
         if(lyricsMode) {
             val hits=lyricHits
-            if(hits.isNullOrEmpty()) item(key="lyrics:state") { ContentEmpty(string(when {
-                model.searchQuery.isBlank() -> R.string.search_lyrics_hint
+            if(hits.isNullOrEmpty()) { if(model.searchQuery.isNotBlank()) item(key="lyrics:state") { ContentEmpty(string(when {
                 hits==null -> R.string.searching
-                else -> R.string.search_lyrics_none })) }
+                else -> R.string.search_lyrics_none })) } }
             else items(hits,key={"lyrics:${it.track.videoId}"}) {hit->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.artwork)).clickable { uiHaptic();keyboard?.hide()
                     scope.launch {playRealTrack(provider,playback,hit.track,onNotice)} }.padding(vertical=RiffSpace.rowPad).testTag("lyrics_hit")) {

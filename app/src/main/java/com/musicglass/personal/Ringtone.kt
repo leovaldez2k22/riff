@@ -242,7 +242,6 @@ internal fun applyRingtone(context: Context, uri: Uri): Boolean {
                     }) { Text(string(if (preview.value != null) R.string.ringtone_stop_preview else R.string.ringtone_preview)) }
                 }
             }
-            Text(string(R.string.ringtone_kept_note), color = Muted, modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.item))
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = RiffSpace.tight))
         } },
         confirmButton = { TextButton(enabled = !busy && !waitingForAccess, modifier = Modifier.testTag("ringtone_set"), onClick = { uiHaptic(); set() }) {

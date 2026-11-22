@@ -52,6 +52,5 @@ internal fun pitchUnavailable(state: PlaybackUiState): Int? = when {
                 Icon(Icons.Rounded.Add, string(R.string.pitch_up)) }
             TextButton({ choose(0) }, enabled = steps != 0, modifier = Modifier.testTag("pitch_reset")) { Text(string(R.string.pitch_reset)) }
         }
-        Text(string(R.string.pitch_help), color = Muted, fontSize = RiffType.detail)
     }
 }

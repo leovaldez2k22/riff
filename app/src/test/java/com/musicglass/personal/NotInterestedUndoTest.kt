@@ -36,7 +36,7 @@ class NotInterestedUndoTest {
         val notices=mutableListOf<String>()
         undoNotInterested(context,w.provider,store.entries.single(),notices::add)
         assertTrue(store.entries.isEmpty());assertEquals(0,w.calls.size)
-        assertEquals(listOf("Riff can suggest this again. Its dislike stays on the account that made it"),notices)
+        assertEquals(listOf("Riff can suggest this again"),notices)
     }
     @Test fun anEntryUndoneBeforeTheDislikeLandsIsNotBroughtBackAndTheMarkSurvivesARestart() {
         val store=store()
@@ -45,7 +45,7 @@ class NotInterestedUndoTest {
         assertEquals("s2_"+"a".repeat(64),decodeNotInterested(encodeNotInterested(store.entries),null).single().dislikedFor)
     }
     @Test fun eachOutcomeSaysWhatHappened() {
-        assertEquals("Got it. Disliked on YouTube Music too, so it stays out of your mixes",notInterestedNotice(Result.success(NotInterestedSent.Disliked),true))
+        assertEquals("Disliked",notInterestedNotice(Result.success(NotInterestedSent.Disliked),true))
         assertEquals("Got it. YouTube Music will suggest this less",notInterestedNotice(Result.success(NotInterestedSent.Feedback),true))
         assertEquals("Hidden in Riff. YouTube Music could not be told this time",notInterestedNotice(Result.failure(MutationUnconfirmed()),true))
         assertEquals("Got it. Riff won't suggest this song",notInterestedNotice(Result.success(NotInterestedSent.None),true))

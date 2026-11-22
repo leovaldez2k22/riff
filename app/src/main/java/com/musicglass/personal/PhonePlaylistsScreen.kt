@@ -117,10 +117,9 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
     }
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.library), model::back) }
-        item { ScreenTitle(string(R.string.phone_playlists), string(R.string.phone_playlists_detail)) }
+        item { ScreenTitle(string(R.string.phone_playlists)) }
         item(key = "import") { ToolLink(if (reading) string(R.string.loading) else string(R.string.import_playlist)) {
             if (!reading) { uiHaptic(); runCatching { pick.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")) } } } }
-        item { Text(string(R.string.import_kinds), color = Muted, fontSize = RiffType.detail) }
         item(key = "blend") { Edition.BlendWithFriend(provider, playback, onNotice) }
         if (lists.isEmpty()) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
         items(lists.asReversed(), key = { it.id }) { list -> PhonePlaylistRow(list, provider.signedIn,
