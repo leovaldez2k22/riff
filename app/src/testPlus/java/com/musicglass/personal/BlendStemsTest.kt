@@ -104,23 +104,23 @@ class BlendStemsTest {
         assertEquals(0, stemShift(w, next, next.size, 2_000, 40)!!.first)
     }
 
-    @Test fun inTheBlendTheOutgoingSongLosesItsVocalsAndTheIncomingOneGainsThemLate() {
+    @Test fun inTheBlendTheOutgoingSongLosesItsVocalsAndTheIncomingOneKeepsThem() {
         val stems = stems()
-        assertTrue(lines.single(), lines.single().startsWith("blend_stems_ready "))
+        assertTrue(lines.single(), lines.single().startsWith("blend_stems_ready ") && "in_ms" !in lines.single())
         stems.lanes(lane(10_000), lane(2_000))
         // Half-way through the blend: the outgoing song is its instrumental, a millisecond off as after a seek.
         val out = processor(stems, "a", 14_000).play(14_000, 1_600, offsetFrames = 8) { instrumental(it) + vocal(it, 1) }
         for (f in 400 until 1_600) assertTrue("outgoing $f", abs(out[f] - instrumental(14_000L * rate / 1_000 + 8 + f)) <= 1)
-        // A third of the way: the incoming song is still its instrumental; near the end it has all its vocals.
-        val incoming = processor(stems, "b", 4_600)
-        val early = incoming.play(4_600, 800) { instrumental(it) + vocal(it, 2) }
-        for (f in 400 until 800) assertTrue("incoming $f", abs(early[f] - instrumental(4_600L * rate / 1_000 + f)) <= 1)
+        // 22 Nov (STEM_INCOMING off): the incoming song keeps its vocals from its first frame; only its window's
+        // separation is skipped.
+        val early = processor(stems, "b", 4_600).play(4_600, 800) { instrumental(it) + vocal(it, 2) }
+        for (f in 0 until 800) assertEquals(instrumental(4_600L * rate / 1_000 + f) + vocal(4_600L * rate / 1_000 + f, 2), early[f].toInt())
         val late = processor(stems, "b", 9_400).play(9_400, 800) { instrumental(it) + vocal(it, 2) }
         for (f in 0 until 800) assertEquals(instrumental(9_400L * rate / 1_000 + f) + vocal(9_400L * rate / 1_000 + f, 2), late[f].toInt())
         stems.lanes(null, null)
         val outLine = lines.single { it.startsWith("blend_stems part=out") }
         assertTrue(outLine, outLine.contains("applied=true") && outLine.contains("shift_frames=8") && !outLine.contains("why="))
-        assertTrue(lines.single { it.startsWith("blend_stems part=in") }.contains("applied=true"))
+        assertTrue(lines.none { it.startsWith("blend_stems part=in") })
         // Once the blend is over the song passes through untouched.
         val after = processor(stems, "a", 14_000).play(14_000, 400) { instrumental(it) + vocal(it, 1) }
         for (f in 0 until 400) assertEquals(instrumental(14_000L * rate / 1_000 + f) + vocal(14_000L * rate / 1_000 + f, 1), after[f].toInt())
