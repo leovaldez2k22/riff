@@ -92,6 +92,8 @@ internal class DesktopDownloads(
         val job=repository.get(scope,id)?:return null
         if(job.state!=DownloadState.Complete)return null
         val path=file(job,false)
+        // Audit W7 (22 November 2026): a drive that is not connected is not a damaged file; the song stays downloaded.
+        if(!storageReachable(job))throw DownloadFailure("STORAGE_UNAVAILABLE")
         if(!valid(path,job)){
             repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(DownloadState.Complete))
             throw DownloadFailure("INTEGRITY_FAILED")
@@ -109,11 +111,18 @@ internal class DesktopDownloads(
         DownloadExportLease(source){synchronized(guard){val n=(exportLeases[key]?:1)-1;if(n==0)exportLeases.remove(key)else exportLeases[key]=n};wake.trySend(Unit)}
     }
     private fun notifyCompleted(job:DownloadJob){store.get(job.scope,job.trackId)?.let{track->runCatching{completed(track){lease(job.scope to job.trackId)}}}}
+    /** False while the job's download folder (an unplugged drive, say) cannot be reached. */
+    private fun storageReachable(job:DownloadJob)=locations.folder(job.scope,job.trackId).isDirectory
     private fun valid(path:File,job:DownloadJob)=path.isFile&&!Files.isSymbolicLink(path.toPath())&&path.length()==job.bytes&&job.sha256!=null&&digest(path)==job.sha256
     private fun recover(){
         for(job in repository.list())try{
             when(job.state){
-                DownloadState.Complete->if(!valid(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))else notifyCompleted(job)
+                // Audit W7 (22 November 2026): with its folder unreachable a finished song is left as it is, not failed.
+                DownloadState.Complete->if(!storageReachable(job))Unit
+                    else if(!valid(file(job,false),job))repository.change(job.copy(state=DownloadState.Failed,errorCode="INTEGRITY_FAILED"),setOf(job.state))else notifyCompleted(job)
+                // A song failed while its drive was away (or by the earlier rule) comes back once its checked file is there.
+                DownloadState.Failed->if(job.sha256!=null&&job.errorCode in setOf("INTEGRITY_FAILED","STORAGE_UNAVAILABLE")&&storageReachable(job)&&valid(file(job,false),job)){
+                    if(repository.change(job.copy(state=DownloadState.Complete,errorCode=null),setOf(job.state)))notifyCompleted(job)}
                 DownloadState.Verifying->{
                     val committed=file(job,false);val partial=file(job,true)
                     if(job.sha256==null)repository.change(job.copy(state=DownloadState.Queued),setOf(job.state))
@@ -160,6 +169,9 @@ internal class DesktopDownloads(
                 RandomAccessFile(partial,"rw").use{output->
                     var position=0L;val existing=output.length();if(existing>maximumTrackBytes)throw DownloadFailure("TRACK_TOO_LARGE")
                     val received=ByteArray(32768);val previous=ByteArray(32768);var checkpointAt=0L
+                    // Audit O2 (22 November 2026): the quota counted every download's files for each 32 KiB written. The
+                    // other downloads' share is now counted once, and again at each 1 MiB checkpoint.
+                    var others=storedBytes()-partial.length()
                     while(true){
                         if(Thread.currentThread().isInterrupted)throw java.io.InterruptedIOException()
                         if(repository.get(original.scope,original.trackId)?.state!=DownloadState.Transferring)throw CancellationException("Download intent changed")
@@ -171,11 +183,12 @@ internal class DesktopDownloads(
                         if(compare>0){output.seek(position);output.readFully(previous,0,compare);for(i in 0 until compare)if(previous[i]!=received[i])throw DownloadFailure("REPRESENTATION_CHANGED")}
                         if(compare<count){
                             val added=count-compare
-                            if(storedBytes()+added>quotaBytes||partial.parentFile.usableSpace<added+32L*1024*1024)throw DownloadFailure("STORAGE_LIMIT")
+                            if(others+maxOf(existing,position+compare)+added>quotaBytes||partial.parentFile.usableSpace<added+32L*1024*1024)throw DownloadFailure("STORAGE_LIMIT")
                             output.seek(position+compare);output.write(received,compare,added)
                         }
                         position+=count
-                        if(position-checkpointAt>=1048576){output.channel.force(true);repository.change(original.copy(state=DownloadState.Transferring,bytes=position,total=total),setOf(DownloadState.Transferring),durable=false);checkpointAt=position}
+                        if(position-checkpointAt>=1048576){output.channel.force(true);repository.change(original.copy(state=DownloadState.Transferring,bytes=position,total=total),setOf(DownloadState.Transferring),durable=false);checkpointAt=position
+                            others=storedBytes()-partial.length()}
                     }
                     if(position<existing||(total>=0&&position!=total)||position==0L)throw DownloadFailure("INCOMPLETE_SOURCE")
                     output.setLength(position);output.channel.force(true)
