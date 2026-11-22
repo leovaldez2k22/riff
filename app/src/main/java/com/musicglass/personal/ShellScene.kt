@@ -62,7 +62,8 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "chrome inset")
     val totalBottomPadding = chromePadding + navigationInset
     Box(Modifier.fillMaxSize()) {
-        AmbientBackdrop(ambient, LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)
+        ShellBackdrop(LocalAccessibilitySettings.current.background, { playback.state.artworkUrl?.takeUnless { playback.state.video || playback.state.live } }, ambient,
+            LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)
         // Dismissing hides the expired-session banner until the account or session changes.
         var expiredBannerDismissed by remember(provider.authRevision, provider.sessionState) { mutableStateOf(false) }
         AnimatedContent(targetState = model.screen,

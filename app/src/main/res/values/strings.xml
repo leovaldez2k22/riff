@@ -985,6 +985,19 @@
     <plurals name="n_times"><item quantity="one">%1$d time</item><item quantity="other">%1$d times</item></plurals>
     <!-- F5: settings compartments -->
     <string name="settings_sound">Sound</string>
+    <string name="background">Background</string>
+    <string name="background_wash">Artwork wash</string>
+    <string name="background_glow">Dark glow</string>
+    <string name="background_gradient">Gradient</string>
+    <string name="background_nightshade">Nightshade</string>
+    <string name="background_aurora">Aurora</string>
+    <string name="background_ember">Ember</string>
+    <string name="background_lagoon">Lagoon</string>
+    <string name="background_orchid">Orchid</string>
+    <string name="background_sunset">Sunset</string>
+    <string name="background_forest">Forest</string>
+    <string name="background_wine">Wine</string>
+    <string name="background_glacier">Glacier</string>
     <string name="settings_look_and_feel">Look &amp; feel</string>
     <string name="settings_downloads_and_data">Downloads &amp; data</string>
     <string name="settings_library_and_privacy">Library &amp; privacy</string>

@@ -68,4 +68,10 @@ These say what leaves the phone or who can read a file. Removing them is the own
 
 **Done when:** all three choices draw on the phone, text keeps its contrast over every gradient and over a light cover in the wash, and both editions build. Checks: `assembleRiffDebug` and `assemblePlusDebug`, a unit test of the nine meshes and the setting's key, and a screenshot pass of Home, Library, the player and Settings on the wash, the glow and two gradients.
 
-**Status:** queued; not started.
+**Status:** done on the laptop, 22 November 2026 (owner: "complete everything that can be done without the phone").
+
+- `ShellBackground.kt`: the eleven choices with the desktop's keys and meshes, `washScrim` (the desktop's rule), `ShellBackdrop` (it replaces `AmbientBackdrop` in `ShellScene.kt`, inside the page glass's backdrop source) and the Look & feel tile. The wash reads the player's cached cover mesh (`PlayerBackdropImages.wash` is its darkening) and shows the glow while nothing plays, for videos and live streams, and until the mesh is ready.
+- The setting lives in `AccessibilitySettings` (`shell_background`, `last_gradient`); Dark glow stays the default.
+- Three chips did not fit at 360 dp, so the choice is the app's segmented control; the gradients are swatches under it.
+- Checks: `ShellBackgroundTest` 3/3 (keys, meshes, every gradient at or under 0.08 mean luminance with no darkening, a white cover darkened to the limit, the choice kept); `ShellBackgroundPictureTest` draws Look & feel over the glow, Nightshade, Lagoon and the wash with nothing playing (`app/build/reports/backgrounds`); both editions assemble. Not yet seen: the wash over a real cover, and Home, Library and the player on the phone (tonight).
+

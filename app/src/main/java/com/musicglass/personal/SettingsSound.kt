@@ -245,6 +245,7 @@ import kotlin.math.sin
             {
                 GlassSampleTile()
             },
+            { BackgroundTile(preferences) },
             {
                 BentoSlider(string(R.string.glass_intensity), "${(preferences.glassIntensity * 100).toInt()}%", Icons.Rounded.Opacity) {
                     CapsuleSlider(preferences.glassIntensity, preferences::updateGlassIntensity, valueRange = 0f..1.5f,

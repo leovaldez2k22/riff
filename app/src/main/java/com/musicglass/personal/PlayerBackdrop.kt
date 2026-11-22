@@ -125,7 +125,9 @@ internal fun boxBlur(pixels: IntArray, width: Int, height: Int, radius: Int = BA
 }
 
 /** [deckScrim] darkens from the title down, [panelScrim] the whole panel behind the open queue. */
-internal class PlayerBackdropImages(val mesh: ImageBitmap, val blurred: ImageBitmap, val deckScrim: Float = 0f, val panelScrim: Float = 0f)
+internal class PlayerBackdropImages(val mesh: ImageBitmap, val blurred: ImageBitmap, val deckScrim: Float = 0f, val panelScrim: Float = 0f,
+    /** M2: the page wash's darkening over this mesh ([washScrim]). */
+    val wash: Float = WASH_MIN_SCRIM)
 
 /** How much light a colour sends, 0 to 1 (WCAG's relative luminance). */
 internal fun backdropLight(argb: Int): Float {
@@ -172,7 +174,7 @@ private fun backdropImages(bitmap: Bitmap): PlayerBackdropImages {
     val mesh = Bitmap.createBitmap(deck, BACKDROP_GRID, BACKDROP_GRID, Bitmap.Config.ARGB_8888)
     val blurred = Bitmap.createBitmap(boxBlur(pixels, BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX), BACKDROP_SAMPLE_PX, BACKDROP_SAMPLE_PX, Bitmap.Config.ARGB_8888)
     val (deckScrim, panelScrim) = backdropScrims(deck)
-    return PlayerBackdropImages(mesh.asImageBitmap(), blurred.asImageBitmap(), deckScrim, panelScrim)
+    return PlayerBackdropImages(mesh.asImageBitmap(), blurred.asImageBitmap(), deckScrim, panelScrim, washScrim(deck))
 }
 
 /** The cover's backdrop, made once and cached by address; null until it is ready or when the cover can't load. */
