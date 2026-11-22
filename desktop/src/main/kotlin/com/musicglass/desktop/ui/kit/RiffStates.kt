@@ -59,7 +59,7 @@ private fun rememberShimmerPhase(): Float {
 }
 
 @Composable
-internal fun RiffEmptyState(icon: ImageVector, heading: String, line: String, button: String, onButton: () -> Unit,
+internal fun RiffEmptyState(icon: ImageVector, heading: String, line: String, button: String?, onButton: () -> Unit,
     modifier: Modifier = Modifier, alignStart: Boolean = false) {
     Box(modifier.fillMaxWidth(), contentAlignment = if (alignStart) Alignment.TopStart else Alignment.Center) {
         Column(Modifier.widthIn(max = RiffStates.emptyMax).clip(RoundedCornerShape(RiffRadius.card))
@@ -70,7 +70,8 @@ internal fun RiffEmptyState(icon: ImageVector, heading: String, line: String, bu
             // Feature 28 gallery: a wrapped line sat left-aligned under the centred heading; Android centres both.
             RiffText(line, style = RiffText.body, color = RiffColors.muted, maxLines = 3,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RiffButton(button, onButton)
+            // A null button is a state with nothing to offer here (the queue panel when History is not reachable).
+            if (button != null) RiffButton(button, onButton)
         }
     }
 }
