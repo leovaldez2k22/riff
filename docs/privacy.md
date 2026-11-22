@@ -305,3 +305,7 @@ Libraries Phase 12 adds or reuses (see `docs/desktop/sbom.md` and `NOTICE.md`): 
 - The Windows DNS-SD API is not used: Listen Together (12.22) is struck.
 
 `Phase12NetworkGateTest` counts requests with fakes: scrobbling sends nothing while not connected, turned off or with history off; most replayed asks nothing offline or for a local file; About this song makes no client until it is opened.
+
+### Windows diagnostics export and crash records (22 November 2026)
+
+Parity with Android's diagnostic rules (Q15, Q15A). **Settings → Diagnostics → Export** writes only the audio worker's values and the crash records; a string value is kept only when it has the shape of a number, a short word, a code or a class name, so titles, device IDs, addresses, paths and messages become `[redacted]`. When the window or the audio worker stops on an uncaught error, Riff keeps a one-line record in `diagnostics/crash-app.log` or `crash-worker.log` in its data folder: the hour, which process, up to five exception class names, up to six of Riff's own code positions, a repeat count and the version. Never a message, a path or anything a user typed; at most four records per process and 8 KiB per file. They stay on this PC, are not backed up or sent anywhere, and leave only with the owner's Export. Windows has no counterpart of Android's process-exit history, so none is recorded.
