@@ -41,6 +41,8 @@ internal data class CollectionPageModel(
     val description: String, val color: Color, val count: Long, val ownPlaylist: Boolean,
     val playlistId: String? = null, val keys: List<String> = emptyList(),
     val artwork:SongItem?=null,val onLoadMore:(()->Unit)?=null,
+    /** Q18-093: the count the provider header states, for "so far" and "unavailable". */
+    val headerSongCount:Int?=null,
     /** Change 6: the artist's other albums, shown under a short list. */
     val moreTitle:String="",val more:List<LibraryTile> = emptyList(),val onOpenMore:(LibraryTile)->Unit={},
 )
@@ -84,12 +86,10 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
         }
         if (descending) ordered.reversed() else ordered
     }
-    val total = model.tracks.sumOf { it.durationMs }
-    val details = buildString {
-        append(if (model.kind == "album") "Album" else "Playlist")
-        append(" \u00b7 "); append(counted(model.count, "song"))
-        if (total > 0) { append(" \u00b7 "); append(formatDuration(total)) }
-    }
+    // Q18-093/Q18-095: "Album · 100 songs · 5 h 42 min", "so far" while pages load, unlisted songs once all are in.
+    // It used formatDuration, a song's m:ss, so a 5 h 42 min playlist read "342:00".
+    val details = (if (model.kind == "album") "Album" else "Playlist") + " \u00b7 " +
+        (collectionSummary(model.headerSongCount, model.tracks.map { it.durationMs }, model.onLoadMore == null, model.count) ?: counted(model.count, "song"))
     val saved = snapshot?.currentTrack?.id == model.tracks.firstOrNull()?.id && snapshot?.isCurrentTrackSaved == true
     val actions = buildList {
         if (model.ownPlaylist) {

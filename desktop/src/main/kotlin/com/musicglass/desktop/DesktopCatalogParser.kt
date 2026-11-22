@@ -180,7 +180,24 @@ internal fun providerThumbnail(node:JsonElement?):String? {
     visit(node);return urls.maxByOrNull{it.second}?.first
 }
 internal class ProviderUnavailableException(message:String):java.io.IOException(message)
-internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false)
+internal data class DesktopCatalogPage(val cards:List<ProviderHomeCard>,val next:String?,val title:String="",val cached:Boolean=false,val raw:String?=null,val sections:List<ProviderHomeSection> = emptyList(),val moods:List<HomeMood> = emptyList(),val artworkUrl:String?=null,val subtitle:String="",val editable:Boolean=false,
+    /** Q18-093/Q18-038: the exact song count the collection header states; null for none or only a floor ("100+ songs"). */
+    val headerSongCount:Int?=null)
+
+private val headerSongCountPattern=Regex("""(\d[\d,.\u00A0\u202F ]*)(\+?)\s*(songs?|tracks?)\b""",RegexOption.IGNORE_CASE)
+
+/** Android ProviderCatalog.collectionHeaderSongCount (Q18-038): "1,234 songs" in the header's second subtitle or subtitle. */
+internal fun collectionHeaderSongCount(root:JsonElement):Int? {
+    for(renderer in listOf("musicResponsiveHeaderRenderer","musicDetailHeaderRenderer")) {
+        val header=catalogRenderer(root,renderer)?:continue
+        for(field in listOf("secondSubtitle","subtitle")) {
+            val match=headerSongCountPattern.find(catalogText(header[field]))?:continue
+            if(match.groupValues[2]=="+")return null
+            return match.groupValues[1].filter(Char::isDigit).toIntOrNull()
+        }
+    }
+    return null
+}
 internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):DesktopCatalogPage {
     val notice=catalogRenderer(root,"musicTastebuilderRenderer")?.let{catalogText(it["message"])}
     val restriction=Regex("YouTube Music isn.t available in your country",RegexOption.IGNORE_CASE).containsMatchIn(root.toString())
@@ -192,7 +209,7 @@ internal fun parseDesktopCatalogPage(root:JsonElement,albumId:String?=null):Desk
     val collection=listOf("musicPlaylistShelfRenderer","musicPlaylistShelfContinuation","musicShelfContinuation").firstNotNullOfOrNull{catalogRenderer(root,it)}
     // A playlist row is an occurrence; preserve repeated video IDs by parsing each row separately.
     val contents=collection?.get("contents") as? JsonArray
-    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it.withLikedMusicArt()}.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=catalogText(header?.get("title")))else it},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null)
+    return DesktopCatalogPage((contents?.flatMap{parseCatalogCards(it,albumId!=null)}?:parseCatalogCards(root,albumId!=null)).map{if(albumId!=null&&it.videoId!=null)it.copy(albumId=it.albumId?:albumId,album=it.album.ifBlank{catalogText(header?.get("title"))})else it.withLikedMusicArt()}.map{if(artistPage&&it.videoId!=null&&it.subtitle.isBlank())it.copy(subtitle=catalogText(header?.get("title")))else it},catalogContinuation(collection?:root),catalogText(header?.get("title")),raw=root.toString(),sections=parseHomeSections(root).map{section->section.copy(cards=section.cards.map{it.withLikedMusicArt()})},moods=parseHomeMoods(root),artworkUrl=providerThumbnail(header?.get("thumbnail")),subtitle=catalogText(header?.get("subtitle")),editable=catalogRenderer(root,"musicEditablePlaylistDetailHeaderRenderer")!=null||catalogValue(root,"isEditable")=="true"||catalogRenderer(root,"playlistEditEndpoint")!=null,headerSongCount=collectionHeaderSongCount(root))
 }
 
 /** Full search and quick results share renderer semantics, never collection-menu video identities. */

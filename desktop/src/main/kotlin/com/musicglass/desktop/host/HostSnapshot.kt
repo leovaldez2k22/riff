@@ -327,6 +327,8 @@ internal data class HostSnapshot(
     val catalogPage:PageState<ProviderHomeCard> = PageState.Empty,
     val catalogArtwork:String?=null,
     val catalogSubtitle:String="",
+    /** Q18-093: the song count the open collection's header states, kept across its later pages. */
+    val catalogHeaderSongCount:Int?=null,
     val catalogSections:List<ProviderHomeSection> = emptyList(),
     val catalogTitle:String="Discover",
     val podcastFeed:PageState<ProviderHomeSection> = PageState.Empty,

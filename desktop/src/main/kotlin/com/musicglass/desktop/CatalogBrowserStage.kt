@@ -10,11 +10,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.musicglass.data.*
 
-internal data class CatalogScreenState(val title:String,val subtitle:String,val artwork:String?,val sections:List<ProviderHomeSection>,val page:PageState<ProviderHomeCard>,val request:DesktopCommand.BrowseProvider)
+internal data class CatalogScreenState(val title:String,val subtitle:String,val artwork:String?,val sections:List<ProviderHomeSection>,val page:PageState<ProviderHomeCard>,val request:DesktopCommand.BrowseProvider,val headerSongCount:Int?=null)
 @Composable internal fun CatalogBrowserStage() {
     val host=LocalDesktopHost.current?:return
     val snapshot by host.state.collectAsState()
-    CatalogBrowserStage(CatalogScreenState(snapshot.catalogTitle,snapshot.catalogSubtitle,snapshot.catalogArtwork,snapshot.catalogSections,snapshot.catalogPage,snapshot.catalogRequest),host::dispatch)
+    CatalogBrowserStage(CatalogScreenState(snapshot.catalogTitle,snapshot.catalogSubtitle,snapshot.catalogArtwork,snapshot.catalogSections,snapshot.catalogPage,snapshot.catalogRequest,snapshot.catalogHeaderSongCount),host::dispatch)
 }
 @Composable internal fun CatalogBrowserStage(state:CatalogScreenState,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
     // Owner, 21 November 2026: a YouTube Music page fades in from its loading state instead of snapping.
@@ -45,7 +45,7 @@ internal data class CatalogScreenState(val title:String,val subtitle:String,val 
             val keys=tracks.mapIndexed{index,song->songSelectionKey(song)+":"+index}
             RiffTrackSelectionScope(keys,keys.zip(tracks).toMap(),listKey=state.request.copy(cursor=null),dispatch=dispatch) {
                 CollectionPage(CollectionPageModel(kind!!,state.title,state.subtitle,tracks,"",artwork.dominantColor,
-                    tracks.size.toLong(),false,keys=keys,artwork=artwork,onLoadMore=more),dispatch,
+                    tracks.size.toLong(),false,keys=keys,artwork=artwork,onLoadMore=more,headerSongCount=state.headerSongCount),dispatch,
                     onPlay={dispatch(DesktopCommand.PlayTrack(it))},
                     onPlayCollection={songs,index->dispatch(DesktopCommand.PlayCollection(songs,index))},
                     onBack={dispatch(DesktopCommand.NavigateBack)},modifier=modifier)
