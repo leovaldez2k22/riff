@@ -103,7 +103,11 @@ private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
         }
         if(state.recent.isNotEmpty())item(key="landing-recent") {
             Column(verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
-                RiffText("Recent searches",style=RiffSearch.sectionHeading)
+                // Feature 26: Clear removes them all at once, and the notice that says so offers Undo.
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
+                    RiffText("Recent searches",style=RiffSearch.sectionHeading)
+                    RiffLink("Clear",{dispatch(DesktopCommand.ClearSearchHistory)},modifier=Modifier.testTag("recent_clear"))
+                }
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                     horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
                     state.recent.forEach{query->RecentSearchChip(query,dispatch)}

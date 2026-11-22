@@ -44,7 +44,18 @@ internal class ProviderCommands(private val host: HostContext) {
                     search(query, immediate = true)
                 }
                 DesktopCommand.ClearSearchHistory -> {
-                    mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches-accounts.token.value.scope)
+                    val cleared=snapshot.recentSearches[accounts.token.value.scope].orEmpty()
+                    mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches-accounts.token.value.scope,
+                        clearedSearches=cleared.takeIf{it.isNotEmpty()},
+                        notificationMessage=if(cleared.isEmpty())snapshot.notificationMessage else SEARCHES_CLEARED,
+                        undoMessage=if(cleared.isEmpty())snapshot.undoMessage else SEARCHES_CLEARED)
+                    persistPlaybackSnapshot()
+                }
+                DesktopCommand.UndoClearSearchHistory -> snapshot.clearedSearches?.let{cleared->
+                    val owner=accounts.token.value.scope
+                    val now=snapshot.recentSearches[owner].orEmpty()
+                    mutableState.value=snapshot.copy(recentSearches=snapshot.recentSearches+(owner to (now+cleared.filterNot{it in now}).take(20)),
+                        clearedSearches=null,undoMessage=null,notificationMessage="Recent searches restored")
                     persistPlaybackSnapshot()
                 }
                 is DesktopCommand.RemoveRecentSearch -> {

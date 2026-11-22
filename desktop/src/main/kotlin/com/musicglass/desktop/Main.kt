@@ -422,10 +422,10 @@ fun main(rawArgs: Array<String>) {
                         }
                         if (showShortcuts) RiffShortcutHelp { showShortcuts = false }
                         // R4.21: one glass notice pill above the player bar, with Undo when one is available.
+                        val undo = noticeUndo(hostSnapshot, host::dispatch)
                         RiffNotice(hostSnapshot.notificationMessage,
-                            undoLabel = if (hostSnapshot.djUndoAvailable || hostSnapshot.playlistUndoAvailable || hostSnapshot.pendingDownloadRemoval != null) "Undo" else null,
-                            onUndo = noticeUndo(hostSnapshot.djUndoAvailable, hostSnapshot.playlistUndoAvailable,
-                                hostSnapshot.pendingDownloadRemoval != null, host::dispatch),
+                            undoLabel = if (undo != null) "Undo" else null,
+                            onUndo = undo,
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
