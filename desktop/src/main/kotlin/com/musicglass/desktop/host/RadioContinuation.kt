@@ -12,7 +12,7 @@ internal class RadioContinuation(private val host:HostContext) {
     /** The song [excluded] belongs to. A different current song starts a new queue's exclusions. */
     private var knownSeed:String?=null
     fun maybeExtend():Unit=with(host) {
-        if(!snapshot.running||!snapshot.playWhenReady||snapshot.repeatMode!=RepeatMode.Off||snapshot.queueEntries.size>=5000)return
+        if(!snapshot.running||!snapshot.playWhenReady||snapshot.repeatMode!=RepeatMode.Off||radioAutoAdditions(snapshot.queueEntries.size)==0)return
         val index=snapshot.queueEntries.indexOfFirst{it.queueId==snapshot.currentEntryId}
         if(index<0||index<snapshot.queueEntries.size-2)return
         val entry=snapshot.queueEntries.lastOrNull()?:return
@@ -28,7 +28,7 @@ internal class RadioContinuation(private val host:HostContext) {
                 val page=request(seed,null)
                 enqueue {
                     if(snapshot.running&&accounts.isCurrent(token)&&snapshot.queueRevision==revision&&snapshot.queueEntries.lastOrNull()?.queueId==entry.queueId) {
-                        val additions=radioCandidates(page.cards,snapshot.queueEntries,snapshot.neverPlayEntries,excluded).take(minOf(25,5000-snapshot.queueEntries.size)).map{QueueEntry(song=it,automatic=true)}
+                        val additions=radioCandidates(page.cards,snapshot.queueEntries,snapshot.neverPlayEntries,excluded).take(radioAutoAdditions(snapshot.queueEntries.size)).map{QueueEntry(song=it,automatic=true)}
                         if(additions.isNotEmpty())commitQueue(snapshot.queueEntries+additions)
                     }
                 }

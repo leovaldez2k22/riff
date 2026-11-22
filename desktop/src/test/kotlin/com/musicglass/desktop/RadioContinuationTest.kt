@@ -6,6 +6,11 @@ import org.junit.Test
 import kotlin.test.*
 
 class RadioContinuationTest {
+    /** Android RADIO_QUEUE_AUTO_LIMIT and its six-per-round batch (audited 23 November 2026). */
+    @Test fun automaticRecommendationsAddSixAtATimeAndStopAtEightyEntries() {
+        assertEquals(6, radioAutoAdditions(1)); assertEquals(6, radioAutoAdditions(74))
+        assertEquals(3, radioAutoAdditions(77)); assertEquals(0, radioAutoAdditions(80)); assertEquals(0, radioAutoAdditions(5000))
+    }
     @Test fun providerTailAppendsWithoutReloadOrChangingTheCurrentOccurrence()=runBlocking {
         val root=kotlin.io.path.createTempDirectory("radio-patch").toFile()
         val sent=CopyOnWriteArrayList<AudioCommand>()

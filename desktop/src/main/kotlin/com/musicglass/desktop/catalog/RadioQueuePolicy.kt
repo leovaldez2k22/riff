@@ -40,3 +40,10 @@ internal suspend fun resolveRadioPage(seed:String,cursor:String?,next:suspend (S
     }
     return first.copy(cards=cards,next=token?.takeUnless{it==cursor},raw=if(artistFallback)null else kotlinx.serialization.json.JsonArray(raw).toString())
 }
+
+/** Android QueueCoordinator (audited 23 November 2026): recommendations stop at this many entries when added on their own. */
+internal const val RADIO_QUEUE_AUTO_LIMIT = 80
+/** And Android adds at most this many in one round. */
+internal const val RADIO_ROUND_SIZE = 6
+/** How many recommendations an automatic round may add to a queue of [size]: none once it reaches the limit. */
+internal fun radioAutoAdditions(size:Int):Int=minOf(RADIO_ROUND_SIZE,RADIO_QUEUE_AUTO_LIMIT-size).coerceAtLeast(0)
