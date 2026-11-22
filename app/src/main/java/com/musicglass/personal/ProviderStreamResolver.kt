@@ -124,7 +124,9 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             runCatching {MusicDiskCache.get(appContext);MusicDiskCache.index(appContext)}
                 .onSuccess {playbackEvents.append("disk_cache_ready ms=${dependencies.clocks.monotonicMillis()-started}")
                     // Cache reduction stage 0: what the cache holds, before any rule removes anything.
-                    runCatching {MusicDiskCache.census(appContext)}.onSuccess {playbackEvents.append(it)}}
+                    runCatching {MusicDiskCache.census(appContext)}.onSuccess {playbackEvents.append(it)}
+                    // Stage 2: the daily sweep, after the census so the census shows what it found.
+                    runCatching {sweepCache(appContext) {playbackEvents.append(it)}}}
                 .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
         }
         session.onReset { synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()} }

@@ -54,7 +54,7 @@ internal class DiagnosticEvent private constructor(val text: String) {
             "out_ms", "in_ms", "shift_frames", "residual_db",
             // Cache reduction (stage 0): the census of the playback cache, counts and megabytes.
             "entries", "songs", "mb", "over_7d_mb", "over_30d_mb", "over_90d_mb", "unheard", "unheard_mb", "downloaded",
-            "downloaded_mb", "untagged")
+            "downloaded_mb", "untagged", "never_heard", "aged")
         private val booleans = setOf(
             "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
             "name", "owner_changed", "photo", "play_when_ready", "playing", "po_token", "power_save", "premium_hint", "preprocessed", "smart", "songs_chip",
