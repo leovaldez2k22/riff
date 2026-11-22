@@ -221,7 +221,7 @@ class WifiSyncDeviceTest {
             override fun find(id: String) = map[id]
             override fun add(peer: PairedPeer) { map[peer.id] = peer }
         }
-        private val server = ServerSocket(0, 4, java.net.InetAddress.getLoopbackAddress())
+        private val server = ServerSocket(0, 4, java.net.InetAddress.getByName("127.0.0.1"))
         val port get() = server.localPort
         private val sync = LaptopSync(SyncIdentity("laptop-standin", "Stand-in laptop"), window, phones, session)
         init { thread(isDaemon = true) { while (!server.isClosed) runCatching { server.accept() }.getOrNull()?.let { s -> thread(isDaemon = true) { serve(s) } } } }
