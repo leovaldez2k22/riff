@@ -299,3 +299,17 @@ Worker protocol: `riff-audio/2.24`.
 | `ui-unit-desktop-1.12.2-7ef6fe1b7eef6348891d94869166a6f7.jar` | `7c4998f1224f241dbe88fa59701d697d598fe8979a4acaed717b8365d4cd9300` |
 | `ui-util-desktop-1.12.2-8f9524bdc94dc578c1cf5d640b48d99.jar` | `bb81e9748c9bcadeaeb99bab647e21442e62e253a3a497a213c68e040cb2b385` |
 | `urlencoder-lib-jvm-1.6.0-ea2ce9469a3f3fc3726e5aeca50e090.jar` | `8d0fd2aeb48d19dc49c563ebc00f274947e45f716c107535c12ead63decd688d` |
+
+## Phase 12 summary — Task 12.3 (22 November 2026)
+
+Every library and bundled artifact Phase 12 uses, in one list. Hosts are in `docs/privacy.md` ("Windows Phase 12 network hosts and libraries").
+
+| Task | Component | Version / file | Licence | Same as Android? |
+|---|---|---|---|---|
+| 12.13 AutoEq | AutoEq headphone results, fitted to seven bands | `autoeq/profiles.tsv` (results at commit 7ae0f56) | MIT | Yes, the same list as Riff+ |
+| 12.15 M4A export | FFmpeg mp4/ipod muxers and native `aac` encoder | Pinned FFmpeg `n8.1.3-32-g760d10603e-20261102` (already shipped) | LGPL-3.0 | **No: desktop-only** (Android uses its platform encoder) |
+| 12.21 Sing | Spleeter 2-stems v1.4.0, ONNX fp32 | `sing/spleeter-2stems.onnx`, SHA-256 6fab07d7…640e4ce | MIT | Yes, the same file as Riff+ |
+| 12.21 Sing | ONNX Runtime | `com.microsoft.onnxruntime:onnxruntime:1.31.1` | MIT | **No: desktop JVM artifact** (Android: `onnxruntime-android` 1.31.1) |
+| 12.23 Blend | ZXing core | `com.google.zxing:core:3.5.3` | Apache-2.0 | Yes |
+
+No other Phase 12 task adds a library. No Phase 12 component contacts a network host by itself.
