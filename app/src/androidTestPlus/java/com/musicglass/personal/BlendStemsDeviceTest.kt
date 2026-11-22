@@ -46,7 +46,13 @@ class BlendStemsDeviceTest {
     private fun measure() = runBlocking {
         val pairs = InstrumentationRegistry.getArguments().getString("stemPairs")?.toIntOrNull() ?: 4
         val store = OfflineMusicStore.get(context)
-        val songs = store.downloadList(store.currentScope).mapNotNull { t -> store.audio(store.currentScope, t.videoId)?.let { f -> t.durationMs?.takeIf { it > 60_000 }?.let { Triple("yt:${t.videoId}", f, it) } } }
+        // A cold test process reads the account scope as unverified until the session has loaded; wait for it.
+        val until = System.currentTimeMillis() + 20_000
+        while (store.currentScope == UNVERIFIED_SCOPE_KEY && System.currentTimeMillis() < until) kotlinx.coroutines.delay(250)
+        log("scope=${if (store.currentScope == UNVERIFIED_SCOPE_KEY) "unverified" else "account"}")
+        // The track's own duration is not saved with a download; the row's is, and the file's is the last resort.
+        val songs = store.rows(store.currentScope).mapNotNull { row -> store.audio(store.currentScope, row.track.videoId)?.let { f -> (row.durationMs.takeIf { it > 0 } ?: row.track.durationMs ?: fileMs(f)).takeIf { it > 60_000 }?.let { Triple("yt:${row.track.videoId}", f, it) } } }
+        log("downloads=${songs.size}")
         assumeTrue("fewer than two downloaded songs in this build", songs.size >= 2)
         // Real clashes first: both songs sung in their windows by their downloaded timed lyrics, as Automix reads them.
         val sung = songs.associate { (id, _, ms) ->
@@ -85,7 +91,7 @@ class BlendStemsDeviceTest {
             // How much the lanes took away where each song's vocals are fully out: the window's vocals, as heard.
             fun removedDb(p: Played?, fromMs: Long, toMs: Long): String {
                 p ?: return "none"
-                val a = ((fromMs - p.startMs) * p.rate / 1_000).toInt() * p.channels; val b = minOf(p.raw.size, ((toMs - p.startMs) * p.rate / 1_000).toInt() * p.channels)
+                val a = maxOf(0, ((fromMs - p.startMs) * p.rate / 1_000).toInt() * p.channels); val b = minOf(p.raw.size, ((toMs - p.startMs) * p.rate / 1_000).toInt() * p.channels)
                 var raw = 0.0; var gone = 0.0
                 for (i in a until b) { val r = p.raw[i].toDouble(); val d = r - p.processed[i]; raw += r * r; gone += d * d }
                 return if (raw <= 0) "none" else "%.1f".format(java.util.Locale.ROOT, 10 * kotlin.math.log10(maxOf(gone, 1e-9) / raw))
@@ -155,5 +161,8 @@ class BlendStemsDeviceTest {
         }
         override fun getSize() = raf.length()
         override fun close() = raf.close()
+    }
+    private fun fileMs(f: File): Long = android.media.MediaMetadataRetriever().run {
+        try { setDataSource(f.path); extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L } catch (_: Exception) { 0L } finally { release() }
     }
 }

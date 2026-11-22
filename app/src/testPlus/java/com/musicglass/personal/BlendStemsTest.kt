@@ -92,6 +92,18 @@ class BlendStemsTest {
         assertNull(stemShift(w, ShortArray(1_024), 1_024, from, 40))
     }
 
+    @Test fun aWindowsEdgeAndItsColdFirstFramesAreNotJudged() {
+        val w = window("a", 1, 9_000, 4_000)
+        // The outgoing song plays into its window: a buffer across the start would be judged with shift 0 out
+        // of reach; and its decode's first frames, cold after the seek, are not yet the song.
+        val across = ShortArray(1_024) { if (it < 100) 0 else w.original[it - 100] }
+        assertNull(stemShift(w, across, across.size, -100, 40))
+        val settling = ShortArray(1_024) { w.original[924 + it] }
+        assertNull("a cold decode's first frames", stemShift(w, settling, settling.size, 924, 40))
+        val next = ShortArray(1_024) { w.original[2_000 + it] }
+        assertEquals(0, stemShift(w, next, next.size, 2_000, 40)!!.first)
+    }
+
     @Test fun inTheBlendTheOutgoingSongLosesItsVocalsAndTheIncomingOneGainsThemLate() {
         val stems = stems()
         assertTrue(lines.single(), lines.single().startsWith("blend_stems_ready "))

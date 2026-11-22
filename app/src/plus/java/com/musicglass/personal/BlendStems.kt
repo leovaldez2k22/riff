@@ -33,6 +33,8 @@ internal const val STEM_OUT_GONE = .4
 internal const val STEM_IN_FROM = .5
 internal const val STEM_IN_FULL = .9
 /** How far the played samples are looked for in the decoded ones: the 1 ms Opus offset after a seek (2.6), and more. */
+/** 4.4: a window's first frames are a cold decode; the match with playback is judged after them (inside the pad). */
+internal const val STEM_SETTLE_MS = 200L
 internal const val STEM_ALIGN_REACH_MS = 5
 /** Played and decoded samples further apart than this (the difference's level against the played one) are not the same. */
 internal const val STEM_MATCH_DB = -20.0
@@ -64,6 +66,10 @@ internal fun stemShift(window: StemWindow, played: ShortArray, count: Int, from:
     val ch = window.channels
     val n = minOf(count / ch, STEM_ALIGN_FRAMES)
     if (n <= 0) return null
+    // Every shift within the reach must fit, or a buffer across the window's edge is judged on the wrong ones only.
+    // Nor in the window's first [STEM_SETTLE_MS]: its decode starts cold at the seek (Opus has no pre-roll there), so
+    // those frames are not yet the song (phone, 22 Nov: every outgoing window, judged there, was refused at -5 dB).
+    if (from - reach < STEM_SETTLE_MS * window.rate / 1_000 || from + reach + n > window.frames) return null
     var energy = .0
     val mono = DoubleArray(n) { f -> var v = .0; for (c in 0 until ch) v += played[f * ch + c]; (v / ch).also { energy += it * it } }
     if (energy / n < STEM_QUIET) return null
