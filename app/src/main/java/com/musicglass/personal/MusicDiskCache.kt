@@ -47,6 +47,10 @@ internal object MusicDiskCache {
      * of it is here yet, or it could not be read; nothing is fetched.
      */
     fun copyWhole(context:Context,scope:String,videoId:String,quality:String,into:File):Boolean {
+        CacheProtection.hold("sing",setOf(videoId))
+        try {return copyWholeHeld(context,scope,videoId,quality,into)} finally {CacheProtection.release("sing")}
+    }
+    private fun copyWholeHeld(context:Context,scope:String,videoId:String,quality:String,into:File):Boolean {
         val (entry,part)=playable(context,scope,videoId,quality) ?: return false
         if(part!=CachedPart.Whole) return false
         val cache=get(context)
@@ -59,6 +63,16 @@ internal object MusicDiskCache {
             into.outputStream().buffered(1 shl 16).use {out->val buffer=ByteArray(1 shl 16);while(true) {val n=source.read(buffer,0,buffer.size);if(n<0) break;out.write(buffer,0,n);done+=n}}
             done==length
         } catch(_:java.io.IOException) {false} finally {try {source.close()} catch(_:java.io.IOException) {}}
+    }
+    /** Cache reduction stage 0: names a song's entry (scope, track, quality) when its stream index entry is written. */
+    fun tag(context:Context,cacheKey:String,scope:String,trackId:String,quality:String)=tagCacheEntry(get(context),cacheKey,scope,trackId,quality)
+    fun markHeard(context:Context,scope:String,trackId:String)=markCacheHeard(get(context),scope,trackId)
+    fun entries(context:Context)=listCacheEntries(get(context),index(context).byCacheKey())
+    fun remove(context:Context,entries:List<CacheEntryInfo>)=removeCacheEntries(get(context),index(context),entries)
+    /** The census event line; reads download folders, so call it on I/O. */
+    fun census(context:Context,nowMs:Long=System.currentTimeMillis()):String {
+        val offline=OfflineMusicStore.get(context)
+        return cacheCensus(entries(context),nowMs) {scope,id->offline.audio(scope,id)!=null}
     }
     fun clear(context:Context) {val cache=get(context);cache.keys.toList().forEach {cache.removeResource(it)};index(context).clear()}
 }
