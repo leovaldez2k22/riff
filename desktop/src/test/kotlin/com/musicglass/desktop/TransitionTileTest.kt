@@ -17,7 +17,7 @@ import kotlin.test.*
 class TransitionTileTest {
     private fun nodes(node:SemanticsNode):List<SemanticsNode> = listOf(node)+node.children.flatMap(::nodes)
     @Test fun modeChoiceEnablesTheTileAndLengthAccessibilityStaysWithinAndroidsRange() {
-        var mode by mutableStateOf(BlendMode.Crossfade);var enabled by mutableStateOf(false);var length by mutableIntStateOf(2000)
+        var mode by mutableStateOf(BlendMode.Crossfade);var enabled by mutableStateOf(true);var length by mutableIntStateOf(2000)
         val updates=mutableListOf<Triple<Boolean,BlendMode,Int>>()
         val scene=ImageComposeScene(800,500,Density(1f),Dispatchers.Unconfined){RiffTheme(true){RiffShellSurface({FixtureTracks.all.first()},GlassQuality.Full){Column(Modifier.padding(RiffSpace.screenEdge)){TransitionTile(enabled,mode,length){on,choice,ms->updates+=Triple(on,choice,ms);enabled=on;mode=choice;length=ms}}}}}
         var frame=0L
@@ -37,6 +37,9 @@ class TransitionTileTest {
             assertEquals(BlendMode.Smart,mode);assertTrue(enabled)
             assertTrue(all().none{it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Crossfade length in seconds")==true})
             assertEquals(Triple(true,BlendMode.Smart,1000),updates.last())
+            // Overnight wireframe, 22 November 2026: while off, the modes and length are hidden, not shown under "off".
+            enabled=false;frames()
+            assertTrue(all().none{it.config.getOrNull(SemanticsProperties.Text)?.any{t->t.text=="Smart"}==true},"no modes while off")
         } finally {scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
