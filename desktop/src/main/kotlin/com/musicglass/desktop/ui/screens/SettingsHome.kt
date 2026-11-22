@@ -38,7 +38,7 @@ internal data class SettingsTerm(val name: String, val tile: SettingsTile)
 
 /** The terms the search finds, mapped to the tile that holds them. */
 internal val settingsTerms = listOf(
-    SettingsTerm("Glass strength", SettingsTile.Look), SettingsTerm("Frosted glass", SettingsTile.Look),
+    SettingsTerm("Glass strength", SettingsTile.Look),
     SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("Reduce motion", SettingsTile.Look),
     SettingsTerm("Motion pace", SettingsTile.Look), SettingsTerm("Visualizer", SettingsTile.Look),
     SettingsTerm("Output device", SettingsTile.Sound), SettingsTerm("Crossfade", SettingsTile.Sound),

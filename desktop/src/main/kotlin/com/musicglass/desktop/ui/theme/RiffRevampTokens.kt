@@ -6,6 +6,11 @@ import androidx.compose.ui.unit.dp
 /** Geometry for the owner's 30-mockup desktop review. Existing type and motion tokens remain shared. */
 internal object RiffRevamp {
     val bentoBreak=720.dp
+    /** Owner, 22 November 2026: settings cards sit in columns at least this wide, beside and under each other. */
+    val settingsColumn=340.dp
+    /** The Gradient background swatches in Look & feel (owner, 22 November 2026). */
+    val gradientSwatchWidth=96.dp
+    val gradientSwatchHeight=54.dp
     val readingWidth=1120.dp
     val dropHeight=168.dp
     val blendCode=320.dp

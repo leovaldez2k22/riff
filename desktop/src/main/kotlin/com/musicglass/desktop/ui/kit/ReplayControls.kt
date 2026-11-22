@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -21,7 +22,9 @@ internal fun noticeClearance(peak:Long?,main:Boolean)=if(main)RiffPlayerBar.foot
     RiffTooltip("Jump to most replayed · $at","Ctrl+Alt+R") {
         Box(Modifier.testTag("replay_peak").clip(RoundedCornerShape(RiffRadius.pill)).background(RiffColors.white.copy(alpha=RiffImmersive.replayPillWash))
             .riffClickable(focusShape=RoundedCornerShape(RiffRadius.pill),role=Role.Button,label="Jump to most replayed · $at",onClick=onJump)
-            .heightIn(min=RiffDesktop.screenVerticalInset).padding(horizontal=RiffDesktop.cardInset,vertical=RiffDesktop.detailGap)) {
+            .heightIn(min=RiffDesktop.screenVerticalInset).padding(horizontal=RiffDesktop.cardInset,vertical=RiffDesktop.detailGap),
+            // Owner, 22 November 2026: the label sat in the top corner of the taller pill; it is centred in it.
+            contentAlignment=Alignment.Center) {
             RiffText("Most replayed · $at",style=RiffText.subtitle,color=RiffColors.white)
         }
     }

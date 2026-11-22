@@ -85,7 +85,7 @@ class WireframeBuildTest {
         val off=settingsText(DesktopSettings(crossfadeEnabled=false),SettingsSection.Sound,shot="sound-off")
         assertTrue("Between songs" in off)
         listOf("Crossfade","Smart","Automix (beta)","No crossfade").forEach{assertFalse(it in off,"$it shows while the blend is off: $off")}
-        assertTrue("Silence" in off&&"Streaming" in off&&"Speed and sleep timer" in off,"the Playback page's cards: $off")
+        assertTrue("All silence" in off&&"End silence" in off&&"Streaming" in off&&"Speed and sleep timer" in off,"Silence's switches on the page (owner, 22 November 2026) and the Playback page's cards: $off")
         assertFalse(off.any{it.contains("Only the same device")},"misc plan M1: the explanation is a tooltip")
         val on=settingsText(DesktopSettings(crossfadeEnabled=true),SettingsSection.Sound)
         assertTrue("Smart" in on&&"6 s between songs" in on,"the choices while on: $on")
@@ -94,7 +94,7 @@ class WireframeBuildTest {
     @Test fun lookAndFeelSaysBackgroundOnceAndPreviewsTheGlass() {
         val text=settingsText(DesktopSettings(),SettingsSection.Appearance,shot="look")
         assertEquals(1,text.count{it=="Background"},"Background once: $text")
-        assertFalse("Frosted" in text,"Glass and Frosted are one card");assertTrue("Frosted glass" in text&&"Glass intensity" in text)
+        assertFalse(text.any{it.contains("Frost")},"no frost (owner, 22 November 2026): $text");assertTrue("Glass intensity" in text)
         assertFalse(text.any{it.contains("artwork wash spreads")||it.contains("How much the glass")||it.contains("Colours actions")})
     }
 

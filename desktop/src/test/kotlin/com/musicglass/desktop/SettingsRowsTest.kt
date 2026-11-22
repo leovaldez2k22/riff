@@ -48,11 +48,9 @@ class SettingsRowsTest {
 
     @Test fun appearanceRowsAreSingleSwitchesAndDispatch()=withRig(SettingsSection.Appearance){r->
         r.frames()
-        assertEquals(5,r.switchCount(),"Frosted glass, use accent, visualizer, reduced motion, mood filters; blur lives in Lyrics")
+        assertEquals(4,r.switchCount(),"use accent, visualizer, reduced motion, mood filters; blur lives in Lyrics; no frost (owner, 22 November 2026)")
         r.click("Reduced motion");r.frames()
         assertTrue(DesktopCommand.SetReducedMotion(true) in r.sent)
-        r.click("Frosted glass");r.frames()
-        assertTrue(DesktopCommand.SetFrostedGlass(false) in r.sent)
     }
 
     /** Overnight walk, 22 November 2026: About named the platform but never the version. */
@@ -79,12 +77,11 @@ class SettingsRowsTest {
         assertEquals(DesktopCommand.SetGlassIntensity(1.5f),r.sent.last())
     }
 
-    @Test fun frostIntensityShowsOnlyWhileFrostedGlassIsOn() {
+    /** Owner, 22 November 2026: no frost, so neither Frosted glass nor Frost intensity shows, whatever an old build saved. */
+    @Test fun theFrostControlsAreGone() {
         withRig(SettingsSection.Appearance,DesktopSettings(frostedGlass=true)){r->
-            r.frames();assertTrue(r.scene.renderedText().contains("Frost intensity"))
-        }
-        withRig(SettingsSection.Appearance,DesktopSettings(frostedGlass=false)){r->
-            r.frames();assertFalse(r.scene.renderedText().contains("Frost intensity"))
+            r.frames();val text=r.scene.renderedText()
+            assertFalse(text.contains("Frost intensity")||text.contains("Frosted glass"),"$text")
         }
     }
 

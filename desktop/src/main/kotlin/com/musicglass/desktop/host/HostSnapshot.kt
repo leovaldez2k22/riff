@@ -148,6 +148,8 @@ internal sealed interface DesktopCommand {
     data class ToggleSavedTrack(val track:SongItem,val onlySave:Boolean=false): Library
     data class SetDownloadFolder(val folder:File):Library
     data object RefreshDiagnostics:Shell
+    /** Owner, 22 November 2026: reads the playing song's format for the player's line ([HostSnapshot.audioFormat]). */
+    data object ReadAudioFormat:Shell
     /** Owner, 20 November 2026: the top bar's Refresh button reloads the page on screen from the network. */
     data object RefreshPage:Shell
     data object CloseSongBackground:Shell
@@ -274,6 +276,8 @@ internal data class HostSnapshot(
     val accountWrite:AccountWriteView=AccountWriteView(),
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),
+    /** The player's format line for one queue entry, as the phone's stats line ("Opus · 48.0 kHz · 160 kbps · Stereo"). */
+    val audioFormat:AudioFormatLine?=null,
     val diagnosticsStatus:String?=null,
     val blend:BlendView=BlendView(),
     val dj:DjView=DjView(),

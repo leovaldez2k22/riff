@@ -32,11 +32,22 @@ import java.io.File
  */
 internal object AuditSweep {
     var output = File("../artifacts/desktop/audit")
+    /**
+     * Owner, 22 November 2026 ("Home looks a bit empty"): the denser Home options, rendered beside today's (HomeA).
+     * B: two rows of 160 dp speed dial. C: B plus 160 dp shelves, 40 dp between shelves and the device's songs in
+     * three columns. D: three rows of 140 dp speed dial, 144 dp shelves, 32 dp between shelves, three columns.
+     */
+    val homeOptions = linkedMapOf(
+        "HomeA" to HomeDensity(),
+        "HomeB" to HomeDensity(speedTile = 160.dp, speedRows = 2),
+        "HomeC" to HomeDensity(tile = 160.dp, speedTile = 160.dp, speedRows = 2, shelfGap = 40.dp, localColumns = 3),
+        "HomeD" to HomeDensity(tile = 144.dp, speedTile = 140.dp, speedRows = 3, shelfGap = 32.dp, localColumns = 3))
+    private var density = HomeDensity()
 
     @Composable internal fun Window(host: DesktopHost, snapshot: HostSnapshot, size: IntSize, positionMs: Long) {
         val catalog = ReviewGallery.catalog
         val topBarTone = remember { TopBarTone() }
-        CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
+        CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository, LocalHomeDensity provides density,
             LocalDesktopCatalog provides catalog, LocalTopBarTone provides topBarTone,
             LocalGlassStyle provides desktopGlassStyle(snapshot.glassQuality, snapshot.glassIntensity, snapshot.frostedGlass, snapshot.frostIntensity)) {
             RiffTheme(true) {
@@ -101,6 +112,7 @@ internal object AuditSweep {
 
     private fun shot(host: DesktopHost, name: String, snapshot: HostSnapshot, size: IntSize, scale: Float, positionMs: Long = 74_000L): File? =
         withOffscreenUi { ui ->
+            density = homeOptions[name] ?: HomeDensity()
             val scene = ImageComposeScene((size.width * scale).toInt(), (size.height * scale).toInt(), Density(scale), ui) {
                 Window(host, snapshot, size, positionMs)
             }
@@ -166,10 +178,12 @@ internal object AuditSweep {
             "HomeRail" to at(WorkspaceRoute.Home).copy(sidebarWidthDp = 72f),
             // The whole of Home in one picture, down to its last shelf.
             "HomeTall" to at(WorkspaceRoute.Home),
+            *homeOptions.keys.map { it to at(WorkspaceRoute.Home).copy(speedDialPins = ReviewGallery.fullSpeedDial) }.toTypedArray(),
             "LibraryTall" to at(WorkspaceRoute.Library),
             "PlaylistRail" to at(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = "review-evening")).copy(sidebarWidthDp = 72f),
             "Player" to at(WorkspaceRoute.Home).copy(playerOpen = true),
             "PlayerLight" to at(WorkspaceRoute.Home).copy(playerOpen = true, currentTrack = ReviewGallery.lightTrack),
+            *ShellBackground.gradients.map { "Gradient${it.label}" to at(WorkspaceRoute.Home).copy(shellBackground = it.key) }.toTypedArray(),
             "PlayerQueue" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Queue),
             "PlayerLyrics" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics),
             "PlayerDj" to at(WorkspaceRoute.Home).copy(playerOpen = true, playerPanel = PlayerPanel.DjOrder),
@@ -191,6 +205,7 @@ internal object AuditSweep {
         val sizes = listOf(IntSize(800, 600), IntSize(1280, 800), IntSize(1920, 1080))
         val mini = mapOf("MiniCompact" to IntSize(360, 160), "MiniExpanded" to IntSize(360, 460))
         for ((name, snapshot) in screens) {
+            if (name in homeOptions) { shot(host, name, snapshot, IntSize(1920, 1080), 1f)?.let(files::add); continue }
             if (name == "HomeTall" || name == "LibraryTall") { shot(host, name, snapshot, IntSize(1920, 2400), 1f)?.let(files::add); continue }
             val own = mini[name]
             if (own != null) { for (scale in listOf(1f, 1.25f, 1.5f)) shot(host, name, snapshot, own, scale)?.let(files::add); continue }

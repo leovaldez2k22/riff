@@ -59,6 +59,28 @@ import kotlinx.coroutines.flow.collect
     }
 }
 
+/**
+ * Owner, 22 November 2026: cards of mixed heights in as many columns of at least [minColumn] as fit, each card under
+ * the one above it in its column, so a page of small cards no longer stretches each across the window. A full-width
+ * item uses [wideItem]. Keeps [RiffLazyColumn]'s clearance above the player bar and its edge fade.
+ */
+@Composable internal fun RiffStaggeredGrid(minColumn:androidx.compose.ui.unit.Dp,modifier:Modifier=Modifier,gap:androidx.compose.ui.unit.Dp=RiffSpace.block,
+    content:androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.()->Unit) {
+    val clearance=LocalPageBottomClearance.current
+    Box(modifier) {
+        CompositionLocalProvider(LocalPageBottomClearance provides RiffDesktop.zero) {
+            androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid(
+                androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells.Adaptive(minColumn),
+                Modifier.fillMaxSize().riffEdgeFade(),contentPadding=PaddingValues(bottom=clearance),
+                verticalItemSpacing=gap,horizontalArrangement=Arrangement.spacedBy(gap),content=content)
+        }
+    }
+}
+
+/** A [RiffStaggeredGrid] item across every column. */
+internal fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.wideItem(key:Any?=null,content:@Composable ()->Unit)=
+    item(key=key,span=androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine){content()}
+
 /** ScrollState surfaces: plain scrolling, with no scrollbar (owner, 20 November 2026). */
 internal fun Modifier.riffVerticalScroll(state:ScrollState):Modifier=verticalScroll(state)
 internal fun Modifier.riffHorizontalScroll(state:ScrollState):Modifier=horizontalScroll(state)

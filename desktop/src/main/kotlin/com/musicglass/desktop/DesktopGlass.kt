@@ -59,6 +59,18 @@ internal val LocalSurfaceBackdrops = staticCompositionLocalOf<SurfaceBackdrops?>
 /** How much glass the phone can afford now (1.3 step 10). Solid is high contrast: no glass at all. */
 internal enum class GlassQuality { Full, Reduced, Frost, Solid }
 
+/**
+ * Owner, 22 November 2026: the four glass qualities looked the same, so the picker went and the app always draws Full.
+ * A quality saved by an older build is kept in the settings file but no longer read.
+ */
+internal val ShownGlassQuality = GlassQuality.Full
+
+/**
+ * Owner, 22 November 2026: no frost. Frost intensity and its Frosted glass switch went; the glass keeps only its base
+ * blur. Values saved by an older build are kept in the settings file but no longer read.
+ */
+internal const val ShownFrost = 0f
+
 /** The settings and the phone's state glass is drawn under. */
 internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean = false, val frostedIntensity: Float = 1f,
     val quality: GlassQuality = GlassQuality.Full)

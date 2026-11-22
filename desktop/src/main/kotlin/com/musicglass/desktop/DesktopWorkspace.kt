@@ -62,6 +62,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
     // Recovery R4.6: the local playlists, then the account's Ready playlist page. No request is made here; the account
     // rows appear once the account library has loaded. Every playlist is listed (the list is lazy), with the two facts
     // the rows show: what it is and how many songs it holds, or the owner YouTube Music gives.
+    // Owner, 22 November 2026: "my playlists aren't showing in the sidebar": the account library loaded only when the
+    // Library page opened. A signed-in account now reads it (the saved copy first) once the window opens.
+    val signedIn=hostSnapshot.accountState is AccountState.SignedIn
+    LaunchedEffect(signedIn){if(signedIn)host.dispatch(DesktopCommand.LoadAccountLibrary)}
     val accountPlaylistPage=hostSnapshot.accountLibrary.pages[AccountLibraryKind.Playlists]
     val openPlaylistId=hostSnapshot.navigationEntry.args.playlistId
         .takeIf{hostSnapshot.currentRoute==WorkspaceRoute.PlaylistDetail}

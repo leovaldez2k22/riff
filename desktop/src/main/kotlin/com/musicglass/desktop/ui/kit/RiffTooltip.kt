@@ -22,7 +22,11 @@ import androidx.compose.ui.Alignment
         else->null
     }
     val chord=shortcut?:ShortcutRegistry.all.firstOrNull{it.id==id||it.label.equals(text,true)}?.let(ShortcutRegistry::describe)
-    TooltipArea(delayMillis=RiffDesktop.tooltipDelayMs,tooltip={
+    // Owner, 22 November 2026: the tooltip opened at the pointer and dropped over the control (and, hovered, closed and
+    // reopened). It now sits centred above the control, clear of it.
+    TooltipArea(delayMillis=RiffDesktop.tooltipDelayMs,
+        tooltipPlacement=TooltipPlacement.ComponentRect(anchor=Alignment.TopCenter,alignment=Alignment.TopCenter,
+            offset=androidx.compose.ui.unit.DpOffset(RiffDesktop.zero,-RiffSpace.tight)),tooltip={
         Box(Modifier.riffGlass(RiffGlassRole.Popup,androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(horizontal=RiffSpace.rowGap,vertical=RiffSpace.item)) {
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.rowGap),verticalAlignment=Alignment.CenterVertically){
                 RiffText(text,style=RiffText.subtitle)
