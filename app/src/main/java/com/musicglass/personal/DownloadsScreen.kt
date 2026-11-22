@@ -115,10 +115,6 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     var budgetIndex by remember {mutableFloatStateOf(downloadBudgetIndex(store.budgetBytes).toFloat())}
     var dragging by remember {mutableStateOf(false)}
     var cacheBytes by remember {mutableLongStateOf(0)}
-    var confirmClearCache by remember {mutableStateOf(false)}
-    var clearingCache by remember {mutableStateOf(false)}
-    // A failure is said in the dialog that asked, and stays there until it is tried again or closed.
-    var cacheFailure by remember {mutableStateOf<String?>(null)}
     LaunchedEffect(revision) {
         enabled=store.smartEnabled;mobile=store.allowMobileData
         if(!dragging) budgetIndex=downloadBudgetIndex(store.budgetBytes).toFloat()
@@ -149,19 +145,10 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     SettingsDivider()
     SettingsLinkRow(string(R.string.downloaded_songs),icon=Icons.Rounded.DownloadDone,tag="settings_downloads") {model.push(Route.Downloads)}
     SettingsDivider()
-    SettingsLinkRow(string(R.string.clear_playback_cache),storageLabel(cacheBytes),Icons.Rounded.CleaningServices,"settings_clear_cache") {
-        confirmClearCache=true
+    // Cache reduction, stage 6: every store's size and clear is on its own page, which replaces the Clear playback cache row.
+    SettingsLinkRow(string(R.string.storage),storageLabel(cacheBytes),Icons.Rounded.CleaningServices,"settings_storage") {
+        model.push(Route.Settings(SettingsSection.Storage))
     }
-    if(confirmClearCache) FrostedAlertDialog(onDismissRequest={if(!clearingCache) {confirmClearCache=false;cacheFailure=null}},
-        title={Text(string(R.string.clear_playback_cache_2))},text={Text(cacheFailure?:string(R.string.remove_cached_streaming_audio_x_downloaded_s, storageLabel(cacheBytes)),
-            modifier=Modifier.testTag(if(cacheFailure==null) "clear_cache_prompt" else "clear_cache_failure"))},
-        confirmButton={TextButton(enabled=!clearingCache,onClick={clearingCache=true;cacheFailure=null;scope.launch {
-            try {withContext(Dispatchers.IO) {MusicDiskCache.clear(context)};cacheBytes=0;confirmClearCache=false;uiHaptic(HapticCue.Confirm);onNotice(string(R.string.playback_cache_cleared_downloads_kept))}
-            catch(e:CancellationException) {throw e} catch(_:Exception) {cacheFailure=string(R.string.the_playback_cache_could_not_be_cleared)}
-            finally {clearingCache=false}
-        }},modifier=Modifier.testTag("confirm_clear_cache")) {Text(if(cacheFailure==null) string(R.string.clear_cache) else string(R.string.try_again),color=Pink)}},
-        dismissButton={TextButton(enabled=!clearingCache,onClick={confirmClearCache=false;cacheFailure=null}) {Text(if(cacheFailure==null) string(R.string.cancel) else string(R.string.close))}})
-    Edition.SingStorageRow(onNotice)
 }
 
 /** A transferring song with the bytes received so far (3.3.1): only its own row follows the progress. */

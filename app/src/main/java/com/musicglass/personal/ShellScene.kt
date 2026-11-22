@@ -115,6 +115,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             Route.PhonePlaylists -> PhonePlaylistsScreen(model,totalBottomPadding,provider,playback,onNotice)
             Route.Settings(SettingsSection.NotInterested) -> NotInterestedScreen(model,totalBottomPadding,playback,onNotice)
             Route.Settings(SettingsSection.Scrobbling) -> ScrobblingScreen(model,totalBottomPadding,onNotice)
+            Route.Settings(SettingsSection.Storage) -> StorageScreen(model,totalBottomPadding,onNotice)
             Route.Settings(SettingsSection.Appearance) -> Edition.AppearancePage(model,totalBottomPadding)
             Route.Settings(SettingsSection.EarlierData) -> EarlierDataScreen(model,totalBottomPadding,provider,playback,onNotice)
             Route.Settings(SettingsSection.Diagnostics) -> DiagnosticsScreen(model,totalBottomPadding,onNotice=onNotice)

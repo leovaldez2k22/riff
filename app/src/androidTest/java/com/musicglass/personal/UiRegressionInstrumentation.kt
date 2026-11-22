@@ -208,7 +208,8 @@ class UiRegressionInstrumentation {
             compose.onNodeWithTag("settings_download_budget_value").assertTextContains("Unlimited")
             compose.onNodeWithTag("settings_download_budget").performSemanticsAction(SemanticsActions.SetProgress) {it(downloadBudgetIndex(budget).toFloat())}
             waitFor {offline.getLong("budget_bytes",0)==budget}
-            scrollTo("settings_clear_cache","downloads")
+            scrollTo("settings_storage","downloads")
+            compose.onNodeWithTag("settings_storage").performSemanticsAction(SemanticsActions.OnClick) {it()};settle()
             compose.onNodeWithTag("settings_clear_cache").assertIsDisplayed()
             compose.onNodeWithTag("settings_clear_cache").performSemanticsAction(SemanticsActions.OnClick) {it()};settle()
             compose.onNodeWithText("Clear playback cache?").assertIsDisplayed()
@@ -219,6 +220,7 @@ class UiRegressionInstrumentation {
             }
             compose.onNodeWithText("Cancel").performClick();settle()
             compose.onNodeWithText("Clear playback cache?").assertDoesNotExist()
+            shell("input keyevent KEYCODE_BACK");settle()
         } finally {
             prefs.edit().putFloat("frosted_intensity",original).commit()
             offline.edit().putLong("budget_bytes",budget).commit()
