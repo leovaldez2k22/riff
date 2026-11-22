@@ -83,7 +83,7 @@ internal fun PlayerQueuePanel(
                 // Owner, 21 November 2026: the player closes first, so the page opens in front instead of behind it.
                 onOpenAlbum = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenAlbumDetail(it)) },
                 onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) },
-                showHistory = history)
+                showHistory = history, onShowHistory = { history = true })
         }
     }
 }

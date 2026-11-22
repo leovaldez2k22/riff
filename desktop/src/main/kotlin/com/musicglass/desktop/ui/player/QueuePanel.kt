@@ -64,7 +64,9 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, queueRevision: Long, currentEntryId: String?, lastRemovedItem: Pair<Int, QueueEntry>?, position: State<Long>? = null, onPlayQueueEntry: (String,Long) -> Unit, onReorder: (from: Int, to: Int) -> Unit, onReorderEntry: (entryId: String, moveUp: Boolean, expectedRevision: Long) -> Unit, onMoveEntryToPosition: (entryId: String, targetIndex: Int, expectedRevision: Long) -> Unit, onRemoveEntry: (String) -> Unit, onUndoRemove: () -> Unit, onOpenAlbum: (String) -> Unit, onOpenArtist: (String) -> Unit,
     /** Owner, 21 November 2026 (queue markup): History shows the songs already played, under those up next. */
-    showHistory: Boolean = false) {
+    showHistory: Boolean = false,
+    /** Night plan 5B (23 November 2026): the empty queue's button shows History; null leaves the state without one. */
+    onShowHistory: (() -> Unit)? = null) {
     val projection=remember(queueEntries,currentEntryId){queueInspectorProjection(queueEntries,currentEntryId)}
     val shownRows=remember(projection,showHistory){if(showHistory)projection.rows else projection.rows.filterNot{it.earlier}}
     var selectionAnchor by remember {mutableStateOf<String?>(null)}
@@ -113,7 +115,9 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
         ) {
             // Queue markup: the current song is on the left and in the player, so the list starts with what comes next.
             if(projection.upNextCount==0&&!showHistory)item{
-                RiffText("Nothing up next. Add songs from any page, or open History.",style=RiffText.subtitle,color=RiffColors.muted)
+                // Night plan 5B: the shared empty state, as Library and Search use, in place of a plain muted line.
+                RiffEmptyState(RiffIcons.Queue,"Nothing up next","Add songs from any page, or open History.",
+                    onShowHistory?.let{"Show history"},onShowHistory?:{},alignStart=true)
             }
 
             // Up Next items with pointer dragging, keyboard reordering, multiselect, and context menu

@@ -2,6 +2,7 @@
 package com.musicglass.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
@@ -101,5 +102,32 @@ class RiffStatesTest {
         val spoken = r.scene.semanticsOwners.flatMap { merged(it.rootSemanticsNode) }
             .single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("Loading Home") }
         assertTrue(spoken.children.isEmpty(), "the blocks are hidden from screen readers")
+    }
+
+    /** Night plan 5B: the empty queue is the shared empty state, and its button opens History. */
+    @Composable private fun lastSongQueue(onShowHistory: (() -> Unit)?) {
+        val only = QueueEntry(song = FixtureTracks.all.first())
+        QueueView(currentTrack = only.song, queueEntries = listOf(only), queueRevision = 1, currentEntryId = only.queueId,
+            lastRemovedItem = null, onPlayQueueEntry = { _, _ -> }, onReorder = { _, _ -> }, onReorderEntry = { _, _, _ -> },
+            onMoveEntryToPosition = { _, _, _ -> }, onRemoveEntry = {}, onUndoRemove = {}, onOpenAlbum = {}, onOpenArtist = {},
+            onShowHistory = onShowHistory)
+    }
+
+    @Test fun anEmptyQueueUsesTheSharedStateAndItsButtonShowsHistory() {
+        var shown = 0
+        withContent({ lastSongQueue { shown++ } }) { r ->
+            r.settle()
+            assertTrue(r.text("Nothing up next") != null)
+            assertTrue(r.text("Add songs from any page, or open History.") != null)
+            r.click(r.text("Show history")!!)
+            r.settle()
+            assertTrue(shown == 1, "Show history calls back")
+        }
+    }
+
+    @Test fun anEmptyQueueWithoutHistoryOffersNoButton() = withContent({ lastSongQueue(null) }) { r ->
+        r.settle()
+        assertTrue(r.text("Nothing up next") != null)
+        assertTrue(r.text("Show history") == null)
     }
 }
