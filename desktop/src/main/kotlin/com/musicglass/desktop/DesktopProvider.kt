@@ -27,6 +27,8 @@ internal class DesktopProvider(
     private val onSelection:((AudioQuality,WindowsNetworkCost.Result,Boolean)->Unit)?=null,
     /** Explicit test backend; production always uses the real extractor below. */
     private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
+    /** Test seam: the hints and excluded clients each lookup asks with. */
+    private val onLookup:((ContentHints,Set<String>)->Unit)?=null,
     private val musicSession:MusicSession?=null,
     engine:io.ktor.client.engine.HttpClientEngine?=null,
     private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS,
@@ -79,12 +81,20 @@ internal class DesktopProvider(
         val cost=if(download)WindowsNetworkCost.Result(null)else networkCost()
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
     }
-    suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download))
-    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=try{withTimeout(lookupDeadlineMs){
+    suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download),download)
+    private val premium=PremiumConfirmations(configDirectory)
+    private val premiumScope get()=musicSession?.let{musicScopeFor(it.syncId)}
+    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality,download:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
-        (if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
-            cipher.initialize();extractor.extract(videoId,hints=ContentHints(),audioQuality=quality)
-        })?:throw java.io.IOException("Provider returned no playable source")
+        // ProviderStreamResolver parity (2B, unverified on a real account): HLS never asked, Premium once confirmed, and
+        // signed out never VISIONOS's tokenless SABR.
+        val hints=desktopStreamHints(download,quality,premium.confirmed(premiumScope))
+        val excluded=desktopSongExclusions(musicSession==null,download)
+        onLookup?.invoke(hints,excluded)
+        ((if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
+            cipher.initialize();extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
+        })?:throw java.io.IOException("Provider returned no playable source"))
+            .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
     catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withinProviderDeadline(15000){
@@ -213,19 +223,19 @@ internal class DesktopProvider(
     }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
         val selectedQuality=quality(download)
-        val stream=resolveAtQuality(videoId,selectedQuality)
+        val stream=resolveAtQuality(videoId,selectedQuality,download)
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
         val directory = File(DesktopPaths.root, "audio-cache")
         return (stream.sabrBootstrap?.let { bootstrap ->
             GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
-                val renewed=resolveAtQuality(videoId,selectedQuality)
+                val renewed=resolveAtQuality(videoId,selectedQuality,download)
                 check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
             })
         } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
             cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,aheadLimitMs={if(policy().dataSaver)DATA_SAVER_AHEAD_MS else null},refreshLease={
             // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
-            val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality)}
+            val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality,download)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
         })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb)}
