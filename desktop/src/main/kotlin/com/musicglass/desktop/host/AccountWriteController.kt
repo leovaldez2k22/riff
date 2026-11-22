@@ -52,7 +52,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         if(track.scope !in setOf(Scopes.LOCAL,Scopes.GUEST,captured.token.scope)||id in reading||id in host.snapshot.accountLikes)return
         reading+=id;val stamp=versions[id]
         val work=host.scope.launch(Dispatchers.IO){try{val value=service(captured).rating(id);host.enqueue{reading-=id;if(current(captured)&&versions[id]==stamp&&value!=null){confirmed[id]=value;publishLike(id,value)}}}
-            catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){if(current(captured))host.musicSessions.expire(captured.token)}catch(_:Exception){host.enqueue{reading-=id}}}
+            catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token, forced = true);host.enqueue{reading-=id}}}
         likeJobs+=work;work.invokeOnCompletion{likeJobs-=work}
     }
     private fun like(action:AccountWriteAction.Like){
@@ -67,7 +67,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                     host.mutableState.value=host.snapshot.copy(notificationMessage=if(result.success)if(action.liked)"Liked on YouTube Music"else"Like removed on YouTube Music"else result.message)
                     if(result.success)host.providerLibrary.mutated()
                 }}
-            }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){if(current(captured))host.musicSessions.expire(captured.token)}catch(_:Exception){host.enqueue{if(current(captured)&&versions[id]==stamp){publishLike(id,confirmed[id]?:false);host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not save the like. The previous state was restored.")}}}
+            }catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&current(captured))host.accountRuntime.checkSession(captured.token, forced = true);host.enqueue{if(current(captured)&&versions[id]==stamp){publishLike(id,confirmed[id]?:false);host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not save the like. The previous state was restored.")}}}
         }}
         likeJobs+=work;work.invokeOnCompletion{likeJobs-=work}
     }
@@ -106,7 +106,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                         host.enqueue{if(still()&&result.error==null)host.providerLibrary.mutated()}}
                     else->Unit
                 }
-            }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){if(still())host.musicSessions.expire(expected)}catch(e:Exception){show(AccountWriteView(AccountWritePhase.Result,expected,copy=previous.copy,message=if(e is AccountWriteProblem)e.message else "The account operation could not finish. Review the account and try again."))}
+            }catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&still())host.accountRuntime.checkSession(expected, forced = true);show(AccountWriteView(AccountWritePhase.Result,expected,copy=previous.copy,message=if(e is AccountWriteProblem)e.message else "The account operation could not finish. Review the account and try again."))}
         }
     }
     @Synchronized override fun close(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null}

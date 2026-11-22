@@ -20,10 +20,10 @@ class SignedInFeedTest {
     @get:Rule val temporary=TemporaryFolder()
     private fun payload(title:String)="""{"musicCarouselShelfRenderer":{"header":{"musicCarouselShelfBasicHeaderRenderer":{"title":{"simpleText":"$title"}}},"contents":[{"musicTwoRowItemRenderer":{"title":{"simpleText":"Song"},"navigationEndpoint":{"watchEndpoint":{"videoId":"aaaaaaaaaaa"}}}}]}}"""
     private suspend fun waitFor(condition:()->Boolean){withTimeout(20000){while(!condition())delay(10)}}
-    private inner class Fixture(gateway:suspend (String,DesktopCommand.BrowseProvider)->DesktopCatalogPage):AutoCloseable {
+    private inner class Fixture(probe: MusicSessionProbe = acceptingMusicProbe, gateway:suspend (String,DesktopCommand.BrowseProvider)->DesktopCatalogPage):AutoCloseable {
         val directory=temporary.newFolder();lateinit var runtime:DesktopAccountRuntime
         val host=DesktopHost(directory=directory,audioBridge=testAudioBridge(directory),executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executor{it.run()},enableDataLayer=true,lyricsLookup=LocalOnlyTestLyricsLookup,
-            accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),FakeMusicVault(),acceptingMusicProbe);runtime},
+            accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),FakeMusicVault(),probe,healthWait={});runtime},
             catalogGateway={request->gateway(request.accountScope?:Scopes.GUEST,request)},searchProvider={emptyList()})
         suspend fun signIn(id:String){runtime.sessions.accept(fakeMusicSession(id))}
         fun homeTitle()=(host.snapshot.homeFeed as? PageState.Ready)?.items?.firstOrNull()?.title
@@ -53,7 +53,10 @@ class SignedInFeedTest {
     @Test fun expiryInEitherFeedKeepsTheOwnerAndShowsAnonymousRecovery():Unit=runBlocking {
         for(failing in listOf("FEmusic_home","public-podcasts")){
             val guestCalls=AtomicInteger()
-            Fixture{owner,request->if(owner==Scopes.GUEST)guestCalls.incrementAndGet()else if(request.id==failing)throw MusicSessionRefused()
+            val probes = AtomicInteger()
+            Fixture(MusicSessionProbe {
+                if (probes.incrementAndGet() == 1) MusicProbeResult.Accepted(fakeMusicProfile) else MusicProbeResult.Refused
+            }){owner,request->if(owner==Scopes.GUEST)guestCalls.incrementAndGet()else if(request.id==failing)throw MusicSessionRefused()
                 parseDesktopCatalogPage(Json.parseToJsonElement(payload("$owner:${request.id}")))}.use{f->
                 f.host.dispatch(DesktopCommand.LoadHome());f.host.dispatch(DesktopCommand.LoadPublicFeed(true));waitFor{f.homeTitle()!=null&&f.podcastTitle()!=null};val before=guestCalls.get()
                 f.signIn("account-expired");waitFor{f.host.snapshot.accountState is AccountState.Expired&&f.homeTitle()=="guest:FEmusic_home"&&f.podcastTitle()=="guest:public-podcasts"}

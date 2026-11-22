@@ -194,13 +194,20 @@ internal class HostContext(
         val wanted=snapshot.playWhenReady||snapshot.isPlaying||streamRecoveryPlayIntent
         streamRecoveryPlayIntent=wanted
         mutableState.value=snapshot.copy(isPlaying=false,isBuffering=false,busy=false,notificationMessage="Checking the Music session")
-        scope.launch(Dispatchers.IO){
-            val refreshed=retry&&runCatching{musicSessions.refresh(lease.token)}.getOrDefault(false)
-            if(refreshed)enqueue{if(snapshot.running&&snapshot.currentEntryId==entry.queueId&&accounts.token.value.scope==lease.token.scope)syncAudioQueue(wanted&&streamRecoveryPlayIntent)}
-            else {if(!accounts.isCurrent(lease.token))return@launch
-                streamRecoveryPlayIntent=false
-                musicSessions.expire(lease.token);val expired=accounts.token.value
-                enqueue{if(snapshot.running&&accounts.isCurrent(expired)&&accounts.state.value is AccountState.Expired)mutableState.value=snapshot.copy(playWhenReady=false,isPlaying=false,notificationMessage="Music session expired. Reconnect to continue.")}}
+        scope.launch(Dispatchers.IO) {
+            val result = accountRuntime.checkSession(lease.token, forced = true).await()
+            enqueue {
+                if (handlingMusicSequence == fault.sessionSequence) handlingMusicSequence = -1
+                if (!snapshot.running || snapshot.currentEntryId != entry.queueId ||
+                    !accounts.isCurrent(lease.token)) return@enqueue
+                if (retry && result is MusicProbeResult.Accepted) {
+                    syncAudioQueue(wanted && streamRecoveryPlayIntent)
+                } else {
+                    streamRecoveryPlayIntent = false
+                    mutableState.value = snapshot.copy(playWhenReady = false, notificationMessage =
+                        "YouTube Music playback stopped. Try playing the track again.")
+                }
+            }
         }
     }
     internal val musicCatalog=ScopedMusicProvider(musicSessions){secret->DesktopProvider(File(directory,"feed-provider/"+(secret?.let{musicScopeFor(it.syncId)}?:Scopes.GUEST)),policy={DesktopStreamingPolicy.from(snapshot)},musicSession=secret)}

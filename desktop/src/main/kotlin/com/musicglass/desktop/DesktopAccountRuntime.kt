@@ -8,8 +8,24 @@ import java.util.concurrent.atomic.AtomicLong
 internal enum class MusicSignInPhase { Idle,Opening,Open,Checking,Failed,Connected }
 internal data class MusicSignInView(val phase:MusicSignInPhase=MusicSignInPhase.Idle,val available:Boolean=false,val host:String="",val message:String?=null,val signingOut:Boolean=false,val cleanupRequired:Boolean=false)
 internal class DesktopAccountRuntime(directory:File,private val accounts:AccountSessionCoordinator,private val scope:CoroutineScope,
-    private val browser:MusicSignInBrowser=NativeMusicSignInBrowser(directory),vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),probe:MusicSessionProbe=DesktopMusicSessionProbe()) :AutoCloseable {
-    val sessions=DesktopMusicSessions(directory,accounts,vault,probe,{browser.clearData()})
+    private val browser:MusicSignInBrowser=NativeMusicSignInBrowser(directory),vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),probe:MusicSessionProbe=DesktopMusicSessionProbe(),
+    healthWait: suspend (Long) -> Unit = { delay(it) }) :AutoCloseable {
+    val sessions=DesktopMusicSessions(directory,accounts,vault,probe,{browser.clearData()},healthWait=healthWait)
+    private val healthRequests = mutableMapOf<Pair<AccountToken, Boolean>, Deferred<MusicProbeResult?>>()
+
+    fun checkSession(token: AccountToken, forced: Boolean = false): Deferred<MusicProbeResult?> =
+        synchronized(healthRequests) {
+            val key = token to forced
+            healthRequests[key]?.takeUnless { it.isCompleted } ?: scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                sessions.recheck(token, forced)
+            }.also { check ->
+                healthRequests[key] = check
+                check.invokeOnCompletion {
+                    synchronized(healthRequests) { if (healthRequests[key] === check) healthRequests.remove(key) }
+                }
+                check.start()
+            }
+        }
     private val mutable=MutableStateFlow(MusicSignInView(available=browser.available));val state:StateFlow<MusicSignInView> = mutable
     private val generation=AtomicLong();private var active:MusicBrowserAttempt?=null
     var authenticationJob:Job?=null;private set

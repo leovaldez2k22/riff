@@ -18,10 +18,10 @@ internal fun libraryCard(kind:AccountLibraryKind,title:String)=when(kind){
 class ProviderLibraryHostTest {
  @get:Rule val temporary=TemporaryFolder()
  private suspend fun waitFor(condition:()->Boolean){withTimeout(20000){while(!condition())delay(10)}}
- private inner class Fixture(val directory:File=temporary.newFolder(),val vault:FakeMusicVault=FakeMusicVault(),gateway:suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage):AutoCloseable {
+ private inner class Fixture(val directory:File=temporary.newFolder(),val vault:FakeMusicVault=FakeMusicVault(),probe: MusicSessionProbe = acceptingMusicProbe,gateway:suspend (DesktopCommand.BrowseProvider)->DesktopCatalogPage):AutoCloseable {
     lateinit var runtime:DesktopAccountRuntime
     val host=DesktopHost(directory=directory,audioBridge=testAudioBridge(directory),executor=java.util.concurrent.Executor{it.run()},audioExecutor=java.util.concurrent.Executor{it.run()},enableDataLayer=true,lyricsLookup=LocalOnlyTestLyricsLookup,searchProvider={emptyList()},catalogGateway=gateway,
-        accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),vault,acceptingMusicProbe);runtime})
+        accountRuntimeFactory={d,a,s->runtime=DesktopAccountRuntime(d,a,s,FakeMusicBrowser(),vault,probe,healthWait={});runtime})
     suspend fun signIn(id:String){assertTrue(runtime.sessions.accept(fakeMusicSession(id)))}
     fun page(kind:AccountLibraryKind)=host.snapshot.accountLibrary.pages[kind] as? PageState.Ready
     suspend fun complete(owner:String){waitFor{host.snapshot.accountLibrary.owner==owner&&!host.snapshot.accountLibrary.refreshing&&host.snapshot.accountLibrary.pages.size==4}}
@@ -31,13 +31,14 @@ class ProviderLibraryHostTest {
  private fun kind(request:DesktopCommand.BrowseProvider)=AccountLibraryKind.entries.first{it.browseId==request.id}
  @Test fun signOutHidesRowsAndReconnectingShowsSavedRowsBeforeRefresh():Unit=runBlocking {
     val version=AtomicReference("before");val gate=AtomicReference<CompletableDeferred<Unit>?>(null);val calls=AtomicInteger()
-    Fixture{request->calls.incrementAndGet();gate.get()?.await();DesktopCatalogPage(listOf(libraryCard(kind(request),version.get())),null)}.use{f->
+    val reply = AtomicReference<MusicProbeResult>(MusicProbeResult.Accepted(fakeMusicProfile))
+    Fixture(probe = MusicSessionProbe { reply.get() }){request->calls.incrementAndGet();gate.get()?.await();DesktopCatalogPage(listOf(libraryCard(kind(request),version.get())),null)}.use{f->
         f.signIn("owner-A");val owner=musicScopeFor("owner-A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);f.complete(owner);assertEquals(4,f.saved(owner)!!.rows.size)
         f.runtime.signOut(f.host.accounts.token.value).join();waitFor{f.host.snapshot.accountLibrary.owner==null};assertEquals(4,f.saved(owner)!!.rows.size)
         val resume=CompletableDeferred<Unit>();gate.set(resume);version.set("after");f.signIn("owner-A")
         waitFor{f.page(AccountLibraryKind.Playlists)?.cached==true};assertEquals("before",f.page(AccountLibraryKind.Playlists)!!.items.single().title)
         resume.complete(Unit);f.complete(owner);assertEquals("after",f.page(AccountLibraryKind.Playlists)!!.items.single().title);assertEquals(4,f.saved(owner)!!.rows.size)
-        val beforeExpiry=calls.get();f.runtime.sessions.expire(f.host.accounts.token.value);waitFor{!f.host.snapshot.accountLibrary.connected&&f.page(AccountLibraryKind.Playlists)?.cached==true&&!f.host.snapshot.accountLibrary.refreshing}
+        val beforeExpiry=calls.get();reply.set(MusicProbeResult.Refused);f.runtime.checkSession(f.host.accounts.token.value, forced = true).await();waitFor{!f.host.snapshot.accountLibrary.connected&&f.page(AccountLibraryKind.Playlists)?.cached==true&&!f.host.snapshot.accountLibrary.refreshing}
         assertEquals(owner,f.host.snapshot.accountLibrary.owner);assertEquals(beforeExpiry,calls.get())
     }
  }

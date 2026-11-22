@@ -230,7 +230,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 throw cancel
             } catch (error: Exception) {
                 if (!accounts.isCurrent(token)) return@launch
-                if(error is MusicSessionRefused&&lease!=null){musicSessions.expire(token);val expired=accounts.token.value;enqueue{if(expired.scope==token.scope&&accounts.isCurrent(expired)&&accounts.state.value is AccountState.Expired&&snapshot.catalogRequest==command&&navigation.current.scrollKey==entryKey)mutableState.value=snapshot.copy(catalogPage=PageState.Failed("Reconnect your account to open this collection.",true))};return@launch}
+                if(error is MusicSessionRefused&&lease!=null)accountRuntime.checkSession(token, forced = true)
                 val saved = cache?.get(cacheOwner, key, command.cursor)
                 val page = saved?.let { parseDesktopCatalogPage(Json.parseToJsonElement(it.payload)) }
                 enqueue {

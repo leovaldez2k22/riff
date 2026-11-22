@@ -247,6 +247,16 @@ fun main(rawArgs: Array<String>) {
                     appliedWindowMode=mode
                 }
 
+                DisposableEffect(window, host) {
+                    val listener = object : java.awt.event.WindowAdapter() {
+                        override fun windowGainedFocus(event: java.awt.event.WindowEvent) {
+                            host.checkMusicSessionOnReturn()
+                        }
+                    }
+                    window.addWindowFocusListener(listener)
+                    onDispose { window.removeWindowFocusListener(listener) }
+                }
+
                 // Native Win32 custom chrome integration
                 val captionBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
                 val maximizeBounds = remember { java.util.concurrent.atomic.AtomicReference(java.awt.Rectangle()) }
