@@ -274,7 +274,7 @@ internal class AudioTransitionCoordinator(private val context: Context, private 
     /** The last smart blend that played, for the stats panel. */
     @Volatile var lastBlend: AutomixNote? = null; private set
     private var crossfader: Crossfader? = null
-    /** Automix 4.2, shape C (debug builds): both songs of a blend through the main player's one track. */
+    /** Automix 4.2, shape C: both songs of a blend through the main player's one track. */
     private val deck = if (DECK_MIX) DeckMixer(DeckOutput { events.append(it) }) else null
     private var tailAudioEffects: AudioSessionEffects? = null
     private var tailNormalization: Pair<Player, PcmVolumeBoost>? = null

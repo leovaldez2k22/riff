@@ -13,8 +13,7 @@ import java.nio.ByteOrder
 
 /*
  * Automix plan 4.2, shape C of docs/automix-mixer-design-note-2026-11-20.md (owner's choice, 20 November 2026): one
- * output for both songs of a blend. Wired into the Crossfader in debug builds only ([DECK_MIX]); R8 drops it from
- * releases until gate G2 is met.
+ * output for both songs of a blend, in every build since the owner's word of 22 November 2026 ([DECK_MIX]).
  *
  * The main player keeps the session and the queue. Deck B (the tail, the outgoing song, as today) plays silently and a
  * [DeckTap] at the end of its stages keeps what it renders in a [DeckRing], each frame under its place in the song. Media3
@@ -26,8 +25,11 @@ import java.nio.ByteOrder
  * meet by count of frames, not by two clocks.
  */
 
-/** Debug builds blend through one output (owner, 20 Nov: "wire it in", debug first); releases keep two players. */
-internal val DECK_MIX: Boolean = BuildConfig.DEBUG
+/**
+ * Blends go through one output (owner, 20 Nov: debug builds first; 22 Nov: release builds too, once G2 passed). Where
+ * it cannot (another speed, silence skipping, a format the track cannot hold) the two players' handover remains.
+ */
+internal val DECK_MIX: Boolean = true
 /** Both players resample to this rate before their taps, so a blend's two songs share one track whatever their rates. */
 internal const val DECK_RATE = 48_000
 /** How many flushes a tap remembers: the main player's place is read by the last one before a frame. */
