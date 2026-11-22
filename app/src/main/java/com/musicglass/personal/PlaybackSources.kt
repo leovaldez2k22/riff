@@ -46,6 +46,9 @@ internal class PlaybackSources(private val context: Context, private val scope: 
     private val preparationGate = SourcePreparationGate()
     fun selected(entry: String?) { selectedForDiagnostics = entry; preparationGate.update(entry, false) }
     fun isResolving(entry: String) = entry in resolving
+    /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
+    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append,
+        { context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false) }, { MeteredNetwork.metered(context) })
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
     private var lookupCount = 0
@@ -222,7 +225,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         } else source
         val default = DefaultDataSource.Factory(context, upstream)
         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
-            MusicDiskCache.audioFactory(context, default)
+            longSongs.reads(item, MusicDiskCache.audioFactory(context, default), stream?.contentLength?.takeIf { directAudio })
             else default
         val factory = DefaultMediaSourceFactory(dataSource)
         // Only a direct address can be replaced. A live playlist or segment may 404 for a moment and keeps Media3's retries.
