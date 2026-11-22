@@ -8,14 +8,35 @@ package com.musicglass.desktop
  * owner switched: it reopens on the new default and carries on, counting the frames the old one never played as
  * presented so the clock and the lyrics stay with the music. If the device it opened on is gone (headphones unplugged),
  * the loss still surfaces and playback pauses, as before.
+ *
+ * Owner, 22 November 2026: with Bluetooth headphones the song sometimes stopped and would not play again, saying the
+ * Windows audio endpoint was unavailable. A Bluetooth device drops its stream for a moment when it reconnects or changes
+ * profile (a call app opening its microphone), while it stays the default; that read as a loss, and Play then failed again
+ * while the device was still coming back. Now the same device is reopened, and every open waits up to [settleMs] for the
+ * device to come back before the loss surfaces.
  */
 internal class DefaultFollowingOutput(
     private val open: () -> PcmOutput,
     private val defaultId: () -> String?,
     private val active: (String) -> Boolean,
+    private val settleMs: Long = BLUETOOTH_SETTLE_MS,
+    private val pause: (Long) -> Unit = { Thread.sleep(it) },
 ) : PcmOutput {
-    private var inner: PcmOutput = open()
+    private var inner: PcmOutput = steadyOpen()
     private var openedOn: String? = runCatching(defaultId).getOrNull()
+    /** How many times the same device was reopened after a blip; read by the diagnostics and the tests. */
+    @Volatile var reopens = 0; private set
+
+    /** Opens, retrying while the endpoint is briefly unavailable; the last failure surfaces after [settleMs]. */
+    private fun steadyOpen(): PcmOutput {
+        var waited = 0L
+        while (true) {
+            try { return open() } catch (lost: AudioDeviceLostException) {
+                if (waited >= settleMs) throw lost
+                pause(SETTLE_STEP_MS); waited += SETTLE_STEP_MS
+            }
+        }
+    }
     private var playing = false
     private var base = 0L
     private var written = 0L
@@ -32,14 +53,23 @@ internal class DefaultFollowingOutput(
         operation(inner)
     }
 
-    /** True after moving to the new default; false when this was a real loss. */
+    /** True after moving to the new default or reopening the same device; false when this was a real loss. */
     private fun switched(): Boolean {
         val was = openedOn ?: return false
-        val now = runCatching(defaultId).getOrNull() ?: return false
-        if (now == was || !runCatching { active(was) }.getOrDefault(false)) return false
+        // A Bluetooth reconnect can leave Windows with no default for a moment; wait for one within the settle time.
+        var now = runCatching(defaultId).getOrNull()
+        var waited = 0L
+        while (now == null && waited < settleMs) { pause(SETTLE_STEP_MS); waited += SETTLE_STEP_MS; now = runCatching(defaultId).getOrNull() }
+        // A Bluetooth device can leave Windows' list for a moment as it reconnects; a device really gone stays gone.
+        fun present() = runCatching { active(was) }.getOrDefault(false)
+        while (!present() && waited < settleMs) { pause(SETTLE_STEP_MS); waited += SETTLE_STEP_MS }
+        if (!present()) return false
+        if (now == null) now = runCatching(defaultId).getOrNull()
+        if (now == null) return false
         runCatching { inner.close() }
         base += written; written = 0
-        inner = open(); openedOn = now; switches++
+        inner = steadyOpen(); openedOn = now
+        if (now == was) reopens++ else switches++
         if (playing) inner.setPlaying(true)
         return true
     }
@@ -66,6 +96,17 @@ internal fun windowsDefaultFollowingOutput(): PcmOutput = DefaultFollowingOutput
     defaultId = { NativeAudio.listEndpoints().firstOrNull { it.isDefault }?.id },
     active = { id -> NativeAudio.listEndpoints().any { it.id == id } },
 )
+
+/** A device picked in Riff: the same reopening after a Bluetooth blip, never a move to another device. */
+internal fun windowsPinnedOutput(id: String): PcmOutput = DefaultFollowingOutput(
+    open = { WasapiPcmOutput(id) },
+    defaultId = { id },
+    active = { candidate -> NativeAudio.listEndpoints().any { it.id == candidate } },
+)
+
+/** How long a Bluetooth device may take to come back before its loss pauses the song, and the step between tries. */
+internal const val BLUETOOTH_SETTLE_MS = 2000L
+internal const val SETTLE_STEP_MS = 200L
 
 /**
  * The route watcher, following the default, reports the old default as gone when the default moves. A device that is
