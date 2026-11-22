@@ -46,7 +46,7 @@ class InstallHelperTest {
         return Triple(helper, data, ActivationRequest("2".repeat(32), "c".repeat(64), "0.40.1", candidateSha, next.id, "CN=Riff Test", 3))
     }
 
-    private fun healthy(data: () -> String) = { nonce: String -> HealthReceipt(nonce, "0.40.1", 3, data(), true, true) }
+    private fun healthy(data: () -> String) = { nonce: String -> HealthReceipt(nonce, "0.40.1", 3, data(), true, true, true) }
     private fun InstallHelper.current() = (pointer.read() as StateRead.Valid).value
 
     @Test fun aHealthyCandidateIsCommittedWithItsReceiptAndData() {
@@ -74,11 +74,12 @@ class InstallHelperTest {
 
     @Test fun aReceiptFromAnotherLaunchOrBuildIsNotHealth() {
         for ((receipt, reason) in listOf<Pair<(String, String) -> HealthReceipt, String>>(
-            { _: String, d: String -> HealthReceipt("x".repeat(64), "0.40.1", 3, d, true, true) } to "HEALTH_NONCE",
-            { n: String, d: String -> HealthReceipt(n, "0.40.0", 3, d, true, true) } to "HEALTH_WRONG_BUILD",
-            { n: String, d: String -> HealthReceipt(n, "0.40.1", 2, d, true, true) } to "HEALTH_NATIVE_ABI",
-            { n: String, _: String -> HealthReceipt(n, "0.40.1", 3, "g999999", true, true) } to "HEALTH_WRONG_DATA",
-            { n: String, d: String -> HealthReceipt(n, "0.40.1", 3, d, true, false) } to "HEALTH_NOT_READY")) {
+            { _: String, d: String -> HealthReceipt("x".repeat(64), "0.40.1", 3, d, true, true, true) } to "HEALTH_NONCE",
+            { n: String, d: String -> HealthReceipt(n, "0.40.0", 3, d, true, true, true) } to "HEALTH_WRONG_BUILD",
+            { n: String, d: String -> HealthReceipt(n, "0.40.1", 2, d, true, true, true) } to "HEALTH_NATIVE_ABI",
+            { n: String, _: String -> HealthReceipt(n, "0.40.1", 3, "g999999", true, true, true) } to "HEALTH_WRONG_DATA",
+            { n: String, d: String -> HealthReceipt(n, "0.40.1", 3, d, true, false, true) } to "HEALTH_NOT_READY",
+            { n: String, d: String -> HealthReceipt(n, "0.40.1", 3, d, true, true, false) } to "HEALTH_STORAGE")) {
             dir.resolve("helper").toFile().deleteRecursively(); dir.resolve("data").toFile().deleteRecursively()
             val script = Script(); val (helper, _, request) = setUp(script)
             script.receipt = { n -> receipt(n, request.candidateDataGeneration) }

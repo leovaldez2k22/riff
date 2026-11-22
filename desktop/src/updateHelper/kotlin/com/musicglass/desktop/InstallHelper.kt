@@ -60,9 +60,7 @@ internal object MsiInstallPlan {
     fun verifyStaged(msi: File, sizeBytes: Long, sha256: String): Boolean = msi.isFile && msi.length() == sizeBytes && helperSha256(msi) == sha256
 }
 
-/** Report Phase 5 data contract: what the candidate reports on its private pipe once it is really running. */
-internal data class HealthReceipt(val nonce: String, val buildVersion: String, val nativeAbi: Int, val databaseGeneration: String,
-    val controllerReady: Boolean, val uiResponsive: Boolean)
+// HealthReceipt and its pipe protocol live in update/HealthPipe.kt, shared with the candidate that sends it.
 
 internal sealed interface HealthVerdict {
     data object Healthy : HealthVerdict
@@ -81,6 +79,7 @@ internal object HealthCheck {
         receipt.buildVersion != version -> HealthVerdict.Failed("HEALTH_WRONG_BUILD")
         receipt.nativeAbi != nativeAbi -> HealthVerdict.Failed("HEALTH_NATIVE_ABI")
         receipt.databaseGeneration != dataGeneration -> HealthVerdict.Failed("HEALTH_WRONG_DATA")
+        !receipt.storageIntact -> HealthVerdict.Failed("HEALTH_STORAGE")
         !receipt.controllerReady || !receipt.uiResponsive -> HealthVerdict.Failed("HEALTH_NOT_READY")
         else -> HealthVerdict.Healthy
     }
