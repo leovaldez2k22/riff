@@ -124,7 +124,9 @@ class AutomixPhaseOneTest {
         val echo = plan.echo!!
         assertTrue("the cut is a downbeat", echo.cutMs in beats.downbeatsMs)
         assertEquals(468L, echo.delayMs)
-        assertEquals(echo.cutMs - 4 * 468, plan.startMs); assertEquals(echo.cutMs + ECHO_RING_MS, plan.endMs)
+        assertEquals(echo.cutMs - 4 * 468, echo.sendFromMs)
+        assertEquals("M3 H2: pre-roll clamped to incoming first downbeat (300 ms) so opening bar is not muted", echo.cutMs - 300, plan.startMs)
+        assertEquals(echo.cutMs + ECHO_RING_MS, plan.endMs)
         assertTrue(plan.endMs <= 200_000)
         // Close tempos blend as before.
         assertNull(planSmartTransition(tail, envelope(0, 180_000, -10f to 300, beats = grid(126.0, 300, 10)))!!.echo)

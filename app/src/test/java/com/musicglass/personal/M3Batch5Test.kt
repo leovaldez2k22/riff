@@ -26,10 +26,10 @@ class M3Batch5Test {
     @Test fun l1_routeWatchChecksActiveSessionPlayerNotMainPlayer() {
         val rw = File("src/main/java/com/musicglass/personal/RouteWatch.kt").readText()
         val svc = File("src/main/java/com/musicglass/personal/MusicPlaybackService.kt").readText()
-        assertTrue("L1: RouteWatch must resolve current player dynamically (e.g. session.player while casting)",
-            rw.contains("activePlayer: () -> Player") || rw.contains("playerProvider: () -> Player"))
-        assertTrue("L1: MusicPlaybackService must pass session?.player to RouteWatch",
-            svc.contains("session?.player"))
+        assertTrue("L1: RouteWatch must resolve local-vs-Cast playback dynamically",
+            rw.contains("isLocal: () -> Boolean"))
+        assertTrue("L1: MusicPlaybackService must check castPlayer deviceInfo in RouteWatch without reading session?.player",
+            svc.contains("castPlayer") && !svc.contains("session?.player"))
     }
 
     @Test fun l2_l3_queueCoordinatorRestoreSetsCollectionTitleAndCarQueueCancelsBlend() {

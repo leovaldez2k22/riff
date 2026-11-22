@@ -190,7 +190,7 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
         val active = valid && !changed
         innerTube.replaceSession(cookie = cookies.takeIf { active }, visitorData = visitorData,
             dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = active)
-        signedIn = active
+        signedIn = valid
         accountProfile = null
         // Everything read for the previous owner is dropped by the part that holds it.
         resetListeners.forEach { it() }
