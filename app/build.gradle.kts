@@ -41,8 +41,9 @@ android {
     }
 
     // The device tests use the verification-only preview activity (not shipped in release or stress).
-    if (providers.gradleProperty("riffTestBuildType").orNull == "stress") {
-        sourceSets.maybeCreate("stress").java.srcDir("src/verification/java")
+    // preview: shape C's shrunk-build phone run (4.2, 22 Nov) tests the preview build the same way.
+    providers.gradleProperty("riffTestBuildType").orNull?.takeIf { it == "stress" || it == "preview" }?.let {
+        sourceSets.maybeCreate(it).java.srcDir("src/verification/java")
     }
 
     sourceSets.getByName("debug").java.srcDir("src/verification/java")
@@ -148,6 +149,8 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             matchingFallbacks += "release"
+            testProguardFiles("test-proguard-rules.pro")
+            if (providers.gradleProperty("riffTestBuildType").orNull == "preview") proguardFiles("preview-test-keep.pro")
         }
     }
 

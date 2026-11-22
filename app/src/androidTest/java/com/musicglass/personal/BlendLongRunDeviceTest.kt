@@ -35,10 +35,13 @@ class BlendLongRunDeviceTest {
         val args=InstrumentationRegistry.getArguments()
         val blends=args.getString("blends")?.toIntOrNull()?:60
         val minMinutes=args.getString("minutes")?.toLongOrNull()?:30
+        // A shrunk, non-debuggable build (shape C's release check) has no run-as: the songs come over adb reverse.
+        args.getString("songsPort")?.toIntOrNull()?.let {fetchSongs(it,File(context.filesDir,"longrun"))}
         val songs=File(context.filesDir,"longrun").listFiles {f->f.name.endsWith(".m4a")}.orEmpty()
             .sortedBy {it.name}.shuffled(java.util.Random(42))
         assumeTrue("songs copied to files/longrun",songs.size>blends)
-        val saved=phoneSavedQueue(context)
+        // A fresh preview install (songsPort) has no saved queue to borrow.
+        val saved=if(args.getString("songsPort")!=null) null else phoneSavedQueue(context)
         val fadePrefs=context.getSharedPreferences(CROSSFADE_PREFS,Context.MODE_PRIVATE)
         val originalFade=fadePrefs.all.toMap()
         val collections=context.getSharedPreferences("music_collections",Context.MODE_PRIVATE)
@@ -126,5 +129,38 @@ class BlendLongRunDeviceTest {
                 activity.finish()
             }
         }
+    }
+}
+
+/**
+ * Songs from `artifacts/device/day-2026-11-22/serve_songs.py` over `adb reverse`, one per connection (a single long
+ * transfer stalled on the phone, 22 Nov): the song's index, then its name, size and bytes; an empty name ends it.
+ */
+private fun fetchSongs(port:Int,dir:File) {
+    dir.mkdirs()
+    val buffer=ByteArray(1 shl 16)
+    var index=0
+    while(true) {
+        var name:String?=null
+        for(attempt in 1..3) {
+            try {
+                java.net.Socket().use {socket->
+                    socket.connect(java.net.InetSocketAddress("127.0.0.1",port),10_000);socket.soTimeout=30_000
+                    java.io.DataOutputStream(socket.getOutputStream()).apply {writeInt(index);flush()}
+                    val input=java.io.DataInputStream(java.io.BufferedInputStream(socket.getInputStream()))
+                    val got=input.readUTF()
+                    if(got.isNotEmpty()) {
+                        var left=input.readLong()
+                        File(dir,got).outputStream().use {out->
+                            while(left>0) {val n=input.read(buffer,0,minOf(buffer.size.toLong(),left).toInt());check(n>0);out.write(buffer,0,n);left-=n}
+                        }
+                    }
+                    name=got
+                }
+                break
+            } catch(e:java.io.IOException) {if(attempt==3) throw e}
+        }
+        if(name.isNullOrEmpty()) break
+        index++
     }
 }
