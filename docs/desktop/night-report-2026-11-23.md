@@ -14,3 +14,5 @@ Run by Claude under the owner's executive control (granted 01:05 until 08:00), a
 | Stage | Commit | Result |
 | --- | --- | --- |
 | 0 Preflight | (this commit) | Baselines recorded |
+| 2A Collection header count and length | 528802e1 | `CollectionSummaryTest` 5/5 and `CollectionPageTest` pass; ProviderCatalog adapted; 42 unfinished rows |
+| 3A Native launch resolver | (this commit) | `launch_plan_test.exe` built with Zig 0.15.2, all cases pass including a real `mklink /J` junction; `activation_pointer_test.exe` unchanged |
