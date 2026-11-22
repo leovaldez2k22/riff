@@ -1400,4 +1400,21 @@
     <string name="queue_time_left_autoplay">%1$s · autoplay on</string>
     <string name="refresh_suggestions">Refresh suggestions</string>
     <string name="seek_lyric_at">Lyric at this point: %1$s</string>
+    <!-- Cache reduction, stage 6: the Storage page. -->
+    <string name="storage">Storage</string>
+    <string name="storage_downloads">Downloads</string>
+    <string name="storage_clear_unplayed">Clear songs not played in…</string>
+    <string name="storage_clear_unplayed_title">Clear songs not played in</string>
+    <string name="storage_remove_unplayed">Remove cached songs not played in</string>
+    <string name="storage_never">Never</string>
+    <plurals name="n_days"><item quantity="one">%1$d day</item><item quantity="other">%1$d days</item></plurals>
+    <string name="storage_lyrics">Lyrics</string>
+    <string name="storage_other">Other</string>
+    <string name="storage_clear_lyrics_title">Clear saved lyrics?</string>
+    <string name="storage_clear_artwork_title">Clear saved artwork?</string>
+    <string name="storage_lyrics_cleared">Saved lyrics cleared</string>
+    <string name="storage_artwork_cleared">Saved artwork cleared</string>
+    <string name="storage_could_not_clear">Could not clear this. Try again.</string>
+    <string name="storage_frees">%1$s · %2$s</string>
+    <string name="storage_freed">Freed %1$s</string>
 </resources>

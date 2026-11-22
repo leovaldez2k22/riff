@@ -12,11 +12,32 @@ import coil3.network.HttpException
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
+import coil3.disk.DiskCache
+import okio.Path.Companion.toOkioPath
+
+/** Coil 3.3.0's own folder name under the app's cache folder, kept so the artwork already cached stays valid. */
+internal const val ARTWORK_DISK_DIR = "coil3_disk_cache"
+/**
+ * Cache reduction, stage 5 (owner, 13 Nov: 100 MB). Coil's default was 2 % of the disk, at most 250 MB; the memory
+ * cache is unchanged.
+ */
+internal const val ARTWORK_DISK_BYTES = 100L * 1024 * 1024
+
+/** Settings → Storage: empties the artwork disk and memory caches. Call on I/O. */
+internal fun clearArtwork(context: Context) {
+    val loader = SingletonImageLoader.get(context)
+    loader.diskCache?.clear(); loader.memoryCache?.clear()
+}
+
+/** The artwork disk cache: Coil's folder, with the stage 5 limit. */
+internal fun artworkDiskCache(context: Context): DiskCache =
+    DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve(ARTWORK_DISK_DIR).toOkioPath()).maxSizeBytes(ARTWORK_DISK_BYTES).build()
 
 /** One cached artwork pipeline; network support does not depend on service-loader packaging. */
 internal fun configureArtworkLoader(context: Context) {
     SingletonImageLoader.setSafe {
         ImageLoader.Builder(context.applicationContext)
+            .diskCache { artworkDiskCache(context) }
             .components {
                 add(object : Mapper<String, String> {
                     override fun map(data: String, options: Options) = highQualityArtworkUrl(data)

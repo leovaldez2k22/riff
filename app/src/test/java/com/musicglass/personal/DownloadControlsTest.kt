@@ -3,7 +3,11 @@ package com.musicglass.personal
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import java.lang.reflect.Proxy
@@ -44,7 +48,14 @@ class DownloadControlsTest {
         assertNotNull(store.commitAudio(scope,"cachekeep01",ticket) {BundleValidator.commit(bundle,rebuilt,null)})
         assertTrue(store.updateDownload(scope,"cachekeep01",ticket,"state" to DownloadState.Complete.db))
         var notice=""
-        compose.setContent {MaterialTheme {Column {DownloadSettings(ShellModel()) {notice=it}}}}
+        // Cache reduction, stage 6: Downloads and data links to the Storage page, which has the clear.
+        val model=ShellModel()
+        var onStorage by mutableStateOf(false)
+        compose.setContent {MaterialTheme {Column {if(onStorage) StorageScreen(model,0.dp) {notice=it} else DownloadSettings(model) {notice=it}}}}
+        compose.onNodeWithTag("settings_clear_cache").assertDoesNotExist()
+        compose.onNodeWithTag("settings_storage").performClick()
+        assertEquals(Route.Settings(SettingsSection.Storage),model.current)
+        onStorage=true
         compose.onNodeWithTag("settings_clear_cache").performClick()
         compose.onNodeWithText("Clear playback cache?").assertIsDisplayed()
         // Q12: the button names what it does, and the prompt says what is kept.
