@@ -84,7 +84,7 @@ import kotlin.math.abs
     val words = rememberRiffBackdrop()
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffEncore.tab + RiffSpace.tight * 2)
         .riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current, kyant = true)
-        .pointerInput(count, rightToLeft) {
+        .pointerInput(lens, count, rightToLeft) {
             awaitEachGesture {
                 val width = size.width.toFloat()
                 fun logical(x: Float) = if (rightToLeft) width - x else x

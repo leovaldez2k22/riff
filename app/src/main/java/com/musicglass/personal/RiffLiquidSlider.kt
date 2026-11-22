@@ -28,9 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -45,10 +47,14 @@ import com.kyant.backdrop.shadow.Shadow
 /** Kyant's slider track: grey, filled with Riff's pink up to [fraction]; recorded into [source] for the thumb to bend. */
 @Composable internal fun LiquidSliderTrack(fraction: Float, enabled: Boolean, source: LayerBackdrop) {
     Canvas(Modifier.fillMaxWidth().height(RiffLiquidSlider.track).layerBackdrop(source)) {
+        val rtl = layoutDirection == LayoutDirection.Rtl
         val radius = CornerRadius(size.height / 2, size.height / 2)
         drawRoundRect(LIQUID_SLIDER_TRACK.copy(alpha = if (enabled) LIQUID_SLIDER_TRACK.alpha else LIQUID_SLIDER_TRACK.alpha / 2), cornerRadius = radius)
         val f = fraction.coerceIn(0f, 1f)
-        if (f > 0f) drawRoundRect(if (enabled) Pink else Pink.copy(alpha = .35f), size = Size(size.width * f, size.height), cornerRadius = radius)
+        if (f > 0f) {
+            val w = size.width * f
+            drawRoundRect(if (enabled) Pink else Pink.copy(alpha = .35f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
+        }
     }
 }
 

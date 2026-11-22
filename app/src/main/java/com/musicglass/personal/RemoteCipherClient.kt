@@ -146,6 +146,12 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
         connection = conn
         try {
             withTimeout(15_000) { ready.await() }.also { synchronized(this) { binder = it }; onEvent("solver_connected") }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            unbindLocked()
+            throw SolverUnavailableException("Solver did not start in time", e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            unbindLocked()
+            throw e
         } catch (e: Exception) {
             unbindLocked()
             throw if (e is IOException) e else SolverUnavailableException("Solver did not start in time", e)

@@ -97,7 +97,7 @@ internal fun cutAudio(source: File, output: File, cut: RingtoneCut?): String {
                 WebmAudioWriter.nanos(format.getByteBuffer("csd-2")), format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_CHANNEL_COUNT))
         } ?: throw IOException("No Opus header") else null
         try {
-            if (webm == null) muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (webm == null) muxer = MediaMuxer(output.absolutePath, if (mime == "audio/webm") MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM else MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             val target = muxer?.addTrack(format) ?: 0; muxer?.start()
             extractor.seekTo(cut.startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val buffer = ByteBuffer.allocate(1024 * 1024); val info = MediaCodec.BufferInfo(); val copy = if (webm != null) ByteArray(buffer.capacity()) else null
@@ -234,11 +234,21 @@ internal fun applyRingtone(context: Context, uri: Uri): Boolean {
                 Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                     TextButton(enabled = !busy, modifier = Modifier.testTag("ringtone_preview"), onClick = {
                         if (preview.value != null) { stopPreview(); return@TextButton }
-                        val file = OfflineMusicStore.get(context).audio(scopeKey, track.videoId) ?: return@TextButton
-                        preview.value = runCatching { MediaPlayer().apply {
-                            setDataSource(file.absolutePath); prepare(); seekTo(c.startMs.toInt()); start() } }.getOrNull()
-                        val playing = preview.value
-                        scope.launch { kotlinx.coroutines.delay(c.lengthMs); if (preview.value === playing) stopPreview() }
+                        scope.launch {
+                            val mp = withContext(Dispatchers.IO) {
+                                val file = OfflineMusicStore.get(context).audio(scopeKey, track.videoId) ?: return@withContext null
+                                val player = MediaPlayer()
+                                try {
+                                    player.setDataSource(file.absolutePath); player.prepare(); player.seekTo(c.startMs.toInt()); player.start(); player
+                                } catch (_: Exception) {
+                                    runCatching { player.release() }; null
+                                }
+                            } ?: return@launch
+                            if (busy || whole) { runCatching { mp.stop() }; runCatching { mp.release() }; return@launch }
+                            stopPreview(); preview.value = mp
+                            kotlinx.coroutines.delay(c.lengthMs)
+                            if (preview.value === mp) stopPreview()
+                        }
                     }) { Text(string(if (preview.value != null) R.string.ringtone_stop_preview else R.string.ringtone_preview)) }
                 }
             }

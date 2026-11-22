@@ -200,7 +200,7 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
                 }
             }
         }
-        if (!loading && error == null && speed.isEmpty()) item(key = "empty", contentType = "state") {
+        if (!loading && error == null && speed.isEmpty() && orderedShelves.none { it.cards.isNotEmpty() }) item(key = "empty", contentType = "state") {
             Text(string(R.string.no_recommendations_available_search_for_musi), color = Muted,
                 modifier = Modifier.padding(horizontal = 20.dp))
         }

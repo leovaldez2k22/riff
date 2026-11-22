@@ -111,8 +111,9 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val cursor = rememberLyricCursor(songLyrics) { position+shownOffset.value }
     val activeLines by cursor.activeLines
     val scrollIndex by cursor.scrollIndex
-    LaunchedEffect(scrollIndex,follow,songLyrics) {
-        if (follow && scrollIndex >= 0) {
+    val hasViewport by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height > 0 } }
+    LaunchedEffect(scrollIndex,follow,songLyrics,hasViewport) {
+        if (follow && scrollIndex >= 0 && hasViewport) {
             val inset = -(list.layoutInfo.viewportSize.height / 3)
             if (motion.reduced) list.scrollToItem(scrollIndex,inset)
             else list.animateScrollToItem(scrollIndex,inset)

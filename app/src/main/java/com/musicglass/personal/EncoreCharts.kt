@@ -214,7 +214,7 @@ private val Faint = White.copy(alpha = .08f)
         val width = if (across) maxWidth else cell * weeks.toInt()
         val height = if (across) cell * weeks.toInt() else cell * 7
         Box(Modifier.fillMaxWidth().then(if (across) Modifier else Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)))) {
-            Canvas(Modifier.width(width).height(height).testTag("encore_calendar").pointerInput(daily) {
+            Canvas(Modifier.width(width).height(height).testTag("encore_calendar").pointerInput(daily, period, start, across, cell) {
                 detectTapGestures { offset ->
                     val side = cell.toPx()
                     val (week, weekday) = if (across) (offset.y / side).toInt() to (offset.x / side).toInt() else (offset.x / side).toInt() to (offset.y / side).toInt()

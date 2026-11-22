@@ -136,7 +136,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
     val pick: (() -> Unit)? = if (selection != null && track != null) ({ uiHaptic(if (selection.active) HapticCue.Check else HapticCue.SelectStart); selection.toggle(card.key(), track) }) else null
     val picking = pick != null && selection?.active == true
     val picked = pick != null && selection?.contains(card.key()) == true
-    LaunchedEffect(source, peek, picking) {
+    LaunchedEffect(source, peek, picking, cornerPx, holdMs, reduced) {
         if (peek == null || picking) return@LaunchedEffect
         source.interactions.collect { interaction ->
             when (interaction) {

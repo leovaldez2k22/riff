@@ -154,7 +154,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
             val searchWidth = height.value * density

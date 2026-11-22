@@ -102,7 +102,7 @@ import kotlin.math.abs
     val active = names.indexOf(model.tab).coerceAtLeast(0)
     val tabsLayer = rememberLayerBackdrop()
     DisposableEffect(page) { page.kyantReaders++; onDispose { page.kyantReaders-- } }
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
             fun logical(x: Float) = if (rightToLeft) width - x else x
@@ -152,14 +152,15 @@ import kotlin.math.abs
         val capsule = RoundedCornerShape(height / 2)
         val copyHeight = height - RiffLiquidTabs.pillInset * 2
         val inset = with(density) { RiffLiquidTabs.pillInset.toPx() }
-        // Where the Search button starts, for its share of the glow (glow positions are in each piece's own pixels).
-        val searchLeft = with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
+        // Where each piece starts physically, for its share of the glow (glow positions are in each piece's own pixels).
+        val barLeft = if (rightToLeft) with(density) { (height + RiffLiquidTabs.barGap).toPx() } else 0f
+        val searchLeft = if (rightToLeft) 0f else with(density) { (mainWidth + RiffLiquidTabs.barGap).toPx() }
         // The bar people see and touch: plain tabs on Kyant glass that grows while the pill is pressed, with Kyant's glow.
         Row(Modifier.fillMaxSize().graphicsLayer { translationX = frame().panelShift }, horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap)) {
             Surface(shape = capsule, color = Color.Transparent, modifier = Modifier.width(mainWidth).height(height).testTag("navigation")
                 .riffGlass(GlassRole.Bar, kyant = true, kyantLayer = {
                     val s = lerp(1f, 1f + grow / size.width.coerceAtLeast(1f), frame().press); scaleX = s; scaleY = s
-                }).kyantGlow(0f) { frame() }) {
+                }).kyantGlow(barLeft) { frame() }) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name ->
                         NavItem(name, names[active] == name, !largeText, Modifier.weight(1f), tinted = false) {
@@ -180,7 +181,7 @@ import kotlin.math.abs
         // and bottom edges into bands inside it; and it carries the bar's glow, so the light goes on inside the pill.
         Row(Modifier.fillMaxSize().clearAndSetSemantics {}.alpha(0f).layerBackdrop(tabsLayer).graphicsLayer { translationX = frame().panelShift },
             horizontalArrangement = Arrangement.spacedBy(RiffLiquidTabs.barGap), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(0f) { frame() }) {
+            Box(Modifier.width(mainWidth).height(copyHeight).tabsCopyGlass(pageLayer, capsule, style, bends) { frame().press }.kyantGlow(barLeft) { frame() }) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name -> MagnifiedFace(name, !largeText, Modifier.weight(1f)) { frame().press } }
                 }

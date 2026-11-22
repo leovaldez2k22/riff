@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -213,7 +214,8 @@ internal fun playlistSelectionTracks(tracks: List<ProviderTrack>) = tracks.filte
         drawContent()
         val gutter = RiffSelection.gutter.toPx()
         val radius = RiffSelection.check.toPx() / 2
-        val center = Offset(gutter * open - gutter / 2, size.height / 2)
+        val cx = gutter * open - gutter / 2
+        val center = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - cx else cx, size.height / 2)
         drawCircle(White.copy(alpha = .55f * open * (1f - fill)), radius, center, style = Stroke(RiffSelection.stroke.toPx()))
         if (fill > 0f) {
             drawCircle(Pink.copy(alpha = open), radius * fill.coerceAtMost(1.1f), center)

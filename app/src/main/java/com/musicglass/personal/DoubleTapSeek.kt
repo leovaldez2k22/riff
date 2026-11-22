@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -48,16 +50,18 @@ internal class SeekNudge {
     }
 }
 
-/** Double tap the left half to go back 10 s, the right half to go forward 10 s. */
-internal fun Modifier.doubleTapSeek(enabled: Boolean, nudge: SeekNudge, playback: PlaybackGateway, durationMs: Long) =
-    if (!enabled) this else pointerInput(durationMs) {
+/** Double tap the start half to go back 10 s, the end half to go forward 10 s (mirrored in RTL). */
+@Composable internal fun Modifier.doubleTapSeek(enabled: Boolean, nudge: SeekNudge, playback: PlaybackGateway, durationMs: Long): Modifier {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    return if (!enabled) this else pointerInput(durationMs, rtl) {
         detectTapGestures(onDoubleTap = { offset ->
-            val forward = offset.x > size.width / 2f
+            val forward = if (rtl) offset.x < size.width / 2f else offset.x > size.width / 2f
             playback.seekTo(seekNudgeTarget(playback.currentPositionMs(), durationMs, forward))
             nudge.show(forward, System.currentTimeMillis())
             uiHaptic(HapticCue.Click)
         })
     }
+}
 
 @Composable internal fun SeekNudgeOverlay(nudge: SeekNudge, modifier: Modifier = Modifier) {
     var visible by remember { mutableStateOf(false) }
