@@ -206,4 +206,18 @@ class SingTest {
         song.copyOfRange(rate * 2, rate * 2 + rate).let { short.add(it, it.size) }
         assertTrue("short window: ${short.levelsDb().toList()}", short.levelsDb().size == 5 && short.levelsDb().all { it < -60f })
     }
+
+    @Test fun rapidPrepareOfMissingIdsNeverRacesOrLeaksLoadingJobs() {
+        val store = SingStore(File(folder.root, "sing-race"))
+        val p = SingProcessor { store }.apply { configure(AudioProcessor.AudioFormat(44_100, 2, C.ENCODING_PCM_16BIT)) }
+        try {
+            repeat(200) { i ->
+                val timeline = SinglePeriodTimeline(60_000_000, true, false, false, null, MediaItem.Builder().setMediaId("local:$i").build())
+                val metadata = AudioProcessor.StreamMetadata.Builder().setTimeline(timeline).setPeriodUid(timeline.getUidOfPeriod(0)).build()
+                p.flush(metadata)
+            }
+            runBlocking { p.preparing().joinAll() }
+            assertTrue("no leaked loading jobs: ${p.preparing().size}", p.preparing().isEmpty())
+        } finally { p.release() }
+    }
 }
