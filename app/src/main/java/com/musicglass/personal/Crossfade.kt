@@ -261,7 +261,7 @@ internal class Crossfader(private val context: Context, private val scope: Corou
     private val onBluetooth:()->Boolean={false},
     /** Automix plan 3.2: the booster's gain now, so the headroom of the blend's sum allows for it. */
     private val boostGain:()->Float={1f},
-    /** Automix plan 4.2 (debug builds): shape C's one output; null keeps the two players' handover. */
+    /** Automix plan 4.2: shape C's one output; null keeps the two players' handover. */
     private val deck:DeckMixer?=null,
     /** Automix plan 1.11: two songs of one album that run into each other play without a blend, in every mode. */
     private val skipBlend:(MediaItem,MediaItem)->Boolean={_,_->false},private val log: (String) -> Unit) {
