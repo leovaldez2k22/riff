@@ -248,7 +248,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     // A blend's volume steps (and loading or track-list updates) change nothing that is saved, shown on a
                     // widget or looked up ahead (3.1.1); the five-second checkpoint still runs.
                     if(onlyIncidental(events)) return
-                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)
+                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player);sources.longSongs.follow(player)
         // Entries that left the queue give back their streams now (4.2); the log gets the counts when any went.
         if(events.contains(Player.EVENT_TIMELINE_CHANGED) && queue.trim(player)>0) queue.heldCounts().let {(copies,sabr,headers)->this@MusicPlaybackService.events.append("stream_resources copies=$copies sabr=$sabr headers=$headers")}}
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -506,7 +506,7 @@ class MusicPlaybackService : MediaLibraryService() {
         })
         OfflineDownloadScheduler.schedule(this)
         AnalysisAhead.schedule(this)
-        saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player)
+        saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player);sources.longSongs.follow(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
@@ -646,7 +646,7 @@ class MusicPlaybackService : MediaLibraryService() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
         encore.ended(EncoreEnded.STOPPED)
         recovery.clear()
-        CacheProtection.release("player")
+        CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null
         sleepTimer.close()
