@@ -248,7 +248,12 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
     } }
     private suspend fun resolveFresh(videoId: String, live: Boolean, excludedProfiles: Set<String>, video:Boolean,download:Boolean,quality:AudioQuality): Result<ProviderStream> {
         val request=StreamRequest(videoId,live,excludedProfiles,video,download,quality)
-        return StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveUsingExtractor(request) }
+        return try {
+            StartupDiagnostics.await(StartupDiagnostics.Stage.Resolve, StartupDiagnostics.Kind.Provider) { dependencies.resolver?.resolve(request) ?: resolveUsingExtractor(request) }
+        } catch (error: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Result.failure(IllegalStateException("Could not prepare this track (TimeoutCancellationException)", error))
+        }
     }
     private suspend fun resolveUsingExtractor(request:StreamRequest):Result<ProviderStream> = withContext(dependencies.dispatchers.io) {
         val (videoId,live,excludedProfiles,video,download,quality)=request
@@ -265,6 +270,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             // Q18-089: a download asks WEB_REMIX first, the client that gives the best formats; any other answers if it cannot.
             val preferred = downloadClientOverride(download,video,live,excluded)?.let {client->
                 try {extractor.extract(videoId = videoId,hints = hints.copy(playbackClientOverrideId = client),excludedClients = excluded,audioQuality = quality)}
+                catch(e:TimeoutCancellationException) {currentCoroutineContext().ensureActive();playbackEvents.append("download_preferred_client_failed type=TimeoutCancellationException causes=");null}
                 catch(e:CancellationException) {throw e}
                 catch(e:Exception) {playbackEvents.append("download_preferred_client_failed type=${readableFailureName(e)} causes=${readableFailureCauses(e)}");null}
             }
@@ -272,7 +278,7 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
             suspend fun extract(without:Set<String>) = extractor.extract(videoId = videoId,hints = hints,excludedClients = without,audioQuality = quality)
             // A refused client is still better than none: when no other answers, it is asked after all.
             val stream = preferred ?: (if (avoided.isEmpty()) extract(excluded) else
-                (try {extract(excluded + avoided)} catch(e:CancellationException) {throw e} catch(e:Exception) {null}) ?: extract(excluded)
+                (try {extract(excluded + avoided)} catch(e:TimeoutCancellationException) {currentCoroutineContext().ensureActive();null} catch(e:CancellationException) {throw e} catch(e:Exception) {null}) ?: extract(excluded)
             ) ?: return@withContext failure(
                 IllegalStateException("No playable audio stream is available for this track"))
             if (authRevision != revision) return@withContext Result.failure(
@@ -309,6 +315,10 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                 streamUrlExpiry(audioUrl, stream.expiresAt?.toEpochMilliseconds() ?: 0, dependencies.clocks.wallTimeMillis()),
                 stream.requireBoundedRange || stream.useRangeChunks,video || live,stream.mediaMetadata?.title.orEmpty(),stream.mediaMetadata?.author.orEmpty(),stream.mediaMetadata?.channelId,
                 validLoudnessDb(stream.loudnessDb)))
+        } catch (error: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            playbackEvents.append("stream_prepare_failed type=TimeoutCancellationException")
+            failure(IllegalStateException("Could not prepare this track (TimeoutCancellationException)", error))
         } catch (error: CancellationException) {
             throw error
         } catch (error: StreamResolveException) {

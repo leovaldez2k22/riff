@@ -25,7 +25,19 @@ private val YOUTUBE_HOSTS = setOf("music.youtube.com", "www.youtube.com", "m.you
 
 /** The first YouTube Music or YouTube link in [text] (a share often puts a title before it), or null. */
 internal fun parseYouTubeLink(text: String?): SharedTarget? {
-    val raw = text?.let { URL_IN_TEXT.find(it)?.value } ?: return null
+    if (text.isNullOrBlank()) return null
+    for (match in URL_IN_TEXT.findAll(text)) {
+        val raw = match.value.trimEnd { it in ".,!?;:)]}>'\"" }
+        parseSingleYouTubeUrl(raw)?.let { return it }
+        // Riff's own universal song.link share wraps the YouTube Music URL after "song.link/".
+        val embedded = raw.indexOf("https://", startIndex = 8).takeIf { it > 0 }
+            ?: raw.indexOf("http://", startIndex = 8).takeIf { it > 0 }
+        if (embedded != null) parseSingleYouTubeUrl(raw.substring(embedded))?.let { return it }
+    }
+    return null
+}
+
+private fun parseSingleYouTubeUrl(raw: String): SharedTarget? {
     val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
     val host = uri.host?.lowercase() ?: return null
     if (host !in YOUTUBE_HOSTS) return null

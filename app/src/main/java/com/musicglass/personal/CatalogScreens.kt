@@ -118,6 +118,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         delay(250);lyricHits=withContext(Dispatchers.IO) {LyricsSearchIndex.search(context,model.searchQuery)}
     }
     LaunchedEffect(model.searchQuery,model.searchFilter,provider.authRevision,retry) {
+        loading=false
         if(lyricsMode) { cards=emptyList();next=null;error=null;updating=false;shownFilter=null;return@LaunchedEffect }
         if(retry==0 && model.searchSnapshot?.let {it.query==model.searchQuery && it.filter==model.searchFilter && it.authRevision==provider.authRevision && it.cards===cards}==true) return@LaunchedEffect
         error=null;moreError=null

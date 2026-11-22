@@ -156,6 +156,11 @@ internal class AndroidStreamTokenProvider(
                     )
                     PoTokenResult(checkNotNull(playerToken), gvs, visitorData)
                 } catch (error: CancellationException) {
+                    if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                        reset()
+                        onEvent("token_failed stage=$stage elapsedMs=${(System.nanoTime() - started) / 1_000_000} type=${error::class.simpleName}")
+                        throw IllegalStateException("PO token minting timed out at $stage")
+                    }
                     withContext(NonCancellable) { reset() }
                     throw error
                 } catch (error: Exception) {
@@ -180,6 +185,10 @@ internal class AndroidStreamTokenProvider(
                         AndroidTokenRuntime(context).also { browser = it }.evaluate("'ready'")
                         onEvent("token_browser_ready")
                     } catch (error: CancellationException) {
+                        if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                            reset()
+                            throw IllegalStateException("Chromium token browser timed out")
+                        }
                         withContext(NonCancellable) { reset() }
                         throw error
                     } catch (error: Exception) {

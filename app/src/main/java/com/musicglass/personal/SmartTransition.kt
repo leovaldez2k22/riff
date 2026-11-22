@@ -609,8 +609,9 @@ private fun echoOut(plan: SmartPlan, outgoing: TrackEnvelope, incoming: BeatGrid
     val cut = cuts.firstOrNull { at -> vocals?.none { at in it } != false } ?: cuts.firstOrNull() ?: return null
     val entry = if (incoming.downbeatConfidence >= DOWNBEAT_CONFIDENCE) incoming.downbeatsMs.firstOrNull { it >= plan.incomingStartMs - 50 }
         ?.takeIf { it - plan.incomingStartMs <= SMART_MAX_INTRO_SKIP_MS } ?: plan.incomingStartMs else plan.incomingStartMs
-    // The incoming song plays muted for the bar before the cut, so its downbeat is where it is at the cut.
-    return SmartPlan(cut - bar, cut + ECHO_RING_MS, (entry - bar).coerceAtLeast(0), onBeat = true, echo = EchoOut(cut, beat, cut - bar))
+    // The incoming song plays muted for at most a bar before the cut, so its downbeat [entry] lands at [cut].
+    val preRoll = minOf(bar, entry)
+    return SmartPlan(cut - preRoll, cut + ECHO_RING_MS, entry - preRoll, onBeat = true, echo = EchoOut(cut, beat, cut - bar))
 }
 
 /** Report 6.3: how far the predicted trim may turn the blend down or up, and how smooth it is. */
