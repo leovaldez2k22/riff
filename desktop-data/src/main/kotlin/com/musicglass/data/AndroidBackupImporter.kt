@@ -85,7 +85,7 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                 var depth=0;var quote=false;var escape=false
                 for(c in text)when {escape->escape=false;quote->if(c=='\\')escape=true else if(c=='"')quote=false;c=='"'->quote=true;c=='{'||c=='['->{depth++;requireFile(depth<=2,"Backup record nesting exceeds two levels")};c=='}'||c==']'->depth--}
                 val o=try{Json.parseToJsonElement(text) as? JsonObject}catch(_:Exception){null}?:throw InvalidBackup("Malformed JSON at line $lineNo")
-                if(lineNo==1){requireFile(o.str("riff")=="local-data","Not a Riff Android backup");requireFile(o.number("schema")==1L,"Unsupported Android backup schema");continue}
+                if(lineNo==1){requireFile(o.str("riff")=="local-data","Not a Riff Android backup");requireFile((o.number("schema")?:0L)<=1L,NEWER_BACKUP);requireFile(o.number("schema")==1L,"Unsupported Android backup schema");continue}
                 requireFile(++rows<=MAX_RECORDS,"Backup contains too many records")
                 val type=o.str("t")
                 if(type=="end"){ended=true;continue}
@@ -147,7 +147,8 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
             else->throw InvalidBackup("Unknown backup record type; nothing imported")
         }
     }
-    suspend fun import(preview:ImportPreview,onProgress:(Float)->Unit={}):ImportResult=withContext(Dispatchers.IO){
+    /** [cancelled] is asked as records are read; a stop then leaves the library exactly as it was (Android's Cancel). */
+    suspend fun import(preview:ImportPreview,onProgress:(Float)->Unit={},cancelled:()->Boolean={false}):ImportResult=withContext(Dispatchers.IO){
         requireFile(preview.valid,"Preview contains problems")
         var added=0;var present=0;var expired=0;var full=0;var blockedFull=0;val device=mutableListOf<BackupDeviceRecord>();val scopes=linkedSetOf<String>()
         val result=store.importCopy{copy->
@@ -155,7 +156,7 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
             var n=0;val ensured=hashSetOf<String>();val room=hashMapOf<String,Int>()
             copy.transaction(durable=true){
                 val w=walk(preview.file){owner,type,o->
-                    scopes+=owner.scope;n++;if(n%128==0)onProgress((n.toFloat()/preview.counts.values.sum().coerceAtLeast(1)).coerceAtMost(.9f))
+                    scopes+=owner.scope;n++;if(n%128==0&&cancelled())throw kotlinx.coroutines.CancellationException("Import cancelled");if(n%128==0)onProgress((n.toFloat()/preview.counts.values.sum().coerceAtLeast(1)).coerceAtMost(.9f))
                     when(type){
                         "phone_list"->{val key=owner.scope to o.str("pid",64);requireFile(phoneLists.put(key,o)==null,"Duplicate phone playlist ID")}
                         "phone_song"->{val key=owner.scope to o.str("pid",64);val songs=phoneSongs.getOrPut(key){mutableListOf()};requireFile(songs.size<5000,"Phone playlist exceeds 5,000 rows");songs+=track(owner,o,"youtube:"+o.str("id"))}
@@ -213,3 +214,6 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
     private fun track(owner:ImportOwner,o:JsonObject,id:String,local:Boolean=false)=TrackRecord(owner.scope,id,o.str("title"),o.str("artist"),o.str("album"),o.number("dur")?:0,
         sourceKind=if(local)"local" else "youtube",available=!local,artworkUrl=o.str("artwork",512).ifBlank{null},artistId=o.str("artistId",64).ifBlank{null},albumId=o.str("albumId",64).ifBlank{null},addedMs=0,isEpisode=!o.flag("music",true))
 }
+
+/** Android's words for a file from a later schema (LocalDataTransferScreen, this_file_was_made_by_a_newer). */
+const val NEWER_BACKUP="This file was made by a newer version of Riff. Update Riff to import it."

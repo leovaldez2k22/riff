@@ -41,12 +41,13 @@ internal fun HostContext.exportDesktopBackup(file:File){
     val data=library?:run{mutableState.value=snapshot.copy(dataTransfer=DataTransferState(message="Library storage is unavailable"));return}
     val records=backupExportDeviceRecords()
     mutableState.value=snapshot.copy(dataTransfer=DataTransferState(busy=true,message="Exporting backup…"))
-    tracked{scope.launch(Dispatchers.IO){
+    transferStop.set(false)
+    transferJob=tracked{scope.launch(Dispatchers.IO){
         try{
             require(!file.canonicalFile.toPath().startsWith(directory.canonicalFile.toPath())){"Choose a destination outside application storage"}
             val result=DesktopBackupExporter(data.store,records).export(file)
             enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=DataTransferState(progress=1f,message="Export saved. Audio files and account sign-in are not included.",exportResult=result))}
         }catch(_:CancellationException){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=DataTransferState(message="Export cancelled. No backup was replaced."))}}
-        catch(_:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=DataTransferState(message="Export failed. No backup was replaced. Check the destination and try again."))}}
+        catch(_:Exception){enqueue{if(snapshot.running)mutableState.value=snapshot.copy(dataTransfer=DataTransferState(message=if(transferStop.get())"Export cancelled. No backup was replaced." else "Export failed. No backup was replaced. Check the destination and try again."))}}
     }}
 }
