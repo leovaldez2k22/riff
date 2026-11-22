@@ -40,7 +40,7 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
                 publish{view->view.copy(refreshing=false,message=null,pages=results.mapValues{(_,cards)->if(cards.isEmpty())PageState.Empty else PageState.Ready(cards)})}
             }catch(c:CancellationException){throw c}catch(e:Exception){
                 if(!current())return@launch
-                if(e is MusicSessionRefused){musicSessions.expire(token);return@launch}
+                if(e is MusicSessionRefused)accountRuntime.checkSession(token, forced = true)
                 publish{view->view.copy(refreshing=false,message="Could not finish refreshing your account library. Showing available items; try again.",pages=view.pages.mapValues{(_,page)->if(page==PageState.Loading)PageState.Failed("Account items could not be loaded",true)else page})}
             }
         }

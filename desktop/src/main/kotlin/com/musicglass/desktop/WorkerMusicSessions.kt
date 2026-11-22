@@ -39,7 +39,7 @@ internal class WorkerMusicSessions(private val create:(MusicSession)->AccountAud
     }
     override fun close(){synchronized(guard){try{client?.close()}finally{client=null;session=null;sequence++}}}
 }
-internal class AccountAudioExpired(val scope:String,val sessionSequence:Long):AudioOperationException("ACCOUNT_SESSION_EXPIRED","Music session expired; reconnect to continue",java.io.IOException("Session refused"))
+internal class AccountAudioExpired(val scope:String,val sessionSequence:Long):AudioOperationException("ACCOUNT_SESSION_EXPIRED","YouTube Music refused the playback request",java.io.IOException("Session refused"))
 internal class AccountAudioUnavailable:AudioOperationException("ACCOUNT_SESSION_REQUIRED","Connect the source's Music account to play this track",java.io.IOException("Session unavailable"))
 
 internal class AccountAudioSourceFailure(cause:Throwable):AudioOperationException("SOURCE_IO_FAILED","The account audio source could not be read",cause)

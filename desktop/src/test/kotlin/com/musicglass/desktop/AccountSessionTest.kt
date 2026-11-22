@@ -47,13 +47,72 @@ class AccountSessionTest {
             assertEquals(owner,b.token.value.scope);assertEquals(SessionProblem.Corrupt,assertIs<AccountState.Expired>(b.state.value).reason);assertEquals("keep",guest.readText())
         }finally{dir.deleteRecursively()}
     }
-    @Test fun refusedAndOfflineRestoresAreVisibleAndRetainTheOwner():Unit=runBlocking {
-        for((reply,reason) in listOf(MusicProbeResult.Refused to SessionProblem.Refused,MusicProbeResult.Unverified to SessionProblem.Unverified)) {
-            val a=AccountSessionCoordinator();val vault=FakeMusicVault();val first=DesktopMusicSessions(File("unused"),a,vault,acceptingMusicProbe);assertTrue(first.accept(fakeMusicSession()))
-            val b=AccountSessionCoordinator();val restored=DesktopMusicSessions(File("unused"),b,vault,MusicSessionProbe{reply});restored.restore()
-            assertEquals(a.token.value.scope,b.token.value.scope);assertEquals(reason,assertIs<AccountState.Expired>(b.state.value).reason);assertNull(restored.lease());assertTrue(vault.values.isNotEmpty())
+    @Test fun refusalExpiresAndOfflineRestoreStaysSignedInWithTheSameOwner(): Unit = runBlocking {
+        val a = AccountSessionCoordinator()
+        val vault = FakeMusicVault()
+        DesktopMusicSessions(File("unused"), a, vault, acceptingMusicProbe).accept(fakeMusicSession())
+        for (reply in listOf(MusicProbeResult.Refused, MusicProbeResult.Unverified)) {
+            val b = AccountSessionCoordinator()
+            val restored = DesktopMusicSessions(File("unused"), b, vault, MusicSessionProbe { reply })
+            restored.restore()
+            assertEquals(a.token.value.scope, b.token.value.scope)
+            if (reply == MusicProbeResult.Refused) {
+                assertEquals(SessionProblem.Refused, assertIs<AccountState.Expired>(b.state.value).reason)
+                assertNull(restored.lease())
+            } else {
+                assertEquals(AccountState.SignedIn(fakeMusicProfile), b.state.value)
+                assertNotNull(restored.lease())
+            }
+            assertTrue(vault.values.isNotEmpty())
         }
     }
+
+    @Test fun returnsProbeAtSixHoursAndUnauthorizedWaitsThirtySeconds(): Unit = runBlocking {
+        val accounts = AccountSessionCoordinator()
+        var now = 0L
+        val checks = mutableListOf<Long>()
+        var reply: MusicProbeResult = MusicProbeResult.Accepted(fakeMusicProfile)
+        val sessions = DesktopMusicSessions(File("unused"), accounts, FakeMusicVault(),
+            MusicSessionProbe { checks += now; reply }, healthClock = { now }, healthWait = { now += it })
+        assertTrue(sessions.accept(fakeMusicSession()))
+        val token = accounts.token.value
+        reply = MusicProbeResult.Unverified
+        now = 6 * 60 * 60_000L - 1
+        assertNull(sessions.recheck(token))
+        now++
+        assertEquals(MusicProbeResult.Unverified, sessions.recheck(token))
+        assertEquals(AccountState.SignedIn(fakeMusicProfile), accounts.state.value)
+        assertEquals(token, accounts.token.value)
+        reply = MusicProbeResult.Refused
+        assertEquals(MusicProbeResult.Refused, sessions.recheck(token, forced = true))
+        assertEquals(listOf(0L, 21_600_000L, 21_630_000L), checks)
+        assertEquals(SessionProblem.Refused, assertIs<AccountState.Expired>(accounts.state.value).reason)
+        assertEquals(token.scope, accounts.token.value.scope)
+        assertNull(sessions.lease())
+    }
+
+    @Test fun lateRefusalCannotExpireAReplacementSession(): Unit = runBlocking {
+        val accounts = AccountSessionCoordinator()
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        val sessions = DesktopMusicSessions(File("unused"), accounts, FakeMusicVault(), MusicSessionProbe {
+            if (++calls == 2) {
+                entered.complete(Unit)
+                release.await()
+                MusicProbeResult.Refused
+            } else MusicProbeResult.Accepted(fakeMusicProfile)
+        }, healthWait = {})
+        assertTrue(sessions.accept(fakeMusicSession("old")))
+        val old = accounts.token.value
+        val late = async { sessions.recheck(old, forced = true) }
+        entered.await()
+        assertTrue(sessions.accept(fakeMusicSession("new")))
+        release.complete(Unit)
+        assertNull(late.await())
+        assertEquals(musicScopeFor("new"), sessions.lease()?.token?.scope)
+    }
+
     @Test fun pointerFailureCannotPublishSignInAndLegacyOAuthStaysDisabled():Unit=runBlocking {
         val a=AccountSessionCoordinator();val vault=FakeMusicVault().apply{failPointer=true}
         assertFailsWith<IllegalStateException>{DesktopMusicSessions(File("unused"),a,vault,acceptingMusicProbe).accept(fakeMusicSession())}

@@ -3,7 +3,7 @@ package com.musicglass.desktop
 import com.musicglass.data.Scopes
 import kotlinx.coroutines.CancellationException
 
-internal class MusicSessionRefused:java.io.IOException("YouTube Music session expired")
+internal class MusicSessionRefused:java.io.IOException("YouTube Music refused the request")
 internal interface MusicFeedClient:AutoCloseable {
     suspend fun readFeed(command:DesktopCommand.BrowseProvider):DesktopCatalogPage
     suspend fun readLibrary(command:DesktopCommand.BrowseProvider):DesktopCatalogPage=readFeed(command)

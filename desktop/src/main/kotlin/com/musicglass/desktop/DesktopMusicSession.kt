@@ -51,13 +51,24 @@ internal class MusicSessionLease(val token:AccountToken,val session:MusicSession
 /** Owns sealed cookies and active pointer, not the future WebView surface. All production acquisition is explicit. */
 internal class DesktopMusicSessions(directory:File,private val accounts:AccountSessionCoordinator,
     private val vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),
-    private val probe:MusicSessionProbe=DesktopMusicSessionProbe(),private val clearBrowser:suspend()->Unit={}) :AutoCloseable {
+    private val probe:MusicSessionProbe=DesktopMusicSessionProbe(),private val clearBrowser:suspend()->Unit={},
+    private val healthClock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val healthWait: suspend (Long) -> Unit = { delay(it) }) :AutoCloseable {
     @Volatile internal var quiesce:suspend()->Unit={}
     @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
     @Volatile private var credential:MusicSession?=null
     @Volatile private var activeScope:String?=null
     private var profile:AccountProfile?=null
+    private var lastCheck: Long? = null
+    private val healthProbeGate = Mutex()
+
+    private suspend fun verify(session: MusicSession): MusicProbeResult =
+        try { probe.verify(session) }
+        catch (cancel: CancellationException) { throw cancel }
+        catch (failure: Exception) {
+            if (musicAuthenticationRefusal(failure)) MusicProbeResult.Refused else MusicProbeResult.Unverified
+        }
     fun lease(expected:AccountToken=accounts.token.value):MusicSessionLease? {
         if(retiring)return null
         val secret=credential?:return null
@@ -67,7 +78,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     fun cancelAttempt(){operation.incrementAndGet()}
     suspend fun accept(candidate:MusicSession,expected:AccountToken=accounts.token.value):Boolean {
         val ticket=operation.incrementAndGet()
-        val result=try{probe.verify(candidate)}catch(c:CancellationException){throw c}catch(_:Exception){MusicProbeResult.Unverified}
+        val result=verify(candidate)
         if(result !is MusicProbeResult.Accepted)return false
         return gate.withLock {
             if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock false
@@ -80,7 +91,7 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 try{vault.store(owner,"cookies",bytes)}finally{bytes.fill(0)}
                 val pointer=buildJsonObject{put("scope",owner);put("profile",result.profile.toSessionJson())}.toString().toByteArray()
                 try{vault.store(Scopes.GUEST,"music_active",pointer)}catch(e:Exception){if(owner!=old)vault.delete(owner,"cookies");throw e}finally{pointer.fill(0)}
-                credential=candidate;activeScope=owner;profile=result.profile
+                credential=candidate;activeScope=owner;profile=result.profile;lastCheck=healthClock()
             }.also{ok->if(ok&&old!=null&&old!=owner)runCatching{vault.delete(old,"cookies")}}
         }
     }
@@ -105,23 +116,59 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             val bytes=checkNotNull(vault.load(owner,"cookies"))
             val stored=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
             check(musicScopeFor(stored.syncId)==owner)
-            val result=probe.verify(stored)
+            val result=verify(stored)
             gate.withLock {
                 if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock
-                if(result is MusicProbeResult.Accepted){accounts.commitMusic(expected,owner,result.profile){credential=stored;activeScope=owner;profile=result.profile}}
-                else {credential=null;activeScope=owner;profile=display;accounts.expireMusic(expected,owner,display,if(result==MusicProbeResult.Refused)SessionProblem.Refused else SessionProblem.Unverified)}
+                if (result == MusicProbeResult.Refused) {
+                    credential = null
+                    activeScope = owner
+                    profile = display
+                    accounts.expireMusic(expected, owner, display, SessionProblem.Refused)
+                } else {
+                    val restoredProfile = (result as? MusicProbeResult.Accepted)?.profile ?: checkNotNull(display)
+                    accounts.commitMusic(expected, owner, restoredProfile) {
+                        credential = stored
+                        activeScope = owner
+                        profile = restoredProfile
+                        lastCheck = healthClock()
+                    }
+                }
             }
         }catch(c:CancellationException){throw c}catch(_:Exception){gate.withLock{if(ticket==operation.get()&&accounts.isCurrent(expected)){credential=null;activeScope=owner;profile=display;accounts.expireMusic(expected,owner,display,SessionProblem.Corrupt)}}}
     }
-    suspend fun expire(expected:AccountToken,reason:SessionProblem=SessionProblem.Refused)=gate.withLock {
-        if(accounts.isCurrent(expected)){retiring=true;try{quiesce()}finally{retiring=false};credential=null;operation.incrementAndGet();accounts.expireMusic(expected,activeScope,profile,reason)}
+    suspend fun recheck(expected: AccountToken, forced: Boolean = false): MusicProbeResult? {
+        if (lease(expected) == null) return null
+        if (forced) healthWait(30_000)
+        return healthProbeGate.withLock {
+            val capture = gate.withLock capture@{
+                val lease = lease(expected) ?: return@capture null
+                val now = healthClock()
+                if (!forced && lastCheck?.let { now - it < 6 * 60 * 60_000L } == true) return@capture null
+                lastCheck = now
+                lease to operation.get()
+            } ?: return@withLock null
+            val (lease, ticket) = capture
+            val result = verify(lease.session)
+            gate.withLock result@{
+                if (!accepts(lease) || operation.get() != ticket) return@result null
+                if (result == MusicProbeResult.Refused) expireLocked(expected, ticket)
+                result
+            }
+        }
     }
-    /** Cookie sessions have no OAuth refresh grant. Recheck the retained sealed session once, without opening a browser. */
-    suspend fun refresh(expected:AccountToken):Boolean {
-        if(!accounts.isCurrent(expected))return false
-        val owner=activeScope?:return false;val bytes=vault.load(owner,"cookies")?:return false
-        val old=try{musicSessionFromBytes(bytes)}finally{bytes.fill(0)}
-        return accept(old,expected)
+
+    private suspend fun expireLocked(expected: AccountToken, ticket: Long) {
+        retiring = true
+        try {
+            quiesce()
+            currentCoroutineContext().ensureActive()
+            if (!accounts.isCurrent(expected) || operation.get() != ticket) return
+            credential = null
+            operation.incrementAndGet()
+            accounts.expireMusic(expected, activeScope, profile, SessionProblem.Refused)
+        } finally {
+            retiring = false
+        }
     }
     suspend fun signOut() {
         operation.incrementAndGet()
