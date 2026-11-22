@@ -155,18 +155,20 @@ class SyncSessionTest {
 
     @Test fun `handoff carries the song, position and queue, and the first device is told to pause`() {
         val linked = Linked(null, null)
-        val state = HandoffState("s2", 61_500, listOf("s1", "s2", "s3"), 1, shuffle = true, repeat = HandoffState.REPEAT_ALL, account = "acc-1")
+        val songs = listOf(SyncSong("s1", "One", "A"), SyncSong("s2", "Two", "B", "https://img/2", 200_000), SyncSong("s3", "Three", "C"))
+        val state = HandoffState(songs, 1, 61_500, shuffle = true, repeat = HandoffState.REPEAT_ALL, account = "acc-1")
         linked.phone.handoff(state)
         assertEquals(state, linked.laptopEvents.next())
         assertEquals("handed_off", linked.phoneEvents.next())
-        try { HandoffState("s9", 0, listOf("s1"), 0); fail() } catch (_: IllegalArgumentException) {}
+        assertEquals("Two", state.song.title)
+        try { HandoffState(songs, 3, 0); fail() } catch (_: IllegalArgumentException) {}
         linked.close()
     }
 
     @Test fun `remote control both ways, now playing, one device plays at a time`() {
         val linked = Linked(null, null)
         val commands = listOf(RemoteCommand.Play, RemoteCommand.Pause, RemoteCommand.Next, RemoteCommand.Previous, RemoteCommand.Seek(42_000),
-            RemoteCommand.PlayOn(listOf("a", "b")), RemoteCommand.AddToQueue(listOf("c")), RemoteCommand.SleepTimer(1_800_000),
+            RemoteCommand.PlayOn(listOf(SyncSong("a", "Song A", "Artist"), SyncSong("b", "Song B", "Artist"))), RemoteCommand.AddToQueue(listOf(SyncSong("c", "Song C", "Artist"))), RemoteCommand.SleepTimer(1_800_000),
             RemoteCommand.SleepTimer(0), RemoteCommand.CallStarted(resumeAfter = true), RemoteCommand.CallEnded)
         commands.forEach(linked.phone::remote)
         commands.forEach { assertEquals(it, linked.laptopEvents.next()) }
