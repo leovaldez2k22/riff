@@ -10,7 +10,10 @@ internal object MusicDiskCache {
     @Volatile private var instance:SimpleCache?=null
     /** Whether the cache is open; the removal rules act only then, so they never open it themselves (or in a JVM test). */
     val isOpen get()=instance!=null
-    fun get(context:Context):SimpleCache=instance ?: synchronized(this) {instance ?: File(context.cacheDir,"audio-cache-v1").let {dir->SimpleCache(dir,FreeSpaceCacheEvictor(dir),StandaloneDatabaseProvider(context.applicationContext))}.also {instance=it}}
+    /** The open cache's evictor, which stage 3 feeds play counts. */
+    @Volatile var evictor:FreeSpaceCacheEvictor?=null; private set
+    fun get(context:Context):SimpleCache=instance ?: synchronized(this) {instance ?: File(context.cacheDir,"audio-cache-v1").let {dir->
+        val chosen=FreeSpaceCacheEvictor(dir);evictor=chosen;SimpleCache(dir,chosen,StandaloneDatabaseProvider(context.applicationContext))}.also {instance=it}}
     fun audioFactory(context:Context,upstream:androidx.media3.datasource.DataSource.Factory):androidx.media3.datasource.cache.CacheDataSource.Factory {
         val cache=get(context)
         return androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)
@@ -68,7 +71,11 @@ internal object MusicDiskCache {
     }
     /** Cache reduction stage 0: names a song's entry (scope, track, quality) when its stream index entry is written. */
     fun tag(context:Context,cacheKey:String,scope:String,trackId:String,quality:String)=tagCacheEntry(get(context),cacheKey,scope,trackId,quality)
-    fun markHeard(context:Context,scope:String,trackId:String)=markCacheHeard(get(context),scope,trackId)
+    /** Heard is a counted play: stage 3 moves the song's audio up the floor's order too, unless history is off. */
+    fun markHeard(context:Context,scope:String,trackId:String):Int {
+        if(historyEnabled(context)) evictor?.played(scope,trackId)
+        return markCacheHeard(get(context),scope,trackId)
+    }
     fun entries(context:Context)=listCacheEntries(get(context),index(context).byCacheKey())
     fun remove(context:Context,entries:List<CacheEntryInfo>)=removeCacheEntries(get(context),index(context),entries)
     /** The census event line; reads download folders, so call it on I/O. */
@@ -81,25 +88,3 @@ internal object MusicDiskCache {
 
 /** What the music cache and Sing's store leave free on the phone (owner, 9 November 2026: no size cap, only this). */
 internal const val CACHE_KEEP_FREE_BYTES = 2L * 1024 * 1024 * 1024
-
-/**
- * The music cache's evictor: no size limit (owner, 9 November 2026), but the oldest-played audio goes first whenever
- * the phone would have less than [CACHE_KEEP_FREE_BYTES] free, so the cache can never fill it. Least recently used,
- * as Media3's own size-limited evictor orders it.
- */
-@androidx.annotation.OptIn(markerClass=[androidx.media3.common.util.UnstableApi::class])
-internal class FreeSpaceCacheEvictor(private val dir:File,private val keepFree:Long=CACHE_KEEP_FREE_BYTES,
-    private val free:()->Long={dir.usableSpace}):androidx.media3.datasource.cache.CacheEvictor {
-    private val spans=java.util.TreeSet<androidx.media3.datasource.cache.CacheSpan> {a,b->
-        if(a.lastTouchTimestamp==b.lastTouchTimestamp) a.compareTo(b) else a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp)}
-    override fun requiresCacheSpanTouches()=true
-    override fun onCacheInitialized() {}
-    override fun onStartFile(cache:androidx.media3.datasource.cache.Cache,key:String,position:Long,length:Long) {evict(cache,maxOf(length,0L))}
-    override fun onSpanAdded(cache:androidx.media3.datasource.cache.Cache,span:androidx.media3.datasource.cache.CacheSpan) {spans.add(span);evict(cache,0)}
-    override fun onSpanRemoved(cache:androidx.media3.datasource.cache.Cache,span:androidx.media3.datasource.cache.CacheSpan) {spans.remove(span)}
-    override fun onSpanTouched(cache:androidx.media3.datasource.cache.Cache,oldSpan:androidx.media3.datasource.cache.CacheSpan,newSpan:androidx.media3.datasource.cache.CacheSpan) {
-        onSpanRemoved(cache,oldSpan);onSpanAdded(cache,newSpan)}
-    private fun evict(cache:androidx.media3.datasource.cache.Cache,needed:Long) {
-        while(spans.isNotEmpty() && free()-needed<keepFree) cache.removeSpan(spans.first())
-    }
-}
