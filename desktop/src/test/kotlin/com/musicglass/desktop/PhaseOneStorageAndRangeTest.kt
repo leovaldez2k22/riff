@@ -50,7 +50,7 @@ class PhaseOneStorageAndRangeTest {
             }
             truncate=true
             assertFailsWith<java.io.EOFException>{HttpRangeByteSource(uri,emptyMap(),directory)}
-            assertTrue(directory.listFiles()!!.isEmpty(),"Failed source leaked its temporary media file")
+            assertTrue(directory.walk().none{it.isFile},"Failed source leaked its temporary media file") // audit W9: in its worker's scratch folder
         } finally {server.stop(0);directory.deleteRecursively()}
     }
     @Test fun descriptorsRejectExpiringUrlsAndTrackRealFileChanges() {
@@ -116,7 +116,7 @@ class PhaseOneStorageAndRangeTest {
             val start=System.nanoTime()
             assertFailsWith<java.io.IOException>{HttpRangeByteSource(URI("http://127.0.0.1:${server.address.port}/stall"),emptyMap(),directory,requestBudget=java.time.Duration.ofMillis(300))}
             assertTrue(System.nanoTime()-start<1_000_000_000L,"A stalled response body outlived its request budget")
-            assertTrue(directory.listFiles()!!.isEmpty())
+            assertTrue(directory.walk().none{it.isFile})
         }finally{server.stop(0);directory.deleteRecursively()}
     }
 }

@@ -29,7 +29,8 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
             val file=File(directory,"${java.util.UUID.randomUUID()}.lease")
             val channel=FileChannel.open(file.toPath(),CREATE_NEW,READ,WRITE)
             try{result=Triple(file,channel,channel.lock())}catch(error:Throwable){channel.close();file.delete();throw error}
-            evict()
+            // Audit W8 (22 November 2026): a failed eviction left this lease locked, pinning the folder, with no owner.
+            try{evict()}catch(error:Throwable){result?.third?.runCatching{release()};channel.close();file.delete();throw error}
         }}
         leaseFile=result!!.first;leaseChannel=result!!.second;lease=result!!.third
     }
@@ -53,8 +54,10 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
     fun write(index:Long,total:Long,bytes:ByteArray)=synchronized(GUARD){global{
         require(index in 0..511&&total in 1..134217728&&bytes.size==minOf(262144L,total-index*262144).toInt())
         read(index)?.let{check(it.total==total&&it.bytes.contentEquals(bytes)){"Cached media representation changed"};return@global}
-        evict()
-        val used=used()
+        // Audit O1 (22 November 2026): every write walked the whole cache twice. The size is now counted as it grows,
+        // walked again every [RECOUNT_NANOS], and eviction runs only when the cache nears its limit.
+        var used=knownUsed()
+        if(used>budget(used)-4*1024*1024){evict();used=knownUsed()}
         if(used+bytes.size+88>budget(used))return@global
         val target=File(directory,"$index.block");val temporary=File(directory,"${java.util.UUID.randomUUID()}.tmp")
         try{
@@ -65,9 +68,16 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
                 val data=ByteBuffer.wrap(bytes);while(data.hasRemaining())channel.write(data);channel.force(true)
             }
             Files.move(temporary.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING)
+            counted[root.path]?.let{counted[root.path]=it.first+bytes.size+88 to it.second}
         }finally{temporary.delete()}
     }}
     private fun used():Long=root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sumOf{dir->dir.listFiles().orEmpty().sumOf{it.length()}}
+    /** The cache's size, from the running count when it is recent; the caller holds [GUARD]. */
+    private fun knownUsed():Long {
+        val now=System.nanoTime()
+        counted[root.path]?.let{(bytes,at)->if(now-at<RECOUNT_NANOS)return bytes}
+        return used().also{counted[root.path]=it to now}
+    }
     private fun evict(){
         var size=used()
         val limit=budget(size)
@@ -87,6 +97,7 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
                 override fun postVisitDirectory(dir:Path,error:IOException?):FileVisitResult{if(error!=null)throw error;Files.delete(dir);return FileVisitResult.CONTINUE}
             });size-=bytes
         }
+        counted[root.path]=size to System.nanoTime()
     }
     private fun <T> global(action:()->T):T {
         FileChannel.open(File(root,"cache.lock").toPath(),CREATE,READ,WRITE).use{channel->
@@ -95,5 +106,10 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         }
     }
     override fun close()=synchronized(GUARD){lease.release();leaseChannel.close();leaseFile.delete();Unit}
-    companion object{private val GUARD=Any()}
+    companion object{
+        private val GUARD=Any()
+        /** Each cache root's size and when it was last walked; guarded by [GUARD]. */
+        private val counted=HashMap<String,Pair<Long,Long>>()
+        private const val RECOUNT_NANOS=30_000_000_000L
+    }
 }

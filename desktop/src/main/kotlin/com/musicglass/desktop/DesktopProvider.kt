@@ -220,7 +220,8 @@ internal class DesktopProvider(
             })
         } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
             cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,aheadLimitMs={if(policy().dataSaver)DATA_SAVER_AHEAD_MS else null},refreshLease={
-            val renewed=runBlocking{resolve(videoId)}
+            // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
+            val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
         })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb)}
