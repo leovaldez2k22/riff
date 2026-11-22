@@ -55,7 +55,7 @@ import com.musicglass.data.PageState
                             empty.heading(chips.getOrNull(selected)?.takeIf{selected>0}),empty.line,empty.button,onEndLink,
                             alignStart=true)}
                         PageState.NotFound->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
-                        is PageState.Failed->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
+                        is PageState.Failed->Box(edge){RiffFailedPage(state,title,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
                         is PageState.Unsupported->Box(edge){RiffFailedState(title,false,{dispatch(retry)},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))})}
                         is PageState.Ready->{
                             if(state.cached)RiffText("Showing cached results",color=RiffColors.muted,modifier=edge)

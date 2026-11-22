@@ -17,7 +17,7 @@ internal fun collectionScreenState(snapshot:HostSnapshot,catalog:DesktopCatalog,
         PageState.Loading->{CollectionSkeleton();return true}
         PageState.NotFound,PageState.Empty->{RiffEmptyState(RiffIcons.Library,"This collection is empty",
             "Songs added to it appear here.","Open Library",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library))});return true}
-        is PageState.Failed->{RiffFailedState("this collection",false,{dispatch(DesktopCommand.LocalCollectionPage(state.offset))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))});return true}
+        is PageState.Failed->{RiffFailedPage(page,"this collection",{dispatch(DesktopCommand.LocalCollectionPage(state.offset))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))});return true}
         is PageState.Unsupported->{RiffFailedState("this collection",false,{dispatch(DesktopCommand.LocalCollectionPage(state.offset))},{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Account))});return true}
         is PageState.Ready->return false
     }

@@ -26,7 +26,8 @@ sealed interface PageState<out T> {
     data object Loading:PageState<Nothing>
     data object Empty:PageState<Nothing>
     data class Ready<T>(val items:List<T>,val cursor:String?=null,val cached:Boolean=false):PageState<T>
-    data class Failed(val message:String,val retryable:Boolean):PageState<Nothing>
+    /** [offline]: the network itself was unreachable (Feature 28), so the page offers Downloads rather than Retry. */
+    data class Failed(val message:String,val retryable:Boolean,val offline:Boolean=false):PageState<Nothing>
     data object NotFound:PageState<Nothing>
     data class Unsupported(val reason:String):PageState<Nothing>
 }

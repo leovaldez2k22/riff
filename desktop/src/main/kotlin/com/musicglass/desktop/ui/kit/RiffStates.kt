@@ -67,7 +67,9 @@ internal fun RiffEmptyState(icon: ImageVector, heading: String, line: String, bu
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffIcon(icon, tint = RiffColors.muted, modifier = Modifier.size(RiffDesktop.iconTarget))
             RiffText(heading, style = RiffText.sectionHeading.copy(fontSize = RiffHome.shelfTitle))
-            RiffText(line, style = RiffText.body, color = RiffColors.muted, maxLines = 3)
+            // Feature 28 gallery: a wrapped line sat left-aligned under the centred heading; Android centres both.
+            RiffText(line, style = RiffText.body, color = RiffColors.muted, maxLines = 3,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             RiffButton(button, onButton)
         }
     }
@@ -87,6 +89,16 @@ internal fun RiffFailedState(what: String, accountProblem: Boolean, onRetry: () 
         if (accountProblem) "Sign in" else "Retry", if (accountProblem) onSignIn else onRetry, modifier)
 }
 
+/**
+ * Feature 28: a page that failed because the machine has no network shows the offline state and leads to Downloads,
+ * as Android's network-backed screens do; any other failure keeps Retry.
+ */
+@Composable
+internal fun RiffFailedPage(failure: PageState.Failed, what: String, onRetry: () -> Unit, onDownloads: () -> Unit,
+    onSignIn: () -> Unit, modifier: Modifier = Modifier) {
+    if (failure.offline) RiffOfflineState(onDownloads, modifier) else RiffFailedState(what, false, onRetry, onSignIn, modifier)
+}
+
 /** R4.22 (M59): one of loading, empty or the real content, cross-fading from the skeleton. */
 @Composable
 internal fun <T> RiffPageState(state: PageState<T>, loading: @Composable () -> Unit, empty: @Composable () -> Unit,
@@ -97,7 +109,7 @@ internal fun <T> RiffPageState(state: PageState<T>, loading: @Composable () -> U
         when (state) {
             PageState.Loading -> loading()
             PageState.Empty, PageState.NotFound -> empty()
-            is PageState.Failed -> RiffFailedState("this page", accountProblem = false, {}, {}, modifier)
+            is PageState.Failed -> if (state.offline) RiffOfflineState({}, modifier) else RiffFailedState("this page", accountProblem = false, {}, {}, modifier)
             is PageState.Unsupported -> RiffFailedState("this page", false, {}, {}, modifier)
             is PageState.Ready -> content(state.items)
         }

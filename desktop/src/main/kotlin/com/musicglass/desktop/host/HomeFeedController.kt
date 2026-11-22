@@ -85,7 +85,7 @@ internal class HomeFeedController(private val host:HostContext) {
                 if(error is MusicSessionRefused&&lease!=null){musicSessions.expire(token);return@launch}
                 val page=saved()
                 if(page!=null)publish(page,true)
-                else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("Home feed unavailable (${error.javaClass.simpleName})",true))}
+                else enqueue{if(current())mutableState.value=snapshot.copy(homeOffline=isOfflineFailure(error),homeFeed=if(error is ProviderUnavailableException)PageState.Unsupported(error.message.orEmpty())else PageState.Failed("Home feed unavailable (${error.javaClass.simpleName})",true,offline=isOfflineFailure(error)))}
             }
         }
     }
