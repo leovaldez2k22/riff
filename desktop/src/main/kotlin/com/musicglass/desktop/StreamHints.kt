@@ -40,9 +40,13 @@ internal class PremiumConfirmations(private val directory: File) {
     @Synchronized fun record(scope: String?) {
         if (scope == null || confirmed(scope)) return
         val values = read().apply { setProperty("premium:$scope", "true") }
-        directory.mkdirs()
         val temp = File(directory, "stream-quality.properties.tmp")
-        temp.outputStream().use { values.store(it, "Premium formats served per account scope; no credentials") }
-        java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        // Pass E (23 November 2026): this runs inside a stream lookup. A folder it cannot write (disk full, locked) only
+        // means Premium is asked for later, so the failure is dropped rather than failing the song that resolved.
+        runCatching {
+            directory.mkdirs()
+            temp.outputStream().use { values.store(it, "Premium formats served per account scope; no credentials") }
+            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        }.onFailure { temp.delete() }
     }
 }
