@@ -28,7 +28,8 @@ internal class DesktopProvider(
     /** Explicit test backend; production always uses the real extractor below. */
     private val extractOverride:(suspend (String,AudioQuality)->ExtractedStream?)?=null,
     private val musicSession:MusicSession?=null,
-    engine:io.ktor.client.engine.HttpClientEngine?=null
+    engine:io.ktor.client.engine.HttpClientEngine?=null,
+    private val lookupDeadlineMs:Long=STREAM_LOOKUP_DEADLINE_MS
 ) : MusicFeedClient,AccountMutationClient {
     private val json = Json { ignoreUnknownKeys = true;encodeDefaults=true }
     private val originalAudioTransport=DesktopOriginalAudioTransport(engine?:CIO.create{})
@@ -77,12 +78,13 @@ internal class DesktopProvider(
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
     }
     suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download))
-    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=try{withTimeout(90000){
+    private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality):ExtractedStream=try{withTimeout(lookupDeadlineMs){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
         (if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
             cipher.initialize();extractor.extract(videoId,hints=ContentHints(),audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source")
-    }}catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
+    }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
+    catch(c:CancellationException){throw c}catch(e:Exception){if(musicSession!=null&&musicAuthenticationRefusal(e))throw MusicSessionRefused();throw e}
     suspend fun suggestions(query:String):SearchSuggestions=withContext(Dispatchers.IO){withTimeout(15000){
         require(query.length in 1..100)
         val response=tube.getSearchSuggestions(YouTubeClient.WEB_REMIX,query,false)
@@ -290,3 +292,11 @@ internal object DesktopProviderProbe {
 internal const val CACHE_KEEP_FREE_BYTES = 2L * 1024 * 1024 * 1024
 /** Data saver loads at most this far ahead of the play position, as the phone does. */
 internal const val DATA_SAVER_AHEAD_MS = 60_000L
+
+internal const val STREAM_LOOKUP_DEADLINE_MS=90_000L
+/**
+ * Parity with Android's ProviderStreamResolver (Q18-103, audited 22 November 2026): a lookup past its deadline is a
+ * network failure. withTimeout ends in a CancellationException, which every caller takes for its own release and
+ * passes on silently, so a lookup that hung offline left the song loading for good.
+ */
+internal class StreamLookupTimeoutException(ms:Long):java.io.IOException("Stream lookup took longer than $ms ms")
