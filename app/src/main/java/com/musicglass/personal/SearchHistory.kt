@@ -145,6 +145,17 @@ internal class SearchHistory internal constructor(context:Context,private val di
         return merged.second
     }
 
+    /** Removes [query] from [ownerKey]'s stored searches, ignoring case. For Wi-Fi sync, which removes on any owner. */
+    @SuppressLint("UseKtx","ApplySharedPref")
+    suspend fun removeStored(ownerKey:String,query:String):Boolean {
+        val done=withContext(disk) {
+            val own=readQueries(prefs.getString(searchKey(ownerKey),null));val kept=own.filterNot {it.equals(query,true)}
+            kept.size==own.size || prefs.edit().putString(searchKey(ownerKey),JSONArray(kept).toString()).commit()
+        }
+        if(done && ownerKey==owner && loaded) entries=entries.filterNot {it.equals(query,true)}
+        return done
+    }
+
     @SuppressLint("UseKtx","ApplySharedPref")
     suspend fun deleteLegacy():Boolean=withContext(disk) {prefs.edit().remove(LEGACY_SEARCH_KEY).commit()}
 }

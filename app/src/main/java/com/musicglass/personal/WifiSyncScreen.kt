@@ -62,6 +62,7 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     var forgetting by remember { mutableStateOf<PairedLaptop?>(null) }
     var testing by remember { mutableStateOf<PairedLaptop?>(null) }
     var tested by remember { mutableStateOf<SyncTestResult?>(null) }
+    var syncing by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(context) {
         val discovery = WifiSyncDiscovery(context) { found = it }
@@ -112,7 +113,7 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
         FrostedAlertDialog(onDismissRequest = { forgetting = null }, title = { Text(string(R.string.wifi_sync_forget_title, laptop.name)) },
             text = { Text(string(R.string.wifi_sync_forget_detail)) },
             confirmButton = { TextButton(modifier = Modifier.testTag("wifi_sync_forget_confirm"), onClick = {
-                store.forget(laptop.id); forgetting = null; revision++; uiHaptic(HapticCue.Confirm)
+                store.forget(laptop.id); phoneSyncLog(context).forgetPeer(laptop.id); forgetting = null; revision++; uiHaptic(HapticCue.Confirm)
             }) { Text(string(R.string.wifi_sync_forget), color = Pink) } },
             dismissButton = { TextButton({ forgetting = null }) { Text(string(R.string.cancel)) } })
     }
@@ -161,6 +162,18 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                         BentoHelp(string(R.string.wifi_sync_laptop_detail, whenText(laptop.connectedAt), whenText(laptop.syncedAt)))
                         Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                             TextButton({ uiHaptic(); testing = laptop }, modifier = Modifier.testTag("wifi_sync_test_${laptop.id}")) { Text(string(R.string.wifi_sync_test)) }
+                            TextButton(enabled = syncing == null, modifier = Modifier.testTag("wifi_sync_now_${laptop.id}"), onClick = {
+                                uiHaptic(); syncing = laptop.id
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        try { Result.success(syncWithLaptop(store, laptop, found.firstOrNull { it.id == laptop.id }, phoneSyncStore(context))) }
+                                        catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) }
+                                    }
+                                    syncing = null; revision++
+                                    result.onSuccess { uiHaptic(HapticCue.Confirm); onNotice(string(R.string.wifi_sync_synced, laptop.name)) }
+                                        .onFailure { uiHaptic(HapticCue.Reject); onNotice(wifiSyncProblem(it)) }
+                                }
+                            }) { Text(string(if (syncing == laptop.id) R.string.wifi_sync_syncing else R.string.wifi_sync_now)) }
                             TextButton({ uiHaptic(); forgetting = laptop }, modifier = Modifier.testTag("wifi_sync_forget_${laptop.id}")) { Text(string(R.string.wifi_sync_forget)) }
                         }
                     }

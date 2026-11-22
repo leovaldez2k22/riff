@@ -1410,6 +1410,9 @@
     <string name="wifi_sync_test_round_trip">Round trip: %1$d ms</string>
     <string name="wifi_sync_test_last">Last seen %1$s, reached %2$s, checked %3$s</string>
     <string name="wifi_sync_forget">Forget device</string>
+    <string name="wifi_sync_now">Sync now</string>
+    <string name="wifi_sync_syncing">Syncing…</string>
+    <string name="wifi_sync_synced">Synced with %1$s</string>
     <string name="wifi_sync_forget_title">Forget %1$s?</string>
     <string name="wifi_sync_forget_detail">This phone stops connecting to it. To connect again, pair again with a new code.</string>
     <string name="wifi_sync_unreachable">The laptop did not answer. Check that Riff is open on it and on the same Wi-Fi. Some Wi-Fi at colleges, offices and cafés stops devices talking to each other: try your phone\'s hotspot.</string>
