@@ -21,7 +21,7 @@ internal class ProviderCommands(private val host: HostContext) {
                 is DesktopCommand.LoadPublicFeed -> publicFeeds.load(command)
                 DesktopCommand.LoadEncoreMixes -> encoreMixes.load()
                 is DesktopCommand.LoadHome -> homeFeed.load(command.cursor)
-                is DesktopCommand.RefillHomePicks -> homeFeed.refillPicks(command.seed)
+                is DesktopCommand.RefillHomePicks -> homeFeed.refillPicks(command.seed,command.mixes)
                 is DesktopCommand.SelectHomeMood -> {mutableState.value=snapshot.copy(homeMood=command.mood);homeFeed.load(null)}
                 is DesktopCommand.OpenYouTubeLink -> openLink(command.text)
                 is DesktopCommand.SetSearchSuggestions -> {

@@ -24,6 +24,18 @@ class HomePicksRefillTest {
         assertEquals("pick1aaaaaa", quickPicksSeed(picks))
     }
 
+    /** Owner, 22 November 2026: Song mixes and other shelves no longer repeat speed dial's songs, nor a song's own mix. */
+    @Test fun otherShelvesLeaveOutWhatSpeedDialShows() {
+        val mixes = ProviderHomeSection("Song mixes", (1..6).map { song("pick${it}aaaaaa") })
+        assertTrue(isSongMixesShelf(mixes) && !isPicksShelf(mixes))
+        val speed = mixes.cards.take(4)
+        assertEquals(mixes.cards.drop(4) + song("radio1aaaaa"), withoutSpeedDialSongs(mixes, speed, listOf(song("radio1aaaaa")))!!.cards.take(3))
+        val mix = ProviderHomeCard("Mix", "Mix", null, browseId = "RDAMVMpick1aaaaaa", kind = CatalogKind.Playlist)
+        val other = ProviderHomeSection("Albums for you", listOf(mix, ProviderHomeCard("Album", "", null, browseId = "MPREb_x", kind = CatalogKind.Album)))
+        assertEquals(listOf("Album"), withoutSpeedDialRepeats(other, speed)!!.cards.map { it.title }, "a speed dial song's own mix is left out")
+        assertNull(withoutSpeedDialRepeats(ProviderHomeSection("Again", speed), speed), "nothing left: no shelf")
+    }
+
     @Test fun theHostFetchesTheRadioOncePerSeed() {
         val directory = kotlin.io.path.createTempDirectory("riff-picks-refill-").toFile()
         val asked = CopyOnWriteArrayList<DesktopCommand.BrowseProvider>()
