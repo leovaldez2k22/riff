@@ -63,6 +63,14 @@ class EncoreRepositoryTest {
         assertEquals(emptySet<String>(), history.artistSongs("owner", listOf("UCnobody")))
     }
 
+    @Test fun theCacheRankCountsEachSongsPlaysSinceADay() {
+        play("2026-07-01", 9, "songAAAAAAA", "Queen", 3)
+        play("2026-10-01", 9, "songAAAAAAA", "Queen", 3); play("2026-10-02", 9, "songAAAAAAA", "Queen", 3)
+        play("2026-10-02", 10, "songBBBBBBB", "Queen", 3)
+        assertEquals(mapOf(("owner" to "songAAAAAAA") to 2, ("owner" to "songBBBBBBB") to 1), repo.songPlaysSince("2026-09-01"))
+        assertEquals(emptyMap<Pair<String, String>, Int>(), repo.songPlaysSince("2026-11-01"))
+    }
+
     @Test fun yourHistoryWithASongCountsAllOfItAndRanksItThisYear() {
         play("2026-08-03", 9, "songAAAAAAA", "Queen", 10)
         play("2026-10-01", 9, "songAAAAAAA", "Queen", 20); play("2026-10-02", 9, "songAAAAAAA", "Queen", 5)

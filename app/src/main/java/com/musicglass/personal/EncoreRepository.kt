@@ -192,6 +192,10 @@ private fun encoreGroup(kind: String) = if (kind == EncoreKind.ARTIST) "lower(ti
  */
 internal class EncoreRepository(private val db: LibraryStateDb, private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val genres: ((List<String>) -> Map<String, List<String>>)? = null) {
+    /** Plays per song (scope, YouTube id) on or after [day], for the cache's play-count rank (cache reduction stage 3). */
+    fun songPlaysSince(day: String): Map<Pair<String, String>, Int> =
+        db.readableDatabase.rawQuery("SELECT scope,key,SUM(plays) FROM stats_daily WHERE kind='song' AND day>=? AND key LIKE 'yt:%' GROUP BY scope,key HAVING SUM(plays)>0",
+            arrayOf(day)).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0) to c.getString(1).removePrefix("yt:"), c.getInt(2)) } }
 
     private fun scopeIn(scopes: List<String>) = scopes.joinToString(",", "scope IN (", ")") { "?" }
 
