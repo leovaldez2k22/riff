@@ -32,15 +32,13 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     val cached=if(key!=null&&known!=null)repository?.cachedBitmap(known,requestPixels)?.let{key to it}else null
     val loaded by produceState<Pair<String,ImageBitmap>?>(cached,key,repository,requestPixels){
         value=cached
-        if(key!=null&&repository!=null)try{val actual=repository.obtain(track.record()).artworkKey
-            actual?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}
+        if(key!=null&&repository!=null)try{val actual=obtainDecoded(repository,track.record(),requestPixels)?.let{(found,image)->value=key to image;found}
             // Owner, 20 November 2026: a list's thumbnail can be 60 or 120 px, which the player blew up into a blur.
             // A large surface fetches the same picture at its own size and swaps it in.
             val sharp=sharperArtworkUrl(track.artworkUrl,requestPixels)
-            val have=actual?.let{repository.metadata(it)?.width}?:0
-            if(sharp!=null&&have<minOf(requestPixels,SHARP_ARTWORK_PIXELS)){
-                repository.obtain(track.record().copy(artworkKey=null,artworkUrl=sharp)).artworkKey
-                    ?.let{repository.bitmap(it,requestPixels)}?.let{value=key to it}
+            // Audit W13 (22 November 2026): read off the UI thread, and only when a sharper picture exists.
+            if(sharp!=null&&(actual?.let{repository.width(it)}?:0)<minOf(requestPixels,SHARP_ARTWORK_PIXELS)){
+                obtainDecoded(repository,track.record().copy(artworkKey=null,artworkUrl=sharp),requestPixels)?.let{value=key to it.second}
             }
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){ /* keep whatever picture already arrived */ }
     }
@@ -57,10 +55,13 @@ internal val LocalArtworkRepository=staticCompositionLocalOf<ArtworkRepository?>
     val repository=LocalArtworkRepository.current
     val cached=(source?.takeIf{it.matches(ARTWORK_KEY)}?:repository?.knownKey(source))?.let{repository?.cachedBitmap(it,pixels)}
     val loaded by produceState(cached?.let{source to it},source,repository,pixels){
+        // Audit W11 (22 November 2026): a new source starts from its own cached picture. The previous source's picture was
+        // kept, which skipped the load and was then filtered out, leaving a changed avatar or cover blank.
+        value=cached?.let{source to it}
         if(source!=null&&repository!=null&&value==null)try{
             val record=TrackRecord("guest","art:"+com.musicglass.data.SqliteLibraryRepository.digest(source),"Artwork",
                 artworkKey=source.takeIf{it.matches(ARTWORK_KEY)},artworkUrl=source.takeIf{it.startsWith("https://")})
-            repository.obtain(record).artworkKey?.let{repository.bitmap(it,pixels)}?.let{value=source to it}
+            obtainDecoded(repository,record,pixels)?.let{value=source to it.second}
         }catch(cancel:CancellationException){throw cancel}catch(_:Exception){value=null}
     }
     return loaded?.takeIf{it.first==source}?.second
@@ -122,3 +123,16 @@ internal fun Modifier.paintTrackArtwork(image:ImageBitmap?,opacity:State<Float>,
                 dstSize=IntSize(size.width.toInt().coerceAtLeast(1),size.height.toInt().coerceAtLeast(1)),alpha=opacity.value)
         }
     }
+
+/**
+ * The record's cover key and picture. A cached file that will not decode is removed by the repository (audit W12); then
+ * it is obtained once more, which fetches it again, and decoded.
+ */
+internal suspend fun obtainDecoded(repository:ArtworkRepository,record:TrackRecord,pixels:Int):Pair<String,ImageBitmap>? {
+    repeat(2){
+        val key=repository.obtain(record).artworkKey?:return null
+        val image=try{repository.bitmap(key,pixels)}catch(cancel:CancellationException){throw cancel}catch(_:Exception){null}
+        if(image!=null)return key to image
+    }
+    return null
+}
