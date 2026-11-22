@@ -71,6 +71,38 @@ class AccessibilityAuditTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
+    /** Android ScreenTitle marks every page title as a heading; NVDA's H key moves between them (23 November 2026). */
+    @Test fun everyMainPageHasAHeadingForScreenReaders() = withOffscreenUi { ui ->
+        val headings = mutableMapOf<WorkspaceRoute, List<String>>()
+        for (route in pages) {
+            val host = hosts.create()
+            host.dispatch(DesktopCommand.SetRoute(route))
+            val snapshot = host.state.value
+            val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, snapshot.inspectorTab)
+            val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = snapshot.currentEntryId, positionMs = 0, anchorNanos = 0, playing = false))
+            val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
+                CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
+                    LocalDesktopCatalog provides host.catalog.collectAsState().value) {
+                    RiffTheme(false) {
+                        Column(Modifier.fillMaxSize()) {
+                            DesktopWorkspace(host, snapshot, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0)
+                        }
+                    }
+                }
+            }
+            try {
+                var frame = 0L
+                repeat(30) { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close(); yield() }
+                fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+                headings[route] = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+                    .filter { it.config.getOrNull(SemanticsProperties.Heading) != null }.map { accessibleName(it) }
+            } finally { scene.close() }
+        }
+        println("RIFF_HEADINGS " + headings.entries.joinToString("; ") { "${it.key.name}=${it.value.take(4)}" })
+        val missing = headings.filterValues { it.isEmpty() }.keys
+        assertTrue(missing.isEmpty(), "pages with no heading: $missing")
+    }
+
     @Test fun textColoursAreReadableOnTheDarkestBackdrop() {
         // WCAG 2.1 AA: 4.5 : 1 for body text, 3 : 1 for large text and controls.
         assertTrue(contrast(RiffColors.white, RiffColors.ink) >= 4.5, "white text on ink")
