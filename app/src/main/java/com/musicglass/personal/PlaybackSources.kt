@@ -178,7 +178,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                     val ready = queue.providerItem(track, stream, queue.keepEntry(item))
                     if (fromDisk) cachedStreamEntry(stream, ready.localConfiguration?.customCacheKey)?.let { kept ->
                         val scopeNow = offline.currentScope
-                        scope.launch(Dispatchers.IO) { MusicDiskCache.index(context).put(scopeNow, track.videoId, quality, kept) }
+                        scope.launch(Dispatchers.IO) {
+                            MusicDiskCache.index(context).put(scopeNow, track.videoId, quality, kept)
+                            runCatching { MusicDiskCache.tag(context, kept.cacheKey, scopeNow, track.videoId, quality) }
+                        }
                     }
                     createMediaSource(ready)
                 } finally { resolving.remove(entry); scope.launch { resolvingChanged() } }
