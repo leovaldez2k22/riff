@@ -60,6 +60,7 @@ fun main(rawArgs: Array<String>) {
             System.setProperty("riff.data.dir",legacy.canonicalPath)
     }
     val instance=SingleInstance.acquire(DesktopPaths.root,launchValues) ?: return
+    DesktopCrashRecorder.install(DesktopProcessRole.App)
     try {
         application {
             val host = remember { DesktopHost(replayPeaks=ReplayPeaks()) }

@@ -58,7 +58,7 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
             RiffText("Names and IDs removed",color=RiffColors.muted)
             RiffButton("Export",{java.awt.EventQueue.invokeLater {
                 val picker=FileDialog(null as java.awt.Frame?,"Export diagnostics",FileDialog.SAVE)
-                try{picker.file="riff-diagnostics.json";picker.isVisible=true;picker.file?.let{name->val target=File(picker.directory,name);val redacted=redactDiagnostics(values).toString();scope.launch{try{withContext(Dispatchers.IO){target.writeText(redacted,Charsets.UTF_8)};exportStatus="Diagnostics exported"}catch(error:Exception){exportStatus="Export failed (${error.javaClass.simpleName})"}}}}finally{picker.dispose()}
+                try{picker.file="riff-diagnostics.json";picker.isVisible=true;picker.file?.let{name->val target=File(picker.directory,name);scope.launch{try{withContext(Dispatchers.IO){target.writeText(diagnosticsReport(values,DesktopCrashStore.default().crashes()).toString(),Charsets.UTF_8)};exportStatus="Diagnostics exported"}catch(error:Exception){exportStatus="Export failed (${error.javaClass.simpleName})"}}}}finally{picker.dispose()}
             }},icon=RiffIcons.Download)
             exportStatus?.let{RiffText(it,color=RiffColors.muted)}
         }},{m->SettingsLinkCard("What’s new",remember{desktopReleaseNotes().firstOrNull()?.version}?.let{"In $it"}?:"Release notes",m){showNotes=!showNotes}})}

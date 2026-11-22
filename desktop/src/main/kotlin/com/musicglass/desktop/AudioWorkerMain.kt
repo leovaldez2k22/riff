@@ -11,6 +11,7 @@ internal object AudioWorkerMain {
             require(args.size==2 && args[0]=="--data-dir")
             System.setProperty("riff.data.dir",File(args[1]).canonicalPath)
         }
+        DesktopCrashRecorder.install(DesktopProcessRole.Worker)
         val metadata=java.util.concurrent.ThreadPoolExecutor(2,2,0,java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue(32),{r->Thread(r,"RiffMetadataProbe").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         val configuration=java.util.concurrent.ThreadPoolExecutor(1,1,0,java.util.concurrent.TimeUnit.MILLISECONDS,ArrayBlockingQueue(32),{r->Thread(r,"RiffAudioConfiguration").apply{isDaemon=true}},java.util.concurrent.ThreadPoolExecutor.AbortPolicy())
         // Audit W3 (22 November 2026): a Play's wait for sound runs here, so the reader can take the Pause that cancels it.
