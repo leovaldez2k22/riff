@@ -37,6 +37,14 @@ val acceptance by sourceSets.creating {
     runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
 }
 kotlin.target.compilations.getByName("acceptance").associateWith(kotlin.target.compilations.getByName("main"))
+// PLAN.md Task 11.5: the install helper builds from src/updateHelper and ships nowhere yet; updating stays off until
+// Task 11.9 packages it as the signed bootstrapper. Tests reach its internals.
+val updateHelper by sourceSets.creating {
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+    runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
+}
+kotlin.target.compilations.getByName("updateHelper").associateWith(kotlin.target.compilations.getByName("main"))
+kotlin.target.compilations.getByName("test").associateWith(kotlin.target.compilations.getByName("updateHelper"))
 val acceptanceImage = providers.gradleProperty("riffAcceptanceImage").map { it.toBoolean() }.getOrElse(false)
 val acceptanceJar = tasks.register<Jar>("acceptanceJar") {
     archiveBaseName.set("riff-acceptance")
