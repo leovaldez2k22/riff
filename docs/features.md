@@ -18,7 +18,7 @@ They share the package, version and signing key. Installing one replaces the oth
 - **Share song** offers a YouTube Music link or a song.link page; **Set as ringtone** uses a download or part of it.
 - **Resume on Bluetooth** and **Pause on mute** (plays again when the volume comes back up), both off by default in Settings → Sound.
 - **Haptics** composed per action, with a Haptic strength setting (Light, Normal, Strong).
-- **Streaming** loads the whole song while it plays on Wi-Fi or another unmetered network, so seeking is instant; on mobile data and under Data saver it keeps a one-minute buffer (unreleased 0.40.0; before, only Data saver did). The playback cache has no size limit; when the phone gets below 2 GB free it drops audio by last play, songs played often in the last 90 days going last (unreleased 0.40.0).
+- **Streaming** loads the whole song while it plays on Wi-Fi or another unmetered network, so seeking is instant; on mobile data and under Data saver it keeps a one-minute buffer (unreleased 0.40.0; before, only Data saver did). A song, mix or episode longer than 15 minutes now also loads to its end on those networks: the rest goes to the playback cache on disk, not to memory (unreleased 0.40.0). The playback cache has no size limit; when the phone gets below 2 GB free it drops audio by last play, songs played often in the last 90 days going last (unreleased 0.40.0).
 - **Player menu:** About this song, Add to playlist, Share song, View album, View artist, Never play and Pin to speed dial, with Sleep timer, Playback speed and the equalizer under Playback tools.
 
 ## Only in Riff+
