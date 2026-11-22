@@ -17,6 +17,27 @@ internal fun homeSpeedDialCandidates(recent:List<ProviderHomeCard>,shelves:List<
     val other=recent+music.filterNot(::listenAgainShelf).flatMap{it.cards}
     return (listen+other.filter{it.playableSong()}).distinctBy{it.key()}.take(SPEED_DIAL_SIZE)
 }
+/** Songs fetched to top up Quick picks, and the song whose radio they came from. */
+internal data class HomePicksRefill(val seed:String?=null,val cards:List<ProviderHomeCard> = emptyList())
+
+/** The song whose radio refills Quick picks: its first playable song. */
+internal fun quickPicksSeed(shelf:ProviderHomeSection):String?=shelf.cards.firstNotNullOfOrNull{card->card.videoId?.takeIf{card.kind==CatalogKind.Song}}
+
+/**
+ * Owner, 22 November 2026: speed dial and Quick picks showed the same songs. Speed dial is the phone's and stays as it
+ * is; Quick picks leaves out what speed dial already shows and is topped up from [refill] to its own length, so it never
+ * repeats speed dial and keeps its size. With nothing to show it goes away.
+ */
+internal fun withoutSpeedDialSongs(shelf:ProviderHomeSection,speed:List<ProviderHomeCard>,refill:List<ProviderHomeCard> = emptyList()):ProviderHomeSection? {
+    if(speed.isEmpty())return shelf
+    val shown=speed.mapTo(HashSet()){it.key()}
+    val shownIds=speed.mapNotNullTo(HashSet()){it.videoId}
+    val kept=shelf.cards.filterNot{it.key() in shown}
+    if(kept.size==shelf.cards.size)return shelf
+    val keptIds=kept.mapNotNullTo(HashSet()){it.videoId}
+    val extra=refill.filterNot{it.key() in shown||it.videoId in shownIds||it.videoId in keptIds}
+    return shelf.copy(cards=(kept+extra).distinctBy{it.key()}.take(shelf.cards.size)).takeIf{it.cards.isNotEmpty()}
+}
 internal fun parseHomeSections(root:JsonElement):List<ProviderHomeSection> {
     val sections=mutableListOf<ProviderHomeSection>()
     fun visit(node:JsonElement) {when(node) {

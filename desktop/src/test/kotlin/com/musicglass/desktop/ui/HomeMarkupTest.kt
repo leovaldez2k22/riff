@@ -43,7 +43,10 @@ class HomeMarkupTest {
         } finally { scene.close() }
     }
 
-    @Test fun quickPicksShowAsColumnsOfFourSongRows() = withHome(listOf(ProviderHomeSection("Quick picks", songs))) { scene ->
+    /** Listen again fills the speed dial, so Quick picks keeps its own songs. */
+    private val again = (1..SPEED_DIAL_SIZE).map { ProviderHomeCard("Again $it", "Song · Artist", null, videoId = "again-$it") }
+
+    @Test fun quickPicksShowAsColumnsOfFourSongRows() = withHome(listOf(ProviderHomeSection("Listen again", again), ProviderHomeSection("Quick picks", songs))) { scene ->
         val all = nodes(scene)
         val columns = all.filter { tag(it) == "pick_column" }
         assertEquals(3, columns.size, "nine songs make columns of 4, 4 and 1")
@@ -55,6 +58,24 @@ class HomeMarkupTest {
         assertTrue(second.boundsInRoot.top > first.boundsInRoot.bottom - 1f, "Song 2 sits below Song 1 in the same column")
         assertTrue(isPicksShelf(ProviderHomeSection("Your quick picks", songs)))
         assertTrue(!isPicksShelf(ProviderHomeSection("Albums for you", albums)))
+    }
+
+    /** Owner, 22 November 2026: speed dial and Quick picks showed the same songs; Quick picks gives way. */
+    @Test fun quickPicksLeavesOutWhatSpeedDialShows() {
+        val picks = ProviderHomeSection("Quick picks", songs)
+        val speed = withSpeedDialPins(emptyList(), homeSpeedDialCandidates(emptyList(), listOf(ProviderHomeSection("Listen again", songs.take(3)), picks)))
+        assertEquals(songs, speed, "with too few to fill it, speed dial takes Quick picks' songs too")
+        assertEquals(null, withoutSpeedDialSongs(picks, speed), "nothing left: no Quick picks shelf")
+        val some = withoutSpeedDialSongs(picks, songs.take(5))!!
+        assertEquals(songs.drop(5), some.cards); assertEquals("Quick picks", some.title)
+        assertEquals(picks, withoutSpeedDialSongs(picks, emptyList()))
+    }
+
+    @Test fun homeDoesNotRepeatSpeedDialSongsInQuickPicks() = withHome(listOf(ProviderHomeSection("Listen again", again.take(4)),
+        ProviderHomeSection("Quick picks", songs), ProviderHomeSection("Albums for you", albums))) { scene ->
+        val all = nodes(scene)
+        assertTrue(all.none { tag(it).startsWith("pick:") }, "every pick is already in the speed dial")
+        assertTrue(all.none { tag(it) == "pick_column" })
     }
 
     @Test fun railsRunToTheWindowsEdgeWhileHeadingsKeepTheMargin() = withHome(listOf(ProviderHomeSection("Albums for you", albums))) { scene ->

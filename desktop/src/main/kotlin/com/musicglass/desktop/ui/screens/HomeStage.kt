@@ -16,7 +16,7 @@ import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
     val pins:List<ProviderHomeCard>,val filters:Boolean,val localTracks:List<SongItem>,val owner:String="guest",val mixes:List<EncoreMix> = emptyList(),val mixOwner:String=owner,val initialized:Boolean=true,val offline:Boolean=false,val accountName:String?=null,
-    val account:AccountState=AccountState.SignedOut,val avatarKey:String?=null)
+    val account:AccountState=AccountState.SignedOut,val avatarKey:String?=null,val picksRefill:HomePicksRefill=HomePicksRefill())
 
 /**
  * Home after the owner's 17 November review: a personal greeting, all provider categories plus Speed dial,
@@ -110,7 +110,14 @@ internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val 
                 accountScope=state.owner.takeIf{it.startsWith("account_")}))
         }}
         Box(Modifier.fillMaxWidth().riseIn(3+index)) {
-            if(isPicksShelf(shelf))HomePicksShelf(shelf,state,dispatch,pageEnd,more)
+            if(isPicksShelf(shelf)) {
+                // Speed dial took some of Quick picks' songs: ask once for its first song's radio to top it up.
+                val seed=quickPicksSeed(shelf)
+                val taken=speed.isNotEmpty()&&shelf.cards.any{card->speed.any{it.key()==card.key()}}
+                if(taken&&seed!=null)LaunchedEffect(seed){dispatch(DesktopCommand.RefillHomePicks(seed))}
+                val refill=state.picksRefill.takeIf{it.seed==seed}?.cards.orEmpty()
+                withoutSpeedDialSongs(shelf,speed,refill)?.let{picks->HomePicksShelf(picks,state,dispatch,pageEnd,more)}
+            }
             else RiffShelf(shelf.title,height=RiffHome.tile,large=true,more=more,endPad=pageEnd){
                 items(shelf.cards,key={it.key()}){card->
                     ProviderTile(card,state.pins.any{it.key()==card.key()},dispatch,owner=state.owner,

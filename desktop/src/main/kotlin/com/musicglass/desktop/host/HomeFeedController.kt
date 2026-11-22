@@ -9,6 +9,7 @@ internal class HomeFeedController(private val host:HostContext) {
     @Volatile private var generation=0L
     private val memory=ScopedFeedMemory<DesktopCatalogPage>()
     private var requested=false
+    private var picksJob:Job?=null
     // Android PageMemoryCache's twice-daily window: the window the shown feed was loaded in, and the watch for the next.
     internal var clock:()->java.time.ZonedDateTime={java.time.ZonedDateTime.now()}
     private var loadedWindow:java.time.Instant?=null
@@ -25,6 +26,23 @@ internal class HomeFeedController(private val host:HostContext) {
         }}
     }
     fun accountChanged()=with(host){job?.cancel();generation++;mutableState.value=snapshot.copy(homeFeed=PageState.Empty,homeMood=null,homeMoods=emptyList());if(requested)load(null,true)}
+    /**
+     * Owner, 22 November 2026: when speed dial has taken Quick picks' songs, the shelf is topped up from the radio of
+     * its first song (read-only, the same request the queue's radio uses). One request per seed; a failure leaves the
+     * shelf as it is.
+     */
+    fun refillPicks(seed:String):Unit=with(host) {
+        if(!seed.matches(Regex("[A-Za-z0-9_-]{11}"))||snapshot.homePicksRefill.seed==seed)return@with
+        picksJob?.cancel()
+        mutableState.value=snapshot.copy(homePicksRefill=HomePicksRefill(seed))
+        picksJob=scope.launch(Dispatchers.IO) {
+            try {
+                val page=catalogGateway?.invoke(DesktopCommand.BrowseProvider(radioVideoId=seed))?:publicCatalogProvider.value.recommendations(seed)
+                val cards=page.cards.filter{it.kind==CatalogKind.Song&&it.videoId!=null&&it.videoId!=seed&&!it.podcastLike()}.distinctBy{it.videoId}
+                enqueue{if(snapshot.homePicksRefill.seed==seed)mutableState.value=snapshot.copy(homePicksRefill=HomePicksRefill(seed,cards))}
+            }catch(cancel:CancellationException){throw cancel}catch(_:Exception){}
+        }
+    }
     fun load(cursor:String?,preferCache:Boolean=false)=with(host) {
         requested=true
         if(cursor==null){loadedWindow=feedWindow(clock());watchWindow()}

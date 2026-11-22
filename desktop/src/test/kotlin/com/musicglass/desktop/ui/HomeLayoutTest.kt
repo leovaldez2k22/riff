@@ -107,7 +107,9 @@ class HomeLayoutTest {
 
     // Owner, 21 November 2026 (Home markup, change 3): Speed dial is no longer a chip; its More pill opens the grid.
     @Test fun speedDialMoreHidesOtherShelvesAndAllRestoresThemWithoutFetching() = withHome(
-        home(shelves=listOf(ProviderHomeSection("Quick picks",listOf(song,otherSong))))) { r->
+        // Owner, 22 November 2026: Quick picks leaves out what speed dial shows; the mix is not a song, so it stays.
+        home(shelves=listOf(ProviderHomeSection("Quick picks",listOf(song,otherSong,
+            ProviderHomeCard("Supermix", "Mix", null, browseId = "VLRDTMAK5uy_mix", kind = CatalogKind.Playlist)))))) { r->
         r.settle()
         assertTrue("Quick picks" in r.scene.renderedText())
         r.click(r.described("More Speed dial") ?: error("More pill: ${r.scene.renderedText()}"))
