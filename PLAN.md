@@ -65,11 +65,11 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D14 | Does a host or service the owner approved for Android also count as approved for desktop? | Task 12.3 | Yes for the same host, fields and trigger. Desktop still updates `docs/privacy.md` and `docs/desktop/sbom.md`. A desktop-only host or library asks separately (rule 3) |
 | D15 | Listen Together and Blend between desktop and phones (Listen Together struck 11 November 2026; Blend only) | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
 | D16 | Scanning a friend's Blend code on a PC, which usually has no rear camera | Task 12.23 | Show codes on desktop. Read a code from a pasted or dropped image. No webcam scanning in the first version |
-| D17 | How phone and desktop share the Wi-Fi sync code ([0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) O1) | Proposed Phase 14 | **Owner, 14 November 2026:** a shared pure-Kotlin `:riff-sync` module both apps build. Revises D10 for this module only |
+| D17 | How phone and desktop share the Wi-Fi sync code ([0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) O1) | Phase 14 | **Owner, 14 November 2026:** a shared pure-Kotlin `:riff-sync` module both apps build. Revises D10 for this module only |
 | D18 | Kyant's glass look on desktop (O2) | Proposed Phase 13 | **Owner, 14 November 2026:** in 0.40.0. Backdrop 2.0.1 publishes a desktop build; spike first. Adding it still needs the owner's yes (rule 3). **Owner, 15 November 2026: yes** to `io.github.kyant0:backdrop-desktop:2.0.1` and `shapes` 1.2.1, and to `org.jetbrains:annotations` moving 23.0.0 → 26.1.0; pinned in R3.22. The spike's look is approved too ("its good"); Steps 20-23 start only on the owner's go-ahead and none has begun |
 | D19 | Desktop version (O3, part of D11) | Task 11.1 | **Owner, 14 November 2026:** 0.40.0, the same as the phone |
 | D20 | How 0.40.0 is published (O4) | Task 11.9 | **Owner, 14 November 2026:** one GitHub release with Riff, Riff+ and the desktop installer |
-| D21 | Sync listener and announcer (O5) | Proposed Tasks 14.1, 14.2 | **Owner, 14 November 2026:** Ktor server and Windows' own mDNS through `riff_windows.dll` approved; the native change keeps its gate |
+| D21 | Sync listener and announcer (O5) | Tasks 14.1, 14.2 | **Owner, 14 November 2026:** Ktor server and Windows' own mDNS through `riff_windows.dll` approved; the native change keeps its gate |
 | D22 | When the owner's sessions happen (O6) | R1.12, R1.13 | **Owner, 14 November 2026:** screen session early plus a short one at the end; listening once, after the last audio change |
 | D23 | When phone Automix work is ported (O7) | Proposed Phase 13 | **Owner, 14 November 2026:** after the phone's Automix overhaul is finished |
 
@@ -2124,6 +2124,47 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** No `phase 12` rows remain. Re-run Task 11.8's soak, since Tasks 12.11, 12.12, 12.14 and 12.21 change audio.
   - **Verification Step:** **Unit**, **Native**, the desktop lane and the **PR lane** pass, and the soak passes. The owner decides whether to publish.
+
+## Phase 14: Wi-Fi sync, desktop side
+
+*Added 22 November 2026 on the owner's word.* The phone plan (`docs/wifi-sync-and-remote-plan-2026-11-14.md` on the phone branch) and the [0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) Part 2.2 propose this phase. It is the laptop's half of each phone phase, so both sides can be tested together. Only the four Phase 1 tasks are written out here. Tasks 14.5 to 14.12 (change log, sync and merge, dated backups, copy settings, handoff, remote control, lyrics screen, touch remote) are added when the phone's matching phase starts.
+
+*Done when:* a real phone pairs with the laptop over the owner's Wi-Fi using the laptop's code, connects again later without it, and the connection test in both apps shows found, reached and authentic.
+
+**Rules for this phase**
+
+- **One copy of the protocol (D17).** The desktop uses the phone branch's `:riff-sync` module (commit `89c8fe7d`, `riff-sync/src/main/kotlin/com/musicglass/sync/`), never a port of it: `LaptopSync`, `PairingWindow`, `PairedPhones`, `SyncIdentity`, `SyncFailure`, `isLocalAddress` and `SYNC_SERVICE_TYPE`, `SYNC_PATH`, `SYNC_DEFAULT_PORT`. Bringing the module into `desktop/foundation` means merging that commit or including the module from the phone checkout; whichever is chosen, `settings.gradle.kts` includes `:riff-sync` for the desktop build too. A protocol change is made in the module, with its `SyncProtocolTest`, never on one side only.
+- **Listener and announcer (D21).** Ktor's server for the WebSocket and Windows' own mDNS through `riff_windows.dll`. The native change keeps its gate.
+- **Step by step with the phone.** Each task's cross-device check needs the phone's Wi-Fi sync screen, which is hidden in Android debug builds (`wifiSyncShown`) until this phase passes. It uses only test packages, never the real Riff+.
+- **Nothing reaches the internet.** The listener binds to private, link-local and Tailscale (100.64.0.0/10) addresses only, and refuses any other remote address.
+
+- **[ ] Task 14.1: Listener**
+  - **Goal:** The laptop accepts the phone's WebSocket on `SYNC_PATH` and hands each connection to `LaptopSync.serve`.
+  - **Files to Create / Modify / Delete:** Create `$D/sync/SyncListener.kt` and `desktop/src/test/kotlin/com/musicglass/desktop/sync/SyncListenerTest.kt`. Modify `desktop/build.gradle.kts` (Ktor server CIO and websockets 3.6.0, the same Ktor as the client; `implementation(project(":riff-sync"))`), `settings.gradle.kts`, `docs/desktop/sbom.md`.
+  - **Key Classes, Interfaces & Signatures:** `SyncListener(sync: LaptopSync, port: Int = SYNC_DEFAULT_PORT)` with `start(): Int` (the bound port), `stop()`. A `FrameLink` over a Ktor `DefaultWebSocketSession` (binary frames only, frames larger than `SYNC_MAX_FRAME` refused).
+  - **Implementation Details:** Binds each private, link-local and Tailscale interface address, never `0.0.0.0`. If 47120 is taken, it takes the next free port and announces that one. A remote address that fails `isLocalAddress` is closed before the upgrade. One connection is served at a time per phone id. Before Windows' first firewall prompt, Settings explains in words why Riff asks for local network access and that it can be refused (the phone then uses Connect by address over Tailscale, or nothing). The listener runs only while Wi-Fi sync is on, and closes on exit.
+  - **Verification Step:** `SyncListenerTest` pairs and connects through a real loopback socket with OkHttp's client, the same client the phone uses. A non-local remote address is refused. **Unit** passes.
+
+- **[ ] Task 14.2: Announce**
+  - **Goal:** The phone finds the laptop under `_riff._tcp`.
+  - **Files to Create / Modify / Delete:** Modify `native/` (`riff_windows.dll`: `DnsServiceRegister` / `DnsServiceDeRegister`), the JNA binding beside the existing native calls, and `$D/sync/SyncListener.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SyncAnnouncer.start(name: String, id: String, port: Int)`, `stop()`. TXT records `id` and `v` (`SYNC_VERSION`), the instance name is the laptop's name.
+  - **Implementation Details:** Announced only while the listener runs; withdrawn on stop and on exit. If the native call fails, Settings says so and shows the laptop's address and port for the phone's Connect by address.
+  - **Verification Step:** **Native** passes. On the owner's Wi-Fi the phone's screen lists the laptop within 10 seconds, and stops listing it after Wi-Fi sync is turned off.
+
+- **[ ] Task 14.3: Pairing**
+  - **Goal:** Pair a phone with the code the laptop shows.
+  - **Files to Create / Modify / Delete:** Create `$D/sync/DesktopPairedPhones.kt` (a `PairedPhones` sealed with DPAPI, like `DpapiCredentialVault` in `AccountSessionCoordinator.kt`), `$D/ui/screens/WifiSyncStage.kt`, and their tests.
+  - **Key Classes, Interfaces & Signatures:** `DesktopPairedPhones(directory: File) : PairedPhones` with `list()`, `forget(id)`. A stable `SyncIdentity` for the laptop, kept beside it.
+  - **Implementation Details:** "Pair a phone" opens a `PairingWindow`: the 8-digit code, large, for five minutes, with a countdown and a new code after three wrong tries (the window's own rules). The code is shown only on the laptop and never logged. A successful pairing closes the window and names the phone. Keys are 32 bytes from the SPAKE2 exchange, never stored in the clear.
+  - **Verification Step:** A unit test pairs through `SyncListener` and finds the key only DPAPI-sealed on disk. The owner pairs the phone's debug build with the code. A wrong code is refused on both sides.
+
+- **[ ] Task 14.4: Paired devices**
+  - **Goal:** See and forget paired phones, and test a connection.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/screens/WifiSyncStage.kt`, `$D/ui/screens/DiagnosticsStage.kt`, Settings.
+  - **Key Classes, Interfaces & Signatures:** None new.
+  - **Implementation Details:** Each paired phone shows its name, last connection and last sync (never, until a later task). Forget removes its key, so the phone's next connection is refused and its test says the laptop forgot it. Diagnostics shows the listener's addresses and port, whether the announcement is up, and the last connection's result in the phone's words.
+  - **Verification Step:** **Unit** passes. On the owner's Wi-Fi the phone's Test connection shows found, reached and authentic, and after Forget shows that the laptop forgot it. **Owner screen check.**
 
 ---
 
