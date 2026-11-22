@@ -134,6 +134,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val internalChange=InternalChange()
     /** Feature 19: null on a phone without Google Play services, where Riff plays only on the phone. */
     private var cast: CastSync? = null
+    private var castPlayer: Player? = null
 
     /**
      * The session's player: [shown] alone, or, where Cast works, Media3's player that moves between [shown] and a
@@ -149,7 +150,7 @@ class MusicPlaybackService : MediaLibraryService() {
         sync.remote = remote
         local.addListener(sync.localListener)
         cast = sync
-        androidx.media3.cast.CastPlayer.Builder(this).setLocalPlayer(shown).setRemotePlayer(remote).setTransferCallback(sync).build()
+        androidx.media3.cast.CastPlayer.Builder(this).setLocalPlayer(shown).setRemotePlayer(remote).setTransferCallback(sync).build().also { castPlayer = it }
     } catch (e: RuntimeException) {
         events.append("cast_unavailable type=${e.javaClass.simpleName}")
         shown
@@ -241,7 +242,7 @@ class MusicPlaybackService : MediaLibraryService() {
             nerdStats?.let { addAnalyticsListener(it.listener) }
             addAnalyticsListener(StartupAudioListener())
             audio.attach(this)
-            routeWatch = RouteWatch(this@MusicPlaybackService, { session?.player ?: this@apply }, events)
+            routeWatch = RouteWatch(this@MusicPlaybackService, this, events) { (castPlayer ?: this@apply).deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL }
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) = audio.audioSessionChanged(audioSessionId)
@@ -665,7 +666,7 @@ class MusicPlaybackService : MediaLibraryService() {
             media.player.release()
             media.release()
         }
-        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null
+        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null
         offline.playbackBusy=false
         queue.resetForNewQueue(keepQueuedIds=true);serviceScope.cancel()
         sabrHttp.close()
