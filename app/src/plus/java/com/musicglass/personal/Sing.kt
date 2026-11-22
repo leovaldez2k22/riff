@@ -13,6 +13,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -418,17 +419,18 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         opened.keys.retainAll(wanted.toSet())
         for (id in wanted) {
             if (opened.containsKey(id) || id in missing || loading.containsKey(id)) continue
-            lateinit var job: Job
-            job = loader.launch {
+            val job = loader.launch(start = CoroutineStart.LAZY) {
+                val self = coroutineContext[Job]
                 try {
                     val track = s.open(id)
                     // A generation that moved meanwhile (an instrumental added or removed) is opened again next time.
                     if (s.generation.value == generation && openedGeneration == generation) {
                         if (track != null) opened[id] = track else missing += id
                     }
-                } finally { loading.remove(id, job) }
+                } finally { if (self != null) loading.remove(id, self) }
             }
             loading[id] = job
+            job.start()
         }
     }
 

@@ -35,19 +35,29 @@ class BlendLongRunDeviceTest {
         val args=InstrumentationRegistry.getArguments()
         val blends=args.getString("blends")?.toIntOrNull()?:60
         val minMinutes=args.getString("minutes")?.toLongOrNull()?:30
+        // Bring MainActivity to the foreground first: vivo/iQOO freezes background instrumentation processes (~12 s)
+        // even during adb-reverse song transfer, which stalls fetchSongs mid-stream.
+        val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        instrumentation.runOnMainSync {activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
         // A shrunk, non-debuggable build (shape C's release check) has no run-as: the songs come over adb reverse.
-        args.getString("songsPort")?.toIntOrNull()?.let {fetchSongs(it,File(context.filesDir,"longrun"))}
+        try {
+            args.getString("songsPort")?.toIntOrNull()?.let {fetchSongs(it,File(context.filesDir,"longrun"))}
+        } catch(t:Throwable) {
+            withContext(Dispatchers.Main) {activity.finish()}
+            throw t
+        }
         val songs=File(context.filesDir,"longrun").listFiles {f->f.name.endsWith(".m4a")}.orEmpty()
             .sortedBy {it.name}.shuffled(java.util.Random(42))
-        assumeTrue("songs copied to files/longrun",songs.size>blends)
+        if(songs.size<=blends) {
+            withContext(Dispatchers.Main) {activity.finish()}
+            assumeTrue("songs copied to files/longrun",false)
+        }
         // A fresh preview install (songsPort) has no saved queue to borrow.
         val saved=if(args.getString("songsPort")!=null) null else phoneSavedQueue(context)
         val fadePrefs=context.getSharedPreferences(CROSSFADE_PREFS,Context.MODE_PRIVATE)
         val originalFade=fadePrefs.all.toMap()
         val collections=context.getSharedPreferences("music_collections",Context.MODE_PRIVATE)
         val originalHistory=collections.getBoolean("history_enabled",true)
-        val activity=instrumentation.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        instrumentation.runOnMainSync {activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}
         val notifications=context.getSystemService(NotificationManager::class.java)
         val result=File(context.filesDir,"longrun-result.txt").apply {writeText("")}
         fun note(line:String) {result.appendText("${System.currentTimeMillis()} $line\n");instrumentation.sendStatus(0,Bundle().apply {putString("longrun",line)})}
