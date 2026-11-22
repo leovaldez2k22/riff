@@ -101,7 +101,7 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
     var outputBounds by remember { mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
     val phoneOutputs: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 34) router.showSystemOutputSwitcher()
-        else context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        else runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
     }
     val mediaAttributes = remember { AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)

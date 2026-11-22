@@ -56,7 +56,7 @@ internal class OnsetBuilder(sampleRate: Int, private val channels: Int, private 
             // Averaging the frames that fall in one output sample: a plain low-pass before taking every nth.
             acc += mono / channels; accCount++
             position += 1.0
-            if (position >= step) { position -= step; push(acc / accCount); acc = 0f; accCount = 0 }
+            if (position >= step) { val avg = acc / accCount; acc = 0f; accCount = 0; while (position >= step) { position -= step; push(avg) } }
         }
     }
 

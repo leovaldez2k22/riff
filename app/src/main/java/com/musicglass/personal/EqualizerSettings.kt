@@ -26,7 +26,7 @@ internal object EqualizerSettings {
 
     /** Seven gains, comma-separated; anything unreadable is flat. */
     fun parseManual(text: String?): List<Float> {
-        val values = text?.split(',')?.map { it.trim().toFloatOrNull() ?: 0f }.orEmpty()
+        val values = text?.split(',')?.map { it.trim().toFloatOrNull()?.takeIf(Float::isFinite) ?: 0f }.orEmpty()
         return List(EqLayout.manualFrequencies.size) { values.getOrElse(it) { 0f }.coerceIn(-EqLayout.MANUAL_RANGE_DB, EqLayout.MANUAL_RANGE_DB) }
     }
 }

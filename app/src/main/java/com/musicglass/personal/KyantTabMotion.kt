@@ -88,7 +88,7 @@ internal class KyantTabMotion(private val tabs: Int = 4, private val search: Boo
         if (!dragging) return
         val dx = x - lastX; lastX = x
         val i = floor(target).toInt().coerceIn(0, (count - 2).coerceAtLeast(0))
-        val spacing = (stopCenter(i + 1) - stopCenter(i)).takeIf { it > 1f } ?: slot
+        val spacing = ((stopCenter(i + 1) - stopCenter(i)).takeIf { it > 1f } ?: slot).coerceAtLeast(1f)
         target = (target + dx / spacing).coerceIn(0f, last)
         offset.snap(offset.value + dx)
         moving = true

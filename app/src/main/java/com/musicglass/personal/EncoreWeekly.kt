@@ -42,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
  * week and the recap is of the week that just ended.
  */
 internal fun encoreRecapDay(today: java.time.LocalDate, firstDay: java.time.DayOfWeek = EncorePeriod.firstDayOfWeek()): java.time.LocalDate =
-    if (today.dayOfWeek == firstDay) today.minusDays(1) else today
+    if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY && firstDay == java.time.DayOfWeek.SUNDAY) today.minusDays(1) else today
 
 /** Home's Encore row and the weekly recap are on Sundays. */
 internal fun encoreRecapToday(today: java.time.LocalDate) = today.dayOfWeek == java.time.DayOfWeek.SUNDAY

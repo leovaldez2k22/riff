@@ -42,8 +42,12 @@ internal class SabrSpool(private val memoryCap: Int, private val spillFile: () -
         }
         if (from == data.size) return
         val out = file ?: run {
-            // Without a folder to spill to, memory just grows: the song still plays.
-            val f = spillFile() ?: run { memory = memory.copyOf(maxOf(memory.size * 2, inMemory + data.size - from)); null }
+            // Without a folder to spill to, memory just grows when needed: the song still plays.
+            val f = spillFile() ?: run {
+                val needed = inMemory + data.size - from
+                if (needed > memory.size) memory = memory.copyOf(maxOf(memory.size * 2, needed))
+                null
+            }
             f?.let { fileOf = it; RandomAccessFile(it, "rw").also { raf -> raf.setLength(0); file = raf } }
         }
         if (out == null) { data.copyInto(memory, inMemory, from, data.size); inMemory += data.size - from; return }

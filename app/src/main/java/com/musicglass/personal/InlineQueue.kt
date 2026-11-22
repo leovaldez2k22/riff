@@ -222,6 +222,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                                 val info=listState.layoutInfo.visibleItemsInfo.firstOrNull {it.key==key}
                                 fingerY=fingerInList(point)?:((info?.offset?:0)+point.y+7.dp.toPx());grabY=fingerY-(info?.offset?:0)
                                 uiHaptic(HapticCue.DragStart)
+                                autoScroll?.cancel()
                                 autoScroll=scope.launch {while(isActive) {
                                     val info=listState.layoutInfo;val edge=54.dp.toPx()
                                     val amount=queueEdgeScroll(fingerY,info.viewportStartOffset.toFloat(),info.viewportEndOffset.toFloat(),edge)
