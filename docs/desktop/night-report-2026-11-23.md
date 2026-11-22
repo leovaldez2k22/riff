@@ -16,3 +16,4 @@ Run by Claude under the owner's executive control (granted 01:05 until 08:00), a
 | 0 Preflight | (this commit) | Baselines recorded |
 | 2A Collection header count and length | 528802e1 | `CollectionSummaryTest` 5/5 and `CollectionPageTest` pass; ProviderCatalog adapted; 42 unfinished rows |
 | 3A Native launch resolver | (this commit) | `launch_plan_test.exe` built with Zig 0.15.2, all cases pass including a real `mklink /J` junction; `activation_pointer_test.exe` unchanged |
+| 2C Sign-in Q18-013 guard | (this commit) | `AccountScreenTest` 12/12 incl. 2 new; changing account no longer finishes silently on a cached Google session, and auto-finish now needs YouTube Music's home path as on Android. **Unverified on a real account.** Saved-account multi-profile UI (Q18-087, Q18-110) left as an owner decision |

@@ -20,6 +20,20 @@ internal fun musicSignInStartUrl(changing:Boolean):String {
     val handoff="https://music.youtube.com/signin?action_handle_signin=true&app=desktop&next=%2F"
     return "https://accounts.google.com/${if(changing)"AccountChooser"else"ServiceLogin"}?service=youtube&continue="+java.net.URLEncoder.encode(handoff,Charsets.UTF_8)
 }
+/** True for Google's own account pages (any listed country host), where the owner chooses or signs in. */
+internal fun googleAccountsPage(text:String):Boolean=runCatching {
+    val u=URI(text);val h=u.host?.lowercase(java.util.Locale.ROOT)?:return false
+    u.scheme=="https"&&u.userInfo==null&&(h=="accounts.google.com"||googleCountryDomains.any{h=="accounts.$it"})
+}.getOrDefault(false)
+/**
+ * Android SignInFlow.shouldVerifyFinishedSignIn (Q18-013): sign-in finishes by itself once Google hands back to
+ * YouTube Music's home page. When changing account a cached Google session must not finish it silently: only after
+ * Google's own page loaded in this attempt. Otherwise Continue to Riff ([DesktopAccountRuntime.finish]) stays the way on.
+ */
+internal fun shouldFinishMusicSignIn(text:String,changingAccount:Boolean,choseOnGoogle:Boolean):Boolean=runCatching {
+    val u=URI(text)
+    (!changingAccount||choseOnGoogle)&&u.scheme=="https"&&u.userInfo==null&&u.host=="music.youtube.com"&&u.port in setOf(-1,443)&&u.rawPath.orEmpty() in setOf("","/")
+}.getOrDefault(false)
 internal fun selectedMusicAccount(text:String):String?=runCatching {
     val u=URI(text);if(u.scheme!="https"||u.userInfo!=null||u.host !in setOf("music.youtube.com","www.youtube.com"))return null
     val values=u.rawQuery.orEmpty().split('&').filter{it.substringBefore('=')=="authuser"}.map{java.net.URLDecoder.decode(it.substringAfter('=',""),Charsets.UTF_8)}

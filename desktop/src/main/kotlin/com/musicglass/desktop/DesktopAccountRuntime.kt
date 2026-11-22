@@ -38,12 +38,12 @@ internal class DesktopAccountRuntime(directory:File,private val accounts:Account
             fun current()=generation.get()==ticket
             if(!browser.available){if(current())mutable.value=MusicSignInView(MusicSignInPhase.Failed,false,message="The WebView2 sign-in integration or Runtime is unavailable. Local music remains available.");return@launch}
             mutable.value=MusicSignInView(MusicSignInPhase.Opening,true)
-            var attempt:MusicBrowserAttempt?=null;var captureAfterOpen=false
+            var attempt:MusicBrowserAttempt?=null;var captureAfterOpen=false;val changing=accounts.state.value is AccountState.SignedIn;var choseOnGoogle=false
             try {
-                attempt=browser.open(owner,accounts.state.value is AccountState.SignedIn){event->if(current())when(event){
+                attempt=browser.open(owner,changing){event->if(current())when(event){
                     is MusicBrowserEvent.Navigation->{deadline?.cancel();mutable.value=mutable.value.copy(phase=MusicSignInPhase.Opening,host=runCatching{java.net.URI(event.url).host}.getOrNull().orEmpty(),message=null)
                         deadline=scope.launch{delay(45000);if(current()&&mutable.value.phase==MusicSignInPhase.Opening)mutable.value=mutable.value.copy(phase=MusicSignInPhase.Failed,message="Google’s page did not load. Try again or cancel.")}}
-                    is MusicBrowserEvent.Loaded->{deadline?.cancel();mutable.value=mutable.value.copy(phase=MusicSignInPhase.Open,host=runCatching{java.net.URI(event.url).host}.getOrNull().orEmpty());if(runCatching{java.net.URI(event.url).host=="music.youtube.com"}.getOrDefault(false)){captureAfterOpen=true;active?.capture()}}
+                    is MusicBrowserEvent.Loaded->{deadline?.cancel();mutable.value=mutable.value.copy(phase=MusicSignInPhase.Open,host=runCatching{java.net.URI(event.url).host}.getOrNull().orEmpty());if(googleAccountsPage(event.url))choseOnGoogle=true;if(shouldFinishMusicSignIn(event.url,changing,choseOnGoogle)){captureAfterOpen=true;active?.capture()}}
                     is MusicBrowserEvent.Failed->mutable.value=mutable.value.copy(phase=MusicSignInPhase.Failed,message=event.reason)
                     MusicBrowserEvent.Closed->{if(!terminal){sessions.cancelAttempt();attemptJob.cancel()}}
                 }}
