@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import com.musicglass.desktop.sync.AnnounceState
 import com.musicglass.desktop.sync.PairedPhoneRecord
 import com.musicglass.desktop.sync.SYNC_FIREWALL_NOTICE
-import com.musicglass.desktop.sync.SYNC_FIREWALL_TITLE
 import com.musicglass.desktop.sync.SyncBackupEntry
 import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.WifiSyncUiState
@@ -59,7 +58,7 @@ internal fun formatSyncTimestamp(epochMs: Long, nowMs: Long = System.currentTime
 
 /**
  * PLAN.md Tasks 14.3–14.4: Wi-Fi sync screen inside Settings → Downloads & data.
- * Shows the firewall notice before first enable, listener addresses & mDNS fallback,
+ * Shows the firewall notice under the switch until the first enable, listener addresses & mDNS fallback,
  * "Pair a phone" with large 8-digit code and 5-minute countdown, and paired phones with Forget.
  */
 @Composable
@@ -112,6 +111,9 @@ internal fun WifiSyncStage(
                     checked = state.enabled,
                     onCheckedChange = { on -> dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(on))) },
                 )
+                if (!state.enabled && !state.firewallNoticeSeen) {
+                    RiffText(SYNC_FIREWALL_NOTICE, color = RiffColors.muted, maxLines = 4, modifier = Modifier.testTag("wifi_sync_firewall_notice"))
+                }
                 if (state.deviceName.isNotBlank()) {
                     RiffText("This PC: ${state.deviceName}", color = RiffColors.muted, maxLines = 1)
                 }
@@ -120,26 +122,6 @@ internal fun WifiSyncStage(
                 }
                 state.listenerError?.let { error ->
                     RiffText(error, color = RiffColors.muted, maxLines = 3, modifier = Modifier.testTag("wifi_sync_error"))
-                }
-            }
-        }
-
-        if (state.firewallPromptOpen) {
-            item(key = "wifi-sync-firewall") {
-                RiffSectionCard(SYNC_FIREWALL_TITLE, Modifier.testTag("wifi_sync_firewall_notice"), tint = RiffSettingsHome.downloads) {
-                    RiffText(SYNC_FIREWALL_NOTICE, color = RiffColors.muted, maxLines = 6)
-                    Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                        RiffButton(
-                            text = "Turn on Wi-Fi sync",
-                            onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.ConfirmFirewallAndEnable)) },
-                            modifier = Modifier.testTag("wifi_sync_firewall_confirm"),
-                        )
-                        RiffButton(
-                            text = "Keep off",
-                            onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.DismissFirewallPrompt)) },
-                            emphasis = ButtonEmphasis.Secondary,
-                        )
-                    }
                 }
             }
         }
