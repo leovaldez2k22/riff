@@ -1,6 +1,8 @@
 # Desktop 0.40.0: bringing the phone's new features over, and one release for both apps
 
-14 November 2026. Status: decisions O1 to O7 answered by the owner the same day (Part 4). Nothing in it is implemented or started. Each task below still starts only on the owner's word, one at a time, as `PLAN.md` requires.
+14 November 2026. Status: decisions O1 to O7 answered by the owner the same day (Part 4).
+
+**Update, 23 November 2026.** Its tasks are now in `PLAN.md`: the glass and the playback and screen items as recovery tasks R3.15 to R3.26 (15 November), the rest as Phase 13 (Tasks 13.1 to 13.16) and Phase 14 (Tasks 14.1 to 14.12). The one-task-at-a-time rule is lifted (owner, 23 November, D29); owner checks, questions, pushes, new libraries or hosts and the native gate still go to the owner. On the phone, everything this plan waited on is finished: the Automix overhaul is closed for 0.40.0 (4.3 deferred, 4.4 accepted), cache reduction is committed with its phone checks done, Wi-Fi sync's phone Phases 1 to 4 are committed (hidden), and the misc list closed at M1 to M3. `desktop/foundation` took `:riff-sync` and the phone's 0.40.0 `app/` by merging `codex/desktop` (`200d1108`, D30). The tables below are kept as written on 14 November, with notes where they changed.
 
 ## Why this plan exists
 
@@ -106,7 +108,7 @@ The desktop already has its own Automix (`$D/automix`: beat model, analysis stor
 | 2.7 downloads analysed while the device is idle | **Adapt.** Windows has no job scheduler like Android's. Run it when the app is idle and on mains power, at low priority, behind the same switch | M |
 | 2.8 whole-song structure (gate 0.45, structure version 2) | Port `SongStructureReader` with the same constants, file format and version | M |
 | Diagnostics keys allowed through (`blend_ms`, `trim_low_db` and the rest) | Port the same names, so the two apps' logs read the same | S |
-| Phase 3 (approved), Phase 4 (on the owner's word) | Port after the phone, row by row | Not known yet |
+| Phase 3 (3.1 to 3.4; 3.3 built but off), Phase 4 (4.2 shape C, 4.4 stems; 4.3 deferred past 0.40.0) | Port after the phone, row by row: `PLAN.md` Tasks 13.4 and 13.5 (23 November) | M each |
 
 **How the desktop is checked.** The PC can run the same evaluation sets as the phone: the 50-song set, the 33 whole songs the owner marked for 2.8, and Phase 1's loudness set. The desktop port of each phase passes when it scores within the phone's tolerance on the same songs. That replaces most of Task 7.7's "compare with Android". The owner's listening check (R1.13) then covers the blends by ear once, after the port, and not once per phase.
 
@@ -183,7 +185,7 @@ This is the only feature the desktop cannot port after the phone, because both s
 | 14.9 Handoff | Continue on laptop and on phone; the other device pauses | 14.3, Phase 2's queue | M |
 | 14.10 Remote control | Play, pause, seek, next, now playing, Play on and Add to queue on the other device, shared sleep timer, pause when the phone rings | 14.9 and Task 4.5 (media buttons routed into the host) | M |
 | 14.11 Lyrics screen | Full-screen synced lyrics while the phone plays | Phase 8 | S |
-| 14.12 Touch remote (tentative) | The phone sees and edits the laptop's queue and searches it | 14.10 | M |
+| 14.12 Touch remote (built inactive, owner 23 November) | The phone sees and edits the laptop's queue; the desktop's side ships behind a switch that is off (`docs/touch-remote-plan-2026-11-23.md`) | 14.10 | M |
 
 **One protocol, written once.** The phone plan asks for the protocol, merge rules and backup format to be plain Kotlin that both apps use. D10 says nothing is shared before the first release, and 0.40.0 *is* the desktop's first release. So this needs decision O1.
 
@@ -191,7 +193,13 @@ This is the only feature the desktop cannot port after the phone, because both s
 
 ### 2.3 The owner's further updates
 
-These are not named yet. When the owner names them, each gets a row in Part 1's style.
+**Named and closed (23 November 2026):** M1 to M3 of `docs/misc-fixes-0.40.0-2026-11-20.md` are the whole list.
+
+| Phone item | Desktop |
+|---|---|
+| M1 explanatory texts out | Port the rule to the desktop's screens: `PLAN.md` Task 13.7 |
+| M2 background choice | Came from the desktop; nothing to port. The keys match, so Copy settings (14.8) means the same on both |
+| M3 bug survey | Check each item against the desktop's code: Task 13.8 |
 
 ## Part 3: order of work, and one release
 
@@ -234,7 +242,7 @@ Both apps ship only when every item passes:
 **Desktop**
 - the desktop lane, Native, and the packaged audit;
 - the 8-hour soak on the final protocol;
-- screen acceptance (11.7), and the NVDA journey (11.6);
+- screen acceptance (11.7); the NVDA journey (11.6) is later and optional (owner, 23 November, D38), and no longer part of the gate;
 - a clean VM install as a standard user;
 - the parity register with no "to do", including the 0.40.0 rows.
 
@@ -286,9 +294,7 @@ Before that, check one thing: the phone's update check reads the GitHub release,
 Nothing starts from this plan by itself.
 
 - **Done, 14 November:** O1 to O7 are recorded in `PLAN.md`'s decision table as D17 to D23.
-- **Still to do, each on the owner's word:**
-  1. Add Phases 13 and 14 to `PLAN.md` as tasks.
-  2. Add a row to the phone's Wi-Fi plan log saying the desktop tasks exist.
-  3. Ask the owner to approve the Backdrop and Shapes dependencies before the glass spike.
+- **Done, 15 November:** Backdrop and Shapes approved (D18).
+- **Done, 22 and 23 November:** Phase 14 written in `PLAN.md` (14.1 to 14.4 on 22 November, 14.5 to 14.12 on 23 November); Phase 13 written on 23 November; the phone's Wi-Fi plan says the desktop tasks exist.
 
-After that, each task waits for the owner's word, as before.
+The desktop tasks now run back to back (D29).

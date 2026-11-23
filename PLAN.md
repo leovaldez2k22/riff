@@ -16,7 +16,7 @@ Written 5 November 2026, against the uncommitted working tree on `codex/phase1-w
 | `docs/desktop/phase-3-status.md` | Still the evidence ledger. Tasks that change evidence update it |
 | This file | Sets the order and scope of all remaining desktop work, and adds the product work the earlier report left to a parity register |
 | `docs/feature-implementation-plan-0.30.0-2026-11-07.md` and `docs/riff-plus-split-plan-2026-11-07.md` | Android's 0.30.0 features and its Riff / Riff+ split. Phase 12 here (added 7 November) brings them to desktop. Their Q1 to Q25 answers are product decisions desktop inherits (D13) |
-| `docs/desktop/release-0.40.0-plan-2026-11-14.md` | Proposed 14 November 2026; its decisions are D17 to D23. Brings the phone's work after 0.30.0 to desktop (proposed Phase 13), Wi-Fi sync's desktop side (proposed Phase 14), and one 0.40.0 release for both apps. Its glass and playback/screen items became recovery tasks R3.15 to R3.26 on 15 November (`docs/desktop/recovery-audit-2026-11-11.md`, Phase 3). |
+| `docs/desktop/release-0.40.0-plan-2026-11-14.md` | Proposed 14 November 2026; its decisions are D17 to D23. Brings the phone's work after 0.30.0 to desktop (Phase 13, written 23 November), Wi-Fi sync's desktop side (Phase 14), and one 0.40.0 release for both apps. Its glass and playback/screen items became recovery tasks R3.15 to R3.26 on 15 November (`docs/desktop/recovery-audit-2026-11-11.md`, Phase 3). |
 
 ### Rules every task inherits
 
@@ -66,17 +66,28 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D15 | Listen Together and Blend between desktop and phones (Listen Together struck 11 November 2026; Blend only) | Task 12.22 | Same wire format as Android, so a PC can join a phone's room and the reverse. Rooms on private networks only. Windows Firewall prompts once when the PC first hosts |
 | D16 | Scanning a friend's Blend code on a PC, which usually has no rear camera | Task 12.23 | Show codes on desktop. Read a code from a pasted or dropped image. No webcam scanning in the first version |
 | D17 | How phone and desktop share the Wi-Fi sync code ([0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) O1) | Phase 14 | **Owner, 14 November 2026:** a shared pure-Kotlin `:riff-sync` module both apps build. Revises D10 for this module only |
-| D18 | Kyant's glass look on desktop (O2) | Proposed Phase 13 | **Owner, 14 November 2026:** in 0.40.0. Backdrop 2.0.1 publishes a desktop build; spike first. Adding it still needs the owner's yes (rule 3). **Owner, 15 November 2026: yes** to `io.github.kyant0:backdrop-desktop:2.0.1` and `shapes` 1.2.1, and to `org.jetbrains:annotations` moving 23.0.0 → 26.1.0; pinned in R3.22. The spike's look is approved too ("its good"); Steps 20-23 start only on the owner's go-ahead and none has begun |
+| D18 | Kyant's glass look on desktop (O2) | R3.15 to R3.26 | **Owner, 14 November 2026:** in 0.40.0. Backdrop 2.0.1 publishes a desktop build; spike first. Adding it still needs the owner's yes (rule 3). **Owner, 15 November 2026: yes** to `io.github.kyant0:backdrop-desktop:2.0.1` and `shapes` 1.2.1, and to `org.jetbrains:annotations` moving 23.0.0 → 26.1.0; pinned in R3.22. The spike's look is approved too ("its good"); Steps 20-23 start only on the owner's go-ahead and none has begun |
 | D19 | Desktop version (O3, part of D11) | Task 11.1 | **Owner, 14 November 2026:** 0.40.0, the same as the phone |
 | D20 | How 0.40.0 is published (O4) | Task 11.9 | **Owner, 14 November 2026:** one GitHub release with Riff, Riff+ and the desktop installer |
 | D21 | Sync listener and announcer (O5) | Tasks 14.1, 14.2 | **Owner, 14 November 2026:** Ktor server and Windows' own mDNS through `riff_windows.dll` approved; the native change keeps its gate |
 | D22 | When the owner's sessions happen (O6) | R1.12, R1.13 | **Owner, 14 November 2026:** screen session early plus a short one at the end; listening once, after the last audio change |
-| D23 | When phone Automix work is ported (O7) | Proposed Phase 13 | **Owner, 14 November 2026:** after the phone's Automix overhaul is finished |
+| D23 | When phone Automix work is ported (O7) | Tasks 13.1 to 13.5 | **Owner, 14 November 2026:** after the phone's Automix overhaul is finished |
 | D24 | Cookie rotation | Task 9.2 | **Owner, 22 November 2026:** Desktop saves session cookies Google refreshes, as Android does. |
 | D25 | Session health | Task 9.2 / R2.2 | **Owner, 22 November 2026:** An unverified session stays signed in. Recheck after six hours on return and force a recheck 30 seconds after a 401. Expire only on confirmed refusal. Revises R2.2. |
 | D26 | Automatic local backup | Task 6.17 | **Owner, 22 November 2026:** First-release exception. Windows retains %LOCALAPPDATA% across reinstalls, Export writes the same file on demand, and Task 11.5 data generations protect updates. |
 | D27 | First-run tips and release cards | Feature 29 | **Owner, 22 November 2026:** One links tip. What's new cards appear only on the first launch after an update. Desktop saves links-tip dismissal and records the build version on first launch. The About release history stays available on demand. |
 | D28 | Updater packaging | Task 11.5 | **Owner, 22 November 2026:** Use a native bootstrapper/helper built with the existing native C++ toolchain. WiX is approved as a side-by-side per-user MSI experiment. Owner also approved the existing WiX 3.11.2 (MS-RL) for the isolated experiment. Automatic updates stay off if side-by-side cannot be proven. |
+| D29 | How desktop tasks are paced | Every phase | **Owner, 23 November 2026:** the one-task-at-a-time rule is lifted. Desktop tasks run back to back. Owner checks, questions, pushes, new libraries or hosts, and the native gate still go to the owner. Revises "one at a time" in the [0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) |
+| D30 | How `:riff-sync` reaches `desktop/foundation` (D17) | Phase 14 | **Owner, 23 November 2026:** by merging the phone branch `codex/desktop` (merge `200d1108`). Later protocol changes arrive by merging that branch again, never by copying files. The merge also brought the phone's 0.40.0 `app/`, so the parity tools now read 0.40.0 |
+| D31 | Listening-history choices for signed-in plays (night report question 1) | Settings, listening history | **Owner, 23 November 2026: yes.** Settings' history choices reach every scope, `account_…` included; Clear history clears every scope; retention runs at start, on change and daily (`13c54257`, `HistoryPrivacyScopesTest`) |
+| D32 | Library search matching (question 2) | Task 13.10 | **Owner, 23 November 2026:** prefix match. The night report's question had the sides swapped: Android's `CatalogIndex` matches any substring (`contains`), and the desktop's FTS search already matches word prefixes. So the desktop keeps its prefix match, recorded as a deliberate difference; nothing changes unless the owner meant "as the phone" |
+| D33 | Stream lookup hints (question 3) | Task 13.11 | **Owner, 23 November 2026:** the same as the phone, SABR and bounded-range narrowing included. The live signed-in check stays with the owner |
+| D34 | Radio seed (question 4) | Task 13.12 | **Owner, 23 November 2026:** the phone's way: one seed for the radio, extended by its continuation, not a new seed from the queue's tail each round |
+| D35 | Empty queue (question 5) | Stage 5B | **Owner, 23 November 2026:** keep the shared "Nothing up next" card with Show history. Nothing to change |
+| D36 | Page-title focus and the search sort chip (question 6a, 6b) | Tasks 13.13, 13.14 | **Owner, 23 November 2026:** port Android's ScreenTitle focus, and add the Title / Relevance sort chip. Questions 6c (Show stats for nerds switch) and 6d (saved accounts) stay open |
+| D37 | Focus when the window opens (question 7) | Task 13.15 | **Owner, 23 November 2026:** the first sidebar entry takes focus |
+| D38 | NVDA journey (question 8, Task 11.6) | Task 11.6 | **Owner, 23 November 2026:** later, and only if the owner chooses to run it. It no longer blocks the release; the automated semantics, keyboard and motion audits stay |
+| D39 | Touch remote, Wi-Fi plan item 34 | Task 14.12 | **Owner, 23 November 2026:** built into 0.40.0, inactive. The messages are in `:riff-sync` protocol 1 (`SyncQueue.kt`, `fa7ddfee`); the desktop builds its side behind a switch that is off and not shown; the phone's screen waits. Plan: `docs/touch-remote-plan-2026-11-23.md` |
 
 ---
 
@@ -1900,7 +1911,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Files to Create / Modify / Delete:** Modify UI files as findings require. Modify `docs/desktop/phase-3-night-acceptance.md` or its successor.
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** Automated semantics checks first, porting `AccessibilitySemanticsTest`. Keyboard-only journey, contrast, reduced motion, then NVDA.
-  - **Verification Step:** Offscreen semantics tests. **Owner screen check:** full NVDA journey.
+  - **Verification Step:** Offscreen semantics tests. **Owner screen check:** full NVDA journey, later and optional (D38); it does not block the release.
   - **Progress (20 November, overnight):** `AccessibilityAuditTest` renders the workspace offscreen on nine pages and fails on any clickable without a name; it found three unnamed search fields (Downloads, Settings, album/playlist), now named. A contrast test pins white, muted and pink on ink and ink on white to WCAG AA. **Open:** keyboard-only journey, reduced motion and the NVDA journey are screen checks (hold).
   - **Progress (22 November):** `KeyboardAndMotionAuditTest` runs both offscreen. Keyboard: Tab walks the real Home workspace through 28 named stops (mood chip, Search, the songs, sidebar, then the player bar's controls and seek slider), none hidden or unnamed; Shift+Tab steps back; Enter on Library opens it; the shortcut table has no two actions on the same keys. Reduced motion: a loading Home is pixel-identical 640 ms apart with reduced motion and shimmers without it. Observation for the owner's screen check: Tab visits the page before the sidebar, because the page is composed first; Android has no sidebar to compare with. **Open:** the NVDA journey (screen check, held).
 
@@ -2141,15 +2152,141 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** No `phase 12` rows remain. Re-run Task 11.8's soak, since Tasks 12.11, 12.12, 12.14 and 12.21 change audio.
   - **Verification Step:** **Unit**, **Native**, the desktop lane and the **PR lane** pass, and the soak passes. The owner decides whether to publish.
 
+## Phase 13: Android 0.40.0 features
+
+*Written 23 November 2026 on the owner's word ("start writing every document to make them up to date").* The [0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) proposed this phase. Its glass and its playback and screen items (Part 1.1 and 1.3) are already recovery tasks R3.15 to R3.26 in [the recovery audit](docs/desktop/recovery-audit-2026-11-11.md), so they are not repeated here. This phase holds what was left: the Automix port, the cache reduction port, the misc fixes' desktop rows, the 0.40.0 parity rows, and the owner's answers of 23 November (D32 to D37).
+
+*Done when:* every task below is ticked, and the parity register has no "to do" row for a 0.40.0 phone file.
+
+**Rules for this phase**
+
+- **The phone's work is finished first.** The Automix overhaul is closed for 0.40.0 (4.3 deferred by the owner on 21 November, 4.4 accepted on 23 November), cache reduction is committed with its phone checks done, and the misc list closed at M3 on 23 November. So each port starts from a settled design (D23).
+- **Read the phone's plan row first.** Each task names its phone plan. Its implementation log gives the commit, the constants and the acceptance numbers. Port the numbers as they are; a desktop-only change is recorded in this plan with the reason.
+- **Scored, not just compiled.** An Automix task passes when the desktop's planner scores within the phone's tolerance on the same PC song sets (the 50-song set, the owner's 33 marked whole songs, Phase 1's loudness set). The owner listens once, at R1.13, after the last audio change, not once per task.
+- **Focused checks per task (owner, 13 November).** The desktop lane and the full suite run once, at Task 13.16 and at the end of 0.40.0.
+
+- **[ ] Task 13.1: Automix Phase 0 on desktop (measure)**
+  - **Goal:** The desktop logs and scores blends the way the phone does.
+  - **Files to Create / Modify / Delete:** Modify `$D/automix/DesktopTransitionRenderer.kt`, the worker's diagnostics, `$D/automix/SmartTransition.kt`. Create a desktop test that runs the phone's blend renderer and beat scorer against the desktop's planner.
+  - **Key Classes, Interfaces & Signatures:** The phone's `automix_plan` and blend timing diagnostics keys, unchanged (`blend_ms`, `trim_low_db`, `why=` and the rest).
+  - **Implementation Details:** Phone fixes 0.1 to 0.3 (`docs/automix-audit-and-improvement-plan-2026-11-13.md`). The handover delta and seek-to-sound are measured on the worker's own clock. The renderer and scorer are test tools only.
+  - **Verification Step:** The desktop planner's scores on the 50-song set are recorded beside the phone's.
+
+- **[ ] Task 13.2: Automix Phase 1 on desktop (quick wins)**
+  - **Goal:** Phone fixes 1.1 to 1.11 on desktop.
+  - **Files to Create / Modify / Delete:** Modify `$D/automix/BeatTracker.kt`, `BeatModel.kt`, `SmartTransition.kt`, `BlendPolicy.kt`, the mixer's clock, and the normalisation path.
+  - **Key Classes, Interfaces & Signatures:** Fitted tempo (parabolic peak, least-squares line), the blend clock divided by speed, `PlanMemo`, `adoptLatePlan`, reason codes, tempo-aware length, `gaplessJoin`.
+  - **Implementation Details:** 1.2's loudness trim goes through the desktop's normalisation, not the phone's booster, with the same clamp (0.25 to 2). Onsets are built only for Automix (1.8).
+  - **Verification Step:** The phone's Phase 1 tests, ported; the 50-song and loudness sets score within the phone's tolerance; a continuous album keeps its gapless joins.
+
+- **[ ] Task 13.3: Automix Phase 2 on desktop (planner and analysis)**
+  - **Goal:** Phone fixes 2.1 to 2.8 on desktop.
+  - **Files to Create / Modify / Delete:** Modify `$D/automix/AnalysisStore.kt`, `SmartTransition.kt`, `TransitionHints.kt`, `SongKey.kt`, `SongShape.kt`, `DownloadAnalysis.kt`, `$D/DesktopAudioCache.kt`. Create the desktop's `SongStructureReader` port.
+  - **Key Classes, Interfaces & Signatures:** Heads from the cache's unbroken prefix (2.1), the gates 0.84 / 0.58 / 0.70 and `bassChecked` (2.2), the transition selector with echo-outs (2.3), endings from the loudness envelope (2.4), the key-clash cap (2.5), vocal lanes from Sing's stems (2.6), structure version 2 with gate 0.45 (2.8).
+  - **Implementation Details:** 2.7 is adapted: Windows has no job scheduler like Android's, so downloads are analysed while the app is idle and on mains power, at low priority, behind the same setting. The structure file format and version are the phone's, so an analysis reads the same on both.
+  - **Verification Step:** The phone's Phase 2 tests, ported; 2.4's within-a-bar counts and 2.8's 95 % on the owner's marks are reached on the same songs.
+
+- **[ ] Task 13.4: Automix Phase 3 on desktop (DSP)**
+  - **Goal:** Phone fixes 3.1 to 3.4 on desktop.
+  - **Files to Create / Modify / Delete:** Modify the worker's mixer and `$D/automix/DesktopTransitionRenderer.kt`.
+  - **Key Classes, Interfaces & Signatures:** Lanes read at the song's time (3.1), headroom for the sum (3.2), the filter sweep built but off (3.3, after the owner's blind listens of 19 November), the compensated start (3.4).
+  - **Implementation Details:** 3.4 did not meet its acceptance on the phone. On desktop, measure the worker's own start delay first, and port the lead only if the measurement needs it.
+  - **Verification Step:** `BlendLanesTest` and `BlendHeadroomTest`, ported: two full-scale noises never clip, and a hard swap lands within a millisecond.
+
+- **[ ] Task 13.5: Automix Phase 4 on desktop (one output, stems)**
+  - **Goal:** Phone fixes 4.2 and 4.4 on desktop. 4.3 (beat-matching with stretch) is deferred past 0.40.0 on the phone (owner, 21 November) and is not ported.
+  - **Files to Create / Modify / Delete:** Modify the worker's mixer, `$D/automix/SmartTransition.kt`, and Sing's stems path.
+  - **Key Classes, Interfaces & Signatures:** Shape C (one output with a deck mixer, `DECK_MIX`); stems for the transition window (Spleeter's two stems, already bundled for Sing).
+  - **Implementation Details:** The desktop's worker already mixes both decks into one WASAPI stream, so 4.2 is mostly a check: record how the desktop meets shape C, and port only the deck-mix gains and their diagnostics. 4.4 is ported as accepted on 23 November.
+  - **Verification Step:** A 60-blend long run in the native background test with no problem and every blend on the one output; the stems blends render offline on the PC set.
+
+- **[ ] Task 13.6: Cache reduction on desktop**
+  - **Goal:** The phone's cache reduction picks (1, 4, 5, 6, 7, 8, 9, 12, 14, 15) on desktop.
+  - **Files to Create / Modify / Delete:** Modify `$D/DesktopAudioCache.kt`, the artwork cache and Settings. Plan: `docs/cache-reduction-plan-2026-11-13.md` on the phone branch.
+  - **Key Classes, Interfaces & Signatures:** Each cache entry knows its song (stage 0); event removals (stage 1); 30-day age expiry (stage 2); play-count-aware eviction inside the existing budget (stage 3); the whole song only on unmetered networks (stage 4, mostly done by Task 7.10); no 15-minute limit on loading ahead, option A (stage 4b); a 100 MB artwork limit (stage 5); the storage rows and manual clear in Settings (stage 6).
+  - **Implementation Details:** The desktop's cache already has a size budget, uses Windows' network cost and pins downloads. Keep those, and add the rules. Downloads are never removed.
+  - **Verification Step:** The phone's stage tests, ported (`MusicCacheRulesTest`, `MusicCacheRankTest`, `WholeSongLoadingTest`, `LongSongFetchTest`, `StorageScreenTest`); a census before and after a forced sweep with the clock moved forward in the test.
+
+- **[ ] Task 13.7: M1 explanatory texts on desktop**
+  - **Goal:** The phone's M1 rule (approved 23 November) on desktop: a screen says what a thing is and what happened, not how or why.
+  - **Files to Create / Modify / Delete:** Desktop strings and the Settings, Encore, Library, player, equalizer and Sing screens. Phone list: `docs/misc-fixes-0.40.0-2026-11-20.md`, M1.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** Remove, shorten or keep each desktop counterpart as the phone's list does. Privacy and data notices take the phone's default, one short line each. Licence credits stay.
+  - **Verification Step:** Offscreen gallery shots of the same screens with no empty space left; the design lint passes.
+
+- **[ ] Task 13.8: M3 bug survey, desktop counterparts**
+  - **Goal:** Each of the phone's M3 bugs is checked against the desktop's own code. M2 (background choice) came from the desktop and needs nothing.
+  - **Files to Create / Modify / Delete:** As each confirmed bug requires. Survey: `docs/quality/mobile-bug-survey-2026-11-20.md`; the phone's results are in M3 of the misc plan.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** The phone's rule: confirm first, write a test that fails today, fix, keep the test. Phone-only items (Cast, the wide-window rail, Android services) are recorded as not applicable with the reason.
+  - **Verification Step:** One line per survey item in this task's progress note: fixed (with its test), not on desktop, or not applicable.
+
+- **[ ] Task 13.9: 0.40.0 parity rows**
+  - **Goal:** The register covers the phone's 0.40.0 files.
+  - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json` (folding in `ported-files-pending-0.40.0.json`), `docs/desktop/capability-matrix.md`.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** The merge `200d1108` (D30) put the phone's 0.40.0 `app/` in this worktree, so the "Pending 0.40.0 rows" move into the main table and `parity-register.py` reads the new files. Every new phone file is ported, adapted, already right or not applicable, with evidence.
+  - **Verification Step:** `parity-register.py --coverage-only` reports no missing file; `drift-report.py` runs clean.
+  - **Progress (23 November):** The 38 new 0.40.0 phone files have rows in the main table (the "Pending 0.40.0 rows" section is folded in): `parity-register.py --coverage-only` reports 328 Android files, none missing, 52 unfinished. The Kyant files are adapted (desktop glass on `backdrop-desktop`, R3.22 and recovery Phase 4); the Automix, cache and Wi-Fi files are to do under Tasks 13.3 to 13.6 and Phase 14. **Open:** `drift-report.py` now reports 279 of 364 watched pairs drifted, because the merge moved every watched phone file to 0.40.0; each pair is closed as ported, adapted or not applicable as the tasks above land, and `ported-files-pending-0.40.0.json` is folded into `ported-files.json` then.
+
+- **[x] Task 13.10: Library search by prefix (D32)**
+  - **Goal:** Library search matches the start of each word.
+  - **Files to Create / Modify / Delete:** None. `SqliteLibraryRepository.search` (FTS, every word, the last word as a prefix, per scope) already does this.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** Android's `CatalogIndex` matches substrings ("beat" finds "Heartbeat"); the owner chose prefix matching, which is the desktop's behaviour already. The parity register's row records the difference as deliberate.
+  - **Verification Step:** `LibraryIntegrationTest` covers the prefix search. **Done 23 November** (no code change).
+
+- **[ ] Task 13.11: Stream hints as the phone (D33)**
+  - **Goal:** The desktop narrows SABR and bounded-range answers as Android does.
+  - **Files to Create / Modify / Delete:** Modify `$D/StreamHints.kt` and its streaming policy; `StreamHintsTest`.
+  - **Key Classes, Interfaces & Signatures:** Android's hint order and fallbacks.
+  - **Implementation Details:** Premium per account, no HLS, and signed-out VISIONOS_SABR excluded, as night Stage 2B already did. The narrowing follows the phone's code; a prewarm only if the phone has one.
+  - **Verification Step:** `StreamHintsTest`, `StreamingPolicyTest`, `StreamLookupDeadlineTest`. **Owner check:** a live signed-in playback (it needs the owner's account; no account writes).
+
+- **[ ] Task 13.12: Radio seed as the phone (D34)**
+  - **Goal:** Radio keeps one seed and extends it with its continuation, as Android does.
+  - **Files to Create / Modify / Delete:** Modify `$D/catalog/RadioQueuePolicy.kt` and the radio refill in the host; their tests.
+  - **Key Classes, Interfaces & Signatures:** `radioSeed`, `radioCandidates`; the continuation kept per radio.
+  - **Implementation Details:** As Android: extend only a queue started from one song, follow that seed's continuation tokens, and say "No more playable recommendations right now" at the last page; the on-demand extension to 200 when the queue is scrolled to its end (Q18-096) and the automatic-only skip of an unavailable entry come with it (the parity register's `QueueCoordinator.kt` row). Keep the limits matched on 23 November (6 a round, up to 80 entries) and the Never play filter.
+  - **Verification Step:** A test where three rounds follow one seed's continuation and never reseed from the tail.
+
+- **[ ] Task 13.13: Page titles take focus (D36a)**
+  - **Goal:** Opening a page moves focus to its title, as Android's `ScreenTitle` does.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/theme/RiffText.kt` (page titles are headings since 23 November) and the page shells.
+  - **Key Classes, Interfaces & Signatures:** A focus requester on each page's title.
+  - **Implementation Details:** Only on a page change, never on a refresh or while typing in search.
+  - **Verification Step:** `KeyboardAndMotionAuditTest` and `AccessibilityAuditTest` extended: after each sidebar entry, the focused node is that page's heading.
+
+- **[ ] Task 13.14: Title / Relevance sort chip on search results (D36b)**
+  - **Goal:** Search results have Android's sort chip: Relevance, or Title (sorted by title, with the top result dropped).
+  - **Files to Create / Modify / Delete:** Modify the search results screen and its state; its test.
+  - **Key Classes, Interfaces & Signatures:** Android's sort rule, unchanged.
+  - **Implementation Details:** It joins the owner's Search markup without changing the rest of it.
+  - **Verification Step:** A unit test of both orders; an offscreen gallery shot.
+
+- **[ ] Task 13.15: First sidebar entry takes focus at start (D37)**
+  - **Goal:** A screen reader lands on a named control when the window opens, not on "unknown".
+  - **Files to Create / Modify / Delete:** Modify the workspace shell and the sidebar.
+  - **Key Classes, Interfaces & Signatures:** None new.
+  - **Implementation Details:** Focus goes to the first sidebar entry once, at start.
+  - **Verification Step:** `KeyboardAndMotionAuditTest`: the first focused node at start is the first sidebar entry.
+
+- **[ ] Task 13.16: Phase exit**
+  - **Goal:** Phase 13 is ready for the 0.40.0 release.
+  - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`, `docs/desktop/sbom.md`.
+  - **Key Classes, Interfaces & Signatures:** None.
+  - **Implementation Details:** No 0.40.0 "to do" rows remain. Tasks 13.1 to 13.6 change audio, so Task 11.8's soak and the owner's listening session (R1.13) come after them.
+  - **Verification Step:** **Unit**, **Native** and the desktop lane pass. The full PR lane runs once, at the end of 0.40.0.
+
 ## Phase 14: Wi-Fi sync, desktop side
 
-*Added 22 November 2026 on the owner's word.* The phone plan (`docs/wifi-sync-and-remote-plan-2026-11-14.md` on the phone branch) and the [0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) Part 2.2 propose this phase. It is the laptop's half of each phone phase, so both sides can be tested together. Only the four Phase 1 tasks are written out here. Tasks 14.5 to 14.12 (change log, sync and merge, dated backups, copy settings, handoff, remote control, lyrics screen, touch remote) are added when the phone's matching phase starts.
+*Added 22 November 2026 on the owner's word.* The phone plan (`docs/wifi-sync-and-remote-plan-2026-11-14.md` on the phone branch) and the [0.40.0 plan](docs/desktop/release-0.40.0-plan-2026-11-14.md) Part 2.2 propose this phase. It is the laptop's half of each phone phase, so both sides can be tested together. Tasks 14.1 to 14.4 were written on 22 November; 14.5 to 14.12 on 23 November, after the phone's Phases 1 to 4 were committed (hidden behind `wifiSyncShown`). 14.12, the touch remote, is built inactive (D39).
 
 *Done when:* a real phone pairs with the laptop over the owner's Wi-Fi using the laptop's code, connects again later without it, and the connection test in both apps shows found, reached and authentic.
 
 **Rules for this phase**
 
-- **One copy of the protocol (D17).** The desktop uses the phone branch's `:riff-sync` module (commit `89c8fe7d`, `riff-sync/src/main/kotlin/com/musicglass/sync/`), never a port of it: `LaptopSync`, `PairingWindow`, `PairedPhones`, `SyncIdentity`, `SyncFailure`, `isLocalAddress` and `SYNC_SERVICE_TYPE`, `SYNC_PATH`, `SYNC_DEFAULT_PORT`. Bringing the module into `desktop/foundation` means merging that commit or including the module from the phone checkout; whichever is chosen, `settings.gradle.kts` includes `:riff-sync` for the desktop build too. A protocol change is made in the module, with its `SyncProtocolTest`, never on one side only.
+- **One copy of the protocol (D17).** The desktop uses the phone branch's `:riff-sync` module (`riff-sync/src/main/kotlin/com/musicglass/sync/`, in this branch since the merge `200d1108`, D30), never a port of it: `LaptopSync`, `PairingWindow`, `PairedPhones`, `SyncIdentity`, `SyncFailure`, `isLocalAddress` and `SYNC_SERVICE_TYPE`, `SYNC_PATH`, `SYNC_DEFAULT_PORT`. Later changes to the module arrive by merging `codex/desktop` again, never by copying files; `settings.gradle.kts` includes `:riff-sync` for the desktop build too. A protocol change is made in the module, with its `SyncProtocolTest`, never on one side only.
 - **Listener and announcer (D21).** Ktor's server for the WebSocket and Windows' own mDNS through `riff_windows.dll`. The native change keeps its gate.
 - **Step by step with the phone.** Each task's cross-device check needs the phone's Wi-Fi sync screen, which is hidden in Android debug builds (`wifiSyncShown`) until this phase passes. It uses only test packages, never the real Riff+.
 - **Nothing reaches the internet.** The listener binds to private, link-local and Tailscale (100.64.0.0/10) addresses only, and refuses any other remote address.
@@ -2181,6 +2318,62 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None new.
   - **Implementation Details:** Each paired phone shows its name, last connection and last sync (never, until a later task). Forget removes its key, so the phone's next connection is refused and its test says the laptop forgot it. Diagnostics shows the listener's addresses and port, whether the announcement is up, and the last connection's result in the phone's words.
   - **Verification Step:** **Unit** passes. On the owner's Wi-Fi the phone's Test connection shows found, reached and authentic, and after Forget shows that the laptop forgot it. **Owner screen check.**
+
+- **[ ] Task 14.5: Change log**
+  - **Goal:** The desktop's synced data has ids, change times and deletion markers, so it can take part in sync (Wi-Fi plan items 11, 12, 14).
+  - **Files to Create / Modify / Delete:** Modify `desktop-data/.../Repositories.kt` and the SQLite schema (a version bump with a migration). Create `$D/sync/DesktopSyncStore.kt` and its test.
+  - **Key Classes, Interfaces & Signatures:** `DesktopSyncStore : SyncStore` (`changesSince`, `current`, `apply`, `cursor`, `setCursor`, `pruneDeleted`), one record per `SyncKind`: history, playlist, saved, never play, hidden, pin, search, and the one history setting. Bodies are the phone's export `DataRecord` shapes, read by the desktop's backup import code.
+  - **Implementation Details:** Each record belongs to one account scope (`local`, `guest` or `account_…`), never mixed. Each local change and each record taken from a peer gets the next sequence number, so the laptop passes one phone's changes on to another. A deletion is kept as a marker until every paired device has seen it (`deletionsSeenBy`).
+  - **Verification Step:** `DesktopSyncStore` passes the same cases as `MemorySyncStore` in `:riff-sync`'s tests; the migration keeps an existing library whole.
+
+- **[ ] Task 14.6: Sync and merge**
+  - **Goal:** Phone and laptop keep each other's data in step (items 13, 15 to 18).
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SyncSession.push`, `SyncPeerHandler.onSynced`; `mergeRecord` (newest change wins, then the higher device id).
+  - **Implementation Details:** The first sync merges both sides, replacing nothing. Sync runs on connect, after each change while connected, and on Sync now. Changes made apart wait for the next connection. Status shows the last sync, what changed and any error. Sync can be turned off entirely or for one phone.
+  - **Verification Step:** A unit test against the phone's stand-in: the first sync loses nothing, deletes and edits made apart both arrive, one account's data never reaches another. **Cross-device check** with the phone's debug build.
+
+- **[ ] Task 14.7: Dated backups of the phone's data**
+  - **Goal:** The laptop keeps the phone's data, daily for a week and weekly for a month, and can set up a new phone or undo a bad import (item 19).
+  - **Files to Create / Modify / Delete:** Create `$D/sync/SyncBackups.kt` and its test; modify `WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** The phone's backup file format, as `DesktopBackupImport.kt` already reads and writes it.
+  - **Implementation Details:** Backups are kept under the app's data folder, per phone, and pruned to the schedule. Restore sends a chosen backup's records to the phone as a sync, never as a raw file copy.
+  - **Verification Step:** A unit test of the schedule with the clock moved; a restore to a cleared phone's stand-in brings everything back. **Cross-device check:** restore to a cleared test install.
+
+- **[ ] Task 14.8: Copy settings once**
+  - **Goal:** Copy EQ, crossfade and Automix from the phone, and the reverse (item 20). Background (M2) uses the same keys on both.
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and Settings.
+  - **Key Classes, Interfaces & Signatures:** `SyncSession.copySettings`, `SyncPeerHandler.onSettingsCopied`, `CopiedSettings`.
+  - **Implementation Details:** A one-time copy, asked for on one device and confirmed on it; device settings never sync by themselves. A key the desktop does not have is skipped.
+  - **Verification Step:** A unit test both ways with an unknown key skipped.
+
+- **[ ] Task 14.9: Handoff**
+  - **Goal:** Continue on laptop and Continue on phone: song, position, queue, shuffle and repeat (items 21 to 24).
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the host's queue commands.
+  - **Key Classes, Interfaces & Signatures:** `HandoffState`, `SyncSession.handoff`, `SyncPeerHandler.onHandoff` / `onHandedOff`.
+  - **Implementation Details:** Only song ids and the position travel; each device fetches its own stream. The queue is replaced through the host's queue patches (Risk 1). The first device pauses once the other starts. The phone's Continue on laptop prompt (item 24) needs nothing from the desktop beyond accepting a handoff.
+  - **Verification Step:** A unit test of a handoff both ways; **cross-device check** with the delay noted.
+
+- **[ ] Task 14.10: Remote control**
+  - **Goal:** The phone controls the laptop and the reverse (items 25 to 32).
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/`, the host's command routing (Task 4.5), and song, album and playlist menus.
+  - **Key Classes, Interfaces & Signatures:** `RemoteCommand` (Play, Pause, Next, Previous, Seek, PlayOn, AddToQueue, SleepTimer, CallStarted, CallEnded), `NowPlaying`, `SyncSession.remote` / `nowPlaying` / `playing`, `SyncPeerHandler.onRemote` / `onNowPlaying` / `onOtherPlaying`.
+  - **Implementation Details:** Now playing is sent live while a phone watches. The latest device to press play wins; the other pauses. Play on phone and Add to the phone's queue sit in the menus. A sleep timer set on one device can stop both. A call on the phone pauses the laptop and resumes it after, if asked. The link stays open only while Riff is open or playing. An unknown remote command ends the connection (protocol 1), so no command outside the list is sent.
+  - **Verification Step:** A unit test of every command both ways; **cross-device check** of each item with its delay noted.
+
+- **[ ] Task 14.11: Lyrics screen**
+  - **Goal:** The laptop shows full-screen synced lyrics and artwork while the phone plays (item 33).
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the lyrics stage (Phase 8).
+  - **Key Classes, Interfaces & Signatures:** `NowPlaying` with its position; the desktop's own lyrics lookup.
+  - **Implementation Details:** The laptop fetches the lyrics itself and follows the phone's position, corrected by the message's age. It plays no audio.
+  - **Verification Step:** A unit test of the position following; **cross-device check:** lines change within the phone's lyric tolerance.
+
+- **[ ] Task 14.12: Touch remote, built inactive (D39)**
+  - **Goal:** The desktop's side of the touch remote, behind a switch that is off and not shown in 0.40.0's Settings.
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the host's queue patches. Plan: `docs/touch-remote-plan-2026-11-23.md` on the phone branch.
+  - **Key Classes, Interfaces & Signatures:** `QueueSnapshot`, `QueueEdit` (Move, Remove, Jump, PlayNext), `QueueEditResult` (OK, GONE, OFF, REFUSED), `SyncPeerHandler.onQueueWatch` / `onQueueEdit`, `SyncSession.sendQueue`.
+  - **Implementation Details:** While the switch is off, the desktop keeps the handler's defaults (a watch is refused with `queue_unavailable`, an edit answers `off`). When on: accept a watch and send the queue at once and after each change (debounced, about 250 ms); entry ids are the queue's own occurrence ids; edits go through the host's queue patches, so the mixer stays the queue's only owner; `gone` for an entry no longer there; `refused` in a blend's last seconds or on a live stream. Depends on 14.10.
+  - **Verification Step:** Tests against the phone's stand-in with the switch off and on, and one test where the laptop and the phone edit the queue at the same moment.
 
 ---
 
