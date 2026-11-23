@@ -83,13 +83,13 @@ class LongSongFetchTest {
         val playerUpstream = Upstream(data); val writerUpstream = Upstream(data)
         val player = PieceReads(CacheDataSource(cache, playerUpstream), LONG_SONG_PIECE_BYTES) { null }
         player.open(spec)
-        val first = player.readSome(mb.toLong())   // the memory buffer is full here, with the first piece still open
+        val first = player.readSome(512L * 1024)   // the memory buffer is full here, with the first piece still open
         val wrote = fetchRest(cache, key, { CacheDataSource(cache, writerUpstream) }, spec, null, { false })
-        assertEquals(5L * mb, wrote); assertEquals(5L * mb, writerUpstream.served)
+        assertEquals(8L * mb, wrote); assertEquals(8L * mb, writerUpstream.served)
         assertEquals(9L * mb, ContentMetadata.getContentLength(cache.getContentMetadata(key)))
         val rest = player.readSome(Long.MAX_VALUE); player.close()
         assertArrayEquals(data, first + rest)
-        assertEquals("the player downloaded its own piece only", 4L * mb, playerUpstream.served)
+        assertEquals("the player downloaded its own piece only", 1L * mb, playerUpstream.served)
         assertTrue(cache.isCached(key, 0, 9L * mb))
     }
 

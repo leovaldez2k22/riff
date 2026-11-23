@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 
 /** A song this long or longer may outrun the memory buffer: it is read in pieces and its rest is fetched to disk. */
 internal const val LONG_SONG_MS = RIFF_AHEAD_MAX_MS - 60_000L
-/** The most of a long song one cache read locks. */
-internal const val LONG_SONG_PIECE_BYTES = 4L * 1024 * 1024
+/** The most of a long song one cache read locks (1 MB ≈ 50 s of audio, so even 16–20 min tracks fetch their tail). */
+internal const val LONG_SONG_PIECE_BYTES = 1L * 1024 * 1024
 /** How far the writer steps past a range the player holds. */
 private const val LOCKED_STEP_BYTES = 256L * 1024
 
