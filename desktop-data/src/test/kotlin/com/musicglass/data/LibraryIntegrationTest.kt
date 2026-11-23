@@ -114,6 +114,24 @@ class LibraryIntegrationTest {
         val source=File(store.directory,"future").apply{writeText("SCHEMA|900\nLIB|default|C:\\music\\a.flac|Title|||1||1\n")}
         val result=LegacyDesktopStoreReader(store).importFile(source);assertEquals(0L,result.imported);assertEquals(2L,result.quarantined);assertEquals(0L,store.count("local"))
     }
+    @Test fun priorImportReceiptSurvivesMovedDataDirectory(){
+        val parent=kotlin.io.path.createTempDirectory("riff-moved-receipt-").toFile()
+        try{
+            val oldDir=File(parent,"desktop-preview/library").apply{mkdirs()}
+            val newDir=File(parent,"stable/library")
+            val source=File(parent,"library-state.db").apply{writeText("SCHEMA|2\nHIST|default|legacy\n")}
+            SqliteLibraryRepository(oldDir).use{store->LegacyDesktopStoreReader(store).importFile(source)}
+            oldDir.copyRecursively(newDir,overwrite=true)
+            oldDir.parentFile.deleteRecursively()
+            SqliteLibraryRepository(newDir).use{store->
+                val second=LegacyDesktopStoreReader(store).importFile(source)
+                assertEquals(1L,second.quarantined)
+                assertTrue(File(second.reportPath).canonicalPath.startsWith(newDir.canonicalPath))
+                assertTrue(File(second.reportPath).isFile)
+                assertFalse(oldDir.parentFile.exists())
+            }
+        }finally{parent.deleteRecursively()}
+    }
 
 }
 
