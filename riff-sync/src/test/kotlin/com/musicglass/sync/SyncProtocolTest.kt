@@ -16,6 +16,33 @@ import org.junit.Test
 
 /** Wi-Fi sync Phase 1: pairing and connecting, both sides of the shared protocol. */
 class SyncProtocolTest {
+    @Test fun outputCommandsRoundTripInASeparateEnvelope() {
+        val commands = listOf(RemoteCommand.RequestHandoff, RemoteCommand.SetVolume(0.65f),
+            RemoteCommand.ToggleShuffle, RemoteCommand.CycleRepeat)
+        commands.forEach { command ->
+            val message = command.toMessage()
+            assertEquals("remote_output", message.type)
+            assertEquals(command, RemoteCommand.from(message))
+        }
+        assertEquals("remote", RemoteCommand.Play.toMessage().type)
+        for (badValue in listOf("-1", "1.01", "NaN", "Infinity")) {
+            try {
+                RemoteCommand.from(SyncMessage.of("remote_output", "do" to "set_volume", "volume" to badValue))
+                fail("accepted volume $badValue")
+            } catch (_: SyncFailure.BadMessage) {}
+        }
+    }
+
+    @Test fun nowPlayingReportsModesAndVolumeAndReadsOlderFrames() {
+        val playing = NowPlaying("song", "Track", "Artist", "", 120, 300, true, 1000,
+            shuffle = true, repeat = HandoffState.REPEAT_ONE, volume = 0.5f)
+        val message = playing.toMessage()
+        assertEquals(playing, NowPlaying.from(message))
+        val older = message.copy(fields = message.fields - setOf("shuffle", "repeat", "volume"))
+        assertEquals(playing.copy(shuffle = false, repeat = HandoffState.REPEAT_OFF, volume = -1f),
+            NowPlaying.from(older))
+    }
+
     private val phone = SyncIdentity("phone-1", "Pixel")
     private val laptopId = SyncIdentity("laptop-1", "Desk")
 

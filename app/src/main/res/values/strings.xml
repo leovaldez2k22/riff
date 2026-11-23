@@ -1463,4 +1463,21 @@
     <string name="wifi_sync_sent_play_on">Playing on %1$s</string>
     <string name="wifi_sync_sent_queue_on">Added %1$d to %2$s\'s queue</string>
     <string name="wifi_sync_collection_load_failed">Could not load songs to send to %1$s</string>
+    <string name="wifi_sync_remote_title">Remote: %1$s</string>
+    <string name="wifi_sync_remote_open">Open remote</string>
+    <string name="wifi_sync_remote_not_linked">No laptop linked right now.</string>
+    <string name="wifi_sync_remote_nothing_playing">Nothing playing on %1$s</string>
+    <string name="wifi_sync_remote_queue_title">Up next on %1$s</string>
+    <string name="wifi_sync_remote_queue_empty">The queue on %1$s is empty.</string>
+    <string name="wifi_sync_remote_queue_unavailable">Queue is not shared by %1$s.</string>
+    <string name="wifi_sync_remote_queue_off">Queue sharing is turned off on %1$s</string>
+    <string name="wifi_sync_remote_edit_gone">That song is no longer in the queue</string>
+    <string name="wifi_sync_remote_edit_refused">Could not change the queue right now</string>
+    <string name="wifi_sync_remote_play_next">Play next</string>
+    <string name="wifi_sync_remote_search_hint">Search songs to add to %1$s</string>
+    <string name="wifi_sync_remote_search_button">Search</string>
+    <string name="wifi_sync_remote_search_empty">No songs found.</string>
+    <string name="wifi_sync_remote_search_failed">Search failed. Try again.</string>
+    <string name="wifi_sync_remote_added_song">Added %1$s to %2$s\'s queue</string>
+    <string name="wifi_sync_remote_playing_now">Playing now</string>
 </resources>

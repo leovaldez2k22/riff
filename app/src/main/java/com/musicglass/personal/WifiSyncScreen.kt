@@ -226,7 +226,16 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                         val link = wifiSyncLink
                         if (link?.connected?.id == laptop.id) {
                             BentoHelp(string(R.string.wifi_sync_linked))
-                            link.handler.laptopPlaying?.let { BentoHelp(string(R.string.wifi_sync_laptop_plays, it.title, it.artist)) }
+                            val now = link.handler.laptopPlaying
+                            if (now != null || link.remoteQueue.acceptedOnce) {
+                                LaptopNowPlayingCard(
+                                    laptop = laptop,
+                                    nowPlaying = now,
+                                    remoteSupported = link.remoteQueue.acceptedOnce,
+                                    onRemote = link::remote,
+                                    onOpenRemote = { model.push(Route.Settings(SettingsSection.WifiSyncRemote)) },
+                                )
+                            }
                         } else if (!laptop.syncEnabled) {
                             BentoHelp(string(R.string.wifi_sync_laptop_off))
                         }

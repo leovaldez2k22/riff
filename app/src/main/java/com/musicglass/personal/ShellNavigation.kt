@@ -27,7 +27,9 @@ internal enum class SettingsSection(val wire: String) {
     /** Cache reduction (0.40.0): each store's size and a clear for each, opened from Downloads and data. */
     Storage("settings_storage"),
     /** Wi-Fi sync (0.40.0), Phase 1: pairing with a laptop. Debug builds only until the desktop app can pair. */
-    WifiSync("wifi_sync");
+    WifiSync("wifi_sync"),
+    /** Touch remote (0.40.0, plan item 34): laptop now playing, queue view/edit, and local search to add. */
+    WifiSyncRemote("wifi_sync_remote");
     /** One of the opening page's sections, as opposed to a screen of its own. */
     val tile get() = this in setOf(Sound, Look, Lyrics, Downloads, Library, About, Moods)
 }
