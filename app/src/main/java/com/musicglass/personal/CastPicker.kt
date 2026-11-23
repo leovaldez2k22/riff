@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
@@ -34,6 +35,7 @@ import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.musicglass.sync.RemoteCommand
 
 /*
  * Feature 19: the speakers and TVs on this Wi-Fi, under the player's output pill. Choosing one starts a Cast session;
@@ -95,20 +97,53 @@ private fun castRoutes(): List<MediaRouter.RouteInfo> {
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntRect?, casting: String?, onPhoneOutputs: () -> Unit, onDismiss: () -> Unit) {
+internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntRect?, casting: String?,
+    onPhoneOutputs: () -> Unit, onDismiss: () -> Unit, canCast: Boolean = true, link: WifiSyncLink? = null,
+    localPlaying: Boolean = false, onNotice: (String) -> Unit = {}) {
     val context = LocalContext.current
-    PlayerActionMenu(expanded, onDismiss, anchor, paneTitle = string(R.string.speakers_and_tvs)) {
+    val title = string(if (link?.connected != null) R.string.audio_output else R.string.speakers_and_tvs)
+    PlayerActionMenu(expanded, onDismiss, anchor, paneTitle = title) {
+        OutputRow(Icons.Rounded.Smartphone, string(R.string.this_phone), string(R.string.phone_bluetooth_and_headphones), "cast_phone") {
+            if (casting != null) Cast.getSingletonInstance(context).endCurrentSession(true)
+            onDismiss()
+            if (link?.controllingLaptop == true) link.controlLaptop(false) else onPhoneOutputs()
+        }
+        val laptop = link?.connected
+        if (laptop != null) {
+            Text(string(R.string.wifi_sync_your_devices), color = White.copy(alpha = .55f), style = RiffMenu.text,
+                modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item))
+            val now = link.handler.laptopPlaying
+            val status = when {
+                now?.playing != true -> string(R.string.wifi_sync_linked)
+                now.artist.isBlank() -> string(R.string.wifi_sync_output_playing_title, now.title)
+                else -> string(R.string.wifi_sync_output_playing_track, now.title, now.artist)
+            }
+            OutputRow(Icons.Rounded.Computer, laptop.name, status, "player_linked_laptop", selected = link.controllingLaptop) {
+                if (localPlaying || now == null) {
+                    if (!link.handOff()) onNotice(string(R.string.wifi_sync_cannot_hand_off))
+                } else link.controlLaptop(true)
+                onDismiss()
+            }
+            if (now != null && !localPlaying) {
+                if (!link.controllingLaptop) SongActionItem(string(R.string.wifi_sync_control_device, laptop.name)) {
+                    link.controlLaptop(true)
+                    onDismiss()
+                }
+                SongActionItem(string(R.string.wifi_sync_move_to_phone)) {
+                    link.remote(RemoteCommand.RequestHandoff)
+                    onDismiss()
+                }
+            }
+        }
+        if (!canCast) return@PlayerActionMenu
         val routes = castRoutes()
         Text(string(R.string.speakers_and_tvs), color = White.copy(alpha = .55f), style = RiffMenu.text,
             modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item))
-        OutputRow(Icons.Rounded.Smartphone, string(R.string.this_phone), string(R.string.phone_bluetooth_and_headphones), "cast_phone") {
-            if (casting != null) Cast.getSingletonInstance(context).endCurrentSession(true)
-            onDismiss(); onPhoneOutputs()
-        }
         routes.forEach { route ->
             val playing = route.isSelected && casting != null
             OutputRow(if (playing) Icons.Rounded.CastConnected else if (route.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_TV) Icons.Rounded.Tv else Icons.Rounded.Speaker,
                 route.name, if (playing) string(R.string.casting_to_x, route.name) else route.description.orEmpty(), "cast_route") {
+                link?.controlLaptop(false)
                 if (!playing) MediaRouter.getInstance(context).selectRoute(route)
                 onDismiss()
             }
@@ -123,13 +158,13 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
 
 /** A pop-out row as in the ⋯ menu, with the output's detail under its name. */
 @Composable
-private fun OutputRow(icon: ImageVector, title: String, detail: String, tag: String, onClick: () -> Unit) {
+private fun OutputRow(icon: ImageVector, title: String, detail: String, tag: String, selected: Boolean = false, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = RiffMenu.row).clickable(onClick = hapticClick(onClick))
         .padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item).testTag(tag),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
-        Icon(icon, contentDescription = null, tint = White, modifier = Modifier.size(RiffMenu.icon))
+        Icon(icon, contentDescription = null, tint = if (selected) Pink else White, modifier = Modifier.size(RiffMenu.icon))
         Column(Modifier.weight(1f)) {
-            Text(title, color = White, style = RiffMenu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = if (selected) Pink else White, style = RiffMenu.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Text(detail, color = White.copy(alpha = .55f), style = RiffText.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

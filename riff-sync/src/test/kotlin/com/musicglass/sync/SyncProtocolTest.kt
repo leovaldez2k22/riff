@@ -20,7 +20,7 @@ class SyncProtocolTest {
         val commands = listOf(RemoteCommand.RequestHandoff, RemoteCommand.SetVolume(0.65f),
             RemoteCommand.ToggleShuffle, RemoteCommand.CycleRepeat)
         commands.forEach { command ->
-            val message = command.toMessage()
+            val message = SyncMessage.decode(command.toMessage().encode())
             assertEquals("remote_output", message.type)
             assertEquals(command, RemoteCommand.from(message))
         }
@@ -36,9 +36,9 @@ class SyncProtocolTest {
     @Test fun nowPlayingReportsModesAndVolumeAndReadsOlderFrames() {
         val playing = NowPlaying("song", "Track", "Artist", "", 120, 300, true, 1000,
             shuffle = true, repeat = HandoffState.REPEAT_ONE, volume = 0.5f)
-        val message = playing.toMessage()
+        val message = SyncMessage.decode(playing.toMessage().encode())
         assertEquals(playing, NowPlaying.from(message))
-        val older = message.copy(fields = message.fields - setOf("shuffle", "repeat", "volume"))
+        val older = SyncMessage(message.type, message.fields - setOf("shuffle", "repeat", "volume"))
         assertEquals(playing.copy(shuffle = false, repeat = HandoffState.REPEAT_OFF, volume = -1f),
             NowPlaying.from(older))
     }

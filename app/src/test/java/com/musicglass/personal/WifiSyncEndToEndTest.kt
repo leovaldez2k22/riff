@@ -219,6 +219,7 @@ class WifiSyncEndToEndTest {
         assertEquals(60_000L, sent.positionMs)
         assertTrue(sent.shuffle)
         assertEquals(HandoffState.REPEAT_ALL, sent.repeat)
+        link.onPlayback(phoneState)
 
         // 2) Phone -> laptop remote commands, album/playlist PlayOn + AddToQueue (item 30), and one-time settings copy (item 20)
         val albumTracks = listOf(
@@ -243,6 +244,10 @@ class WifiSyncEndToEndTest {
 
         // 3) Handoff laptop -> phone over real WebSocket: phone runs playHandoff and acknowledges -> laptop gets onHandedOff!
         val laptopSession = laptopSessionRef.get()!!
+        laptopHandoff.set(null)
+        laptopSession.remote(RemoteCommand.RequestHandoff)
+        awaitMain { laptopHandoff.get()?.positionMs == livePositionMs }
+
         val incomingQueue = listOf(
             SyncSong("fxsong00021", "Lap 1", "Artist L", "https://img/1", 180_000),
             SyncSong("fxsong00022", "Lap 2", "Artist L", "https://img/2", 200_000),

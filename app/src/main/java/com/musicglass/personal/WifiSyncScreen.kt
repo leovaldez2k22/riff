@@ -194,6 +194,12 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
                 if (!syncEnabled) BentoHelp(string(R.string.wifi_sync_off_detail))
             }
         }
+        item(key = "diagnostics") {
+            SettingsLinkRow(string(R.string.diagnostics), null, Icons.Rounded.Sync, "wifi_sync_diagnostics") {
+                uiHaptic()
+                model.push(Route.Settings(SettingsSection.Diagnostics))
+            }
+        }
         item(key = "found") {
             BentoTile(Modifier.fillMaxWidth(), tag = "wifi_sync_found") {
                 BentoTitle(string(R.string.wifi_sync_on_this_wifi))

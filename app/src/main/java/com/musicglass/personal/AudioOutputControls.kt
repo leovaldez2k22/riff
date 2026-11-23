@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.rounded.Airplay
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Earbuds
@@ -45,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +64,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.musicglass.sync.RemoteCommand
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -85,7 +89,30 @@ internal fun routeDeviceType(sdk: Int, hasRoute: Boolean, routeType: () -> Int):
 /** Uses the system music stream and the platform's own phone/Bluetooth output picker. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
+internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
+    onNotice: (String) -> Unit = {}, localPlaying: Boolean = false) {
+    val link = wifiSyncLink
+    val laptop = link?.connected
+    val remote = laptop?.takeIf { link.controllingLaptop && link.handler.laptopPlaying != null }
+    val remoteVolume = link?.handler?.laptopPlaying?.volume ?: -1f
+    var pendingVolume by remember(remote) { mutableStateOf<Float?>(null) }
+    var lastRemoteVolume by remember(remote) { mutableStateOf<Float?>(null) }
+    var remoteDragging by remember(remote) { mutableStateOf(false) }
+    val queueLabel = string(if (remote == null) R.string.open_queue else R.string.wifi_sync_queue_control_off)
+    LaunchedEffect(pendingVolume, remoteDragging, remote) {
+        val next = pendingVolume ?: return@LaunchedEffect
+        if (remote == null) return@LaunchedEffect
+        if (remoteDragging) delay(120)
+        if (next != lastRemoteVolume) {
+            link.remote(RemoteCommand.SetVolume(next))
+            lastRemoteVolume = next
+        }
+        if (!remoteDragging) {
+            delay(600)
+            pendingVolume = null
+            lastRemoteVolume = null
+        }
+    }
     val context = LocalContext.current
     val largeText = LocalDensity.current.fontScale >= 1.6f
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
@@ -149,11 +176,21 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
             stopCast?.invoke()
         }
     }
+    val outputName = remote?.name ?: routeName
+    val outputKindLabel = if (remote != null) string(R.string.wifi_sync_linked) else routeKind.label
+    val zeroVolume = if (remote != null) (pendingVolume ?: remoteVolume) == 0f else volume == 0
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (volume == 0) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeDown,
+            Icon(if (zeroVolume) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeDown,
                 contentDescription = null, tint = White.copy(alpha = .5f), modifier = Modifier.size(RiffPlayer.volumeIcon))
-            ThinSlider(value = volume.toFloat().coerceIn(0f,maxVolume.toFloat()), idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
+            if (remote != null) ThinSlider(value = (pendingVolume ?: remoteVolume).coerceIn(0f, 1f),
+                onValueChange = { remoteDragging = true; pendingVolume = it }, onValueChangeFinished = { remoteDragging = false },
+                valueRange = 0f..1f, enabled = remoteVolume >= 0f, haptics = SliderHaptics.Volume,
+                idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("player_volume").semantics {
+                    contentDescription = string(R.string.volume)
+                })
+            else ThinSlider(value = volume.toFloat().coerceIn(0f,maxVolume.toFloat()), idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
                 onValueChange={ next -> dragging=true;volume=next.roundToInt().coerceIn(0,maxVolume)
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC,volume,0) },onValueChangeFinished={dragging=false},valueRange=0f..maxVolume.toFloat(),haptics=SliderHaptics.Volume,
                 modifier=Modifier.weight(1f).padding(horizontal=8.dp).testTag("player_volume").semantics {
@@ -170,27 +207,28 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
                 Icon(Icons.Rounded.SpeakerNotes, contentDescription = string(R.string.open_lyrics), tint = White,
                     modifier = Modifier.size(RiffPlayer.bottomIcon))
             }
-            Column(Modifier.weight(1f).height(62.dp).clickable { uiHaptic(); if (canCast) picking = true else phoneOutputs() }.semantics { contentDescription = string(R.string.change_audio_output_x_x, routeKind.label, routeName) }
+            Column(Modifier.weight(1f).height(62.dp).clickable { uiHaptic(); if (canCast || laptop != null) picking = true else phoneOutputs() }.semantics { contentDescription = string(R.string.change_audio_output_x_x, outputKindLabel, outputName) }
                 .onGloballyPositioned { outputBounds = it.boundsInWindow().roundToIntRect() }.testTag("player_output"), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
                 // Feature 34's pill lost its glass at the owner's request (phone checks 29 Oct, item 4): the icon stands alone.
                 Box(Modifier.size(RiffPlayer.pillWidth, RiffPlayer.pillHeight), contentAlignment = Alignment.Center) {
-                    Icon(if(castName!=null) Icons.Rounded.CastConnected else when(routeKind) {OutputKind.Phone->Icons.Rounded.Smartphone;OutputKind.Earphones->Icons.Rounded.Earbuds;OutputKind.Headphones->Icons.Rounded.Headphones;OutputKind.Speaker->Icons.Rounded.SpeakerGroup}, contentDescription = null, tint = White,
+                    Icon(if (remote != null) Icons.Rounded.Computer else if(castName!=null) Icons.Rounded.CastConnected else when(routeKind) {OutputKind.Phone->Icons.Rounded.Smartphone;OutputKind.Earphones->Icons.Rounded.Earbuds;OutputKind.Headphones->Icons.Rounded.Headphones;OutputKind.Speaker->Icons.Rounded.SpeakerGroup}, contentDescription = null, tint = if (remote != null) Pink else White,
                         modifier = Modifier.size(RiffPlayer.bottomIcon))
                 }
                 if (!largeText) {
-                    Text(routeName, color = White.copy(alpha = .55f), fontSize = RiffPlayer.deviceName, maxLines = 1,
+                    Text(outputName, color = if (remote != null) Pink else White.copy(alpha = .55f), fontSize = RiffPlayer.deviceName, maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 4.dp))
                 }
             }
-            Column(Modifier.weight(1f).height(62.dp).clickable(onClick = hapticClick(onQueue))
+            Column(Modifier.weight(1f).height(62.dp).clickable(enabled = remote == null, onClick = hapticClick(onQueue))
                 .testTag("player_queue_bottom"), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.FormatListBulleted, contentDescription = string(R.string.open_queue), tint = White,
+                Icon(Icons.Rounded.FormatListBulleted, contentDescription = queueLabel, tint = if (remote != null) White.copy(alpha = .38f) else White,
                     modifier = Modifier.size(RiffPlayer.bottomIcon))
             }
         }
     }
-    CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false })
+    CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false },
+        canCast = canCast, link = link, localPlaying = localPlaying, onNotice = onNotice)
 }

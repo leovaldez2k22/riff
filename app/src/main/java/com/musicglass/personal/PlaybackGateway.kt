@@ -467,20 +467,29 @@ internal class MusicPlaybackGateway(context: Context,
         if(videoSurface===surface) {videoSurface=null;it.clearVideoSurface()}
     }
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
-    override fun playAlbum(tracks: List<ProviderTrack>, index: Int)=sendCatalogQueue(tracks,index,true)
-    override fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle)}
+    override fun playAlbum(tracks: List<ProviderTrack>, index: Int) {
+        if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return
+        sendCatalogQueue(tracks,index,true)
+    }
+    override fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean) {
+        if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return
+        embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle)
+    }
     override fun playHandoff(tracks:List<ProviderTrack>,index:Int,title:String,positionMs:Long,shuffle:Boolean,repeat:Int) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle,start=positionMs to repeat)}
     /**
      * 4.3.2: plays a collection from its loaded part while later pages still load. Returns the request's id, which
      * [appendToCollection] names so the rest joins only the queue this request installed.
      */
     override fun playGrowingCollection(tracks:List<ProviderTrack>,index:Int,title:String):String {
+        if (wifiSyncLink?.playSelectionOnLaptop(tracks, index) == true) return ""
         embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false
         return java.util.UUID.randomUUID().toString().also {sendCatalogQueue(tracks,index,true,title,growing=it)}
     }
     /** The rest of a growing collection, added at the end; the service drops it if the queue has changed hands. */
     override fun appendToCollection(request:String,tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,false,appendTo=request)}
-    override fun playSong(track:ProviderTrack) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
+    override fun playSong(track:ProviderTrack) {
+        if (wifiSyncLink?.playSelectionOnLaptop(listOf(track), 0) == true) return
+        embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
     fun enqueueSong(track:ProviderTrack) {sendCatalogQueue(listOf(track),0,true,enqueueNext=true)}
     /** Feature 22: several songs to play next, in this order, in one request. */
     fun enqueueSongs(tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,true,enqueueNext=true)}
@@ -539,6 +548,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) =
         sendProvider(track,stream,0,true)
     override fun playProvider(track: ProviderTrack, stream: ProviderStream, startPositionMs: Long) {
+        if (startPositionMs == 0L && wifiSyncLink?.playSelectionOnLaptop(listOf(track), 0) == true) return
         embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false
         replaceSequence++
         sendProvider(track,stream,startPositionMs,false)

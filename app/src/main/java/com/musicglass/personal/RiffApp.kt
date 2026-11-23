@@ -293,7 +293,14 @@ internal fun RiffApp() {
     val window = LocalWindowInfo.current.containerSize
     val widthClass = shellWidth(window.width / density, window.height / density)
     val railed = widthClass != ShellWidth.Compact
-    val paned = widthClass == ShellWidth.Expanded && model.miniVisible
+    val playerOutput = rememberPlayerOutput(playback)
+    val controllingLaptop = playerOutput is LaptopPlayer
+    LaunchedEffect(controllingLaptop) {
+        if (controllingLaptop && model.sheet == "queue") model.sheet = "mini"
+        if (!controllingLaptop && !model.miniVisible && model.sheet in setOf("mini", "lyrics")) model.sheet = ""
+    }
+    val playerLoaded = model.miniVisible || controllingLaptop
+    val paned = widthClass == ShellWidth.Expanded && playerLoaded
     val paneWidth = if (paned) maxOf((window.width / density * .4f).dp, RiffShell.paneLeast) else RiffShell.none
     val shellInsets = ShellInsets(if (railed) RiffShell.rail + RiffShell.railEdge * 2 else RiffShell.none, paneWidth)
     // The pane is the player: opening it full screen there would cover what the pane sits beside.
@@ -307,7 +314,6 @@ internal fun RiffApp() {
     val showPlayer by remember(model, playerMorph, paned) {
         derivedStateOf { paned || model.sheet.isNotEmpty() || playerMorph.position.value > MORPH_SHOWN }
     }
-    val showMini = model.miniVisible
     val bottomInset = WindowInsets.navigationBars.getBottom(LocalDensity.current)
     var area by remember { mutableStateOf(IntSize.Zero) }
     var miniBounds by remember { mutableStateOf<Rect?>(null) }
@@ -342,10 +348,10 @@ internal fun RiffApp() {
         Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current).background(Ink)
             // 5.6.5: keyboard shortcuts for whatever the focused element left unused (see shellShortcut).
             .onKeyEvent { event -> when (shellShortcut(event)) {
-                ShellShortcut.PlayPause -> { playback.toggle(); true }
+                ShellShortcut.PlayPause -> { playerOutput.toggle(); true }
                 ShellShortcut.Search -> { model.tab = "Search"; model.searchFocusRequest++; true }
-                ShellShortcut.Next -> { playback.next(); true }
-                ShellShortcut.Previous -> { playback.previous(); true }
+                ShellShortcut.Next -> { playerOutput.next(); true }
+                ShellShortcut.Previous -> { playerOutput.previous(); true }
                 ShellShortcut.Back -> { model.back(); true }
                 null -> false
             } }
@@ -363,7 +369,7 @@ internal fun RiffApp() {
                         else if (old == null || kotlin.math.abs(old.left - bounds.left) > .5f ||
                             kotlin.math.abs(old.top - bounds.top) > .5f || old.size != bounds.size)
                             categoryBounds[label] = bounds
-                    }, insets = shellInsets, bottomTabs = !railed, showMini = model.miniVisible && !paned)
+                    }, insets = shellInsets, bottomTabs = !railed, showMini = playerLoaded && !paned)
                 }
                 // Feature 11: inside the glass scene, so the floating bar refracts the darkened page, not a darker band.
                 EdgeFades(highContrast = accessibility.solidControls)
@@ -375,7 +381,7 @@ internal fun RiffApp() {
                 exit = fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion)) +
                     slideOutVertically(GlassMotion.exit(GlassMotion.selectionMs, motion)) { it / 6 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(start = shellInsets.start, end = shellInsets.end)) {
-                ChromeBar(model, compact, playback, Modifier, tabs = !railed, showMini = model.miniVisible && !paned,
+                ChromeBar(model, compact, playback, Modifier, tabs = !railed, showMini = playerLoaded && !paned, output = playerOutput,
                     bottomInset = bottomInset / density,
                     miniMorph = { playerMorph.position.value },
                     miniDragging = player.draggingMini,
@@ -395,13 +401,13 @@ internal fun RiffApp() {
                 modifier = if (model.sheet.isNotEmpty() && !paned) playerArea.playerBackPreview(backGesture) else playerArea) {
             CompositionLocalProvider(LocalLyricsVisibilityScope provides this) {
             if (showPlayer) {
-                PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playback, collections,
+                PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playerOutput, collections,
                     bottomInset / density, miniBounds, miniElementBounds, player.draggingFull, provider,
                     onNotice = { scope.launch { snackbar.showSnackbar(it) } },
                     onMorphDrag = { delta, time -> if (!paned) player.dragFull(delta, time, area.height) },
                     onMorphRelease = { velocity -> if (!paned) player.releaseFull(velocity, model.sheet.isNotEmpty(), motion, area.height) { model.sheet = "" } },
                     onArtist = {
-                        val state=playback.state
+                        val state=playerOutput.state
                         scope.launch {
                             provider.artistFor(ProviderTrack(state.mediaId.removePrefix("yt:"),state.title,state.artist,state.artworkUrl,state.artistId,state.albumId,state.album,state.live)).fold(
                                 onSuccess={id->if(id!=null) {model.sheet="";model.openCollection(id,playerArtistLabel(state.artist))} else snackbar.showSnackbar(string(R.string.artist_profile_is_unavailable_for_this_recor))},
@@ -409,7 +415,7 @@ internal fun RiffApp() {
                         }
                     },
                     onAlbum = {
-                        val state=playback.state
+                        val state=playerOutput.state
                         scope.launch {
                             provider.albumFor(state.mediaId.removePrefix("yt:"),state.albumId).fold(
                                 onSuccess={id->if(id!=null) {model.sheet="";model.openCollection(id,state.album.ifBlank {string(R.string.album)})} else snackbar.showSnackbar(string(R.string.album_is_unavailable_for_this_recording))},
@@ -448,7 +454,7 @@ internal fun RiffApp() {
                 // Touches that no lyrics control takes stop here: before, a tap between the controls at the bottom
                 // reached the home page underneath and could start one of its songs.
                 Box(Modifier.fillMaxSize().playerBackPreview(backGesture).background(Color.Black).blockTouchesBelow().testTag("lyrics_screen")) {
-                    LyricsPanel(playback, provider, lyricsRepository, onBack = { model.sheet = "mini" })
+                    LyricsPanel(playerOutput, provider, lyricsRepository, onBack = { model.sheet = "mini" })
                 }
                 }
             }

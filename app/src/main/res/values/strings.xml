@@ -1415,6 +1415,13 @@
     <string name="wifi_sync_synced">Synced with %1$s</string>
     <string name="wifi_sync_from_laptop">From %1$s</string>
     <string name="wifi_sync_continued_here">Continued from %1$s</string>
+    <string name="wifi_sync_your_devices">Your devices</string>
+    <string name="wifi_sync_player_track">%1$s \u00b7 %2$s</string>
+    <string name="wifi_sync_output_playing_title">Playing &#183; %1$s</string>
+    <string name="wifi_sync_output_playing_track">Playing &#183; %1$s &#8212; %2$s</string>
+    <string name="wifi_sync_control_device">Control %1$s</string>
+    <string name="wifi_sync_move_to_phone">Move to this phone</string>
+    <string name="wifi_sync_queue_control_off">Queue control is off</string>
     <string name="wifi_sync_continued_on">Playing on %1$s</string>
     <string name="wifi_sync_handoff_failed">Could not continue what %1$s was playing</string>
     <string name="wifi_sync_added_from">Added %1$d from %2$s</string>
