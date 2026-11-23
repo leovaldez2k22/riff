@@ -34,7 +34,7 @@ Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
 - with it on, a 2,500-song queue arrives whole in three parts, edits name entries, and a gone entry changes nothing;
 - parts reassemble in any order, an older revision is dropped, and malformed edits are refused.
 
-## Desktop side (desktop `PLAN.md` Task 14.12, for the desktop chat)
+## Desktop side (desktop `PLAN.md` Task 14.12, written 23 November; decision D39)
 
 - **The switch.** A setting, off by default and not shown in 0.40.0's Settings. While it is off, the desktop keeps `SyncPeerHandler`'s defaults.
 - **When it is on:**
