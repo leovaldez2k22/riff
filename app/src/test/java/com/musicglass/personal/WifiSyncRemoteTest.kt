@@ -75,6 +75,7 @@ class WifiSyncRemoteTest {
     ) { _, method, _ ->
         when (method.name) {
             "getState" -> PlaybackUiState()
+            "getPositionMs", "currentPositionMs" -> 0L
             "hashCode" -> 0; "equals" -> false; "toString" -> "stub-gateway"
             else -> null
         }

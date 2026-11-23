@@ -140,6 +140,7 @@ class WifiSyncDeviceTest {
         val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, args ->
             when (method.name) {
                 "getState" -> phoneState
+                "getPositionMs", "currentPositionMs" -> phoneState.positionMs
                 "playHandoff" -> {
                     @Suppress("UNCHECKED_CAST") val tracks = args[0] as List<ProviderTrack>
                     calls += "handoff:${tracks.joinToString(",") { it.videoId }}@${args[1]}:${args[3]}"; null
@@ -291,6 +292,7 @@ class WifiSyncDeviceTest {
         val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, _ ->
             when (method.name) {
                 "getState" -> PlaybackUiState()
+                "getPositionMs", "currentPositionMs" -> 0L
                 "hashCode" -> 0; "equals" -> false; "toString" -> "touch-remote-gateway"
                 else -> null
             }
