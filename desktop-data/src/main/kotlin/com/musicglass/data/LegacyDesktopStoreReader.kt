@@ -19,7 +19,7 @@ class LegacyDesktopStoreReader(private val store:SqliteLibraryRepository) {
         checkpoint("backed_up")
         val report=File(backups,"$digest.report.txt")
         val prior=store.query("SELECT * FROM import_receipt WHERE digest=?",digest){ImportAudit(digest,it.getLong("imported"),it.getLong("quarantined"),it.getString("backup_path"),it.getString("report_path"))}.singleOrNull()
-        if(prior!=null){publishReport(prior);return prior}
+        if(prior!=null){val relocated=prior.copy(backupPath=backup.path,reportPath=report.path);publishReport(relocated);return relocated}
         var imported=0L;var quarantined=0L
         val lines=try{Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString().split('\n')}
             catch(_:java.nio.charset.CharacterCodingException){listOf("INVALID_UTF8")}
@@ -74,9 +74,9 @@ class LegacyDesktopStoreReader(private val store:SqliteLibraryRepository) {
     fun importVerifiedSnapshot(exactJson:String,tracks:List<TrackRecord>):ImportAudit {
         val digest=sha(exactJson.toByteArray());val folder=File(store.directory,"migration-backups").apply{mkdirs()}
         val backup=File(folder,"$digest.phase1.json");publish(backup,exactJson.toByteArray())
-        val prior=store.query("SELECT * FROM import_receipt WHERE digest=?",digest){ImportAudit(digest,it.getLong(2),it.getLong(3),it.getString(4),it.getString(5))}.singleOrNull()
-        if(prior!=null){publishReport(prior);return prior}
         val report=File(folder,"$digest.report.txt")
+        val prior=store.query("SELECT * FROM import_receipt WHERE digest=?",digest){ImportAudit(digest,it.getLong(2),it.getLong(3),it.getString(4),it.getString(5))}.singleOrNull()
+        if(prior!=null){val relocated=prior.copy(backupPath=backup.path,reportPath=report.path);publishReport(relocated);return relocated}
         val audit=store.transaction(durable=true){
             var adopted=0L;var rejected=0L
             tracks.forEachIndexed{index,track->
@@ -96,6 +96,7 @@ class LegacyDesktopStoreReader(private val store:SqliteLibraryRepository) {
         private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
         private fun publish(target:File,bytes:ByteArray){
             if(target.exists()){check(target.readBytes().contentEquals(bytes)){"Migration artifact differs; original preserved"};return}
+            target.parentFile?.mkdirs()
             val temporary=File(target.parentFile,".${target.name}.${UUID.randomUUID()}.tmp")
             try {
                 FileChannel.open(temporary.toPath(),CREATE_NEW,WRITE).use{channel->val b=ByteBuffer.wrap(bytes);while(b.hasRemaining())channel.write(b);channel.force(true)}

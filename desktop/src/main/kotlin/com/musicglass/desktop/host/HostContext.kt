@@ -476,7 +476,6 @@ internal class HostContext(
                 }
             }
             if(enableDataLayer)wifiSync.startIfEnabled()
-            scope.launch{wifiSync.state.collect{view->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(wifiSync=view)}}}
             musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
                 if(snapshot.queueEntries.any{it.song.scope.startsWith("account_")&&it.song.playbackSource.startsWith("youtube:")}){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
@@ -485,6 +484,7 @@ internal class HostContext(
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
+        scope.launch{wifiSync.state.collect{view->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(wifiSync=view)}}}
         sing.observe()
         replayPeaks?.let(::observeReplayPeaks)
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
