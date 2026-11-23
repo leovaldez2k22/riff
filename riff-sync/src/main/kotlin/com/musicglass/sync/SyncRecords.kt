@@ -126,6 +126,14 @@ object SyncCodec {
         List(count(input)) { SyncSong(input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF(), input.readLong().coerceAtLeast(0)) }
     }
 
+    fun entries(list: List<QueueEntry>): ByteArray = write { out ->
+        out.writeInt(list.size)
+        list.forEach { e -> out.writeUTF(e.entryId); e.song.let { out.writeUTF(it.id); out.writeUTF(it.title); out.writeUTF(it.artist); out.writeUTF(it.artworkUrl); out.writeLong(it.durationMs) } }
+    }
+    fun entries(bytes: ByteArray): List<QueueEntry> = read(bytes) { input ->
+        List(count(input)) { QueueEntry(input.readUTF(), SyncSong(input.readUTF(), input.readUTF(), input.readUTF(), input.readUTF(), input.readLong().coerceAtLeast(0))) }
+    }
+
     fun map(map: Map<String, String>): ByteArray = write { out -> out.writeInt(map.size); map.forEach { (k, v) -> out.writeUTF(k); out.writeUTF(v) } }
     fun map(bytes: ByteArray): Map<String, String> = read(bytes) { input -> LinkedHashMap<String, String>().apply { repeat(count(input)) { put(input.readUTF(), input.readUTF()) } } }
 
