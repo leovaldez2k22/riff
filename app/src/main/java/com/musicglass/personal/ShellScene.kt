@@ -119,6 +119,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             Route.Settings(SettingsSection.Scrobbling) -> ScrobblingScreen(model,totalBottomPadding,onNotice)
             Route.Settings(SettingsSection.Storage) -> StorageScreen(model,totalBottomPadding,onNotice)
             Route.Settings(SettingsSection.WifiSync) -> WifiSyncScreen(model,totalBottomPadding,onNotice)
+            Route.Settings(SettingsSection.WifiSyncRemote) -> WifiSyncRemoteScreen(model,totalBottomPadding,provider,onNotice)
             Route.Settings(SettingsSection.Appearance) -> Edition.AppearancePage(model,totalBottomPadding)
             Route.Settings(SettingsSection.EarlierData) -> EarlierDataScreen(model,totalBottomPadding,provider,playback,onNotice)
             Route.Settings(SettingsSection.Diagnostics) -> DiagnosticsScreen(model,totalBottomPadding,onNotice=onNotice)

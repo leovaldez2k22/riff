@@ -10,6 +10,8 @@ import com.musicglass.sync.FrameLink
 import com.musicglass.sync.HandoffState
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PhoneSync
+import com.musicglass.sync.QueueEditResult
+import com.musicglass.sync.QueueSnapshot
 import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.SyncPeerHandler
@@ -29,7 +31,10 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val onBackground: (String) -> Unit = {}, private val onSleepTimer: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val onSyncedRecords: (List<SyncRecord>) -> Unit = {},
-    private val onLinkError: (SyncFailure) -> Unit = {}) : SyncPeerHandler {
+    private val onLinkError: (SyncFailure) -> Unit = {},
+    private val onQueueSnapshot: (QueueSnapshot) -> Unit = {},
+    private val onQueueUnavailableCallback: () -> Unit = {},
+    private val onQueueEditResultCallback: (QueueEditResult) -> Unit = {}) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
     @Volatile var closed: SyncFailure? = null; private set
@@ -88,6 +93,12 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     override fun onNowPlaying(now: NowPlaying?) { laptopPlaying = now }
 
     override fun onOtherPlaying() = player { if (state.playing) pause() }
+
+    override fun onQueue(snapshot: QueueSnapshot) { onQueueSnapshot(snapshot) }
+
+    override fun onQueueUnavailable() { onQueueUnavailableCallback() }
+
+    override fun onQueueEditResult(result: QueueEditResult) { onQueueEditResultCallback(result) }
 
     override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; if (failure != null) onLinkError(failure) }
 }
