@@ -94,14 +94,11 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     SettingsSection.Lyrics->{
                         item{SettingsCard("Focus") {
                             RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})
-                            RiffText("Keep the current line clear while other lines fade.",color=RiffColors.muted,maxLines=3)
                         }}
                         item{SettingsCard("Translation") {
                             RiffSwitchRow("Lyrics translation",state.lyricsTranslation,{dispatch(DesktopCommand.SetLyricsTranslation(it))})
-                            RiffText("Show a translation under a line when one is available.",color=RiffColors.muted,maxLines=3)
                         }}
                         item{SettingsCard("Sources and romanisation") {
-                            RiffText("Choose a source, romanisation and timing for the playing song in its lyrics view.",color=RiffColors.muted,maxLines=3)
                             RiffButton("Open lyrics",{dispatch(DesktopCommand.OpenPlayerPanel(PlayerPanel.Lyrics))})
                         }}
                     }
@@ -122,7 +119,6 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         }
                         item{StreamingSettingsCard(state,dispatch)}
                         item{SettingsCard("Backup") {
-                            RiffText("Import a phone backup, or export compatible history, playlists and settings.",color=RiffColors.muted,maxLines=3)
                             RiffLink("Import & export backup",{section=SettingsSection.DataTransfer})
                         }}
                         item{
@@ -167,7 +163,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     }
                     SettingsSection.Library->{
                         item{SettingsCard("Sing") {RiffButton("Clear Sing instrumentals",{dispatch(DesktopCommand.OpenSing)},emphasis=ButtonEmphasis.Secondary)}}
-                        wideItem{Column{RiffText("Not interested",style=RiffText.sectionHeading);RiffText("Songs and artists that never play automatically for this account. A song you choose directly can play once. Kept only on this device.",color=RiffColors.muted,maxLines=4)}}
+                        wideItem{RiffText("Not interested",style=RiffText.sectionHeading)}
                         if(neverPlay.isEmpty())wideItem{RiffText("No songs or artists blocked")}
                         items(neverPlay.asReversed(),key={"never:${it.artist}:${it.key}"},span={androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine}){entry->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically){
@@ -182,7 +178,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){section=SettingsSection.Library}}
                         item{SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){section=SettingsSection.Scrobbling}}
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
-                        wideItem{RiffText("Mood photographs send mood words to Openverse and Wikimedia Commons. Image attribution appears on the mood header. Lyrics lookup sends the playing track’s title, artist, album and duration to the approved lyrics services.",color=RiffColors.muted,maxLines=8)}
+                        wideItem{RiffText("Mood photos send mood words to Openverse and Wikimedia; lyrics send track details to lyrics services.",color=RiffColors.muted,maxLines=3)}
                     }
                     SettingsSection.Desktop->{
                         item{SettingsCard("Window") {
@@ -337,11 +333,9 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
 }
 @Composable internal fun AllSilenceCard(skipAll:Boolean,dispatch:HostCommandSink)=SettingsCard("All silence"){
     RiffSwitchRow("Skip all silence",skipAll,{dispatch(DesktopCommand.SetSkipAllSilence(it))})
-    RiffText("Shortens quiet sections throughout playback, including pauses within songs and episodes. Off by default.",color=RiffColors.muted,maxLines=4)
 }
 @Composable internal fun EndSilenceCard(skipEnd:Boolean,dispatch:HostCommandSink)=SettingsCard("End silence"){
     RiffSwitchRow("Skip silence at the end of songs",skipEnd,{dispatch(DesktopCommand.SetSkipEndSilence(it))})
-    RiffText("Leaves pauses within songs alone. Keeps classical music, podcasts, repeat-one and sleep playback unchanged.",color=RiffColors.muted,maxLines=4)
 }
 
 @Composable private fun StreamingSettingsCard(state:DesktopSettings,dispatch:HostCommandSink) {
@@ -354,10 +348,5 @@ private fun scrobbleServiceName(service:ScrobbleService)=when(service){ScrobbleS
                             RiffSegmentedRow("Metered networks",StreamQuality.entries.map{it.name},state.meteredQuality.ordinal,
                                 {change(metered=StreamQuality.entries[it])},"settings_metered")
                             RiffSwitchRow("Data saver",state.dataSaver,{change(saver=it)})
-                            // Owner, 19 November 2026: the phone's rules. A playing song loads whole in the background (Data saver:
-                            // one minute ahead), and the cache has no size limit but always leaves 2 GB free on the drive.
-                            RiffText("Songs load whole in the background once they start, so seeking never waits. Data saver loads one minute ahead instead and uses Low quality. Downloads keep High. Unknown network cost uses the metered choice.",color=RiffColors.muted,maxLines=5)
-                            RiffText("The music cache has no size limit: it always leaves 2 GB free on this drive, removing the songs played longest ago first.",color=RiffColors.muted,maxLines=4)
-
     }
 }

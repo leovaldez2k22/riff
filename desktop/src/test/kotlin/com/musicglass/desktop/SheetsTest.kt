@@ -109,7 +109,7 @@ class SheetsTest {
             s.settle(10)
             assertTrue(s.shows("Playback speed · 1×"))
             for (label in listOf("0.75×", "1×", "1.25×", "1.5×", "2×")) assertNotNull(s.named(label), "the sheet offers $label")
-            assertTrue(s.shows("Speed changes preserve pitch"))
+            assertFalse(s.shows("Speed changes preserve pitch"))
             assertTrue(s.shows("Pitch (Key) · "))
         } finally { s.scene.close() }
     }

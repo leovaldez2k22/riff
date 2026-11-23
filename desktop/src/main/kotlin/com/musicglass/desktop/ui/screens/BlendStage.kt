@@ -53,11 +53,10 @@ import kotlinx.coroutines.withContext
             BlendPhase.Looking->RiffSectionCard {RiffText("Looking up your friend’s songs: ${view.done} of ${view.total}",maxLines=3)}
             BlendPhase.Saved->RiffSectionCard(tint=RiffSettingsHome.library) {
                 RiffText("Saved ${view.name} · ${counted(view.count, "song")} · ${view.shared} you both play",maxLines=4)
-                RiffText("Saved on this device, never to the account. Names still being looked up can fill in later.",color=RiffColors.muted,maxLines=4)
                 RiffButton("Play saved Blend",{act(BlendAction.Play)})
             }
             else->if(payload==null)RiffSectionCard {
-                RiffText("Play at least five eligible YouTube Music songs to make a Blend. Local files and Never play songs are left out.",color=RiffColors.muted,maxLines=5)
+                RiffText("Play at least five YouTube Music songs to make a Blend.",color=RiffColors.muted,maxLines=3)
             }else{
                 RiffBentoPair({m->RiffSectionCard("Your code",m) {
                     BlendQr(payload,Modifier.size(RiffRevamp.blendCode).align(Alignment.CenterHorizontally))
@@ -76,7 +75,7 @@ import kotlinx.coroutines.withContext
                 }},{m->RiffDropZone("Drop or paste your friend's code","PNG, JPEG, BMP or GIF",m) {
                     if(canRead)RiffButton("Paste code image (Ctrl+V)",{pasted()})
                 }})
-                RiffText("The code contains only ordered song IDs. Anyone who sees it can read them. After you paste or drop a friend’s image, missing song names are looked up on YouTube Music. The merged playlist stays on this PC.",color=RiffColors.muted,maxLines=6)
+                RiffText("Code contains only song IDs; missing titles are looked up on YouTube Music.",color=RiffColors.muted,maxLines=3)
             }
         }
     }

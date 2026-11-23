@@ -16,7 +16,7 @@ class PitchUiTest {
    return scene.semanticsOwners.flatMap{all(it.rootSemanticsNode)}
   }
   suspend fun click(label:String){val n=nodes().first{it.config.getOrNull(SemanticsProperties.Text).orEmpty().any{t->t.text==label}};scene.sendPointerEvent(PointerEventType.Press,n.boundsInRoot.center,buttons=PointerButtons(isPrimaryPressed=true));scene.sendPointerEvent(PointerEventType.Release,n.boundsInRoot.center,buttons=PointerButtons());frames()}
-  try{frames();assertTrue(scene.renderedText().any{it.contains("resets when Riff restarts")});repeat(7){click("Raise pitch")};assertEquals(6,steps);assertEquals(6,chosen.size);assertTrue(scene.renderedText().contains("Pitch (Key) · +6 semitones"));click("Reset pitch");assertEquals(0,steps);repeat(7){click("Lower pitch")};assertEquals(-6,steps);click("Reset pitch");assertEquals(0,steps)}finally{scene.close()}
+  try{frames();assertTrue(scene.renderedText().contains("Pitch (Key) · 0 semitones"));assertFalse(scene.renderedText().any{it.contains("resets when Riff restarts")});repeat(7){click("Raise pitch")};assertEquals(6,steps);assertEquals(6,chosen.size);assertTrue(scene.renderedText().contains("Pitch (Key) · +6 semitones"));click("Reset pitch");assertEquals(0,steps);repeat(7){click("Lower pitch")};assertEquals(-6,steps);click("Reset pitch");assertEquals(0,steps)}finally{scene.close()}
   assertTrue(java.awt.Window.getWindows().isEmpty())
  }
  @Test fun episodeLiveAndLongRecordingsExplainTheUnavailableControl():Unit=withOffscreenUi{ui->

@@ -23,7 +23,6 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
     Column(Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)).padding(RiffSpace.item).testTag("headphone_profile"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         RiffText("Headphone profile",style=RiffText.sectionHeading)
         applied?.let{RiffText("Applied: ${it.name} · %.1f dB error".format(java.util.Locale.ROOT,it.errorDb),color=RiffColors.muted,maxLines=3)}
-        RiffText("Find your headphones or import an AutoEq ParametricEQ or GraphicEQ text file. Seven bands approximate the measured profile; the fit error is shown.",color=RiffColors.muted,maxLines=5)
         RiffText("Search headphones",color=RiffColors.muted)
         BasicTextField(query,{query=it.take(80)},singleLine=true,textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(RiffColors.pink),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("headphone_profile_search").riffTypingField())
         if(query.isNotBlank()&&preview==null)when {
@@ -47,7 +46,6 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
             shown.entry?.let{RiffText("Measured by ${it.source} · ${it.rig}",color=RiffColors.muted,maxLines=3)}
             AutoEqFitPreview(shown.target,eqCurve(eqSections(config.copy(enabled=true,mode=EqMode.Manual,manual=shown.fit.gains))))
             RiffText(fitQualityLabel(shown.fit),color=if(shown.fit.quality==FitQuality.Poor)RiffColors.pink else RiffColors.white)
-            RiffText(if(shown.target==null)"The fitted curve is shown; the bundled list stores seven gains, not the original filters."else"White is the imported target; pink is the seven-band fit. Riff sets its own headroom.",color=RiffColors.muted,maxLines=4)
             if(shown.skipped>0)RiffText("${shown.skipped} unsupported filter lines skipped",color=RiffColors.muted)
             RiffButton("Apply headphone profile",{apply(shown.fit);preview=null},emphasis=ButtonEmphasis.Primary)
             RiffButton("Cancel preview",{preview=null},emphasis=ButtonEmphasis.Quiet)
