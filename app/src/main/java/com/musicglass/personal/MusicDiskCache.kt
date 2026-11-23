@@ -14,6 +14,8 @@ internal object MusicDiskCache {
     @Volatile var evictor:FreeSpaceCacheEvictor?=null; private set
     fun get(context:Context):SimpleCache=instance ?: synchronized(this) {instance ?: File(context.cacheDir,"audio-cache-v1").let {dir->
         val chosen=FreeSpaceCacheEvictor(dir);evictor=chosen;SimpleCache(dir,chosen,StandaloneDatabaseProvider(context.applicationContext))}.also {instance=it}}
+    fun cachedBytes(context: Context): Long = get(context).cacheSpace
+
     fun audioFactory(context:Context,upstream:androidx.media3.datasource.DataSource.Factory):androidx.media3.datasource.cache.CacheDataSource.Factory {
         val cache=get(context)
         return androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream)

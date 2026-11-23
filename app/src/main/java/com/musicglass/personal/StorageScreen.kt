@@ -23,8 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +54,7 @@ internal fun measureStorage(context: Context): StorageSizes {
     val audio = folderBytes(File(cache, AUDIO_CACHE_DIR)) + File(cache, AUDIO_INDEX_FILE).length()
     val lyrics = folderBytes(File(cache, LYRICS_DIR))
     val artwork = folderBytes(File(cache, ARTWORK_DISK_DIR))
-    return StorageSizes(offline.usedBytes(scope), offline.downloadCount(scope), MusicDiskCache.get(context).cacheSpace,
+    return StorageSizes(offline.usedBytes(scope), offline.downloadCount(scope), MusicDiskCache.cachedBytes(context),
         entries.count { it.trackId != null }, lyrics, artwork, (folderBytes(cache) - audio - lyrics - artwork).coerceAtLeast(0))
 }
 
@@ -72,7 +70,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
     val scope = rememberCoroutineScope()
     var sizes by remember { mutableStateOf<StorageSizes?>(null) }
     var measured by remember { mutableIntStateOf(0) }
-    LaunchedEffect(measured) { sizes = runCatching { withContext(Dispatchers.IO) { measureStorage(context) } }.getOrNull() }
+    LaunchedEffect(measured) { sizes = withContext(Dispatchers.IO) { runCatching { measureStorage(context) }.getOrNull() } }
     var asking by remember { mutableStateOf<StoreClear?>(null) }
     var unplayed by remember { mutableStateOf<Map<Int, Long>?>(null) }
     var working by remember { mutableStateOf(false) }
@@ -91,12 +89,14 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                 SettingsDivider()
                 SettingsLinkRow(string(R.string.storage_clear_unplayed), null, Icons.Rounded.History, "storage_clear_unplayed") {
                     failure = null
-                    scope.launch { unplayed = runCatching { withContext(Dispatchers.IO) { manualClearSizes(MusicDiskCache.entries(context), System.currentTimeMillis()) } }.getOrNull() ?: emptyMap() }
+                    scope.launch { unplayed = withContext(Dispatchers.IO) {
+                        runCatching { manualClearSizes(MusicDiskCache.entries(context), System.currentTimeMillis()) }.getOrDefault(emptyMap())
+                    } }
                 }
                 SettingsDivider()
-                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    Text(string(R.string.storage_remove_unplayed), color = White, fontSize = 15.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = RiffSpace.rowPad)) {
+                    Text(string(R.string.storage_remove_unplayed), color = White, fontSize = RiffStorage.ageLabel)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                         CACHE_AGE_CHOICES.forEach { days ->
                             FilterChip(maxAge == days, { uiHaptic(); setCacheMaxAgeDays(context, days); maxAge = days },
                                 { Text(if (days == 0) string(R.string.storage_never) else quantity(R.plurals.n_days, days, days)) },
@@ -111,8 +111,8 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
                 SettingsLinkRow(string(R.string.artwork), s?.let { storageLabel(it.artworkBytes) }, Icons.Rounded.Image, "storage_clear_artwork") { failure = null; asking = StoreClear.Artwork }
                 SettingsDivider()
                 // Player script copies and temporary files: kept, since a file there may be in use (a Sing copy, a lookup).
-                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp).testTag("storage_other"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-                    androidx.compose.material3.Icon(Icons.Rounded.FolderOpen, null, tint = Muted, modifier = Modifier.padding(end = 0.dp))
+                Row(Modifier.fillMaxWidth().padding(vertical = RiffStorage.otherRowPadding).testTag("storage_other"), horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
+                    androidx.compose.material3.Icon(Icons.Rounded.FolderOpen, null, tint = Muted)
                     Text(string(R.string.storage_other), color = White, style = RiffText.settingsRow, modifier = Modifier.weight(1f))
                     Text(s?.let { storageLabel(it.otherBytes) }.orEmpty(), color = White.copy(alpha = .55f), style = RiffText.settingsHelp)
                 }
@@ -154,7 +154,7 @@ private enum class StoreClear { Cache, Lyrics, Artwork }
             text = {
                 Column {
                     if (failure != null) Text(failure!!, modifier = Modifier.testTag("storage_unplayed_failure"))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                         MANUAL_CLEAR_DAYS.forEach { days ->
                             FilterChip(chosen == days, { uiHaptic(); chosen = days },
                                 { Text(string(R.string.storage_frees, quantity(R.plurals.n_days, days, days), storageLabel(freed[days] ?: 0))) },
