@@ -606,6 +606,9 @@ internal class HostContext(
                 if(fault.timelineEpoch>=lastEpoch)mutableState.value=snapshot.copy(notificationMessage=fault.message)
                 return@enqueue
             }
+            if(fault.errorCode in setOf("SOURCE_UNAVAILABLE","TRACK_UNAVAILABLE","STREAM_UNAVAILABLE")){
+                if(skipUnavailableEntry(snapshot.currentEntryId))return@enqueue
+            }
             if(fault.errorCode=="OUTPUT_MONITOR_FAILED"){if(fault.sequenceNumber!=outputWatchGeneration.get())return@enqueue;outputResume.reset();invalidateOutputWatch();mutableState.value=snapshot.copy(notificationMessage=fault.message);return@enqueue}
             playRequestSerial++;playRequestPending=false
             if(fault.errorCode=="AUDIO_DEVICE_LOST")outputResume.lost(System.nanoTime()/1000000,snapshot.playWhenReady,snapshot.resumeOutput)else outputResume.cancel()
@@ -1062,6 +1065,14 @@ internal class HostContext(
             }}
         }}
     }
+    internal fun skipUnavailableEntry(entryId:String?):Boolean {
+        val entries=snapshot.queueEntries
+        val index=entries.indexOfFirst{it.queueId==entryId}
+        if(index<0||!entries[index].automatic||index>=entries.lastIndex||snapshot.currentEntryId!=entryId)return false
+        commitQueue(entries,entries[index+1].queueId,0L,true)
+        return true
+    }
+
     internal fun commitQueue(entries:List<QueueEntry>, current:String?=snapshot.currentEntryId, position:Long=snapshot.playbackPositionMs, play:Boolean=snapshot.playWhenReady) {
         require(entries.size<=5000 && entries.map{it.queueId}.toSet().size==entries.size){"Queue exceeds the supported size or repeats an occurrence identity"}
         val previous=snapshot.currentEntryId

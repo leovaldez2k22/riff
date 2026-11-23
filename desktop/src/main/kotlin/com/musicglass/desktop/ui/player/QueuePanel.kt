@@ -84,6 +84,12 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
     val latestRevision by rememberUpdatedState(queueRevision)
     // A dragged song that leaves the list (it started playing, or was removed) ends its drag.
     LaunchedEffect(shownRows) { if (draggingEntryId != null && shownRows.none { it.entry.queueId == draggingEntryId }) { draggingEntryId = null; dragOffsetPx = 0f } }
+    // Task 13.12 (Q18-096): scrolling to the last queue item asks radio for another batch up to RADIO_QUEUE_LIMIT (200).
+    LaunchedEffect(listState, shownRows.size) {
+        if (shownRows.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+            .collect { last -> if (last != null && last >= shownRows.lastIndex) dropHost?.dispatch(DesktopCommand.ExtendRadio) }
+    }
 
     Column(modifier = Modifier.fillMaxSize().riffSongDropTarget {song->dropHost?.dispatch(DesktopCommand.AddTrackToQueue(song))}) {
         // Undo Banner if an item was recently removed
