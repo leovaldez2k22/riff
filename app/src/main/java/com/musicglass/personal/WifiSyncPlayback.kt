@@ -182,18 +182,18 @@ private val SYNC_VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
  * What this phone hands to the laptop (item 21): its queue from YouTube Music, the current song and where it is. Null
  * when the current song cannot travel (a file on this phone, a live stream). At most 2,000 songs, around the current one.
  */
-internal fun handoffFrom(state: PlaybackUiState, account: String): HandoffState? {
+internal fun handoffFrom(state: PlaybackUiState, account: String, positionMs: Long = state.positionMs): HandoffState? {
     if (state.live || state.queue.isEmpty()) return null
     val current = state.queue.getOrNull(state.index)?.syncSong() ?: return null
     val before = state.queue.take(state.index).mapNotNull { it.syncSong() }.takeLast(500)
     val after = state.queue.drop(state.index + 1).mapNotNull { it.syncSong() }.take(1_499)
-    return HandoffState(before + current + after, before.size, state.positionMs.coerceAtLeast(0), state.shuffle, syncRepeat(state.repeat), account)
+    return HandoffState(before + current + after, before.size, positionMs.coerceAtLeast(0), state.shuffle, syncRepeat(state.repeat), account)
 }
 
 /** What this phone plays, for the laptop's remote screen and lyrics screen (items 26 and 33); null when it plays nothing. */
-internal fun nowPlayingFrom(state: PlaybackUiState, now: Long): NowPlaying? {
+internal fun nowPlayingFrom(state: PlaybackUiState, now: Long, positionMs: Long = state.positionMs): NowPlaying? {
     val id = state.mediaId.removePrefix("yt:").takeIf { state.mediaId.startsWith("yt:") } ?: return null
-    return NowPlaying(id, state.title, state.artist, state.artworkUrl.orEmpty(), state.positionMs, state.durationMs, state.playing, now)
+    return NowPlaying(id, state.title, state.artist, state.artworkUrl.orEmpty(), positionMs.coerceAtLeast(0), state.durationMs, state.playing, now)
 }
 
 internal fun syncRepeat(playerRepeat: Int) = when (playerRepeat) {
