@@ -8,6 +8,7 @@ import com.musicglass.sync.SYNC_MAX_FRAME
 import com.musicglass.sync.SYNC_PATH
 import com.musicglass.sync.SYNC_STEP_TIMEOUT_MS
 import com.musicglass.sync.SyncFailure
+import com.musicglass.sync.SyncIdentity
 import com.musicglass.sync.SyncMessage
 import com.musicglass.sync.isLocalAddress
 import io.ktor.http.HttpMethod
@@ -246,6 +247,8 @@ internal class SyncListener(
     private val isRemoteAllowed: (InetAddress) -> Boolean = ::isLocalAddress,
     private val stepTimeoutMs: Long = SYNC_STEP_TIMEOUT_MS,
     private val onConnectionResult: (SyncConnectionEvent) -> Unit = {},
+    private val announcer: SyncAnnouncer? = null,
+    private val announceIdentity: SyncIdentity? = null,
 ) : AutoCloseable {
     private val lock = Any()
     private var selector: SelectorManager? = null
@@ -257,6 +260,9 @@ internal class SyncListener(
     private val activePeers = ConcurrentHashMap<String, PeerGateFrameLink>()
 
     @Volatile var boundPort: Int = 0
+        private set
+
+    @Volatile var announceState: AnnounceState = AnnounceState.Stopped
         private set
 
     val isRunning: Boolean
@@ -291,8 +297,11 @@ internal class SyncListener(
             for (server in opened) {
                 newScope.launch { acceptLoop(server, newScope, newWorkers) }
             }
+            startAnnouncementLocked(chosenPort)
             chosenPort
         } catch (t: Throwable) {
+            runCatching { announcer?.stop() }
+            announceState = AnnounceState.Stopped
             runCatching { newScope.cancel() }
             runCatching { newWorkers.shutdownNow() }
             runCatching { newSelector.close() }
@@ -310,6 +319,7 @@ internal class SyncListener(
             servers.clear()
             bound.clear()
             boundPort = 0
+            announceState = AnnounceState.Stopped
             toCancelScope = scope
             scope = null
             toShutdownWorkers = workers
@@ -317,6 +327,7 @@ internal class SyncListener(
             toCloseSelector = selector
             selector = null
         }
+        runCatching { announcer?.stop() }
         toCloseServers.forEach { runCatching { it.close() } }
         activeLinks.toList().forEach { runCatching { it.close() } }
         activeLinks.clear()
@@ -324,6 +335,27 @@ internal class SyncListener(
         runCatching { toCancelScope?.cancel() }
         runCatching { toShutdownWorkers?.shutdownNow() }
         runCatching { toCloseSelector?.close() }
+    }
+
+    private fun startAnnouncementLocked(chosenPort: Int) {
+        val activeAnnouncer = announcer
+        val identity = announceIdentity
+        if (activeAnnouncer == null || identity == null) {
+            announceState = AnnounceState.Stopped
+            return
+        }
+        val result = runCatching { activeAnnouncer.start(identity.name, identity.id, chosenPort) }.getOrElse { Result.failure(it) }
+        announceState = result.fold(
+            onSuccess = { instance -> AnnounceState.Active(instance, chosenPort) },
+            onFailure = { error ->
+                val connect = bound.filterNot(InetAddress::isLoopbackAddress).map(::formatHost)
+                AnnounceState.Failed(
+                    reason = error.message?.takeIf(String::isNotBlank) ?: "Windows mDNS announcement failed",
+                    connectAddresses = connect,
+                    port = chosenPort,
+                )
+            },
+        )
     }
 
     override fun close() = stop()
