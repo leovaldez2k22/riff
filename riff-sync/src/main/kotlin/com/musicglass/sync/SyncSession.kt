@@ -14,6 +14,19 @@ interface SyncPeerHandler {
     fun onNowPlaying(now: NowPlaying?) {}
     /** The other device started playing: the latest to press play wins (plan item 28). */
     fun onOtherPlaying() {}
+    /**
+     * Touch remote (plan item 34): the other device asks to watch this one's queue ([on]) or stops watching. Return true
+     * to accept, then send [SyncSession.sendQueue] now and after every change; false (the default, the feature off)
+     * answers `queue_unavailable`.
+     */
+    fun onQueueWatch(on: Boolean): Boolean = false
+    /** The other device's whole queue, after a watch was accepted. */
+    fun onQueue(snapshot: QueueSnapshot) {}
+    /** The other device's watch was refused: its touch remote is off. */
+    fun onQueueUnavailable() {}
+    /** Apply [edit] to this device's queue. The default refuses it: the touch remote is off. */
+    fun onQueueEdit(edit: QueueEdit): QueueEditResult = QueueEditResult.off(edit)
+    fun onQueueEditResult(result: QueueEditResult) {}
     fun onClosed(failure: SyncFailure?) {}
 }
 
@@ -26,6 +39,8 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     private val store: SyncStore?, private val handler: SyncPeerHandler, private val batchSize: Int = 400,
     private val idleTimeoutMs: Long = 5 * 60_000L) {
     @Volatile private var inFlight = false
+    /** Only the reader thread ([run]) touches it. */
+    private val queueParts = QueueAssembler()
     @Volatile var open = true; private set
     /** When the last message was handled, for a sync that closes once both sides have gone quiet ([settled]). */
     @Volatile var lastMessageAt = System.currentTimeMillis(); private set
@@ -59,6 +74,9 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     fun remote(command: RemoteCommand) = send(command.toMessage())
     fun nowPlaying(now: NowPlaying?) = send(now?.toMessage() ?: SyncMessage.of("now_playing", "stopped" to true))
     fun playing() = send(SyncMessage.of("playing"))
+    fun watchQueue(on: Boolean) = send(SyncMessage.of("queue_watch", "on" to on))
+    fun sendQueue(snapshot: QueueSnapshot) = snapshot.toMessages().forEach(::send)
+    fun editQueue(edit: QueueEdit) = send(edit.toMessage())
     fun close() { if (open) runCatching { send(SyncMessage.of("bye")) }; open = false; link.close() }
 
     fun send(message: SyncMessage) = synchronized(link) { link.send(channel.seal(message)) }
@@ -82,6 +100,11 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
             "remote" -> handler.onRemote(RemoteCommand.from(m))
             "now_playing" -> handler.onNowPlaying(if (m.fields.containsKey("stopped")) null else NowPlaying.from(m))
             "playing" -> handler.onOtherPlaying()
+            "queue_watch" -> { val on = m.text("on") == "true"; if (!handler.onQueueWatch(on) && on) send(SyncMessage.of("queue_unavailable")) }
+            "queue" -> queueParts.add(m)?.let(handler::onQueue)
+            "queue_unavailable" -> handler.onQueueUnavailable()
+            "queue_edit" -> send(handler.onQueueEdit(QueueEdit.from(m)).toMessage())
+            "queue_edit_result" -> handler.onQueueEditResult(QueueEditResult.from(m))
             "ping" -> send(SyncMessage("pong", m.fields))
             "bye" -> open = false
             "error" -> throw SyncFailure.from(m)

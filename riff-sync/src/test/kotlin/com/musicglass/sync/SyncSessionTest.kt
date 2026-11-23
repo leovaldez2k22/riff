@@ -48,6 +48,24 @@ class SyncSessionTest {
         override fun onRemote(command: RemoteCommand) { events.put(command) }
         override fun onNowPlaying(now: NowPlaying?) { events.put(now ?: "stopped") }
         override fun onOtherPlaying() { events.put("other_playing") }
+        /** A queue for the touch remote; null leaves the feature off, as every 0.40.0 device ships. */
+        @Volatile var queue: MutableList<QueueEntry>? = null
+        @Volatile var revision = 0L
+        override fun onQueueWatch(on: Boolean): Boolean { events.put("watch $on"); return queue != null }
+        override fun onQueue(snapshot: QueueSnapshot) { events.put(snapshot) }
+        override fun onQueueUnavailable() { events.put("queue_unavailable") }
+        override fun onQueueEditResult(result: QueueEditResult) { events.put(result) }
+        override fun onQueueEdit(edit: QueueEdit): QueueEditResult {
+            val q = queue ?: return QueueEditResult.off(edit)
+            val at = q.indexOfFirst { it.entryId == edit.entryId }.takeIf { it >= 0 } ?: return QueueEditResult(edit.requestId, QueueEditResult.Status.GONE, revision)
+            when (edit) {
+                is QueueEdit.Remove -> q.removeAt(at)
+                is QueueEdit.Move -> { val e = q.removeAt(at); q.add(edit.afterEntryId?.let { a -> q.indexOfFirst { it.entryId == a } + 1 } ?: 0, e) }
+                is QueueEdit.PlayNext -> { val e = q.removeAt(at); q.add(1, e) }
+                is QueueEdit.Jump -> Unit
+            }
+            return QueueEditResult(edit.requestId, QueueEditResult.Status.OK, ++revision)
+        }
         fun next(): Any = events.poll(5, TimeUnit.SECONDS) ?: fail("nothing arrived") as Any
     }
 
@@ -193,6 +211,63 @@ class SyncSessionTest {
         val round = SyncCodec.records(SyncCodec.records(listOf(record(SyncKind.Setting, "history", 1, "d", "{\"on\":true}"))))
         assertTrue(round.single().same(record(SyncKind.Setting, "history", 1, "d", "{\"on\":true}")))
         assertFalse(round.single().deleted)
+    }
+
+    private fun entries(n: Int) = List(n) { QueueEntry("e$it", SyncSong("s${it % 7}", "Song $it", "Artist", "https://img/$it", 180_000)) }
+
+    @Test fun `touch remote ships off, a watch is answered unavailable and every edit is refused`() {
+        val linked = Linked(null, null)
+        linked.phone.watchQueue(true)
+        assertEquals("watch true", linked.laptopEvents.next())
+        assertEquals("queue_unavailable", linked.phoneEvents.next())
+        linked.phone.editQueue(QueueEdit.Remove("r1", 0, "e1"))
+        assertEquals(QueueEditResult("r1", QueueEditResult.Status.OFF, -1), linked.phoneEvents.next())
+        linked.phone.watchQueue(false)
+        assertEquals("watch false", linked.laptopEvents.next())
+        linked.phone.remote(RemoteCommand.Play)
+        assertEquals(RemoteCommand.Play, linked.laptopEvents.next())
+        assertNull(linked.phoneEvents.events.poll(200, TimeUnit.MILLISECONDS))
+        linked.close()
+    }
+
+    @Test fun `touch remote turned on, a long queue arrives whole, edits name entries, and a gone entry changes nothing`() {
+        val linked = Linked(null, null)
+        val queue = entries(2_500).toMutableList()
+        linked.laptopEvents.queue = queue
+        linked.phone.watchQueue(true)
+        assertEquals("watch true", linked.laptopEvents.next())
+        linked.laptop.sendQueue(QueueSnapshot(0, queue.toList(), "e3"))
+        val got = linked.phoneEvents.next() as QueueSnapshot
+        assertEquals(2_500, got.entries.size); assertEquals("e3", got.currentEntryId); assertEquals(queue, got.entries)
+        assertEquals(3, QueueSnapshot(0, queue, null).toMessages().size)
+        linked.phone.editQueue(QueueEdit.PlayNext("a", 0, "e9"))
+        assertEquals(QueueEditResult("a", QueueEditResult.Status.OK, 1), linked.phoneEvents.next())
+        assertEquals("e9", queue[1].entryId)
+        linked.phone.editQueue(QueueEdit.Move("b", 1, "e0", "e5"))
+        assertEquals(QueueEditResult.Status.OK, (linked.phoneEvents.next() as QueueEditResult).status)
+        assertEquals("e0", queue[queue.indexOfFirst { it.entryId == "e5" } + 1].entryId)
+        linked.phone.editQueue(QueueEdit.Remove("c", 2, "e7"))
+        linked.phoneEvents.next()
+        linked.phone.editQueue(QueueEdit.Remove("d", 2, "e7"))
+        assertEquals(QueueEditResult("d", QueueEditResult.Status.GONE, 3), linked.phoneEvents.next())
+        assertEquals(2_499, queue.size)
+        linked.close()
+    }
+
+    @Test fun `queue parts reassemble in any order, an older revision is dropped, and malformed edits are refused`() {
+        val newer = QueueSnapshot(5, entries(1_500), "e0").toMessages()
+        val older = QueueSnapshot(4, entries(10), null).toMessages()
+        val a = QueueAssembler()
+        assertNull(a.add(newer[1])); assertNull(a.add(older[0]))
+        assertEquals(QueueSnapshot(5, entries(1_500), "e0"), a.add(newer[0]))
+        assertEquals(QueueSnapshot(0, emptyList(), null), QueueAssembler().add(QueueSnapshot(0, emptyList(), null).toMessages().single()))
+        try { QueueAssembler().add(SyncMessage.of("queue", "revision" to 1, "part" to 3, "parts" to 2, "current" to "", "entries" to SyncCodec.entries(emptyList()))); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { QueueAssembler().add(SyncMessage.of("queue", "revision" to 1, "part" to 0, "parts" to 1, "current" to "nope", "entries" to SyncCodec.entries(entries(2)))); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { QueueEdit.from(SyncMessage.of("queue_edit", "op" to "shuffle_all", "id" to "x", "base" to 0, "entry" to "e1")); fail() } catch (_: SyncFailure.BadMessage) {}
+        try { QueueEdit.from(SyncMessage.of("queue_edit", "op" to "remove", "id" to "x", "base" to 0, "entry" to "")); fail() } catch (_: SyncFailure.BadMessage) {}
+        val move = QueueEdit.Move("m", 3, "e1", null)
+        assertEquals(move, QueueEdit.from(move.toMessage()))
+        assertEquals(QueueEditResult.Status.REFUSED, QueueEditResult.from(SyncMessage.of("queue_edit_result", "id" to "z", "status" to "later", "revision" to 0)).status)
     }
 
     @Test fun `dated backups keep every day of a week, then one a week for a month`() {
