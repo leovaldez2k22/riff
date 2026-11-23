@@ -178,10 +178,12 @@ class WifiSyncEndToEndTest {
                 QueueEntry("yt:fxsong00001", "Phone Track", "Phone Artist", null, durationMs = 210_000),
                 QueueEntry("yt:fxsong00002", "Next Track", "Phone Artist", null, durationMs = 190_000),
             ))
+        val livePositionMs = 60_000L
         val phoneCalls = CopyOnWriteArrayList<String>()
         val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, args ->
             when (method.name) {
                 "getState" -> phoneState
+                "getPositionMs", "currentPositionMs" -> livePositionMs
                 "playHandoff" -> {
                     @Suppress("UNCHECKED_CAST") val tracks = args[0] as List<ProviderTrack>
                     phoneCalls += "handoff:${tracks.joinToString(",") { it.videoId }}@${args[1]}:${args[3]}:${args[4]}:${args[5]}"; null
@@ -214,7 +216,7 @@ class WifiSyncEndToEndTest {
         awaitMain { laptopHandoff.get() != null && "pause" in phoneCalls }
         val sent = laptopHandoff.get()!!
         assertEquals(listOf("fxsong00001", "fxsong00002"), sent.queue.map { it.id })
-        assertEquals(45_000L, sent.positionMs)
+        assertEquals(60_000L, sent.positionMs)
         assertTrue(sent.shuffle)
         assertEquals(HandoffState.REPEAT_ALL, sent.repeat)
 
