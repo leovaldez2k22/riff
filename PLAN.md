@@ -2457,6 +2457,8 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** A unit test of the position following; **cross-device check:** lines change within the phone's lyric tolerance.
   - **Progress (23 November 2026 — implementation & unit/offscreen tests done; cross-device check held for owner):** Implemented `PhoneLyricsStage` following `NowPlaying.positionAt(wallNowMs)` via `pairingCountdownTicks`, fetching lyrics through desktop's `LyricsLookup` with zero audio playback, and wired "Lyrics screen" in `WifiSyncStage`. Verified: `DesktopSyncPlaybackTest.phoneLyricsScreenFollowsMessageAgeWithoutPlayingAudio` (age-corrected playing/paused position math + offscreen `ImageComposeScene` render with zero AWT windows), `DesignLintTest`, `MotionLintTest`. Left unchecked pending cross-device tolerance check.
 
+**Player integration, 23 November 2026.** The Windows dock and Full Player share the Devices and sound output picker. Handoff can start from either side of the link. Remote mode sends transport, seek, shuffle, repeat and volume to the selected phone. Full Player renders synced phone lyrics using the existing lyrics view. Wi-Fi sync Settings links to the integrated player and Diagnostics. The owner kept the interactive screen-test hold. Tasks 14.3, 14.4, 14.7 and 14.9–14.11 still require live evidence.
+
 - **[x] Task 14.12: Touch remote, built inactive (D39)**
   - **Goal:** The desktop's side of the touch remote, behind a switch that is off and not shown in 0.40.0's Settings.
   - **Files to Create / Modify / Delete:** `$D/sync/DesktopPairedPhones.kt`, `$D/sync/DesktopSyncPlayback.kt`, `$D/sync/DesktopWifiSyncController.kt`, `$D/host/HostContext.kt`, `DesktopSyncPlaybackTest.kt`.

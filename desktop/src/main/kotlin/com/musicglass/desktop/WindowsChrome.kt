@@ -9,6 +9,10 @@ import com.sun.jna.win32.StdCallLibrary
 import java.awt.Rectangle
 import java.awt.Window
 
+internal const val APPCOMMAND_BROWSER_BACKWARD = 1
+internal const val APPCOMMAND_BROWSER_FORWARD = 2
+private const val WM_APPCOMMAND = 0x319
+
 /** Subclasses only this app's frame and its rendering children; restores every surviving procedure on close. */
 internal class WindowsChrome(private val window: Window, private val onAppCommand: (Int)->Boolean = {false}) : AutoCloseable {
     private interface Api : StdCallLibrary {
@@ -58,7 +62,7 @@ internal class WindowsChrome(private val window: Window, private val onAppComman
     }
     private val proc=object : Proc {
         override fun invoke(hwnd:Pointer,msg:Int,wp:Pointer?,lp:Pointer?):Pointer? {
-            if(msg==0x319 && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
+            if(msg==WM_APPCOMMAND && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
             val hit=Pointer.nativeValue(wp).toInt()
             if(msg==0x210 && hit and 0xffff==1) javax.swing.SwingUtilities.invokeLater { refreshChildren() }
             // Undecorated AWT peers suppress these non-client actions; USER32 owns their native move/resize loop.

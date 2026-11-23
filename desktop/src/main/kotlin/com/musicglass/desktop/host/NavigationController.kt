@@ -14,7 +14,8 @@ internal data class RouteArgs(
     val catalogRequest: DesktopCommand.BrowseProvider? = null,
     val collectionOffset: Long = 0,
     val playlistOffset: Long = 0,
-    val catalogState: CatalogRouteState? = null
+    val catalogState: CatalogRouteState? = null,
+    val settingsSection: SettingsSection? = null
 )
 
 internal data class CatalogRouteState(
@@ -34,7 +35,7 @@ internal data class NavEntry(val route: WorkspaceRoute, val args: RouteArgs, val
 /** Sidebar destinations: a change between them is a root change and fades. Everything else is deeper. */
 internal val ROOT_ROUTES: Set<WorkspaceRoute> = setOf(
     WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library,
-    WorkspaceRoute.Settings, WorkspaceRoute.Account,
+    WorkspaceRoute.Settings, WorkspaceRoute.Account, WorkspaceRoute.Search, WorkspaceRoute.Downloads, WorkspaceRoute.Encore,
 )
 
 /** Actor-owned history. Entries retain their own identity when traversed in either direction. */
@@ -67,7 +68,7 @@ internal class NavigationController(
         if (current.route == route && current.args == args) return
         entries.subList(index + 1, entries.size).clear()
         // R4.5: a sidebar destination fades in, a detail slides in from the end.
-        val move = if (route in ROOT_ROUTES) NavMove.Root else NavMove.Deeper
+        val move = if (route in ROOT_ROUTES && args.settingsSection == null) NavMove.Root else NavMove.Deeper
         entries.add(entry(route, args, move))
         lastMove = move
         if (entries.size > maximumEntries) entries.removeAt(0)

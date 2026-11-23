@@ -132,7 +132,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     }
 }
 
-@Composable internal fun SleepTimerTools(){
+@Composable internal fun SleepTimerTools(remote: Boolean = false){
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
     var fade by remember{mutableLongStateOf(15000)}
@@ -147,7 +147,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
             RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+        if (!remote) Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
             for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"${counted(count, "song")}",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
             RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
         }

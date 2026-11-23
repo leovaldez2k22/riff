@@ -115,6 +115,9 @@ internal fun nowPlayingFromDesktop(snapshot: HostSnapshot, positionMs: Long, now
         durationMs = song.durationMs,
         playing = shown.isPlaying && !shown.isBuffering,
         sentAt = nowMs,
+        shuffle = shown.isShuffle,
+        repeat = syncRepeatFromDesktop(shown.repeatMode),
+        volume = shown.volume,
     )
 }
 
@@ -201,24 +204,41 @@ internal class DesktopPlaybackSyncHandler(
     private val watchers: MutableMap<String, SyncSession>,
     private val onSleepTimerFromPeer: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onRequestHandoff: () -> Unit = {},
+    private val applyHandoff: ((DesktopCommand.ApplySyncHandoff, () -> Unit) -> Unit)? = null,
 ) : SyncPeerHandler {
     @Volatile private var resumeAfterCall = false
 
     override fun onHandoff(state: HandoffState): Boolean {
-        val tracks = state.queue.mapNotNull { it.toDesktopSong() }
-        val targetIdx = tracks.indexOfFirst { it.syncVideoId() == state.song.id }
-        if (targetIdx < 0) return false
-        dispatch(
-            DesktopCommand.ApplySyncHandoff(
-                tracks = tracks,
-                startIndex = targetIdx,
-                positionMs = state.positionMs,
-                shuffle = state.shuffle,
-                repeat = desktopRepeatFromSync(state.repeat),
-            ),
-        )
+        val command = handoffCommand(state) ?: return false
+        dispatch(command)
         dispatch(DesktopCommand.OsCapabilityNotice("Continued from ${peer.name}"))
         return true
+    }
+
+    override fun onHandoff(state: HandoffState, onTaken: () -> Unit) {
+        val apply = applyHandoff
+        if (apply == null) {
+            super.onHandoff(state, onTaken)
+            return
+        }
+        val command = handoffCommand(state) ?: return
+        apply(command) {
+            onTaken()
+            dispatch(DesktopCommand.OsCapabilityNotice("Continued from ${peer.name}"))
+        }
+    }
+
+    private fun handoffCommand(state: HandoffState): DesktopCommand.ApplySyncHandoff? {
+        val converted = state.queue.map { it.toDesktopSong() }
+        if (converted[state.index] == null) return null
+        return DesktopCommand.ApplySyncHandoff(
+            tracks = converted.filterNotNull(),
+            startIndex = converted.take(state.index).count { it != null },
+            positionMs = state.positionMs,
+            shuffle = state.shuffle,
+            repeat = desktopRepeatFromSync(state.repeat),
+        )
     }
 
     override fun onHandedOff() {
@@ -228,6 +248,10 @@ internal class DesktopPlaybackSyncHandler(
 
     override fun onRemote(command: RemoteCommand) {
         when (command) {
+            RemoteCommand.RequestHandoff -> onRequestHandoff()
+            is RemoteCommand.SetVolume -> dispatch(DesktopCommand.SetVolume(command.volume))
+            RemoteCommand.ToggleShuffle -> dispatch(DesktopCommand.ToggleShuffle)
+            RemoteCommand.CycleRepeat -> dispatch(DesktopCommand.ToggleRepeat)
             RemoteCommand.Play -> dispatch(DesktopCommand.SetPlaying(true))
             RemoteCommand.Pause -> dispatch(DesktopCommand.SetPlaying(false))
             RemoteCommand.Next -> dispatch(DesktopCommand.NextTrack)
@@ -320,8 +344,8 @@ internal class DesktopSyncPlaybackCoordinator(
     val queueWatchers = ConcurrentHashMap<String, SyncSession>()
     @Volatile var lastSleepEndsAt: Long = 0L
     private var lastPlaying = false
-    private var lastSongId: String? = null
-    private var lastNowPlayingSentAt = 0L
+    private var lastNowPlaying: NowPlaying? = null
+    private var lastRecipients = emptySet<String>()
     private var lastQueueRevision = -1L
     private var pendingQueuePush: ScheduledFuture<*>? = null
 
@@ -329,7 +353,7 @@ internal class DesktopSyncPlaybackCoordinator(
     fun onHostState(snapshot: HostSnapshot, positionMs: Long) {
         val now = clock()
         val playing = snapshot.isPlaying && !snapshot.isBuffering
-        val songId = snapshot.asPresented().currentTrack.syncVideoId()
+        val recipients = controller.state.value.connectedPhoneIds
 
         // Latest to press play wins (Task 14.10)
         if (playing && !lastPlaying) {
@@ -345,13 +369,16 @@ internal class DesktopSyncPlaybackCoordinator(
             }
         }
 
-        // Live NowPlaying on track/state change or every 5 seconds while playing (Task 14.10)
-        val trackOrPlayChanged = playing != lastPlaying || songId != lastSongId
         lastPlaying = playing
-        lastSongId = songId
-        if (trackOrPlayChanged || (playing && now - lastNowPlayingSentAt >= 5_000L)) {
-            lastNowPlayingSentAt = now
-            controller.broadcastNowPlaying(nowPlayingFromDesktop(snapshot, positionMs, now))
+        val current = nowPlayingFromDesktop(snapshot, positionMs, now)
+        val previous = lastNowPlaying
+        val changed = previous?.copy(positionMs = positionMs, sentAt = now) != current
+        val jumped = previous != null && abs(previous.positionAt(now) - positionMs) > 750
+        if (recipients != lastRecipients || changed || jumped ||
+            (playing && previous != null && now - previous.sentAt >= 5_000L)) {
+            lastRecipients = recipients
+            lastNowPlaying = current
+            controller.broadcastNowPlaying(current)
         }
 
         // Debounced queue snapshot push (~250 ms) to touch-remote watchers when enabled (Task 14.12)

@@ -32,6 +32,9 @@ internal sealed interface DesktopCommand {
     data class SetAccent(val key:String,val tint:Boolean=true):Shell
     data class SetShellBackground(val key:String):Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
+    data class SetRemoteTarget(val peerId: String?) : Shell
+    data class OpenRemotePlayer(val peerId: String, val panel: PlayerPanel = PlayerPanel.Controls) : Shell
+    data class SetSettingsSection(val section: SettingsSection?) : Shell
     data object NavigateBack : Shell
     data object NavigateForward : Shell
     data object TogglePlayPause : Playback
@@ -285,6 +288,8 @@ internal data class HostSnapshot(
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),
     val wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),
+    val remoteTargetPeerId: String? = null,
+    val remoteSeek: RemotePhoneSeek? = null,
     /** The player's format line for one queue entry, as the phone's stats line ("Opus · 48.0 kHz · 160 kbps · Stereo"). */
     val audioFormat:AudioFormatLine?=null,
     val diagnosticsStatus:String?=null,

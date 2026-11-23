@@ -37,7 +37,11 @@ private fun Long?.orZero()=this?:0L
 private data class LyricsViewSnapshot(val lyricsState:LyricsLoadState,val lyricsTrackId:String?,val lyricsTrackScope:String?,val playing:Boolean,val currentEntryId:String?,val blur:Boolean,val selection:LyricsSourceSelection,val translation:Boolean)
 private fun HostSnapshot.lyricsViewSnapshot()=LyricsViewSnapshot(lyricsState,lyricsTrackId,lyricsTrackScope,isPlaying&&!isBuffering,currentEntryId,lyricsBlur,lyricsSelection,lyricsTranslation)
 @Composable
-internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit,frameSource:LyricsFrameSource=ComposeLyricsFrameSource,surface:LyricsSurface=LyricsSurface.Inspector) {
+internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit,frameSource:LyricsFrameSource=ComposeLyricsFrameSource,surface:LyricsSurface=LyricsSurface.Inspector, remote: Boolean = false) {
+    if (remote) {
+        RemotePhoneLyrics(currentTrack, position, onSeek, surface)
+        return
+    }
     // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
     val host=LocalDesktopHost.current
     val hostState=host?.let{remember(it){it.state.map{snapshot->snapshot.lyricsViewSnapshot()}.distinctUntilChanged()}.collectAsState(it.snapshot.lyricsViewSnapshot()).value}
@@ -59,6 +63,23 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
         if(loaded!=null)host?.dispatch(lyricsPreferenceCommand(currentTrack,loaded,offset,mode))
     },{host?.dispatch(DesktopCommand.RetryLyrics)},surface,onNudge={delta->if(loaded!=null)host?.dispatch(lyricsNudgeCommand(currentTrack,loaded,delta))},translationEnabled=hostState?.translation,onTranslationEnabled=host?.let {h->{enabled:Boolean->h.dispatch(DesktopCommand.SetLyricsTranslation(enabled))}},blurEnabled=hostState?.blur?:true,sourceSelection=hostState?.selection?:LyricsSourceSelection(),onChooseSource=host?.let { h -> {source:String?->h.dispatch(DesktopCommand.ChooseLyricsSource(source,currentTrack.id,currentTrack.scope))} })}
 }
+@Composable
+private fun RemotePhoneLyrics(track: SongItem, position: State<Long>, onSeek: (Long) -> Unit, surface: LyricsSurface) {
+    val host = LocalDesktopHost.current
+    var attempt by remember(track.id) { mutableIntStateOf(0) }
+    var status by remember(track.id, attempt) { mutableStateOf<LyricsLoadState>(LyricsLoadState.Loading) }
+    val blur = host?.state?.collectAsState()?.value?.lyricsBlur ?: true
+    LaunchedEffect(host, track.id, attempt) {
+        val document = host?.lookupLyricsForPhone(track)
+        status = if (document != null) LyricsLoadState.Loaded(document)
+            else LyricsLoadState.Failed("No lyrics found for this song.")
+    }
+    val loaded = status as? LyricsLoadState.Loaded
+    LyricsPanel(track, loaded, status, { position.value + (loaded?.offsetMs ?: 0) }, onSeek,
+        { offset, mode -> loaded?.let { status = it.copy(offsetMs = offset, romanMode = mode) } },
+        onRetry = { attempt++ }, surface = surface, blurEnabled = blur)
+}
+
 internal fun lyricsPreferenceCommand(track:SongItem,loaded:LyricsLoadState.Loaded,offset:Long,mode:LyricsRomanMode=loaded.romanMode)=
     DesktopCommand.SetLyricsPreferences(offset.coerceIn(-5000,5000),mode!=LyricsRomanMode.Original,mode,track.id,track.scope,loaded.documentId.takeIf{it.isNotBlank()})
 

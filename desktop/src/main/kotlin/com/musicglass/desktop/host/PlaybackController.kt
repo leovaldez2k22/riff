@@ -35,6 +35,7 @@ internal class PlaybackController(private val host: HostContext) {
                     val count = data.playlists.count(owner, storageId)
                     require(count <= 5000) { "This playlist has $count entries; the queue supports 5,000. Play a loaded page or select a smaller collection." }
                     val tracks = data.playlists.entries(owner, storageId, 5000).map { data.song(it.track) }
+                    if (sendSelectionToPhone(tracks, 0)) return
                     handle(DesktopCommand.PlayCollection(tracks))
                     // R4.6: remember the queue's source so the sidebar marks this playlist as playing.
                     mutableState.value = snapshot.copy(queueSourcePlaylistId = command.id)

@@ -51,8 +51,10 @@ class SettingsHomeTest {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    SettingsPage(DesktopSettings(), {}, AccountState.SignedOut, moods, moods.first(),
-                        Modifier.fillMaxSize())
+                    val section = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SettingsSection?>(null) }
+                    SettingsPage(DesktopSettings(), { command ->
+                        if (command is DesktopCommand.SetSettingsSection) section.value = command.section
+                    }, AccountState.SignedOut, moods, moods.first(), Modifier.fillMaxSize(), section = section.value)
                 }
             }
         }

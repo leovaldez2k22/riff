@@ -172,6 +172,7 @@ class DesktopSyncPlaybackTest {
                 isTouchRemoteEnabled = { controller.phones.isTouchRemoteEnabled() },
                 watchers = coordinator.queueWatchers,
                 onSleepTimerFromPeer = { coordinator.lastSleepEndsAt = it },
+                onRequestHandoff = { controller.handOffToPhone(peer.id) },
             )
         }
         try {
@@ -211,7 +212,7 @@ class DesktopSyncPlaybackTest {
             desktopCommands.clear()
 
             // 2. Handoff Desktop -> Phone (phone accepts -> desktop receives onHandedOff and pauses)
-            assertTrue(controller.handOffToPhone(phoneId.id))
+            phoneSession.remote(RemoteCommand.RequestHandoff)
             val gotOnPhone = phoneEvents.poll(5, TimeUnit.SECONDS) as? HandoffState
             assertNotNull(gotOnPhone)
             assertEquals("11111111111", gotOnPhone.song.id)
@@ -229,6 +230,9 @@ class DesktopSyncPlaybackTest {
                 RemoteCommand.Next,
                 RemoteCommand.Previous,
                 RemoteCommand.Seek(33_000L),
+                RemoteCommand.SetVolume(0.35f),
+                RemoteCommand.ToggleShuffle,
+                RemoteCommand.CycleRepeat,
                 RemoteCommand.PlayOn(handoffSongs),
                 RemoteCommand.AddToQueue(handoffSongs),
                 RemoteCommand.SleepTimer(sleepEnd),
@@ -250,6 +254,9 @@ class DesktopSyncPlaybackTest {
             assertTrue(received.contains(DesktopCommand.NextTrack))
             assertTrue(received.contains(DesktopCommand.PreviousTrack))
             assertTrue(received.contains(DesktopCommand.SeekTo(33_000L)))
+            assertTrue(received.contains(DesktopCommand.SetVolume(0.35f)))
+            assertTrue(received.contains(DesktopCommand.ToggleShuffle))
+            assertTrue(received.contains(DesktopCommand.ToggleRepeat))
             assertTrue(received.any { it is DesktopCommand.PlayCollection })
             assertTrue(received.any { it is DesktopCommand.AddTracksToQueue })
             assertTrue(received.any { it is DesktopCommand.SetSleepTimer && it.plan.mode == SleepMode.Deadline })
@@ -266,6 +273,10 @@ class DesktopSyncPlaybackTest {
                 RemoteCommand.Next,
                 RemoteCommand.Previous,
                 RemoteCommand.Seek(12_000L),
+                RemoteCommand.RequestHandoff,
+                RemoteCommand.SetVolume(0.65f),
+                RemoteCommand.ToggleShuffle,
+                RemoteCommand.CycleRepeat,
                 RemoteCommand.PlayOn(handoffSongs),
                 RemoteCommand.AddToQueue(handoffSongs),
                 RemoteCommand.SleepTimer(sleepEnd),
@@ -285,7 +296,11 @@ class DesktopSyncPlaybackTest {
             }
             allDesktopToPhone.forEach { expected -> assertTrue(arrivedOnPhone.contains(expected), "Missing $expected") }
             assertTrue(arrivedOnPhone.contains("desktop_playing"))
-            assertTrue(arrivedOnPhone.any { it is NowPlaying && it.songId == "11111111111" })
+            val advertised = assertNotNull(arrivedOnPhone.filterIsInstance<NowPlaying>().singleOrNull())
+            assertEquals("11111111111", advertised.songId)
+            assertTrue(advertised.shuffle)
+            assertEquals(HandoffState.REPEAT_ALL, advertised.repeat)
+            assertEquals(currentSnap.volume, advertised.volume)
 
             // 5. Menu actions include Play on <phone> and Add to <phone>'s queue when linked.
             val actions = songActions(
