@@ -8,7 +8,7 @@ if not METADATA.is_dir():METADATA=Path(os.environ.get('WINDIR',r'C:\Windows'))/'
 VERSION='3.0.260818.1'
 URL=f'https://api.nuget.org/v3-flatcontainer/microsoft.windows.cppwinrt/{VERSION}/microsoft.windows.cppwinrt.{VERSION}.nupkg'
 SHA='a8993608ae9263a8288e1a1d9ee2684a5632f4acc59e1e89ddd86b3b889a7367'
-LIBS=['api-ms-win-core-winrt-l1-1-0','api-ms-win-core-winrt-string-l1-1-0','api-ms-win-core-winrt-error-l1-1-0','api-ms-win-core-winrt-error-l1-1-1','ole32','oleaut32','uuid','user32','shell32','advapi32']
+LIBS=['api-ms-win-core-winrt-l1-1-0','api-ms-win-core-winrt-string-l1-1-0','api-ms-win-core-winrt-error-l1-1-0','api-ms-win-core-winrt-error-l1-1-1','ole32','oleaut32','uuid','user32','shell32','advapi32','dnsapi']
 def prepare():
  directory=TOOLS/f'microsoft.windows.cppwinrt-{VERSION}'
  archive=directory/'package.nupkg'

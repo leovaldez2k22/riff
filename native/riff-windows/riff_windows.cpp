@@ -227,3 +227,113 @@ EXPORT int32_t rw_instance_forward(wchar_t const* scope,char const* buffer,uint3
     }catch(...){return errorCode();}
 }
 EXPORT void rw_instance_close(uint64_t id) noexcept {delete reinterpret_cast<Instance*>(id);}
+
+#include <windns.h>
+struct MdnsWait {
+    HANDLE event = nullptr;
+    std::atomic<DWORD> status{ERROR_TIMEOUT};
+    std::atomic<int> refs{2};
+    MdnsWait() { event = CreateEventW(nullptr, TRUE, FALSE, nullptr); }
+    ~MdnsWait() { if (event) CloseHandle(event); }
+    void release() noexcept { if (refs.fetch_sub(1) == 1) delete this; }
+};
+struct MdnsRegistration {
+    PDNS_SERVICE_INSTANCE instance = nullptr;
+    ~MdnsRegistration() noexcept { if (instance) DnsServiceFreeInstance(instance); }
+};
+static std::mutex mdnsMutex;
+static std::unordered_map<uint64_t, std::unique_ptr<MdnsRegistration>> mdnsRegistrations;
+static std::atomic<uint64_t> nextMdnsId{1};
+static VOID WINAPI mdnsRegisterCallback(DWORD status, PVOID context, PDNS_SERVICE_INSTANCE instance) {
+    if (instance) DnsServiceFreeInstance(instance);
+    auto* wait = reinterpret_cast<MdnsWait*>(context);
+    if (!wait) return;
+    wait->status.store(status);
+    if (wait->event) SetEvent(wait->event);
+    wait->release();
+}
+static std::wstring localMdnsHost() {
+    DWORD size = 0;
+    GetComputerNameExW(ComputerNameDnsHostname, nullptr, &size);
+    if (size == 0 || size > 255) return L"localhost.local";
+    std::wstring name(size, L'\0');
+    if (!GetComputerNameExW(ComputerNameDnsHostname, name.data(), &size) || size == 0) return L"localhost.local";
+    name.resize(size);
+    return name + L".local";
+}
+EXPORT int32_t rw_mdns_register(wchar_t const* instanceName, wchar_t const* id, wchar_t const* version,
+    wchar_t const* displayName, uint16_t port, uint64_t* out) noexcept {
+    if (!instanceName || !id || !version || !displayName || !out || port == 0) return E_INVALIDARG;
+    *out = 0;
+    size_t nLen = wcslen(instanceName), idLen = wcslen(id), vLen = wcslen(version), dLen = wcslen(displayName);
+    if (nLen == 0 || nLen > 63 || idLen == 0 || idLen > 64 || vLen == 0 || vLen > 16 || dLen == 0 || dLen > 80) return E_INVALIDARG;
+    for (size_t i = 0; i < nLen; ++i) if (instanceName[i] == L'.' || instanceName[i] < 0x20) return E_INVALIDARG;
+    try {
+        std::wstring serviceName = std::wstring(instanceName) + L"._riff._tcp.local";
+        std::wstring hostName = localMdnsHost();
+        PCWSTR keys[3] = {L"id", L"v", L"name"};
+        PCWSTR values[3] = {id, version, displayName};
+        auto reg = std::make_unique<MdnsRegistration>();
+        reg->instance = DnsServiceConstructInstance(serviceName.c_str(), hostName.c_str(), nullptr, nullptr, port, 0, 0, 3, keys, values);
+        if (!reg->instance) return E_OUTOFMEMORY;
+        auto* wait = new MdnsWait();
+        if (!wait->event) { delete wait; return E_OUTOFMEMORY; }
+        DNS_SERVICE_REGISTER_REQUEST request{};
+        request.Version = DNS_QUERY_REQUEST_VERSION1;
+        request.InterfaceIndex = 0;
+        request.pServiceInstance = reg->instance;
+        request.pRegisterCompletionCallback = mdnsRegisterCallback;
+        request.pQueryContext = wait;
+        request.hCredentials = nullptr;
+        request.unicastEnabled = FALSE;
+        DNS_SERVICE_CANCEL cancel{};
+        DWORD status = DnsServiceRegister(&request, &cancel);
+        if (status == DNS_REQUEST_PENDING) {
+            DWORD waited = WaitForSingleObject(wait->event, 5000);
+            if (waited == WAIT_OBJECT_0) status = wait->status.load();
+            else { DnsServiceRegisterCancel(&cancel); status = ERROR_TIMEOUT; }
+            wait->release();
+        } else {
+            // Callback will not fire when DnsServiceRegister returns synchronously.
+            delete wait;
+        }
+        if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+        uint64_t handle = nextMdnsId.fetch_add(1);
+        { std::lock_guard lock(mdnsMutex); mdnsRegistrations.emplace(handle, std::move(reg)); }
+        *out = handle;
+        return S_OK;
+    } catch (...) { return errorCode(); }
+}
+EXPORT int32_t rw_mdns_unregister(uint64_t handle) noexcept {
+    if (!handle) return E_INVALIDARG;
+    std::unique_ptr<MdnsRegistration> reg;
+    {
+        std::lock_guard lock(mdnsMutex);
+        auto found = mdnsRegistrations.find(handle);
+        if (found == mdnsRegistrations.end()) return E_INVALIDARG;
+        reg = std::move(found->second);
+        mdnsRegistrations.erase(found);
+    }
+    try {
+        auto* wait = new MdnsWait();
+        if (!wait->event) { delete wait; return E_OUTOFMEMORY; }
+        DNS_SERVICE_REGISTER_REQUEST request{};
+        request.Version = DNS_QUERY_REQUEST_VERSION1;
+        request.InterfaceIndex = 0;
+        request.pServiceInstance = reg->instance;
+        request.pRegisterCompletionCallback = mdnsRegisterCallback;
+        request.pQueryContext = wait;
+        request.hCredentials = nullptr;
+        request.unicastEnabled = FALSE;
+        DWORD status = DnsServiceDeRegister(&request, nullptr);
+        if (status == DNS_REQUEST_PENDING) {
+            DWORD waited = WaitForSingleObject(wait->event, 5000);
+            status = (waited == WAIT_OBJECT_0) ? wait->status.load() : ERROR_TIMEOUT;
+            wait->release();
+        } else {
+            delete wait;
+        }
+        return status == ERROR_SUCCESS ? S_OK : HRESULT_FROM_WIN32(status);
+    } catch (...) { return errorCode(); }
+}
+EXPORT uint32_t rw_mdns_count() noexcept { std::lock_guard lock(mdnsMutex); return uint32_t(mdnsRegistrations.size()); }
