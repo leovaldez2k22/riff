@@ -87,6 +87,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         })
     private var lastPlaying = false
     private var lastSentAt = 0L
+    private var lastSentPosMs = 0L
     private var lastSong = ""
     /** The shared sleep timer's end as last sent or taken (item 31), so a timer the laptop set is not sent back. */
     @Volatile var sleepEndsAt = 0L
@@ -142,7 +143,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     fun handOff(): Boolean {
         val owner = YouTubeMusicProvider.shared(context).storageScopeKey()
         val account = when (owner) { DEVICE_LOCAL_SCOPE_KEY -> SYNC_ACCOUNT_DEVICE; GUEST_SCOPE_KEY -> SYNC_ACCOUNT_GUEST; else -> exportScopeDigest(context, owner) }
-        val state = handoffFrom(playback.state, account) ?: return false
+        val state = handoffFrom(playback.state, account, playback.currentPositionMs()) ?: return false
         send { it.handoff(state) }
         return true
     }
@@ -184,19 +185,22 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 
     /**
      * Fed the player's state on the main thread: tells the laptop when this phone starts playing, so it pauses (item 28),
-     * and what it plays, on each change of song or play state and at most every 5 s otherwise (items 26 and 33).
+     * and what it plays, on each change of song, play state, or seek and at most every 5 s otherwise (items 26 and 33).
      */
-    fun onPlayback(state: PlaybackUiState, now: Long = System.currentTimeMillis()) {
+    fun onPlayback(state: PlaybackUiState, positionMs: Long = playback.currentPositionMs(), now: Long = System.currentTimeMillis()) {
         if (session == null) return
+        val livePos = positionMs.coerceAtLeast(0L)
         if (state.playing && !lastPlaying) send { it.playing() }
         // Item 31: a sleep timer set here is set on the laptop too. The deadline is on the phone's own clock.
         val ends = if (state.sleepDeadlineMs > 0) now + (state.sleepDeadlineMs - android.os.SystemClock.elapsedRealtime()) else 0L
         if ((ends == 0L) != (sleepEndsAt == 0L) || kotlin.math.abs(ends - sleepEndsAt) > 90_000) { sleepEndsAt = ends; send { it.remote(RemoteCommand.SleepTimer(ends)) } }
-        val changed = state.playing != lastPlaying || state.mediaId != lastSong
+        val expectedPos = if (lastPlaying) lastSentPosMs + (now - lastSentAt).coerceAtLeast(0L) else lastSentPosMs
+        val jumped = lastSentAt > 0L && kotlin.math.abs(livePos - expectedPos) > 1_500L
+        val changed = state.playing != lastPlaying || state.mediaId != lastSong || jumped
         lastPlaying = state.playing; lastSong = state.mediaId
         if (!changed && now - lastSentAt < 5_000) return
-        lastSentAt = now
-        val playing = nowPlayingFrom(state, now)
+        lastSentAt = now; lastSentPosMs = livePos
+        val playing = nowPlayingFrom(state, now, livePos)
         send { it.nowPlaying(playing) }
     }
 
@@ -277,7 +281,10 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
         }
     }
     val state = playback.state
-    LaunchedEffect(state.playing, state.mediaId, state.positionMs / 5_000, state.sleepDeadlineMs, link.connected) { link.onPlayback(state) }
+    val livePositionMs = playback.positionMs
+    LaunchedEffect(state.playing, state.mediaId, state.positionMs, livePositionMs / 5_000, state.sleepDeadlineMs, link.connected) {
+        link.onPlayback(state, playback.currentPositionMs())
+    }
     val transferable = remember(state.mediaId, state.live, state.queue.size, state.index) { handoffFrom(state, "") != null }
     LaunchedEffect(link.connected, state.playing, transferable, syncEnabled, wifiJoinTick) {
         handoffPrompt.update(link.connected, state.playing, transferable, syncEnabled)
