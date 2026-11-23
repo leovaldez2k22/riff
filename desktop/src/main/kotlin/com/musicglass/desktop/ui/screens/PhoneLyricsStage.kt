@@ -64,18 +64,12 @@ internal fun PhoneLyricsStage(
             return@LaunchedEffect
         }
         loading = true
-        val track = SongItem(
-            id = "youtube:${nowPlaying.songId}",
-            title = nowPlaying.title,
-            artist = nowPlaying.artist,
-            album = "",
-            durationMs = nowPlaying.durationMs,
-            dominantColor = RiffColors.raised,
-            deckMesh = EmptyDesktopTrack.deckMesh,
-            lyrics = emptyList(),
-            scope = "guest",
-            artworkUrl = nowPlaying.artworkUrl.takeIf { it.startsWith("https://") },
-        )
+        val track = nowPlaying.phoneTrack()
+        if (track == null) {
+            document = null
+            loading = false
+            return@LaunchedEffect
+        }
         document = withContext(Dispatchers.IO) { runCatching { loadLyrics(track) }.getOrNull() }
         loading = false
     }

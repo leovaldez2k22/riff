@@ -82,7 +82,10 @@ internal data class WifiSyncUiState(
     val lastConnectionAtMs: Long = 0L,
     val statusNotice: String? = null,
     val listenerError: String? = null,
+    val playingByPhone: Map<String, NowPlaying> = emptyMap(),
 ) {
+    fun nowPlayingFor(id: String): NowPlaying? =
+        playingByPhone[id] ?: phoneNowPlaying.takeIf { phoneNowPlayingPeerId == id }
     override fun toString(): String =
         "WifiSyncUiState(enabled=$enabled, running=$running, port=$boundPort, announce=$announceState, " +
             "pairingActive=${pairingCode != null}, phones=${pairedPhones.size}, connected=${connectedPhoneIds.size})"
@@ -134,8 +137,7 @@ internal class DesktopWifiSyncController(
     private var lastConnectionAt: Long = 0L
     private var statusNotice: String? = null
     private var listenerError: String? = null
-    @Volatile private var phoneNowPlaying: NowPlaying? = null
-    @Volatile private var phoneNowPlayingPeerId: String? = null
+    private val playingByPhone = linkedMapOf<String, NowPlaying>()
 
     @Volatile var syncStore: DesktopSyncStore? = null
     @Volatile var settingsCopyProvider: ((Set<String>) -> Map<String, String>)? = null
@@ -243,10 +245,7 @@ internal class DesktopWifiSyncController(
         activeSessions.remove(phoneId)?.let { runCatching { it.close() } }
         listener?.disconnectPeer(phoneId)
         connectedIds.remove(phoneId)
-        if (phoneNowPlayingPeerId == phoneId) {
-            phoneNowPlaying = null
-            phoneNowPlayingPeerId = null
-        }
+        synchronized(lock) { playingByPhone.remove(phoneId) }
         syncStore?.forgetPeer(phoneId)
         backups.deletePhoneBackups(phoneId)
         val name = phones.list().firstOrNull { it.id == phoneId }?.name
@@ -437,15 +436,14 @@ internal class DesktopWifiSyncController(
         activeSessions.values.forEach { runCatching { it.close() } }
         activeSessions.clear()
         connectedIds.clear()
-        phoneNowPlaying = null
-        phoneNowPlayingPeerId = null
+        playingByPhone.clear()
         runCatching { current?.stop() }
     }
 
     private fun runPeerSession(peer: PairedPeer, channel: SecureChannel, link: FrameLink) {
-        connectedIds += peer.id
         phones.recordConnected(peer.id, peer.name)
-        synchronized(lock) {
+        fun publishConnected() = synchronized(lock) {
+            connectedIds += peer.id
             lastConnectionResult = "Connected (${peer.name})"
             lastConnectionAt = clock()
             publishLocked()
@@ -453,6 +451,7 @@ internal class DesktopWifiSyncController(
         try {
             val custom = customSessionHandler
             if (custom != null) {
+                publishConnected()
                 custom(peer, channel, link)
                 return
             }
@@ -492,8 +491,9 @@ internal class DesktopWifiSyncController(
                     }
                 }
 
-                override fun onHandoff(state: HandoffState): Boolean =
-                    delegate?.onHandoff(state) ?: false
+                override fun onHandoff(state: HandoffState, onTaken: () -> Unit) {
+                    delegate?.onHandoff(state, onTaken)
+                }
 
                 override fun onHandedOff() {
                     delegate?.onHandedOff()
@@ -504,10 +504,13 @@ internal class DesktopWifiSyncController(
                 }
 
                 override fun onNowPlaying(now: NowPlaying?) {
-                    phoneNowPlaying = now
-                    phoneNowPlayingPeerId = if (now != null) peer.id else null
                     delegate?.onNowPlaying(now)
-                    synchronized(lock) { publishLocked() }
+                    synchronized(lock) {
+                        if (activeSessions[peer.id] === session) {
+                            if (now == null) playingByPhone.remove(peer.id) else playingByPhone[peer.id] = now
+                            publishLocked()
+                        }
+                    }
                 }
 
                 override fun onOtherPlaying() {
@@ -536,17 +539,13 @@ internal class DesktopWifiSyncController(
                     if (failure != null) {
                         phones.recordError(peer.id, wifiSyncProblemText(failure))
                     }
-                    if (phoneNowPlayingPeerId == peer.id) {
-                        phoneNowPlaying = null
-                        phoneNowPlayingPeerId = null
-                    }
                     delegate?.onClosed(failure)
-                    synchronized(lock) { publishLocked() }
                 }
             }
             session = SyncSession(peer.id, channel, link, activeStore, handler)
             delegate = playbackPeerHandler?.invoke(peer, session)
             activeSessions[peer.id] = session
+            publishConnected()
             if (activeStore != null) {
                 val today = todayProvider()
                 if (backups.listBackups(peer.id).none { it.date == today }) {
@@ -561,11 +560,10 @@ internal class DesktopWifiSyncController(
         } finally {
             activeSessions.remove(peer.id)
             connectedIds -= peer.id
-            if (phoneNowPlayingPeerId == peer.id) {
-                phoneNowPlaying = null
-                phoneNowPlayingPeerId = null
+            synchronized(lock) {
+                playingByPhone.remove(peer.id)
+                publishLocked()
             }
-            synchronized(lock) { publishLocked() }
         }
     }
 
@@ -624,8 +622,9 @@ internal class DesktopWifiSyncController(
             pairedPhones = phoneList,
             connectedPhoneIds = connectedIds.toSet(),
             backupsByPhone = backupMap,
-            phoneNowPlaying = phoneNowPlaying,
-            phoneNowPlayingPeerId = phoneNowPlayingPeerId,
+            phoneNowPlaying = playingByPhone.values.maxByOrNull { it.sentAt },
+            phoneNowPlayingPeerId = playingByPhone.maxByOrNull { it.value.sentAt }?.key,
+            playingByPhone = playingByPhone.toMap(),
             lastConnectionResult = lastConnectionResult,
             lastConnectionAtMs = lastConnectionAt,
             statusNotice = statusNotice,

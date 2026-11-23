@@ -59,6 +59,7 @@ internal fun PlayerBar(
     onOpenFocusedPlayer: () -> Unit, onLyrics: () -> Unit, onSing: () -> Unit,
     modifier: Modifier = Modifier, replay: ReplayPeakState? = null, onReplayJump: (() -> Unit)? = null,
     seekLyric: ((Long) -> String?)? = null, loadedMs: State<Long?>? = null, playbackFailure: String? = null,
+    remoteName: String? = null, linkedPlayback: Boolean = false, deviceDispatch: HostCommandSink? = null,
 ) {
     recompositionProbe("dock")
     val motion = LocalMotionPolicy.current
@@ -152,13 +153,13 @@ internal fun PlayerBar(
                                     }, label = "bar title") { song ->
                                     RiffText(song.title, style = RiffText.rowTitle, color = RiffColors.white, maxLines = 1)
                                 }
-                                AnimatedContent(targetState = status?.text ?: barSubtitle(currentTrack),
+                                AnimatedContent(targetState = remoteName?.let { "Playing on $it" } ?: status?.text ?: barSubtitle(currentTrack),
                                     transitionSpec = {
                                         fadeIn(GlassMotion.timed(GlassMotion.selectionMs, motion)) togetherWith
                                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                                     }, label = "bar status") { line ->
                                     RiffText(line, style = RiffText.subtitle,
-                                        color = if (status?.failed == true) RiffColors.pink else RiffColors.muted, maxLines = 1,
+                                        color = if (status?.failed == true || remoteName != null) RiffColors.pink else RiffColors.muted, maxLines = 1,
                                         modifier = Modifier.semantics { contentDescription = "Playback status" })
                                 }
                             }
@@ -174,7 +175,20 @@ internal fun PlayerBar(
             // Right: lyrics, volume, repeat, shuffle and the arrow that opens the full player. Sing lives in the player.
             Row(Modifier.widthIn(min = RiffPlayerBar.rightMin), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 BarIcon(RiffIcons.Lyrics, "Lyrics", onLyrics)
-                Box(Modifier.onGloballyPositioned { volumeIcon = it.boundsInWindow() }
+                if (deviceDispatch != null) {
+                    var devicesOpen by remember { mutableStateOf(false) }
+                    var deviceAnchor by remember { mutableStateOf(Rect.Zero) }
+                    Box(Modifier.onGloballyPositioned { deviceAnchor = it.boundsInWindow() }) {
+                        BarIcon(if (remoteName == null) RiffIcons.Computer else RiffIcons.Phone, "Devices and output", {
+                            deviceDispatch(DesktopCommand.RefreshOutputDevices)
+                            devicesOpen = !devicesOpen
+                        })
+                        if (linkedPlayback) Box(Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight)
+                            .size(RiffImmersive.activeDot).clip(CircleShape).background(RiffColors.pink))
+                    }
+                    if (devicesOpen) OutputChooser(deviceAnchor, deviceDispatch) { devicesOpen = false }
+                }
+                if (volume >= 0f) Box(Modifier.onGloballyPositioned { volumeIcon = it.boundsInWindow() }
                     .hoverable(iconSource)
                     .onPointerEvent(PointerEventType.Scroll) { event ->
                         val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
@@ -229,7 +243,7 @@ internal fun PlayerBar(
     }
 
     // The volume pill, entirely above the bar with the gap.
-    if (volumeOpen) {
+    if (volumeOpen && volume >= 0f) {
         val gap = gapPx(density)
         // Owner fix 7: the pill is 52 dp wide but the speaker's target is 36, so the anchor is widened around the
         // icon's centre. A left-aligned anchor put the pill 8 px right of its own contents and the icon.

@@ -59,6 +59,12 @@ class TitleBarTest {
             val forwardRight = described(fresh, "Forward").boundsInRoot.right
             val dragLeft = caption?.x?.toFloat() ?: -1f
             assertTrue(dragLeft >= forwardRight, "the drag area starts after Forward: $dragLeft vs $forwardRight")
+            for (arrow in listOf("Back", "Forward")) {
+                val bounds = described(fresh, arrow).boundsInRoot
+                assertEquals(0, chromeHitTest(bounds.center.x.toInt(), bounds.top.toInt(),
+                    1100, 300, 8, false, assertNotNull(caption), java.awt.Rectangle()),
+                    "the top of $arrow is a client hit")
+            }
         } finally { fresh.close() }
 
         val backOnly = scene(TitleBarState(mini = false, maximized = false, canGoBack = true))

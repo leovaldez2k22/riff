@@ -66,11 +66,12 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
     outputDevices: OutputDeviceState = OutputDeviceState(), transfer: DataTransferState = DataTransferState(),
     neverPlay: List<com.musicglass.data.NeverPlayEntry> = emptyList(), neverPlayToken: AccountToken? = null,
     scrobbling: ScrobblingState = ScrobblingState(),
-    wifiSync: com.musicglass.desktop.sync.WifiSyncUiState = com.musicglass.desktop.sync.WifiSyncUiState()) {
-    var open by remember { mutableStateOf<SettingsSection?>(null) }
+    wifiSync: com.musicglass.desktop.sync.WifiSyncUiState = com.musicglass.desktop.sync.WifiSyncUiState(),
+    section: SettingsSection? = null) {
+    val openSection: (SettingsSection?) -> Unit = { dispatch(DesktopCommand.SetSettingsSection(it)) }
     val policy=LocalMotionPolicy.current
     val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
-    AnimatedContent(targetState=open,transitionSpec={RiffTransitions.settings(targetState!=null,policy)},label="settings section") { section->
+    AnimatedContent(targetState=section,transitionSpec={RiffTransitions.settings(targetState!=null,policy)},label="settings section") { section->
     if (section != null) {
         // Change 6: back, the section's title and chips to every other section, on one row.
         Column(modifier.fillMaxSize().padding(start = RiffSpace.screenEdge, end = pageEnd, top = RiffSpace.screenEdge),
@@ -78,23 +79,23 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 Box(Modifier.size(RiffHome.arrow).clip(CircleShape).background(RiffColors.white.copy(alpha = RiffHome.softFill))
-                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { open = null }
+                    .riffClickable(focusShape = CircleShape, role = Role.Button, label = "Back to Settings") { openSection(null) }
                     .semantics { contentDescription = "Back to Settings" }, contentAlignment = Alignment.Center) {
                     RiffIcon(RiffIcons.ChevronLeft, tint = RiffColors.white)
                 }
                 RiffText(settingsTileFor(section)?.label ?: section.label, style = RiffPage.title, modifier = Modifier.weight(1f))
                 val shown = SettingsTile.entries
                 RiffChipGroup(shown.map { it.short }, shown.indexOfFirst { it.section == section }.coerceAtLeast(0),
-                    onSelect = { open = shown[it].section }, soft = true)
+                    onSelect = { openSection(shown[it].section) }, soft = true)
             }
             Box(Modifier.weight(1f)) {
                 key(section) {
                     SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                        neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync)
+                        neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync, onSection = openSection)
                 }
             }
         }
-    } else SettingsHome(state, dispatch, account, moods, mood, { open = it }, modifier)
+    } else SettingsHome(state, dispatch, account, moods, mood, openSection, modifier)
     }
 }
 

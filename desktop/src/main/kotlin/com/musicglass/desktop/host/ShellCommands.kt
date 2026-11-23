@@ -12,7 +12,19 @@ internal class ShellCommands(private val host: HostContext) {
             when (command) {
                 DesktopCommand.OpenSing -> sing.open()
                 is DesktopCommand.Sing -> if((command.expected==null||accounts.isCurrent(command.expected))&&(command.expectedKey==null||command.expectedKey==snapshot.sing.key))sing.handle(command.action)
-                is DesktopCommand.WifiSync -> { wifiSync.handle(command.action); mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value) }
+                is DesktopCommand.SetRemoteTarget -> setRemoteTarget(command.peerId)
+                is DesktopCommand.OpenRemotePlayer -> if (setRemoteTarget(command.peerId)) {
+                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                }
+                is DesktopCommand.WifiSync -> {
+                    val action = command.action
+                    if (action is com.musicglass.desktop.sync.WifiSyncAction.HandOffToPhone) {
+                        if (!wifiSync.handOffToPhone(action.phoneId)) {
+                            mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                        }
+                    } else wifiSync.handle(action)
+                    mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value)
+                }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
                     WorkspaceRoute.Home -> homeFeed.load(null)
                     WorkspaceRoute.Podcasts -> publicFeeds.load(DesktopCommand.LoadPublicFeed(true))
@@ -72,7 +84,10 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(notificationMessage=command.message.take(250))
                 is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)
                 is DesktopCommand.SetRoute -> if (command.route == WorkspaceRoute.FocusedPlayer) mutableState.value = snapshot.copy(playerOpen = true)
-                    else navigate(command.route, push = false)
+                    else navigate(command.route)
+                is DesktopCommand.SetSettingsSection -> if (snapshot.currentRoute == WorkspaceRoute.Settings) {
+                    navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
+                }
                 DesktopCommand.NavigateBack -> if(snapshot.blend.phase!=BlendPhase.Idle)host.handle(DesktopCommand.Blend(BlendAction.Close))
                     else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false)
                     else if (navigation.back()) publishNavigation(loadContent = true)
@@ -82,8 +97,12 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false)
-                is DesktopCommand.SetPlayerPanel -> mutableState.value = snapshot.copy(playerPanel = command.panel)
-                is DesktopCommand.OpenPlayerPanel -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                    mutableState.value = snapshot.copy(playerPanel = command.panel)
+                }
+                is DesktopCommand.OpenPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
+                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                }
                 DesktopCommand.CloseSongBackground -> mutableState.value=snapshot.copy(backgroundPanelOpen=false,backgroundTrack=null)
                 is DesktopCommand.OpenSongBackground -> {
                     showMain()
@@ -93,10 +112,12 @@ internal class ShellCommands(private val host: HostContext) {
                     // R4.9: the inspector column is gone. Queue and Lyrics open the full player's own panels; the
                     // background tab has no surface yet (its About this song row is the … menu's).
                     when (command.tab) {
-                        InspectorTab.Queue -> mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue)
+                        InspectorTab.Queue -> if (allowsPlayerPanel(PlayerPanel.Queue)) {
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue)
+                        }
                         InspectorTab.Lyrics -> {
                             mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics)
-                            loadLyrics()
+                            if (snapshot.remoteTargetPeerId == null) loadLyrics()
                         }
                         else -> mutableState.value = snapshot.copy(notificationMessage = "About this song is in the player's … menu")
                     }

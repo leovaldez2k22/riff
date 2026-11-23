@@ -32,7 +32,7 @@ class NavigationControllerTest {
     }
 
     @Test
-    fun aBranchDropsForwardHistoryAndSidebarPicksResetIt() {
+    fun aBranchDropsForwardHistoryAndResetStartsANewStack() {
         val navigation = NavigationController()
         navigation.push(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = "album"))
         navigation.push(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = "artist"))
@@ -127,7 +127,43 @@ class NavigationControllerTest {
         assertEquals("playlist-1", host.snapshot.activePlaylistId)
         assertEquals(1000L, host.snapshot.navigationEntry.args.playlistOffset)
         host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings))
+        assertTrue(host.snapshot.canNavigateBack)
+        assertFalse(host.snapshot.canNavigateForward)
+        host.dispatch(DesktopCommand.NavigateBack)
+        assertEquals("playlist-1", host.snapshot.activePlaylistId)
+    }
+
+    @Test
+    fun desktopHistoryTraversesSidebarPlaylistAndNestedSettingsInBothDirections() {
+        val host = hosts.create()
+        val expected = mutableListOf(host.snapshot.navigationEntry)
+        listOf(
+            DesktopCommand.SetRoute(WorkspaceRoute.Library),
+            DesktopCommand.OpenPlaylistDetail("playlist"),
+            DesktopCommand.SetRoute(WorkspaceRoute.Settings),
+            DesktopCommand.SetSettingsSection(SettingsSection.Downloads),
+            DesktopCommand.SetSettingsSection(SettingsSection.WifiSync),
+        ).forEach { command ->
+            host.dispatch(command)
+            expected += host.snapshot.navigationEntry
+        }
+        host.dispatch(DesktopCommand.SetSettingsSection(SettingsSection.WifiSync))
+        fun checkEntry(entry: NavEntry) {
+            val shown = host.snapshot.navigationEntry
+            assertEquals(entry.route, shown.route)
+            assertEquals(entry.scrollKey, shown.scrollKey)
+            assertEquals(entry.args.playlistId, shown.args.playlistId)
+            assertEquals(entry.args.settingsSection, shown.args.settingsSection)
+        }
+        expected.dropLast(1).asReversed().forEach {
+            host.dispatch(DesktopCommand.NavigateBack)
+            checkEntry(it)
+        }
         assertFalse(host.snapshot.canNavigateBack)
+        expected.drop(1).forEach {
+            host.dispatch(DesktopCommand.NavigateForward)
+            checkEntry(it)
+        }
         assertFalse(host.snapshot.canNavigateForward)
     }
 

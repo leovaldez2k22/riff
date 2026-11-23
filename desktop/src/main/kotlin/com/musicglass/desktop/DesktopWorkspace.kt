@@ -176,7 +176,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 account=hostSnapshot.accountState,moods=hostSnapshot.homeMoods,mood=hostSnapshot.homeMood,
                                 outputDevices=hostSnapshot.outputDevices,transfer=hostSnapshot.dataTransfer,
                                 neverPlay=hostSnapshot.neverPlayEntries,scrobbling=hostSnapshot.scrobbling,
-                                wifiSync=hostSnapshot.wifiSync)
+                                wifiSync=hostSnapshot.wifiSync, section=shownEntry.args.settingsSection)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
                     }
@@ -252,16 +252,24 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
             // R4.9: no inspector column; the queue and the lyrics live in the full player.
             }
 
-        val replay=hostSnapshot.replayTarget()
+        val remoteOutput = hostSnapshot.remotePhoneOutput()
+        val output = fullPlayerState(hostSnapshot, null)
+        val outputPosition = rememberRemotePhonePosition(remoteOutput, hostSnapshot.remoteSeek, playbackPosition)
+        val replay = output.replay
+        val connected = hostSnapshot.wifiSync.connectedPhoneIds
+        val linkedPlayback = remoteOutput != null || connected.any { hostSnapshot.wifiSync.nowPlayingFor(it)?.playing == true }
+        RemotePhoneBanner(hostSnapshot, host::dispatch,
+            Modifier.align(Alignment.BottomEnd).padding(end = dockInset, bottom = RiffPlayerBar.float + RiffPlayerBar.height + RiffSpace.tight))
         // Owner, 19 November 2026 (Home picture): the bar runs the full width of the window, sidebar included; since
         // 20 November it floats as a liquid-glass card, the sidebar card's gap from the window's edges.
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth()
             .padding(start = dockInset, end = dockInset, bottom = RiffPlayerBar.float),
             verticalAlignment = Alignment.Bottom) {
             PlayerBar(
-                currentTrack = hostSnapshot.currentTrack, isPlaying = hostSnapshot.playWhenReady,
-                isBuffering = hostSnapshot.isBuffering, position = playbackPosition, volume = hostSnapshot.volume,
-                isShuffle = hostSnapshot.isShuffle, repeatMode = hostSnapshot.repeatMode, isSing = hostSnapshot.singEnabled,
+                currentTrack = output.track, isPlaying = output.playing,
+                isBuffering = output.buffering, position = outputPosition, volume = output.volume,
+                isShuffle = output.shuffle, repeatMode = output.repeatMode, isSing = output.sing,
+                remoteName = output.remoteName, linkedPlayback = linkedPlayback, deviceDispatch = host::dispatch,
                 onTogglePlay = { host.dispatch(DesktopCommand.TogglePlayPause) },
                 onNext = { host.dispatch(DesktopCommand.NextTrack) },
                 onPrevious = { host.dispatch(DesktopCommand.PreviousTrack) },
@@ -275,7 +283,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                 modifier = Modifier.weight(1f),
                 replay = replay, onReplayJump = { replay?.let { host.dispatch(DesktopCommand.JumpToReplayPeak(it)) } },
                 seekLyric = { ms -> val s = host.state.value; seekLyricLine((s.lyricsState as? LyricsLoadState.Loaded)?.takeIf { s.lyricsTrackId == s.currentTrack.id }, ms) },
-                loadedMs = loadedMs, playbackFailure = hostSnapshot.playbackFailure)
+                loadedMs = if (remoteOutput == null) loadedMs else remember { mutableStateOf<Long?>(null) },
+                playbackFailure = hostSnapshot.playbackFailure.takeIf { remoteOutput == null })
         }
         }
     } else {

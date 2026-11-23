@@ -112,6 +112,15 @@ internal class DesktopOSCoordinator(
     fun bind(hwnd:Long)=session.bind(hwnd)
     /** Fallback remains opt-in until physical keyboard acceptance establishes it is needed. */
     fun onAppCommand(command:Int):Boolean {
+        val navigation = when (command) {
+            APPCOMMAND_BROWSER_BACKWARD -> DesktopCommand.NavigateBack
+            APPCOMMAND_BROWSER_FORWARD -> DesktopCommand.NavigateForward
+            else -> null
+        }
+        if (navigation != null) {
+            sink(navigation)
+            return true
+        }
         if(!java.lang.Boolean.getBoolean("riff.windows.appCommandFallback") || command !in setOf(11,12,13,14,46,47))return false
         scope.launch { commandRouter.onAppCommand(command) };return true
     }

@@ -3,6 +3,10 @@ package com.musicglass.desktop
 import androidx.compose.ui.graphics.Color
 import java.io.File
 import com.musicglass.data.*
+import com.musicglass.desktop.sync.toSyncSong
+import com.musicglass.sync.RemoteCommand
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.joinAll
 import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
@@ -14,10 +18,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * PLAN.md Task 3.6: the actor's state and the work every command group shares. [DesktopHost] is the API the UI and
@@ -460,16 +466,20 @@ internal class HostContext(
                         peer = peer,
                         session = session,
                         snapshotProvider = { snapshot },
-                        dispatch = { cmd -> enqueue { if (snapshot.running) runCatching { handle(cmd) } } },
+                        dispatch = { cmd -> enqueue { if (snapshot.running) runCatching { handle(cmd, routeToPhone = false) } } },
                         dispatchSync = { cmd -> dispatch(cmd) },
                         isTouchRemoteEnabled = { wifiSync.phones.isTouchRemoteEnabled() },
                         watchers = playbackCoordinator.queueWatchers,
                         onSleepTimerFromPeer = { endsAt -> playbackCoordinator.lastSleepEndsAt = endsAt },
+                        onRequestHandoff = { wifiSync.handOffToPhone(peer.id) },
+                        applyHandoff = ::applyIncomingHandoff,
                     )
                 }
                 scope.launch {
-                    combine(state, clock) { s, c -> s to c }.collect { (s, c) ->
-                        if (s.running && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
+                    combine(state, clock, wifiSync.state.map { it.connectedPhoneIds }.distinctUntilChanged()) { s, c, _ ->
+                        s to c
+                    }.collect { (s, c) ->
+                        if (s.running) {
                             playbackCoordinator.onHostState(s, c.positionAt(System.nanoTime()))
                         }
                     }
@@ -484,7 +494,17 @@ internal class HostContext(
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
         }
-        scope.launch{wifiSync.state.collect{view->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(wifiSync=view)}}}
+        scope.launch {
+            wifiSync.state.collect { view -> enqueue {
+                if (snapshot.running) {
+                    val target = snapshot.remoteTargetPeerId
+                    if (target != null && (target !in view.connectedPhoneIds || view.nowPlayingFor(target) == null)) {
+                        setRemoteTarget(null)
+                    }
+                    mutableState.value = snapshot.copy(wifiSync = view)
+                }
+            } }
+        }
         sing.observe()
         replayPeaks?.let(::observeReplayPeaks)
         scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
@@ -1136,9 +1156,99 @@ internal class HostContext(
         }}catch(_:java.util.concurrent.RejectedExecutionException){}
     }
     /** PLAN.md Task 3.6: routes [command] to its group's controller. Quit stays here: it shuts the actor down. */
-    internal fun handle(command: DesktopCommand) {
+    private var pendingRemoteVolume: ScheduledFuture<*>? = null
+
+    private fun applyIncomingHandoff(command: DesktopCommand.ApplySyncHandoff, taken: () -> Unit) = enqueue {
+        if (!snapshot.running) return@enqueue
+        val previousEntry = snapshot.currentEntryId
+        handle(command, routeToPhone = false)
+        val entry = snapshot.currentEntryId?.takeUnless { it == previousEntry } ?: return@enqueue
+        scope.launch {
+            val result = withTimeoutOrNull(30_000) {
+                state.first { current ->
+                    current.currentEntryId != entry || current.playbackFailure != null ||
+                        (current.presentation?.entryId == entry && current.isPlaying && !current.isBuffering)
+                }
+            }
+            if (result?.presentation?.entryId == entry && result.currentEntryId == entry &&
+                result.isPlaying && !result.isBuffering) taken()
+        }
+    }
+
+    internal fun allowsPlayerPanel(panel: PlayerPanel): Boolean =
+        snapshot.remoteTargetPeerId == null || panel == PlayerPanel.Controls || panel == PlayerPanel.Lyrics
+
+    internal fun setRemoteTarget(peerId: String?): Boolean {
+        if (peerId == snapshot.remoteTargetPeerId) return true
+        if (peerId != null && (peerId !in snapshot.wifiSync.connectedPhoneIds ||
+                snapshot.wifiSync.nowPlayingFor(peerId)?.phoneTrack() == null)) return false
+        pendingRemoteVolume?.cancel(false)
+        if (peerId != null && (snapshot.playWhenReady || snapshot.isPlaying)) setPlaying(false)
+        mutableState.value = snapshot.copy(remoteTargetPeerId = peerId, remoteSeek = null,
+            playerPanel = if (peerId != null && snapshot.playerPanel in setOf(PlayerPanel.Queue, PlayerPanel.DjOrder))
+                PlayerPanel.Controls else snapshot.playerPanel,
+            playerOpen = snapshot.playerOpen && (peerId != null || snapshot.currentTrack.id.isNotBlank()))
+        return true
+    }
+
+    // Returns true when a song selection was sent to the active phone.
+    internal fun sendSelectionToPhone(tracks: List<SongItem>, index: Int): Boolean {
+        val target = snapshot.remoteTargetPeerId ?: return false
+        if (tracks.getOrNull(index)?.toSyncSong() == null) {
+            setRemoteTarget(null)
+            return false
+        }
+        val songs = tracks.asSequence().drop(index).mapNotNull { it.toSyncSong() }.take(2_000).toList()
+        if (!wifiSync.sendRemote(target, RemoteCommand.PlayOn(songs))) {
+            mutableState.value = snapshot.copy(notificationMessage = "The phone disconnected. Choose This PC to play here.")
+        }
+        return true
+    }
+
+    private fun sendPlayerCommandToPhone(command: DesktopCommand): Boolean {
+        val target = snapshot.remoteTargetPeerId ?: return false
+        val now = snapshot.wifiSync.nowPlayingFor(target) ?: return false
+        val remote = when (command) {
+            DesktopCommand.TogglePlayPause -> if (now.playing) RemoteCommand.Pause else RemoteCommand.Play
+            is DesktopCommand.SetPlaying -> if (command.isPlaying) RemoteCommand.Play else RemoteCommand.Pause
+            DesktopCommand.NextTrack -> RemoteCommand.Next
+            DesktopCommand.PreviousTrack -> RemoteCommand.Previous
+            DesktopCommand.ToggleShuffle -> RemoteCommand.ToggleShuffle
+            DesktopCommand.ToggleRepeat -> RemoteCommand.CycleRepeat
+            is DesktopCommand.SeekTo -> {
+                val position = command.positionMs.coerceIn(0L, now.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+                mutableState.value = snapshot.copy(remoteSeek = RemotePhoneSeek(now.songId, position, System.currentTimeMillis()))
+                RemoteCommand.Seek(position)
+            }
+            is DesktopCommand.SetVolume -> {
+                if (now.volume < 0 || !command.fraction.isFinite()) return true
+                val volume = command.fraction.coerceIn(0f, 1f)
+                pendingRemoteVolume?.cancel(false)
+                pendingRemoteVolume = timer.schedule({
+                    enqueue {
+                        if (snapshot.running && snapshot.remoteTargetPeerId == target) {
+                            wifiSync.sendRemote(target, RemoteCommand.SetVolume(volume))
+                        }
+                    }
+                }, 120, TimeUnit.MILLISECONDS)
+                return true
+            }
+            is DesktopCommand.PlayTrack -> return sendSelectionToPhone(listOf(command.track), 0)
+            is DesktopCommand.PlayCollection -> return sendSelectionToPhone(command.tracks, command.startIndex)
+            else -> return false
+        }
+        wifiSync.sendRemote(target, remote)
+        return true
+    }
+
+    internal fun handle(command: DesktopCommand, routeToPhone: Boolean = true) {
         if(snapshot.initialized&&snapshot.neverPlayScope!=accounts.token.value.scope)refreshNeverPlay()
         if (!snapshot.running) return
+        if (routeToPhone && sendPlayerCommandToPhone(command)) return
+        if (command is DesktopCommand.ApplySyncHandoff || command is DesktopCommand.SetOutputDevice ||
+            (!routeToPhone && (command == DesktopCommand.SetPlaying(true) || command is DesktopCommand.PlayCollection))) {
+            setRemoteTarget(null)
+        }
         updateOutputAuthority()
         if(command is DesktopCommand.SetPlaying||command==DesktopCommand.TogglePlayPause||command==DesktopCommand.NextTrack||command==DesktopCommand.PreviousTrack||command is DesktopCommand.PlayTrack||command is DesktopCommand.PlayCollection||command is DesktopCommand.PlayPlaylist||command is DesktopCommand.PlayQueueEntry)outputResume.cancel()
         if(command is DesktopCommand.SetOutputDevice){outputResume.reset();invalidateOutputWatch()}
@@ -1212,6 +1322,7 @@ internal class HostContext(
      * after it is applied, and [failed] replaces the usual notice when the engine refuses.
      */
     internal fun setPlaying(value:Boolean,deviceRetry:Boolean=false,failed:((String)->Unit)?=null,played:()->Unit={}) {
+        if (value) setRemoteTarget(null)
         val earlierPlayWaiting=playRequestPending
         val request=++playRequestSerial;playRequestPending=false
         // Audit W3 (22 November 2026): a Pause while a Play still waits for sound would queue behind it on the audio lane.

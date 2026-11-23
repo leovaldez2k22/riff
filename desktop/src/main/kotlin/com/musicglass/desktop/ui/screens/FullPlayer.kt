@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import com.musicglass.desktop.sync.WifiSyncAction
+import com.musicglass.desktop.sync.desktopRepeatFromSync
+import com.musicglass.sync.RemoteCommand
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -96,6 +99,7 @@ internal data class FullPlayerState(
     /** The playing queue entry and its format line ("Opus · 48.0 kHz · 160 kbps · Stereo") once the engine knows it. */
     val entryId: String? = null,
     val formatLine: String? = null,
+    val remoteName: String? = null,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -106,7 +110,13 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
     replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
-)
+).let { local ->
+    val output = snapshot.remotePhoneOutput() ?: return@let local
+    local.copy(track = output.track, playing = output.now.playing, buffering = false, volume = output.now.volume,
+        shuffle = output.now.shuffle, repeatMode = desktopRepeatFromSync(output.now.repeat), sing = false,
+        saved = false, accountLike = false, visualizerShown = false, outputName = output.name, remoteName = output.name,
+        lyricLine = null, replay = null, entryId = null, formatLine = null)
+}
 
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
     SleepMode.Off -> null
@@ -257,9 +267,10 @@ internal fun RiffFullPlayer(
                     RiffMenuGroupLabel("Playback tools")
                     RiffGlassMenuRow(if (state.sleepText != null) "Sleep timer · ${state.sleepText}" else "Sleep timer",
                         RiffIcons.Timer) { menuOpen = false; sheet = "sleep" }
-                    RiffGlassMenuRow("Playback speed", RiffIcons.Play) { menuOpen = false; sheet = "speed" }
-                    // Overnight walk, 22 November 2026: the two rows without an icon started their words under the icons.
-                    RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq) { menuOpen = false; sheet = "eq" }
+                    if (state.remoteName == null) {
+                        RiffGlassMenuRow("Playback speed", RiffIcons.Play) { menuOpen = false; sheet = "speed" }
+                        RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq) { menuOpen = false; sheet = "eq" }
+                    }
                     RiffMenuGroupLabel("This song")
                     RiffGlassMenuRow("Add to playlist", RiffIcons.Add) { menuOpen = false; addingTo = true }
                     RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank()) {
@@ -280,7 +291,7 @@ internal fun RiffFullPlayer(
                             songShareText(song.title, song.artist, id, false)?.let(copyLink)
                         }
                     }
-                    RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
+                    if (state.remoteName == null) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
                         menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
                     }
                 }
@@ -291,7 +302,7 @@ internal fun RiffFullPlayer(
                 RiffGlassPopup(expanded = true, onDismissRequest = { sheet = null }, anchor = null, veil = true,
                     paneTitle = title) {
                     when (which) {
-                        "sleep" -> SleepTimerTools()
+                        "sleep" -> SleepTimerTools(remote = state.remoteName != null)
                         "speed" -> PlaybackSpeedControls()
                         "eq" -> CanonicalEqualizerPanel()
                         "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)){SongBackgroundPanel(state.track)}
@@ -348,10 +359,13 @@ private fun PlayerColumn(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RiffImmersive.groupGap * scale)) {
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
-                RiffText(state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music",
-                    style = RiffText.subtitle, color = RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha), maxLines = 1,
+                val remoteName = state.remoteName
+                val header = if (remoteName != null) "Playing on $remoteName"
+                    else state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music"
+                RiffText(header, style = RiffText.subtitle, maxLines = 1,
+                    color = if (remoteName != null) RiffColors.pink else RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Audio format" })
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (remoteName == null) "Audio format" else header })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
@@ -451,7 +465,7 @@ private fun PlayerColumn(
                     toggle, toggleGlyph, onToggleRepeat, dot = RiffImmersive.activeDot * transportZoom)
             }
         }
-        group(5) { PlayerVolumeRow(state.volume, transportZoom, onVolume) }
+        if (state.volume >= 0f) group(5) { PlayerVolumeRow(state.volume, transportZoom, onVolume) }
         group(6) {
             // The phone's "This phone" is the PC here: the sound output on the left; lyrics, queue and the mini-player on
             // the right. The desktop has no Cast.
@@ -471,16 +485,20 @@ private fun PlayerColumn(
                         onClick = { dispatch(DesktopCommand.RefreshOutputDevices); outputs = true })
                     .semantics { contentDescription = state.outputName },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    RiffIcon(RiffIcons.Computer, tint = RiffColors.white, modifier = Modifier.size(icon))
+                    val remote = state.remoteName != null
+                    RiffIcon(if (remote) RiffIcons.Phone else RiffIcons.Computer, tint = if (remote) RiffColors.pink else RiffColors.white,
+                        modifier = Modifier.size(icon))
                     RiffText(state.outputName, style = RiffText.subtitle.copy(fontSize = RiffImmersive.deviceName * transportZoom),
-                        color = RiffColors.white.copy(alpha = RiffImmersive.timeAlpha),
+                        color = if (remote) RiffColors.pink else RiffColors.white.copy(alpha = RiffImmersive.timeAlpha),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = RiffDesktop.microInset))
                 }
                 if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
-                Box(Modifier.weight(1f).fillMaxHeight().riffClickable(role = Role.Button, label = "Queue", hover = HoverKind.Icon,
-                    onClick = onQueue).semantics { contentDescription = "Queue" }, contentAlignment = Alignment.Center) {
-                    RiffIcon(RiffIcons.ListBulleted, tint = RiffColors.white, modifier = Modifier.size(icon))
+                val queueEnabled = state.remoteName == null
+                val queueLabel = if (queueEnabled) "Queue" else "Queue control is off"
+                Box(Modifier.weight(1f).fillMaxHeight().riffClickable(role = Role.Button, label = queueLabel, hover = HoverKind.Icon,
+                    enabled = queueEnabled, onClick = onQueue).semantics { contentDescription = queueLabel }, contentAlignment = Alignment.Center) {
+                    RiffIcon(RiffIcons.ListBulleted, tint = if (queueEnabled) RiffColors.white else RiffColors.muted, modifier = Modifier.size(icon))
                 }
             }
         }
@@ -521,7 +539,18 @@ private fun PlayerColumn(
                             }
                             RiffIconButton(RiffIcons.Close, "Back to the controls") { onPanel(PlayerPanel.Controls) }
                         }
-                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player) }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player, remote = state.remoteName != null)
+                        }
+                        if (state.remoteName != null) {
+                            PlayerTimeline(position, state.track.durationMs, onSeek, showTimes = true)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                RiffIconButton(RiffIcons.Previous, "Previous", onClick = onPrevious)
+                                RiffIconButton(if (state.playing) RiffIcons.Pause else RiffIcons.Play,
+                                    if (state.playing) "Pause" else "Play", onClick = onTogglePlay)
+                                RiffIconButton(RiffIcons.Next, "Next", onClick = onNext)
+                            }
+                        }
                     }
                     PlayerPanel.DjOrder -> PlayerDjPanel(dispatch, onPanel, Modifier.fillMaxSize())
                     else -> controlsGroups()
@@ -534,14 +563,40 @@ private fun PlayerColumn(
 
 /** The sound outputs Windows offers, the default first; picking one moves playback there. */
 @Composable
-private fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
+internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
     val host = LocalDesktopHost.current
     val snapshot = host?.state?.collectAsState()?.value
     // Live audit (21 November 2026): at the 290 dp menu width "This PC (Windows default)" and device names such as
     // "Headphones (Google …)" were cut mid-word.
     RiffGlassPopup(expanded = true, onDismissRequest = onDismiss, anchor = anchor, placement = PopupPlacement.End,
-        width = RiffDesktop.outputMenuWidth, paneTitle = "Sound output") {
-        RiffMenuGroupLabel("Play on")
+        width = RiffDesktop.outputMenuWidth, paneTitle = "Devices and sound output") {
+        val wifi = snapshot?.wifiSync
+        val phones = wifi?.pairedPhones.orEmpty().filter { it.id in wifi?.connectedPhoneIds.orEmpty() }
+        val localPlaying = snapshot?.remoteTargetPeerId == null && (snapshot?.isPlaying == true || snapshot?.playWhenReady == true)
+        if (phones.isNotEmpty()) RiffMenuGroupLabel("Your devices")
+        for (phone in phones) {
+            val now = wifi?.nowPlayingFor(phone.id)
+            val active = snapshot?.remoteTargetPeerId == phone.id
+            val push = localPlaying || now == null
+            val status = if (now?.playing == true) "Playing \u00b7 ${now.title} \u2014 ${now.artist}" else "Linked"
+            RiffGlassMenuRow(phone.name, if (active) RiffIcons.Check else RiffIcons.Phone, detail = status) {
+                onDismiss()
+                dispatch(if (push) DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id))
+                    else DesktopCommand.OpenRemotePlayer(phone.id))
+            }
+            if (!push) {
+                if (!active) RiffGlassMenuRow("Control ${phone.name}", RiffIcons.Phone) {
+                    onDismiss(); dispatch(DesktopCommand.OpenRemotePlayer(phone.id))
+                }
+                RiffGlassMenuRow("Lyrics screen", RiffIcons.Lyrics) {
+                    onDismiss(); dispatch(DesktopCommand.OpenRemotePlayer(phone.id, PlayerPanel.Lyrics))
+                }
+                RiffGlassMenuRow("Move to this PC", RiffIcons.Computer) {
+                    onDismiss(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(phone.id, RemoteCommand.RequestHandoff)))
+                }
+            }
+        }
+        RiffMenuGroupLabel("Windows sound output")
         RiffGlassMenuRow("This PC (Windows default)", RiffIcons.Computer) {
             onDismiss(); dispatch(DesktopCommand.SetOutputDevice(null))
         }
@@ -780,6 +835,8 @@ internal fun RiffPlayerHost(
     var present by remember { mutableStateOf(open) }
     val progress = remember { Animatable(if (open) 1f else 0f) }
     val barArtwork = remember { mutableStateOf<Rect?>(null) }
+    val output = snapshot.remotePhoneOutput()
+    val playerPosition = rememberRemotePhonePosition(output, snapshot.remoteSeek, position)
     LaunchedEffect(open, inMain, motion.reduced) {
         if (open) {
             present = true
@@ -797,19 +854,19 @@ internal fun RiffPlayerHost(
         content()
         if (present && inMain) {
             // Part 2 (owner, 19 November): the song's shape, and the other song while Automix blends the two.
-            val shape = rememberSongShape(snapshot.currentTrack)
+            val shape = rememberSongShape(snapshot.currentTrack.takeIf { output == null })
             val entries = snapshot.queueEntries
             val partnerEntry = snapshot.secondaryEntryId?.takeIf { it != snapshot.currentEntryId }
                 ?.let { id -> entries.firstOrNull { it.queueId == id } }
             val partnerShape = rememberSongShape(partnerEntry?.song)
-            val partner = partnerEntry?.let { entry ->
+            val partner = partnerEntry?.takeIf { output == null }?.let { entry ->
                 BlendPartner(entry.song, entries.indexOf(entry) > entries.indexOfFirst { it.queueId == snapshot.currentEntryId },
                     partnerShape, blendLengthMs = snapshot.blendLengthMs.toLong())
             }
             val clock = LocalDesktopHost.current?.clock?.collectAsState()
             val partnerPosition = remember(clock) { derivedStateOf { clock?.value?.secondaryPositionMs ?: 0L } }
             RiffFullPlayer(
-                state = fullPlayerState(snapshot, null).copy(shape = shape, partner = partner), position = position,
+                state = fullPlayerState(snapshot, null).copy(shape = shape, partner = partner), position = playerPosition,
                 partnerPosition = partnerPosition, progress = progress.value,
                 onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) }, dispatch = dispatch,
                 onSeek = { dispatch(DesktopCommand.SeekTo(it)) },
@@ -820,7 +877,7 @@ internal fun RiffPlayerHost(
                 onToggleRepeat = { dispatch(DesktopCommand.ToggleRepeat) },
                 onVolume = { dispatch(DesktopCommand.SetVolume(it)) },
                 onLike = {
-                    val track = snapshot.currentTrack
+                    val track = output?.track ?: snapshot.currentTrack
                     val token = snapshot.accountToken
                     if (track.id.isNotBlank()) dispatch(
                         if (canLikeOnAccount(track, snapshot) && token != null)

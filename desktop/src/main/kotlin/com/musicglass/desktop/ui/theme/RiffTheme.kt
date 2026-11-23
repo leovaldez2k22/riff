@@ -104,7 +104,8 @@ internal object RiffDesktop {
      * Owner, 20 November 2026: the top bar is two rows. The caption row holds Back, Forward, Refresh and the window's
      * buttons; the brand row below it holds the Riff mark, the search field and the account picture.
      */
-    val captionRowHeight=36.dp
+    val captionRowHeight=40.dp
+    val captionResizeInset=8.dp
     val brandRowHeight=52.dp
     val titleBarHeight=captionRowHeight+brandRowHeight
     val dockHeight=88.dp

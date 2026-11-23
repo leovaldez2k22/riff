@@ -63,7 +63,8 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     Column(Modifier.fillMaxWidth()) {
         // Owner, 20 November 2026: row one is history and Refresh on the left, the window's buttons on the right.
         Row(Modifier.fillMaxWidth().height(RiffDesktop.captionRowHeight), verticalAlignment = Alignment.CenterVertically) {
-            if (full) Row(Modifier.padding(start = RiffTopBar.historyStart), verticalAlignment = Alignment.CenterVertically) {
+            if (full) Row(Modifier.padding(start = RiffTopBar.historyStart, top = RiffDesktop.captionResizeInset),
+                verticalAlignment = Alignment.CenterVertically) {
                 HistoryButton(RiffIcons.Back, "Back", "Alt+Left", state.canGoBack) { onCaption(CaptionAction.Back) }
                 HistoryButton(RiffIcons.Forward, "Forward", "Alt+Right", state.canGoForward) { onCaption(CaptionAction.Forward) }
                 if (!state.pageUnder) RiffIconButton(RiffIcons.Refresh, "Refresh", shortcut = "F5") { onCaption(CaptionAction.Refresh) }

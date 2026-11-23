@@ -32,13 +32,15 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 }
 
 /** Recovery R3.2: a desktop settings page. Every row is a label and a kit control; nothing is a text toggle. */
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState()) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),onSection:((SettingsSection)->Unit)?=null) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
     val reducedMotion=state.reducedMotion
-    var section by remember{mutableStateOf(initialSection)}
+    var standaloneSection by remember(initialSection) { mutableStateOf(initialSection) }
+    val section = if (onSection == null) standaloneSection else initialSection
+    val selectSection = onSection ?: { selected: SettingsSection -> standaloneSection = selected }
     @Composable fun SectionControl(value:SettingsSection,modifier:Modifier=Modifier){
-        RiffChip(value.label,section==value,{section=value},modifier)
+        RiffChip(value.label,section==value,{selectSection(value)},modifier)
     }
     CompositionLocalProvider(LocalSettingsTint provides settingsSectionTint(section)) {
     BoxWithConstraints(modifier.fillMaxSize().padding(if(embedded)RiffDesktop.zero else RiffSpace.screenEdge)) {
@@ -119,7 +121,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         }
                         item{StreamingSettingsCard(state,dispatch)}
                         item{SettingsCard("Backup") {
-                            RiffLink("Import & export backup",{section=SettingsSection.DataTransfer})
+                            RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
                         }}
                         item{
                             val syncSummary=when {
@@ -127,7 +129,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 wifiSync.pairedPhones.isEmpty()->"On · No phones paired"
                                 else->"On · ${counted(wifiSync.pairedPhones.size,"phone")}"
                             }
-                            SettingsLinkCard("Wi-Fi sync",syncSummary){section=SettingsSection.WifiSync}
+                            SettingsLinkCard("Wi-Fi sync",syncSummary){selectSection(SettingsSection.WifiSync)}
                         }
                     }
                     SettingsSection.Sound->{
@@ -139,8 +141,8 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         // Owner, 22 November 2026: Silence's switches are on this page, not behind a link to Playback.
                         item{AllSilenceCard(state.skipAllSilence,dispatch)}
                         item{EndSilenceCard(state.skipEndSilence,dispatch)}
-                        item{SettingsLinkCard("Streaming","${state.unmeteredQuality.name} quality"+if(state.dataSaver)" · Data saver" else ""){section=SettingsSection.Playback}}
-                        item{SettingsLinkCard("Speed and sleep timer","On the Playback page"){section=SettingsSection.Playback}}
+                        item{SettingsLinkCard("Streaming","${state.unmeteredQuality.name} quality"+if(state.dataSaver)" · Data saver" else ""){selectSection(SettingsSection.Playback)}}
+                        item{SettingsLinkCard("Speed and sleep timer","On the Playback page"){selectSection(SettingsSection.Playback)}}
                         item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         wideItem{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
@@ -175,8 +177,8 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     SettingsSection.Privacy->{
                         // Overnight wireframe, 22 November 2026: Scrobbling gets a card beside Blocked songs, each with its state.
                         // The Search card went: it was a second switch for "Public search suggestions" in the history card.
-                        item{SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){section=SettingsSection.Library}}
-                        item{SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){section=SettingsSection.Scrobbling}}
+                        item{SettingsLinkCard("Blocked songs",if(neverPlay.isEmpty())"None" else "${neverPlay.size}"){selectSection(SettingsSection.Library)}}
+                        item{SettingsLinkCard("Scrobbling",scrobbling.services.filter{it.connected&&it.enabled}.joinToString{scrobbleServiceName(it.service)}.ifEmpty{"Off"}){selectSection(SettingsSection.Scrobbling)}}
                         item{SettingsCard("Listening history") {HistoryPrivacyTools()}}
                         wideItem{RiffText("Mood photos send mood words to Openverse and Wikimedia; lyrics send track details to lyrics services.",color=RiffColors.muted,maxLines=3)}
                     }
@@ -210,7 +212,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
                         }}
-                        item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){section=SettingsSection.Shortcuts}}
+                        item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
                         item{SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}}
                         wideItem{WhatsNew()}
                     }
