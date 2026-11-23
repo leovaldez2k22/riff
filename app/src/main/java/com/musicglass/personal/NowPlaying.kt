@@ -515,7 +515,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         SeekControl(playback, state.mediaId, state.durationMs, rememberSeekLyrics(state, provider))
         PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
         AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue, onNotice = onNotice,
-            localPlaying = !remotePlayer && playback.state.playing)
+            localPlaying = { !remotePlayer && playback.state.playing })
         PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
     }

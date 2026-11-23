@@ -99,7 +99,7 @@ private fun castRoutes(): List<MediaRouter.RouteInfo> {
 @Composable
 internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntRect?, casting: String?,
     onPhoneOutputs: () -> Unit, onDismiss: () -> Unit, canCast: Boolean = true, link: WifiSyncLink? = null,
-    localPlaying: Boolean = false, onNotice: (String) -> Unit = {}) {
+    localPlaying: () -> Boolean = { false }, onNotice: (String) -> Unit = {}) {
     val context = LocalContext.current
     val title = string(if (link?.connected != null) R.string.audio_output else R.string.speakers_and_tvs)
     PlayerActionMenu(expanded, onDismiss, anchor, paneTitle = title) {
@@ -113,18 +113,19 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
             Text(string(R.string.wifi_sync_your_devices), color = White.copy(alpha = .55f), style = RiffMenu.text,
                 modifier = Modifier.padding(horizontal = RiffMenu.edge, vertical = RiffSpace.item))
             val now = link.handler.laptopPlaying
+            val phoneIsPlaying = localPlaying()
             val status = when {
                 now?.playing != true -> string(R.string.wifi_sync_linked)
                 now.artist.isBlank() -> string(R.string.wifi_sync_output_playing_title, now.title)
                 else -> string(R.string.wifi_sync_output_playing_track, now.title, now.artist)
             }
             OutputRow(Icons.Rounded.Computer, laptop.name, status, "player_linked_laptop", selected = link.controllingLaptop) {
-                if (localPlaying || now == null) {
+                if (phoneIsPlaying || now == null) {
                     if (!link.handOff()) onNotice(string(R.string.wifi_sync_cannot_hand_off))
                 } else link.controlLaptop(true)
                 onDismiss()
             }
-            if (now != null && !localPlaying) {
+            if (now != null && !phoneIsPlaying) {
                 if (!link.controllingLaptop) SongActionItem(string(R.string.wifi_sync_control_device, laptop.name)) {
                     link.controlLaptop(true)
                     onDismiss()
