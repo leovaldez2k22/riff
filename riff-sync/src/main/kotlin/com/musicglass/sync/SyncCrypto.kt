@@ -38,7 +38,8 @@ internal object Spake2 {
             val block = sha512("$label/${counter++}".toByteArray(Charsets.UTF_8))
             val take = minOf(block.size, bytes.size - filled); block.copyInto(bytes, filled, 0, take); filled += take
         }
-        val e = BigInteger(1, bytes).mod(p).modPow(BigInteger.TWO, p)
+        // Avoid BigInteger.TWO (Java 9 / Android API 33+) so Wi-Fi sync works on minSdk 31 (Android 12).
+        val e = BigInteger(1, bytes).mod(p).modPow(BigInteger.valueOf(2), p)
         check(isElement(e)) { "label $label does not hash into the group" }
         return e
     }
