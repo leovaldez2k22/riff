@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,6 +82,12 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
     // Owner fix 2: rows report window bounds (a lazy row's "parent" is its own slot, so every row used to read
     // (0,0) and the lens stayed at the top). The lens translates them into this column's space.
     val bounds = remember { mutableStateMapOf<String, Rect>() }
+    val firstEntryFocus = remember { FocusRequester() }
+    // Task 13.15 (D37): land focus on the first sidebar entry once at window start so screen readers start on a named control.
+    LaunchedEffect(Unit) {
+        withFrameNanos {}
+        runCatching { firstEntryFocus.requestFocus() }
+    }
     var listOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     val listState = remember { LazyListState() }
     var menuFor by remember { mutableStateOf<SidebarPlaylist?>(null) }
@@ -116,10 +124,11 @@ internal fun NavigationSidebar(currentRoute: WorkspaceRoute, isCompactRail: Bool
                     }
                     RiffLazyColumn(Modifier.fillMaxWidth(), state = listState, wrapHeight = true,
                         verticalArrangement = Arrangement.spacedBy(RiffDesktop.microInset)) {
-                        itemsIndexed(destinations, key = { _, route -> "route:${route.name}" }) { _, route ->
+                        itemsIndexed(destinations, key = { _, route -> "route:${route.name}" }) { index, route ->
                             SidebarDestination(route, route == currentRoute || (route == WorkspaceRoute.Library && currentRoute in LIBRARY_PAGES),
                                 narrow, labelAlpha,
-                                Modifier.onGloballyPositioned { bounds["route:${route.name}"] = it.boundsInWindow() },
+                                Modifier.then(if (index == 0) Modifier.focusRequester(firstEntryFocus) else Modifier)
+                                    .onGloballyPositioned { bounds["route:${route.name}"] = it.boundsInWindow() },
                                 onClick = { onNavigate(route) })
                         }
                         // The "New playlist" pill, with Sort beside it (narrow: one tools button).

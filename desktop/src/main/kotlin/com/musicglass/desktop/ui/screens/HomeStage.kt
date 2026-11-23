@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import com.musicglass.data.PageState
 
 internal data class HomeScreenState(val feed:PageState<ProviderHomeSection>,val moods:List<HomeMood>,val mood:HomeMood?,
@@ -62,7 +65,7 @@ internal val LocalHomeDensity=androidx.compose.runtime.staticCompositionLocalOf{
             // Owner's Home picture (19 November): no page title; the chips lead, and the account's picture and name sit
             // above the first shelf instead of a big greeting.
             item(key="home-header") {
-                Box(Modifier.fillMaxWidth().padding(end=pageEnd).riseIn(0)) {
+                Box(Modifier.fillMaxWidth().padding(end=pageEnd).riseIn(0).semantics{heading();contentDescription="Home"}.pageTitleFocus(true)) {
                     RiffChipGroup(labels,selected,soft=true,onSelect={index->
                         speedOnly=false
                         val mood=if(index==0)null else categories.getOrNull(index-1)

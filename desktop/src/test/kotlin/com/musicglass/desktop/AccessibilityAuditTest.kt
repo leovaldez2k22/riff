@@ -103,6 +103,41 @@ class AccessibilityAuditTest {
         assertTrue(missing.isEmpty(), "pages with no heading: $missing")
     }
 
+    /** Task 13.13 (D36a): switching between sidebar routes focuses the new page's heading. */
+    @Test fun sidebarRouteChangesLandFocusOnTheOpenedPageHeading() = withOffscreenUi { ui ->
+        val host = hosts.create()
+        val constraints = WorkspaceLayoutCalculator.calculate(1440.dp, 900.dp, host.state.value.inspectorTab)
+        val clock = MutableStateFlow(PlaybackClock(epoch = 1, entryId = host.state.value.currentEntryId, positionMs = 0, anchorNanos = 0, playing = false))
+        val scene = ImageComposeScene(1440, 900, Density(1f), ui) {
+            CompositionLocalProvider(LocalDesktopHost provides host, LocalArtworkRepository provides host.artworkRepository,
+                LocalDesktopCatalog provides host.catalog.collectAsState().value) {
+                RiffTheme(false) {
+                    Column(Modifier.fillMaxSize()) {
+                        DesktopWorkspace(host, host.state.collectAsState().value, rememberPlaybackPosition(clock), constraints, remember { FocusRequester() }, 0)
+                    }
+                }
+            }
+        }
+        try {
+            var frame = 0L
+            suspend fun settle(n: Int = 12) { repeat(n) { Snapshot.sendApplyNotifications(); scene.render(frame++ * 16_000_000L).close(); yield() } }
+            settle(20)
+            for (route in listOf(WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library, WorkspaceRoute.Home)) {
+                host.dispatch(DesktopCommand.SetRoute(route))
+                settle(12)
+                fun walk(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::walk)
+                val focused = scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+                    .lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                assertTrue(focused != null, "Expected a focused node after opening $route")
+                assertTrue(
+                    focused.config.getOrNull(SemanticsProperties.Heading) != null,
+                    "Expected heading focus on $route, got ${accessibleName(focused)}",
+                )
+            }
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     @Test fun textColoursAreReadableOnTheDarkestBackdrop() {
         // WCAG 2.1 AA: 4.5 : 1 for body text, 3 : 1 for large text and controls.
         assertTrue(contrast(RiffColors.white, RiffColors.ink) >= 4.5, "white text on ink")
