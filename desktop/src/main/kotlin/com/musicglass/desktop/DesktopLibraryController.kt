@@ -9,6 +9,9 @@ import androidx.compose.ui.graphics.Color
 internal data class LibraryProjection(val tracks:List<SongItem>,val count:Long,val offset:Long,val playlists:List<PlaylistItem>,val encore:EncoreSummary,val privacy:PrivacyPreferences,val scanIssues:List<Pair<String,String>>,val downloads:List<DesktopDownloadItem>,val revision:Long=0,val owner:String=Scopes.GUEST)
 
 /** The relational store is production authority. There is no fixture or file-store fallback. */
+/** History retention runs at start and then once a day (owner, 23 November 2026), as on the phone. */
+internal const val HISTORY_RETAIN_EVERY_MS=24L*60*60*1000
+
 internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge,private val publish:(LibraryProjection)->Unit,private val progress:(String)->Unit):AutoCloseable {
     val store=SqliteLibraryRepository(File(directory,"library"))
     val artwork=ArtworkRepository(File(directory,"cover-art"),File(directory,"artwork-incoming"))
@@ -97,21 +100,33 @@ internal class DesktopLibraryController(directory:File,bridge:DesktopAudioBridge
     private val watcher=DirectoryWatchCoordinator(store::roots){root->scan(root)}
     init {
         scope.launch {store.revisions.debounce(100).collect{refresh()}}
-        history.retain(Scopes.LOCAL)
-        history.retain(Scopes.GUEST)
-        historyJob=scope.launch{for((song,span,epoch) in heardChannel){if(store.privacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
+        // Owner, 23 November 2026: the history settings reach every scope, signed-in accounts included, as on the phone.
+        // Account scopes kept the defaults (save on, 90 days) before; they now take the choice made in Settings.
+        applyChosenPrivacy()
+        retainAll()
+        historyJob=scope.launch{for((song,span,epoch) in heardChannel){if(chosenPrivacy(song.scope).saveHistory){if(store.get(song.scope,song.id)==null)store.upsert(song.record());history.record(span,epoch)}}}
+        scope.launch{while(isActive){delay(HISTORY_RETAIN_EVERY_MS);runCatching{retainAll()}.onFailure{progress("History retention: ${it.message?.take(100)}")}}}
     }
+    /** The choice made in Settings (kept on the local scope), copied onto [scope] first if that scope differs. */
+    private fun chosenPrivacy(scope:String):PrivacyPreferences{
+        val chosen=store.privacy(Scopes.LOCAL)
+        if(store.privacy(scope)!=chosen)store.setPrivacy(scope,chosen)
+        return chosen
+    }
+    private fun applyChosenPrivacy(){val chosen=store.privacy(Scopes.LOCAL);store.transaction(durable=true){history.scopes().forEach{if(privacy(it)!=chosen)setPrivacy(it,chosen)}}}
+    /** Applies retention to every scope; at start, then once a day while the app runs. */
+    private fun retainAll()=history.scopes().forEach(history::retain)
     fun stopped(){flushListening();priorAnchor=null;priorSong=null}
     private fun resetListening(){pendingHeard=0;pendingSong=null;pendingOccurrence=null;priorAnchor=null;priorSong=null;listeningOccurrences.clear()}
     fun clearHistory(){
         resetListening()
-        store.transaction(durable=true){history.clear(Scopes.LOCAL);history.clear(Scopes.GUEST)}
+        store.transaction(durable=true){history.scopes().forEach(history::clear)}
     }
     fun setHistoryPrivacy(preferences:PrivacyPreferences){
         if(store.privacy(Scopes.LOCAL).genreLookup!=preferences.genreLookup){genres.invalidate();genreJob?.cancel();lastGenreCheck=0L}
         resetListening()
-        store.transaction(durable=true){setPrivacy(Scopes.LOCAL,preferences);setPrivacy(Scopes.GUEST,preferences)}
-        history.retain(Scopes.LOCAL);history.retain(Scopes.GUEST)
+        store.transaction(durable=true){(history.scopes()+Scopes.LOCAL).distinct().forEach{setPrivacy(it,preferences)}}
+        retainAll()
     }
     suspend fun decorate(record:TrackRecord):TrackRecord=try{artwork.obtain(record)}catch(cancel:CancellationException){throw cancel}catch(error:Exception){progress("Cover unavailable for ${record.title}: ${error.message?.take(100)}");record.copy(artworkUrl=record.artworkUrl?.takeUnless{it.startsWith("incoming:")})}
     fun migrate(snapshot:String,tracks:List<SongItem>){

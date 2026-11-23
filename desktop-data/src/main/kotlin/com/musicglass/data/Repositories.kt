@@ -129,6 +129,8 @@ class HistoryRepository(private val store:SqliteLibraryRepository,private val zo
             scopes.forEach{ensureDaily(it);encore.ensure(it)}
         }
     }
+    /** Every scope with history or a privacy choice: local, guest and each signed-in account seen on this PC. */
+    fun scopes():List<String> =(listOf(Scopes.LOCAL,Scopes.GUEST)+store.query("SELECT scope FROM history_span UNION SELECT scope FROM history_occurrence UNION SELECT scope FROM daily_total UNION SELECT scope FROM privacy_preference"){it.getString(1)}).distinct()
     fun recentOccurrences(scopes:List<String>,offset:Long=0,limit:Int=500):List<HistoryOccurrenceRecord>{
         require(scopes.size in 1..4&&offset>=0&&limit in 1..501);scopes.forEach(Scopes::validate)
         return store.query("SELECT h.scope AS owner,h.occurrence AS event,h.started_ms AS at,t.* FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id WHERE h.scope IN(${scopes.joinToString{"?"}}) ORDER BY h.started_ms DESC,h.scope,h.occurrence LIMIT ? OFFSET ?",*scopes.toTypedArray(),limit,offset){HistoryOccurrenceRecord(it.getString("owner"),it.getString("event"),it.getLong("at"),SqliteLibraryRepository.track(it))}
