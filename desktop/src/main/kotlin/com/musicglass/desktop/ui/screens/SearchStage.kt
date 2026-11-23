@@ -47,6 +47,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal enum class SearchResultSort(val label:String){Relevance("Relevance"),Title("Title")}
+internal data class SortedSearchResults(val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val songs:List<SongItem>)
+/** Task 13.14 (D36b): Android CatalogScreens sort rule — Title drops the top result and sorts by title. */
+internal fun sortSearchResults(sort:SearchResultSort,top:ProviderHomeCard?,cards:List<ProviderHomeCard>,songs:List<SongItem>):SortedSearchResults=when(sort){
+    SearchResultSort.Relevance->SortedSearchResults(top,cards,songs)
+    SearchResultSort.Title->SortedSearchResults(null,cards.sortedBy{it.title.lowercase()},songs.sortedBy{it.title.lowercase()})
+}
 internal data class SearchScreenState(val query:String,val catalog:DesktopCatalog,val suggestions:SearchSuggestions,val recent:List<String>,val status:String?,val top:ProviderHomeCard?,val cards:List<ProviderHomeCard>,val mode:SearchMode=SearchMode.Catalog,val lyricHits:List<LyricsSearchHit> = emptyList(),val updating:Boolean=false,val matches:List<SongItem> = catalog.searchResults,val moods:List<HomeMood> = emptyList())
 /** Dedicated Search tab: the field stays above catalog and lyric results, and Ctrl+K focuses it. */
 /**
@@ -207,8 +214,9 @@ private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
         }
     }
     var filter by remember(query){mutableStateOf("All")}
+    var sort by remember(query){mutableStateOf(SearchResultSort.Relevance)}
     val chosen=filters.indexOf(filter).coerceAtLeast(0)
-    val top=state.top
+    val ordered=remember(sort,state.top,cards,songs){sortSearchResults(sort,state.top,cards,songs)}
     // Owner, 21 November 2026 (Search markup, change 1): the results use the window's full width, as Home does.
     val edge=Modifier.padding(end=searchPageEnd)
     val kinds=filters.filter{it!="Lyrics"}
@@ -218,17 +226,32 @@ private val searchPageEnd get()=RiffSpace.screenEdge+RiffHome.pageEnd
         item(key="search-header") {
             Column(Modifier.fillMaxWidth().then(edge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
                 RiffText("Results for \"$query\"",style=RiffPage.title)
-                SearchChips(kinds,kinds.indexOf(filter).coerceAtLeast(0),lyrics=false,onFilter={filter=kinds[it]},
-                    onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
+                    SearchChips(kinds,kinds.indexOf(filter).coerceAtLeast(0),lyrics=false,onFilter={filter=kinds[it]},
+                        onLyrics={dispatch(DesktopCommand.SetSearchMode(SearchMode.Lyrics))})
+                    val sortShape=RoundedCornerShape(RiffRadius.pill)
+                    val byTitle=sort==SearchResultSort.Title
+                    Box(Modifier.height(RiffDesktop.iconTarget).clip(sortShape)
+                        .then(if(byTitle)Modifier.background(RiffColors.white)
+                            else Modifier.border(RiffSearch.divider,RiffColors.white.copy(alpha=RiffSearch.outlineAlpha),sortShape))
+                        .riffClickable(focusShape=sortShape,role=Role.Button,label="Sort: ${sort.label}",onClick={
+                            sort=if(byTitle)SearchResultSort.Relevance else SearchResultSort.Title
+                        })
+                        .semantics{selected=byTitle;role=Role.Button}
+                        .testTag("search_sort")
+                        .padding(horizontal=RiffDesktop.compactInset),contentAlignment=Alignment.Center) {
+                        RiffText("Sort: ${sort.label}",style=RiffText.subtitle,color=if(byTitle)RiffColors.ink else RiffColors.white)
+                    }
+                }
                 state.status?.let{RiffText(it,style=RiffText.subtitle,color=RiffColors.muted)}
             }
         }
         item(key="search-body") {
             // Owner, 21 November 2026: the first results of a search fade in over "Searching…", as a chip change does;
             // each side of the fade keeps the results it was showing.
-            val body=SearchCatalogBody(filters[chosen],cards,top,songs)
+            val body=SearchCatalogBody(filters[chosen],ordered.cards,ordered.top,ordered.songs,sort)
             AnimatedContent(targetState=body,label="search filter",
-                contentKey={Triple(it.filter,query,it.hasResults)},
+                contentKey={listOf(it.filter,query,it.hasResults,it.sort)},
                 transitionSpec={
                     fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                         fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))
@@ -263,6 +286,7 @@ private data class SearchCatalogBody(
     val cards:List<ProviderHomeCard>,
     val top:ProviderHomeCard?,
     val songs:List<SongItem>,
+    val sort:SearchResultSort=SearchResultSort.Relevance,
 ) {
     val hasResults get()=top!=null||cards.isNotEmpty()||songs.isNotEmpty()
 }

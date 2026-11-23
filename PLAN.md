@@ -2323,26 +2323,29 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** A test where three rounds follow one seed's continuation and never reseed from the tail.
   - **Progress (23 November 2026 — done):** Rewrote `RadioContinuation` to track one `activeSeed` and sequential `continuation` tokens for single-song queues (never reseeding from the tail), buffer surplus candidates across rounds, announce `"No more playable recommendations right now"` after the last page, and support Q18-096 on-demand extension up to `RADIO_QUEUE_LIMIT` (200) via `DesktopCommand.ExtendRadio` on scroll-to-end in `QueuePanel`. Added `skipUnavailableEntry` so unavailable faults skip only `automatic == true` entries. Verified `RadioContinuationTest` 4/4 (limits 80/200 & 6/round, live tail patch without reload, 3 sequential continuation rounds on ONE seed never reseeding from tail + exhaustion notice, multi-song collection not extending + automatic-only skip), `DesignLintTest`, `MotionLintTest`.
 
-- **[ ] Task 13.13: Page titles take focus (D36a)**
+- **[x] Task 13.13: Page titles take focus (D36a)**
   - **Goal:** Opening a page moves focus to its title, as Android's `ScreenTitle` does.
-  - **Files to Create / Modify / Delete:** Modify `$D/ui/theme/RiffText.kt` (page titles are headings since 23 November) and the page shells.
-  - **Key Classes, Interfaces & Signatures:** A focus requester on each page's title.
-  - **Implementation Details:** Only on a page change, never on a refresh or while typing in search.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/theme/RiffText.kt`, `$D/DesktopWorkspace.kt`, `$D/ui/screens/HomeStage.kt`, `KeyboardAndMotionAuditTest.kt`, `AccessibilityAuditTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `PageTitleFocusClaim`, `LocalPageTitleFocus`, `Modifier.pageTitleFocus`.
+  - **Implementation Details:** Only on a page change (`titleFocusGen > 0`), never on initial start (preserving Task 13.15's sidebar focus), refresh, or while typing in search.
   - **Verification Step:** `KeyboardAndMotionAuditTest` and `AccessibilityAuditTest` extended: after each sidebar entry, the focused node is that page's heading.
+  - **Progress (23 November 2026 — done):** Added `PageTitleFocusClaim` + `LocalPageTitleFocus` + `Modifier.pageTitleFocus` in `RiffText.kt` (attached to `RiffPage.title`, `RiffText.largeTitle`, `RiffPage.artistName`, `RiffPage.collectionTitle`, and Home's header heading) and route-change generation tracking in `DesktopWorkspace.kt` (skipped on start, refresh, and when typing in Search). Verified `KeyboardAndMotionAuditTest.sidebarNavigationMovesFocusToPageHeading`, `AccessibilityAuditTest.sidebarRouteChangesLandFocusOnTheOpenedPageHeading`, `DesignLintTest`, `MotionLintTest`.
 
-- **[ ] Task 13.14: Title / Relevance sort chip on search results (D36b)**
+- **[x] Task 13.14: Title / Relevance sort chip on search results (D36b)**
   - **Goal:** Search results have Android's sort chip: Relevance, or Title (sorted by title, with the top result dropped).
-  - **Files to Create / Modify / Delete:** Modify the search results screen and its state; its test.
-  - **Key Classes, Interfaces & Signatures:** Android's sort rule, unchanged.
-  - **Implementation Details:** It joins the owner's Search markup without changing the rest of it.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/screens/SearchStage.kt`; create `SearchSortTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SearchResultSort`, `SortedSearchResults`, `sortSearchResults`.
+  - **Implementation Details:** Joins the owner's Search markup header chip row without changing the rest of it.
   - **Verification Step:** A unit test of both orders; an offscreen gallery shot.
+  - **Progress (23 November 2026 — done):** Added `SearchResultSort` (`Relevance`/`Title`), `sortSearchResults` (dropping the top result and sorting cards/songs alphabetically when `Title` is selected), and the `"Sort: Relevance"` / `"Sort: Title"` toggle chip (`testTag("search_sort")`) beside `SearchChips` in `SearchStage.kt`. Verified `SearchSortTest` 2/2 (unit test of both orders + offscreen `ImageComposeScene` render toggling Relevance→Title with zero AWT windows), `DesignLintTest`, `MotionLintTest`.
 
-- **[ ] Task 13.15: First sidebar entry takes focus at start (D37)**
+- **[x] Task 13.15: First sidebar entry takes focus at start (D37)**
   - **Goal:** A screen reader lands on a named control when the window opens, not on "unknown".
-  - **Files to Create / Modify / Delete:** Modify the workspace shell and the sidebar.
-  - **Key Classes, Interfaces & Signatures:** None new.
-  - **Implementation Details:** Focus goes to the first sidebar entry once, at start.
+  - **Files to Create / Modify / Delete:** Modify `$D/NavigationSidebar.kt` and `KeyboardAndMotionAuditTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `firstEntryFocus` in `NavigationSidebar`.
+  - **Implementation Details:** Focus goes to the first sidebar entry (`Home`) once, at start.
   - **Verification Step:** `KeyboardAndMotionAuditTest`: the first focused node at start is the first sidebar entry.
+  - **Progress (23 November 2026 — done):** Added a one-shot `FocusRequester` (`LaunchedEffect(Unit)`) on the first `SidebarDestination` (`Home`) in `NavigationSidebar.kt`. Verified `KeyboardAndMotionAuditTest.firstSidebarEntryTakesFocusAtStart` confirms the first focused node at window start is `"Home"` with zero AWT windows.
 
 - **[ ] Task 13.16: Phase exit**
   - **Goal:** Phase 13 is ready for the 0.40.0 release.

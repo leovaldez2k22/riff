@@ -148,6 +148,28 @@ class KeyboardAndMotionAuditTest {
         assertTrue(ShortcutRegistry.all.map { it.keys }.distinct().size == ShortcutRegistry.all.size, "no two actions share keys")
     }
 
+    /** Task 13.15 (D37): the first sidebar entry takes focus once when the window starts. */
+    @Test fun firstSidebarEntryTakesFocusAtStart() = workspace(reduced = false, WorkspaceRoute.Home) { ws ->
+        val initial = ws.focused()
+        assertNotNull(initial, "A named control must hold focus at window start")
+        assertEquals("Home", name(initial), "First sidebar entry must take focus at start")
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
+    /** Task 13.13 (D36a): navigating via the sidebar moves focus to the opened page's heading. */
+    @Test fun sidebarNavigationMovesFocusToPageHeading() = workspace(reduced = false, WorkspaceRoute.Home) { ws ->
+        for (route in listOf(WorkspaceRoute.Library, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Home)) {
+            ws.host.dispatch(DesktopCommand.SetRoute(route))
+            ws.settle(12)
+            val focused = assertNotNull(ws.focused(), "Route $route must focus its heading")
+            assertNotNull(
+                focused.config.getOrNull(SemanticsProperties.Heading),
+                "Focused node on $route ('${name(focused)}') must be a heading",
+            )
+        }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
+
     /** A loading page's shimmer and the page itself hold still with reduced motion, and move without it. */
     @Test fun reducedMotionHoldsTheLoadingPageStill() {
         fun frames(reduced: Boolean) = workspace(reduced, WorkspaceRoute.Home, prepare = { host ->

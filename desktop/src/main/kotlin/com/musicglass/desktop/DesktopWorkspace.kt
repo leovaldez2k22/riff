@@ -126,6 +126,18 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         .then(if(shellBackdrop!=null)Modifier.kyantPageSource(shellBackdrop) else Modifier)) {
                     if(hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library))
                         Box(Modifier.padding(start=clearance,top=RiffDesktop.titleBarHeight)){SessionExpiredBanner(hostSnapshot.accountState.reason,host::dispatch)}
+                    // Task 13.13 (D36a): move focus to the page title only on a route change, never on start, refresh, or while typing in Search.
+                    var lastFocusedRoute by remember { mutableStateOf(hostSnapshot.navigationEntry.route) }
+                    var titleFocusGen by remember { mutableIntStateOf(0) }
+                    val activeRoute = hostSnapshot.navigationEntry.route
+                    if (activeRoute != lastFocusedRoute) {
+                        lastFocusedRoute = activeRoute
+                        if (!(activeRoute == WorkspaceRoute.Search && hostSnapshot.searchQuery.isNotBlank())) {
+                            titleFocusGen++
+                        }
+                    }
+                    val titleFocusClaim = remember(titleFocusGen) { PageTitleFocusClaim(titleFocusGen) }
+                    CompositionLocalProvider(LocalPageTitleFocus provides titleFocusClaim) {
                     RouteHost(hostSnapshot.navigationEntry) {shownEntry->
                     navigationStateHolder.SaveableStateProvider(shownEntry.scrollKey) {
                     val bannerShown=hostSnapshot.accountState is AccountState.Expired&&!hostSnapshot.sessionBannerDismissed&&hostSnapshot.currentRoute in setOf(WorkspaceRoute.Home,WorkspaceRoute.Library)
@@ -167,6 +179,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                                 wifiSync=hostSnapshot.wifiSync)
                             WorkspaceRoute.Encore -> EncoreStage(EncoreScreenState(hostSnapshot.initialized,hostSnapshot.historyPrivacy,hostSnapshot.encoreSeen),host,host::dispatch)
                         }
+                    }
                     }
                     }
                     }
