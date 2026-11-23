@@ -1139,7 +1139,7 @@ Each item here **depends on the gate of section 8** and must not start before it
 - **Third blind listen, 23 November** (the same retuned renders, from `artifacts/device/night-2026-11-21/stems/`, on
   the laptop, shuffled again: stems on A three times, on B once): today 5, 4, 5, 5 and stems 4, 5, 5, 5, **4.75 each, a
   tie (+0.0)**. With the 22 November listen of the same files (+0.75), the two listens average +0.38, under the +0.5
-  acceptance. Whether 4.4 stays accepted is the owner's call.
+  acceptance. **Owner, 23 November: 4.4 stays accepted** on the 22 November listen; the tie is noted, not acted on.
 
 ---
 
