@@ -228,7 +228,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val artworkColor=rememberArtworkColorState(state.artworkUrl)
     val context = LocalContext.current
     val motion = LocalMotionPolicy.current
-    val hasQueue by remember(playback) { derivedStateOf { playback.state.queue.size > 1 } }
+    val remotePlayer = playback is LaptopPlayer
+    val hasQueue by remember(playback) { derivedStateOf { remotePlayer || playback.state.queue.size > 1 } }
     val scope=rememberCoroutineScope()
     val videoId=state.mediaId.removePrefix("yt:")
     val favorite=provider.songLikes[videoId] == true
@@ -417,6 +418,10 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         .onSizeChanged { titleRowWidth = it.width }
                         .playerTitleMarquee(scrollTitle, titleOverflows)
                         .then(if (scrollTitle) Modifier.testTag("player_title_marquee") else Modifier))
+                if (remotePlayer) wifiSyncLink?.connected?.let { laptop ->
+                    Text(string(R.string.wifi_sync_continued_on, laptop.name), color = Pink, style = RiffText.subtitle,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(playerArtistLabel(song.artist), color = White.copy(alpha = .55f), fontSize = RiffPlayer.artist,
                     maxLines = if (fontScale >= 1.5f) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
@@ -489,7 +494,9 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 }
                 PlayerActionMenu(expanded = toolsExpanded, onDismissRequest = { toolsExpanded = false }, anchorBounds = moreAnchor,
                     paneTitle = string(R.string.playback_tools)) {
-                    editionPlayerOptions(listOf("Sleep timer", "Playback speed", singOption(state), "Equalizer")).forEach { option ->
+                    val tools = if (remotePlayer) listOf("Sleep timer")
+                        else listOf("Sleep timer", "Playback speed", singOption(state), "Equalizer")
+                    editionPlayerOptions(tools).forEach { option ->
                         SongActionItem(if(option=="Sleep timer" && playback.state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(playback.state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
                             toolsExpanded = false
                             when (option) {
@@ -507,7 +514,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
             PlayerLyricLine(playback, provider, visible = interactive && !queueOpen, onLyrics = onLyrics)
         SeekControl(playback, state.mediaId, state.durationMs, rememberSeekLyrics(state, provider))
         PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
-        AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue)
+        AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue, onNotice = onNotice,
+            localPlaying = !remotePlayer && playback.state.playing)
         PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
     }

@@ -34,7 +34,12 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val onLinkError: (SyncFailure) -> Unit = {},
     private val onQueueSnapshot: (QueueSnapshot) -> Unit = {},
     private val onQueueUnavailableCallback: () -> Unit = {},
-    private val onQueueEditResultCallback: (QueueEditResult) -> Unit = {}) : SyncPeerHandler {
+    private val onQueueEditResultCallback: (QueueEditResult) -> Unit = {},
+    private val onRequestHandoff: () -> Unit = {},
+    private val onSetVolume: (Float) -> Unit = {},
+    private val onStartLocal: () -> Unit = {},
+    private val onRemoteStopped: () -> Unit = {},
+    private val finishHandoff: ((String, String, () -> Unit) -> Unit)? = null) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
     @Volatile var closed: SyncFailure? = null; private set
@@ -53,12 +58,27 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
         }
     }
 
-    override fun onHandoff(state: HandoffState): Boolean {
-        val tracks = state.queue.mapNotNull { it.track() }
-        val index = tracks.indexOfFirst { it.videoId == state.song.id }
-        if (index < 0) { post { onNotice(string(R.string.wifi_sync_handoff_failed, laptopName())) }; return false }
-        player { playHandoff(tracks, index, string(R.string.wifi_sync_from_laptop, laptopName()), state.positionMs, state.shuffle, playerRepeat(state.repeat)) }
-        post { onNotice(string(R.string.wifi_sync_continued_here, laptopName())) }
+    override fun onHandoff(state: HandoffState): Boolean = applyHandoff(state, null)
+
+    override fun onHandoff(state: HandoffState, onTaken: () -> Unit) {
+        if (finishHandoff == null) super.onHandoff(state, onTaken)
+        else applyHandoff(state, onTaken)
+    }
+
+    private fun applyHandoff(state: HandoffState, onTaken: (() -> Unit)?): Boolean {
+        val converted = state.queue.map { it.track() }
+        if (converted[state.index] == null) { post { onNotice(string(R.string.wifi_sync_handoff_failed, laptopName())) }; return false }
+        val tracks = converted.filterNotNull()
+        val index = converted.take(state.index).count { it != null }
+        player {
+            val previousEntry = this.state.playback.queueItemId
+            onStartLocal()
+            playHandoff(tracks, index, string(R.string.wifi_sync_from_laptop, laptopName()), state.positionMs, state.shuffle, playerRepeat(state.repeat))
+            if (onTaken != null && finishHandoff != null) finishHandoff(state.song.id, previousEntry) {
+                onTaken()
+                onNotice(string(R.string.wifi_sync_continued_here, laptopName()))
+            } else onNotice(string(R.string.wifi_sync_continued_here, laptopName()))
+        }
         return true
     }
 
@@ -66,13 +86,17 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
 
     override fun onRemote(command: RemoteCommand) {
         when (command) {
-            RemoteCommand.Play -> player { resume() }
+            RemoteCommand.RequestHandoff -> post(onRequestHandoff)
+            is RemoteCommand.SetVolume -> post { onSetVolume(command.volume) }
+            RemoteCommand.ToggleShuffle -> player { toggleShuffle() }
+            RemoteCommand.CycleRepeat -> player { cycleRepeat() }
+            RemoteCommand.Play -> player { onStartLocal(); resume() }
             RemoteCommand.Pause -> player { pause() }
             RemoteCommand.Next -> player { next() }
             RemoteCommand.Previous -> player { previous() }
             is RemoteCommand.Seek -> player { seekTo(command.positionMs) }
             is RemoteCommand.PlayOn -> command.songs.mapNotNull { it.track() }.takeIf { it.isNotEmpty() }?.let { tracks ->
-                player { playCollection(tracks, 0, string(R.string.wifi_sync_from_laptop, laptopName())) } }
+                player { onStartLocal(); playCollection(tracks, 0, string(R.string.wifi_sync_from_laptop, laptopName())) } }
             is RemoteCommand.AddToQueue -> command.songs.mapNotNull { it.track() }.takeIf { it.isNotEmpty() }?.let { tracks ->
                 player { (this as? MusicPlaybackGateway)?.enqueueSongs(tracks) }
                 post { onNotice(string(R.string.wifi_sync_added_from, tracks.size, laptopName())) } }
@@ -90,9 +114,12 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
         }
     }
 
-    override fun onNowPlaying(now: NowPlaying?) { laptopPlaying = now }
+    override fun onNowPlaying(now: NowPlaying?) {
+        laptopPlaying = now
+        if (now == null) post { if (laptopPlaying == null) onRemoteStopped() }
+    }
 
-    override fun onOtherPlaying() = player { if (state.playing) pause() }
+    override fun onOtherPlaying() = player { if (state.playing || state.wantsPlayback) pause() }
 
     override fun onQueue(snapshot: QueueSnapshot) { onQueueSnapshot(snapshot) }
 
@@ -202,9 +229,11 @@ internal fun handoffFrom(state: PlaybackUiState, account: String, positionMs: Lo
 }
 
 /** What this phone plays, for the laptop's remote screen and lyrics screen (items 26 and 33); null when it plays nothing. */
-internal fun nowPlayingFrom(state: PlaybackUiState, now: Long, positionMs: Long = state.positionMs): NowPlaying? {
+internal fun nowPlayingFrom(state: PlaybackUiState, now: Long, positionMs: Long = state.positionMs,
+    volume: Float = -1f): NowPlaying? {
     val id = state.mediaId.removePrefix("yt:").takeIf { state.mediaId.startsWith("yt:") } ?: return null
-    return NowPlaying(id, state.title, state.artist, state.artworkUrl.orEmpty(), positionMs.coerceAtLeast(0), state.durationMs, state.playing, now)
+    return NowPlaying(id, state.title, state.artist, state.artworkUrl.orEmpty(), positionMs.coerceAtLeast(0), state.durationMs, state.playing, now,
+        state.shuffle, syncRepeat(state.repeat), volume)
 }
 
 internal fun syncRepeat(playerRepeat: Int) = when (playerRepeat) {

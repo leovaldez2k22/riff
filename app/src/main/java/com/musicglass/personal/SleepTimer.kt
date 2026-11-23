@@ -107,13 +107,15 @@ private fun Modifier.sleepListHints(list:LazyListState)=graphicsLayer {compositi
             listOf(5,10,15,30,45,60,90).forEach {minutes->item {
                 TextButton({set(minutes)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_$minutes")) {Text(string(R.string.x_minutes, minutes))}
             }}
-            // Feature 18: counted in songs; the one playing now is the first.
-            val left=(playback.state.queue.size-playback.state.index).coerceAtLeast(1)
-            item {TextButton({setSongs(1)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_end_of_song")) {Text(string(R.string.end_of_this_song))}}
-            listOf(2,3,5).filter {it<left}.forEach {songs->item {
-                TextButton({setSongs(songs)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_songs_$songs")) {Text(string(R.string.after_x_songs, songs))}
-            }}
-            if(left>1) item {TextButton({setSongs(left)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_end_of_queue")) {Text(string(R.string.end_of_queue))}}
+            if (playback !is LaptopPlayer) {
+                // Count the song playing now as the first.
+                val left=(playback.state.queue.size-playback.state.index).coerceAtLeast(1)
+                item {TextButton({setSongs(1)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_end_of_song")) {Text(string(R.string.end_of_this_song))}}
+                listOf(2,3,5).filter {it<left}.forEach {songs->item {
+                    TextButton({setSongs(songs)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_songs_$songs")) {Text(string(R.string.after_x_songs, songs))}
+                }}
+                if(left>1) item {TextButton({setSongs(left)},modifier=Modifier.fillMaxWidth().testTag("sleep_timer_end_of_queue")) {Text(string(R.string.end_of_queue))}}
+            }
         }
         // Feature 18: how long the music fades out before it stops.
         var fade by remember {mutableLongStateOf(sleepFadeMs(context))}

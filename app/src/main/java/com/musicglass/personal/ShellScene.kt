@@ -54,14 +54,17 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
     }
     val holder = rememberSaveableStateHolder()
     val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val link = wifiSyncLink
+    val showRemoteBanner = showChrome && !playback.state.playing && link?.controllingLaptop == false &&
+        link.connected != null && link.handler.laptopPlaying?.playing == true
     val chromePaddingTarget = if (!bottomTabs) { if (showChrome && showMini) RiffShell.miniOnly else RiffShell.bare }
-    else if (!showChrome) 20.dp else if (model.miniVisible) {
+    else if (!showChrome) 20.dp else if (showMini) {
         if (compact) 160.dp else 154.dp
     } else if (compact) 90.dp else 84.dp
     val motion = LocalMotionPolicy.current
     val chromePadding by animateDpAsState(chromePaddingTarget,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "chrome inset")
-    val totalBottomPadding = chromePadding + navigationInset
+    val totalBottomPadding = chromePadding + navigationInset + if (showRemoteBanner) 56.dp else 0.dp
     Box(Modifier.fillMaxSize()) {
         ShellBackdrop(LocalAccessibilitySettings.current.background, { playback.state.artworkUrl?.takeUnless { playback.state.video || playback.state.live } }, ambient,
             LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)

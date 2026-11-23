@@ -28,13 +28,15 @@ class WifiSyncPlaybackTest {
             "playCollection" -> { @Suppress("UNCHECKED_CAST") val t = args[0] as List<ProviderTrack>; calls += "play ${t.joinToString(",") { it.videoId }}"; null }
             "seekTo" -> { calls += "seek ${args[0]}"; null }
             "setSleepTimer" -> { calls += "sleep ${args[0]}"; null }
-            "pause", "resume", "next", "previous" -> { calls += method.name; null }
+            "pause", "resume", "next", "previous", "toggleShuffle", "cycleRepeat" -> { calls += method.name; null }
             "hashCode" -> 0; "equals" -> false; "toString" -> "gateway"
             else -> null
         }
     } as PlaybackGateway
     private val notices = mutableListOf<String>(); private val backgrounds = mutableListOf<String>(); private val sleeps = mutableListOf<Long>()
-    private val handler = PhoneSyncHandler({ gateway }, { it() }, { "Desk" }, notices::add, onBackground = backgrounds::add, onSleepTimer = sleeps::add, clock = { 1_000_000L })
+    private val handler = PhoneSyncHandler({ gateway }, { it() }, { "Desk" }, notices::add, onBackground = backgrounds::add,
+        onSleepTimer = sleeps::add, clock = { 1_000_000L }, onRequestHandoff = { calls += "handoff requested" },
+        onSetVolume = { calls += "volume $it" })
 
     private fun song(n: Int) = SyncSong("song0000${n}aa".take(11), "Song $n", "Artist $n", "https://img/$n", 200_000L)
     private fun entry(id: String, title: String = id) = QueueEntry(id, title, "Artist", null, durationMs = 180_000)
@@ -60,7 +62,7 @@ class WifiSyncPlaybackTest {
         assertNull(handoffFrom(state.copy(index = 1), "acc"))
         assertNull(handoffFrom(state.copy(live = true), "acc"))
         val now = nowPlayingFrom(state.copy(title = "Third", playing = true, durationMs = 200_000), 5_000)!!
-        assertEquals(NowPlaying("fxsong00003", "Third", "", "", 42_000, 200_000, true, 5_000), now)
+        assertEquals(NowPlaying("fxsong00003", "Third", "", "", 42_000, 200_000, true, 5_000, repeat = HandoffState.REPEAT_ALL), now)
         assertNull(nowPlayingFrom(state.copy(mediaId = "local:12"), 0))
     }
 
@@ -77,6 +79,12 @@ class WifiSyncPlaybackTest {
         state = PlaybackUiState(playing = false); calls.clear()
         handler.onOtherPlaying()
         assertTrue("nothing to pause", calls.isEmpty())
+    }
+
+    @Test fun playerOutputControlsReachThePhone() {
+        listOf(RemoteCommand.SetVolume(0.4f), RemoteCommand.ToggleShuffle, RemoteCommand.CycleRepeat,
+            RemoteCommand.RequestHandoff).forEach(handler::onRemote)
+        assertEquals(listOf("volume 0.4", "toggleShuffle", "cycleRepeat", "handoff requested"), calls)
     }
 
     @Test fun `the shared sleep timer, a call, and the background copied once`() {
