@@ -17,24 +17,27 @@ internal fun prepareEqualizer(value:EqualizerConfig,rate:Int=48000):EqualizerTar
 /** Android TPT mixes and 30 ms gain/Q glide, without a PCM16 quantization step. One instance per deck. */
 internal class CanonicalFloatEqualizer(private val rate:Int=48000,private val channels:Int=2){
     private var target=prepareEqualizer(EqualizerConfig(),rate)
-    private var bassCutDb=0f;private var aboveBassCutDb=0f
+    private var bassCutDb=0f;private var aboveBassCutDb=0f;private var sweepHz=0f;private var activeSweepHz=0f
     fun blendShelves(low:Float,above:Float){require(low.isFinite()&&above.isFinite()&&low in -30f..0f&&above in -30f..0f);bassCutDb=low;aboveBassCutDb=above}
+    /** Automix plan 3.3: optional high-pass sweep cutoff in Hz (0 disables). */
+    fun blendSweep(hz:Float){require(hz.isFinite()&&hz>=0f&&hz<rate*.49f);sweepHz=hz}
     private val gain=FloatArray(12);private val width=FloatArray(12){1f}
-    private val ic1=Array(12){DoubleArray(channels)};private val ic2=Array(12){DoubleArray(channels)}
-    private val a1=DoubleArray(12);private val a2=DoubleArray(12);private val a3=DoubleArray(12)
-    private val m0=DoubleArray(12);private val m1=DoubleArray(12);private val m2=DoubleArray(12)
+    private val ic1=Array(13){DoubleArray(channels)};private val ic2=Array(13){DoubleArray(channels)}
+    private val a1=DoubleArray(13);private val a2=DoubleArray(13);private val a3=DoubleArray(13)
+    private val m0=DoubleArray(13);private val m1=DoubleArray(13);private val m2=DoubleArray(13)
     private var preamp=1f;private var left=1f;private var right=1f;private var countdown=0
-    private val glide=(1-exp(-32/(.03f*rate))).toFloat()
+    private val glide=(1-exp(-32/(.03f*rate)))
     val configuration get()=target.config
     fun configure(value:EqualizerTarget){target=value}
     fun reset(){
         for(i in 0..11){val s=target.sections.getOrNull(i);gain[i]=s?.gainDb?:if(i==10)bassCutDb else aboveBassCutDb;width[i]=s?.q?:.7f;coefficients(i,s?.shape?:if(i==10)EqShape.LowShelf else EqShape.HighShelf,s?.frequency?:150f)}
+        activeSweepHz=sweepHz;if(activeSweepHz>0f)highPassCoefficients(12,activeSweepHz)
         preamp=target.preamp;left=target.left;right=target.right;ic1.forEach{it.fill(0.0)};ic2.forEach{it.fill(0.0)};countdown=0
     }
     private fun approach(current:Float,desired:Float):Float{val next=current+(desired-current)*glide;return if(abs(desired-next)<.001f)desired else next}
     fun process(samples:FloatArray,frames:Int,balanceEnabled:Boolean=true,frameOffset:Int=0){
         require(frames>=0&&frameOffset>=0&&(frameOffset.toLong()+frames)*channels<=samples.size)
-        if(!target.config.enabled&&bassCutDb==0f&&aboveBassCutDb==0f&&gain.all{it==0f}&&preamp==1f&&left==1f&&right==1f)return
+        if(!target.config.enabled&&bassCutDb==0f&&aboveBassCutDb==0f&&sweepHz==0f&&activeSweepHz==0f&&gain.all{it==0f}&&preamp==1f&&left==1f&&right==1f)return
         for(frame in 0 until frames){
             if(countdown--<=0){
                 countdown=32
@@ -45,6 +48,10 @@ internal class CanonicalFloatEqualizer(private val rate:Int=48000,private val ch
                     if(was!=0f&&gain[i]==0f){ic1[i].fill(0.0);ic2[i].fill(0.0)}
                     coefficients(i,s?.shape?:if(i==10)EqShape.LowShelf else EqShape.HighShelf,s?.frequency?:150f)
                 }
+                val wasSweep=activeSweepHz
+                activeSweepHz=if(sweepHz<=0f)0f else if(wasSweep<=0f)sweepHz else approach(wasSweep,sweepHz)
+                if(wasSweep>0f&&activeSweepHz<=0f){ic1[12].fill(0.0);ic2[12].fill(0.0)}
+                else if(activeSweepHz>0f)highPassCoefficients(12,activeSweepHz)
                 preamp=approach(preamp,target.preamp);left=approach(left,target.left);right=approach(right,target.right)
             }
             for(channel in 0 until channels){
@@ -57,10 +64,20 @@ internal class CanonicalFloatEqualizer(private val rate:Int=48000,private val ch
                     ic1[i][channel]=2*v1-ic1[i][channel];ic2[i][channel]=2*v2-ic2[i][channel]
                     value=m0[i]*value+m1[i]*v1+m2[i]*v2
                 }
+                if(activeSweepHz>0f){
+                    val v3=value-ic2[12][channel];val v1=a1[12]*ic1[12][channel]+a2[12]*v3;val v2=ic2[12][channel]+a2[12]*ic1[12][channel]+a3[12]*v3
+                    ic1[12][channel]=2*v1-ic1[12][channel];ic2[12][channel]=2*v2-ic2[12][channel]
+                    value=m0[12]*value+m1[12]*v1+m2[12]*v2
+                }
                 if(balanceEnabled&&channels==2)value*=if(channel==0)left else right
                 samples[at]=value.toFloat()
             }
         }
+    }
+    private fun highPassCoefficients(i:Int,frequency:Float){
+        val g=tan(PI*frequency.coerceAtMost(rate*.49f)/rate);val k=sqrt(2.0)
+        m0[i]=1.0;m1[i]=-k;m2[i]=-1.0
+        a1[i]=1/(1+g*(g+k));a2[i]=g*a1[i];a3[i]=g*a2[i]
     }
     private fun coefficients(i:Int,shape:EqShape,frequency:Float){
         if(gain[i]==0f)return
@@ -70,6 +87,7 @@ internal class CanonicalFloatEqualizer(private val rate:Int=48000,private val ch
             EqShape.Bell->{g=base;k=1/(q*a);m0[i]=1.0;m1[i]=k*(a*a-1);m2[i]=0.0}
             EqShape.LowShelf->{g=base/sqrt(a);k=1/q;m0[i]=1.0;m1[i]=k*(a-1);m2[i]=a*a-1}
             EqShape.HighShelf->{g=base*sqrt(a);k=1/q;m0[i]=a*a;m1[i]=k*(1-a)*a;m2[i]=1-a*a}
+            EqShape.HighPass->{g=base;k=1/q;m0[i]=1.0;m1[i]=-k;m2[i]=-1.0}
         }
         a1[i]=1/(1+g*(g+k));a2[i]=g*a1[i];a3[i]=g*a2[i]
     }

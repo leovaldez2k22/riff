@@ -1,52 +1,100 @@
 package com.musicglass.desktop.automix
-import com.musicglass.desktop.CanonicalFloatEqualizer
-import kotlin.math.*
 
-/** Immutable timing; no allocations in the per-frame render path. */
-internal class DesktopTransitionRenderer(val plan:SmartPlan,val smart:Boolean){
-    val startFrame=plan.startMs*48
-    val endFrame=plan.endMs*48
-    private val swap=plan.swap?:BassSwap((plan.startMs+plan.endMs)/2,BASS_SWAP_MS)
-    private val echo=if(plan.echo!=null)FloatEcho()else null
-    private val trim=plan.trimDb?.let{lane->FloatArray(lane.size){10.0.pow(lane[it]/20.0).toFloat()}}
-    private val floor=10.0.pow(BASS_SWAP_CUT_DB/20.0).toFloat()
-    init{require(plan.startMs>=0&&plan.endMs>plan.startMs&&plan.endMs<=86400000&&plan.incomingStartMs in 0..86400000)}
-    fun reset(){echo?.reset()}
-    private fun cut(part:Float,volume:Float):Float=if(volume<=0f)0f else (20*log10(maxOf(part/volume,floor))).coerceIn(BASS_SWAP_CUT_DB,0f)+0f
-    /** Actual decoded/normalized frames enter here; user volume and limiting remain in final shared DSP. */
-    fun render(a:FloatArray,b:FloatArray,frames:Int,incomingFrames:Int,sourceFrame:Long,eqA:CanonicalFloatEqualizer,eqB:CanonicalFloatEqualizer,stereoA:Boolean,stereoB:Boolean,userVolume:Float){
-        require(frames>=0&&incomingFrames in 0..frames&&frames*2<=a.size&&incomingFrames*2<=b.size&&userVolume in 0f..1f)
-        var at=0
-        while(at<frames){
-            val n=minOf(32,frames-at)
-            val progress=((sourceFrame+at-startFrame).toDouble()/(endFrame-startFrame)).toFloat().coerceIn(0f,1f)
-            if(smart&&plan.echo==null){
-                val angle=progress*(PI/2).toFloat();val bodyA=cos(angle).coerceIn(0f,1f);val bodyB=sin(angle).coerceIn(0f,1f)
-                val share=bassShare((sourceFrame+at)/48,swap);val levelA=maxOf(bodyA,1-share);val levelB=maxOf(bodyB,share)
-                eqA.blendShelves(cut(1-share,levelA),cut(bodyA,levelA));eqB.blendShelves(cut(share,levelB),cut(bodyB,levelB))
-            }else{eqA.blendShelves(0f,0f);eqB.blendShelves(0f,0f)}
-            eqA.process(a,n,stereoA,at)
-            if(at<incomingFrames)eqB.process(b,minOf(n,incomingFrames-at),stereoB,at)
-            at+=n
+import com.musicglass.desktop.CanonicalFloatEqualizer
+import kotlin.math.abs
+
+/**
+ * Immutable blend renderer backed by [BlendLanePair] (Automix plan 3.1, 3.2, 3.3, 4.2, 4.4).
+ * Lanes are built once off the audio thread; per-frame rendering performs zero heap allocations.
+ */
+internal class DesktopTransitionRenderer(
+    val plan: SmartPlan,
+    val smart: Boolean,
+    boost: Float = 1f,
+    val outStem: StemArm? = null,
+    val inStem: StemArm? = null,
+) {
+    val startFrame = plan.startMs * 48
+    val endFrame = plan.endMs * 48
+    val incomingStartFrame = plan.incomingStartMs * 48
+    val lanes: BlendLanePair = blendLanes(plan.endMs, plan.blendMs, plan.incomingStartMs, plan, smart, boost)
+    private val echo = if (plan.echo != null) FloatEcho() else null
+
+    /** Automix plan 0.1 / 4.2: diagnostic counters on the single-output deck mix. */
+    @Volatile var renderedFrames = 0L; private set
+    @Volatile var lateFrames = 0L; private set
+    @Volatile var missingFrames = 0L; private set
+    @Volatile var peakMixed = 0f; private set
+
+    init {
+        require(plan.startMs >= 0 && plan.endMs > plan.startMs && plan.endMs <= 86400000 && plan.incomingStartMs in 0..86400000)
+    }
+
+    fun reset() {
+        echo?.reset()
+        outStem?.reset()
+        inStem?.reset()
+        renderedFrames = 0L; lateFrames = 0L; missingFrames = 0L; peakMixed = 0f
+    }
+
+    /**
+     * Mixes [a] (outgoing, [frames] frames at outgoing [sourceFrame]) with [b] (incoming, [incomingFrames] frames)
+     * in-place into [a]. Every lane value is evaluated at each song's own microsecond time (3.1).
+     */
+    fun render(
+        a: FloatArray,
+        b: FloatArray,
+        frames: Int,
+        incomingFrames: Int,
+        sourceFrame: Long,
+        eqA: CanonicalFloatEqualizer,
+        eqB: CanonicalFloatEqualizer,
+        stereoA: Boolean,
+        stereoB: Boolean,
+        userVolume: Float,
+    ) {
+        require(frames >= 0 && incomingFrames in 0..frames && frames * 2 <= a.size && incomingFrames * 2 <= b.size && userVolume in 0f..1f)
+        if (incomingFrames < frames) missingFrames += (frames - incomingFrames)
+        if (outStem != null) outStem.processFloat(a, frames, sourceFrame)
+        if (inStem != null && incomingFrames > 0) {
+            val inStartFrame = incomingStartFrame + (sourceFrame - startFrame).coerceAtLeast(0L)
+            inStem.processFloat(b, incomingFrames, inStartFrame)
         }
-        plan.echo?.let{echo?.process(a,frames,sourceFrame,it)}
-        val maximumGain=if(userVolume>0)1f/userVolume else Float.POSITIVE_INFINITY
-        val cue=plan.echo
-        for(frame in 0 until frames){
-            val absolute=sourceFrame+frame
-            val progress=((absolute-startFrame).toDouble()/(endFrame-startFrame)).toFloat().coerceIn(0f,1f)
-            val gainA:Float;val gainB:Float
-            if(cue!=null){gainA=1f;gainB=((absolute/48.0-cue.cutMs)/30).toFloat().coerceIn(0f,1f)}
-            else{
-                val angle=progress*(PI/2).toFloat();val bodyA=cos(angle).coerceIn(0f,1f);val bodyB=sin(angle).coerceIn(0f,1f)
-                if(smart){
-                    val share=bassShare(absolute/48,swap)
-                    val index=((absolute/48-plan.startMs)/ENVELOPE_BLOCK_MS).toInt();val lane=trim
-                    val gain=if(lane!=null&&index>=0&&index<lane.size)lane[index]else 1f
-                    gainA=minOf(maxOf(bodyA,1-share)*gain,maximumGain);gainB=minOf(maxOf(bodyB,share)*gain,maximumGain)
-                }else{gainA=bodyA;gainB=bodyB}
+        val outLane = lanes.outgoing
+        val inLane = lanes.incoming
+        var at = 0
+        while (at < frames) {
+            val n = minOf(32, frames - at)
+            val outUs = (sourceFrame + at) * US_PER_FRAME
+            val inUs = (incomingStartFrame + (sourceFrame + at - startFrame)) * US_PER_FRAME
+            eqA.blendShelves(outLane.lowCutAt(outUs), outLane.aboveCutAt(outUs))
+            eqA.blendSweep(outLane.highPassAt(outUs))
+            eqB.blendShelves(inLane.lowCutAt(inUs), inLane.aboveCutAt(inUs))
+            eqB.blendSweep(0f)
+            eqA.process(a, n, stereoA, at)
+            if (at < incomingFrames) eqB.process(b, minOf(n, incomingFrames - at), stereoB, at)
+            at += n
+        }
+        plan.echo?.let { echo?.process(a, frames, sourceFrame, it) }
+        val maximumGain = if (userVolume > 0f) 1f / userVolume else Float.POSITIVE_INFINITY
+        for (frame in 0 until frames) {
+            val absFrame = sourceFrame + frame
+            val outUs = absFrame * US_PER_FRAME
+            val inUs = (incomingStartFrame + (absFrame - startFrame)) * US_PER_FRAME
+            val gainA = minOf(outLane.gainAt(outUs), maximumGain)
+            val gainB = minOf(inLane.gainAt(inUs), maximumGain)
+            for (channel in 0..1) {
+                val i = frame * 2 + channel
+                val mixed = a[i] * gainA + (if (frame < incomingFrames) b[i] else 0f) * gainB
+                a[i] = mixed
+                val m = abs(mixed)
+                if (m > peakMixed) peakMixed = m
             }
-            for(channel in 0..1){val i=frame*2+channel;a[i]=a[i]*gainA+(if(frame<incomingFrames)b[i]else 0f)*gainB}
         }
+        renderedFrames += frames
+    }
+
+    private companion object {
+        const val US_PER_FRAME = 1_000_000.0 / 48_000.0
     }
 }
