@@ -12,6 +12,10 @@ import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.PairedPhones
 import com.musicglass.sync.PairingWindow
+import com.musicglass.sync.QueueEdit
+import com.musicglass.sync.QueueEditResult
+import com.musicglass.sync.QueueEntry as SyncQueueEntry
+import com.musicglass.sync.QueueSnapshot
 import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SecureChannel
 import com.musicglass.sync.SyncFailure
@@ -210,6 +214,138 @@ class WifiSyncDeviceTest {
             laptopId?.let { store.forget(it); phoneSyncLog(context).forgetPeer(it) }
             laptop.stop()
             note("handoff/remote cleanup: ok")
+        }
+    }
+
+    /**
+     * Touch remote (plan item 34) over loopback WebSocket on the phone with real Keystore seal:
+     * verifies the off state (`queue_unavailable` keeps entry hidden) and the on state (1,500-song multi-part queue,
+     * PlayNext/Move/Jump/Remove edits, `gone` rollback + notice, and watch close).
+     */
+    @Test fun touchRemoteOverLoopback() {
+        val watchLog = CopyOnWriteArrayList<Boolean>()
+        val queueLock = Any()
+        var laptopRev = 1L
+        val laptopEntries = (0 until 1_500).map { i ->
+            SyncQueueEntry("e$i", SyncSong("fx${i.toString().padStart(9, '0')}", "Track $i", "Artist", "", 180_000))
+        }.toMutableList()
+        var laptopCurrent: String? = "e0"
+        val queueEnabled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val connected = CountDownLatch(1)
+
+        fun snapshotLocked() = QueueSnapshot(laptopRev, laptopEntries.toList(), laptopCurrent)
+
+        val laptop = StandInLaptop { peer, channel, link ->
+            lateinit var session: SyncSession
+            session = SyncSession(peer.id, channel, link, store = null, handler = object : SyncPeerHandler {
+                override fun onQueueWatch(on: Boolean): Boolean {
+                    watchLog.add(on)
+                    if (!queueEnabled.get()) return false
+                    if (on) session.sendQueue(synchronized(queueLock) { snapshotLocked() })
+                    return true
+                }
+                override fun onQueueEdit(edit: QueueEdit): QueueEditResult {
+                    if (!queueEnabled.get()) return QueueEditResult.off(edit)
+                    val (res, snap) = synchronized(queueLock) {
+                        val at = laptopEntries.indexOfFirst { it.entryId == edit.entryId }
+                        if (at < 0) return@synchronized QueueEditResult(edit.requestId, QueueEditResult.Status.GONE, laptopRev) to null
+                        when (edit) {
+                            is QueueEdit.Remove -> {
+                                laptopEntries.removeAt(at)
+                                if (laptopCurrent == edit.entryId) laptopCurrent = laptopEntries.firstOrNull()?.entryId
+                            }
+                            is QueueEdit.Move -> {
+                                val moved = laptopEntries.removeAt(at)
+                                val to = if (edit.afterEntryId == null) 0 else {
+                                    val after = laptopEntries.indexOfFirst { it.entryId == edit.afterEntryId }
+                                    if (after < 0) {
+                                        laptopEntries.add(at, moved)
+                                        return@synchronized QueueEditResult(edit.requestId, QueueEditResult.Status.GONE, laptopRev) to null
+                                    }
+                                    after + 1
+                                }
+                                laptopEntries.add(to, moved)
+                            }
+                            is QueueEdit.Jump -> laptopCurrent = edit.entryId
+                            is QueueEdit.PlayNext -> {
+                                val moved = laptopEntries.removeAt(at)
+                                val cur = laptopCurrent?.let { c -> laptopEntries.indexOfFirst { it.entryId == c } } ?: -1
+                                laptopEntries.add(if (cur >= 0) cur + 1 else 0, moved)
+                            }
+                        }
+                        laptopRev++
+                        QueueEditResult(edit.requestId, QueueEditResult.Status.OK, laptopRev) to snapshotLocked()
+                    }
+                    if (snap != null) thread(isDaemon = true) { Thread.sleep(20); runCatching { session.sendQueue(snap) } }
+                    return res
+                }
+            })
+            connected.countDown()
+            session.run()
+        }
+
+        val store = WifiSyncStore.get(context)
+        var laptopId: String? = null
+        var syncLink: WifiSyncLink? = null
+        val notices = CopyOnWriteArrayList<String>()
+        val gateway = Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getState" -> PlaybackUiState()
+                "hashCode" -> 0; "equals" -> false; "toString" -> "touch-remote-gateway"
+                else -> null
+            }
+        } as PlaybackGateway
+
+        fun await(timeoutMs: Long = 5_000, check: () -> Boolean) {
+            val until = System.currentTimeMillis() + timeoutMs
+            while (System.currentTimeMillis() < until) { if (check()) return; Thread.sleep(25) }
+            assertTrue("timed out waiting on touch remote loopback", check())
+        }
+
+        try {
+            val paired = WifiSyncPhone.pair(store, "127.0.0.1", laptop.port, laptop.window.open())
+            laptopId = paired.id
+            val row = store.laptops().single { it.id == paired.id }
+            val link = WifiSyncLink(context, gateway, notices::add, store = store, dataStore = { null }).also { syncLink = it }
+
+            // 1) Off state: probe gets queue_unavailable; entry point stays hidden.
+            assertTrue(link.connect(row))
+            assertTrue(connected.await(5, TimeUnit.SECONDS))
+            await { link.connected != null && link.remoteQueue.unavailable }
+            assertTrue(!link.remoteQueue.acceptedOnce)
+            note("touch_remote off state: ok")
+
+            // 2) Turn feature on and watch: 1,500-entry queue arrives in 2 parts, edits apply, GONE rolls back.
+            queueEnabled.set(true)
+            link.watchQueue(true)
+            await { link.remoteQueue.acceptedOnce && link.remoteQueue.displayed?.entries?.size == 1_500 }
+
+            assertTrue(link.playNextQueueEntry("e4"))
+            await { link.remoteQueue.snapshot?.revision == 2L }
+            assertEquals("e4", link.remoteQueue.displayed!!.entries[1].entryId)
+
+            assertTrue(link.moveQueueEntry("e2", null))
+            await { link.remoteQueue.snapshot?.revision == 3L }
+            assertEquals("e2", link.remoteQueue.displayed!!.entries[0].entryId)
+
+            assertTrue(link.jumpToQueueEntry("e4"))
+            await { link.remoteQueue.snapshot?.revision == 4L && link.remoteQueue.displayed?.currentEntryId == "e4" }
+
+            assertTrue(link.removeQueueEntry("e1"))
+            await { link.remoteQueue.snapshot?.revision == 5L && link.remoteQueue.displayed?.entries?.size == 1_499 }
+
+            synchronized(queueLock) { laptopEntries.removeAll { it.entryId == "e3" } }
+            assertTrue(link.removeQueueEntry("e3"))
+            await { notices.isNotEmpty() && link.remoteQueue.pendingEdits.isEmpty() }
+
+            link.watchQueue(false)
+            await { watchLog.isNotEmpty() && !watchLog.last() }
+            note("touch_remote on state + 1500 queue + edits + gone: ok")
+        } finally {
+            syncLink?.shutdown()
+            laptopId?.let { store.forget(it); phoneSyncLog(context).forgetPeer(it) }
+            laptop.stop()
+            note("touch_remote cleanup: ok")
         }
     }
 

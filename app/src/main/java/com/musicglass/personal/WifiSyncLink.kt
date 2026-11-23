@@ -26,9 +26,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.musicglass.sync.FrameLink
 import com.musicglass.sync.PhoneSync
+import com.musicglass.sync.QueueEdit
+import com.musicglass.sync.QueueEditResult
 import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SyncSession
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -48,8 +51,15 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     private val io = Executors.newSingleThreadExecutor { Thread(it, "riff-wifi-link").apply { isDaemon = true } }
     /** The laptop this phone is linked to now; null when there is none. */
     var connected by mutableStateOf<PairedLaptop?>(null); private set
+    /** Touch remote (plan item 34): latest laptop queue snapshot, optimistic pending edits, and availability. */
+    val remoteQueue = RemoteQueueState()
     @Volatile private var session: SyncSession? = null
+    @Volatile private var watchingQueue = false
+    private val nextEditId = AtomicLong(0)
     private var data: PhoneSyncStore? = null
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
     val handler = PhoneSyncHandler({ playback }, { main.post(it) }, { connected?.name.orEmpty() }, onNotice,
         onBackground = onBackground, onSleepTimer = { sleepEndsAt = it },
         onSyncedRecords = { applied ->
@@ -57,7 +67,24 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
                 store.recordSync(id, 0, applied.size, syncChangeSummary(0, applied.size, applied.map { it.kind }))
             }
         },
-        onLinkError = { failure -> connected?.id?.let { id -> store.recordError(id, wifiSyncProblem(failure)) } })
+        onLinkError = { failure -> connected?.id?.let { id -> store.recordError(id, wifiSyncProblem(failure)) } },
+        onQueueSnapshot = { snap ->
+            main.post {
+                remoteQueue.onSnapshot(snap)
+                if (!watchingQueue) send { it.watchQueue(false) }
+            }
+        },
+        onQueueUnavailableCallback = { main.post { remoteQueue.onUnavailable() } },
+        onQueueEditResultCallback = { res ->
+            main.post {
+                when (remoteQueue.onEditResult(res)) {
+                    QueueEditResult.Status.GONE -> onNotice(string(R.string.wifi_sync_remote_edit_gone))
+                    QueueEditResult.Status.REFUSED -> onNotice(string(R.string.wifi_sync_remote_edit_refused))
+                    QueueEditResult.Status.OFF -> onNotice(string(R.string.wifi_sync_remote_queue_off, connected?.name.orEmpty()))
+                    else -> Unit
+                }
+            }
+        })
     private var lastPlaying = false
     private var lastSentAt = 0L
     private var lastSong = ""
@@ -77,16 +104,23 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             val syncData = dataStore()?.also { it.refresh(); this.data = it }
             val s = SyncSession(laptop.id, channel, link, syncData, handler)
             session = s
-            main.post { connected = laptop.copy(name = name) }
+            main.post { remoteQueue.reset(); connected = laptop.copy(name = name) }
             Thread({
                 s.run()
-                main.post { if (session === s) { session = null; connected = null } }
+                main.post { if (session === s) { session = null; connected = null; watchingQueue = false; remoteQueue.reset() } }
             }, "riff-wifi-session").apply { isDaemon = true }.start()
+            // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
+            // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
+            send { it.watchQueue(true) }
             true
         } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); link.close(); false }
     }
 
-    fun close() { val s = session; session = null; connected = null; if (s != null) io.execute { s.close() } }
+    fun close() {
+        val s = session; session = null; watchingQueue = false
+        onMain { connected = null; remoteQueue.reset() }
+        if (s != null) io.execute { s.close() }
+    }
 
     private fun send(block: (SyncSession) -> Unit) { val s = session ?: return; io.execute { runCatching { block(s) } } }
 
@@ -116,6 +150,37 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     fun playOn(tracks: List<ProviderTrack>) = send { it.remote(RemoteCommand.PlayOn(tracks.map { t -> t.syncSong() })) }
     fun addToQueue(tracks: List<ProviderTrack>) = send { it.remote(RemoteCommand.AddToQueue(tracks.map { t -> t.syncSong() })) }
     fun remote(command: RemoteCommand) = send { it.remote(command) }
+
+    /** Touch remote (item 34): start or stop watching the laptop's queue while the remote screen is open. */
+    fun watchQueue(on: Boolean) {
+        watchingQueue = on
+        send { it.watchQueue(on) }
+    }
+
+    /** Touch remote (item 34): moves [entryId] just after [afterEntryId], or to the top when null. */
+    fun moveQueueEntry(entryId: String, afterEntryId: String?): Boolean =
+        submitQueueEdit { id, base -> QueueEdit.Move(id, base, entryId, afterEntryId) }
+
+    /** Touch remote (item 34): removes [entryId] from the laptop's queue. */
+    fun removeQueueEntry(entryId: String): Boolean =
+        submitQueueEdit { id, base -> QueueEdit.Remove(id, base, entryId) }
+
+    /** Touch remote (item 34): plays [entryId] now on the laptop. */
+    fun jumpToQueueEntry(entryId: String): Boolean =
+        submitQueueEdit { id, base -> QueueEdit.Jump(id, base, entryId) }
+
+    /** Touch remote (item 34): moves [entryId] to play right after the laptop's current song. */
+    fun playNextQueueEntry(entryId: String): Boolean =
+        submitQueueEdit { id, base -> QueueEdit.PlayNext(id, base, entryId) }
+
+    private fun submitQueueEdit(build: (String, Long) -> QueueEdit): Boolean {
+        if (session == null) return false
+        val base = remoteQueue.snapshot?.revision ?: return false
+        val edit = build("e${nextEditId.incrementAndGet()}", base)
+        onMain { remoteQueue.addPending(edit) }
+        send { it.editQueue(edit) }
+        return true
+    }
 
     /**
      * Fed the player's state on the main thread: tells the laptop when this phone starts playing, so it pauses (item 28),
