@@ -8,17 +8,28 @@ import java.io.File
 internal fun premiumOnlyFormat(itag: Int?): Boolean = itag == 774 || itag == 141
 
 /**
- * Android ProviderStreamResolver.streamHints, as desktop's transports allow (night of 23 November 2026, unverified on a
- * real account). Like Android, HLS is never asked for songs: desktop has no HLS player, so an HLS answer could only fail.
- * Q18-090: Premium is asked for only once it is confirmed for this account, and only for high-quality audio, so the
- * library tries its Premium-capable signed-in clients first.
- * Deliberately not like Android: SABR and bounded-range answers stay allowed. Desktop streams SABR itself
- * (GrowingMediaByteSource) and reads direct addresses by range (HttpRangeByteSource), and it has no proof-of-origin
- * minter, so Android's narrower set could leave a signed-in song with no source. Changing that needs a live check.
+ * Android ProviderStreamResolver.streamHints (Task 13.11 / D33):
+ * - HLS is never asked for audio-only desktop playback.
+ * - SABR is allowed for signed-out songs and downloads, matching Android's narrowing (signed-in songs prefer direct
+ *   audio and avoid tokenless SABR).
+ * - Bounded-range answers are requested only for downloads.
+ * - Q18-090: Premium is asked for only once it is confirmed for this account, and only for high-quality audio.
  */
-internal fun desktopStreamHints(download: Boolean, quality: AudioQuality, premium: Boolean): ContentHints =
-    ContentHints().withStreamCapabilities(allowHls = false, allowSabr = true, allowBoundedRange = true)
-        .let { if (premium && quality == AudioQuality.HIGH && !download) it.withPremium() else it }
+internal fun desktopStreamHints(
+    download: Boolean,
+    quality: AudioQuality,
+    premium: Boolean,
+    signedOut: Boolean = false,
+): ContentHints =
+    ContentHints().withStreamCapabilities(
+        allowHls = false,
+        allowSabr = download || signedOut,
+        allowBoundedRange = download,
+    ).let { if (premium && quality == AudioQuality.HIGH) it.withPremium() else it }
+
+/** Android Q18-089: a download asks WEB_REMIX first, falling back to the library's own client order if it cannot answer. */
+internal fun desktopDownloadClientOverride(download: Boolean, excluded: Set<String>): String? =
+    "WEB_REMIX".takeIf { download && it !in excluded }
 
 /**
  * Android signedOutSongExclusions: signed out, VISIONOS's SABR has no proof-of-origin token and stops after its first

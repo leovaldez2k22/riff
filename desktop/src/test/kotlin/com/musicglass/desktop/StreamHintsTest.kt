@@ -13,13 +13,29 @@ class StreamHintsTest {
         contentLengthBytes = 1024, itag = itag, mimeType = "audio/webm", codecs = "opus", bitrate = 256000, loudnessDb = null,
         expiresAt = kotlin.time.Instant.fromEpochMilliseconds(3600000000), sampleRate = 48000, clientName = "test", profileId = "test", requireBoundedRange = false, rangeChunkSizeBytes = 0)
 
-    @Test fun songsNeverAskForHlsAndPremiumOnlyOnceConfirmedForHighAudio() {
-        val plain = desktopStreamHints(download = false, quality = AudioQuality.HIGH, premium = false)
-        assertFalse(plain.allowHls); assertTrue(plain.allowSabr); assertTrue(plain.allowBoundedRange); assertFalse(plain.premium)
-        assertTrue(desktopStreamHints(false, AudioQuality.HIGH, premium = true).premium)
-        assertFalse(desktopStreamHints(false, AudioQuality.AUTO, premium = true).premium, "Premium only for high-quality audio")
-        assertFalse(desktopStreamHints(true, AudioQuality.HIGH, premium = true).premium, "a download keeps its own client order")
-        assertFalse(desktopStreamHints(true, AudioQuality.HIGH, premium = false).allowHls)
+    @Test fun songsMatchAndroidStreamHintsNarrowingAndPremiumGating() {
+        val signedInSong = desktopStreamHints(download = false, quality = AudioQuality.HIGH, premium = false, signedOut = false)
+        assertFalse(signedInSong.allowHls)
+        assertFalse(signedInSong.allowSabr, "signed-in song narrows out SABR like Android")
+        assertFalse(signedInSong.allowBoundedRange, "song playback narrows out bounded-range like Android")
+        assertFalse(signedInSong.premium)
+
+        val signedOutSong = desktopStreamHints(download = false, quality = AudioQuality.HIGH, premium = false, signedOut = true)
+        assertFalse(signedOutSong.allowHls)
+        assertTrue(signedOutSong.allowSabr, "signed-out song allows SABR like Android")
+        assertFalse(signedOutSong.allowBoundedRange)
+
+        assertTrue(desktopStreamHints(false, AudioQuality.HIGH, premium = true, signedOut = false).premium)
+        assertFalse(desktopStreamHints(false, AudioQuality.AUTO, premium = true, signedOut = false).premium, "Premium only for high-quality audio")
+
+        val downloadHigh = desktopStreamHints(true, AudioQuality.HIGH, premium = true, signedOut = false)
+        assertFalse(downloadHigh.allowHls)
+        assertTrue(downloadHigh.allowSabr)
+        assertTrue(downloadHigh.allowBoundedRange)
+        assertTrue(downloadHigh.premium, "high-quality download honors confirmed Premium like Android")
+        assertEquals("WEB_REMIX", desktopDownloadClientOverride(download = true, excluded = emptySet()))
+        assertNull(desktopDownloadClientOverride(download = false, excluded = emptySet()))
+        assertNull(desktopDownloadClientOverride(download = true, excluded = setOf("WEB_REMIX")))
     }
 
     @Test fun signedOutSongsNeverAskVisionOsTokenlessSabr() {

@@ -95,13 +95,20 @@ internal class DesktopProvider(
     private val premiumScope get()=musicSession?.let{musicScopeFor(it.syncId)}
     private suspend fun resolveAtQuality(videoId:String,quality:AudioQuality,download:Boolean=false):ExtractedStream=try{withTimeout(lookupDeadlineMs){
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}")))
-        // ProviderStreamResolver parity (2B, unverified on a real account): HLS never asked, Premium once confirmed, and
-        // signed out never VISIONOS's tokenless SABR.
-        val hints=desktopStreamHints(download,quality,premium.confirmed(premiumScope))
-        val excluded=desktopSongExclusions(musicSession==null,download)
+        // ProviderStreamResolver parity (Task 13.11 / D33): HLS never asked, SABR/bounded-range narrowed as Android,
+        // Premium once confirmed, signed out never VISIONOS's tokenless SABR, and WEB_REMIX preferred for downloads.
+        val signedOut=musicSession==null
+        val hints=desktopStreamHints(download,quality,premium.confirmed(premiumScope),signedOut=signedOut)
+        val excluded=desktopSongExclusions(signedOut,download)
         onLookup?.invoke(hints,excluded)
         ((if(extractOverride!=null)extractOverride.invoke(videoId,quality)else{
-            prepareCipher();extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
+            prepareCipher()
+            val preferred=desktopDownloadClientOverride(download,excluded)?.let{client->
+                try{extractor.extract(videoId,hints=hints.copy(playbackClientOverrideId=client),excludedClients=excluded,audioQuality=quality)}
+                catch(c:CancellationException){throw c}
+                catch(_:Exception){null}
+            }
+            preferred?:extractor.extract(videoId,hints=hints,excludedClients=excluded,audioQuality=quality)
         })?:throw java.io.IOException("Provider returned no playable source"))
             .also{if(premiumOnlyFormat(it.itag))premium.record(premiumScope)}
     }}catch(_:TimeoutCancellationException){throw StreamLookupTimeoutException(lookupDeadlineMs)}
