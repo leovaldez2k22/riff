@@ -53,6 +53,7 @@ internal class DesktopHost(
     val libraryPages:LibraryPageSource? get()=context.library?.let { data -> SqliteLibraryPages(data) }
     val moodPhotos:DailyMoodPhotos? get()=if(context.enableDataLayer)context.moodPhotos else null
     val accounts: AccountSessionCoordinator get() = context.accounts
+    internal val wifiSync: com.musicglass.desktop.sync.DesktopWifiSyncController get() = context.wifiSync
     fun checkMusicSessionOnReturn() {
         context.accountRuntime.checkSession(accounts.token.value)
     }

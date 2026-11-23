@@ -48,6 +48,7 @@ internal val settingsTerms = listOf(
     SettingsTerm("Blur other lyric lines", SettingsTile.Lyrics), SettingsTerm("Lyrics translation", SettingsTile.Lyrics),
     SettingsTerm("Downloads folder", SettingsTile.Downloads), SettingsTerm("Stream quality", SettingsTile.Downloads),
     SettingsTerm("Data saver", SettingsTile.Downloads), SettingsTerm("Stream cache", SettingsTile.Downloads),
+    SettingsTerm("Wi-Fi sync", SettingsTile.Downloads), SettingsTerm("Pair a phone", SettingsTile.Downloads),
     SettingsTerm("Listening history", SettingsTile.Library), SettingsTerm("Blocked songs", SettingsTile.Library),
     SettingsTerm("Search suggestions", SettingsTile.Library), SettingsTerm("Close to tray", SettingsTile.About),
     SettingsTerm("Always on top", SettingsTile.About), SettingsTerm("Global shortcuts", SettingsTile.About), SettingsTerm("Diagnostics", SettingsTile.About),
@@ -64,7 +65,8 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
     moods: List<HomeMood> = emptyList(), mood: HomeMood? = null, modifier: Modifier = Modifier,
     outputDevices: OutputDeviceState = OutputDeviceState(), transfer: DataTransferState = DataTransferState(),
     neverPlay: List<com.musicglass.data.NeverPlayEntry> = emptyList(), neverPlayToken: AccountToken? = null,
-    scrobbling: ScrobblingState = ScrobblingState()) {
+    scrobbling: ScrobblingState = ScrobblingState(),
+    wifiSync: com.musicglass.desktop.sync.WifiSyncUiState = com.musicglass.desktop.sync.WifiSyncUiState()) {
     var open by remember { mutableStateOf<SettingsSection?>(null) }
     val policy=LocalMotionPolicy.current
     val pageEnd = RiffSpace.screenEdge + RiffHome.pageEnd
@@ -88,7 +90,7 @@ internal fun SettingsPage(state: DesktopSettings, dispatch: HostCommandSink, acc
             Box(Modifier.weight(1f)) {
                 key(section) {
                     SettingsStage(state, dispatch, Modifier.fillMaxSize(), outputDevices, transfer, neverPlay,
-                        neverPlayToken, scrobbling, section, embedded = true)
+                        neverPlayToken, scrobbling, section, embedded = true, wifiSync = wifiSync)
                 }
             }
         }

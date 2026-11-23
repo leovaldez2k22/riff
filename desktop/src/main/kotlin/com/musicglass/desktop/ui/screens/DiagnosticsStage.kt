@@ -32,12 +32,13 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
     }
 }
 
-@Composable internal fun DiagnosticsStage(values:JsonObject,status:String?,dispatch:HostCommandSink,modifier:Modifier=Modifier) {
+@Composable internal fun DiagnosticsStage(values:JsonObject,status:String?,dispatch:HostCommandSink,modifier:Modifier=Modifier,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState()) {
     var showAll by remember{mutableStateOf(false)}
     var showNotes by remember{mutableStateOf(false)}
     var exportStatus by remember{mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
     val facts=remember(values){audioFacts(values)}
+    val syncFacts=remember(wifiSync){com.musicglass.desktop.sync.wifiSyncDiagnosticsFacts(wifiSync)}
     RiffLazyColumn(modifier.fillMaxSize().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)) {
         item{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Diagnostics",style=RiffPage.title)
@@ -50,6 +51,9 @@ internal fun audioFacts(values:JsonObject):List<Pair<String,String>> {
                 facts.forEach{(name,value)->FactRow(name,value)}
                 RiffLink(if(showAll)"Hide every value" else "Every value",{showAll=!showAll})
             }
+        }}
+        item{RiffSectionCard("Wi-Fi sync",Modifier.testTag("wifi_sync_facts"),tint=RiffSettingsHome.about) {
+            syncFacts.forEach{(name,value)->FactRow(name,value)}
         }}
         if(showAll)item{RiffSectionCard(tint=RiffSettingsHome.about) {
             values.forEach{(key,value)->FactRow(key,redactDiagnostics(value).let{(it as? JsonPrimitive)?.contentOrNull?:it.toString()})}
