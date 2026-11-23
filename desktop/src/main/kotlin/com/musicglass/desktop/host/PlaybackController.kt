@@ -63,6 +63,21 @@ internal class PlaybackController(private val host: HostContext) {
                     val byId=entries.associateBy{it.queueId}
                     commitQueue(order.map(byId::getValue),selected,0,true)
                 }
+                is DesktopCommand.ApplySyncHandoff -> if (command.tracks.isNotEmpty()) {
+                    cancelLinkedResolution()
+                    val entries = command.tracks.map { QueueEntry(song = it) }
+                    val selected = entries[command.startIndex.coerceIn(entries.indices)].queueId
+                    mutableState.value = snapshot.copy(
+                        neverPlayOverride = selected,
+                        queueSourcePlaylistId = null,
+                        isShuffle = command.shuffle,
+                        repeatMode = command.repeat,
+                        unshuffledOrder = entries.map { it.queueId },
+                    )
+                    queueOrder.loaded(command.shuffle, entries.map { it.queueId }.takeIf { command.shuffle })
+                    commitQueue(entries, selected, command.positionMs.coerceAtLeast(0L), true)
+                    liveOrReload { listOf(AudioCommand.SetRepeatMode(audioBridge.nextId(), effectiveNeverPlayRepeat(snapshot))) }
+                }
                 DesktopCommand.ToggleRepeat -> {
                     val mode = RepeatMode.entries[(snapshot.repeatMode.ordinal + 1) % RepeatMode.entries.size]
                     mutableState.value = snapshot.copy(repeatMode = mode)

@@ -2357,31 +2357,35 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[ ] Task 14.9: Handoff**
   - **Goal:** Continue on laptop and Continue on phone: song, position, queue, shuffle and repeat (items 21 to 24).
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the host's queue commands.
-  - **Key Classes, Interfaces & Signatures:** `HandoffState`, `SyncSession.handoff`, `SyncPeerHandler.onHandoff` / `onHandedOff`.
-  - **Implementation Details:** Only song ids and the position travel; each device fetches its own stream. The queue is replaced through the host's queue patches (Risk 1). The first device pauses once the other starts. The phone's Continue on laptop prompt (item 24) needs nothing from the desktop beyond accepting a handoff.
+  - **Files to Create / Modify / Delete:** Create `$D/sync/DesktopSyncPlayback.kt`, `DesktopSyncPlaybackTest.kt`; modify `$D/host/HostSnapshot.kt`, `$D/host/PlaybackController.kt`, `$D/host/HostContext.kt`, `$D/sync/DesktopWifiSyncController.kt`, `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `HandoffState`, `handoffFromDesktop`, `DesktopCommand.ApplySyncHandoff`, `SyncSession.handoff`, `SyncPeerHandler.onHandoff` / `onHandedOff`.
+  - **Implementation Details:** Only song ids, metadata and the position travel; each device fetches its own stream. The queue is replaced through the host's queue patches (Risk 1). The first device pauses once the other starts. The phone's Continue on laptop prompt (item 24) needs nothing from the desktop beyond accepting a handoff.
   - **Verification Step:** A unit test of a handoff both ways; **cross-device check** with the delay noted.
+  - **Progress (23 November 2026 — implementation & unit tests done; cross-device check held for owner):** Implemented `handoffFromDesktop`, `DesktopCommand.ApplySyncHandoff` (using `commitQueue` with position, shuffle and repeat), `DesktopPlaybackSyncHandler.onHandoff` / `onHandedOff`, and "Continue on `<phone>`" action in `WifiSyncStage`. Verified: `DesktopSyncPlaybackTest.handoffAndEveryRemoteCommandWorkBothWays` (both Phone→Desktop and Desktop→Phone handoffs over live loopback `SyncSession`, verifying queue replacement, position/shuffle/repeat and pause on `handoff_taken`). Left unchecked pending cross-device check.
 
 - **[ ] Task 14.10: Remote control**
   - **Goal:** The phone controls the laptop and the reverse (items 25 to 32).
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/`, the host's command routing (Task 4.5), and song, album and playlist menus.
-  - **Key Classes, Interfaces & Signatures:** `RemoteCommand` (Play, Pause, Next, Previous, Seek, PlayOn, AddToQueue, SleepTimer, CallStarted, CallEnded), `NowPlaying`, `SyncSession.remote` / `nowPlaying` / `playing`, `SyncPeerHandler.onRemote` / `onNowPlaying` / `onOtherPlaying`.
-  - **Implementation Details:** Now playing is sent live while a phone watches. The latest device to press play wins; the other pauses. Play on phone and Add to the phone's queue sit in the menus. A sleep timer set on one device can stop both. A call on the phone pauses the laptop and resumes it after, if asked. The link stays open only while Riff is open or playing. An unknown remote command ends the connection (protocol 1), so no command outside the list is sent.
+  - **Files to Create / Modify / Delete:** `$D/sync/DesktopSyncPlayback.kt`, `$D/sync/DesktopWifiSyncController.kt`, `$D/host/HostContext.kt`, `$D/ui/SongActions.kt`, `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `RemoteCommand` (Play, Pause, Next, Previous, Seek, PlayOn, AddToQueue, SleepTimer, CallStarted, CallEnded), `NowPlaying`, `DesktopSyncPlaybackCoordinator`, `SyncSession.remote` / `nowPlaying` / `playing`, `SyncPeerHandler.onRemote` / `onNowPlaying` / `onOtherPlaying`.
+  - **Implementation Details:** Now playing is sent live while a phone watches. The latest device to press play wins; the other pauses. Play on phone and Add to the phone's queue sit in the song menus. A sleep timer set on one device can stop both (echo-guarded). A call on the phone pauses the laptop and resumes it after, if asked. The link stays open only while Riff is open or playing.
   - **Verification Step:** A unit test of every command both ways; **cross-device check** of each item with its delay noted.
+  - **Progress (23 November 2026 — implementation & unit tests done; cross-device check held for owner):** Implemented all 10 `RemoteCommand` variants both ways, live `NowPlaying` broadcast, latest-to-play `onOtherPlaying` pause, echo-guarded shared `SleepTimer`, `CallStarted`/`CallEnded` pause/resume, "Play on `<phone>`" / "Add to `<phone>`'s queue" in `songActions`, and remote transport controls in `WifiSyncStage`. Verified: `DesktopSyncPlaybackTest.handoffAndEveryRemoteCommandWorkBothWays` (every command both ways over loopback `SyncSession` + menu actions). Left unchecked pending cross-device check.
 
 - **[ ] Task 14.11: Lyrics screen**
   - **Goal:** The laptop shows full-screen synced lyrics and artwork while the phone plays (item 33).
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the lyrics stage (Phase 8).
-  - **Key Classes, Interfaces & Signatures:** `NowPlaying` with its position; the desktop's own lyrics lookup.
-  - **Implementation Details:** The laptop fetches the lyrics itself and follows the phone's position, corrected by the message's age. It plays no audio.
+  - **Files to Create / Modify / Delete:** Create `$D/ui/screens/PhoneLyricsStage.kt`; modify `$D/host/HostContext.kt`, `$D/DesktopHost.kt`, `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `PhoneLyricsStage`, `phoneLyricsPositionMs`, `phoneLyricsActiveLine`, `DesktopHost.lookupLyricsForPhone`.
+  - **Implementation Details:** The laptop fetches the lyrics itself and follows the phone's position, corrected by the message's age (`NowPlaying.positionAt`). It plays no audio.
   - **Verification Step:** A unit test of the position following; **cross-device check:** lines change within the phone's lyric tolerance.
+  - **Progress (23 November 2026 — implementation & unit/offscreen tests done; cross-device check held for owner):** Implemented `PhoneLyricsStage` following `NowPlaying.positionAt(wallNowMs)` via `pairingCountdownTicks`, fetching lyrics through desktop's `LyricsLookup` with zero audio playback, and wired "Lyrics screen" in `WifiSyncStage`. Verified: `DesktopSyncPlaybackTest.phoneLyricsScreenFollowsMessageAgeWithoutPlayingAudio` (age-corrected playing/paused position math + offscreen `ImageComposeScene` render with zero AWT windows), `DesignLintTest`, `MotionLintTest`. Left unchecked pending cross-device tolerance check.
 
-- **[ ] Task 14.12: Touch remote, built inactive (D39)**
+- **[x] Task 14.12: Touch remote, built inactive (D39)**
   - **Goal:** The desktop's side of the touch remote, behind a switch that is off and not shown in 0.40.0's Settings.
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and the host's queue patches. Plan: `docs/touch-remote-plan-2026-11-23.md` on the phone branch.
-  - **Key Classes, Interfaces & Signatures:** `QueueSnapshot`, `QueueEdit` (Move, Remove, Jump, PlayNext), `QueueEditResult` (OK, GONE, OFF, REFUSED), `SyncPeerHandler.onQueueWatch` / `onQueueEdit`, `SyncSession.sendQueue`.
-  - **Implementation Details:** While the switch is off, the desktop keeps the handler's defaults (a watch is refused with `queue_unavailable`, an edit answers `off`). When on: accept a watch and send the queue at once and after each change (debounced, about 250 ms); entry ids are the queue's own occurrence ids; edits go through the host's queue patches, so the mixer stays the queue's only owner; `gone` for an entry no longer there; `refused` in a blend's last seconds or on a live stream. Depends on 14.10.
+  - **Files to Create / Modify / Delete:** `$D/sync/DesktopPairedPhones.kt`, `$D/sync/DesktopSyncPlayback.kt`, `$D/sync/DesktopWifiSyncController.kt`, `$D/host/HostContext.kt`, `DesktopSyncPlaybackTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `QueueSnapshot`, `QueueEdit` (Move, Remove, Jump, PlayNext), `QueueEditResult` (OK, GONE, OFF, REFUSED), `applyDesktopQueueEdit`, `queueSnapshotFromDesktop`, `DesktopPairedPhones.isTouchRemoteEnabled` (default `false`, hidden from Settings).
+  - **Implementation Details:** While the switch is off, the desktop keeps the handler's defaults (a watch is refused with `queue_unavailable`, an edit answers `off`). When on: accept a watch and send the queue at once and after each change (debounced, 250 ms); entry ids are the queue's own occurrence ids (`queueId`); edits go through the host's queue patches, so the mixer stays the queue's only owner; `gone` for an entry no longer there; `refused` in a blend's last seconds or on a live stream.
   - **Verification Step:** Tests against the phone's stand-in with the switch off and on, and one test where the laptop and the phone edit the queue at the same moment.
+  - **Progress (23 November 2026 — done):** Implemented hidden default-off `touchRemoteEnabled` switch, `queueSnapshotFromDesktop` (using desktop `queueId` occurrence ids), 250 ms debounced watcher broadcasts, and `applyDesktopQueueEdit` routed through host queue patches with `OFF`/`GONE`/`REFUSED` (live stream & blend tail) handling. Verified: `DesktopSyncPlaybackTest.touchRemoteIsInactiveByDefaultAndHandlesEditsAndConcurrentRemovalsWhenEnabled` (off state refuses watch/edit, on state streams snapshot and applies edits, concurrent laptop removal + phone edit returns `GONE` without hitting the wrong song, live stream and blend tail return `REFUSED`).
 
 ---
 
