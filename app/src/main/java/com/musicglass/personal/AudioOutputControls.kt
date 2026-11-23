@@ -187,7 +187,7 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
                 onValueChange = { remoteDragging = true; pendingVolume = it }, onValueChangeFinished = { remoteDragging = false },
                 valueRange = 0f..1f, enabled = remoteVolume >= 0f, haptics = SliderHaptics.Volume,
                 idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("player_volume").semantics {
+                modifier = Modifier.weight(1f).padding(horizontal = RiffPlayer.volumeInset).testTag("player_volume").semantics {
                     contentDescription = string(R.string.volume)
                 })
             else ThinSlider(value = volume.toFloat().coerceIn(0f,maxVolume.toFloat()), idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
