@@ -1,0 +1,65 @@
+package com.musicglass.desktop
+
+import com.musicglass.data.*
+import org.junit.Test
+import java.io.File
+import kotlin.test.*
+
+/**
+ * Owner, 23 November 2026: Settings' listening-history choices reach every scope, signed-in accounts included, as on
+ * the phone. Before, they reached only `local` and `guest`, so an account's plays kept the defaults (saved, 90 days)
+ * and were never cleared or pruned by the owner's choice.
+ */
+class HistoryPrivacyScopesTest {
+    private val account="account_fixture1"
+    private val day=86_400_000L
+    private fun track(scope:String,id:String)=TrackRecord(scope,id,"Song $id","Artist",durationMs=200_000,sourceKind="youtube")
+    private fun span(scope:String,id:String,at:Long)=ListeningSpan(scope,"span-$scope-$id-$at","event-$scope-$id-$at",id,at,5000)
+    /** Plays kept for [scope]: each fixture play is one 5 s span. */
+    private fun spans(history:HistoryRepository,scope:String)=history.summary(scope).plays.toLong()
+
+    private fun withLibrary(before:(SqliteLibraryRepository,HistoryRepository)->Unit={_,_->},test:(DesktopLibraryController)->Unit){
+        val directory=kotlin.io.path.createTempDirectory("riff-history-scopes-").toFile()
+        SqliteLibraryRepository(File(directory,"library")).let{store->before(store,HistoryRepository(store));(store as? AutoCloseable)?.close()}
+        val bridge=testAudioBridge(directory)
+        try{DesktopLibraryController(directory,bridge,{},{}).use(test)}finally{bridge.close();directory.deleteRecursively()}
+    }
+
+    @Test fun anAccountTakesTheChosenSettingsAtStartAndItsOldPlaysArePruned()=withLibrary({store,history->
+        val now=System.currentTimeMillis()
+        store.setPrivacy(Scopes.LOCAL,PrivacyPreferences(retentionDays=30))
+        store.upsert(track(account,"a"))
+        history.record(span(account,"a",now-60*day))
+        history.record(span(account,"a",now-day))
+        assertEquals(2,spans(history,account))
+        assertEquals(90,store.privacy(account).retentionDays)
+    }){data->
+        assertEquals(data.store.privacy(Scopes.LOCAL),data.store.privacy(account))
+        assertEquals(30,data.store.privacy(account).retentionDays)
+        assertEquals(1,spans(data.history,account))
+        assertTrue(account in data.history.scopes())
+    }
+
+    @Test fun historyOffAndClearHistoryReachAnAccountsPlays()=withLibrary{data->
+        val now=System.currentTimeMillis()
+        data.store.upsert(track(account,"b"))
+        data.history.record(span(account,"b",now-1000))
+        assertEquals(1,spans(data.history,account))
+        data.setHistoryPrivacy(PrivacyPreferences(saveHistory=false,retentionDays=365))
+        assertFalse(data.store.privacy(account).saveHistory)
+        assertEquals(365,data.store.privacy(account).retentionDays)
+        data.history.record(span(account,"b",now),data.history.epoch(account))
+        assertEquals(1,spans(data.history,account),"history is off for the account too")
+        data.clearHistory()
+        assertEquals(0,spans(data.history,account))
+        assertEquals(0,spans(data.history,Scopes.LOCAL))
+    }
+
+    @Test fun shorterRetentionPrunesEveryScopeAtOnce()=withLibrary{data->
+        val now=System.currentTimeMillis()
+        for(scope in listOf(Scopes.LOCAL,Scopes.GUEST,account)){data.store.upsert(track(scope,"c"));data.history.record(span(scope,"c",now-45*day));data.history.record(span(scope,"c",now-day))}
+        data.setHistoryPrivacy(PrivacyPreferences(retentionDays=30))
+        for(scope in listOf(Scopes.LOCAL,Scopes.GUEST,account))assertEquals(1,spans(data.history,scope),scope)
+        assertEquals(24L*60*60*1000,HISTORY_RETAIN_EVERY_MS)
+    }
+}

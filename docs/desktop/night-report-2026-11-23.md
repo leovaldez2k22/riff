@@ -44,7 +44,7 @@ Run by Claude under the owner's executive control (granted 01:05 until 08:00), a
 
 ## Owner questions (nothing below was decided overnight)
 
-1. **History privacy for account plays (possible privacy gap).** Save listening history, its retention and Clear history reach only the `local` and `guest` scopes; plays under `account_…` keep the defaults and are never pruned. Proposed: apply the chosen privacy to every scope with history, then prune all scopes at most daily. Pruning was not started, because it would delete under a default you never chose.
+1. **History privacy for account plays (possible privacy gap).** Save listening history, its retention and Clear history reach only the `local` and `guest` scopes; plays under `account_…` keep the defaults and are never pruned. Proposed: apply the chosen privacy to every scope with history, then prune all scopes at most daily. **Owner, 23 November: yes. Done:** Settings' choice is copied to every scope (accounts included) at start, on change and before an account's first play; Clear history clears every scope; retention runs on every scope at start, on change and once a day (`HistoryPrivacyScopesTest`). Pruning was not started, because it would delete under a default you never chose.
 2. **CatalogIndex search:** substring match (desktop now) or Android's prefix match?
 3. **Stream hints:** narrow SABR and bounded-range answers as Android does? It needs a live signed-in check first.
 4. **Radio seed:** desktop seeds each round from the queue's tail; Android keeps one seed with a continuation. Change it?
