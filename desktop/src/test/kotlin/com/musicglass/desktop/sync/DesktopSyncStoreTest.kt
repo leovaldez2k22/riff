@@ -140,7 +140,7 @@ class DesktopSyncStoreTest {
                 st.execute("DROP TABLE sync_change_log")
                 st.execute("DROP TABLE sync_peer_cursor")
                 st.execute("DROP TABLE sync_hidden_item")
-                st.execute("PRAGMA user_version=16")
+                st.execute("DROP TRIGGER IF EXISTS track_ai"); st.execute("DROP TRIGGER IF EXISTS track_ad"); st.execute("DROP TRIGGER IF EXISTS track_au"); st.execute("DROP TABLE IF EXISTS track_fts"); st.execute("ALTER TABLE track DROP COLUMN searchable"); st.execute("PRAGMA user_version=16")
             }
         }
         SqliteLibraryRepository(dir).use { db ->

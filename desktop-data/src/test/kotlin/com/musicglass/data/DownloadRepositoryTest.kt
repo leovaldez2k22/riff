@@ -27,7 +27,7 @@ class DownloadRepositoryTest {
         try{
             SqliteLibraryRepository(dir).use{it.upsert(TrackRecord(Scopes.LOCAL,"real","Recording"));HistoryRepository(it).record(ListeningSpan(Scopes.LOCAL,"span","occurrence","real",System.currentTimeMillis()-1000,1000))}
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(dir,"library.sqlite").path}").use{db->db.createStatement().use{it.execute("DROP TABLE never_play");it.execute("DROP VIEW encore_plays");it.execute("ALTER TABLE history_occurrence DROP COLUMN estimated");it.execute("ALTER TABLE history_occurrence DROP COLUMN import_duration_ms");it.execute("DROP TABLE encore_artist_genre");it.execute("DROP INDEX history_occurrence_period");it.execute("DROP TABLE encore_lifetime");it.execute("DROP TABLE encore_daily");it.execute("DROP TABLE encore_hourly");it.execute("DROP TABLE encore_rollup_version");it.execute("ALTER TABLE track DROP COLUMN is_episode");it.execute("DROP TABLE download_job");it.dropTransitionFacts();it.execute("PRAGMA user_version=3")}}
-            SqliteLibraryRepository(dir).use{store->assertEquals(17L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(1000L,HistoryRepository(store).summary(Scopes.LOCAL).listenedMs);assertTrue(DownloadRepository(store).list().isEmpty());assertEquals("ok",store.integrity())}
+            SqliteLibraryRepository(dir).use{store->assertEquals(18L,store.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(1000L,HistoryRepository(store).summary(Scopes.LOCAL).listenedMs);assertTrue(DownloadRepository(store).list().isEmpty());assertEquals("ok",store.integrity())}
         }finally{dir.deleteRecursively()}
     }
     @Test fun knownEpisodeIdentitySurvivesAnUnclassifiedMetadataRefresh()=withStore{store->

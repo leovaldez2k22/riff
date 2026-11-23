@@ -12,8 +12,18 @@ internal fun java.sql.Statement.dropLyricsLifecycle(){
 }
 
 internal fun java.sql.Statement.dropSyncLog(){
+    dropSearchable()
     execute("DROP INDEX IF EXISTS sync_change_log_seq")
     execute("DROP TABLE IF EXISTS sync_change_log")
     execute("DROP TABLE IF EXISTS sync_peer_cursor")
     execute("DROP TABLE IF EXISTS sync_hidden_item")
+}
+
+internal fun java.sql.Statement.dropSearchable(){
+    execute("DROP TRIGGER IF EXISTS track_ai")
+    execute("DROP TRIGGER IF EXISTS track_ad")
+    execute("DROP TRIGGER IF EXISTS track_au")
+    execute("DROP TABLE IF EXISTS track_fts")
+    val columns=executeQuery("PRAGMA table_info(track)").use{r->buildSet{while(r.next())add(r.getString("name"))}}
+    if("searchable" in columns)execute("ALTER TABLE track DROP COLUMN searchable")
 }
