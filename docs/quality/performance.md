@@ -360,8 +360,7 @@ budget.
 
 ## BLOCKED, and how to unblock each
 
-Written in Q14. Since then Tier R timings, frames, memory, battery and both soaks have been run on the owner's
-phone (status at the top); what is still blocked is Tier L, the API matrix and a sustained-120 fps claim.
+Written in Q14. Since then Tier R timings, frames, memory, battery, both soaks, and the API 31/33/36 functional matrix (23 Nov, above) have been run (status at the top); what is still blocked is Tier L (no <=4 GiB phone available) and a sustained-120 fps claim.
 
 | Gate | Needs | Then run |
 | --- | --- | --- |
