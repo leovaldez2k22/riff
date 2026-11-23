@@ -52,6 +52,7 @@ internal sealed interface DesktopCommand {
     data class PlayTrack(val track: SongItem) : Playback
     data class PlayQueueEntry(val entryId:String,val expectedRevision:Long): Playback
     data class PlayCollection(val tracks: List<SongItem>, val startIndex: Int = 0) : Playback
+    data class ApplySyncHandoff(val tracks: List<SongItem>, val startIndex: Int, val positionMs: Long, val shuffle: Boolean, val repeat: RepeatMode) : Playback
     data class ReorderQueue(val fromIndex: Int, val toIndex: Int) : Queue
     data class ReorderQueueByEntryId(val entryId: String, val moveUp: Boolean, val expectedRevision: Long? = null) : Queue
     data class MoveQueueEntryToPosition(val entryId: String, val targetIndex: Int, val expectedRevision: Long? = null) : Queue

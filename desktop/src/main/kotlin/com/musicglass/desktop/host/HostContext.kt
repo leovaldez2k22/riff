@@ -146,6 +146,10 @@ internal class HostContext(
         val authority=library?:return@withContext null
         (authority.store.get(Scopes.GUEST,id)?:authority.store.get(Scopes.LOCAL,id))?.let(authority::song)
     }
+    suspend fun lookupLyricsForPhone(track: SongItem): LyricsDocument? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val repo = lyricsRepository ?: return@withContext null
+        (lyricsLookup.load(track, repo, false) as? LyricsLoadState.Loaded)?.document
+    }
     fun observeEncore(period:com.musicglass.data.encore.EncorePeriod):kotlinx.coroutines.flow.Flow<com.musicglass.data.encore.EncoreSummary?> =
         library?.observeEncore(period)?:kotlinx.coroutines.flow.flowOf(null)
 
@@ -434,6 +438,30 @@ internal class HostContext(
                             com.musicglass.desktop.sync.SyncSettingsCopy.commandsForIncoming(values, snapshot).forEach { cmd ->
                                 runCatching { handle(cmd) }
                             }
+                        }
+                    }
+                }
+                val playbackCoordinator = com.musicglass.desktop.sync.DesktopSyncPlaybackCoordinator(wifiSync, timer)
+                wifiSync.handoffBuilder = {
+                    val account = wifiSync.syncStore?.bridge?.accountForScope(accounts.token.value.scope) ?: "guest"
+                    com.musicglass.desktop.sync.handoffFromDesktop(snapshot, mutableClock.value.positionAt(System.nanoTime()), account)
+                }
+                wifiSync.playbackPeerHandler = { peer, session ->
+                    com.musicglass.desktop.sync.DesktopPlaybackSyncHandler(
+                        peer = peer,
+                        session = session,
+                        snapshotProvider = { snapshot },
+                        dispatch = { cmd -> enqueue { if (snapshot.running) runCatching { handle(cmd) } } },
+                        dispatchSync = { cmd -> dispatch(cmd) },
+                        isTouchRemoteEnabled = { wifiSync.phones.isTouchRemoteEnabled() },
+                        watchers = playbackCoordinator.queueWatchers,
+                        onSleepTimerFromPeer = { endsAt -> playbackCoordinator.lastSleepEndsAt = endsAt },
+                    )
+                }
+                scope.launch {
+                    combine(state, clock) { s, c -> s to c }.collect { (s, c) ->
+                        if (s.running && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
+                            playbackCoordinator.onHostState(s, c.positionAt(System.nanoTime()))
                         }
                     }
                 }

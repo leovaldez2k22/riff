@@ -46,6 +46,7 @@ internal class DesktopHost(
     /** [snapshot] with the clock's position. */
     internal val liveSnapshot: HostSnapshot get() = context.liveSnapshot.asPresented()
     suspend fun songBackground(title:String,artist:String,lang:String)=context.backgroundService.value.find(title,artist,lang)
+    suspend fun lookupLyricsForPhone(track: SongItem): LyricsDocument? = context.lookupLyricsForPhone(track)
     val clockAnchor get() = context.clockAnchor
     override val genreLookupState: StateFlow<GenreLookupState> get() = context.genreLookupState
     val artworkRepository get() = context.artworkRepository

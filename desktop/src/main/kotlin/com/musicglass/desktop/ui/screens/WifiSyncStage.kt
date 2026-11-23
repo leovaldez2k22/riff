@@ -72,7 +72,22 @@ internal fun WifiSyncStage(
     var confirmingForget by remember { mutableStateOf<PairedPhoneRecord?>(null) }
     var confirmingCopyPhoneId by remember { mutableStateOf<String?>(null) }
     var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
+    var showingPhoneLyrics by remember { mutableStateOf(false) }
     var nowMs by remember { mutableLongStateOf(nowProvider()) }
+    val host = LocalDesktopHost.current
+
+    if (showingPhoneLyrics) {
+        val peerName = state.pairedPhones.firstOrNull { it.id == state.phoneNowPlayingPeerId }?.name ?: "phone"
+        PhoneLyricsStage(
+            nowPlaying = state.phoneNowPlaying,
+            peerName = peerName,
+            loadLyrics = { track -> host?.lookupLyricsForPhone(track) },
+            onClose = { showingPhoneLyrics = false },
+            modifier = modifier,
+            nowProvider = nowProvider,
+        )
+        return
+    }
 
     LaunchedEffect(state.pairingCode, state.pairingExpiresAtMs) {
         val expires = state.pairingExpiresAtMs
@@ -192,6 +207,44 @@ internal fun WifiSyncStage(
             }
         }
 
+        state.phoneNowPlaying?.let { phoneNow ->
+            val peerId = state.phoneNowPlayingPeerId
+            val peerName = state.pairedPhones.firstOrNull { it.id == peerId }?.name ?: "phone"
+            item(key = "wifi-sync-phone-now-playing") {
+                RiffSectionCard("Playing on $peerName", Modifier.testTag("wifi_sync_phone_now_playing"), tint = RiffSettingsHome.downloads) {
+                    RiffText(phoneNow.title, style = RiffText.rowTitle, maxLines = 1)
+                    if (phoneNow.artist.isNotBlank()) RiffText(phoneNow.artist, color = RiffColors.muted, maxLines = 1)
+                    Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                        if (peerId != null) {
+                            RiffButton(
+                                text = "Previous",
+                                onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(peerId, com.musicglass.sync.RemoteCommand.Previous))) },
+                                emphasis = ButtonEmphasis.Secondary,
+                            )
+                            RiffButton(
+                                text = if (phoneNow.playing) "Pause" else "Play",
+                                onClick = {
+                                    val cmd = if (phoneNow.playing) com.musicglass.sync.RemoteCommand.Pause else com.musicglass.sync.RemoteCommand.Play
+                                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(peerId, cmd)))
+                                },
+                            )
+                            RiffButton(
+                                text = "Next",
+                                onClick = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(peerId, com.musicglass.sync.RemoteCommand.Next))) },
+                                emphasis = ButtonEmphasis.Secondary,
+                            )
+                        }
+                        RiffButton(
+                            text = "Lyrics screen",
+                            onClick = { showingPhoneLyrics = true },
+                            emphasis = ButtonEmphasis.Quiet,
+                            modifier = Modifier.testTag("wifi_sync_open_lyrics"),
+                        )
+                    }
+                }
+            }
+        }
+
         item(key = "wifi-sync-phones") {
             RiffSectionCard("Paired phones", Modifier.testTag("wifi_sync_paired_phones"), tint = RiffSettingsHome.downloads) {
                 if (state.pairedPhones.isEmpty()) {
@@ -213,6 +266,7 @@ internal fun WifiSyncStage(
                                     dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetPhoneSyncEnabled(phone.id, on)))
                                 },
                                 onSyncNow = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SyncNow(phone.id))) },
+                                onHandOff = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id))) },
                                 onRestoreBackup = { date ->
                                     dispatch(DesktopCommand.WifiSync(WifiSyncAction.RestoreBackup(phone.id, date)))
                                 },
@@ -251,6 +305,7 @@ private fun PairedPhoneRow(
     nowMs: Long,
     onToggleSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
+    onHandOff: () -> Unit,
     onRestoreBackup: (LocalDate) -> Unit,
     onRequestCopy: () -> Unit,
     onToggleCopyChoice: (String, Boolean) -> Unit,
@@ -287,6 +342,14 @@ private fun PairedPhoneRow(
                     onClick = onSyncNow,
                     emphasis = ButtonEmphasis.Secondary,
                     modifier = Modifier.testTag("wifi_sync_now:${phone.id}"),
+                )
+            }
+            if (connectedNow) {
+                RiffButton(
+                    text = "Continue on ${phone.name}",
+                    onClick = onHandOff,
+                    emphasis = ButtonEmphasis.Quiet,
+                    modifier = Modifier.testTag("wifi_sync_handoff:${phone.id}"),
                 )
             }
             if (connectedNow && !confirmingCopy) {

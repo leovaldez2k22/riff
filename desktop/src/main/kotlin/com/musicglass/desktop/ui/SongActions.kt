@@ -2,6 +2,7 @@ package com.musicglass.desktop
 
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Box
+import com.musicglass.desktop.sync.toSyncSong
 
 internal data class ActionContext(
     val dispatch:(DesktopCommand)->Unit,
@@ -10,7 +11,8 @@ internal data class ActionContext(
     val saved:Boolean?=null,
     val neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),val accountToken:AccountToken?=null,
     val copyText:((String)->Unit)?=null,
-    val accountConnected:Boolean=false,val accountLiked:Boolean?=null,val downloaded:Boolean=false
+    val accountConnected:Boolean=false,val accountLiked:Boolean?=null,val downloaded:Boolean=false,
+    val connectedPhones:List<com.musicglass.desktop.sync.PairedPhoneRecord> = emptyList(),
 )
 
 /**
@@ -23,6 +25,17 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
             context.dispatch(context.queueEntryId?.let{DesktopCommand.PlayQueueEntry(it,context.queueRevision)}?:DesktopCommand.PlayTrack(song))
         })
         add(MenuAction("queue","Add to queue",RiffIcons.Queue){context.dispatch(DesktopCommand.AddTrackToQueue(song))})
+        val syncSong = song.toSyncSong()
+        if (syncSong != null && context.connectedPhones.isNotEmpty()) {
+            context.connectedPhones.forEach { phone ->
+                add(MenuAction("play-on:${phone.id}", "Play on ${phone.name}", RiffIcons.Play) {
+                    context.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.SendRemote(phone.id, com.musicglass.sync.RemoteCommand.PlayOn(listOf(syncSong)))))
+                })
+                add(MenuAction("queue-on:${phone.id}", "Add to ${phone.name}'s queue", RiffIcons.Queue) {
+                    context.dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.SendRemote(phone.id, com.musicglass.sync.RemoteCommand.AddToQueue(listOf(syncSong)))))
+                })
+            }
+        }
     }
 
     val token=context.accountToken
@@ -55,7 +68,8 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     val choose:(()->Unit)?={choosing=true}
     Box {
         RiffContextMenu(songActions(song,ActionContext(host::dispatch,onChoosePlaylist=choose,neverPlay=snapshot.neverPlayEntries,accountToken=token,accountConnected=canLikeOnAccount(song,snapshot),accountLiked=snapshot.accountLikes[song.accountVideoId()]?:if((snapshot.accountLibrary.pages[AccountLibraryKind.Favorites] as? com.musicglass.data.PageState.Ready)?.items.orEmpty().any{it.videoId==song.accountVideoId()})true else null,
-            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null))+selectionActions+extraActions,openRequests,requestAnchor,content)
+            downloaded=snapshot.downloads.any{it.job.state==com.musicglass.data.DownloadState.Complete&&it.song.id==song.id&&song.scope in setOf("local","guest")},copyText=rememberSongLinkCopy(host::dispatch),saved=if(snapshot.currentTrack.id==song.id&&snapshot.currentTrack.scope==song.scope)snapshot.isCurrentTrackSaved else null,
+            connectedPhones=snapshot.wifiSync.pairedPhones.filter{it.id in snapshot.wifiSync.connectedPhoneIds}))+selectionActions+extraActions,openRequests,requestAnchor,content)
         if(choosing)PlaylistChooser(song,{choosing=false},host::dispatch)
     }
 }
