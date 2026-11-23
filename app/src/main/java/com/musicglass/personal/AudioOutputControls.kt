@@ -90,7 +90,7 @@ internal fun routeDeviceType(sdk: Int, hasRoute: Boolean, routeType: () -> Int):
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
-    onNotice: (String) -> Unit = {}, localPlaying: Boolean = false) {
+    onNotice: (String) -> Unit = {}, localPlaying: () -> Boolean = { false }) {
     val link = wifiSyncLink
     val laptop = link?.connected
     val remote = laptop?.takeIf { link.controllingLaptop && link.handler.laptopPlaying != null }
