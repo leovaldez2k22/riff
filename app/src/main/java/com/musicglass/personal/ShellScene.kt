@@ -47,6 +47,7 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
         }
         onDispose {(playback as? MusicPlaybackGateway)?.onLivePlay=null}
     }
+    WifiSyncLinkHost(playback, onNotice)
     LaunchedEffect(model.tab,provider.authRevision) {
         provider.checkFeedWindow()
         if(model.tab=="Library" && provider.signedIn) provider.scanLibraryPlaylists().onFailure {onNotice(it.message?:string(R.string.could_not_check_playlists))}
@@ -62,7 +63,8 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "chrome inset")
     val totalBottomPadding = chromePadding + navigationInset
     Box(Modifier.fillMaxSize()) {
-        AmbientBackdrop(ambient, LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)
+        ShellBackdrop(LocalAccessibilitySettings.current.background, { playback.state.artworkUrl?.takeUnless { playback.state.video || playback.state.live } }, ambient,
+            LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)
         // Dismissing hides the expired-session banner until the account or session changes.
         var expiredBannerDismissed by remember(provider.authRevision, provider.sessionState) { mutableStateOf(false) }
         AnimatedContent(targetState = model.screen,
@@ -115,6 +117,8 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             Route.PhonePlaylists -> PhonePlaylistsScreen(model,totalBottomPadding,provider,playback,onNotice)
             Route.Settings(SettingsSection.NotInterested) -> NotInterestedScreen(model,totalBottomPadding,playback,onNotice)
             Route.Settings(SettingsSection.Scrobbling) -> ScrobblingScreen(model,totalBottomPadding,onNotice)
+            Route.Settings(SettingsSection.Storage) -> StorageScreen(model,totalBottomPadding,onNotice)
+            Route.Settings(SettingsSection.WifiSync) -> WifiSyncScreen(model,totalBottomPadding,onNotice)
             Route.Settings(SettingsSection.Appearance) -> Edition.AppearancePage(model,totalBottomPadding)
             Route.Settings(SettingsSection.EarlierData) -> EarlierDataScreen(model,totalBottomPadding,provider,playback,onNotice)
             Route.Settings(SettingsSection.Diagnostics) -> DiagnosticsScreen(model,totalBottomPadding,onNotice=onNotice)

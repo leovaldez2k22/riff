@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -45,6 +46,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -100,6 +103,51 @@ internal fun LayoutCoordinates.unclippedBoundsInRoot(): Rect {
     return Rect(origin.x, origin.y, origin.x + size.width, origin.y + size.height)
 }
 
+/** The shell's reactions to playback (3.4.3). It emits nothing, so the playback state it reads invalidates only itself. */
+@Composable
+private fun PlaybackRootEffects(playback: PlaybackGateway, model: ShellModel, collections: LocalCollections,
+    lyricsRepository: LyricsRepository, provider: YouTubeMusicProvider, snackbar: SnackbarHostState) {
+    val context = LocalContext.current
+    // The recently played row (3.4.2): recorded once per queue entry, when it first plays. A pause and resume of the same
+    // entry writes nothing, and nothing is read back: this process is the only writer and keeps the lists in memory.
+    val entry by remember(playback) { derivedStateOf { playback.state.let { s -> s.mediaId + "|" + s.queue.getOrNull(s.index)?.queueId.orEmpty() } } }
+    LaunchedEffect(entry) {
+        if (entry.startsWith("|")) return@LaunchedEffect
+        snapshotFlow { playback.state.playing }.first { it }
+        val state = playback.state
+        if (state.source == "YouTube Music")
+            collections.recordOnlinePlayed(ProviderTrack(state.mediaId.removePrefix("yt:"), state.title, state.artist, state.artworkUrl,
+                isLive=state.live,isMusic=state.music))
+    }
+    LaunchedEffect(playback.state.playing) { PerfTrace.shown("play_toggle"); if (playback.state.playing) PerfTrace.shown("first_audio") }
+    LaunchedEffect(playback.state.mediaId) {
+        PerfTrace.shown("skip")
+        model.miniVisible = playback.state.mediaId.isNotBlank()
+        if (!model.miniVisible) model.sheet = ""
+        model.mediaChanged(playback.state.mediaId, System.currentTimeMillis())
+    }
+    LaunchedEffect(playback.state.mediaId,playback.state.title,playback.state.artist,playback.state.durationMs,playback.state.playing) {
+        val state=playback.state
+        if(state.playing && !state.live && state.durationMs>0 && state.mediaId.isNotBlank()) {
+            val track=LyricsTrack(state.mediaId,state.title,state.artist,state.album,state.durationMs)
+            lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"),track.durationMs) }
+        }
+    }
+    // Automix plan 2.6 (owner, section 9 Q3): the next song's lyrics on free data, so the blend knows where it is sung.
+    val nextLyrics = nextLyricsTrack(playback.state, context.getSharedPreferences(CROSSFADE_PREFS, android.content.Context.MODE_PRIVATE), MeteredNetwork.metered)
+    LaunchedEffect(nextLyrics) {
+        nextLyrics?.let { track -> lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"), track.durationMs) } }
+    }
+    val resumeTitle = playback.state.title
+    LaunchedEffect(resumeTitle) { withContext(Dispatchers.IO) { publishAppShortcuts(context, resumeTitle) } }
+    LaunchedEffect(playback.state.error) {
+        playback.state.error?.takeUnless {playback.state.live}?.let { snackbar.showSnackbar(it) }
+    }
+    LaunchedEffect(playback.state.notice) {
+        playback.state.notice?.let { snackbar.showSnackbar(it) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RiffApp() {
@@ -126,9 +174,9 @@ internal fun RiffApp() {
     
     LaunchedEffect(provider.authRevision, provider.storageRevision) {
         model.searchOwnerIs(provider.storageScopeKey())
-        collections.bindAccountScope(provider.accountScopeKey()); collections.refresh()
+        collections.bindAccountScope(provider.accountScopeKey()); collections.reload()
         // A restored account's file waits for that account; signed in now, it is added.
-        if (provider.accountScopeDigests().isNotEmpty() && AppContainer.get(context).localBackup.restoreWaiting() > 0) collections.refresh()
+        if (provider.accountScopeDigests().isNotEmpty() && AppContainer.get(context).localBackup.restoreWaiting() > 0) collections.reload()
     }
     val sessions = remember(context) { AppContainer.get(context).sessions }
     DisposableEffect(sessions, collections) {
@@ -143,30 +191,9 @@ internal fun RiffApp() {
         })
         onDispose { registration.close() }
     }
-    LaunchedEffect(playback.state.mediaId, playback.state.playing) {
-        collections.refresh()
-        if (playback.state.playing && playback.state.source == "YouTube Music")
-            collections.recordOnlinePlayed(ProviderTrack(playback.state.mediaId.removePrefix("yt:"),
-                playback.state.title, playback.state.artist, playback.state.artworkUrl,
-                isLive=playback.state.live,isMusic=playback.state.music))
-    }
-    LaunchedEffect(playback.state.playing) { PerfTrace.shown("play_toggle"); if (playback.state.playing) PerfTrace.shown("first_audio") }
-    LaunchedEffect(playback.state.mediaId) {
-        PerfTrace.shown("skip")
-        model.miniVisible = playback.state.mediaId.isNotBlank()
-        if (!model.miniVisible) model.sheet = ""
-        model.mediaChanged(playback.state.mediaId, System.currentTimeMillis())
-    }
     DisposableEffect(model, playback) {
         SongTaps.listener = { id -> model.songTapped(id, playback.state.mediaId, System.currentTimeMillis()) }
         onDispose { SongTaps.listener = null }
-    }
-    LaunchedEffect(playback.state.mediaId,playback.state.title,playback.state.artist,playback.state.durationMs,playback.state.playing) {
-        val state=playback.state
-        if(state.playing && !state.live && state.durationMs>0 && state.mediaId.isNotBlank()) {
-            val track=LyricsTrack(state.mediaId,state.title,state.artist,state.album,state.durationMs)
-            lyricsRepository.preload(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"),track.durationMs) }
-        }
     }
     val snackbar = remember { SnackbarHostState() }
     // Feature 26: removals offer Undo for a few seconds; a newer one replaces the last.
@@ -210,8 +237,6 @@ internal fun RiffApp() {
             AppShortcut.Encore -> model.push(Route.Encore)
         }
     } }
-    val resumeTitle = playback.state.title
-    LaunchedEffect(resumeTitle) { withContext(Dispatchers.IO) { publishAppShortcuts(context, resumeTitle) } }
     val scope = rememberCoroutineScope()
     val cardPeek = remember(scope) { CardPeekController(scope) }
     // Where the player is between the mini bar and the full screen. Its frames are read through lambdas and
@@ -240,12 +265,9 @@ internal fun RiffApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(model.sheet.isNotEmpty(), motion) { player.sheetChanged(model.sheet.isNotEmpty(), motion) }
-    LaunchedEffect(playback.state.error) {
-        playback.state.error?.takeUnless {playback.state.live}?.let { snackbar.showSnackbar(it) }
-    }
-    LaunchedEffect(playback.state.notice) {
-        playback.state.notice?.let { snackbar.showSnackbar(it) }
-    }
+    // Everything the shell does when the playback state changes, in a child that draws nothing (3.4.3): a change
+    // recomposes that child, not the shell and every screen under it.
+    PlaybackRootEffects(playback, model, collections, lyricsRepository, provider, snackbar)
     // Q12A: one notice per newer version, which the user can dismiss. Feature 3: in a release build its action offers
     // the in-app download; otherwise it opens the release page.
     val updates = remember(context) { AppContainer.get(context).updates }
@@ -295,7 +317,8 @@ internal fun RiffApp() {
     val backdropLayer=androidx.compose.ui.graphics.rememberGraphicsLayer()
     // Feature 1: the page under the shell's glass, recorded by the glass scene.
     val glassLayer=androidx.compose.ui.graphics.rememberGraphicsLayer()
-    val glassBackdrop=remember(glassLayer) {RiffBackdrop(glassLayer)}
+    val glassKyant=com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    val glassBackdrop=remember(glassLayer,glassKyant) {RiffBackdrop(glassLayer).also {it.kyant=glassKyant}}
     val glassStyle=rememberGlassStyle(accessibility)
     // Feature 2: the screens' background, for glass inside a page.
     val pageBackdrop=rememberRiffBackdrop()
@@ -317,6 +340,15 @@ internal fun RiffApp() {
         SharedTransitionLayout {
         CompositionLocalProvider(LocalLyricsSharedScope provides this) {
         Box(Modifier.fillMaxSize().preferredFrameRate(LocalUiRefreshRate.current).background(Ink)
+            // 5.6.5: keyboard shortcuts for whatever the focused element left unused (see shellShortcut).
+            .onKeyEvent { event -> when (shellShortcut(event)) {
+                ShellShortcut.PlayPause -> { playback.toggle(); true }
+                ShellShortcut.Search -> { model.tab = "Search"; model.searchFocusRequest++; true }
+                ShellShortcut.Next -> { playback.next(); true }
+                ShellShortcut.Previous -> { playback.previous(); true }
+                ShellShortcut.Back -> { model.back(); true }
+                null -> false
+            } }
             .frostedBackdropSource(frostedBackdrop)
             .onSizeChanged { area = it }
             .semantics { testTagsAsResourceId = true }) {
@@ -360,7 +392,7 @@ internal fun RiffApp() {
             AnimatedVisibility(visible=model.sheet!="lyrics",
                 enter=fadeIn(GlassMotion.timed(GlassMotion.playerMs,motion)) + slideInVertically(GlassMotion.timed(GlassMotion.playerMs,motion)) { -it/14 },
                 exit=fadeOut(GlassMotion.exit(GlassMotion.playerMs,motion)) + slideOutVertically(GlassMotion.exit(GlassMotion.playerMs,motion)) { -it/14 },
-                modifier=playerArea.playerBackPreview(backGesture)) {
+                modifier = if (model.sheet.isNotEmpty() && !paned) playerArea.playerBackPreview(backGesture) else playerArea) {
             CompositionLocalProvider(LocalLyricsVisibilityScope provides this) {
             if (showPlayer) {
                 PlayerMorphHost(if (paned) {{ 1f }} else {{ playerMorph.position.value }}, model, compact, playback, collections,
@@ -421,7 +453,7 @@ internal fun RiffApp() {
                 }
             }
             CardPeekLayer(cardPeek, model, provider, playback, onNotice = { scope.launch { snackbar.showSnackbar(it) } })
-            RestoreOffer(onNotice = { scope.launch { snackbar.showSnackbar(it) } }, onRestored = { collections.refresh() })
+            RestoreOffer(onNotice = { scope.launch { snackbar.showSnackbar(it) } }, onRestored = { scope.launch { collections.reload() } })
             // Feature 2: snack bars are one panel of Menu glass over the page; a dark tint in the same shape keeps them
             // readable over bright covers. Not Material's Snackbar: it pads its own container inside whatever it is
             // given, which drew a dark box inside the glass (phone checks 29 Oct, bug 10).

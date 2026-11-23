@@ -83,8 +83,8 @@ import kotlin.math.abs
     val press by rememberUpdatedState(onLongPress)
     val words = rememberRiffBackdrop()
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffEncore.tab + RiffSpace.tight * 2)
-        .riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current)
-        .pointerInput(count, rightToLeft) {
+        .riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current, kyant = true)
+        .pointerInput(lens, count, rightToLeft) {
             awaitEachGesture {
                 val width = size.width.toFloat()
                 fun logical(x: Float) = if (rightToLeft) width - x else x
@@ -161,7 +161,7 @@ import kotlin.math.abs
             val f = frame()
             translationX = f.centerX - f.width.toInt() / 2f; translationY = barHeight / 2f - f.height.toInt() / 2f
             alpha = (1f - f.lift).coerceIn(0f, 1f)
-        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words).drawWithCache {
+        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words, kyant = true).drawWithCache {
             val rim = Brush.verticalGradient(listOf(White.copy(alpha = .34f), White.copy(alpha = .08f)))
             val radius = CornerRadius(size.height / 2f)
             onDrawBehind {

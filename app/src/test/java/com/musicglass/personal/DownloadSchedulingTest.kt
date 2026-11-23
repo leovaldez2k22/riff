@@ -30,8 +30,8 @@ class DownloadSchedulingTest {
     private fun job(id:Int):JobInfo?=scheduler.getPendingJob(id)
     private fun events()=PlaybackEventLog(context).recent().map {it.substringAfter(' ')}.filter {it.startsWith("download_")}
 
-    @Before fun fresh() {storeField.set(null,null);scheduler.cancelAll()}
-    @After fun restore() {runCatching {YouTubeMusicProvider.shared(context).close()};storeField.set(null,null)}
+    @Before fun fresh() {resetOfflineStoreForTest();store.startupReport;scheduler.cancelAll()}
+    @After fun restore() {runCatching {YouTubeMusicProvider.shared(context).close()};resetOfflineStoreForTest()}
 
     @Test fun schedulingTheSameWorkAgainLeavesTheJobThatIsThere() {
         settings.edit().putBoolean("smart_enabled",true).commit()

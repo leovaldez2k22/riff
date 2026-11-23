@@ -64,7 +64,8 @@ internal class OkHttpStreamDataSource(private val client: OkHttpClient, private 
                 opened = true; transferStarted(dataSpec)
                 return if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else 0
             }
-            val body = try { stream?.readBytes() ?: ByteArray(0) } catch (_: IOException) { ByteArray(0) }
+            // Only the start of an error body: a host can answer an error with a body of any size.
+            val body = try { stream?.let { readAtMost(it, MAX_ERROR_BODY_BYTES) } ?: ByteArray(0) } catch (_: IOException) { ByteArray(0) }
             val headers = answer.headers.toMultimap()
             closeResponse()
             val cause = if (code == 416) DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE) else null
@@ -158,6 +159,21 @@ internal fun OkHttpConfig.sharePlaybackConnections() {
 
 /** No new request for this long: an idle connection may have been dropped by the network without a word. */
 internal const val QUIET_CONNECTIONS_MS = 2 * 60_000L
+
+/** How much of an error answer's body is kept for diagnostics. */
+internal const val MAX_ERROR_BODY_BYTES = 64 * 1024
+
+/** Up to [limit] bytes from [input]; the rest is left unread. */
+internal fun readAtMost(input: InputStream, limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream(minOf(limit, 8 * 1024)); val buffer = ByteArray(8 * 1024)
+    var left = limit
+    while (left > 0) {
+        val count = input.read(buffer, 0, minOf(buffer.size, left))
+        if (count < 0) break
+        out.write(buffer, 0, count); left -= count
+    }
+    return out.toByteArray()
+}
 
 /**
  * OkHttp's five-minute keep-alive runs on System.nanoTime, which stops in deep sleep, and it does not probe a connection

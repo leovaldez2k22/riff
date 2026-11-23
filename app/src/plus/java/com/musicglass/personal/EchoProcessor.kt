@@ -38,6 +38,8 @@ internal class PcmEcho {
     /** True while echoes may still be ringing: the delay line isn't known to be silent. */
     private var ringing = false
 
+    private var lastDelayMs = 0L
+
     fun configure(rate: Int, channelCount: Int, positionUs: Long) {
         sampleRate = rate; channels = channelCount
         this.positionUs = positionUs.toDouble(); frameUs = 1e6 / rate
@@ -45,7 +47,7 @@ internal class PcmEcho {
         high = FloatArray(channelCount); highIn = FloatArray(channelCount); low = FloatArray(channelCount)
         highCoefficient = exp(-2 * PI * 200 / rate).toFloat()
         lowCoefficient = (1 - exp(-2 * PI * 6_000 / rate)).toFloat()
-        ringing = false
+        ringing = false; lastDelayMs = 0L
     }
 
     fun process(input: ByteBuffer, output: ByteBuffer) {
@@ -56,7 +58,8 @@ internal class PcmEcho {
             positionUs += input.remaining() / (2 * channels) * frameUs
             output.put(input); return
         }
-        val delay = (((cue?.delayMs ?: 0L) * sampleRate / 1_000).toInt() * channels).coerceIn(channels, line.size)
+        val delayMs = cue?.delayMs?.also { lastDelayMs = it } ?: lastDelayMs
+        val delay = ((delayMs * sampleRate / 1_000).toInt() * channels).coerceIn(channels, line.size)
         val sendFrom = (cue?.sendFromMs ?: 0L) * 1_000.0; val cut = (cue?.cutMs ?: 0L) * 1_000.0
         while (input.hasRemaining()) {
             val at = positionUs

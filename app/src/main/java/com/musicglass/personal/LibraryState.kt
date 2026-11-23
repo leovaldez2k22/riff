@@ -25,13 +25,13 @@ internal const val HISTORY_ROW_CAP = 100_000
  * (ADR-Q03). Downloads and saved tracks keep their own stores. Call off the main thread.
  */
 internal class LibraryStateDb(context: Context, name: String? = "library-state.db") :
-    SQLiteOpenHelper(context.applicationContext, name, null, 3) {
+    SQLiteOpenHelper(context.applicationContext, name, null, 4) {
     init { setWriteAheadLoggingEnabled(true) }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE history_events(scope TEXT NOT NULL,event_id TEXT NOT NULL,media_id TEXT NOT NULL,title TEXT NOT NULL,artist TEXT NOT NULL,artwork TEXT,played_at INTEGER NOT NULL,duration_ms INTEGER,music INTEGER NOT NULL,search_text TEXT NOT NULL,PRIMARY KEY(scope,event_id))")
         db.execSQL("CREATE INDEX history_recent ON history_events(scope,played_at DESC,event_id)")
-        db.execSQL("CREATE TABLE playback_snapshots(scope TEXT PRIMARY KEY NOT NULL,payload_version INTEGER NOT NULL,payload TEXT NOT NULL,updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE playback_snapshots(scope TEXT PRIMARY KEY NOT NULL,payload_version INTEGER NOT NULL,payload TEXT NOT NULL,updated_at INTEGER NOT NULL,checkpoint TEXT,queue_revision INTEGER)")
         db.execSQL("CREATE TABLE scope_generations(scope TEXT PRIMARY KEY NOT NULL,history_epoch INTEGER NOT NULL DEFAULT 0,snapshot_epoch INTEGER NOT NULL DEFAULT 0,deletion_epoch INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE migration_runs(migration_id TEXT PRIMARY KEY NOT NULL,source_fingerprint TEXT NOT NULL,state TEXT NOT NULL,imported_count INTEGER NOT NULL,rejected_count INTEGER NOT NULL,completed_at INTEGER)")
         db.execSQL("CREATE TABLE scope_aliases(legacy_scope TEXT PRIMARY KEY NOT NULL,canonical_scope TEXT NOT NULL,verification_version INTEGER NOT NULL,state TEXT NOT NULL)")
@@ -46,6 +46,11 @@ internal class LibraryStateDb(context: Context, name: String? = "library-state.d
         if (oldVersion < 2) { encoreSchema(db); upgradedFrom1 = true }
         // Version 3 (Feature 12.4): the optional genre cache.
         if (oldVersion < 3) encoreGenreSchema(db)
+        // Version 4 (3.2.1): where the player is, apart from the queue. Old rows have neither and load as before.
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE playback_snapshots ADD COLUMN checkpoint TEXT")
+            db.execSQL("ALTER TABLE playback_snapshots ADD COLUMN queue_revision INTEGER")
+        }
     }
 
     /** True once, in the process that upgraded this database from version 1, so Encore's totals are built for the old plays. */
@@ -81,6 +86,8 @@ internal sealed interface StoreOutcome {
     data object Stale : StoreOutcome
     /** No verified owner to store under. */
     data object Unavailable : StoreOutcome
+    /** Not written: a newer save of the same thing was waiting behind it (3.2.2). */
+    data object Superseded : StoreOutcome
     /** [kind] is an error class name or a fixed word, never content. */
     data class Failed(val kind: String) : StoreOutcome
 }
@@ -226,6 +233,12 @@ internal class HistoryRepository(private val db: LibraryStateDb, private val epo
         return removed
     }
 
+    /** The video ids of [artistIds]' songs among [scope]'s plays (cache reduction, rule 7). */
+    fun artistSongs(scope: String, artistIds: List<String>): Set<String> = artistIds.flatMap { artist ->
+        db.readableDatabase.rawQuery("SELECT DISTINCT media_id FROM history_events WHERE scope=? AND artist_id=?", arrayOf(scope, artist))
+            .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+    }.filter { it.startsWith("yt:") }.map { it.removePrefix("yt:") }.toSet()
+
     /** Every owner that has plays. */
     fun scopes(): List<String> = db.readableDatabase.rawQuery("SELECT DISTINCT scope FROM history_events", null)
         .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
@@ -292,33 +305,55 @@ internal class PlaybackSnapshotRepository(private val db: LibraryStateDb, privat
     val revision: StateFlow<Int> = _revision
 
     private val available = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The queue revision whose queue this process last wrote, by owner (3.2.1). */
+    private val written = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     fun ticket(scope: String) = epochs.ticket(EpochKind.Snapshot, scope)
 
-    fun save(ticket: ScopeTicket, snapshot: PlaybackSnapshot): StoreOutcome {
+    /**
+     * Stores [snapshot] for its owner. With a [queueRevision] this process already wrote, only where the player is
+     * is written (3.2.1): a few dozen bytes whatever the queue's length. Without one, the whole queue is written.
+     */
+    fun save(ticket: ScopeTicket, snapshot: PlaybackSnapshot, queueRevision: Long? = null): StoreOutcome {
         if (ticket.scope == UNVERIFIED_SCOPE_KEY) return StoreOutcome.Unavailable
-        val payload = encodePlaybackSnapshotBounded(snapshot) ?: return StoreOutcome.Failed("too_large")
+        val scope = ticket.scope
+        val queueStored = queueRevision != null && written[scope] == queueRevision
+        // Encoded before the transaction, so the database is not held while 2,000 entries are turned into text.
+        var payload = if (queueStored) null else encodePlaybackSnapshotBounded(snapshot) ?: return StoreOutcome.Failed("too_large")
         return try {
             db.write { d ->
-                if (ticket.epoch != null && epochs.current(d, EpochKind.Snapshot, ticket.scope) != ticket.epoch) return@write StoreOutcome.Stale
+                if (ticket.epoch != null && epochs.current(d, EpochKind.Snapshot, scope) != ticket.epoch) return@write StoreOutcome.Stale
+                val now = wallTime()
+                if (payload == null) {
+                    // Matched on the revision: a row replaced since (an import, another save) takes the whole queue again.
+                    val moved = d.update("playback_snapshots", ContentValues().apply { put("checkpoint", snapshot.checkpoint().encode()); put("updated_at", now) },
+                        "scope=? AND queue_revision=?", arrayOf(scope, queueRevision.toString()))
+                    if (moved == 1) return@write StoreOutcome.Done
+                    payload = encodePlaybackSnapshotBounded(snapshot) ?: return@write StoreOutcome.Failed("too_large")
+                }
                 // A queue written by a newer build is kept aside before this build replaces it.
-                row(d, ticket.scope)?.takeIf { it.first > SNAPSHOT_VERSION }?.let { preserve(it.second, "newer") }
-                put(d, ticket.scope, payload, wallTime())
+                row(d, scope)?.takeIf { it.version > SNAPSHOT_VERSION }?.let { preserve(it.payload, "newer") }
+                put(d, scope, payload!!, now, queueRevision)
                 StoreOutcome.Done
-            }.also { if (it == StoreOutcome.Done && available.add(ticket.scope)) _revision.value++ }
+            }.also {
+                if (it != StoreOutcome.Done) return@also
+                if (queueRevision != null) written[scope] = queueRevision else written.remove(scope)
+                if (available.add(scope)) _revision.value++
+            }
         } catch (error: SQLiteException) { StoreOutcome.Failed(error::class.simpleName ?: "sqlite") }
     }
 
     fun load(scope: String): StoredSnapshot? {
-        val (version, payload, updatedAt) = db.readableDatabase.let { row(it, scope) } ?: return null
+        val (version, payload, updatedAt, checkpoint) = db.readableDatabase.let { row(it, scope) } ?: return null
         if (version > SNAPSHOT_VERSION) { event("snapshot_held reason=newer"); return null }
-        return when (val decoded = decodePlaybackSnapshotDetailed(payload)) {
+        return when (val decoded = decodePlaybackSnapshotDetailed(payload, QueueCheckpoint.decode(checkpoint))) {
             is SnapshotDecode.Ok -> StoredSnapshot(scope, decoded.snapshot, updatedAt)
             is SnapshotDecode.Newer -> { event("snapshot_held reason=newer"); null }
             is SnapshotDecode.Invalid -> {
                 // Kept once for recovery and removed from the table, so it is not parsed again on every launch.
                 preserve(payload, decoded.reason)
                 runCatching { db.write { d -> d.delete("playback_snapshots", "scope=?", arrayOf(scope)) } }
+                written.remove(scope)
                 _revision.value++
                 null
             }
@@ -331,7 +366,7 @@ internal class PlaybackSnapshotRepository(private val db: LibraryStateDb, privat
     /** The owner emptied its queue. Clears this owner only; an empty Guest queue never erases an account's queue. */
     fun clear(scope: String) {
         runCatching { db.write { d -> d.delete("playback_snapshots", "scope=?", arrayOf(scope)) } }
-        available.remove(scope)
+        available.remove(scope); written.remove(scope)
         _revision.value++
     }
 
@@ -341,7 +376,7 @@ internal class PlaybackSnapshotRepository(private val db: LibraryStateDb, privat
             db.write { d -> d.delete("playback_snapshots", "scope=?", arrayOf(scope)); epochs.advance(d, EpochKind.Snapshot, scope) }
         } catch (error: SQLiteException) { return StoreOutcome.Failed(error::class.simpleName ?: "sqlite") }
         epochs.committed(EpochKind.Snapshot, scope, epoch)
-        available.remove(scope)
+        available.remove(scope); written.remove(scope)
         _revision.value++
         return StoreOutcome.Done
     }
@@ -355,14 +390,17 @@ internal class PlaybackSnapshotRepository(private val db: LibraryStateDb, privat
 
     fun changed() { _revision.value++ }
 
-    private fun row(db: SQLiteDatabase, scope: String): Triple<Int, String, Long>? =
-        db.query("playback_snapshots", arrayOf("payload_version", "payload", "updated_at"), "scope=?", arrayOf(scope), null, null, null).use { c ->
-            if (c.moveToFirst()) Triple(c.getInt(0), c.getString(1), c.getLong(2)) else null
+    private data class SnapshotRow(val version: Int, val payload: String, val updatedAt: Long, val checkpoint: String?)
+    private fun row(db: SQLiteDatabase, scope: String): SnapshotRow? =
+        db.query("playback_snapshots", arrayOf("payload_version", "payload", "updated_at", "checkpoint"), "scope=?", arrayOf(scope), null, null, null).use { c ->
+            if (c.moveToFirst()) SnapshotRow(c.getInt(0), c.getString(1), c.getLong(2), if (c.isNull(3)) null else c.getString(3)) else null
         }
 
-    private fun put(db: SQLiteDatabase, scope: String, payload: String, updatedAt: Long) {
+    /** The whole queue; replacing the row also drops any checkpoint written for an earlier queue. */
+    private fun put(db: SQLiteDatabase, scope: String, payload: String, updatedAt: Long, queueRevision: Long? = null) {
         db.insertWithOnConflict("playback_snapshots", null, ContentValues().apply {
             put("scope", scope); put("payload_version", SNAPSHOT_VERSION); put("payload", payload); put("updated_at", updatedAt)
+            if (queueRevision != null) put("queue_revision", queueRevision)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 

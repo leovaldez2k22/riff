@@ -5,6 +5,13 @@ import androidx.core.content.edit
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -15,6 +22,7 @@ import org.json.JSONObject
 internal fun mergeCollectionScope(context: Context, from: String, to: String): Boolean {
     if (from == to) return false
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
+    LocalCollections.flush(prefs)
     val names = listOf("online_favorites" to 200, "online_playlist" to 200, "online_history" to 50)
     val merged = prefs.edit(); var found = false
     for ((name, limit) in names) {
@@ -35,6 +43,8 @@ internal fun mergeCollectionScope(context: Context, from: String, to: String): B
     return true
 }
 
+/** Compiled once (3.4.2), not once per saved song per read. */
+private val COLLECTION_ID = PLAYABLE_ID
 private val SCOPED_COLLECTIONS = listOf("online_favorites", "online_playlist", "online_history")
 /** How many tracks each saved list holds at most. */
 internal val COLLECTION_LIMITS = mapOf("online_favorites" to 200, "online_playlist" to 200, "online_history" to 50)
@@ -46,7 +56,7 @@ internal fun storedCollection(context: Context, owner: String, name: String): Li
     (0 until array.length()).mapNotNull { index ->
         val item = array.optJSONObject(index) ?: return@mapNotNull null
         val id = item.optString("id")
-        if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return@mapNotNull null
+        if (!id.matches(COLLECTION_ID)) return@mapNotNull null
         ProviderTrack(id, item.optString("title"), item.optString("artist"), item.optString("artwork").takeIf { it.startsWith("https://") },
             isLive = item.optBoolean("live", false), isMusic = item.optBoolean("music", true))
     }
@@ -63,6 +73,7 @@ internal data class CollectionImport(val saved: Int, val recents: Int, val prese
 @android.annotation.SuppressLint("UseKtx") // The result of commit() is reported; the KTX form discards it.
 internal fun addToCollections(context: Context, additions: Map<String, Map<String, List<ProviderTrack>>>): CollectionImport? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
+    LocalCollections.flush(prefs)
     val editor = prefs.edit(); var saved = 0; var recents = 0; var present = 0; var full = 0
     for ((owner, lists) in additions) for ((name, tracks) in lists) {
         val limit = COLLECTION_LIMITS[name] ?: continue
@@ -96,6 +107,7 @@ internal fun savedCollectionCount(context: Context, owner: String): Int {
 internal fun clearCollectionRecents(context: Context, owner: String): Int? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     val key = "account_${owner}_online_history"
+    LocalCollections.forget(listOf(key))
     val count = storedCount(prefs, key)
     return if (prefs.edit().remove(key).commit()) count else null
 }
@@ -104,6 +116,7 @@ internal fun clearCollectionRecents(context: Context, owner: String): Int? {
 internal fun clearCollectionScope(context: Context, owner: String): Int? {
     val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     val keys = SCOPED_COLLECTIONS.map { "account_${owner}_$it" }
+    LocalCollections.forget(keys)
     val count = keys.sumOf { storedCount(prefs, it) }
     val editor = prefs.edit(); keys.forEach(editor::remove)
     return if (editor.commit()) count else null
@@ -124,12 +137,12 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         private set
     private fun accountKey(key: String): String? = accountScope?.let { "account_${it}_$key" }
 
-    private fun readProvider(key: String): List<ProviderTrack> = runCatching {
+    private fun readProvider(key: String): List<ProviderTrack> = pending[key] ?: runCatching {
         val array = JSONArray(prefs.getString(key, "[]"))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             val id = item.optString("id")
-            if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return@mapNotNull null
+            if (!id.matches(COLLECTION_ID)) return@mapNotNull null
             ProviderTrack(id, item.optString("title"), item.optString("artist"),
                 item.optString("artwork").takeIf { it.startsWith("https://") } ?: providerArtworkUrl(id),
                 isLive = item.optBoolean("live", false), isMusic = item.optBoolean("music", true))
@@ -138,15 +151,25 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
     private fun readScopedProvider(key: String): List<ProviderTrack> =
         accountKey(key)?.let(::readProvider).orEmpty()
 
+    /**
+     * Encoded and stored on the lists' own thread (3.4.2), in the order asked. Until it is stored, a read of the same
+     * list answers with what was asked for, so a refresh in between never brings back the older list.
+     */
     private fun saveProvider(key: String, tracks: List<ProviderTrack>) {
         val scopedKey = accountKey(key) ?: return
-        val array = JSONArray()
-        tracks.take(200).forEach { track ->
-            array.put(JSONObject().put("id", track.videoId)
-                .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
-                .put("live", track.isLive).put("music", track.isMusic))
+        val copy = tracks.take(200)
+        synchronized(pending) { pending[scopedKey] = copy }
+        writer.launch {
+            // A newer save of the same list, or a deletion, came first: this one is not written.
+            if (pending[scopedKey] !== copy) return@launch
+            val array = JSONArray()
+            copy.forEach { track ->
+                array.put(JSONObject().put("id", track.videoId)
+                    .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
+                    .put("live", track.isLive).put("music", track.isMusic))
+            }
+            synchronized(pending) { if (pending[scopedKey] === copy) { prefs.edit().putString(scopedKey, array.toString()).apply(); pending.remove(scopedKey) } }
         }
-        prefs.edit().putString(scopedKey, array.toString()).apply()
     }
 
     fun bindAccountScope(scope: String?) {
@@ -171,19 +194,40 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         onlineFavorites = (onlineFavorites + legacyFavorites).distinctBy(ProviderTrack::videoId)
         onlinePlaylist = (onlinePlaylist + legacyPlaylist).distinctBy(ProviderTrack::videoId)
         onlineHistory = (onlineHistory + legacyHistory).distinctBy(ProviderTrack::videoId).take(50)
-        saveProvider("online_favorites", onlineFavorites)
-        saveProvider("online_playlist", onlinePlaylist)
-        saveProvider("online_history", onlineHistory)
+        // Store the merged scoped lists synchronously before removing the legacy keys so a process kill cannot drop them.
+        val editor = prefs.edit()
+        val scoped = listOf("online_favorites" to onlineFavorites, "online_playlist" to onlinePlaylist, "online_history" to onlineHistory)
+        synchronized(pending) {
+            scoped.forEach { (name, tracks) ->
+                val scopedKey = accountKey(name) ?: return@forEach
+                pending.remove(scopedKey)
+                editor.putString(scopedKey, encodeTracks(tracks.take(200)))
+            }
+            if (!editor.commit()) return false
+        }
         prefs.edit().remove("online_favorites").remove("online_playlist")
             .remove("online_history").apply()
         return true
     }
 
-    fun refresh() {
-        historyEnabled = prefs.getBoolean("history_enabled", true)
-        onlineFavorites = readScopedProvider("online_favorites")
-        onlinePlaylist = readScopedProvider("online_playlist")
-        onlineHistory = readScopedProvider("online_history")
+    private class Loaded(val historyEnabled: Boolean, val favorites: List<ProviderTrack>, val playlist: List<ProviderTrack>, val history: List<ProviderTrack>)
+    private fun load() = Loaded(prefs.getBoolean("history_enabled", true), readScopedProvider("online_favorites"),
+        readScopedProvider("online_playlist"), readScopedProvider("online_history"))
+    private fun publish(loaded: Loaded) {
+        historyEnabled = loaded.historyEnabled
+        onlineFavorites = loaded.favorites; onlinePlaylist = loaded.playlist; onlineHistory = loaded.history
+    }
+
+    /**
+     * Reads the lists again. Only where storage can differ from memory (3.4.2): start-up, an account change, a
+     * restore, an import or a deletion. This process is the lists' only other writer and keeps them in memory.
+     */
+    fun refresh() = publish(load())
+    /** As [refresh], read on the lists' own thread; dropped if the account changed meanwhile. */
+    suspend fun reload() {
+        val scope = accountScope
+        val loaded = withContext(disk) { load() }
+        if (scope == accountScope) publish(loaded)
     }
     fun updateHistoryPreference(enabled: Boolean) {
         historyEnabled = enabled
@@ -198,5 +242,31 @@ internal class LocalCollections(context: Context, initialAccountScope: String? =
         if (accountScope == null || !historyEnabled) return
         onlineHistory = (listOf(track) + onlineHistory.filterNot { it.videoId == track.videoId }).take(50)
         saveProvider("online_history", onlineHistory)
+    }
+
+    internal companion object {
+        internal fun encodeTracks(tracks: List<ProviderTrack>): String {
+            val array = JSONArray()
+            tracks.forEach { track ->
+                array.put(JSONObject().put("id", track.videoId)
+                    .put("title", track.title.take(180)).put("artist", track.artist.take(180)).put("artwork", track.artworkUrl)
+                    .put("live", track.isLive).put("music", track.isMusic))
+            }
+            return array.toString()
+        }
+        /** Drains in-flight async saves synchronously into [prefs] before a direct read-modify-write. */
+        fun flush(prefs: android.content.SharedPreferences) = synchronized(pending) {
+            if (pending.isEmpty()) return@synchronized
+            val editor = prefs.edit()
+            pending.forEach { (key, tracks) -> editor.putString(key, encodeTracks(tracks)) }
+            if (editor.commit()) pending.clear()
+        }
+        /** Drops saves of [keys] not stored yet; call before removing them, so a save in flight cannot bring them back. */
+        fun forget(keys: Collection<String>) = synchronized(pending) { keys.forEach(pending::remove) }
+        /** One thread for the lists' reads and writes, so a write is never overtaken by an earlier one. */
+        private val disk = Executors.newSingleThreadExecutor { Thread(it, "collections-disk").apply { isDaemon = true } }.asCoroutineDispatcher()
+        private val writer = CoroutineScope(SupervisorJob() + disk)
+        /** Lists asked to be stored and not stored yet, by preference key; shared, as every instance writes the same file. */
+        private val pending = ConcurrentHashMap<String, List<ProviderTrack>>()
     }
 }

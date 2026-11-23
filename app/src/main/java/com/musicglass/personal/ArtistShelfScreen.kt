@@ -78,6 +78,8 @@ internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.Artis
 
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     fun open(card: ProviderHomeCard) = openCatalogCard(model, card) { scope.launch { playRealTrack(provider, playback, it, onNotice) } }
+    // 5.3.2: keyed by each card's own id, so a page that arrives later does not re-key the cards above it.
+    val keys = remember(cards) { occurrenceKeys(cards) { it.key() } }
     LazyVerticalGrid(GridCells.Adaptive(RiffGrid.cell), state = grid,
         modifier = Modifier.fillMaxSize().testTag("artist_shelf_grid"),
         contentPadding = PaddingValues(start = RiffSpace.screenEdge, end = RiffSpace.screenEdge,
@@ -85,7 +87,7 @@ internal fun ArtistShelfScreen(model: ShellModel, bottom: Dp, route: Route.Artis
         horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
         item(span = { GridItemSpan(maxLineSpan) }) { BackHeading(route.title, model::back) }
-        itemsIndexed(cards, key = { index, card -> "$index:${card.key()}" }) { _, card ->
+        itemsIndexed(cards, key = { index, _ -> keys[index] }, contentType = { _, _ -> "card" }) { _, card ->
             Column(Modifier.cardPeek(card, RiffRadius.card) { open(card) }.testTag("artist_shelf_card")) {
                 CatalogArtwork(card.artworkUrl, card.key(), Modifier.fillMaxWidth()
                     .aspectRatio(if (card.kind == CatalogKind.Song) 16f / 9f else 1f).clip(RoundedCornerShape(RiffRadius.card)))

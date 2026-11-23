@@ -203,7 +203,7 @@ internal fun earlierDataSummary(earlier: UnassignedInventory): String {
     val blocked = never.revision.let { never.entries(scopeKey) }
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.settings), model::back) }
-        item { ScreenTitle(string(R.string.not_interested), string(R.string.riff_hides_these_from_home_and_autoplay)) }
+        item { ScreenTitle(string(R.string.not_interested)) }
         if (entries.isEmpty()) item { Text(string(R.string.nothing_hidden_use_not_interested_in_a), color = Muted) }
         items(entries, key = { it.key }) { entry ->
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("not_interested_row"), verticalAlignment = Alignment.CenterVertically) {
@@ -222,10 +222,6 @@ internal fun earlierDataSummary(earlier: UnassignedInventory): String {
                 TextButton({ uiHaptic(HapticCue.Confirm); scope.launch { undoNotInterested(context, provider, entry, onNotice) } },
                     modifier = Modifier.testTag("not_interested_undo")) { Text(string(R.string.undo), color = Pink) }
             }
-        }
-        if (entries.isNotEmpty()) item {
-            Text(string(R.string.youtube_music_keeps_its_own_record_of), color = Muted, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp))
         }
         neverPlayItems(blocked) { entry -> toggleNeverPlay(context, playback, entry, onNotice) }
     }

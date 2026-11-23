@@ -10,6 +10,17 @@ class SearchBestSongTest {
     private val stars = song("ats", "All the Stars", "Kendrick Lamar & SZA")
     private val cover = song("cover", "All the Stars (cover)", "Someone")
 
+    @Test fun theSongsRequestIsSkippedOnlyWhenAllAlreadyShowsTheSongItself() {
+        // 5.6.2: the exact song first (or behind the exactly named artist) needs no second request.
+        assertEquals(true, hasStrongSongMatch(listOf(stars, cover), "all the stars"))
+        assertEquals(true, hasStrongSongMatch(listOf(artist("Waterloo"), song("w", "Waterloo", "ABBA")), "waterloo"))
+        assertEquals(true, hasStrongSongMatch(listOf(song("w", "Waterloo", "ABBA")), "waterloo abba"))
+        // A cover that only contains the words, an empty answer and a song in third place still ask.
+        assertEquals(false, hasStrongSongMatch(listOf(cover, stars), "all the stars"))
+        assertEquals(false, hasStrongSongMatch(emptyList(), "all the stars"))
+        assertEquals(false, hasStrongSongMatch(listOf(artist("Other"), cover, stars), "all the stars"))
+    }
+
     @Test fun theSongMissingFromAllGoesFirst() {
         val all = listOf(cover, song("x", "Stars", "Other"))
         assertEquals(listOf("ats", "cover", "x"), searchWithBestSong(all, listOf(stars), "all the stars").map { it.videoId })

@@ -74,7 +74,6 @@ internal fun PlaybackSpeedDialog(playback: PlaybackGateway, onDismiss: () -> Uni
                         modifier = Modifier.testTag("playback_speed_${chip}"))
                 }
             }
-            Text(string(R.string.speed_remembered_for_episodes), color = Muted, fontSize = RiffType.detail)
         }
     }, confirmButton = { TextButton({ uiHaptic(); onDismiss() }) { Text(string(R.string.done)) } })
 }

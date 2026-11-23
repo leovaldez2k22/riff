@@ -30,7 +30,7 @@ internal fun decodeSpeedDialPins(json: String?): List<ProviderHomeCard> = runCat
     } }
 }.getOrDefault(emptyList()).distinctBy { it.key() }.take(SPEED_DIAL_PIN_LIMIT)
 
-private val PIN_VIDEO = Regex("[A-Za-z0-9_-]{11}")
+private val PIN_VIDEO = PLAYABLE_ID
 private val PIN_PAGE = Regex("[A-Za-z0-9_-]{1,128}")
 private val PIN_ID = Regex("[A-Za-z0-9_-]{1,64}")
 

@@ -94,7 +94,6 @@ private data class ProfilePreview(val fit: AutoEqFit, val target: FloatArray? = 
             Text(string(R.string.autoeq_applied, applied, "%.1f".format(java.util.Locale.ROOT, HeadphoneProfile.errorDb(context))), color = Muted,
                 fontSize = RiffType.detail, modifier = Modifier.testTag("headphone_profile_applied"))
         }
-        Text(string(R.string.autoeq_help), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
         OutlinedTextField(query, { query = it.take(80) }, singleLine = true, shape = RoundedCornerShape(RiffHeadphoneProfile.field),
             label = { Text(string(R.string.autoeq_search), fontSize = RiffType.detail) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, tint = White.copy(alpha = .65f)) },
@@ -130,8 +129,6 @@ private data class ProfilePreview(val fit: AutoEqFit, val target: FloatArray? = 
                 shown.entry?.let { Text(string(R.string.autoeq_measured_by, it.source, it.rig), color = Muted, fontSize = RiffType.detail) }
                 FitPreview(shown.target, eqCurve(eqSections(EqualizerConfig(enabled = true, mode = EqMode.Manual, manual = fit.gains))))
                 Text(fitQualityLabel(fit), color = if (fit.quality == FitQuality.Poor) Pink else White, modifier = Modifier.testTag("headphone_profile_fit"))
-                Text(string(if (shown.target != null) R.string.autoeq_preview_help else R.string.autoeq_preview_help_bundled), color = Muted,
-                    fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
                 if (shown.skipped > 0) Text(quantity(R.plurals.n_autoeq_skipped, shown.skipped), color = Muted, fontSize = RiffType.detail)
             } },
             confirmButton = { TextButton({ uiHaptic(HapticCue.Confirm); change(HeadphoneProfile.apply(context, fit, config)); preview = null; revision++ },

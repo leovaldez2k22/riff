@@ -75,12 +75,27 @@ class TokenParityContractTest {
     private fun names(text:String)=Regex("""(?m)^(?:internal object|internal fun|\s+val) (\w+)""").findAll(text)
         .map { it.groupValues[1] }.toList()
 
+    /** The objects the generator leaves to `ui/glass/RiffGlassTokens.kt` (desktop/build.gradle.kts, `desktopOwned`). */
+    private val desktopOwned=listOf("RiffLiquidSwitch","RiffLiquidTabs","RiffLiquidSlider")
+    private fun withoutDesktopOwned(text:String)=desktopOwned.fold(text){ acc,name ->
+        Regex("(?s)(/\\*\\*(?:(?!\\*/).)*\\*/\\n)?internal object $name \\{[^{}]*\\}\\n?").replace(acc,"") }
+    private fun objectBody(text:String,name:String)=Regex("(?s)internal object $name \\{([^{}]*)\\}").find(text)?.groupValues?.get(1)
+
     @Test fun generatedTokensHaveEveryAndroidToken() {
         val end=android.lastIndexOf("/**",android.indexOf(" * The one theme"))
-        val canonical=android.substring(android.indexOf("internal object RiffSpace"),end)+android.substring(android.indexOf("internal object RiffContrast"))
-        assertEquals(names(canonical),names(generated))
-        assertTrue(generated.contains(android.substring(android.indexOf("internal object RiffSpace"),end).trim()))
-        assertTrue(generated.contains(android.substring(android.indexOf("internal object RiffContrast")).trim()))
+        val first=withoutDesktopOwned(android.substring(android.indexOf("internal object RiffSpace"),end).trim())
+        val second=withoutDesktopOwned(android.substring(android.indexOf("internal object RiffContrast")).trim())
+        assertEquals(names(first+"\n\n"+second),names(generated))
+        assertTrue(generated.contains(first))
+        assertTrue(generated.contains(second))
+        // Each object the desktop owns still has every token the phone's object has (it may add its own).
+        val own=File("src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlassTokens.kt").readText().replace("\r\n","\n")
+        for (name in desktopOwned) {
+            val phone=objectBody(android,name) ?: continue
+            val desktop=assertNotNull(objectBody(own,name),"$name is left out of the generated tokens but not declared by the desktop")
+            val missing=names(phone)-names(desktop).toSet()
+            assertTrue(missing.isEmpty(),"$name lacks the phone's $missing")
+        }
         assertTrue(generated.lines().any { it=="package com.musicglass.desktop" })
         assertFalse(Regex("(?m)^import android\\.").containsMatchIn(generated))
         assertFalse(generated.contains("RiffTheme"))

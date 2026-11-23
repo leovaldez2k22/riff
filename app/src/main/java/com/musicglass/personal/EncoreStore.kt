@@ -175,8 +175,16 @@ internal class EncoreListening(private val write: (scope: String, eventId: Strin
     }
 }
 
-/** Feature 12: how a play ended, from why the player moved on. */
-internal fun encoreEndedBy(transitionReason: Int): Int = when (transitionReason) {
-    androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO, androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EncoreEnded.FINISHED
+/** Feature 12: how a play ended, from why the player moved on (and whether Crossfade/Automix/Skip-silence advanced it). */
+internal fun encoreEndedBy(transitionReason: Int, automaticAdvance: Boolean = false): Int = when {
+    automaticAdvance -> EncoreEnded.FINISHED
+    transitionReason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+        transitionReason == androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> EncoreEnded.FINISHED
     else -> EncoreEnded.SKIPPED
+}
+
+/** M3 H15: serializes record, addListened and markEnded writes off the main thread, outliving serviceScope.cancel(). */
+internal object EncoreWriter {
+    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "riff-encore").apply { isDaemon = true } }
+    fun post(block: () -> Unit) { executor.execute { runCatching(block) } }
 }

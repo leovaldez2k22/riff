@@ -19,7 +19,7 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 
 internal data class PlaybackUiState(
-    val sleepDeadlineMs:Long=0,
+    val sleepDeadlineMs:Long=0,val sleepSongsLeft:Int=0,
     /** Feature 15: the player's speed, 1 normally. */
     val speed:Float=1f,
     /** Feature 23: the player's pitch as a ratio, 1 normally; [remote] while a speaker plays (Cast). */
@@ -49,11 +49,17 @@ internal data class PlaybackUiState(
     val playback: PlaybackState = PlaybackState(),
 )
 
-internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="")
+internal data class QueueEntry(val mediaId: String, val title: String, val artist: String, val artworkUrl: String? = null,val queueId:String="",
+    /** Its length when known; null for a song YouTube Music listed without one (13 Nov, the queue's time left). */
+    val durationMs: Long? = null,
+    /** Autoplay added it; the user did not choose it. */
+    val automatic: Boolean = false)
 
 internal interface PlaybackGateway {
     val state: PlaybackUiState
     val positionMs: Long
+    /** How far the current song has loaded, in its own time (13 Nov, the seek bar's loaded layer). */
+    val bufferedMs: Long get() = 0L
     fun currentPositionMs(): Long = positionMs
     fun toggle()
     fun setSleepTimer(minutes:Int)
@@ -65,6 +71,8 @@ internal interface PlaybackGateway {
     fun setPitchSteps(steps:Int) {}
     /** Q18-096: the open queue reached its last song; asks for more recommendations. */
     fun loadMoreQueue() {}
+    /** Owner, 13 Nov: a fresh batch in place of the songs autoplay added after the current one. */
+    fun refreshSuggestions() {}
     /** The whole queue in a new order, around the song playing. */
     fun reshuffleQueue() {}
     /** Feature 18 (Riff+): the entries put to play next, which keep their place in a new order; null with no player. */
@@ -92,6 +100,11 @@ internal interface PlaybackGateway {
     fun restoreAudio(track:ProviderTrack,position:Long)
     fun playAlbum(tracks: List<ProviderTrack>, index: Int)
     fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean=false)
+    /** Wi-Fi sync handoff: [playCollection] from [positionMs] into the chosen song, with the other device's repeat mode. */
+    fun playHandoff(tracks:List<ProviderTrack>,index:Int,title:String,positionMs:Long,shuffle:Boolean,repeat:Int) {playCollection(tracks,index,title,shuffle)}
+    /** 4.3.2: plays from a collection's loaded part; returns the id [appendToCollection] names. Without support, a plain play. */
+    fun playGrowingCollection(tracks:List<ProviderTrack>,index:Int,title:String):String {playCollection(tracks,index,title);return ""}
+    fun appendToCollection(request:String,tracks:List<ProviderTrack>) {}
     fun stageLive(track:ProviderTrack)
     fun replaceProvider(track:ProviderTrack,stream:ProviderStream,position:Long)
     fun attachVideo(surface:android.view.SurfaceView?)
@@ -125,6 +138,13 @@ internal class MusicPlaybackGateway(context: Context,
     private var controller: MediaController? = null
     private var videoSurface:android.view.SurfaceView?=null
     private var commandError: PlaybackFailure? = null
+        set(value) { if (field != value) stale = true; field = value }
+    /**
+     * Something the state is built from changed without a player event or a refresh of its own following (3.4.3), so
+     * the next tick rebuilds the state. Player and session-extras changes refresh at once through their listeners.
+     */
+    private var stale = true
+    private var quietTicks = 0
     // What the user last pressed, so a queue still being prepared does not start playing after a pause.
     private var transportSequence = 0L
     private var transportPlay = true
@@ -136,22 +156,53 @@ internal class MusicPlaybackGateway(context: Context,
     override var state by mutableStateOf(PlaybackUiState())
         private set
     override var positionMs by mutableLongStateOf(0L)
+    override var bufferedMs by mutableLongStateOf(0L)
         private set
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = refresh()
+        override fun onEvents(player: Player, events: Player.Events) {
+            // Queue rows are rebuilt only when the queue or a song's details changed (3.1.2); a crossfade's volume
+            // steps, a pause or a seek leave them as they are.
+            refresh(readQueue = events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED))
+            retick()
+        }
     }
     private val ticker = object : Runnable {
         override fun run() {
-            refresh(readQueue = false)
-            handler.postDelayed(this, 500L)
+            tick()
+            if (ticking()) handler.postDelayed(this, 500L)
         }
+    }
+
+    /**
+     * The common tick only moves the position: nothing else changed unless a listener said so, and those refresh at
+     * once. A full rebuild still runs every [FULL_REFRESH_TICKS] ticks for what changes with time alone (a live
+     * stream's growing duration, a buffering state with no event of its own).
+     */
+    /**
+     * The ticker runs only while the app is on screen and the position moves (3.4.1): in the background or paused it
+     * stops, and the next player event or return to the foreground starts it again.
+     */
+    private fun ticking() = foreground && controller?.let { it.isPlaying || (it.playWhenReady && it.playbackState == Player.STATE_BUFFERING) } == true
+    /** Whether a tick is waiting; for tests. */
+    internal val tickScheduled get() = handler.hasCallbacks(ticker)
+    private fun retick() {
+        if (!ticking()) handler.removeCallbacks(ticker)
+        // Only when none is waiting: events can come many times a second (a blend's volume steps) and must not keep
+        // pushing the next tick away.
+        else if (!handler.hasCallbacks(ticker)) handler.postDelayed(ticker, 500L)
+    }
+
+    private fun tick() {
+        val player = controller ?: return
+        if (stale || ++quietTicks >= FULL_REFRESH_TICKS) refresh(readQueue = false)
+        else { positionMs = player.currentPosition.coerceAtLeast(0); bufferedMs = player.bufferedPosition.coerceAtLeast(0) }
     }
 
     init { connect() }
 
     /** All connection state belongs to the main thread, just like MediaController itself. */
-    fun foregrounded() { foreground = true; connect() }
-    fun backgrounded() { foreground = false }
+    fun foregrounded() { foreground = true; connect(); refresh(readQueue = false); retick() }
+    fun backgrounded() { foreground = false; handler.removeCallbacks(ticker) }
 
     private fun disconnect() {
         handler.removeCallbacks(ticker)
@@ -197,7 +248,7 @@ internal class MusicPlaybackGateway(context: Context,
                 refresh()
                 while (pending.isNotEmpty() && connected.isConnected) pending.removeFirst().invoke(connected)
                 handler.removeCallbacks(ticker)
-                handler.post(ticker)
+                retick()
             } catch (error: Exception) {
                 disconnect()
                 // The user is told this failed, so it must not start by surprise when a later return reconnects.
@@ -220,8 +271,9 @@ internal class MusicPlaybackGateway(context: Context,
             status = if (state.playback.status == PlaybackStatus.Idle) PlaybackStatus.Idle else PlaybackStatus.Failed))
     }
     /** The entry's own identifier; an item without one falls back to the window identity. */
+    private val window = androidx.media3.common.Timeline.Window()
     private fun entryKey(player: Player, index: Int): String = player.getMediaItemAt(index).entryId().ifBlank {
-        player.currentTimeline.getWindow(index, androidx.media3.common.Timeline.Window()).uid.toString() }
+        player.currentTimeline.getWindow(index, window).uid.toString() }
     /**
      * The position in the player of the entry the user acted on. [shown] is its position in the queue
      * as displayed, which can be behind the player's; null when that entry is no longer queued.
@@ -234,6 +286,7 @@ internal class MusicPlaybackGateway(context: Context,
     }
     private fun refresh(readQueue: Boolean = true) {
         val player = controller ?: return
+        stale = false; quietTicks = 0
         val embedded = embeddedId != null && embeddedId == player.currentMediaItem?.mediaId
         val extras = player.sessionExtras
         // A player failure is described by the service, which decides whether it is retried (Q07).
@@ -257,7 +310,7 @@ internal class MusicPlaybackGateway(context: Context,
         )
         val updated = PlaybackUiState(
             playback = typed,
-            sleepDeadlineMs=player.sessionExtras.getLong("sleepDeadlineMs"),
+            sleepDeadlineMs=player.sessionExtras.getLong("sleepDeadlineMs"),sleepSongsLeft=player.sessionExtras.getInt("sleepSongsLeft"),
             speed=player.playbackParameters.speed,
             pitch=player.playbackParameters.pitch,
             remote=player.deviceInfo.playbackType==androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_REMOTE,
@@ -295,10 +348,12 @@ internal class MusicPlaybackGateway(context: Context,
             queue = if (!readQueue) state.queue else (0 until player.mediaItemCount).map { index ->
                 val item = player.getMediaItemAt(index)
                 QueueEntry(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(),
-                    item.mediaMetadata.artist?.toString().orEmpty(),item.mediaMetadata.artworkUri?.toString(),entryKey(player,index))
+                    item.mediaMetadata.artist?.toString().orEmpty(),item.mediaMetadata.artworkUri?.toString(),entryKey(player,index),
+                    item.mediaMetadata.durationMs?.takeIf { it > 0 },item.mediaMetadata.extras?.getBoolean(AUTOMATIC)==true)
             },
         )
         positionMs = updated.positionMs
+        bufferedMs = player.bufferedPosition.coerceAtLeast(0)
         // Position ticks must not invalidate metadata, artwork, queue, and chrome.
         if (updated.copy(positionMs = state.positionMs) != state) state = updated
     }
@@ -348,6 +403,7 @@ internal class MusicPlaybackGateway(context: Context,
         return result?.takeIf { it.resultCode == SessionResult.RESULT_SUCCESS }?.extras
     }
     override fun loadMoreQueue() = withPlayer {it.sendCustomCommand(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
+    override fun refreshSuggestions() = withPlayer {it.sendCustomCommand(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY),Bundle.EMPTY)}
     override fun reshuffleQueue() = withPlayer {it.sendCustomCommand(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY),Bundle.EMPTY)}
     override fun setSleepTimer(minutes:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("minutes",minutes)})}
     override fun setSleepTimerSongs(songs:Int) = withPlayer {it.sendCustomCommand(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY),Bundle().apply {putInt("songs",songs)})}
@@ -413,6 +469,17 @@ internal class MusicPlaybackGateway(context: Context,
     override fun stageLive(track:ProviderTrack) {embeddedId="yt:${track.videoId}";embeddedPlaying=false;refresh();sendCatalogQueue(listOf(track),0,false);onLivePlay?.invoke(track)}
     override fun playAlbum(tracks: List<ProviderTrack>, index: Int)=sendCatalogQueue(tracks,index,true)
     override fun playCollection(tracks:List<ProviderTrack>,index:Int,title:String,shuffle:Boolean) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle)}
+    override fun playHandoff(tracks:List<ProviderTrack>,index:Int,title:String,positionMs:Long,shuffle:Boolean,repeat:Int) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(tracks,index,true,title,shuffle,start=positionMs to repeat)}
+    /**
+     * 4.3.2: plays a collection from its loaded part while later pages still load. Returns the request's id, which
+     * [appendToCollection] names so the rest joins only the queue this request installed.
+     */
+    override fun playGrowingCollection(tracks:List<ProviderTrack>,index:Int,title:String):String {
+        embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false
+        return java.util.UUID.randomUUID().toString().also {sendCatalogQueue(tracks,index,true,title,growing=it)}
+    }
+    /** The rest of a growing collection, added at the end; the service drops it if the queue has changed hands. */
+    override fun appendToCollection(request:String,tracks:List<ProviderTrack>) {if(tracks.isNotEmpty()) sendCatalogQueue(tracks,0,false,appendTo=request)}
     override fun playSong(track:ProviderTrack) {embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false;sendCatalogQueue(listOf(track),0,true,automatic=true)}
     fun enqueueSong(track:ProviderTrack) {sendCatalogQueue(listOf(track),0,true,enqueueNext=true)}
     /** Feature 22: several songs to play next, in this order, in one request. */
@@ -431,9 +498,9 @@ internal class MusicPlaybackGateway(context: Context,
     // One lane, so requests reach the service in the order the user made them.
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val requestLane=dependencies.dispatchers.io.limitedParallelism(1)
-    private fun sendCatalogQueue(tracks:List<ProviderTrack>,index:Int,autoplay:Boolean,title:String="",shuffle:Boolean=false,automatic:Boolean=false,replacePosition:Long?=null,enqueueNext:Boolean?=null,insertAt:Int?=null) {
+    private fun sendCatalogQueue(tracks:List<ProviderTrack>,index:Int,autoplay:Boolean,title:String="",shuffle:Boolean=false,automatic:Boolean=false,replacePosition:Long?=null,enqueueNext:Boolean?=null,insertAt:Int?=null,growing:String?=null,appendTo:String?=null,start:Pair<Long,Int>?=null) {
         if(tracks.isEmpty() || index !in tracks.indices || tracks.size>2000) {commandError=PlaybackFailure(PlaybackFailureKind.CollectionInvalid);return}
-        val replaces=replacePosition==null && enqueueNext==null
+        val replaces=replacePosition==null && enqueueNext==null && appendTo==null
         val generation=if(replaces) ++replaceSequence else replaceSequence
         val owner=YouTubeMusicProvider.shared(appContext).session.value
         val pressed=transportSequence
@@ -442,20 +509,23 @@ internal class MusicPlaybackGateway(context: Context,
         if(replaces) {PerfTrace.began("queue_prepare");if(autoplay) PerfTrace.began("first_audio")}
         catalogScope.launch {
             val file=java.io.File(appContext.cacheDir,"queue-request-${java.util.UUID.randomUUID()}.json").also { queueRequests.add(it) }
+            // 4.6.4: a small queue (a one-song tap, an album) travels in the command itself; only a large one is a file.
+            var inline:String?=null
             try {
                 kotlinx.coroutines.withContext(requestLane) { StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueEncode, StartupDiagnostics.Kind.Ui) { PerfTrace.block("queue_io_encode") {
-                    val items=tracks.map {t->SavedQueueItem("yt:${t.videoId}",t.title.take(180),t.artist.take(180),t.artworkUrl,t.album.take(180),t.artistId,t.albumId,t.isLive,music=t.isMusic)}
+                    val items=tracks.map {t->SavedQueueItem("yt:${t.videoId}",t.title.take(180),t.artist.take(180),t.artworkUrl,t.album.take(180),t.artistId,t.albumId,t.isLive,music=t.isMusic,durationMs=t.durationMs?:0)}
                     // Checked before anything is sent: the service refuses a larger request.
                     val payload=encodePlaybackSnapshotBounded(PlaybackSnapshot(items,index,0,shuffle,collectionTitle=title.take(180)))?:return@block false
-                    file.writeText(payload);true
+                    if(payload.length<=INLINE_QUEUE_CHARS) inline=payload else file.writeText(payload);true
                 } } }.let {fits->if(!fits) {deleteQueueRequest(file);commandError=PlaybackFailure(PlaybackFailureKind.CollectionTooLarge);refresh();return@launch}}
+                if(inline!=null) queueRequests.remove(file)
                 if(generation!=replaceSequence) {deleteQueueRequest(file);return@launch}
                 // Pause pressed while the queue was being prepared: load it, but do not start it.
                 withPlayer {player->
                     if (generation != replaceSequence) { deleteQueueRequest(file); return@withPlayer }
                     val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
                     commandError=null
-                    val args=Bundle().apply {putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)}}
+                    val args=Bundle().apply {inline?.let {putString("queueInline",it)}?:putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)};growing?.let {putString("growing",it)};start?.let {putLong("startPosition",it.first);putInt("repeat",it.second)};appendTo?.let {putString("appendTo",it);putBoolean("last",true)}}
                     val command=player.sendCustomCommand(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY),args)
                     queueRequests.remove(file) // Service owns this request until its acknowledgement.
                     command.addListener({if(replaces) PerfTrace.ended("queue_prepare");try {if(command.get().resultCode !in setOf(SessionResult.RESULT_SUCCESS,SessionError.INFO_CANCELLED)) commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
@@ -612,3 +682,9 @@ internal fun removePlaybackQueueItem(player: Player, index: Int) {
     }
     player.removeMediaItem(index)
 }
+
+/** Every fourth tick (two seconds) the playback state is rebuilt even when no listener reported a change. */
+internal const val FULL_REFRESH_TICKS = 4
+
+/** 4.6.4: a parcel holds a string as UTF-16, so 32 k characters is about 64 KiB, far below the binder limit. */
+internal const val INLINE_QUEUE_CHARS = 32 * 1024

@@ -88,7 +88,8 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val owner = LocalLifecycleOwner.current
     var position by remember(state.mediaId) { mutableLongStateOf(playback.currentPositionMs()) }
     val timed = document?.timed == true
-    val shownOffsetMs = offsetMs + if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L
+    // Read at run time by the remembered blocks below: moving the offset slider shifts words, gaps and scrolling at once.
+    val shownOffset = rememberUpdatedState(offsetMs + if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L)
     LaunchedEffect(playback,state.mediaId,state.playing,timed,owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             if (state.playing && timed) {
@@ -107,16 +108,12 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
     val accessibilitySettings = LocalAccessibilitySettings.current
     val translationLanguage = if (accessibilitySettings.lyricsTranslation) languages.getOrNull(translationIndex) ?: languages.firstOrNull() else null
     // Every line being sung now: two voices can overlap (Q16A). The list only changes when a line starts or ends.
-    val activeLines by remember(songLyrics) { derivedStateOf {
-        if (songLyrics?.timed == true) activeLyricLines(songLyrics.lines,position+shownOffsetMs) else emptyList()
-    } }
-    // Follow the earliest line still sung, so overlapping lines stay in view. Silence has no active line, but
-    // reopening must still center the latest sung line.
-    val scrollIndex by remember(songLyrics) { derivedStateOf {
-        if (songLyrics?.timed == true) activeLines.firstOrNull() ?: startedLyricLine(songLyrics.lines,position+shownOffsetMs) else -1
-    } }
-    LaunchedEffect(scrollIndex,follow,songLyrics) {
-        if (follow && scrollIndex >= 0) {
+    val cursor = rememberLyricCursor(songLyrics) { position+shownOffset.value }
+    val activeLines by cursor.activeLines
+    val scrollIndex by cursor.scrollIndex
+    val hasViewport by remember(list) { derivedStateOf { list.layoutInfo.viewportSize.height > 0 } }
+    LaunchedEffect(scrollIndex,follow,songLyrics,hasViewport) {
+        if (follow && scrollIndex >= 0 && hasViewport) {
             val inset = -(list.layoutInfo.viewportSize.height / 3)
             if (motion.reduced) list.scrollToItem(scrollIndex,inset)
             else list.animateScrollToItem(scrollIndex,inset)
@@ -135,18 +132,17 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             if (sharing) Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp).testTag("lyrics_share_header"),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = hapticClick { shareRange = null },modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass).testTag("lyrics_share_cancel")) {
+                IconButton(onClick = hapticClick { shareRange = null },modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_share_cancel")) {
                     Icon(Icons.Rounded.Close,string(R.string.stop_sharing_lyrics),tint = White)
                 }
                 Column(Modifier.weight(1f).padding(start = RiffSpace.item)) {
                     Text(string(R.string.share_lyrics),color = Pink,fontSize = 11.sp,letterSpacing = 2.sp,fontWeight = FontWeight.SemiBold)
                     Text(string(R.string.x_of_y_lines,shareRange?.count() ?: 0,LYRIC_SHARE_MAX_LINES),color = White,fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,modifier = Modifier.testTag("lyrics_share_count"))
-                    Text(string(R.string.share_lyrics_hint),color = Muted,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
             } else Row(Modifier.fillMaxWidth().padding(start = RiffSpace.rowGap,end = 20.dp,top = RiffSpace.item,bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = hapticClick(onBack),modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass).testTag("lyrics_back")) {
+                IconButton(onClick = hapticClick(onBack),modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_back")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack,string(R.string.back_to_player),tint = White)
                 }
                 Column(Modifier.weight(1f).padding(start = RiffSpace.item)) {
@@ -157,7 +153,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     Text(playerArtistLabel(state.artist),color = Muted,fontSize = 13.sp,maxLines = 1,
                         overflow = TextOverflow.Ellipsis,modifier=Modifier.lyricsSharedBounds("song-artist:${state.mediaId}"))
                 }
-                IconButton(onClick = { uiHaptic();  timingDialog = true },enabled = timed,modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass).testTag("lyrics_timing")) {
+                IconButton(onClick = { uiHaptic();  timingDialog = true },enabled = timed,modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_timing")) {
                     Icon(Icons.Rounded.Tune,string(R.string.adjust_lyrics_timing),tint = if (timed) White else Muted)
                 }
             }
@@ -174,7 +170,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                             itemsIndexed(songLyrics.lines,key = { index,line -> "${line.startMs}:$index" }) { index,line ->
                                 val active by remember(songLyrics,index) { derivedStateOf { index in activeLines } }
                                 val backingActive by remember(songLyrics,index) { derivedStateOf {
-                                    line.backing?.let { (position+shownOffsetMs) in it.startMs until it.endMs } == true } }
+                                    line.backing?.let { (position+shownOffset.value) in it.startMs until it.endMs } == true } }
                                 val blurTarget by remember(songLyrics,index,blurOn) { derivedStateOf { lyricLineBlur(index,scrollIndex,active,blurOn) } }
                                 val blur by animateDpAsState(blurTarget,GlassMotion.timed(GlassMotion.selectionMs,motion),label = "lyric blur")
                                 val chosen = shareRange?.contains(index) == true
@@ -188,8 +184,8 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                                 // A gap has no words, so it is never one of the active lines: it opens while the
                                 // music is inside it, as the player's line does (phone checks 29 Oct, bug 13).
                                 val inGap by remember(songLyrics,index) { derivedStateOf {
-                                    line.gap && (position+shownOffsetMs).let { it >= line.startMs && it < line.endMs } } }
-                                if (line.gap) LyricGapRow(line, (active || inGap) && !sharing, { position+shownOffsetMs }, motion,
+                                    line.gap && (position+shownOffset.value).let { it >= line.startMs && it < line.endMs } } }
+                                if (line.gap) LyricGapRow(line, (active || inGap) && !sharing, { position+shownOffset.value }, motion,
                                     onSeek = if (sharing) null else seek, modifier = Modifier.testTag("lyric_gap_$index"))
                                 else CompositionLocalProvider(LocalViewConfiguration provides holdConfiguration) {
                                     val lineModifier = Modifier.then(if (blur.value > 0f) Modifier.blur(blur,BlurredEdgeTreatment.Unbounded) else Modifier)
@@ -204,13 +200,13 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                                     val roman = remember(line,romanMode) { if (romanMode == LyricsRomanMode.Original) null else lyricRomanized(line) }
                                     val translation = translationLanguage?.let { line.translations[it] }
                                     val lit = active && !sharing
-                                    if (roman == null && translation == null) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffsetMs },motion,"lyric_backing_$index",
+                                    if (roman == null && translation == null) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffset.value },motion,"lyric_backing_$index",
                                         modifier = lineModifier)
                                     else Column(lineModifier) {
                                         // Word timing belongs to the original letters; the romanized line and the
                                         // translation light as a whole. Order (owner, Q1): original, translation, romanization.
                                         val under = romanMode == LyricsRomanMode.Both || roman == null
-                                        if (under) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffsetMs },motion,"lyric_backing_$index")
+                                        if (under) KaraokeLine(line,lit,backingActive && !sharing,{ position+shownOffset.value },motion,"lyric_backing_$index")
                                         else LyricAid(roman!!,lit,false,"lyric_roman_$index")
                                         if (translation != null) LyricAid(translation,lit,true,"lyric_translation_$index")
                                         if (roman != null && under) LyricAid(roman,lit,true,"lyric_roman_$index")
@@ -246,7 +242,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     val modeName = string(when (accessibility.lyricsRoman) { LyricsRomanMode.Original -> R.string.lyrics_script_original
                         LyricsRomanMode.Romanized -> R.string.lyrics_script_romanized; LyricsRomanMode.Both -> R.string.lyrics_script_both })
                     Text(modeName,color = White,fontSize = RiffType.detail,
-                        modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass).clip(RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha = .05f))
+                        modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).clip(RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha = .05f))
                             .clickable(onClickLabel = string(R.string.lyrics_script_x, modeName)) { uiHaptic(); accessibility.updateLyricsRoman(accessibility.lyricsRoman.next) }
                             .padding(horizontal = RiffSpace.rowGap, vertical = RiffSpace.tight).testTag("lyrics_script"))
                 }
@@ -254,7 +250,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
                     // Feature 1: off, then each language the song has (the app's or phone's first), then off again.
                     val name = translationLanguage?.let { lyricLanguageName(it) } ?: string(R.string.lyrics_translation)
                     Text(name,color = if (translationLanguage != null) White else Muted,fontSize = RiffType.detail,maxLines = 1,
-                        modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass).clip(RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha = .05f))
+                        modifier = Modifier.riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).clip(RoundedCornerShape(RiffRadius.pill)).background(White.copy(alpha = .05f))
                             .clickable(onClickLabel = string(R.string.lyrics_translation_x, translationLanguage?.let { lyricLanguageName(it) } ?: string(R.string.lyrics_script_original))) {
                                 uiHaptic()
                                 val shown = translationLanguage?.let(languages::indexOf) ?: -1
@@ -283,7 +279,7 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
             } else Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = RiffSpace.item),
                 horizontalArrangement = Arrangement.Center,verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { uiHaptic(HapticCue.SkipBack); playback.previous() },enabled = state.mediaId.isNotEmpty()) { Icon(Icons.Rounded.FastRewind,string(R.string.previous_track),tint = Muted) }
-                IconButton(onClick = { uiHaptic(if (state.playing) HapticCue.Pause else HapticCue.Play); playback.toggle() },modifier = Modifier.size(56.dp).riffGlass(GlassRole.Button,backdrop = lyricsGlass).testTag("lyrics_toggle")) {
+                IconButton(onClick = { uiHaptic(if (state.playing) HapticCue.Pause else HapticCue.Play); playback.toggle() },modifier = Modifier.size(56.dp).riffGlass(GlassRole.Button,backdrop = lyricsGlass,kyant = true).testTag("lyrics_toggle")) {
                     Icon(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         if (state.playing) string(R.string.pause) else string(R.string.play),tint = White,modifier = Modifier.size(34.dp))
                 }
@@ -291,7 +287,17 @@ internal fun LyricsPanel(playback: PlaybackGateway, provider: YouTubeMusicProvid
             }
         }
     }
-    val shareLines = remember(songLyrics,shareRange) { shareRange?.let { range -> songLyrics?.lines?.slice(range)?.mapNotNull(::lyricShareText) }.orEmpty() }
+    val shareLines = remember(songLyrics,shareRange) {
+        val lines = songLyrics?.lines.orEmpty()
+        shareRange?.let { range ->
+            if (lines.isEmpty() || range.first !in lines.indices) emptyList()
+            else lines.slice(range.first..minOf(range.last, lines.lastIndex)).mapNotNull(::lyricShareText)
+        }.orEmpty()
+    }
+    LaunchedEffect(songLyrics) {
+        val count = songLyrics?.lines?.size ?: 0
+        if (shareRange?.let { count == 0 || it.last >= count } == true) { shareRange = null; shareSheet = false; shareAnchor = -1 }
+    }
     if (shareSheet && shareLines.isNotEmpty()) LyricShareSheet(shareLines,state.title,playerArtistLabel(state.artist),artworkTone) {
         shareSheet = false; shareRange = null }
     if (timingDialog) LyricsTimingDialog(offsetMs, { offsetMs = it }) { timingDialog = false }
@@ -342,6 +348,22 @@ internal fun LyricsSourceDialog(sources: List<String>, choice: String?, missed: 
 internal const val LYRICS_OFFSET_STEP_MS = 100L
 internal const val LYRICS_OFFSET_LIMIT_MS = 5000L
 /** The offset as it is shown: signed, in seconds. */
+/** Where the lyrics are now. [now] is read at run time, so a new position or offset moves both without a new document. */
+internal class LyricCursor(val activeLines: State<List<Int>>, val scrollIndex: State<Int>)
+
+@Composable
+internal fun rememberLyricCursor(lyrics: LyricsDocument?, now: () -> Long): LyricCursor {
+    val latest = rememberUpdatedState(now)
+    return remember(lyrics) {
+        // Every line being sung now: two voices can overlap (Q16A). The list only changes when a line starts or ends.
+        val active = derivedStateOf { if (lyrics?.timed == true) activeLyricLines(lyrics.lines, latest.value()) else emptyList() }
+        // Follow the earliest line still sung, so overlapping lines stay in view. Silence has no active line, but
+        // reopening must still center the latest sung line.
+        LyricCursor(active, derivedStateOf {
+            if (lyrics?.timed == true) active.value.firstOrNull() ?: startedLyricLine(lyrics.lines, latest.value()) else -1 })
+    }
+}
+
 internal fun lyricsOffsetLabel(offsetMs: Long) = string(R.string.x_seconds_short, "${if (offsetMs >= 0) "+" else ""}${offsetMs / 1000f}")
 /** One step later or earlier, kept inside the limit. */
 internal fun lyricsOffsetStep(offsetMs: Long, later: Boolean) =
@@ -353,7 +375,6 @@ internal fun LyricsTimingDialog(offsetMs: Long, onOffset: (Long) -> Unit, onDism
     FrostedAlertDialog(onDismissRequest = onDismiss,
         title = { Text(string(R.string.lyrics_timing)) },text = {
             Column {
-                Text(string(R.string.adjust_the_highlight_if_this_recording_is))
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { uiHaptic(); onOffset(lyricsOffsetStep(offsetMs, later = false)) },modifier = Modifier.testTag("lyrics_offset_minus")) { Text(string(R.string.x_seconds_short, "\u2212 0.1")) }

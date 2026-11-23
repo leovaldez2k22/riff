@@ -39,7 +39,10 @@ internal object DownloadRepack {
         try {
             assembler.assemble(audio, part, durationMs) {}
             if (coarse(part)) return false
-            return store.replaceAudio(scope, id, audio) { BundleValidator.commit(dir, part, BundleLoudness.read(dir)) } != null
+            val replaced = store.replaceAudio(scope, id, audio) { BundleValidator.commit(dir, part, BundleLoudness.read(dir)) } ?: return false
+            val size = replaced.length()
+            store.update(scope, id, "bytes" to size, "total" to size)
+            return true
         } finally { part.delete() }
     }
 

@@ -137,13 +137,15 @@ private suspend fun convertToAac(source: File, output: File, durationMs: Long, p
             val enc = encoder ?: continue
             if (!eosQueued) enc.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i ->
                 val b = enc.getInputBuffer(i)!!; b.clear(); var filled = 0
-                while (pcm.isNotEmpty() && b.remaining() > 0) {
-                    val chunk = pcm.first(); val n = minOf(b.remaining(), chunk.size - pcmAt)
+                val frameBytes = 2 * channels
+                val limit = (b.remaining() / frameBytes) * frameBytes
+                while (pcm.isNotEmpty() && filled < limit) {
+                    val chunk = pcm.first(); val n = minOf(limit - filled, chunk.size - pcmAt)
                     b.put(chunk, pcmAt, n); pcmAt += n; filled += n
                     if (pcmAt == chunk.size) { pcm.removeFirst(); pcmAt = 0 }
                 }
                 val pts = frames * 1_000_000L / rate
-                frames += filled / (2 * channels)
+                frames += filled / frameBytes
                 if (filled == 0 && decoded && pcm.isEmpty()) { enc.queueInputBuffer(i, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM); eosQueued = true }
                 else enc.queueInputBuffer(i, 0, filled, pts, 0)
                 if (durationMs > 0) progress((pts / 1000f / durationMs).coerceIn(0f, 1f))
@@ -200,11 +202,11 @@ internal fun m4aVerified(file: File, tag: Mp4Tag, durationMs: Long): Boolean = r
         if (format.getString(MediaFormat.KEY_MIME) != MediaFormat.MIMETYPE_AUDIO_AAC) return false
         demuxer.selectTrack(0)
         decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(format, null, null, 0); start() }
-        val info = MediaCodec.BufferInfo(); var heard = 0L; var tries = 0
+        val info = MediaCodec.BufferInfo(); var heard = 0L; var tries = 0; var eosQueued = false
         while (heard < 1_000_000 && tries++ < 400) {
-            decoder.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i ->
+            if (!eosQueued) decoder.dequeueInputBuffer(10_000).takeIf { it >= 0 }?.let { i ->
                 val size = demuxer.readSampleData(decoder.getInputBuffer(i)!!, 0)
-                if (size < 0) decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                if (size < 0) { decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); eosQueued = true }
                 else { decoder.queueInputBuffer(i, 0, size, demuxer.sampleTime, 0); demuxer.advance() } }
             val o = decoder.dequeueOutputBuffer(info, 10_000)
             if (o >= 0) { if (info.size > 0) heard = maxOf(heard, info.presentationTimeUs); decoder.releaseOutputBuffer(o, false)
@@ -293,8 +295,8 @@ private sealed interface ExportState {
         null -> Unit
         ExportState.Asking -> FrostedAlertDialog(onDismissRequest = { state = null }, title = { Text(string(R.string.m4a_title)) },
             text = { Column(Modifier.testTag("m4a_dialog")) {
-                Text(string(when (convert) { true -> R.string.m4a_convert_warning; false -> R.string.m4a_copy_note; null -> R.string.m4a_unsupported }),
-                    modifier = Modifier.testTag("m4a_note"))
+                when (convert) { true -> R.string.m4a_convert_warning; false -> null; null -> R.string.m4a_unsupported }?.let {
+                    Text(string(it), modifier = Modifier.testTag("m4a_note")) }
                 if (hasLyrics) SettingsToggleRow(string(R.string.m4a_lyrics), lyrics, { lyrics = it }, Icons.Rounded.Lyrics, "m4a_lyrics")
             } },
             confirmButton = { TextButton(enabled = convert != null, modifier = Modifier.testTag("m4a_choose"), onClick = {

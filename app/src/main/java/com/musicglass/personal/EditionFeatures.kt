@@ -9,6 +9,18 @@ internal interface EditionFeatures {
     val statsUi: EditionStatsUi?
     fun createStats(): EditionPlaybackStats?
     val blendModes: List<BlendMode>
+    /** Automix plan 2.5: reads the key of an analysed window (Riff+); null where the edition reads none. */
+    fun keyReader(sampleRate: Int, channels: Int): KeyReader? = null
+    /** Automix plan 2.6: reads [mediaId]'s vocals in a window from [startMs] (Riff+, from Sing's kept instrumental); null where there is none. */
+    fun vocalReader(context: Context, mediaId: String, sampleRate: Int, channels: Int, startMs: Long): VocalReader? = null
+    /** 2.6: whether [mediaId] has what [vocalReader] reads, so an analysis made before it is read again. */
+    fun hasVocals(context: Context, mediaId: String): Boolean = false
+    /** Automix plan 2.8: [mediaId]'s kept whole-song structure (Riff+); null where the edition reads none or it is not read yet. */
+    fun songStructure(context: Context, mediaId: String): SongStructure? = null
+    /** 2.8: whether [mediaId] still wants its whole song read; never where the edition reads none. */
+    fun wantsSongStructure(context: Context, mediaId: String): Boolean = false
+    /** 2.8: reads [mediaId]'s whole song from [audio] (a download) and keeps its structure; inside 2.7's idle job only. */
+    fun analyseSong(context: Context, mediaId: String, audio: java.io.File) = Unit
     fun audioEffects(context: Context): EditionAudio
     @androidx.compose.runtime.Composable
     fun EqualizerEntry(model: ShellModel, modifier: androidx.compose.ui.Modifier)

@@ -296,8 +296,8 @@ def check_edition_payload(names, dex, edition, size):
     """Verify compiled containment, including both native runtime libraries and the Java bindings."""
     if edition not in ("riff", "plus"):
         raise ContentError("unknown edition")
-    # Riff stays within 16 MiB. Riff+ has no size limit (owner, 8 November 2026): it exists to carry what Riff leaves out.
-    limit = 16 * 1024 * 1024 if edition == "riff" else None
+    # Riff stays within 30 MiB (raised from 16 MiB, owner, 12 November 2026). Riff+ has no size limit (owner, 8 November 2026): it exists to carry what Riff leaves out.
+    limit = 30 * 1024 * 1024 if edition == "riff" else None
     native = sorted(name for name in names if name.startswith("lib/") and "onnxruntime" in name.lower())
     models = sorted(name for name in names if name.startswith("assets/") and name.lower().endswith(".onnx"))
     bindings = any(b"Lai/onnxruntime/" in blob for blob in dex)

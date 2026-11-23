@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
         item {
             EqCard {
                 SettingsToggleRow(string(R.string.equalizer), config.enabled, hapticToggle { change(config.copy(enabled = it)) },
-                    Icons.Rounded.Equalizer, "equalizer_switch", string(R.string.eq_caption))
+                    Icons.Rounded.Equalizer, "equalizer_switch")
             }
         }
         item { EqTabs(config.mode) { uiHaptic(HapticCue.Selection); change(config.copy(mode = it)) } }
@@ -71,9 +71,9 @@ import kotlin.math.roundToInt
                     EqReadout("≋", config.toneX, string(R.string.eq_tilt)); EqReadout("↗", config.toneY, string(R.string.eq_contour))
                 }
                 SettingsDivider()
-                SettingsChoiceRow(string(R.string.eq_broad), string(R.string.eq_broad_body), !config.focused, "equalizer_broad") { change(config.copy(focused = false)) }
+                SettingsChoiceRow(string(R.string.eq_broad), null, !config.focused, "equalizer_broad") { change(config.copy(focused = false)) }
                 SettingsDivider()
-                SettingsChoiceRow(string(R.string.eq_focused), string(R.string.eq_focused_body), config.focused, "equalizer_focused") { change(config.copy(focused = true)) }
+                SettingsChoiceRow(string(R.string.eq_focused), null, config.focused, "equalizer_focused") { change(config.copy(focused = true)) }
             } else EqCard(string(R.string.eq_bands)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(bottom = RiffSpace.item), horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                     (EQ_PRESETS.keys + if (config.preset == "Custom") listOf("Custom") else emptyList()).forEach { name ->
@@ -88,7 +88,6 @@ import kotlin.math.roundToInt
         }
         // Feature 11: a headphone profile becomes the manual curve; editing it afterwards keeps the edits.
         if (config.mode == EqMode.Manual) item { EqCard { HeadphoneProfileCard(config) { change(it) } } }
-        item { if (config.mode == EqMode.Dynamic) Text(string(R.string.eq_tone_help), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(horizontal = RiffSpace.item)) }
         item { EqCard(string(R.string.eq_curve)) { EqCurvePreview(config) } }
         item {
             EqCard {
@@ -113,7 +112,7 @@ import kotlin.math.roundToInt
         if (title != null) Text(title.uppercase(), color = Muted, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = RiffSpace.item, bottom = RiffSpace.item))
         // Feature 2: a glass card over the screen's background, like Settings'.
-        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current),
+        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current, kyant = true),
             shape = RoundedCornerShape(RiffRadius.hero), color = Color.Transparent) {
             Column(Modifier.padding(horizontal = RiffSpace.block, vertical = RiffSpace.tight), content = content)
         }
@@ -129,7 +128,7 @@ import kotlin.math.roundToInt
     val motion = LocalMotionPolicy.current
     val words = rememberRiffBackdrop()
     val position by animateFloatAsState(EqMode.entries.indexOf(mode).toFloat(), GlassMotion.settle(motion), label = "equalizer mode")
-    Box(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current).padding(RiffSpace.tight)) {
+    Box(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.pill, backdrop = LocalPageBackdrop.current, kyant = true).padding(RiffSpace.tight)) {
         Row(Modifier.fillMaxWidth().riffBackdropSource(words)) {
             EqMode.entries.forEach { tab ->
                 val chosen = tab == mode
@@ -147,7 +146,7 @@ import kotlin.math.roundToInt
             val width = constraints.maxWidth / count
             val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place((position * width).roundToInt(), 0) }
-        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words).background(White.copy(alpha = .12f), shape))
+        }.riffGlass(GlassRole.Button, RiffRadius.pill, backdrop = words, kyant = true).background(White.copy(alpha = .12f), shape))
     }
 }
 
@@ -163,7 +162,7 @@ import kotlin.math.roundToInt
     val current by rememberUpdatedState(x to y)
     val description = string(R.string.eq_tone_position, eqStepLabel(x), eqStepLabel(y))
     val steps = EqLayout.TONE_STEPS; val count = steps * 2 + 1
-    Canvas(Modifier.fillMaxWidth().aspectRatio(1f).padding(vertical = RiffSpace.item).testTag("equalizer_tone_pad")
+    Canvas(Modifier.fillMaxWidth().padding(vertical = RiffSpace.item).aspectRatio(1f).testTag("equalizer_tone_pad")
         .semantics { contentDescription = description }
         .pointerInput(Unit) {
             fun stepAt(position: Offset): Pair<Int, Int> {
@@ -202,12 +201,12 @@ import kotlin.math.roundToInt
 }
 
 /** One of a few choices, with a tick on the chosen one. Settings shares it. */
-@Composable internal fun SettingsChoiceRow(title: String, body: String, chosen: Boolean, tag: String, onClick: () -> Unit) {
+@Composable internal fun SettingsChoiceRow(title: String, body: String?, chosen: Boolean, tag: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.touch).testTag(tag).clickable(role = Role.RadioButton, onClick = hapticClick(onClick))
         .padding(vertical = RiffSpace.item), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
         Column(Modifier.weight(1f)) {
             Text(title, color = White, fontSize = RiffType.rowTitle)
-            Text(body, color = Muted, fontSize = RiffType.detail)
+            body?.let { Text(it, color = Muted, fontSize = RiffType.detail) }
         }
         if (chosen) Icon(Icons.Rounded.Check, null, tint = Pink)
     }
@@ -311,7 +310,6 @@ private fun eqPresetName(name: String): String = string(when (name) {
         Icon(Icons.Rounded.GraphicEq, null, tint = Muted.copy(alpha = .5f))
         Text(string(R.string.eq_phone_none), color = Muted, fontSize = RiffType.body)
     }
-    Text(string(R.string.eq_phone_note), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(bottom = RiffSpace.item))
 }
 
 

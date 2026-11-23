@@ -49,6 +49,12 @@ internal fun cleanSlate() {
     }
     check(device.wait(Until.hasObject(By.text("Speed dial")), 30_000)) { "The first start did not reach Home" }
     device.executeShellCommand("am force-stop $TARGET")
+    // E2: -e riff.glass off measures the same journeys with Solid controls (no glass); the default leaves glass on.
+    if (InstrumentationRegistry.getArguments().getString("riff.glass") == "off") {
+        val answer = device.executeShellCommand("content call --uri content://$TARGET.benchmark-feed --method glass --arg off")
+        check("set=" in answer) { "The fixture feed did not turn the glass off: $answer" }
+        device.executeShellCommand("am force-stop $TARGET")
+    }
 }
 
 /** A switch of the app's fixture feed (BenchmarkFeed in :app). Only the shell may set one. */

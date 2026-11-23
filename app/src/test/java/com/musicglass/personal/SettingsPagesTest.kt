@@ -177,9 +177,10 @@ class SettingsPagesTest {
     @Test fun songQualityIsChosenPerNetworkAndSaysWhenDataSaverWins() {
         context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         show(section = SettingsSection.Downloads)
-        scrollTo("settings_song_quality_note")
+        scrollTo("settings_song_quality_medium")
         compose.onNodeWithTag("settings_song_quality_medium").assertIsSelected()
-        compose.onNodeWithTag("settings_song_quality_note").assertTextEquals(string(R.string.song_quality_note))
+        // M1: no note under the choice while data saver is off.
+        compose.onNodeWithTag("settings_song_quality_note").assertDoesNotExist()
         compose.onNodeWithTag("settings_song_quality_low").performClick(); settle()
         compose.onNodeWithTag("settings_song_quality_low").assertIsSelected()
         compose.onNodeWithTag("settings_song_quality_medium").assertIsNotSelected()

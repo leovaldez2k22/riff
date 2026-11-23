@@ -44,7 +44,7 @@ class UpdateInstallerTest {
     private fun update(asset: ReleaseAsset = asset()) = InstallTarget(InstallKind.Update, ReleaseEdition.Riff, v31, asset,
         "https://github.com/example/riff/releases/tag/v0.31.0")
     private fun switch() = InstallTarget(InstallKind.Switch, ReleaseEdition.Plus, v30,
-        ReleaseAsset("riff-plus-0.30.0.apk", payload.size.toLong(), github.replace("v0.31.0/riff-0.31.0", "v0.30.0/riff-plus-0.30.0")),
+        ReleaseAsset("riff-plus-0.30.0.apk", payload.size.toLong(), github.replace("v0.31.0/riff-0.31.0", "v0.30.0/riff-plus-0.30.0"), payloadSha),
         "https://github.com/example/riff/releases/tag/v0.30.0")
     private fun facts(version: String = "0.31.0", code: Long = 37, edition: String? = "riff", signers: Set<String> = setOf(signer),
         name: String = "com.musicglass.personal") = ApkFacts(name, code, version, signers, edition)
@@ -156,9 +156,11 @@ class UpdateInstallerTest {
             { _: Request -> throw IOException("down") } to InstallFailure.Unreachable,
         )
         for ((given, reason) in cases) { script = given; assertEquals(reason, fetch().first) }
-        // Without a listed digest the length still decides.
-        script = { serve(it, payload.copyOf().also { b -> b[7] = 99 }) }
-        assertNull(fetch(asset(sha = null)).first)
+        // 5.8.4: without a listed digest nothing is downloaded at all.
+        var asked = 0
+        script = { asked++; serve(it) }
+        assertEquals(InstallFailure.WrongDigest, fetch(asset(sha = null)).first)
+        assertEquals(0, asked)
         assertEquals(InstallFailure.Refused, fetch(asset(url = null)).first)
     }
 

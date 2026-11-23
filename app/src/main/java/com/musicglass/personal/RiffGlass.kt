@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -55,6 +56,9 @@ internal class RiffBackdrop(val layer: GraphicsLayer) {
     /** Read again each time the glass is refreshed, so a page that moved is read from where it is now. */
     var coordinates: LayoutCoordinates? = null
     var readers by mutableIntStateOf(0)
+    /** 7.1: Kyant's layer for the same source, recorded only while [kyantReaders] is above zero. */
+    var kyant: com.kyant.backdrop.backdrops.LayerBackdrop? = null
+    var kyantReaders by mutableIntStateOf(0)
 }
 
 internal val LocalRiffBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null }
@@ -68,7 +72,8 @@ internal val LocalPageBackdrop = staticCompositionLocalOf<RiffBackdrop?> { null 
 /** A backdrop of its own: a screen's background, or a slider's or a switch's track under its glass thumb. */
 @Composable internal fun rememberRiffBackdrop(): RiffBackdrop {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { RiffBackdrop(layer) }
+    val kyant = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    return remember(layer, kyant) { RiffBackdrop(layer).also { it.kyant = kyant } }
 }
 
 /** Records what this draws into [backdrop] for the glass above it, while there is glass to read it. */
@@ -78,13 +83,13 @@ internal fun Modifier.riffBackdropSource(backdrop: RiffBackdrop): Modifier =
             backdrop.layer.record { this@drawWithContent.drawContent() }
             drawLayer(backdrop.layer)
         } else drawContent()
-    }
+    }.kyantBackdropSource(backdrop)
 
 /** What a piece of glass is for; each has its own lens and blur (plan, 1.3 step 4). */
 internal enum class GlassRole { Bar, Button, Lens, Card, Menu, Slider }
 
 /** How much glass the phone can afford now (1.3 step 10). Solid is high contrast: no glass at all. */
-internal enum class GlassQuality { Full, Reduced, Frost, Solid }
+internal enum class GlassQuality { Full, Frost, Solid }
 
 /** The settings and the phone's state glass is drawn under. */
 internal data class GlassStyle(val intensity: Float = 1f, val frosted: Boolean = false, val frostedIntensity: Float = 1f,
@@ -100,7 +105,7 @@ internal data class GlassSpec(val blur: Float, val rim: Float, val bend: Float, 
 
 /**
  * The starting values of the plan's table, then the settings: the glass intensity scales the bend; frosted glass
- * blurs more and tints more; Reduced drops the colour fringe; Frost keeps only the blur and tint (no blur on the lens).
+ * blurs more and tints more; Frost keeps only the blur and tint (no blur on the lens).
  */
 internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     val base = when (role) {
@@ -124,7 +129,6 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
     }
     return when (style.quality) {
         GlassQuality.Full -> spec
-        GlassQuality.Reduced -> spec.copy(dispersion = 0f)
         // The drag lens and the slider's thumb stay clear: frosting them would hide what is under the finger.
         GlassQuality.Frost, GlassQuality.Solid -> spec.copy(blur = if (role == GlassRole.Lens || role == GlassRole.Slider) 0f
             else maxOf(spec.blur, 12f), dispersion = 0f, depth = 0f, lens = false,
@@ -136,14 +140,12 @@ internal fun glassSpec(role: GlassRole, style: GlassStyle): GlassSpec {
 internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3f * (.57735f * blurPx + .5f)) + 2f
 
 /**
- * The quality for the phone's state: power saver or a warm phone drops the colour fringe; a phone about to throttle
- * (headroom 1.0, Android's severe) or Android 12 drops the lens. An idle emulator already reads 0.9.
+ * The quality for the settings and the platform: Solid controls draw opaque; Android 12 has no lens and draws the frost.
+ * Heat and battery saver no longer turn the glass down (owner, 13 Nov).
  */
-internal fun glassQuality(sdk: Int, solid: Boolean, powerSave: Boolean, thermalHeadroom: Float?): GlassQuality = when {
+internal fun glassQuality(sdk: Int, solid: Boolean): GlassQuality = when {
     solid -> GlassQuality.Solid
     sdk < 33 -> GlassQuality.Frost
-    thermalHeadroom != null && thermalHeadroom >= 1f -> GlassQuality.Frost
-    powerSave || (thermalHeadroom != null && thermalHeadroom >= .9f) -> GlassQuality.Reduced
     else -> GlassQuality.Full
 }
 
@@ -162,6 +164,21 @@ internal class GlassPiece {
     var area = IntSize.Zero
     var reach = 0f
     var density: Density? = null
+    /** What [path], [rim] and the layer's effect were built for (5.1, cut down): a redraw with the same key builds none of them. */
+    var key: GlassKey? = null; private set
+    var path: Path? = null
+    var rim: Brush? = null
+    /** The key the layer's effect was built for; separate, since glass with no page under it draws no effect. */
+    var effectKey: GlassKey? = null
+    /** How many times this piece built its path, rim or effect; for tests. */
+    var builds = 0; private set
+
+    /** True when [next] differs from what was built last, and records it as built. */
+    fun rebuild(next: GlassKey): Boolean {
+        if (next == key) return false
+        key = next; builds++
+        return true
+    }
 
     /**
      * The page under this piece, recorded into [layer] from where both are now. Android redraws a blurred piece of glass
@@ -180,18 +197,22 @@ internal class GlassPiece {
 
 /**
  * Makes this control glass. [cornerRadius] null is a capsule. [zoom] magnifies what the lens shows (the drag lens);
- * [backdrop] is the page the glass reads, the shell's by default.
+ * [backdrop] is the page the glass reads, the shell's by default. [kyant]: drawn by Kyant (7.2), for a call site checked
+ * to sit outside the source it reads; Solid controls and a backdrop without a Kyant layer keep Riff's drawing.
  */
 @Composable internal fun Modifier.riffGlass(role: GlassRole, cornerRadius: Dp? = null, zoom: () -> Float = { 1f },
-    backdrop: RiffBackdrop? = LocalRiffBackdrop.current): Modifier {
+    backdrop: RiffBackdrop? = LocalRiffBackdrop.current, kyant: Boolean = false,
+    /** Kyant glass only: Kyant's layerBlock, for glass that scales without misplacing what it reads (the tab bar's growth). */
+    kyantLayer: (androidx.compose.ui.graphics.GraphicsLayerScope.() -> Unit)? = null): Modifier {
     val style = LocalGlassStyle.current
+    val kyantSource = backdrop?.kyant
+    if (kyant && kyantSource != null && style.quality != GlassQuality.Solid) return kyantGlass(cornerRadius, backdrop, kyantSource, style, kyantLayer)
     val spec = remember(role, style) { glassSpec(role, style) }
     val density = LocalDensity.current.density
     val layer = rememberGraphicsLayer()
     val piece = remember { GlassPiece() }
     val solid = style.quality == GlassQuality.Solid
-    // Android 11 has no blur: the glass reads nothing and draws its tinted fill, as it does with no page beneath.
-    val page = backdrop.takeIf { GLASS_CAN_BLUR }
+    val page = backdrop
     val view = LocalView.current
     DisposableEffect(page, solid, view) {
         val reading = page.takeUnless { solid }
@@ -206,39 +227,46 @@ internal class GlassPiece {
     }
     return onGloballyPositioned { piece.coordinates = it; piece.position = it.positionInRoot() }.drawWithContent {
         val radius = glassRadius(size.width, size.height, cornerRadius?.toPx())
-        val shape = RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))
         if (solid) {
             drawRoundRect(Color(0xFF11131A), cornerRadius = CornerRadius(radius))
             drawRoundRect(Color.White.copy(alpha = .72f), cornerRadius = CornerRadius(radius), style = Stroke(density))
             drawContent(); return@drawWithContent
         }
-        val path = Path().apply { addRoundRect(shape) }
+        // Built again only when size, shape, style, density or zoom change. A zooming lens changes its key each frame by
+        // design; every other redraw (a scroll under the glass, a press) reuses them.
+        val key = GlassKey(size, radius, spec, density, fontScale, zoom())
+        if (piece.rebuild(key)) {
+            piece.path = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(radius))) }
+            // The rim catches the light at the top and fades along the sides.
+            piece.rim = Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f + .5f * spec.highlight), Color.White.copy(alpha = .08f),
+                Color.White.copy(alpha = .16f * spec.highlight)))
+        }
+        val path = piece.path!!
         if (page == null) drawPath(path, Color(0xFF171C27).copy(alpha = .9f))
         else {
-            val blur = spec.blur * density
-            // A rim that reads outward reads as far out as it bends.
-            val reach = glassReach(blur) + if (spec.outward) ceil(spec.bend * density) else 0f
-            val area = IntSize(ceil(size.width + 2 * reach).toInt(), ceil(size.height + 2 * reach).toInt())
-            layer.renderEffect = glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, zoom())
-            piece.area = area; piece.reach = reach; piece.density = Density(density, fontScale)
+            if (piece.effectKey != key) {
+                piece.effectKey = key
+                val blur = spec.blur * density
+                // A rim that reads outward reads as far out as it bends.
+                val reach = glassReach(blur) + if (spec.outward) ceil(spec.bend * density) else 0f
+                piece.area = IntSize(ceil(size.width + 2 * reach).toInt(), ceil(size.height + 2 * reach).toInt())
+                layer.renderEffect = glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, key.zoom)
+                piece.reach = reach; piece.density = Density(density, fontScale)
+            }
             piece.read(layer, page)
-            clipPath(path) { translate(-reach, -reach) { drawLayer(layer) } }
+            clipPath(path) { translate(-piece.reach, -piece.reach) { drawLayer(layer) } }
         }
         drawPath(path, spec.tint)
-        // The rim catches the light at the top and fades along the sides.
-        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .30f + .5f * spec.highlight), Color.White.copy(alpha = .08f),
-            Color.White.copy(alpha = .16f * spec.highlight))), cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
+        drawRoundRect(piece.rim!!, cornerRadius = CornerRadius(radius), style = Stroke(.65f * density))
         drawContent()
     }
 }
 
-/** RenderEffect, and with it every blur the glass draws, arrived in Android 12 (API 31). */
-@get:ChecksSdkIntAtLeast(api = 31)
-internal val GLASS_CAN_BLUR: Boolean = Build.VERSION.SDK_INT >= 31
+/** Everything a piece of glass's path, rim and effect depend on. */
+internal data class GlassKey(val size: Size, val radius: Float, val spec: GlassSpec, val density: Float, val fontScale: Float, val zoom: Float)
 
 internal fun glassEffect(piece: GlassPiece, spec: GlassSpec, blur: Float, reach: Float, width: Float, height: Float,
     radius: Float, density: Float, zoom: Float): androidx.compose.ui.graphics.RenderEffect? {
-    if (!GLASS_CAN_BLUR) return null
     val blurEffect = if (blur > 0f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null
     if (!spec.lens || Build.VERSION.SDK_INT < 33) return blurEffect?.asComposeRenderEffect()
     val lens = (piece.lens as? GlassLens) ?: GlassLens().also { piece.lens = it }

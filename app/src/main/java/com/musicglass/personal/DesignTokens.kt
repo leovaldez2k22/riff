@@ -31,6 +31,8 @@ internal object RiffSpace {
     val item = 8.dp
     /** Between a title and the line under it. */
     val tight = 4.dp
+    /** A thin progress line laid over an edge (search updating, 5.6.2). */
+    val progressLine = 2.dp
     /** Between chips or small buttons in a row. */
     val chipGap = 6.dp
     /** Above and below a dense row's words. */
@@ -86,15 +88,69 @@ internal object RiffGlassControl {
     /** A slider's thumb at rest; held it grows by [held]. */
     val thumb = DpSize(30.dp, 20.dp)
     const val held = .3f
-    val switchTrack = DpSize(51.dp, 31.dp)
-    val switchThumb = 27.dp
-    val switchInset = 2.dp
-    /** How much wider the switch's thumb is halfway across. */
-    const val stretch = .25f
     val galleryHeight = 520.dp
     val galleryBar = 64.dp
     val galleryLens = 96.dp
     val galleryCard = 110.dp
+}
+
+/** Kyant Phase 6.3: the diagnostic button's size and its first glass (roadmap 6.3, step 2). */
+internal object KyantProof {
+    val area = 300.dp
+    val button = DpSize(200.dp, 64.dp)
+    val corner = 32.dp
+    /**
+     * Owner, 13 Nov: bend and frost follow the user's own settings. Per 100 % of Glass intensity (150 % by default):
+     * the lens edge and how far it bends, in dp. Blur is [BLUR_BASE] plus Frost intensity times [FROST_RANGE] when
+     * Frosted glass is on (10 % by default).
+     */
+    const val HEIGHT_PER = 16f
+    const val AMOUNT_PER = 32f
+    const val BLUR_BASE = 2f
+    const val FROST_RANGE = 24f
+    /** Solid controls' edge, as Riff's own solid glass draws it. */
+    val edge = 1.dp
+    const val DRIFT_MS = 6_000
+}
+
+/** Kyant's liquid switch, at the demo's sizes (RiffLiquidToggle.kt); the touch area is at least 48 dp tall. */
+internal object RiffLiquidSwitch {
+    val touch = DpSize(64.dp, 48.dp)
+    val track = DpSize(64.dp, 28.dp)
+    val thumb = DpSize(40.dp, 24.dp)
+    val travel = 20.dp
+    val inset = 2.dp
+    val blur = 8.dp
+    val lensHeight = 5.dp
+    val lensAmount = 10.dp
+    val shadow = 4.dp
+}
+
+/** Kyant's pop-out tab selection (RiffKyantTabs.kt), at the demo's sizes. */
+internal object RiffLiquidTabs {
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val innerShadow = 8.dp
+    const val MAGNIFY = 1.2f
+    /** Kyant's bottom tabs: the pill 4 dp inside the bar, the bar growing 16 dp and nudged up to 4 dp while held. */
+    val pillInset = 4.dp
+    val barGrow = 16.dp
+    val panelShift = 4.dp
+    /** The hidden tinted copy's own lens, 24 dp as the demo's bar, grown in with the press. */
+    val copyLens = 24.dp
+    /** Between the bar and the Search button. */
+    val barGap = 8.dp
+}
+
+/** Kyant's liquid slider, at the demo's sizes (RiffLiquidSlider.kt); held, the thumb grows [PRESSED_SCALE] times. */
+internal object RiffLiquidSlider {
+    val track = 6.dp
+    val thumb = DpSize(40.dp, 24.dp)
+    val blur = 8.dp
+    val lensHeight = 10.dp
+    val lensAmount = 14.dp
+    val shadow = 4.dp
+    const val PRESSED_SCALE = 1.5f
 }
 
 /** Feature 2: popups' corner when the caller doesn't give one (the song menus'). */
@@ -109,6 +165,8 @@ internal object RiffGlassPopup {
  */
 internal object RiffMenu {
     val corner = 28.dp
+    /** The pop-outs' frosted blur at 100% Frost intensity. */
+    val blur = 22.dp
     val minWidth = 230.dp
     val maxWidth = 290.dp
     val row = 48.dp

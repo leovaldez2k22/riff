@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     }
 }
 @Composable internal fun CatalogCardRow(card:ProviderHomeCard,onEnqueue:(()->Unit)?=null,onOpen:()->Unit) {
+    val scope=rememberCoroutineScope()
     var menu by remember(card.key()) {mutableStateOf(false)}
     var playlistTrack by remember {mutableStateOf<ProviderTrack?>(null)}
     playlistTrack?.let {PlaylistPicker(it,{playlistTrack=null},{})}
@@ -69,7 +71,8 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             IconButton({ uiHaptic(); menu=true},modifier=Modifier.testTag("catalog_menu_${card.key()}")) {Icon(Icons.Rounded.MoreHoriz,string(R.string.song_options),tint=Muted)}
             SongActionMenu(menu,{menu=false}) {
                 SongActionItem("Add to queue",onClick={ menu=false;onEnqueue()})
-                card.track()?.let {DownloadSongAction(it,onDismiss={menu=false});AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}
+                SendToLaptopActions(card.track()) {menu=false}
+                card.track()?.let {DownloadSongAction(it,onDismiss={menu=false},scope=scope);AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}
                     EncoreHistoryAction(EncoreKind.SONG,encoreSongKey(it.videoId),card.title) {menu=false}}
             }
         }
@@ -98,6 +101,10 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     var pageTokens by remember { mutableStateOf(kept?.tokens?:PageTokens()) }
     fun keep() {model.searchSnapshot=SearchSnapshot(model.searchQuery,model.searchFilter,provider.authRevision,cards,next,pageTokens)}
     var loading by remember { mutableStateOf(false) };var error by remember { mutableStateOf<String?>(null) }
+    // 5.6.2: a search is under way; the rows already shown stay, dimmed, until its answer replaces them.
+    var updating by remember { mutableStateOf(false) }
+    // The filter the rows on screen were found with: another filter's rows would be wrong, not merely old.
+    var shownFilter by remember { mutableStateOf(kept?.filter) }
     // A page that could not be added stays said on screen, next to the button that tries it again.
     var moreError by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
@@ -105,21 +112,29 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     val lyricsMode=model.searchFilter==LYRICS_SEARCH_FILTER
     var lyricHits by remember { mutableStateOf<List<LyricsSearchHit>?>(null) }
     val downloadsRevision by remember(context) { OfflineMusicStore.get(context).revision }.collectAsStateWithLifecycle()
-    LaunchedEffect(model.searchQuery,lyricsMode,downloadsRevision) {
+    val lyricsRevision by remember(context) { OfflineMusicStore.get(context).lyricsRevision }.collectAsStateWithLifecycle()
+    LaunchedEffect(model.searchQuery,lyricsMode,downloadsRevision,lyricsRevision) {
         if(!lyricsMode || model.searchQuery.isBlank()) { lyricHits=null;return@LaunchedEffect }
         delay(250);lyricHits=withContext(Dispatchers.IO) {LyricsSearchIndex.search(context,model.searchQuery)}
     }
     LaunchedEffect(model.searchQuery,model.searchFilter,provider.authRevision,retry) {
-        if(lyricsMode) { cards=emptyList();next=null;error=null;loading=false;return@LaunchedEffect }
-        if(retry==0 && model.searchSnapshot?.let {it.query==model.searchQuery && it.filter==model.searchFilter && it.authRevision==provider.authRevision && it.cards===cards}==true) return@LaunchedEffect
-        cards=emptyList();next=null;error=null;moreError=null;pageTokens=PageTokens()
-        if(model.searchQuery.isBlank()) { loading=false;return@LaunchedEffect }
-        loading=true;delay(450)
-        provider.discover(model.searchQuery,filter=model.searchFilter).fold(
-            onSuccess={ cards=it.cards;next=pageTokens.next(it.next);history.record(model.searchQuery);keep() },onFailure={ error=it.message })
         loading=false
-        // Feature (5 Nov): an "All" answer can leave out the song itself; the Songs answer has it first.
-        if(model.searchFilter=="All" && error==null) provider.discover(model.searchQuery,filter="Songs").onSuccess {
+        if(lyricsMode) { cards=emptyList();next=null;error=null;updating=false;shownFilter=null;return@LaunchedEffect }
+        if(retry==0 && model.searchSnapshot?.let {it.query==model.searchQuery && it.filter==model.searchFilter && it.authRevision==provider.authRevision && it.cards===cards}==true) return@LaunchedEffect
+        error=null;moreError=null
+        if(model.searchQuery.isBlank()) { cards=emptyList();next=null;pageTokens=PageTokens();updating=false;shownFilter=null;return@LaunchedEffect }
+        // 5.6.2: typing keeps the last answer's rows on screen; a new filter or account clears them.
+        if(shownFilter!=model.searchFilter || model.searchSnapshot?.authRevision!=provider.authRevision) { cards=emptyList();next=null;shownFilter=null }
+        updating=true;delay(450)
+        val found=provider.discover(model.searchQuery,filter=model.searchFilter)
+        pageTokens=PageTokens()
+        found.fold(
+            onSuccess={ cards=it.cards;next=pageTokens.next(it.next);shownFilter=model.searchFilter;history.record(model.searchQuery);keep() },
+            onFailure={ cards=emptyList();next=null;shownFilter=null;error=it.message })
+        updating=false
+        // Feature (5 Nov): an "All" answer can leave out the song itself; the Songs answer has it first. Asked only
+        // when the All answer does not already show it where the merge would put it (5.6.2).
+        if(model.searchFilter=="All" && error==null && !hasStrongSongMatch(cards,model.searchQuery)) provider.discover(model.searchQuery,filter="Songs").onSuccess {
             val merged=searchWithBestSong(cards,it.cards,model.searchQuery)
             if(merged!==cards) {cards=merged;keep()}
         }
@@ -143,8 +158,9 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={searchFor(model.searchQuery)}),
             trailingIcon={Row {
                 if(model.searchQuery.isNotEmpty()) IconButton({uiHaptic();model.searchQuery=""},modifier=Modifier.testTag("search_clear")) {Icon(Icons.Rounded.Close,string(R.string.clear_search))}
-                IconButton({ uiHaptic(); if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) voice.start {model.searchQuery=it} else micPermission.launch(Manifest.permission.RECORD_AUDIO)}) {Icon(Icons.Rounded.Mic,string(R.string.voice_search))}
+                IconButton({ uiHaptic(); if(voice.listening) voice.cancel() else if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED) voice.start {model.searchQuery=it} else micPermission.launch(Manifest.permission.RECORD_AUDIO)}) {Icon(Icons.Rounded.Mic,string(R.string.voice_search))}
             }}) }
+        voice.message?.let {item(key="voice:message") {Text(it,color=Muted,fontSize=RiffType.detail)}}
         item { Row(Modifier.fillMaxWidth().fullBleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("All","Songs","Albums","Artists","Playlists","Podcasts","Videos").forEach { kind ->
                 GlassCategoryChip(kind,"search:$kind",model.searchFilter==kind) {model.searchFilter=kind}
@@ -153,10 +169,9 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
         } }
         if(lyricsMode) {
             val hits=lyricHits
-            if(hits.isNullOrEmpty()) item(key="lyrics:state") { ContentEmpty(string(when {
-                model.searchQuery.isBlank() -> R.string.search_lyrics_hint
+            if(hits.isNullOrEmpty()) { if(model.searchQuery.isNotBlank()) item(key="lyrics:state") { ContentEmpty(string(when {
                 hits==null -> R.string.searching
-                else -> R.string.search_lyrics_none })) }
+                else -> R.string.search_lyrics_none })) } }
             else items(hits,key={"lyrics:${it.track.videoId}"}) {hit->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.artwork)).clickable { uiHaptic();keyboard?.hide()
                     scope.launch {playRealTrack(provider,playback,hit.track,onNotice)} }.padding(vertical=RiffSpace.rowPad).testTag("lyrics_hit")) {
@@ -184,14 +199,20 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
             }
             items(suggestions.results,key={"quick:${it.key()}"}) {card->CatalogCardRow(card) {open(card);focusManager.clearFocus()}}
         }
-        voice.message?.let {item {Text(it,color=Muted,fontSize=RiffType.detail)}}
-        item {FilterChip(model.searchSort=="Title",{ uiHaptic(HapticCue.Selection); model.searchSort=if(model.searchSort=="Title") "Relevance" else "Title"},label={Text(string(R.string.sort_x, keyLabel(model.searchSort)))})}
-        if(loading && cards.isEmpty()) item(key="state:loading") { ListSkeleton(string(R.string.searching)) }
+        // 5.6.2: while a search is on its way over rows already shown, a thin line under the sort chip says so. It is
+        // drawn over the item's bottom edge, not added as a row, so the results do not move as it comes and goes.
+        item {Box(Modifier.fillMaxWidth()) {
+            FilterChip(model.searchSort=="Title",{ uiHaptic(HapticCue.Selection); model.searchSort=if(model.searchSort=="Title") "Relevance" else "Title"},label={Text(string(R.string.sort_x, keyLabel(model.searchSort)))})
+            if(updating && cards.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth().height(RiffSpace.progressLine).align(Alignment.BottomStart).testTag("search_updating"),color=Pink,trackColor=Color.Transparent)
+        }}
+        if(updating && cards.isEmpty()) item(key="state:loading") { ListSkeleton(string(R.string.searching)) }
         error?.let { item(key="state:problem") { ContentProblem(it,onRetry={retry++},onSignIn={model.push(Route.Account)}) } }
-        if(!loading && error==null && cards.isEmpty() && !(typing && !suggestions.isEmpty)) item(key="state:empty") { ContentEmpty(if(model.searchQuery.isBlank()) string(R.string.find_your_next_listen) else string(R.string.no_matching_results)) }
+        if(!updating && error==null && cards.isEmpty() && !(typing && !suggestions.isEmpty)) item(key="state:empty") { ContentEmpty(if(model.searchQuery.isBlank()) string(R.string.find_your_next_listen) else string(R.string.no_matching_results)) }
         val top=if(model.searchSort=="Title") null else searchTopResult(cards,model.searchFilter)
-        top?.let {item(key="top:${it.key()}") {SearchTopResultCard(it) {open(it)}}}
-        items(if(model.searchSort=="Title") cards.sortedBy {it.title.lowercase()} else cards.drop(if(top!=null) 1 else 0),key={it.key()}) { card -> CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) { open(card) } }
+        // Rows from the answer before stay tappable while the next one is on its way, at 60 %.
+        val dim=if(updating) Modifier.alpha(.6f) else Modifier
+        top?.let {item(key="top:${it.key()}") {Box(dim) {SearchTopResultCard(it) {open(it)}}}}
+        items(if(model.searchSort=="Title") cards.sortedBy {it.title.lowercase()} else cards.drop(if(top!=null) 1 else 0),key={it.key()}) { card -> Box(dim) {CatalogCardRow(card,onEnqueue={scope.launch{enqueueRealTrack(provider,playback,card,onNotice)}}) { open(card) }} }
         moreError?.let { item(key="state:more") { Text(it,color=White,fontSize=RiffType.body,modifier=Modifier.testTag("load_more_problem")) } }
         if(next!=null) item { Button({ uiHaptic(); 
             val token=next?:return@Button;val query=model.searchQuery;val filter=model.searchFilter;val revision=provider.authRevision
@@ -214,7 +235,7 @@ internal fun openCatalogCard(model: ShellModel, card: ProviderHomeCard, play: (P
     var moreError by remember(id) { mutableStateOf<String?>(null) }
     LaunchedEffect(id,provider.authRevision,provider.libraryRevision,retry) {
         loading=true;error=null;moreError=null
-        (if(id.startsWith("VL") || id.startsWith("MPRE")) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
+        (if(collectionNeedsAll(id)) provider.completeCollection(id) else provider.browseCatalog(id)).fold(onSuccess={page=it},onFailure={error=it.message});loading=false
     }
     val shown=page?:provider.partialCollection(id)
     if(shown!=null && (id.startsWith("MPRE") || id.startsWith("UC") || id.startsWith("VL"))) {
@@ -338,7 +359,7 @@ internal suspend fun enqueueRealTrack(provider:YouTubeMusicProvider,playback:Pla
     card:ProviderHomeCard,onNotice:(String)->Unit) {
     val track=card.track()?:return
     if(playback is MusicPlaybackGateway) {
-        val outcome=if(playback.state.queue.isEmpty()) EnqueueOutcome.Added else enqueueOutcome(playback.state.queue,track)
+        val outcome=if(playback.state.queue.isEmpty()) EnqueueOutcome.Added else enqueueOutcome(playback.state.queue,playback.state.index,track)
         playback.enqueueSong(track);uiHaptic(HapticCue.Queue);onNotice(enqueueNotice(outcome));return
     }
     val revision=provider.authRevision

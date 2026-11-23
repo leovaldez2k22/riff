@@ -131,7 +131,10 @@ internal object RiffWidgets {
         // Compact, Wide and Circle show a round cover; Artwork fills the widget with it, which the widget's corners round.
         if(bitmap!=null) views.setImageViewBitmap(R.id.widget_art,cover(bitmap,circle=preset in setOf(0,1,5),radius=if(preset==2) 0f else 28f))
         else views.setImageViewResource(R.id.widget_art,R.drawable.ic_launcher_foreground)
-        if(backdrop!=null && preset!=2) views.setImageViewBitmap(R.id.widget_backdrop,backdrop)
+        if(preset!=2) {
+            if(backdrop!=null) views.setImageViewBitmap(R.id.widget_backdrop,backdrop)
+            else views.setImageViewResource(R.id.widget_backdrop,R.drawable.widget_backdrop_idle)
+        }
         views.setImageViewResource(R.id.widget_toggle,if(state.playing) R.drawable.widget_pause else R.drawable.widget_toggle)
         // Named for what a tap does now, in the same update that swaps the icon (Q18-032).
         views.setContentDescription(R.id.widget_toggle,string(if(state.playing) R.string.pause else R.string.play))
@@ -148,11 +151,11 @@ internal object RiffWidgets {
         }
         if(riffWidgetPresets[preset].progress) showProgress(views,preset,progress)
         // Feature 21: Riff+'s accent, when it tints the app, on what is pink: the bar, a filled heart, shuffle on.
-        Edition.widgetAccent(context)?.let { accent ->
-            if(riffWidgetPresets[preset].progress) views.setColorStateList(R.id.widget_progress,"setProgressTintList",android.content.res.ColorStateList.valueOf(accent))
-            if(liking && state.liked==true) views.setInt(R.id.widget_like,"setColorFilter",accent)
-            if(shuffling && state.shuffle) views.setInt(R.id.widget_shuffle,"setColorFilter",accent)
-        }
+        // Always reset tints on unliked/unshuffled/unaccented updates so reapply() never keeps a stale filter.
+        val accent = Edition.widgetAccent(context)
+        if(riffWidgetPresets[preset].progress) views.setColorStateList(R.id.widget_progress,"setProgressTintList",accent?.let(android.content.res.ColorStateList::valueOf))
+        if(liking) views.setInt(R.id.widget_like,"setColorFilter",if(accent!=null && state.liked==true) accent else 0)
+        if(shuffling) views.setInt(R.id.widget_shuffle,"setColorFilter",if(accent!=null && state.shuffle) accent else 0)
         val open=PendingIntent.getActivity(context,id,Intent(context,MainActivity::class.java).apply {flags=Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP},PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         views.setOnClickPendingIntent(R.id.widget_root,open)
         val controls=buildList {

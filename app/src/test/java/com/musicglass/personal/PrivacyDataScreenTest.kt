@@ -48,7 +48,7 @@ class PrivacyDataScreenTest {
 
     /** The stores are one per process; each test starts with its own. */
     @Before fun freshStores() {
-        OfflineMusicStore::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        resetOfflineStoreForTest(); OfflineMusicStore.get(context).startupReport
         SearchHistory::class.java.getDeclaredField("shared").apply { isAccessible = true }.set(null, null)
         previousProcess = processField.get(null)
     }
@@ -192,25 +192,21 @@ class PrivacyDataScreenTest {
         assertTrue(notices.isEmpty()); assertTrue(playbackCalls.isEmpty())
     }
 
-    @Test fun everyConfirmationSaysWhoseDataThatItIsPermanentAndThatTheProviderIsNotChanged() {
+    // M1 (0.40.0): confirmations are one sentence each, so they no longer repeat that YouTube Music is unchanged.
+    @Test fun everyConfirmationSaysWhoseDataAndThatItIsPermanent() {
         val data = LocalDataSummary(accountPlays = 3, devicePlays = 1, searches = 2, downloads = 2, savedTracks = 1, hasQueue = true)
         val settings = setOf(PrivacyAction.HistoryOff, PrivacyAction.HistoryOn, PrivacyAction.ChangeRetention)
         (PrivacyAction.entries - settings).forEach { action ->
             val prompt = privacyPrompt(action, "Fixture Listener", data, retentionDays = 30, retentionCount = 4)
             assertTrue("$action permanence: ${prompt.body}", prompt.body.contains("cannot be undone"))
-            if (action == PrivacyAction.ClearDeviceHistory) assertTrue(prompt.body.contains("no account's history is changed"))
-            else assertTrue("$action provider: ${prompt.body}", prompt.body.contains("YouTube Music"))
             if (action !in setOf(PrivacyAction.ClearDeviceHistory, PrivacyAction.ShortenRetention)) assertTrue("$action owner", prompt.body.contains("Fixture Listener"))
         }
-        assertTrue(privacyPrompt(PrivacyAction.ClearAccountHistory, "x", data).body.contains("audio stored on this phone is kept"))
-        assertTrue(privacyPrompt(PrivacyAction.DeleteAccountData, "x", data).body.contains("You stay signed in"))
         assertEquals("Clear 1 play?", privacyPrompt(PrivacyAction.ClearDeviceHistory, "x", data).title)
-        // Q18-102: the settings that remove nothing ask too, saying for whom and that they can be changed back.
+        // Q18-102: the settings that remove nothing ask too, and never say they are permanent.
         settings.forEach { action ->
             listOf(30, 0).forEach { days ->
                 val body = privacyPrompt(action, "Fixture Listener", data, retentionDays = days).body
-                assertTrue("$action whom: $body", body.contains("every account on this phone"))
-                assertTrue("$action undo: $body", body.contains("at any time") || body.contains("Nothing is removed now"))
+                assertTrue("$action says something: $body", body.isNotBlank())
                 assertFalse("$action never says it is permanent", body.contains("cannot be undone"))
             }
         }
@@ -343,13 +339,13 @@ class PrivacyDataScreenTest {
         show(process)
         tap("privacy_retention_365")
         awaitText("Keep history for 1 year?")
-        awaitText("Nothing is removed now. From now on, plays older than 1 year are removed, for every account on this phone.")
+        awaitText("Plays older than 1 year will be removed.")
         tap("privacy_cancel"); awaitGone("privacy_cancel")
         assertNull(historyRetentionDays(context))
         tap("privacy_retention_365"); tap("privacy_confirm")
         awaitNotice("History is kept for 1 year"); assertEquals(365, historyRetentionDays(context))
         tap("privacy_retention_keep")
-        awaitText("Plays are kept until you clear them, for every account on this phone. Nothing is removed now.")
+        awaitText("Plays are kept until you clear them.")
         tap("privacy_confirm")
         awaitNotice("History is kept until you clear it")
         assertNull(historyRetentionDays(context)); assertEquals(1, process.history.count(owner))
@@ -465,8 +461,7 @@ class PrivacyDataScreenTest {
         compose.waitForIdle(); compose.onNodeWithTag("import_confirm").assertIsEnabled()
         tap("import_confirm")
         awaitTag("import_adopt_prompt")
-        assertTrue(onScreen(), shown("They are added to the data of this account on this phone. This part of the file comes from another account, so its plays, " +
-            "searches and saved tracks are included, and they cannot be separated afterwards."))
+        assertTrue(onScreen(), shown("They are added to the data of this account and cannot be separated afterwards."))
         assertEquals(0, process.history.count(owner))
         tap("import_adopt_cancel"); awaitTag("import_preview")
         assertEquals(0, process.history.count(owner))

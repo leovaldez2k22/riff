@@ -18,6 +18,9 @@ import kotlin.math.sqrt
 private const val CHROMA_RATE = 11_025
 private const val CHROMA_FRAME = 8_192
 private const val CHROMA_HOP = 4_096
+/** Automix plan 2.8: the time between chroma frames, and the first frame's centre after its window's start. */
+internal const val CHROMA_FRAME_MS = CHROMA_HOP * 1_000.0 / CHROMA_RATE
+internal const val CHROMA_CENTRE_MS = CHROMA_FRAME / 2 * 1_000.0 / CHROMA_RATE
 private const val LOWEST_HZ = 65.4 // C2
 private const val HIGHEST_HZ = 2_093.0 // C7
 /** A frame quieter than this (mean square, full scale 1) is silence and adds nothing. */
@@ -65,7 +68,9 @@ internal data class KeyEstimate(val key: MusicalKey, val correlation: Double, va
 }
 
 /** Folds 16-bit PCM, fed in pieces as it is decoded, into the twelve note classes. */
-internal class ChromaBuilder(sampleRate: Int, private val channels: Int) {
+internal class ChromaBuilder(sampleRate: Int, private val channels: Int,
+    /** Automix plan 2.8: each frame's chroma (summing to 1; null for silence) by its index, every [CHROMA_FRAME_MS]. */
+    private val onFrame: ((index: Int, chroma: DoubleArray?) -> Unit)? = null) {
     private val step = sampleRate.toDouble() / CHROMA_RATE
     private var position = 0.0; private var acc = 0.0; private var accCount = 0
     private val frame = DoubleArray(CHROMA_FRAME); private var filled = 0
@@ -100,8 +105,8 @@ internal class ChromaBuilder(sampleRate: Int, private val channels: Int) {
             acc += mono / channels; accCount++
             position += 1.0
             if (position >= step) {
-                position -= step
-                push(acc / accCount); acc = 0.0; accCount = 0
+                val avg = acc / accCount; acc = 0.0; accCount = 0
+                while (position >= step) { position -= step; push(avg) }
             }
         }
     }
@@ -114,10 +119,12 @@ internal class ChromaBuilder(sampleRate: Int, private val channels: Int) {
         filled = CHROMA_FRAME - CHROMA_HOP
     }
 
+    private var analysed = 0
     private fun analyse() {
+        val index = analysed++
         var power = 0.0
         for (n in 0 until CHROMA_FRAME) { power += frame[n] * frame[n]; re[n] = frame[n] * window[n]; im[n] = 0.0 }
-        if (power / CHROMA_FRAME < SILENT_POWER) return
+        if (power / CHROMA_FRAME < SILENT_POWER) { onFrame?.invoke(index, null); return }
         fft(re, im)
         val chroma = DoubleArray(12)
         for (k in binClass.indices) {
@@ -125,9 +132,10 @@ internal class ChromaBuilder(sampleRate: Int, private val channels: Int) {
             chroma[c] += binWeight[k] * sqrt(re[k] * re[k] + im[k] * im[k])
         }
         val total = chroma.sum()
-        if (total <= 0) return
-        for (c in 0 until 12) sum[c] += chroma[c] / total
+        if (total <= 0) { onFrame?.invoke(index, null); return }
+        for (c in 0 until 12) { chroma[c] /= total; sum[c] += chroma[c] }
         frames++
+        onFrame?.invoke(index, chroma)
     }
 
     /** The summed chroma, C first; zeros when nothing but silence came in. */
@@ -155,4 +163,11 @@ internal fun estimateKey(chroma: DoubleArray): KeyEstimate? {
     // A key and its relative share their notes; the lead is over the best key that is not that pair.
     val rival = scores.drop(1).firstOrNull { it.first.camelot != best.camelot }?.second ?: return null
     return KeyEstimate(best, score, score - rival)
+}
+
+/** Automix plan 2.5: an analysed window's key for the planner, from its chroma; only a key sure enough to use. */
+internal class ChromaKeyReader(sampleRate: Int, channels: Int) : KeyReader {
+    private val chroma = ChromaBuilder(sampleRate, channels)
+    override fun add(samples: ShortArray, count: Int) = chroma.add(samples, count)
+    override fun key(): KeyGuess? = estimateKey(chroma.chroma())?.takeIf { it.usable }?.let { KeyGuess(it.key.tonic, it.key.minor, it.correlation.toFloat()) }
 }

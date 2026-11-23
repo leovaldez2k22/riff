@@ -145,8 +145,7 @@ internal class LyricsRepository(private val directory: File,
         val upgrading = known?.timed == true
         if (upgrading && !force && !withContext(Dispatchers.IO) { if (versionUnsure) versionCheckDue(key) else wordRetryDue(key) }) return@channelFlow
         if (!force && !upgrading && synchronized(missing) { (missing[key] ?: 0) > (System.nanoTime()/1_000_000) }) return@channelFlow
-        var best: LyricsDocument? = known
-        var shownAt = clock()
+        val chosen = java.util.concurrent.atomic.AtomicReference<Pair<LyricsDocument?, Long>>(known to clock())
         val errors = java.util.concurrent.atomic.AtomicInteger()
         val answered = java.util.concurrent.atomic.AtomicInteger()
         val ranking = Mutex()
@@ -157,7 +156,8 @@ internal class LyricsRepository(private val directory: File,
         val settled = kotlinx.coroutines.flow.MutableStateFlow(0)
         fun canStillOutrank(source: Source): Boolean {
             if (only != null) return true
-            val shown = best ?: return true
+            val (shown, shownAt) = chosen.get()
+            if (shown == null) return true
             if (guestTitle && shown.source in LYRICS_UNCHECKED_SOURCES && source.name !in LYRICS_UNCHECKED_SOURCES) return true
             return source.bestTier > shown.quality || (source.bestTier == shown.quality &&
                 lyricsProviderPriority(source.name) < lyricsProviderPriority(shown.source) && clock() - shownAt <= swapWindowMs)
@@ -167,9 +167,10 @@ internal class LyricsRepository(private val directory: File,
             val doc = found?.placeholderAsInstrumental()
             if (doc == null || (!doc.instrumental && doc.lines.isEmpty())) return
             ranking.withLock {
-                val replaces = if (only != null) best.let { it == null || doc.quality > it.quality }
-                    else lyricsReplaces(doc, best, clock() - shownAt, swapWindowMs, guestTitle)
-                if (replaces) { best = doc; shownAt = clock(); send(doc) }
+                val (current, shownAt) = chosen.get()
+                val replaces = if (only != null) current.let { it == null || doc.quality > it.quality }
+                    else lyricsReplaces(doc, current, clock() - shownAt, swapWindowMs, guestTitle)
+                if (replaces) { chosen.set(doc to clock()); send(doc) }
             }
             cancelOutranked(); settled.update { it + 1 }
         }
@@ -239,9 +240,9 @@ internal class LyricsRepository(private val directory: File,
         // This provider supplies plain text, so it is asked only when nothing synced was found.
         val plain = Source("Lyrics.ovh", 0) { offer(ovh(track,::request)) }
         if (only != null) {
-            val chosen = (wordSources + lineSources + plain).firstOrNull { it.name == only } ?: throw LyricsChoiceMiss()
-            coroutineScope { start(chosen); awaitSources() }
-            if (best == null) throw if (chosen.timedOut || lyricsUnreachable(errors.get(),answered.get()))
+            val chosenSource = (wordSources + lineSources + plain).firstOrNull { it.name == only } ?: throw LyricsChoiceMiss()
+            coroutineScope { start(chosenSource); awaitSources() }
+            if (chosen.get().first == null) throw if (chosenSource.timedOut || lyricsUnreachable(errors.get(),answered.get()))
                 IOException("Lyrics source could not be reached") else LyricsChoiceMiss()
             return@channelFlow
         }
@@ -251,21 +252,21 @@ internal class LyricsRepository(private val directory: File,
                 // The others start a moment later, and only while no word timing has come: the three that may have it
                 // answer first without sharing the connection.
                 withTimeoutOrNull(staggerMs) {
-                    settled.first { best?.wordTimed == true || wordSources.none { it.job?.isActive == true } }
+                    settled.first { chosen.get().first?.wordTimed == true || wordSources.none { it.job?.isActive == true } }
                 }
                 lineSources.forEach { start(it) }
             }
             awaitSources()
         }
-        if (!upgrading && best?.timed != true && best?.instrumental != true) coroutineScope { start(plain); awaitSources() }
+        if (!upgrading && chosen.get().first?.timed != true && chosen.get().first?.instrumental != true) coroutineScope { start(plain); awaitSources() }
         // A word-timed source that answered too slowly the first time (BetterLyrics on a song's first request can
         // take longer than the limit) gets one more turn; its answer replaces the line timing already shown.
-        if (best?.wordTimed != true) coroutineScope { wordSources.filter { it.timedOut }.forEach { start(it) }; awaitSources() }
+        if (chosen.get().first?.wordTimed != true) coroutineScope { wordSources.filter { it.timedOut }.forEach { start(it) }; awaitSources() }
+        val found = chosen.get().first
         if (upgrading) {
-            withContext(Dispatchers.IO) { if (best !== known) writeCache(key,best!!) else markWordRetry(key) }
+            withContext(Dispatchers.IO) { if (found !== known && found != null) writeCache(key,found) else markWordRetry(key) }
             return@channelFlow
         }
-        val found = best
         if (found != null) withContext(Dispatchers.IO) { writeCache(key,found) }
         else if (lyricsUnreachable(errors.get(),answered.get())) throw IOException("Lyrics providers could not be reached")
         else synchronized(missing) {
@@ -531,3 +532,19 @@ internal class LyricsGates(private val spacingMs: Long = 400, private val clock:
 internal const val LYRICS_FEW_REQUESTS_LEFT = 5
 /** How often a search checks whether a running source has been put out of reach by the swap window closing. */
 private const val LYRICS_WATCH_MS = 100L
+
+/**
+ * Automix plan 2.6 (owner, section 9 Q3): the next song in the queue, whose lyrics are loaded ahead while a smart blend
+ * (Smart or Automix) is on and the network is not metered, so its blend can keep clear of its singing. Null otherwise,
+ * in shuffle (the next song is not the next row), and for a song that is not streamed or has no length.
+ */
+internal fun nextLyricsTrack(state: PlaybackUiState, crossfade: android.content.SharedPreferences, metered: Boolean): LyricsTrack? =
+    nextLyricsTrack(state, crossfade.getBoolean("enabled", false) && effectiveBlendMode(crossfade) != BlendMode.Crossfade, metered)
+
+internal fun nextLyricsTrack(state: PlaybackUiState, smart: Boolean, metered: Boolean): LyricsTrack? {
+    if (!smart || metered || state.shuffle || state.live) return null
+    val next = state.queue.getOrNull(state.index + 1) ?: return null
+    val duration = next.durationMs?.takeIf { it > 0 } ?: return null
+    if (!next.mediaId.startsWith("yt:") || next.title.isBlank() || next.artist.isBlank()) return null
+    return LyricsTrack(next.mediaId, next.title, next.artist, "", duration)
+}

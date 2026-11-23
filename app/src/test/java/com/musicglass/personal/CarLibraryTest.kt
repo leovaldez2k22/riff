@@ -23,6 +23,11 @@ class CarLibraryTest {
 
     private class Fake : CarSource {
         override var signedIn = true
+        var who = "owner-a"
+        /** Runs inside the next collection load, before it returns: lets a test switch owners mid-load. */
+        var duringLoad: (() -> Unit)? = null
+        var failCollections = false
+        override fun owner() = who
         var connected = true
         var homeCalls = 0
         var sections: List<ProviderHomeSection> = emptyList()
@@ -34,7 +39,10 @@ class CarLibraryTest {
         override suspend fun home(): List<ProviderHomeSection> { homeCalls++; return sections }
         override suspend fun library(kind: String): List<ProviderHomeCard> = emptyList()
         override suspend fun liked(): List<ProviderTrack> = emptyList()
-        override suspend fun collection(browseId: String) = songs[browseId]
+        override suspend fun collection(browseId: String): List<ProviderTrack>? {
+            duringLoad?.let { duringLoad = null; it() }
+            return if (failCollections) null else songs[browseId]
+        }
         override suspend fun downloadedSongs() = downloaded
         override suspend fun recent(limit: Int) = heard.take(limit)
         override suspend fun search(query: String) = found
@@ -69,6 +77,45 @@ class CarLibraryTest {
         val calls = fake.homeCalls
         ids(CAR_HOME); assertEquals(calls, fake.homeCalls)
         now += 5 * 60_000L; ids(CAR_HOME); assertEquals(calls + 1, fake.homeCalls)
+    }
+
+    @Test fun anotherOwnerNeverSeesTheFirstOwnersFolderEvenWithinFiveMinutes() {
+        fake.songs = mapOf("MPREalbum1" to (1..3).map(::track))
+        assertEquals(3, ids("riff:c/MPREalbum1").size)
+        fake.who = "owner-b"; fake.songs = mapOf("MPREalbum1" to (7..8).map(::track))
+        assertEquals("loaded again for B, not served from A's cache", listOf("song0000007", "song0000008"),
+            runBlocking { car.children("riff:c/MPREalbum1", 0, 10) }!!.map { it.mediaId.substringAfter("riff:t/").substringBefore('|') })
+    }
+
+    @Test fun aFailedLoadNeverFallsBackToAnotherOwnersFolder() {
+        fake.songs = mapOf("MPREalbum1" to (1..3).map(::track))
+        ids("riff:c/MPREalbum1")
+        fake.who = "owner-b"; fake.failCollections = true
+        assertNull("A's folder is not B's fallback", runBlocking { car.children("riff:c/MPREalbum1", 0, 10) })
+        assertNull(runBlocking { car.queueFor(listOf(MediaItem.Builder().setMediaId("riff:t/song0000002|riff:c/MPREalbum1").build()), 0) })
+    }
+
+    @Test fun aFailedLoadStillFallsBackToTheSameOwnersOlderFolder() {
+        fake.songs = mapOf("MPREalbum1" to (1..3).map(::track))
+        ids("riff:c/MPREalbum1")
+        now += 5 * 60_000L; fake.failCollections = true
+        assertEquals(3, ids("riff:c/MPREalbum1").size)
+    }
+
+    @Test fun aLoadThatFinishesAfterTheOwnerChangedIsDropped() {
+        fake.songs = mapOf("MPREalbum1" to (1..3).map(::track))
+        fake.duringLoad = { fake.who = "owner-b" }
+        assertNull("loaded for A, answered after the switch to B", runBlocking { car.children("riff:c/MPREalbum1", 0, 10) })
+        fake.songs = mapOf("MPREalbum1" to (7..8).map(::track))
+        assertEquals("nothing of A's was kept for B", 2, ids("riff:c/MPREalbum1").size)
+    }
+
+    @Test fun ownerChangedDropsEveryFolder() {
+        fake.songs = mapOf("MPREalbum1" to (1..3).map(::track))
+        ids("riff:c/MPREalbum1")
+        car.ownerChanged()
+        fake.failCollections = true
+        assertNull("nothing left to fall back to", runBlocking { car.children("riff:c/MPREalbum1", 0, 10) })
     }
 
     @Test fun aSongPlaysItsFolderFromThatSong() {

@@ -136,7 +136,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
     val pick: (() -> Unit)? = if (selection != null && track != null) ({ uiHaptic(if (selection.active) HapticCue.Check else HapticCue.SelectStart); selection.toggle(card.key(), track) }) else null
     val picking = pick != null && selection?.active == true
     val picked = pick != null && selection?.contains(card.key()) == true
-    LaunchedEffect(source, peek, picking) {
+    LaunchedEffect(source, peek, picking, cornerPx, holdMs, reduced) {
         if (peek == null || picking) return@LaunchedEffect
         source.interactions.collect { interaction ->
             when (interaction) {
@@ -191,6 +191,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
         peek.selecter?.let { SongActionItem("Select") { peek.select() } }
         if (track != null) {
             SongActionItem("Add to queue") { act { enqueueRealTrack(provider, playback, held, onNotice) } }
+            SendToLaptopActions(track) { peek.dismiss() }
             if (track.isMusic && !track.isLive) {
                 SongActionItem("Add to playlist") { peek.dismiss(); uiHaptic(); playlistTrack = track }
                 DownloadSongAction(track, onNotice, onDismiss = { peek.dismiss() }, scope = scope)
@@ -202,6 +203,7 @@ internal val LocalCardPeek = staticCompositionLocalOf<CardPeekController?> { nul
             EncoreHistoryAction(EncoreKind.SONG, encoreSongKey(track.videoId), held.title) { peek.dismiss() }
         } else {
             SongActionItem("Open") { peek.openCard() }
+            SendBrowseCollectionToLaptopActions(held.browseId, held.kind, provider, scope, onNotice) { peek.dismiss() }
             held.browseId?.let { id -> SongActionItem("Share") { peek.dismiss(); share("${held.title}\n${collectionLink(id)}") } }
             // Encore keys an album by its browse id and an artist by their channel; a playlist has no history of its own.
             held.browseId?.let { id ->

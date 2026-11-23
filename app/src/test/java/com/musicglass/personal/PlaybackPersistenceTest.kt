@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -38,7 +39,7 @@ class PlaybackPersistenceTest {
     private var owner = "owner-a"
     private var seed: String? = null
     // Writes run where they are sent, so each save is on disk when the call returns.
-    private val persistence = PlaybackPersistence(scope, snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined).also { it.start() }
+    private val persistence = PlaybackPersistence(snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined).also { it.start() }
     private val player: ExoPlayer = ExoPlayer.Builder(context).build()
     @After fun close() { player.release(); scope.cancel(); db.close(); rejected.delete() }
 
@@ -113,7 +114,7 @@ class PlaybackPersistenceTest {
 
     @Test fun onlyTheNewestOfSeveralCapturedSavesIsWritten() {
         // The writer is held back, as it is while the disk is busy.
-        val held = PlaybackPersistence(scope, snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined)
+        val held = PlaybackPersistence(snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined)
         player.setMediaItems(listOf(song("fixtureA001"), song("fixtureA002")), 0, 0); held.save(player)
         player.seekTo(1, 0); held.save(player)
         assertNull(snapshots.load("owner-a"))
@@ -133,9 +134,83 @@ class PlaybackPersistenceTest {
         persistence.flushAndClose(null)
     }
 
+    @Test fun aWriteHeldPastTheBoundDoesNotHoldTheMainThreadAndStillLands() {
+        // R-C2, 3.2.3: the writer is stuck (a busy disk, a long queue); the caller must get its thread back at the bound.
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor().also { it.execute { release.await() } }
+        val closing = PlaybackPersistence(snapshots, { ready }, { owner }, { seed }, pool.asCoroutineDispatcher(), flushWaitMs = 100).also { it.start() }
+        player.setMediaItems(listOf(song("fixtureA001"), song("fixtureA002")), 1, 0)
+        val started = System.nanoTime()
+        closing.flushAndClose(player)
+        val waitedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue("returned after ${waitedMs} ms", waitedMs in 90..1_000)
+        assertNull("not written yet: the writer is still held", snapshots.load("owner-a"))
+        release.countDown()
+        var landed = snapshots.load("owner-a")
+        repeat(500) { if (landed == null) { Thread.sleep(10); landed = snapshots.load("owner-a") } }
+        assertEquals("the save lands once the writer is free", 1, landed!!.snapshot.index)
+        // A second flush is a no-op: nothing is captured after closing.
+        val again = System.nanoTime(); closing.flushAndClose(player)
+        assertTrue((System.nanoTime() - again) / 1_000_000 < 90)
+        pool.shutdown()
+    }
+
+    @Test fun aWriteThatFinishesInTimeReturnsAtOnce() {
+        val closing = PlaybackPersistence(snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined, flushWaitMs = 10_000).also { it.start() }
+        player.setMediaItems(listOf(song("fixtureA001")), 0, 0)
+        val started = System.nanoTime()
+        closing.flushAndClose(player)
+        assertTrue((System.nanoTime() - started) / 1_000_000 < 5_000)
+        assertNotNull(snapshots.load("owner-a"))
+        assertTrue("the flushed capture is known to be stored", closing.lastStored > 0)
+    }
+
+    @Test fun aPositionChangeWritesOnlyTheCheckpointAndLoadsWithIt() {
+        // 3.2.1: the queue is written once; later saves move only where the player is.
+        player.setMediaItems((1..40).map { song("fixtureC%03d".format(it)) }, 3, 0); persistence.save(player)
+        val payload = { db.readableDatabase.rawQuery("SELECT payload,checkpoint FROM playback_snapshots WHERE scope='owner-a'", null)
+            .use { it.moveToFirst(); it.getString(0) to it.getString(1) } }
+        val (body, first) = payload()
+        assertNull("a new queue carries its own position", first)
+        player.seekTo(7, 1_234); player.shuffleModeEnabled = true; persistence.save(player)
+        val (same, checkpoint) = payload()
+        assertEquals("the queue text is not rewritten", body, same)
+        assertNotNull(checkpoint)
+        val loaded = snapshots.load("owner-a")!!.snapshot
+        assertEquals(7, loaded.index); assertEquals(1_234, loaded.positionMs); assertTrue(loaded.shuffle)
+        // A changed queue writes the whole queue again and drops the checkpoint.
+        player.removeMediaItem(39); persistence.save(player)
+        val (changed, cleared) = payload()
+        assertNotEquals(body, changed); assertNull(cleared)
+        assertEquals(39, snapshots.load("owner-a")!!.snapshot.queue.size)
+    }
+
+    @Test fun anUnchangedPausedQueueIsNotSentAgain() {
+        player.setMediaItems(listOf(song("fixtureA001")), 0, 0)
+        val first = persistence.capture(player, routine = true)
+        assertNotNull(first)
+        assertNull("the same owner, queue and position", persistence.capture(player, routine = true))
+        player.seekTo(0, 5_000)
+        assertNotNull(persistence.capture(player, routine = true))
+        assertNotNull("a capture for a commit is never skipped", persistence.capture(player))
+    }
+
+    @Test fun aSaveForADeletedOwnerIsNotStoredAndNotReportedAsAFailure() {
+        // 3.2.2: Stale is the owner's data being deleted meanwhile, not a storage failure.
+        val said = mutableListOf<String>()
+        val failing = PlaybackPersistence(snapshots, { ready }, { owner }, { seed }, Dispatchers.Unconfined, events = { said += it }).also { it.start() }
+        player.setMediaItems(listOf(song("fixtureA001")), 0, 0); failing.save(player)
+        val stored = failing.lastStored
+        assertTrue(stored > 0); assertTrue(said.isEmpty())
+        snapshots.delete("owner-a")
+        player.seekTo(0, 9_000); failing.save(player)
+        assertEquals("a save for an owner deleted meanwhile is not stored", stored, failing.lastStored)
+        assertTrue("and not reported as a failure", said.isEmpty())
+    }
+
     @Test fun theNewestOfTheOwnersAndTheDevicesQueueIsLoadedOnceOlderStateHasMoved() = runBlocking {
         val moving = CompletableDeferred<Unit>()
-        val waiting = PlaybackPersistence(scope, snapshots, { moving }, { owner }, { seed }, Dispatchers.Unconfined)
+        val waiting = PlaybackPersistence(snapshots, { moving }, { owner }, { seed }, Dispatchers.Unconfined)
         clock.wall = 1_000; snapshots.save(snapshots.ticket("owner-a"), PlaybackSnapshot(listOf(SavedQueueItem("yt:fixtureA001", "Song", "Artist")), 0, 0))
         clock.wall = 2_000; snapshots.save(snapshots.ticket(DEVICE_LOCAL_SCOPE_KEY), PlaybackSnapshot(listOf(SavedQueueItem("local:7", "File", "Artist", localUri = "content://media/external/audio/media/7")), 0, 0))
         clock.wall = 3_000; snapshots.save(snapshots.ticket("owner-b"), PlaybackSnapshot(listOf(SavedQueueItem("yt:fixtureB001", "Other", "Artist")), 0, 0))
@@ -149,9 +224,9 @@ class PlaybackPersistenceTest {
 
     @Test fun aFailedMoveOfOlderStateIsNothingSavedButACancelledCallerStaysCancelled() = runBlocking {
         val failed = CompletableDeferred<Unit>().also { it.completeExceptionally(IllegalStateException("disk")) }
-        assertNull(PlaybackPersistence(scope, snapshots, { failed }, { owner }, { seed }, Dispatchers.Unconfined).loadNewest())
+        assertNull(PlaybackPersistence(snapshots, { failed }, { owner }, { seed }, Dispatchers.Unconfined).loadNewest())
         val never = CompletableDeferred<Unit>()
-        val waiting = PlaybackPersistence(scope, snapshots, { never }, { owner }, { seed }, Dispatchers.Unconfined)
+        val waiting = PlaybackPersistence(snapshots, { never }, { owner }, { seed }, Dispatchers.Unconfined)
         var finishedNormally = false
         val caller = scope.async { waiting.loadNewest(); finishedNormally = true }
         caller.cancel(); caller.join()

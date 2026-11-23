@@ -7,7 +7,7 @@ import androidx.media3.common.util.UnstableApi
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal object LightAudioEffects : EditionAudio {
     override val beforeBoost = emptyList<AudioProcessor>()
-    override val shelves: ((Shelves, Shelves) -> Unit)? = null
+    override val shelfLanes: ((BlendLanes?, BlendLanes?) -> Unit)? = null
     override val echo: ((EchoOut?) -> Unit)? = null
     // This edition owns neither a preference listener nor tail resources.
     override fun start() = Unit

@@ -33,7 +33,10 @@ class MusicPlaybackService : MediaLibraryService() {
     private val audio by lazy {AudioTransitionCoordinator(this,serviceScope,runtime,events) {mainPlayer}}
     private val events by lazy { PlaybackEventLog(this) }
     private val runtime by lazy {AppContainer.get(this).runtime}
-    private val serviceScope by lazy {CoroutineScope(SupervisorJob()+runtime.dispatchers.main)}
+    // The handler is a net, not the fix: a failure that reaches it ends only the coroutine that threw, never the
+    // process. Each write that can fail still handles its own failure where it happens.
+    private val serviceScope by lazy {CoroutineScope(SupervisorJob()+runtime.dispatchers.main+
+        CoroutineExceptionHandler {_,e->runCatching {events.append("service_coroutine_failed type=${e::class.simpleName}")}})}
     @OptIn(ExperimentalCoroutinesApi::class)
     private val queueDecoder by lazy {runtime.dispatchers.io.limitedParallelism(1)}
     private val provider by lazy { YouTubeMusicProvider.shared(this) }
@@ -83,7 +86,9 @@ class MusicPlaybackService : MediaLibraryService() {
     /** Points the timer's deadline at the end of the last counted song, so the fade leads up to it. */
     private fun rearmSleepSong() {
         val player=mainPlayer?:return
-        if(!sleepSongs.onLastSong || player.duration<=0) return
+        if(!sleepSongs.onLastSong) return
+        if(!player.isPlaying) { if(sleepDeadlineMs>0) sleepTimer.close(); return }
+        if(player.duration<=0) return
         val deadline=sleepSongDeadline(runtime.clocks.monotonicMillis(),player.duration,player.currentPosition,player.playbackParameters.speed)
         if(kotlin.math.abs(deadline-sleepDeadlineMs)>1_000) sleepTimer.arm(deadline)
     }
@@ -106,14 +111,17 @@ class MusicPlaybackService : MediaLibraryService() {
     private val sabrHttp = HttpClient(OkHttp) { engine { sharePlaybackConnections() } }
     private val offline by lazy {OfflineMusicStore.get(this)}
     private var listeningId=""
-    /** Feature 12: listened time per play for Encore, written off the main thread. */
-    private val encore=EncoreListening({s,e,ms->serviceScope.launch(Dispatchers.IO) {history.addListened(s,e,ms)}},
-        {s,e,how->serviceScope.launch(Dispatchers.IO) {history.markEnded(s,e,how);EncoreWidgets.refresh(this@MusicPlaybackService)}})
+    /** Feature 12: listened time per play for Encore, serialized off the main thread (M3 H15). */
+    private val encore=EncoreListening({s,e,ms->EncoreWriter.post {history.addListened(s,e,ms)}},
+        {s,e,how->EncoreWriter.post {history.markEnded(s,e,how);EncoreWidgets.refresh(this@MusicPlaybackService)}})
     private var lastListenTick=android.os.SystemClock.elapsedRealtime()
+    /** Cache reduction stage 0: a song's cache entries are heard once a play of it counts as listened. */
+    private val cacheHeard=CacheHeard {s,id->serviceScope.launch(Dispatchers.IO) {runCatching {MusicDiskCache.markHeard(this@MusicPlaybackService,s,id)}}}
+    private val cacheSkips=CacheSkips {s,id->cleanCacheLater(this,"skip") {CacheRules.skipped(it,s,id)}}
     private val snapshotPrefs by lazy {getSharedPreferences("last_playback",MODE_PRIVATE)}
     private var taskRemoved=false
     private var saveJob: Job?=null
-    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(serviceScope,process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed})}}
+    private val persistence:PlaybackPersistence by lazy {AppContainer.get(this).let {process->PlaybackPersistence(process.snapshots,{process.stateReady},{offline.currentScope},{queue.radioSeed},events={events.append(it)})}}
     private val history by lazy {AppContainer.get(this).history}
     private val plays=LogicalPlays()
     /** Feature 2: plays sent to ListenBrainz and Last.fm, when connected. */
@@ -126,6 +134,7 @@ class MusicPlaybackService : MediaLibraryService() {
     private val internalChange=InternalChange()
     /** Feature 19: null on a phone without Google Play services, where Riff plays only on the phone. */
     private var cast: CastSync? = null
+    private var castPlayer: Player? = null
 
     /**
      * The session's player: [shown] alone, or, where Cast works, Media3's player that moves between [shown] and a
@@ -133,10 +142,6 @@ class MusicPlaybackService : MediaLibraryService() {
      */
     @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun castable(shown: Player, local: ExoPlayer): Player = try {
-        // Android 11: Media3 asks Play services for the CastContext on a background thread, and older Play services
-        // (20.18, as on the API 30 emulator image) throw there, on a thread no catch here reaches, ending the app.
-        // Made first on this (main) thread, Media3 finds it already built. Android 12+ is unchanged.
-        if (android.os.Build.VERSION.SDK_INT < 31) @Suppress("DEPRECATION") com.google.android.gms.cast.framework.CastContext.getSharedInstance(this)
         androidx.media3.cast.Cast.getSingletonInstance(this).initialize()
         val sync = CastSync(serviceScope, {mainPlayer}, {item->provider.resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
             android.widget.Toast.makeText(this, getString(R.string.cast_song_refused, item.mediaMetadata.title ?: ""), android.widget.Toast.LENGTH_SHORT).show()
@@ -145,7 +150,7 @@ class MusicPlaybackService : MediaLibraryService() {
         sync.remote = remote
         local.addListener(sync.localListener)
         cast = sync
-        androidx.media3.cast.CastPlayer.Builder(this).setLocalPlayer(shown).setRemotePlayer(remote).setTransferCallback(sync).build()
+        androidx.media3.cast.CastPlayer.Builder(this).setLocalPlayer(shown).setRemotePlayer(remote).setTransferCallback(sync).build().also { castPlayer = it }
     } catch (e: RuntimeException) {
         events.append("cast_unavailable type=${e.javaClass.simpleName}")
         shown
@@ -157,17 +162,19 @@ class MusicPlaybackService : MediaLibraryService() {
     private var sleepDeadlineMs=0L
     private var publishedState=""
     /** Feature 14: the library Android Auto browses. */
-    private val car by lazy {CarBrowse(serviceScope,CarLibrary(ServiceCarSource(this) {runtime.networkConditions().validated},runtime.clocks::monotonicMillis))}
+    /** Set once the car first browses; an account switch clears its folders. */
+    private var carLibrary:CarLibrary?=null
+    private val car by lazy {CarBrowse(serviceScope,CarLibrary(ServiceCarSource(this) {runtime.networkConditions().validated},runtime.clocks::monotonicMillis).also {carLibrary=it})}
     /** Queue revision, owner and what is being done for the selected entry, for every controller. Main thread. */
     private fun publishState() {
         val media=session?:return;val player=mainPlayer?:return
         val entry=player.currentMediaItem?.entryId().orEmpty().takeIf(sources::isResolving).orEmpty()
         val signal=recoverySignal
         val owner=persistence.owner
-        val key="$sleepDeadlineMs|${order.queueRevision}|$owner|$entry|$signal"
+        val key="$sleepDeadlineMs|${sleepSongs.songsLeft}|${order.queueRevision}|$owner|$entry|$signal"
         if(key==publishedState) return
         publishedState=key
-        media.setSessionExtras(Bundle().apply {putLong("sleepDeadlineMs",sleepDeadlineMs);putLong("queueRevision",order.queueRevision)
+        media.setSessionExtras(Bundle().apply {putLong("sleepDeadlineMs",sleepDeadlineMs);putInt("sleepSongsLeft",sleepSongs.songsLeft);putLong("queueRevision",order.queueRevision)
             putString("queueOwner",owner);putString("resolving",entry);putString("recovery",signal.recovery?.wire.orEmpty())
             putString("failure",signal.failure?.name.orEmpty());putBoolean("recoveryHeld",signal.held)})
         sessionPlayer?.refresh()
@@ -187,6 +194,8 @@ class MusicPlaybackService : MediaLibraryService() {
         events.append("service_create")
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceCreate, StartupDiagnostics.Kind.Source)
         serviceScope.launch(Dispatchers.IO) {logNewProcessExits(this@MusicPlaybackService,events)}
+        // 4.4: long SABR songs spill here; what an earlier process left is never read again.
+        java.io.File(cacheDir,"sabr-spool").let {dir->serviceScope.launch(Dispatchers.IO) {dir.listFiles()?.forEach {it.delete()};SabrAcquisitions.spillDir=dir}}
         runCatching {
             val callback=object:android.net.ConnectivityManager.NetworkCallback() {
                 private fun changed() {serviceScope.launch {recovery.connectivityChanged()}}
@@ -213,7 +222,7 @@ class MusicPlaybackService : MediaLibraryService() {
         audio.start()
         val renderers = audio.renderers()
         audio.createCrossfade(mediaFactory, sleepActive = { (session?.sessionExtras?.getLong("sleepDeadlineMs") ?: 0L) > 0L },
-            tailItem=queue::tailItem)
+            tailItem=queue::tailItem,tailReleased=queue::tailReleased)
         // Crossfade synchronization requires frequent decoder-position updates.
         val player = ExoPlayer.Builder(this, renderers).setMediaSourceFactory(mediaFactory).setLoadControl(riffWholeSongLoadControl(this))
             .setMaxSeekToPreviousPositionMs(PREVIOUS_RESTARTS_AFTER_MS)
@@ -233,13 +242,21 @@ class MusicPlaybackService : MediaLibraryService() {
             nerdStats?.let { addAnalyticsListener(it.listener) }
             addAnalyticsListener(StartupAudioListener())
             audio.attach(this)
-            routeWatch = RouteWatch(this@MusicPlaybackService, this, events)
+            routeWatch = RouteWatch(this@MusicPlaybackService, this, events) { (castPlayer ?: this@apply).deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL }
             repeatMode = Player.REPEAT_MODE_OFF
             addListener(object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) = audio.audioSessionChanged(audioSessionId)
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = queue.queueOrder.shuffleChanged(this@apply,shuffleModeEnabled)
-                override fun onEvents(player: Player,events: Player.Events) {refreshMediaButtons();audio.update();persistence.save(player);publishState();publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player)}
+                override fun onEvents(player: Player,events: Player.Events) {refreshMediaButtons();audio.update();publishState()
+                    // A blend's volume steps (and loading or track-list updates) change nothing that is saved, shown on a
+                    // widget or looked up ahead (3.1.1); the five-second checkpoint still runs.
+                    if(onlyIncidental(events)) return
+                    persistence.save(player);publishWidgets(player,events.contains(Player.EVENT_POSITION_DISCONTINUITY));tickWidgets(player);sources.lookUpNext(player);sources.longSongs.follow(player)
+                    if(events.contains(Player.EVENT_POSITION_DISCONTINUITY) && sleepSongs.onLastSong) rearmSleepSong()
+        // Entries that left the queue give back their streams now (4.2); the log gets the counts when any went.
+        if(events.contains(Player.EVENT_TIMELINE_CHANGED) && queue.trim(player)>0) queue.heldCounts().let {(copies,sabr,headers)->this@MusicPlaybackService.events.append("stream_resources copies=$copies sabr=$sabr headers=$headers")}}
                 override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                    CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     if(reason==Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) order.edited()
                 }
                 override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -256,10 +273,10 @@ class MusicPlaybackService : MediaLibraryService() {
                     events.append("playback_state=$playbackState")
                     offline.playbackBusy=playbackState==Player.STATE_BUFFERING || this@apply.isPlaying
                     if(playbackState==Player.STATE_READY) {queue.replenish(this@apply);this@apply.currentMediaItem?.entryId()?.let(recovery::ready)}
-                    if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED)
+                    if(playbackState==Player.STATE_ENDED) {plays.completed();encore.ended(EncoreEnded.FINISHED);scrobbler.restart()
                         if(sleepSongs.active) {sleepSongs.cancel();sleepTimer.close()}}
                 }
-                override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime()}
+                override fun onIsPlayingChanged(isPlaying:Boolean) {offline.playbackBusy=isPlaying || this@apply.playbackState==Player.STATE_BUFFERING;lastListenTick=android.os.SystemClock.elapsedRealtime();if(sleepSongs.onLastSong) rearmSleepSong()}
                 override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
                     // Feature 15: the speed asked for is remembered for this kind of item. The crossfade's own small
                     // corrections are made on its tail player, never here.
@@ -270,17 +287,19 @@ class MusicPlaybackService : MediaLibraryService() {
                     else speeds.rememberPitch(music,playbackParameters.pitch)
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    CacheProtection.hold("player",playerSongs(this@apply) {queue.trackFromItem(it).videoId})
                     sources.selected(mediaItem?.entryId())
                     val wanted=speeds.forKind(isMusic(mediaItem))
                     val pitch=speeds.pitchFor(isMusic(mediaItem))
                     if(kotlin.math.abs(this@apply.playbackParameters.speed-wanted)>.001f || kotlin.math.abs(this@apply.playbackParameters.pitch-pitch)>.0001f)
                         this@apply.playbackParameters=androidx.media3.common.PlaybackParameters(wanted,pitch)
                     if(reason!=Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || mediaItem!==queue.replacement) {
-                        encore.ended(encoreEndedBy(reason))
+                        val ended=encoreEndedBy(reason,reason==Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && audio.consumeAutoAdvance(this@apply.currentMediaItemIndex,mediaItem?.mediaId))
+                        encore.ended(ended)
+                        cacheSkips.moved(offline.currentScope,mediaItem?.takeIf {it.mediaId.startsWith("yt:")}?.let {queue.trackFromItem(it).videoId},ended)
                         if(sleepSongs.active) {
-                            val finished=reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason==Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-                            if(finished && sleepSongs.finishedOne()) {this@apply.pause();sleepTimer.close();events.append("sleep_timer_songs_done")}
-                            else serviceScope.launch {rearmSleepSong()}
+                            if(ended==EncoreEnded.FINISHED && sleepSongs.finishedOne()) {audio.cancelBlend();this@apply.pause();sleepTimer.close();events.append("sleep_timer_songs_done")}
+                            else {publishState();serviceScope.launch {rearmSleepSong()}}
                         }
                         listeningId="";plays.started();scrobbler.restart();lastListenTick=android.os.SystemClock.elapsedRealtime()
                         queue.replacement=null
@@ -296,7 +315,9 @@ class MusicPlaybackService : MediaLibraryService() {
                     this@apply.currentMediaItem?.mediaId?.takeIf {it.startsWith("yt:")}?.removePrefix("yt:")?.let(provider::invalidateStream)
                     generateSequence(error as Throwable?) {it.cause}.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.let {failure ->
                         val uri=failure.dataSpec.uri
-                        events.append("http_rejected code=${failure.responseCode} host=${hostClass(uri.host)} kind=${if(uri.path?.contains(".m3u8")==true) "manifest" else "segment"}")
+                        events.append("http_rejected code=${failure.responseCode} host=${hostClass(uri.host)} kind=${if(uri.path?.contains(".m3u8")==true) "manifest" else "segment"} at_kb=${failure.dataSpec.position/1024}")
+                        // 20 Nov: a fresh address from a refused client is refused too, so the client is ([ProviderStreamResolver.refuseClient]).
+                        if(failure.responseCode==403) this@apply.currentMediaItem?.let(queue::streamFor)?.takeIf {it.sabrBootstrap==null}?.profileId?.let(provider::refuseClient)
                     }
                     // Every retry is decided in one place (Q07).
                     this@apply.currentMediaItem?.let {item->recovery.failed(item.entryId(),faults.of(item,error.errorCodeName,error))}
@@ -331,7 +352,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     .setAvailableSessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                         .buildUpon().add(SessionCommand(PLAY_PROVIDER_STREAM, Bundle.EMPTY))
                         .add(SessionCommand(PLAY_LOCAL_AUDIO, Bundle.EMPTY)).add(SessionCommand(RETRY_PLAYBACK, Bundle.EMPTY))
-                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).addEditionStats()
+                        .add(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESHUFFLE_QUEUE,Bundle.EMPTY)).add(SessionCommand(RESTORE_SAVED_QUEUE,Bundle.EMPTY)).add(SessionCommand(SET_SLEEP_TIMER,Bundle.EMPTY)).add(SessionCommand(LOAD_MORE_QUEUE,Bundle.EMPTY)).add(SessionCommand(REFRESH_SUGGESTIONS,Bundle.EMPTY)).addEditionStats()
                         .apply {mediaButtonCommands.forEach {add(SessionCommand(it,Bundle.EMPTY))}}.build())
                     .build()
             }
@@ -367,7 +388,7 @@ class MusicPlaybackService : MediaLibraryService() {
                     val songs=args.getInt("songs",0)
                     if(songs>0) {
                         // Feature 18: counted in songs; the crossfade stays off once the last one is playing.
-                        audio.cancelBlend();sleepTimer.close();sleepSongs.set(songs);rearmSleepSong()
+                        audio.cancelBlend();sleepTimer.close();sleepSongs.set(songs);publishState();rearmSleepSong()
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     val minutes=args.getInt("minutes")
@@ -388,6 +409,10 @@ class MusicPlaybackService : MediaLibraryService() {
                     return Futures.immediateFuture(SessionResult(if(done) SessionResult.RESULT_SUCCESS else SessionError.INFO_CANCELLED))
                 }
                 if(customCommand.customAction==RESHUFFLE_QUEUE) {queue.queueOrder.reshuffle(player);persistence.save(player);return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))}
+                if(customCommand.customAction==REFRESH_SUGGESTIONS) {
+                    queue.refreshSuggestions(player);persistence.save(player)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 if(customCommand.customAction==LOAD_MORE_QUEUE) {
                     queue.replenish(player,onDemand=true)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
@@ -414,16 +439,26 @@ class MusicPlaybackService : MediaLibraryService() {
                     }
                 }
                 if(customCommand.customAction==PLAY_CATALOG_QUEUE) {
-                    val name=args.getString("queueFile").orEmpty()
-                    if(!name.matches(Regex("queue-request-[a-f0-9-]{36}\\.json"))) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                    // 4.6.4: a small queue comes inline; a large one as a file. The same decoder checks both.
+                    val inline=args.getString("queueInline")?.takeIf {it.length<=INLINE_QUEUE_CHARS}
+                    val name=if(inline!=null) "" else args.getString("queueFile").orEmpty()
+                    if(inline==null && !name.matches(QUEUE_FILE)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                     // Queue files reach ~6 MB for 2,000 tracks, so read and decode them off the main thread.
                     // A single decoding lane keeps rapid successive requests in the order they were sent.
-                    return queueCommand(replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition"),
-                        onSuperseded={java.io.File(cacheDir,name).delete()},prepare={
-                        withContext(queueDecoder) {val file=java.io.File(cacheDir,name)
-                            try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {if(file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null}}}
-                            catch(_:Exception) {null} finally {file.delete()}}
-                    }) {ticket,saved->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}}
+                    val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition") && !args.containsKey("appendTo")
+                    // Read on main, once: an account switch while the queue is built cannot mix two accounts' artwork.
+                    val scope=if(replaces) offline.currentScope else null
+                    return queueCommand(replaces=replaces,
+                        onSuperseded={if(inline==null) java.io.File(cacheDir,name).delete()},prepare={
+                        withContext(queueDecoder) {val file=if(inline==null) java.io.File(cacheDir,name) else null
+                            val saved=try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {
+                                readQueueRequest(inline,file)}}}
+                            catch(_:Exception) {null}
+                            // A whole new queue is also built here (2.1); main is left only the checks and the player's changes.
+                            saved to scope?.let {s->saved?.let {PerfTrace.block("queue_prepare") {queue.prepareCatalogQueue(it,args,s)}}}}
+                    }) {ticket,(saved,prepared)->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {
+                        if(prepared!=null) queue.install(player,prepared,ticket) {staleSession(args)}
+                        else queue.playCatalogQueue(player,args,saved,ticket) {staleSession(args)}}}}
                 }
                 if (customCommand.customAction == PLAY_LOCAL_AUDIO) {
                     if (checkSelfPermission(audioLibraryPermission()) !=
@@ -474,7 +509,8 @@ class MusicPlaybackService : MediaLibraryService() {
             override suspend fun bind(current:SessionToken)=restoreForCurrentOwner()
         })
         OfflineDownloadScheduler.schedule(this)
-        saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player)
+        AnalysisAhead.schedule(this)
+        saveJob=serviceScope.launch {while(isActive){delay(5000);persistence.save(player);sources.longSongs.follow(player)
             val now=android.os.SystemClock.elapsedRealtime();val delta=(now-lastListenTick).coerceIn(0,5000);lastListenTick=now
             recordHistory(player)
             scrobbler.tick(delta,player.isPlaying,player.currentPosition) {scrobblePlay(player.currentMediaItem,player.duration.coerceAtLeast(0),offline.currentScope)}
@@ -483,10 +519,15 @@ class MusicPlaybackService : MediaLibraryService() {
             if(player.isPlaying && player.currentMediaItem?.mediaId?.startsWith("yt:")==true) {
                 val track=queue.trackFromItem(player.currentMediaItem!!);val id=track.videoId
                 val duration=player.duration.coerceAtLeast(0);val newPlay=id!=listeningId;listeningId=id
-                withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}
+                recordListened(newPlay) {withContext(Dispatchers.IO) {offline.listened(track,duration,delta,newPlay)}}
+                cacheHeard.tick(offline.currentScope,id,duration,delta,newPlay);cacheSkips.playing(offline.currentScope,id)
             }
         }}
     }
+
+    private val listenedFailures=ListenedWriteFailures {events.append(it)}
+    /** A full disk or a database error while recording listening time must not stop playback or the five-second tick. */
+    private suspend fun recordListened(newPlay:Boolean,write:suspend ()->Unit)=listenedFailures.record(newPlay,write)
 
     private val mediaKeyHold=MediaKeyHold(this)
     private var queueLoaded=false
@@ -526,20 +567,23 @@ class MusicPlaybackService : MediaLibraryService() {
         encore.started(scope,entry.eventId)
         // The ticket is taken now, so clearing history before the write lands rejects it.
         val ticket=history.ticket(scope)
-        serviceScope.launch(Dispatchers.IO) {
+        EncoreWriter.post {
             val outcome=history.record(entry,ticket)
             if(outcome is StoreOutcome.Failed) events.append("history_write_failed kind=${outcome.kind}")
         }
     }
     /** Account switch: save the outgoing owner's provider or mixed queue paused, then remove it. */
     private suspend fun quiesceForAccountSwitch() {
-        withContext(Dispatchers.Main.immediate) {routeWatch?.cancel()}
+        // Before anything that can return early: the car's folders belong to the outgoing owner whatever the queue does.
+        withContext(Dispatchers.Main.immediate) {routeWatch?.cancel();carLibrary?.ownerChanged()}
         var stops=false
         val save=withContext(Dispatchers.Main.immediate) {
             val player=mainPlayer?:return@withContext null
             // A pure on-device queue belongs to the device and keeps playing.
             if(!queueStopsWithAccount((0 until player.mediaItemCount).map {player.getMediaItemAt(it).mediaId})) return@withContext null
             stops=true;audio.cancelBlend();internally {player.pause()}
+            // A speaker holds this owner's songs too, and resolutions for them may still be on their way.
+            cast?.ownerChanged()
             persistence.capture(player)
         }
         if(!stops) return
@@ -606,6 +650,7 @@ class MusicPlaybackService : MediaLibraryService() {
         StartupDiagnostics.point(StartupDiagnostics.Stage.ServiceDestroy, StartupDiagnostics.Kind.Source)
         encore.ended(EncoreEnded.STOPPED)
         recovery.clear()
+        CacheProtection.release("player");sources.longSongs.stop()
         networkCallback?.let {callback-> runCatching {getSystemService(android.net.ConnectivityManager::class.java).unregisterNetworkCallback(callback)}}
         networkCallback=null
         sleepTimer.close()
@@ -621,10 +666,30 @@ class MusicPlaybackService : MediaLibraryService() {
             media.player.release()
             media.release()
         }
-        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null
+        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null
         offline.playbackBusy=false
         queue.resetForNewQueue(keepQueuedIds=true);serviceScope.cancel()
         sabrHttp.close()
         super.onDestroy()
     }
+}
+
+/** Player events that change nothing the service saves, puts on a widget or looks up ahead for (3.1.1). */
+private val INCIDENTAL_EVENTS = intArrayOf(Player.EVENT_VOLUME_CHANGED, Player.EVENT_DEVICE_VOLUME_CHANGED, Player.EVENT_IS_LOADING_CHANGED,
+    Player.EVENT_AVAILABLE_COMMANDS_CHANGED, Player.EVENT_TRACKS_CHANGED, Player.EVENT_AUDIO_SESSION_ID, Player.EVENT_SURFACE_SIZE_CHANGED)
+/** True when every event in [events] is incidental; an empty set is not. */
+internal fun onlyIncidental(events: Player.Events): Boolean = onlyIncidental(IntArray(events.size()) { events.get(it) })
+internal fun onlyIncidental(events: IntArray): Boolean = events.isNotEmpty() && events.all { it in INCIDENTAL_EVENTS }
+
+/** Compiled once (5.8.2): the name of a queue request file the app wrote to its cache. */
+private val QUEUE_FILE = Regex("queue-request-[a-f0-9-]{36}\\.json")
+
+/**
+ * 4.6.4: the queue a play request carries, inline or in [file]. An inline queue wins and leaves any file alone; a file
+ * is read only when its size is plausible, and is deleted either way.
+ */
+internal fun readQueueRequest(inline: String?, file: java.io.File?): PlaybackSnapshot? {
+    if (inline != null) return decodePlaybackSnapshot(inline)
+    if (file == null) return null
+    return try { if (file.length() in 1..MAX_SNAPSHOT_BYTES) decodePlaybackSnapshot(file.readText()) else null } finally { file.delete() }
 }

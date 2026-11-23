@@ -29,6 +29,8 @@ class CrossfadeServiceDeviceTest {
     @Test fun serviceCrossfadeAndVisualProgressWorkWithBoostOn()=exercise("complete",true)
     @Test fun manualServiceSkipCancelsTheVisualFade()=exercise("skip",true)
     @Test fun crossfadeOffNeverPublishesAVisualFade()=exercise("off",false)
+    /** 4.2: the song a blend brought in blends into the next one too (debug builds: one track, held and reused). */
+    @Test fun consecutiveServiceBlendsFollowEachOther()=exercise("twice",false)
     @Test fun streamedSongsCrossfadeWithBoostAndLiveVisualProgress()=exercise("stream",true)
 
     @Test fun streamedOneSecondFadeAfterSeekingSevenSecondsBeforeEnd()=exercise("stream",true,1,7000)
@@ -149,6 +151,19 @@ class CrossfadeServiceDeviceTest {
                     }
                     withContext(Dispatchers.Main) {assertTrue(player.isPlaying);assertNull(SongCrossfadeState.active)}
                     instrumentation.sendStatus(0,Bundle().apply {putString("service_crossfade","mode=$mode boost=$boosted seconds=$seconds seekLead=$seekLead samples=${samples.size} duration=${blend.durationMs}ms")})
+                    if(mode=="twice") {
+                        val end=android.os.SystemClock.elapsedRealtime()+45_000
+                        while(withContext(Dispatchers.Main) {SongCrossfadeState.active==null || player.currentMediaItemIndex!=2}) {
+                            assertTrue("A second blend, from the song the first one brought in",android.os.SystemClock.elapsedRealtime()<end)
+                            withContext(Dispatchers.Main) {assertNull(player.playerError)}
+                            delay(20)
+                        }
+                        val second=withContext(Dispatchers.Main) {SongCrossfadeState.active!!}
+                        assertEquals("local:800000002",second.outgoing.mediaId)
+                        while(withContext(Dispatchers.Main) {SongCrossfadeState.active===second}) delay(20)
+                        withContext(Dispatchers.Main) {assertTrue(player.isPlaying);assertNull(player.playerError)}
+                        instrumentation.sendStatus(0,Bundle().apply {putString("service_crossfade","mode=twice second=${second.durationMs}ms")})
+                    }
                 }
             }
         } finally {

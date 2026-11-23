@@ -136,7 +136,7 @@ import kotlin.math.abs
         item(key = "back") { BackHeading(string(R.string.library), model::back) }
         item(key = "title") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ScreenTitle(string(R.string.encore), string(R.string.encore_subtitle)) }
+                Box(Modifier.weight(1f)) { ScreenTitle(string(R.string.encore)) }
                 if (current != null && !current.empty) StoryRing(current, seen = encoreStorySeen(context, current.period)) { story = current.period }
             }
         }
@@ -217,13 +217,13 @@ import kotlin.math.abs
         extras?.first?.takeIf { it.isNotEmpty() }?.let { onThisDay ->
             item(key = "on_this_day") {
                 TopList(string(R.string.encore_on_this_day), onThisDay, compared = false, EncoreSort.Plays, EncoreKind.SONG,
-                    detail = string(R.string.encore_on_this_day_detail), menu = rowActions) { openItem(it, model, provider, playback, onNotice, scope) }
+                    menu = rowActions) { openItem(it, model, provider, playback, onNotice, scope) }
             }
         }
         extras?.second?.takeIf { it.size >= 3 }?.let { forgotten ->
             item(key = "forgotten") {
                 TopList(string(R.string.encore_forgotten), forgotten, compared = false, EncoreSort.Minutes, EncoreKind.SONG,
-                    detail = string(R.string.encore_forgotten_detail), menu = rowActions) { openItem(it, model, provider, playback, onNotice, scope) }
+                    menu = rowActions) { openItem(it, model, provider, playback, onNotice, scope) }
             }
         }
         item(key = "goal_setting") { EncoreGoalSetting(goalHours) { uiHaptic(); goalHours = it; setEncoreGoalHours(context, it) } }
@@ -244,7 +244,6 @@ import kotlin.math.abs
             }
         }
         item(key = "footnote") {
-            Text(string(R.string.encore_footnote), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(vertical = RiffSpace.item))
         }
     }
 }
@@ -263,7 +262,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swipeSte
 }
 
 @Composable internal fun EncoreCard(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current).padding(RiffSpace.block),
+    Column(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current, kyant = true).padding(RiffSpace.block),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) { content() }
 }
 
@@ -292,7 +291,6 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.swipeSte
                 encoreDuration(change), encorePreviousName(summary.period.range)),
                 color = if (change > 0) Positive else Muted, fontSize = RiffType.body, modifier = Modifier.testTag("encore_change"))
         }
-        if (summary.estimated) Text(string(R.string.encore_estimated), color = Muted, fontSize = RiffType.detail)
         summary.personality?.let {
             Spacer(Modifier.heightIn(min = RiffSpace.tight))
             Text(string(R.string.encore_personality_line, encorePersonalityName(it)), color = White, style = RiffText.rowTitle)
@@ -336,7 +334,6 @@ private val Positive = androidx.compose.ui.graphics.Color(0xFF5BD68B)
         if (items.size > 5) TextButton({ uiHaptic(); all = !all }, modifier = Modifier.testTag("encore_${kind}_all")) {
             Text(string(if (all) R.string.encore_show_fewer else R.string.see_all), color = Pink)
         }
-        if (kind == EncoreKind.ARTIST) Text(string(R.string.encore_artists_footnote), color = Muted, fontSize = RiffType.detail)
     }
 }
 
@@ -411,12 +408,12 @@ private fun openItem(item: EncoreItem, model: ShellModel, provider: YouTubeMusic
         }
     }
     if (sunday && (week ?: 0L) <= 0L) return
-    Row(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.card, backdrop = LocalPageBackdrop.current).clip(RoundedCornerShape(RiffRadius.card))
+    Row(Modifier.fillMaxWidth().riffGlass(GlassRole.Card, RiffRadius.card, backdrop = LocalPageBackdrop.current, kyant = true).clip(RoundedCornerShape(RiffRadius.card))
         .clickable { uiHaptic(); model.push(Route.Encore) }.padding(RiffSpace.block).testTag(if (sunday) "home_encore" else "library_encore"),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(string(if (sunday) R.string.encore_your_week else R.string.encore), color = White, style = RiffText.rowTitle)
-            Text(week?.let { string(R.string.encore_this_week_value, encoreDuration(it)) } ?: string(R.string.encore_subtitle), color = Muted, fontSize = RiffType.detail)
+            week?.let { Text(string(R.string.encore_this_week_value, encoreDuration(it)), color = Muted, fontSize = RiffType.detail) }
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
     }

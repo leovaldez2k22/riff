@@ -66,7 +66,6 @@ internal fun moodSummary(values: MoodValues): String = listOfNotNull(
     val moods = builtInMoods + store.kept
     val on = activeMood(moods, now, store.chosen)
     SettingsPage(model, bottom, string(R.string.settings_moods)) {
-        item { BentoHelp(string(R.string.moods_detail)) }
         val rows = moods.chunked(2).map { pair -> @Composable {
             BentoPair(
                 { m -> MoodTile(pair[0], pair[0] == on, m, onRemove = { store.remove(pair[0].id) }) {

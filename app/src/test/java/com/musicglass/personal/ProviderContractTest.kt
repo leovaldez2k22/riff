@@ -47,6 +47,17 @@ class ProviderContractTest {
         assertNull("Nothing partial is left behind",w.provider.partialCollection(owned))
         assertSame(page,w.provider.completeCollection(owned).getOrThrow());assertEquals(3,w.calls.size)
     }
+    @Test fun theCarsFirstPageNeverStandsInForTheWholePlaylist()=runBlocking {
+        val w=world();w.ownedPlaylist()
+        // Android Auto shows page one of the playlist.
+        val first=w.provider.browseCatalog(owned).getOrThrow()
+        assertEquals(1,w.calls.size);assertNotNull(first.next)
+        assertNull("The phone's screen is not handed page one as the playlist",w.provider.cachedCollection(owned))
+        val whole=w.provider.completeCollection(owned).getOrThrow()
+        assertEquals("The rest of the playlist is read",4,whole.albumTracks.size);assertEquals(4,w.calls.size)
+        assertSame(whole,w.provider.cachedCollection(owned))
+        assertSame("Page one is still the car's",first,w.provider.browseCatalog(owned).getOrThrow());assertEquals(4,w.calls.size)
+    }
     @Test fun aPageTokenSentTwiceEndsTheListAndTheListSaysItMayBeIncomplete()=runBlocking {
         val w=world()
         // Page three answers with page two again, which names page three again.

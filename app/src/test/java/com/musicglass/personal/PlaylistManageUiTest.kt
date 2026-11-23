@@ -65,7 +65,7 @@ class PlaylistManageUiTest {
         compose.onNodeWithTag("playlist_options").performClick()
         compose.onNodeWithText("Delete playlist").performClick()
         compose.awaitTag("delete_playlist_dialog")
-        compose.onNodeWithText("The playlist is deleted from your YouTube Music account too, everywhere you use it. This cannot be undone.").assertExists()
+        compose.onNodeWithText("The playlist is deleted from YouTube Music too. This cannot be undone.").assertExists()
         compose.onNodeWithTag("delete_playlist_cancel").performClick()
         compose.awaitNoTag("delete_playlist_dialog")
         assertTrue(w.calls.none { it.endpoint == "playlist/delete" })

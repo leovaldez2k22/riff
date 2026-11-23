@@ -115,7 +115,7 @@ internal fun LazyListScope.bentoRows(vararg rows: @Composable () -> Unit) =
     val edge by animateColorAsState(if (lit) tint.copy(alpha = .5f) else White.copy(alpha = .12f),
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "tile edge")
     Column(modifier.heightIn(min = RiffSettings.tile).graphicsLayer { scaleX = squeeze; scaleY = squeeze }
-        .riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current).clip(shape)
+        .riffGlass(GlassRole.Card, RiffRadius.hero, backdrop = LocalPageBackdrop.current, kyant = true).clip(shape)
         .background(wash).border(RiffSettings.hairline, edge, shape)
         .then(if (onClick != null) Modifier.clickable(press, null, role = Role.Button, onClick = hapticClick(onClick)) else Modifier)
         .then(if (tag != null) Modifier.testTag(tag) else Modifier)
@@ -160,7 +160,7 @@ internal fun LazyListScope.bentoRows(vararg rows: @Composable () -> Unit) =
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingIcon(icon, checked)
             Spacer(Modifier.weight(1f))
-            GlassSwitch(checked)
+            GlassSwitch(checked, onCheckedChange = onChange)
         }
         Spacer(Modifier.weight(1f).heightIn(min = RiffSettings.tileGap))
         BentoTitle(title)

@@ -22,6 +22,8 @@ For people building or changing it:
 - [Implementation handoff](handoff-0.30.0-implementation-2026-11-07.md), with the implementation logs taking precedence after work resumed
 - [Unreleased 0.30.0 development notes](release-notes-0.30.0.md)
 - [Handoff for the feature plans of 0.30.0](handoff-feature-plans-2026-11-07.md): everything decided on 6–7 November, for the AI that writes the next plan
+- [Cache reduction plan](cache-reduction-plan-2026-11-13.md) (13 November 2026): the owner's ten picks for keeping less cached audio and artwork, in stages; plan only, not started
+- [Wi-Fi sync and remote control plan](wifi-sync-and-remote-plan-2026-11-14.md) (14 November 2026): phone and laptop pair on the same Wi-Fi to sync Riff's data, hand off playback and control each other; ships in 0.40.0 with the desktop app; queued after the Automix overhaul and cache reduction, not started
 - [Idle playback investigation and implementation plan](idle-playback-investigation-plan-2026-11-01.md): signed-in mini-player resume after ten minutes, evidence, staged fixes and device acceptance
 - [Owner's bug batch, 5 November](quality/owner-bug-batch-2026-11-05.md): search, Encore artists and pill, adaptive fade, sleep timer, guest-title lyrics, QQ's heading.
 - [Android startup and warm-resume audit/fixes](quality/playback-startup-warm-resume-2026-11-04.md): pipeline, reference research, hypothesis verdicts, implementation and verification

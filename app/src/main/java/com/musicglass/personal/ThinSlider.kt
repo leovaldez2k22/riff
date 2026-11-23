@@ -15,9 +15,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Feature 34.3: the player's hairline seek and volume bars. No thumb at rest (a glass one while held, Feature 2); the played part is white at 92 % on 26 %, and
@@ -28,7 +30,9 @@ import androidx.compose.ui.unit.DpSize
 @Composable
 internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier, onValueChangeFinished: (() -> Unit)? = null, enabled: Boolean = true,
-    haptics: SliderHaptics = SliderHaptics.Seek, idle: Dp = RiffPlayer.seekIdle, dragged: Dp = RiffPlayer.seekDragged) {
+    haptics: SliderHaptics = SliderHaptics.Seek, idle: Dp = RiffPlayer.seekIdle, dragged: Dp = RiffPlayer.seekDragged,
+    /** How much has loaded, 0 to 1, drawn between the track and the played part (13 Nov). Read only while drawing. */
+    loaded: (() -> Float)? = null) {
     val feedback = remember(haptics) { SliderHapticTracker(haptics) }
     val mark = LocalSeekMark.current
     val interaction = remember { MutableInteractionSource() }
@@ -45,11 +49,20 @@ internal fun ThinSlider(value: Float, onValueChange: (Float) -> Unit, valueRange
         thumb = { GlassThumb(dragging || pressed, track, DpSize(RiffPlayer.seekThumbSpace * 2, RiffPlayer.seekThumbSpace), rest = false) },
         track = { state ->
             Canvas(Modifier.fillMaxWidth().height(height).riffBackdropSource(track)) {
+                val rtl = layoutDirection == LayoutDirection.Rtl
                 val radius = CornerRadius(size.height / 2, size.height / 2)
                 drawRoundRect(White.copy(alpha = if (enabled) .26f else .12f), cornerRadius = radius)
+                val ahead = loaded?.invoke()?.coerceIn(0f, 1f) ?: 0f
+                if (ahead > 0 && enabled) {
+                    val w = size.width * ahead
+                    drawRoundRect(White.copy(alpha = .45f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
+                }
                 val span = (state.valueRange.endInclusive - state.valueRange.start).coerceAtLeast(.001f)
                 val fraction = ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f)
-                if (fraction > 0) drawRoundRect(White.copy(alpha = if (enabled) .92f else .35f), size = Size(size.width * fraction, size.height), cornerRadius = radius)
+                if (fraction > 0) {
+                    val w = size.width * fraction
+                    drawRoundRect(White.copy(alpha = if (enabled) .92f else .35f), topLeft = Offset(if (rtl) size.width - w else 0f, 0f), size = Size(w, size.height), cornerRadius = radius)
+                }
             }
         }, modifier = modifier.heightIn(min = RiffSpace.touch))
 }

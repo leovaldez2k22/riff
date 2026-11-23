@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * Feature 7: the full player's title scrolls when it is longer than its row, and nowhere else. The mini player,
@@ -21,8 +22,10 @@ internal fun Modifier.playerTitleMarquee(enabled: Boolean, overflowing: Boolean)
             .drawWithContent {
                 drawContent()
                 val fade = RiffMarquee.fade.toPx().coerceAtMost(size.width / 4f)
-                drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent),
-                    startX = size.width - fade, endX = size.width), blendMode = BlendMode.DstIn)
+                val rtl = layoutDirection == LayoutDirection.Rtl
+                drawRect(if (rtl) Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade)
+                    else Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                    blendMode = BlendMode.DstIn)
             } else Modifier)
         .basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = RiffMarquee.firstDelayMs,
             repeatDelayMillis = RiffMarquee.restMs, spacing = MarqueeSpacing(RiffMarquee.gap), velocity = RiffMarquee.velocity)

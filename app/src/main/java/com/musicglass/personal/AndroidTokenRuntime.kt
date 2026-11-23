@@ -48,7 +48,9 @@ internal class AndroidTokenRuntime(private val context: Context, private val scr
                 }
                 loadDataWithBaseURL("https://www.youtube.com/robots.txt", "<!doctype html><html><head></head><body></body></html>", "text/html", "UTF-8", null)
             }
-            StartupDiagnostics.await(StartupDiagnostics.Stage.WebviewLoad, StartupDiagnostics.Kind.Token) { withTimeout(10000) { while (!loaded) { check(alive) { RENDERER_GONE }; delay(25) } } }
+            StartupDiagnostics.await(StartupDiagnostics.Stage.WebviewLoad, StartupDiagnostics.Kind.Token) {
+                withTimeoutOrNull(10000) { while (!loaded) { check(alive) { RENDERER_GONE }; delay(25) } } ?: error("Token WebView load timed out")
+            }
             eval(PAGE_BOUND_TOKEN_SCRIPT)
         }
         eval(script)

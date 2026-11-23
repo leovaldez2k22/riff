@@ -99,6 +99,6 @@ internal fun buildEncoreMixes(context: Context, process: AppContainer, scopes: L
         }
         Spacer(Modifier.height(RiffSpace.item))
         Text(mix.title, color = White, fontSize = RiffMixes.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(mix.detail, color = Muted, fontSize = RiffType.detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (mix.detail.isNotBlank()) Text(mix.detail, color = Muted, fontSize = RiffType.detail, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

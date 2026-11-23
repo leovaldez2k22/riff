@@ -93,7 +93,8 @@ class AutomixPhaseOneTest {
     // 1.4: lyrics as a vocal prior.
     @Test fun aBlendThatWouldSingOverItselfStartsLater() {
         val tail = envelope(155_000, 200_000, -10f to 300, -18f to 80, -70f to 70)
-        val head = envelope(0, 180_000, -10f to 300)
+        // A 12 s intro of its own, too long to skip, so the blend keeps the outro's length (Automix plan 2.4).
+        val head = envelope(0, 180_000, -25f to 120, -10f to 180)
         val sungOut = listOf(186_000L..190_000L); val sungIn = listOf(0L..5_000L)
         val plain = planSmartTransition(tail, head, onBeat = false)!!
         assertTrue(vocalOverlapBeats(plain, sungOut, sungIn, 500.0) > VOCAL_CLASH_BEATS)
@@ -123,7 +124,9 @@ class AutomixPhaseOneTest {
         val echo = plan.echo!!
         assertTrue("the cut is a downbeat", echo.cutMs in beats.downbeatsMs)
         assertEquals(468L, echo.delayMs)
-        assertEquals(echo.cutMs - 4 * 468, plan.startMs); assertEquals(echo.cutMs + ECHO_RING_MS, plan.endMs)
+        assertEquals(echo.cutMs - 4 * 468, echo.sendFromMs)
+        assertEquals("M3 H2: pre-roll clamped to incoming first downbeat (300 ms) so opening bar is not muted", echo.cutMs - 300, plan.startMs)
+        assertEquals(echo.cutMs + ECHO_RING_MS, plan.endMs)
         assertTrue(plan.endMs <= 200_000)
         // Close tempos blend as before.
         assertNull(planSmartTransition(tail, envelope(0, 180_000, -10f to 300, beats = grid(126.0, 300, 10)))!!.echo)
@@ -176,6 +179,9 @@ class AutomixPhaseOneTest {
         assertTrue("normalization counts", loudnessTrim(plan, tail, envelope(0, 200_000, -20f to 300), 0f, 10f)!!.all { abs(it) < .05f })
         assertNull("no next song, no trim", loudnessTrim(plan, tail, null, 0f, 0f))
         assertEquals(0f, plan.copy(trimDb = quieter).trimAt(184_000)); assertEquals(quieter[40], plan.copy(trimDb = quieter).trimAt(189_000))
+        // Automix plan 1.2: Riff+ plays the shelved law, whose players are louder mid-blend, so it is predicted with it.
+        val shelved = loudnessTrim(plan, tail, envelope(0, 200_000, -10f to 300), 0f, 0f, shelvedGains(plan))!!
+        assertTrue("held bass is louder than equal power, so turned down: ${shelved.minOrNull()}", shelved.minOrNull()!! < -.5f)
     }
 
     // 1.7: the longer tail for songs on the phone.
@@ -183,5 +189,33 @@ class AutomixPhaseOneTest {
         assertTrue(shortLocalTail(envelope(155_000, 200_000, -10f to 450)))
         assertFalse(shortLocalTail(envelope(136_000, 200_000, -10f to 640)))
         assertFalse("a short song is read whole", shortLocalTail(envelope(0, 50_000, -10f to 500)))
+    }
+
+    // Automix plan 2.5.
+    @Test fun clashingKeysShortenTheBlend() {
+        fun TrackEnvelope.keyed(key: KeyGuess?) = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, beats, kDb, key)
+        // A 10 s outro under a -10 dB body, into a song with a 12 s intro: a long blend when nothing else says otherwise.
+        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10)
+        val head = envelope(0, 180_000, -30f to 120, -10f to 180)
+        val c = KeyGuess(0, false, .8f); val g = KeyGuess(7, false, .8f); val fSharp = KeyGuess(6, false, .8f)
+        val long = planSmartTransition(tail.keyed(c), head.keyed(g), onBeat = false)!!
+        assertTrue("a fifth apart mixes well: ${long.blendMs}", long.blendMs >= 9_000)
+        val clash = planSmartTransition(tail.keyed(c), head.keyed(fSharp), onBeat = false)!!
+        assertTrue("a tritone: half the longest at most, ${clash.blendMs}", clash.blendMs <= SMART_MAX_BLEND_MS / 2)
+        assertEquals("one key unknown: no clash", long.blendMs, planSmartTransition(tail.keyed(c), head, onBeat = false)!!.blendMs)
+        assertTrue(keysClash(c, KeyGuess(9, true, .8f)).not()) // its relative
+        assertTrue(keysClash(c, KeyGuess(2, false, .8f)).not()) // two fifths
+        assertTrue(keysClash(c, KeyGuess(9, false, .8f))) // three
+    }
+
+    /** Automix plan 3.3, owner's blind listens (19 Nov): Riff+ plays the plain blend where it would have swept. */
+    @Test fun clashingKeysAreNotSweptAway() {
+        fun TrackEnvelope.keyed(key: KeyGuess?) = TrackEnvelope(startMs, loudnessDb, lowDb, durationMs, beats, kDb, key)
+        val tail = envelope(155_000, 200_000, -10f to 340, -20f to 100, -80f to 10).keyed(KeyGuess(0, false, .8f))
+        val head = envelope(0, 180_000, -30f to 120, -10f to 180).keyed(KeyGuess(6, false, .8f))
+        assertTrue("the renderer can still ask for it", planSmartTransition(tail, head, shelved = true, sweeps = true)!!.sweep)
+        val played = planSmartTransition(tail, head, shelved = true)!!
+        assertFalse(played.sweep)
+        assertTrue(played.why != PlanWhy.SWEEP)
     }
 }

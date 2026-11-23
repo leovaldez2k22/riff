@@ -37,13 +37,24 @@ internal class DiagnosticEvent private constructor(val text: String) {
 
         private val numbers = setOf(
             "pid", "epoch", "buffered_ms", "position_ms", "queue_index",
-            "active_ms", "added", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts",
-            "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db",
+            "active_ms", "added", "at_kb", "ahead", "ahead_ms", "aliases", "asked", "at", "attempt", "attempts", "code", "conflicts", "copies",
+            "count", "damaged", "delay_ms", "delta", "elapsed", "elapsedMs", "expired", "failed", "files", "filtered_shelves", "found", "gain_db", "headers",
             "hold_ms", "http", "importance", "imported", "index", "itag", "kbps", "left", "lookup", "loudness_db", "mainState", "malformed", "media",
             "mixed_rows", "mixed_shelves", "mixed_song_rows", "ms", "not_stored", "over_limit", "page", "parsed", "quiet_ms", "playback_state",
             "present", "pss_kb", "records", "rejected", "remaining", "removals", "removed", "requeued", "restored", "rss_kb",
-            "rows", "sections", "speed", "standby_bucket", "state", "status", "suppression", "swept", "tailState",
-            "unmerged_rows", "unrecognised", "waiting")
+            "rows", "sabr", "sections", "speed", "standby_bucket", "state", "status", "suppression", "swept", "tailState",
+            "unmerged_rows", "unrecognised", "waiting",
+            // Automix (plan 0.1, 1.9, 2.x): its plan, analysis and timing lines. 0 or 1 where a flag is written as a digit.
+            "blend_ms", "on_beat", "phrase", "echo", "song", "vocal_beats", "trim_low_db", "trim_high_db", "bpm", "beat", "downbeat",
+            "handover_delta_ms", "lead_ms", "meet_ms",
+            // 4.2, shape C (debug builds): the deck's places, in frames or song milliseconds.
+            "deck", "start_ms", "entry_ms", "end_ms", "out_frame", "end_at", "ring_first", "ring_last", "first_frame", "place",
+            "written", "late_frames", "missing_frames", "next", "tap_rate", "track_rate", "main_db", "deck_db", "step_db",
+            // 4.4 (Riff+): the separated windows' lengths, how they lined up with what played.
+            "out_ms", "in_ms", "shift_frames", "residual_db",
+            // Cache reduction (stage 0): the census of the playback cache, counts and megabytes.
+            "entries", "songs", "mb", "over_7d_mb", "over_30d_mb", "over_90d_mb", "unheard", "unheard_mb", "downloaded",
+            "downloaded_mb", "untagged", "never_heard", "aged")
         private val booleans = setOf(
             "applied", "bg_restricted", "cached", "complete", "cookie", "dynamic_retry", "enabled", "hls", "idle", "init", "known", "loudness", "main", "mainPlaying",
             "name", "owner_changed", "photo", "play_when_ready", "playing", "po_token", "power_save", "premium_hint", "preprocessed", "smart", "songs_chip",
@@ -51,7 +62,12 @@ internal class DiagnosticEvent private constructor(val text: String) {
         private val words = setOf(
             "action", "cache", "causes", "class", "failed_stage", "failure", "from", "host", "kind", "owner", "part", "path", "phase",
             "player_error", "process", "profile", "quality", "reason", "result", "scheme", "session_state", "source", "stage", "to",
-            "transport", "type")
+            "transport", "type",
+            // Cache reduction: which rule removed cached songs.
+            "rule",
+            // Automix: where each window came from (store, cache, file, prefix, none), the beats' kind, why the plan chose
+            // what it did, the bass swap's kind, and the seek to sound in milliseconds or none.
+            "tail", "head", "beats", "why", "swap", "seek_to_sound_ms")
 
         /** Every key a field may have. A new one is added here, with its shape, or the field is not kept. */
         val keys: Set<String> = numbers + booleans + words

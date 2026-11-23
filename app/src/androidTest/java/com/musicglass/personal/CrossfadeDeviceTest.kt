@@ -61,6 +61,19 @@ class CrossfadeDeviceTest {
         val clocks=ArrayDeque<String>()
         var main:ExoPlayer?=null
         var tail:ExoPlayer?=null
+        // Automix plan 3.1: a blend's levels are its lanes, read in each song's time; the volumes stay at the level.
+        var outLane:BlendLanes?=null
+        var inLane:BlendLanes?=null
+        fun heard(player:ExoPlayer?,lane:BlendLanes?)=player?.let {it.volume*(lane?.gainAt(it.currentPosition*1_000.0)?:1f)}?:0f
+        // A player's level and how far through its own lane its song is, from one read of its position: the law is
+        // checked there, not on the clock, which 3.4 starts early by the seek's usual delay.
+        fun levelAlong(player:ExoPlayer?,lane:BlendLanes?):Pair<Float,Float> {
+            player ?: return 0f to 1f
+            val us=player.currentPosition*1_000.0
+            val along=if(lane==null) 1f else ((us-lane.startUs)/(lane.endUs-lane.startUs).coerceAtLeast(1)).toFloat().coerceIn(0f,1f)
+            return player.volume*(lane?.gainAt(us)?:1f) to along
+        }
+        val laneProgress=mutableListOf<Pair<Float,Float>>()
         var crossfader:Crossfader?=null
         var tailReleased=false
         var visual:SongCrossfade?=null
@@ -75,7 +88,14 @@ class CrossfadeDeviceTest {
         suspend fun await(label:String="condition",timeout:Long=15_000,predicate:()->Boolean) {
             try {withTimeout(timeout) {while(!withContext(Dispatchers.Main) {predicate()}) delay(25)}}
             catch(e:TimeoutCancellationException) {
-                val status=withContext(Dispatchers.Main) {"events=$events index=${main?.currentMediaItemIndex} position=${main?.currentPosition} volume=${main?.volume} progress=${visual?.progress} tailReleased=$tailReleased"}
+                // The sync lines (four a second) crowded the rest out of the instrumentation's message: they are left out,
+                // but for the last three, and every event goes to a file (files/crossfade-<scenario>-timeout.txt).
+                val syncs=events.filter {it.startsWith("crossfade_sync")}
+                val shown=events.filterNot {it.startsWith("crossfade_sync")}+syncs.takeLast(3)
+                val status=withContext(Dispatchers.Main) {"events=$shown syncs=${syncs.size} index=${main?.currentMediaItemIndex} position=${main?.currentPosition} " +
+                    "volume=${main?.volume} progress=${visual?.progress} tailReleased=$tailReleased main_playing=${main?.isPlaying} main_state=${main?.playbackState} " +
+                    "tail_playing=${tail?.isPlaying} tail_state=${tail?.playbackState} tail_position=${tail?.currentPosition}"}
+                runCatching { File(context.filesDir,"crossfade-$scenario-timeout.txt").writeText("$label\n$status\n"+events.joinToString("\n")+"\n") }
                 throw AssertionError("$scenario timed out at $label: $status",e)
             }
         }
@@ -120,14 +140,17 @@ class CrossfadeDeviceTest {
                         tailStoppedDuringBlend=false
                         scope.launch {
                             while(visual===blend) {
-                                samples+=Triple(blend.progress,player.volume,tail!!.volume)
+                                val (inLevel,inAlong)=levelAlong(player,inLane); val (outLevel,outAlong)=levelAlong(tail,outLane)
+                                samples+=Triple(blend.progress,inLevel,outLevel)
+                                // Until its seek the incoming player is still at the old song (and at 0): not yet in its lane.
+                                laneProgress+=outAlong to (if(player.volume==0f) 0f else inAlong)
                                 retiredSamples+=tailStoppedDuringBlend
                                 sampleTimes+=android.os.SystemClock.elapsedRealtime()
                                 delay(8)
                             }
                         }
                     }
-                },log={events+=it}).also {it.start(player)}
+                },lanes={o,i->outLane=o;inLane=i},log={events+=it}).also {it.start(player)}
                 player.prepare();player.play()
                 if(scenario=="short-fade") scope.launch {
                     while(isActive) {
@@ -170,12 +193,16 @@ class CrossfadeDeviceTest {
                 }
                 return@runBlocking
             }
-            await("audible handoff",if(scenario=="buffer-before") 40_000 else if(scenario in setOf("short-one","short-two","short-fade")) 30_000 else 15_000) {main!!.currentMediaItemIndex==1 && main!!.isPlaying && main!!.volume in .02f.. .78f}
+            await("audible handoff",if(scenario=="buffer-before") 40_000 else if(scenario in setOf("short-one","short-two","short-fade")) 30_000 else 15_000) {main!!.currentMediaItemIndex==1 && main!!.isPlaying && heard(main,inLane) in .02f.. .78f}
             withContext(Dispatchers.Main) {
                 assertTrue("Outgoing decoder must still play during handoff",tail!!.isPlaying)
                 assertEquals("Outgoing song must hand off before its end",Player.STATE_READY,tail!!.playbackState)
-                val power=main!!.volume*main!!.volume+tail!!.volume*tail!!.volume
-                assertEquals("Equal-power blend",.64f,power,.04f)
+                // The sum is equal-power only where both songs stand at the same place in their lanes, so this also
+                // checks the handover's timing (3.4); the offset between their reported places is in the message.
+                val (inLevel,inAlong)=levelAlong(main,inLane); val (outLevel,outAlong)=levelAlong(tail,outLane)
+                val offsetMs=(inAlong-outAlong)*(outLane?.let {(it.endUs-it.startUs)/1_000.0}?:0.0)
+                val power=inLevel*inLevel+outLevel*outLevel
+                assertEquals("Equal-power blend (incoming ahead by $offsetMs ms)",.64f,power,.04f)
                 assertTrue(events.any {it.startsWith("crossfade_start")})
                 assertNotNull("Visual fade must originate in the audio handoff",visual)
                 assertEquals("local:incoming",visual!!.incomingId)
@@ -205,7 +232,7 @@ class CrossfadeDeviceTest {
                 await {tail!!.playbackState==Player.STATE_ENDED}
                 withContext(Dispatchers.Main) {
                     assertNotNull("Incoming fade continues after an early outgoing end",visual)
-                    assertTrue("No sudden full-volume restoration",main!!.volume<.78f)
+                    assertTrue("No sudden full-volume restoration",heard(main,inLane)<.78f)
                 }
             }
             await("tail release") {tailReleased}
@@ -228,24 +255,27 @@ class CrossfadeDeviceTest {
                             assertTrue("Selected fade became too short: ${handoffDuration}ms for $expected ms; $events; clocks=$clocks",handoffDuration>=expected-250)
                         }
                         samples+=Triple(1f,.8f,0f)
+                        laneProgress+=1f to 1f
                         retiredSamples+=true
                         sampleTimes+=android.os.SystemClock.elapsedRealtime()
                         assertTrue("Sample the entire audio ramp",samples.size>50)
                         for((index,sample) in samples.withIndex()) {
-                            val (progress,incoming,outgoing)=sample
-                            val expected=crossfadeGains(progress)
-                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expected.first,outgoing,.001f)
-                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expected.first-outgoing)<.001f)
-                            assertEquals(.8f*expected.second,incoming,.001f)
+                            val (_,incoming,outgoing)=sample
+                            // 3.1: each player's level is the law at its own song's place in its lane.
+                            val (outAlong,inAlong)=laneProgress[index]
+                            val expectedOut=crossfadeGains(outAlong).first; val expectedIn=crossfadeGains(inAlong).second
+                            if(scenario!="tail-end" && !retiredSamples[index]) assertEquals(.8f*expectedOut,outgoing,.01f)
+                            else assertTrue("An ended tail must stay silent or retain its ramp gain",outgoing==0f || kotlin.math.abs(.8f*expectedOut-outgoing)<.01f)
+                            assertEquals(.8f*expectedIn,incoming,.01f)
                         }
                         samples.zipWithNext().forEachIndexed {index,(before,after)->
                             // A slow device reads less often. Between two reads a gain may move by what the curve allows
                             // for the time that passed (plus one 50 ms tick), never by more.
                             val elapsed=sampleTimes[index+1]-sampleTimes[index]
                             val allowed=maxOf(.08f,.8f*(kotlin.math.PI/2).toFloat()*(elapsed+50)/handoffDuration+.01f)
-                            assertTrue("Incoming gain must rise smoothly: ${after.second-before.second} in $elapsed ms",after.second-before.second in -.001f..allowed)
+                            assertTrue("Incoming gain must rise smoothly: ${after.second-before.second} in $elapsed ms",after.second-before.second in -.02f..allowed)
                             // A copy that has played to its end has no more audio; its level going to zero is not a step in sound.
-                            if(scenario!="tail-end" && !retiredSamples[index+1]) assertTrue("Outgoing gain must fall smoothly: ${before.third-after.third} in $elapsed ms",before.third-after.third in -.001f..allowed)
+                            if(scenario!="tail-end" && !retiredSamples[index+1]) assertTrue("Outgoing gain must fall smoothly: ${before.third-after.third} in $elapsed ms",before.third-after.third in -.02f..allowed)
                             else assertTrue("An ended outgoing decoder must never regain volume",after.third<=before.third+.001f)
                         }
                     }

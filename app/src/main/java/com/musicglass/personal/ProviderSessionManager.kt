@@ -187,8 +187,9 @@ internal class ProviderSessionManager(context: Context, internal val dependencie
             ?: cookieIdentityDigest(cookies)?.takeIf { valid }?.also { sessionPrefs.edit { putString(COOKIE_IDENTITY, it) } }
         val changed = valid && committed != null && cookieIdentityDigest(cookies) != committed
         detached = false
-        innerTube.replaceSession(cookie = cookies.takeIf { valid }, visitorData = visitorData,
-            dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = valid)
+        val active = valid && !changed
+        innerTube.replaceSession(cookie = cookies.takeIf { active }, visitorData = visitorData,
+            dataSyncId = dataSyncId, authUser = authUser, useLoginForBrowse = active)
         signedIn = valid
         accountProfile = null
         // Everything read for the previous owner is dropped by the part that holds it.

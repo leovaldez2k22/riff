@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 
 MIB = 1024 * 1024
-APK_LIMIT_BYTES = 64 * MIB  # an APK of no named edition; Riff has 16 MiB below and Riff+ no limit (owner, 8 November 2026)
+APK_LIMIT_BYTES = 64 * MIB  # an APK of no named edition; Riff has 30 MiB below (owner, 12 November 2026) and Riff+ no limit (owner, 8 November 2026)
 # Things only the benchmark build types hold (app/src/benchmarkFeed).
 FEED_MARKERS = ("BenchmarkFeed", "benchmark-feed", "benchmark_network_security_config")
 FEED_CLASSES = ("BenchmarkFeed", "ToneServer")
@@ -176,7 +176,7 @@ def check_apk(apk, profile=None, edition=None):
     """The facts about a release APK that Q14 budgets, as (name, ok, detail) rows."""
     apk = Path(apk)
     size = apk.stat().st_size
-    limit = 16 * MIB if edition == "riff" else None if edition == "plus" else APK_LIMIT_BYTES
+    limit = 30 * MIB if edition == "riff" else None if edition == "plus" else APK_LIMIT_BYTES
     rows = [(f"size at most {limit // MIB} MiB" if limit else "size (no limit for Riff+)", limit is None or size <= limit, f"{size} bytes = {size / MIB:.2f} MiB")]
     with zipfile.ZipFile(apk) as archive:
         names = set(archive.namelist())

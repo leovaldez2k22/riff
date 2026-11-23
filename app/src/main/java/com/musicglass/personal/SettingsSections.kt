@@ -83,7 +83,7 @@ internal val PinkInk = Color(0xFF4B1528)
                 BentoBeside(
                     tall = { m -> StorageTile(m) { model.push(Route.Downloads) } },
                     top = { m -> BentoToggle(string(R.string.data_saver), dataSaver.enabled, dataSaver::updateEnabled,
-                        Icons.Rounded.DataSaverOn, "settings_data_saver", m, string(R.string.lower_bitrate_audio_and_up_to_360p)) },
+                        Icons.Rounded.DataSaverOn, "settings_data_saver", m) },
                     bottom = { m ->
                         // Feature 13: Android opens these links in Riff only once allowed here (Riff cannot verify YouTube's domains).
                         BentoLink(string(R.string.open_links_in_riff), Icons.Rounded.Link, "settings_open_links", m, tint = Sky) {
@@ -103,10 +103,7 @@ internal val PinkInk = Color(0xFF4B1528)
     val store = remember(context) { OfflineMusicStore.get(context) }
     val revision by store.revision.collectAsStateWithLifecycle()
     val kept by produceState(0L to 0, revision) {
-        value = withContext(Dispatchers.IO) {
-            val done = store.rows().filter { it.status == DownloadState.Complete }
-            done.sumOf { it.bytes } to done.size
-        }
+        value = withContext(Dispatchers.IO) { store.completeTotals() }
     }
     val budget = remember(revision) { store.budgetBytes }
     val share by animateFloatAsState(if (budget > 0) (kept.first.toFloat() / budget).coerceIn(0f, 1f) else 0f,
@@ -141,7 +138,7 @@ internal val PinkInk = Color(0xFF4B1528)
                 { dataSaver.updateNetworkQuality(metered, SongQuality.entries[it]) }, if (metered) "settings_song_quality_mobile" else "settings_song_quality",
                 tags = SongQuality.entries.map { if (metered) "settings_song_quality_mobile_${it.key}" else "settings_song_quality_${it.key}" })
         }
-        Text(string(if (dataSaver.enabled) R.string.song_quality_data_saver_on else R.string.song_quality_note),
+        if (dataSaver.enabled) Text(string(R.string.song_quality_data_saver_on),
             color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.item).testTag("settings_song_quality_note"))
     }
 }
@@ -158,7 +155,6 @@ internal val PinkInk = Color(0xFF4B1528)
                         SettingIcon(Icons.Rounded.Lock, true, tint = Coral)
                         Spacer(Modifier.weight(1f).height(RiffSettings.tileGap))
                         BentoTitle(string(R.string.privacy_and_data))
-                        BentoHelp(string(R.string.settings_privacy_help))
                     } },
                     { m -> BentoTile(m, onClick = { model.push(Route.Settings(SettingsSection.NotInterested)) }, tag = "settings_not_interested") {
                         SettingIcon(Icons.Rounded.Block, true, tint = Coral)
@@ -212,7 +208,7 @@ internal val PinkInk = Color(0xFF4B1528)
                         val size = android.text.format.Formatter.formatShortFileSize(context, candidate.bytes)
                         BentoLink(string(if (plus) R.string.switch_get_plus else R.string.switch_to_riff),
                             Icons.Rounded.Update, "settings_switch_edition", Modifier.fillMaxWidth(),
-                            value = string(if (plus) R.string.switch_plus_detail else R.string.switch_riff_detail, size), tint = Stone) {
+                            value = size, tint = Stone) {
                             val target = updates.switchTarget
                             if (target != null) installer.offer(target)
                             else updates.switchAvailable?.let { current -> openWebPage(context, current.release.page, updates.pageHosts) }

@@ -54,7 +54,7 @@ import org.json.*
         }
     }
     Box(modifier.background(Color.Black)) {
-        AndroidView(factory={web},modifier=Modifier.fillMaxSize().testTag("youtube_live_player"))
+        key(web) { AndroidView(factory={web},modifier=Modifier.fillMaxSize().testTag("youtube_live_player")) }
         error?.let {Text(it,color=Pink,modifier=Modifier.align(Alignment.BottomCenter))}
     }
 }

@@ -101,4 +101,21 @@ class SongKeyTest {
         println("7a JVM reference: 30 s window analysed in $ms ms (decoding not included; phone time to be measured)")
         assertTrue("30 s analysed in $ms ms", ms < 10_000)
     }
+
+    // Automix plan 2.5: the planner's reader, on a head window (the start) and a tail window (a stretch from the middle).
+    @Test fun theEditionsKeyReaderReadsAWindowsKey() {
+        listOf(MusicalKey(2, false), MusicalKey(4, true)).forEach { truth ->
+            // The progression twice (16 s); the tail starts mid-progression, 4 s in.
+            val pcm = progression(truth, noise = .02).let { it + it }
+            for ((part, window) in listOf("head" to pcm, "tail" to pcm.copyOfRange(rate * 2 * 4, pcm.size))) {
+                val reader = Edition.keyReader(rate, 2)
+                window.toList().chunked(4_096).forEach { piece -> reader.add(piece.toShortArray(), piece.size) }
+                val key = reader.key()
+                assertEquals("$part of ${truth.camelotLabel}", truth.tonic to truth.minor, key?.let { it.tonic to it.minor })
+                assertEquals(truth.camelot, key!!.camelot)
+            }
+        }
+        val silent = Edition.keyReader(rate, 2).apply { add(ShortArray(rate * 2 * 4), rate * 2 * 4) }
+        assertNull(silent.key())
+    }
 }

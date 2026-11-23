@@ -120,7 +120,14 @@ val generateCanonicalTokens = tasks.register("generateCanonicalTokens") {
         val firstEnd = marker(text.lastIndexOf("/**", theme), "the /** before RiffTheme")
         val second = marker(text.indexOf("internal object RiffContrast"), "internal object RiffContrast")
         check(first < firstEnd && firstEnd < second) { "$path: token markers are out of order" }
-        val body = text.substring(first, firstEnd).trim() + "\n\n" + text.substring(second).trim() + "\n"
+        // Token objects the desktop declares itself (ui/glass/RiffGlassTokens.kt, recovery R4.2): it ported them before the
+        // phone's file had them, with desktop-only values (the owner's 30 x 20 dp slider thumb, 20 Nov) and extras the phone
+        // keeps elsewhere. The desktop's copy wins; the phone's object, with its doc comment, is left out of the generated file.
+        val desktopOwned = listOf("RiffLiquidSwitch", "RiffLiquidTabs", "RiffLiquidSlider")
+        fun withoutDesktopOwned(part: String) = desktopOwned.fold(part) { acc, name ->
+            Regex("(?s)(/\\*\\*(?:(?!\\*/).)*\\*/\\n)?internal object $name \\{[^{}]*\\}\\n?").replace(acc, "")
+        }
+        val body = withoutDesktopOwned(text.substring(first, firstEnd).trim() + "\n\n" + text.substring(second).trim() + "\n")
         val imports = Regex("(?m)^import ([\\w.]+)$").findAll(text).map { it.groupValues[1] }
             .filter { name -> Regex("\\b${Regex.escape(name.substringAfterLast('.'))}\\b").containsMatchIn(body) }
             .joinToString("") { "import $it\n" }

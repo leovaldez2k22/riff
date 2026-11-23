@@ -40,7 +40,7 @@ internal fun activeMood(moods: List<Mood>, now: MoodValues, chosen: String? = nu
 
 /** A kept mood as one line: its name and values, tab separated (a name has no tab or line break in it). */
 internal fun encodeMood(mood: Mood): String = with(mood.values) {
-    listOf(mood.id, mood.name.replace(Regex("[\t\n]"), " "), blend, mode.wire, seconds, boost ?: -1, normalize, dataSaver?.toString() ?: "-").joinToString("\t")
+    listOf(mood.id, mood.name.replace(Regex("[\t\r\n]"), " "), blend, mode.wire, seconds, boost ?: -1, normalize, dataSaver?.toString() ?: "-").joinToString("\t")
 }
 
 internal fun decodeMood(line: String): Mood? {

@@ -177,21 +177,19 @@ internal interface MixText {
     fun genre(name: String): String; fun genreDetail(): String
 
     object Strings : MixText {
-        override fun onRepeat() = string(R.string.mix_on_repeat); override fun onRepeatDetail() = string(R.string.mix_on_repeat_detail)
+        override fun onRepeat() = string(R.string.mix_on_repeat); override fun onRepeatDetail() = ""
         override fun timeOfDay(part: DayPart) = string(when (part) {
             DayPart.Night -> R.string.mix_nights; DayPart.Morning -> R.string.mix_mornings
             DayPart.Afternoon -> R.string.mix_afternoons; DayPart.Evening -> R.string.mix_evenings })
-        override fun timeOfDayDetail() = string(R.string.mix_time_of_day_detail)
-        override fun heatingUp() = string(R.string.mix_heating_up); override fun heatingUpDetail() = string(R.string.mix_heating_up_detail)
-        override fun newFinds() = string(R.string.mix_new_finds); override fun newFindsDetail() = string(R.string.mix_new_finds_detail)
-        override fun artist(name: String) = string(R.string.mix_artist, name); override fun artistDetail() = string(R.string.mix_artist_detail)
+        override fun timeOfDayDetail() = ""
+        override fun heatingUp() = string(R.string.mix_heating_up); override fun heatingUpDetail() = ""
+        override fun newFinds() = string(R.string.mix_new_finds); override fun newFindsDetail() = ""
+        override fun artist(name: String) = string(R.string.mix_artist, name); override fun artistDetail() = ""
         override fun weekday(day: DayOfWeek) = string(R.string.mix_weekday, day.getDisplayName(TextStyle.FULL, Locale.getDefault()))
-        override fun weekdayDetail() = string(R.string.mix_weekday_detail)
+        override fun weekdayDetail() = ""
         override fun season() = string(R.string.mix_season)
-        override fun seasonDetail(from: LocalDate, to: LocalDate): String {
-            val month = { d: LocalDate -> d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }
-            return string(R.string.mix_season_detail, month(from), month(to), to.year.toString())
-        }
-        override fun genre(name: String) = string(R.string.mix_genre, name); override fun genreDetail() = string(R.string.mix_genre_detail)
+        // M1: the cards show their titles only; the plain text the tests use keeps its details.
+        override fun seasonDetail(from: LocalDate, to: LocalDate) = ""
+        override fun genre(name: String) = string(R.string.mix_genre, name); override fun genreDetail() = ""
     }
 }

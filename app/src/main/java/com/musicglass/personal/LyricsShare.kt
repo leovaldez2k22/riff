@@ -68,8 +68,10 @@ internal const val LYRIC_HOLD_SCALE = .9f
  * them, above or below, up to [max] lines counted from the first. Tapping the first line again leaves only it.
  */
 internal fun lyricShareSelection(anchor: Int, tapped: Int, lineCount: Int, max: Int = LYRIC_SHARE_MAX_LINES): IntRange {
-    val target = tapped.coerceIn(0, (lineCount - 1).coerceAtLeast(0))
-    return if (target >= anchor) anchor..minOf(target, anchor + max - 1) else maxOf(target, anchor - max + 1)..anchor
+    val last = (lineCount - 1).coerceAtLeast(0)
+    val start = anchor.coerceIn(0, last)
+    val target = tapped.coerceIn(0, last)
+    return if (target >= start) start..minOf(target, start + max - 1) else maxOf(target, start - max + 1)..start
 }
 
 /** F2: what a line puts on the card: its words, or its backing vocal when that is all it has; blank lines put nothing. */
@@ -306,7 +308,15 @@ internal fun saveLyricCard(context: Context, card: Bitmap, title: String): Boole
         },
         confirmButton = {
             Button({ val image = card ?: return@Button; uiHaptic(HapticCue.Confirm)
-                if (shareLyricCard(context, image)) onDismiss() else status = string(R.string.couldn_t_share_lyrics) },
+                scope.launch {
+                    val intent = withContext(Dispatchers.IO) { runCatching { lyricCardShareIntent(context, image) }.getOrNull() }
+                    val sent = intent != null && runCatching {
+                        context.startActivity(Intent.createChooser(intent, string(R.string.share_lyrics))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    }.isSuccess
+                    if (sent) onDismiss() else status = string(R.string.couldn_t_share_lyrics)
+                }
+            },
                 enabled = card != null, colors = ButtonDefaults.buttonColors(containerColor = Pink, contentColor = Color.Black),
                 modifier = Modifier.testTag("lyrics_share_send")) { Text(string(R.string.share)) }
         },

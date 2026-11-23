@@ -74,8 +74,8 @@ import kotlinx.coroutines.launch
     }
     val ordered=remember(songs,sort,remoteSort) {collectionView(songs,"",if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
     val visible=remember(songs,query,sort,remoteSort) {collectionView(songs,query,if(remoteSort==sort) CollectionSort.Original else sort,{it.title},{it.subtitle},{it.addedAt},{it.album})}
-    val tracks=songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
-        artworkUrl=if(artist || playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}
+    val tracks=remember(songs,data,playlist,artist,collectionId) {songs.mapNotNull {it.track()}.map {it.copy(albumId=if(playlist) it.albumId else collectionId,album=if(playlist) it.album else data.title,
+        artworkUrl=if(artist || playlist) it.artworkUrl else data.artworkUrl?:it.artworkUrl,artist=it.artist.ifBlank {if(playlist) "" else data.artistName},artistId=it.artistId?:data.artistId.takeUnless {playlist})}}
     // While later pages are still loading, hold the request so the queue gets the whole collection.
     var pendingPlay by remember(collectionId) {mutableStateOf<Pair<Int?,Boolean>?>(null)}
     var pendingDownload by remember(collectionId) {mutableStateOf(false)}
@@ -85,15 +85,29 @@ import kotlinx.coroutines.launch
         try {requestCollectionDownload(context,tracks,onNotice)}
         finally {pendingDownload=false;downloading=false}
     }
+    // 4.3.2: a tapped song that started before every page loaded; the rest is appended once they have.
+    var growing by remember(collectionId) {mutableStateOf<Pair<String,Int>?>(null)}
     fun play(index:Int?=null,shuffle:Boolean=false) {
         if(tracks.isEmpty()) return
         // Play and Shuffle mean the whole collection. One row of a list that is labelled as partial plays from what is loaded.
         if(index==null || shuffle) caps.playAll.reason?.let {onNotice(it);return}
-        if(!complete) {pendingPlay=index to shuffle;onNotice(string(R.string.starting_once_all_songs_load));return}
+        // A tapped row plays at once from what is loaded, when the list is in its own order so later pages belong at
+        // the end. Play, Shuffle and a sorted list still wait for every page: a fair shuffle or sort needs them all.
+        val inOrder=sort==CollectionSort.Original || remoteSort==sort
+        if(!complete && (index==null || shuffle || !inOrder)) {pendingPlay=index to shuffle;onNotice(string(R.string.starting_once_all_songs_load));return}
         val queue=ordered.mapNotNull {tracks.getOrNull(it.index)}
         val start=if(index==null) 0 else ordered.indexOfFirst {it.index==index}.coerceAtLeast(0)
         if(index!=null && !shuffle) queue.getOrNull(start)?.let {SongTaps.tapped("yt:${it.videoId}")}
-        playback.playCollection(queue,start,data.title,shuffle)
+        if(!complete) growing=playback.playGrowingCollection(queue,start,data.title) to queue.size
+        else {growing=null;playback.playCollection(queue,start,data.title,shuffle)}
+    }
+    LaunchedEffect(complete,growing) {
+        val (request,loaded)=growing?:return@LaunchedEffect
+        if(!complete) return@LaunchedEffect
+        growing=null
+        // A queue holds at most 2,000 songs, as a whole-collection play does.
+        val rest=ordered.mapNotNull {tracks.getOrNull(it.index)}.drop(loaded).take((2000-loaded).coerceAtLeast(0))
+        playback.appendToCollection(request,rest)
     }
     LaunchedEffect(complete,pendingPlay) {
         val (index,shuffle)=pendingPlay?:return@LaunchedEffect
@@ -108,13 +122,17 @@ import kotlinx.coroutines.launch
                 CatalogArtwork(data.artworkUrl,collectionId,Modifier.fillMaxSize().testTag("collection_artwork"))
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=.18f),.46f to Color.Transparent,1f to tone)))
                 Box(Modifier.statusBarsPadding().padding(horizontal=16.dp)) {BackHeading(string(R.string.back),model::back,overPicture=true)}
-                if(manageable) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal=RiffSpace.item)) {
+                val canSendCollection = wifiSyncShown && !artist && tracks.isNotEmpty() && wifiSyncLink?.connected != null
+                if(manageable || canSendCollection) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(horizontal=RiffSpace.item)) {
                     IconButton({ uiHaptic(); playlistMenu=true},modifier=Modifier.testTag("playlist_options")) {
                         Icon(Icons.Rounded.MoreVert,string(R.string.playlist_options),tint=White)
                     }
                     SongActionMenu(playlistMenu,{playlistMenu=false}) {
-                        SongActionItem(string(R.string.rename_playlist)) {playlistMenu=false;renaming=true}
-                        SongActionItem(string(R.string.delete_playlist)) {playlistMenu=false;deleting=true}
+                        if (!artist) SendCollectionToLaptopActions(tracks, onNotice) { playlistMenu = false }
+                        if (manageable) {
+                            SongActionItem(string(R.string.rename_playlist)) {playlistMenu=false;renaming=true}
+                            SongActionItem(string(R.string.delete_playlist)) {playlistMenu=false;deleting=true}
+                        }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(24.dp),
@@ -212,9 +230,10 @@ import kotlinx.coroutines.launch
                     } else Text(card.title,color=White,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.weight(1f))
                     Box {IconButton({ uiHaptic(); menu=true}) {Icon(Icons.Rounded.MoreVert,string(R.string.song_options),tint=White.copy(alpha=.6f))}
                         SongActionMenu(menu,{menu=false}) {
-                            card.track()?.let {DownloadSongAction(it,onNotice,onDismiss={menu=false});AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}}
+                            card.track()?.let {DownloadSongAction(it,onNotice,onDismiss={menu=false},scope=scope);AddToPlaylistAction(it,{menu=false}) {playlistTrack=it}}
                             if(caps.removeEntries.available && card.setVideoId!=null) SongActionItem(string(R.string.remove_from_playlist_2)) {menu=false;removing=card}
                             SongActionItem("Add to queue",onClick={ menu=false;scope.launch {enqueueRealTrack(provider,playback,card,onNotice)}})
+                            SendToLaptopActions(card.track()) {menu=false}
                             card.track()?.let {EncoreHistoryAction(EncoreKind.SONG,encoreSongKey(it.videoId),card.title) {menu=false}}
                         }
                     }

@@ -47,6 +47,7 @@ class OkHttpStreamDataSourceTest {
             val from = headers["range"]?.takeUnless { ignoreRange }?.removePrefix("bytes=")?.substringBefore('-')?.toInt()
             val (status, extra, body) = when {
                 path == "/gone" -> Triple("403 Forbidden", "", "expired".toByteArray())
+                path == "/huge-error" -> Triple("500 Internal Server Error", "", ByteArray(MAX_ERROR_BODY_BYTES * 4) { 'x'.code.toByte() })
                 from != null -> Triple("206 Partial Content", "Content-Range: bytes $from-${file.size - 1}/${file.size}\r\n", file.copyOfRange(from, file.size))
                 else -> Triple("200 OK", "", file)
             }
@@ -91,6 +92,21 @@ class OkHttpStreamDataSourceTest {
             assertEquals(403, error.responseCode); assertEquals("expired", String(error.responseBody))
         }
         source.close()
+    }
+
+    @Test fun anErrorBodyIsKeptOnlyUpToItsCap() {
+        val source = OkHttpStreamDataSource(client, emptyMap())
+        try { source.open(DataSpec(url("/huge-error"))); fail("500 must fail") }
+        catch (error: HttpDataSource.InvalidResponseCodeException) {
+            assertEquals(500, error.responseCode); assertEquals(MAX_ERROR_BODY_BYTES, error.responseBody.size)
+        }
+        source.close()
+    }
+
+    @Test fun readAtMostStopsAtTheLimitOrTheEnd() {
+        assertEquals(5, readAtMost(java.io.ByteArrayInputStream(ByteArray(20)), 5).size)
+        assertEquals(3, readAtMost(java.io.ByteArrayInputStream(ByteArray(3)), 5).size)
+        assertEquals(0, readAtMost(java.io.ByteArrayInputStream(ByteArray(0)), 5).size)
     }
 
     @Test fun anUnreachableHostIsANetworkFailure() {

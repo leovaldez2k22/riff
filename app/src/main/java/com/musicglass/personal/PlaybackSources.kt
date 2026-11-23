@@ -46,6 +46,9 @@ internal class PlaybackSources(private val context: Context, private val scope: 
     private val preparationGate = SourcePreparationGate()
     fun selected(entry: String?) { selectedForDiagnostics = entry; preparationGate.update(entry, false) }
     fun isResolving(entry: String) = entry in resolving
+    /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
+    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append,
+        { context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false) }, { MeteredNetwork.metered(context) })
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
     private var lookupCount = 0
@@ -120,6 +123,23 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         }
     }
 
+    private class LocalBundle(val audio: File, val loudness: Double?, val artwork: File?)
+
+    /**
+     * A sound download of [track] for [scope], read on I/O, or null. The marker vouches for the length; the first bytes
+     * must also be a container a download is written in. A download that fails this is never handed to the decoder: it is
+     * marked for downloading again and the song streams.
+     */
+    private fun localBundle(scope: String, track: ProviderTrack): LocalBundle? {
+        val file = offline.audio(scope, track.videoId) ?: return null
+        val folder = file.parentFile!!
+        BundleValidator.problem(folder)?.let { problem ->
+            events.append("download_invalid reason=${problem.wire}"); offline.markDamaged(scope, track.videoId); return null
+        }
+        if (track.isLive) return null
+        return LocalBundle(file, BundleLoudness.read(folder), offline.artwork(scope, track.videoId))
+    }
+
     override fun createMediaSource(item: MediaItem): MediaSource {
         if (item.localConfiguration?.uri?.scheme == "catalog") {
             return DeferredProviderSource(item) {
@@ -131,22 +151,21 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 events.append("stream_resolve_start lookup=${lookupNumber(entry)}")
                 try {
                     val track = queue.trackFromItem(item)
-                    var local = offline.audio(offline.currentScope, track.videoId)
-                    // The marker vouches for the length; the first bytes must also be a container a download is written in.
-                    // A download that fails this is never handed to the decoder: it is marked for downloading again and the song streams.
-                    if (local != null) BundleValidator.problem(local.parentFile!!)?.let { problem ->
-                        events.append("download_invalid reason=${problem.wire}"); offline.markDamaged(offline.currentScope, track.videoId); local = null
-                    }
-                    if (local != null && !track.isLive) {
+                    val scopeKey = offline.currentScope
+                    // 4.1.3: every file read in one hop to I/O. This lambda runs on the playback looper, which is feeding the
+                    // song already playing; the Media3 calls below stay there.
+                    val (bundle, quality) = withContext(Dispatchers.IO) { localBundle(scopeKey, track) to provider.streamQualityName() }
+                    // The account changed while the files were read: that owner's download is not used.
+                    val local = bundle?.takeIf { offline.currentScope == scopeKey }
+                    if (local != null) {
                         queue.servedFromDownload(entry, true)
-                        audio.learnLoudness(item, BundleLoudness.read(local.parentFile))
-                        val art = offline.artwork(offline.currentScope, track.videoId)?.let(Uri::fromFile)
-                        val resolved = item.buildUpon().setUri(Uri.fromFile(local)).setCustomCacheKey(null).setMediaMetadata(item.mediaMetadata.buildUpon().apply { if (art != null) setArtworkUri(art) }.build()).build()
+                        audio.learnLoudness(item, local.loudness)
+                        val art = local.artwork?.let(Uri::fromFile)
+                        val resolved = item.buildUpon().setUri(Uri.fromFile(local.audio)).setCustomCacheKey(null).setMediaMetadata(item.mediaMetadata.buildUpon().apply { if (art != null) setArtworkUri(art) }.build()).build()
                         return@DeferredProviderSource createMediaSource(resolved)
                     }
                     queue.servedFromDownload(entry, false)
                     val fromDisk = !track.isLive && item.mediaMetadata.extras?.getBoolean("video") != true
-                    val quality = provider.streamQualityName()
                     val cached = if (fromDisk) withContext(Dispatchers.IO) { MusicDiskCache.playable(context, offline.currentScope, track.videoId, quality) } else null
                     if (cached != null) {
                         events.append("stream_from_cache part=${cached.second.word}")
@@ -162,7 +181,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                     val ready = queue.providerItem(track, stream, queue.keepEntry(item))
                     if (fromDisk) cachedStreamEntry(stream, ready.localConfiguration?.customCacheKey)?.let { kept ->
                         val scopeNow = offline.currentScope
-                        scope.launch(Dispatchers.IO) { MusicDiskCache.index(context).put(scopeNow, track.videoId, quality, kept) }
+                        scope.launch(Dispatchers.IO) {
+                            MusicDiskCache.index(context).put(scopeNow, track.videoId, quality, kept)
+                            runCatching { MusicDiskCache.tag(context, kept.cacheKey, scopeNow, track.videoId, quality) }
+                        }
                     }
                     createMediaSource(ready)
                 } finally { resolving.remove(entry); scope.launch { resolvingChanged() } }
@@ -203,7 +225,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         } else source
         val default = DefaultDataSource.Factory(context, upstream)
         val dataSource = if (item.localConfiguration?.uri?.scheme in setOf("https", "sabr") && item.mediaMetadata.extras?.getBoolean("live") != true && item.mediaMetadata.extras?.getBoolean("video") != true)
-            MusicDiskCache.audioFactory(context, default)
+            longSongs.reads(item, MusicDiskCache.audioFactory(context, default), stream?.contentLength?.takeIf { directAudio })
             else default
         val factory = DefaultMediaSourceFactory(dataSource)
         // Only a direct address can be replaced. A live playlist or segment may 404 for a moment and keeps Media3's retries.

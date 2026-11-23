@@ -31,7 +31,7 @@ internal data class ImportRow(val position: Int, val title: String, val artist: 
 /** One list read from a file. [unreadable] counts rows that had neither a title nor a YouTube link. */
 internal data class ImportedList(val name: String, val rows: List<ImportRow>, val unreadable: Int = 0, val cut: Boolean = false)
 
-private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val VIDEO_ID = PLAYABLE_ID
 private val YOUTUBE_HOSTS = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be")
 
 /**
