@@ -85,6 +85,16 @@ FIXTURE_CLASSES = [f"{PACKAGE}.{name}" for name in (
 EMULATOR_CLASSES = {f"{PACKAGE}.DownloadTimeLimitDeviceTest": 35, f"{PACKAGE}.SignInScreensDeviceTest": 31}
 # Device tests kept out of both lists, each with its reason (Q18-044: a new class must be placed on purpose).
 OUTSIDE_THE_LANES = {
+    "WifiSyncDeviceTest": "standalone side-by-side Keystore, WebSocket and store loopback check with its own report",
+    "KyantSurfacesDeviceTest": "owner-reviewed screenshot gallery of glass surfaces",
+    "ShellLookDeviceTest": "owner-reviewed screenshot gallery of shell and Settings",
+    "AutomixGaplessProbeDeviceTest": "requires an album query and analysis from prior provider playback",
+    "BlendLongRunDeviceTest": "long-duration real-service trial with audio files provisioned on the phone",
+    "DeckMixDeviceTest": "real AudioTrack timing of the Automix prototype",
+    "AutomixWholeSongDeviceTest": "takes measurements from a generated audio file staged separately on the device",
+    "TwoPlayerTimingDeviceTest": "real AudioTrack timing with a separate owner-recorded loopback",
+    "AnalysisNightDeviceTest": "overnight device run with audio from a signed-in account",
+    "CacheStage2And4DeviceTest": "physical-device cache measurements including metered mobile data",
     "CrossfadeDeviceTest": "two real players and decoders, about 3.5 minutes; run beside the lane by hand (Q08 to Q10)",
     "SongFadeDeviceTest": "run with CrossfadeDeviceTest beside the lane by hand (Q08 to Q10)",
     "CrossfadeServiceDeviceTest": "drives the real playback service, effects and media controller; run by hand on the phone",

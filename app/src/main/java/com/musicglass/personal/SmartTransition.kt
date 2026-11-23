@@ -686,7 +686,6 @@ internal class PlanMemo {
 
 /** The last smart blend that played, for the stats panel. */
 internal data class AutomixNote(val mode: BlendMode, val blendMs: Long, val onBeat: Boolean)
-
 /** Classical music blends plainly (plan, Feature 20): its quiet ends and long builds are the music, not padding. */
 internal fun classicalGenres(genres: List<String>): Boolean =
     genres.any { it.contains("classical", ignoreCase = true) || it.equals("opera", ignoreCase = true) }

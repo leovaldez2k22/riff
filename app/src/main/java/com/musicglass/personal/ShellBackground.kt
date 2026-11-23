@@ -40,8 +40,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * M2 (owner, 22 November 2026): the page background, Settings → Look & feel → Background. [Glow] is the time-of-day
@@ -154,10 +152,10 @@ internal fun BackgroundTile(preferences: AccessibilitySettings) {
 private fun GradientSwatch(gradient: ShellBackground, selected: Boolean, onClick: () -> Unit) {
     val image = remember(gradient) { meshImage(gradient.mesh!!) }
     val name = string(gradient.label)
-    Column(Modifier.width(60.dp).clickable(role = Role.RadioButton, onClickLabel = name, onClick = onClick)
+    Column(Modifier.width(RiffBackgroundSwatches.width).clickable(role = Role.RadioButton, onClickLabel = name, onClick = onClick)
         .semantics { this.selected = selected }.testTag("settings_background_${gradient.key}"), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(44.dp).clip(CircleShape).drawBehind { drawMesh(image, 0f) }
-            .border(if (selected) 2.dp else 1.dp, if (selected) White else White.copy(alpha = .18f), CircleShape))
-        Text(name, color = if (selected) White else Muted, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+        Box(Modifier.size(RiffBackgroundSwatches.diameter).clip(CircleShape).drawBehind { drawMesh(image, 0f) }
+            .border(if (selected) RiffBackgroundSwatches.selectedStroke else RiffBackgroundSwatches.stroke, if (selected) White else White.copy(alpha = .18f), CircleShape))
+        Text(name, color = if (selected) White else Muted, fontSize = RiffBackgroundSwatches.caption, textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(top = RiffSpace.tight))
     }
 }

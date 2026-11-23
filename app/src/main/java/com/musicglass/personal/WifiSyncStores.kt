@@ -12,6 +12,7 @@ import com.musicglass.sync.SyncSession
 import com.musicglass.sync.SyncStore
 import com.musicglass.sync.deletionsSeenBy
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,7 +75,16 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
         val now = wallTime(); var plays = false
         val logged = records.map { r ->
             val scope = scopes[r.account] ?: return@map r
-            val stored: ByteArray? = runCatching { if (r.deleted) { remove(r, scope); null } else add(r, scope, now)?.also { if (r.kind == SyncKind.History.key) plays = true } }.getOrNull()
+            val stored: ByteArray? = try {
+                if (r.deleted) {
+                    remove(r, scope)
+                    null
+                } else add(r, scope, now)?.also { if (r.kind == SyncKind.History.key) plays = true }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (r.deleted || stored == null) r else SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, stored)
         }
         if (plays) history.changed()
@@ -114,10 +124,10 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
         null -> null
     }
 
-    private fun remove(r: SyncRecord, scope: String) {
+    private suspend fun remove(r: SyncRecord, scope: String) {
         when (SyncKind.of(r.kind)) {
             SyncKind.Saved -> SYNC_SAVED_LISTS[r.id.substringBefore(':')]?.let { removeFromCollection(app, scope, it, r.id.substringAfter(':')) }
-            SyncKind.Search -> runBlocking { searches().removeStored(scope, r.id) }
+            SyncKind.Search -> searches().removeStored(scope, r.id)
             SyncKind.NeverPlay -> neverPlay().remove(scope, r.id.substringAfter(':'), r.id.startsWith("artist:"))
             SyncKind.Hidden -> hidden().remove(r.id)
             SyncKind.Pin -> pins().unpin(r.id)
