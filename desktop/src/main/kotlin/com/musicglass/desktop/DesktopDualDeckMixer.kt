@@ -136,8 +136,21 @@ internal class DesktopDualDeckMixer(
     private var blendRevision=0L
     private val analysisGuard=Any()
     @Volatile private var blendAnalysis:DesktopAutomixAnalysis?=null
-    private data class PreparedBlend(val outgoing:BufferedAudioDeck,val incoming:BufferedAudioDeck,val renderer:DesktopTransitionRenderer,val kind:TransitionKind)
+    private data class PreparedBlend(
+        val outgoing: BufferedAudioDeck,
+        val incoming: BufferedAudioDeck,
+        val renderer: DesktopTransitionRenderer,
+        val kind: TransitionKind,
+        val songStructureUsed: Boolean = false,
+        val beatsKind: String = "none",
+    )
     private var preparedBlend:PreparedBlend?=null
+    private val planMemo=PlanMemo()
+    private var gaplessSameAlbumSkip=false
+    private var lastAutomixPlanLine="none"
+    private var lastCrossfadeTimingLine="none"
+    private var lastBlendStartedAtMs=0L
+    private var lastBlendSeekToSoundMs:Long?=null
     @Volatile private var sparseSeekDeck:BufferedAudioDeck?=null
     private var primaryPresentedAtFrame=0L
     private var incomingPresentedAtFrame=-1L
@@ -208,12 +221,12 @@ internal class DesktopDualDeckMixer(
         }
     }
     private fun invalidateBlend(){
-        activePlainEndMs=-1;blendRevision++;blendAnalysis?.cancel();preparedBlend=null;blendStarted=false;incomingPresentedAtFrame=-1;blendReason=if(blendMode==BlendMode.Crossfade)"CROSSFADE"else"ANALYSIS_PENDING"
-        primaryEq.blendShelves(0f,0f);secondaryEq.blendShelves(0f,0f)
+        activePlainEndMs=-1;blendRevision++;blendAnalysis?.cancel();preparedBlend=null;blendStarted=false;gaplessSameAlbumSkip=false;incomingPresentedAtFrame=-1;blendReason=if(blendMode==BlendMode.Crossfade)"CROSSFADE"else"ANALYSIS_PENDING"
+        primaryEq.blendShelves(0f,0f);primaryEq.blendSweep(0f);secondaryEq.blendShelves(0f,0f);secondaryEq.blendSweep(0f)
     }
     private fun pairIsMusic():Boolean=!transitionSkips(deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints)&&
         !transitionSkips(deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints)&&deckA?.sourceKind!="live"&&deckB?.sourceKind!="live"
-    private fun blendPolicyAllowed()=isCrossfadeEnabled&&repeatMode!=RepeatMode.One&&sleep.mode==SleepMode.Off&&window.hasNext(repeatMode)&&pairIsMusic()
+    private fun blendPolicyAllowed()=isCrossfadeEnabled&&!gaplessSameAlbumSkip&&repeatMode!=RepeatMode.One&&sleep.mode==SleepMode.Off&&window.hasNext(repeatMode)&&pairIsMusic()
     private fun smartEligible(a:BufferedAudioDeck,b:BufferedAudioDeck):Boolean{
         val first=deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints
         val second=deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints
@@ -228,14 +241,35 @@ internal class DesktopDualDeckMixer(
         val first=deckAEntry?.let{transitionHints[it]}?:defaultTransitionHints
         val second=deckBEntry?.let{transitionHints[it]}?:defaultTransitionHints
         val normalize=normalizationEnabled
+        val boost=dsp.gain.coerceAtLeast(1f)
         owner.prepare(a,b,mode){analysed->
             // Decoder tags can become available after the asynchronous deck was created.
             if(!smartEligible(a,b))return@prepare
+            // Automix plan 1.11: continuous same-album tracks play gapless without a blend.
+            if(sameAlbum(first.album,second.album)&&gaplessJoin(analysed.outgoing.envelope,analysed.incoming.envelope,oneAlbum=true)){
+                commands.offer({
+                    if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted){
+                        gaplessSameAlbumSkip=true;preparedBlend=null;blendReason="GAPLESS_SAME_ALBUM"
+                    }
+                })
+                return@prepare
+            }
             val gainA=normalizationGain(normalize,a.loudnessDb);val gainB=normalizationGain(normalize,b.loudnessDb)
-            val plan=planSmartTransition(analysed.outgoing.envelope,analysed.incoming.envelope,onBeat=mode==BlendMode.Automix,
-                outgoingVocals=first.vocals.takeIf{it.isNotEmpty()},incomingVocals=second.vocals.takeIf{it.isNotEmpty()},
-                outgoingGainDb=(20*log10(gainA)).toFloat(),incomingGainDb=(20*log10(gainB)).toFloat())?:return@prepare
-            val renderer=DesktopTransitionRenderer(plan,true)
+            val outVocals=first.vocals.takeIf{it.isNotEmpty()};val inVocals=second.vocals.takeIf{it.isNotEmpty()}
+            val outGainDb=(20*log10(gainA));val inGainDb=(20*log10(gainB))
+            val memoKey=listOf(analysed.outgoing.envelope,analysed.incoming.envelope,mode,outVocals,inVocals,outGainDb,inGainDb,analysed.outgoingSong,analysed.incomingSong)
+            val plan=planMemo.plan(memoKey){
+                planSmartTransition(
+                    analysed.outgoing.envelope,analysed.incoming.envelope,onBeat=mode==BlendMode.Automix,
+                    outgoingVocals=outVocals,incomingVocals=inVocals,
+                    outgoingGainDb=outGainDb,incomingGainDb=inGainDb,
+                    shelved=true,outgoingSong=analysed.outgoingSong,incomingSong=analysed.incomingSong,
+                )
+            }?:return@prepare
+            val songUsed=analysed.outgoingSong!=null||analysed.incomingSong!=null
+            val beatsKind=if(analysed.outgoing.kind==BeatAnalysisKind.Model&&analysed.incoming.kind==BeatAnalysisKind.Model)"model"else if(mode==BlendMode.Automix)"light"else "none"
+            val planLog=automixPlanLine(plan,tail="ready",head=if(analysed.incoming.partial)"partial"else"ready",beats=beatsKind,song=songUsed,deck=true)
+            val renderer=DesktopTransitionRenderer(plan,true,boost=boost)
             val input=analysed.incomingInput
             if(input!=null){
                 val replacement=deck(incomingId,input,b.sourceKind,b.loudnessDb)
@@ -244,19 +278,22 @@ internal class DesktopDualDeckMixer(
                     replacement.durationMs
                     if(plan.incomingStartMs>0)check(replacement.seekTo(plan.incomingStartMs*48)==plan.incomingStartMs*48)
                     val offered=commands.offer({
-                        if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&a.contentFrame+4800<renderer.startFrame){
-                            deckB=replacement;b.close();secondaryEq.blendShelves(0f,0f);secondaryEq.reset()
-                            preparedBlend=PreparedBlend(a,replacement,renderer,if(plan.echo!=null)TransitionKind.Echo else if(plan.onBeat)TransitionKind.BeatAligned else TransitionKind.Smart)
+                        val canAdopt=a.contentFrame+4800<renderer.startFrame||adoptLatePlan(plan,a.contentFrame/48,a.knownDurationMs)
+                        if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&canAdopt){
+                            deckB=replacement;b.close();secondaryEq.blendShelves(0f,0f);secondaryEq.blendSweep(0f);secondaryEq.reset()
+                            preparedBlend=PreparedBlend(a,replacement,renderer,if(plan.echo!=null)TransitionKind.Echo else if(plan.onBeat)TransitionKind.BeatAligned else TransitionKind.Smart,songUsed,beatsKind)
                             blendReason=if(analysed.outgoing.kind==BeatAnalysisKind.Model&&analysed.incoming.kind==BeatAnalysisKind.Model)"MODEL_PLAN"else"LIGHT_PLAN"
+                            lastAutomixPlanLine=planLog
                         }else replacement.close()
                     });transferred=offered
                 }finally{if(!transferred)replacement.close()}
             }else{
                 // Analysis used strict acquired snapshots. Only playback owns this seek; no analysis reads use B.
                 commands.offer({
-                    if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&a.contentFrame+4800<renderer.startFrame){
+                    val canAdopt=a.contentFrame+4800<renderer.startFrame||adoptLatePlan(plan,a.contentFrame/48,a.knownDurationMs)
+                    if(running&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&canAdopt){
                         if(plan.incomingStartMs==0L){
-                            preparedBlend=PreparedBlend(a,b,renderer,if(plan.onBeat)TransitionKind.BeatAligned else if(plan.echo!=null)TransitionKind.Echo else TransitionKind.Smart);blendReason="ACQUIRED_CACHE_PLAN"
+                            preparedBlend=PreparedBlend(a,b,renderer,if(plan.onBeat)TransitionKind.BeatAligned else if(plan.echo!=null)TransitionKind.Echo else TransitionKind.Smart,songUsed,beatsKind);blendReason="ACQUIRED_CACHE_PLAN";lastAutomixPlanLine=planLog
                         }else{
                             // Keep B out of the render path while its worker seeks. Late plans restore the ordinary start.
                             sparseSeekDeck=b
@@ -267,7 +304,7 @@ internal class DesktopDualDeckMixer(
                                     if(sparseSeekDeck===b){
                                         if(deckB!==b||b.isTerminated)sparseSeekDeck=null
                                         else if(usable&&revision==blendRevision&&deckA===a&&deckB===b&&!blendStarted&&a.contentFrame+4800<renderer.startFrame){
-                                            preparedBlend=PreparedBlend(a,b,renderer,if(plan.onBeat)TransitionKind.BeatAligned else if(plan.echo!=null)TransitionKind.Echo else TransitionKind.Smart);blendReason="ACQUIRED_CACHE_PLAN";sparseSeekDeck=null
+                                            preparedBlend=PreparedBlend(a,b,renderer,if(plan.onBeat)TransitionKind.BeatAligned else if(plan.echo!=null)TransitionKind.Echo else TransitionKind.Smart,songUsed,beatsKind);blendReason="ACQUIRED_CACHE_PLAN";lastAutomixPlanLine=planLog;sparseSeekDeck=null
                                         }else{
                                             rateSwaps.execute{runCatching{b.seekTo(0)};postWorkerCommand({if(sparseSeekDeck===b)sparseSeekDeck=null})}
                                         }
@@ -666,7 +703,21 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         put("pitchSemitones",kotlinx.serialization.json.JsonPrimitive(deckA?.pitchSemitones?:0));put("secondaryPitchSemitones",kotlinx.serialization.json.JsonPrimitive(deckB?.pitchSemitones?:0))
         put("skipAllSilence",kotlinx.serialization.json.JsonPrimitive(skipAllSilence));put("allSilencePendingFrames",kotlinx.serialization.json.JsonPrimitive(allSilence.pendingFrames));put("allSilenceSkippedFrames",kotlinx.serialization.json.JsonPrimitive(allSilence.skippedFrames));put("tempoHandles",kotlinx.serialization.json.JsonPrimitive((if(NativeAudioState.loaded)NativeAudio.tempoHandleCount()else 0)));put("playbackRate",kotlinx.serialization.json.JsonPrimitive(deckA?.playbackRate?:1f))
         put("skipEndSilence",kotlinx.serialization.json.JsonPrimitive(skipEndSilence));put("silenceAnalysis",kotlinx.serialization.json.JsonPrimitive(silenceAnalysis?.state?:"IDLE"));put("silenceAudibleEndMs",if(silenceTailEndMs>=0)kotlinx.serialization.json.JsonPrimitive(silenceTailEndMs)else kotlinx.serialization.json.JsonNull);put("silenceQuietMs",kotlinx.serialization.json.JsonPrimitive(silenceMeter.quietMs));put("silenceSkipCount",kotlinx.serialization.json.JsonPrimitive(silenceSkipCount));put("lastSilenceSkip",kotlinx.serialization.json.JsonPrimitive(lastSilenceSkip))
-        put("blendEnabled",kotlinx.serialization.json.JsonPrimitive(isCrossfadeEnabled));put("blendLengthMs",kotlinx.serialization.json.JsonPrimitive(crossfadeDurationMs));put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendSeekPending",kotlinx.serialization.json.JsonPrimitive(sparseSeekDeck===deckB&&deckB!=null));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.plan?.incomingStartMs?:-1))
+        val activePlan=preparedBlend?.renderer?.plan
+        val trimLow=activePlan?.trimDb?.minOrNull()
+        put("blendEnabled",kotlinx.serialization.json.JsonPrimitive(isCrossfadeEnabled));put("blendLengthMs",kotlinx.serialization.json.JsonPrimitive(crossfadeDurationMs));put("blendClockMs",kotlinx.serialization.json.JsonPrimitive(blendClockMs(activePlan?.blendMs?:crossfadeDurationMs.toLong(),deckA?.playbackRate?:1f)));put("blendMode",kotlinx.serialization.json.JsonPrimitive(blendMode.wire));put("blendReason",kotlinx.serialization.json.JsonPrimitive(blendReason));put("blendStarted",kotlinx.serialization.json.JsonPrimitive(blendStarted));put("blendSeekPending",kotlinx.serialization.json.JsonPrimitive(sparseSeekDeck===deckB&&deckB!=null));put("blendKind",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.kind?.name?:"Plain"));put("blendOnBeat",kotlinx.serialization.json.JsonPrimitive(activePlan?.onBeat==true));put("blendAnalysis",kotlinx.serialization.json.JsonPrimitive(blendAnalysis?.state.toString()));put("blendStartMs",kotlinx.serialization.json.JsonPrimitive(activePlan?.startMs?:-1));put("blendEndMs",kotlinx.serialization.json.JsonPrimitive(activePlan?.endMs?:-1));put("blendIncomingStartMs",kotlinx.serialization.json.JsonPrimitive(activePlan?.incomingStartMs?:-1))
+        // Automix plan 0.1 / 1.9 / 4.2: phone-identical diagnostic keys for single-output deck mix.
+        put("blend_ms",kotlinx.serialization.json.JsonPrimitive(activePlan?.blendMs?:crossfadeDurationMs.toLong()))
+        put("trim_low_db",trimLow?.let{kotlinx.serialization.json.JsonPrimitive(it)}?:kotlinx.serialization.json.JsonNull)
+        put("why",kotlinx.serialization.json.JsonPrimitive(activePlan?.why?.ifEmpty{null}?:blendReason))
+        put("beats",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.beatsKind?:"none"))
+        put("song",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.songStructureUsed==true))
+        put("deck",kotlinx.serialization.json.JsonPrimitive(1))
+        put("late_frames",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.lateFrames?:0L))
+        put("missing_frames",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.missingFrames?:0L))
+        put("lead_in_us",kotlinx.serialization.json.JsonPrimitive(preparedBlend?.renderer?.lanes?.outgoing?.leadInUs?:0L))
+        put("automix_plan",kotlinx.serialization.json.JsonPrimitive(lastAutomixPlanLine))
+        put("crossfade_timing",kotlinx.serialization.json.JsonPrimitive(lastCrossfadeTimingLine))
         put("dspGain",kotlinx.serialization.json.JsonPrimitive(dsp.gain));put("canonicalEqualizer",kotlinx.serialization.json.JsonPrimitive(canonicalDsp));put("equalizerMode",kotlinx.serialization.json.JsonPrimitive(primaryEq.configuration.mode.key));put("equalizerEnabled",kotlinx.serialization.json.JsonPrimitive(primaryEq.configuration.enabled))
         val scheduling=output?.schedulingTelemetry()?:LongArray(8)
         put("producerMmcss",kotlinx.serialization.json.JsonPrimitive(output?.producerSchedulingActive==true))
@@ -994,14 +1045,22 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                         if(got>0&&incomingPresentedAtFrame<0)incomingPresentedAtFrame=rendered
                         if(got>0)check(got==count){"Incoming decoder availability changed during a blend"}
                         if(got>0&&plannedActive){
-                            blendStarted=true
+                            if(!blendStarted){
+                                blendStarted=true;lastBlendStartedAtMs=System.currentTimeMillis();lastBlendSeekToSoundMs=0L
+                                lastCrossfadeTimingLine=crossfadeTimingLine(0L,0L,next.sourceKind,leadMs=0L,why=planned.renderer.plan.why.ifEmpty{null},meetMs=0L,deck=true)
+                            }
                             checkNotNull(planned).renderer.render(a,b,count,got,start,primaryEq,secondaryEq,primary.sourceChannels==2,next.sourceChannels==2,volume)
                             val p=((start+count-planned.renderer.startFrame).toDouble()/(planned.renderer.endFrame-planned.renderer.startFrame)).coerceIn(0.0,1.0)
                             primaryMixGain=if(planned.kind==TransitionKind.Echo)1.0 else cos(p*PI/2)
                             // An approximation: the renderer's own incoming curve is not exposed. Used only if this blend is aborted.
                             secondaryMixGain=sin(p*PI/2)
                         }
-                        else if (got > 0) {if(!blendStarted)activePlainEndMs=shortenedEnd;blendStarted=true}
+                        else if (got > 0) {
+                            if(!blendStarted){
+                                activePlainEndMs=shortenedEnd;blendStarted=true;lastBlendStartedAtMs=System.currentTimeMillis();lastBlendSeekToSoundMs=0L
+                                lastCrossfadeTimingLine=crossfadeTimingLine(0L,0L,next.sourceKind,leadMs=0L,why="plain",meetMs=0L,deck=true)
+                            }
+                        }
                         if (got > 0 && !plannedActive) for (frame in 0 until count) {
                             val progress = (1.0 - (remaining - frame*fadeRateUnits/100).toDouble() / fade).coerceIn(0.0, 1.0)
                             primaryMixGain=cos(progress*PI/2);secondaryMixGain=sin(progress*PI/2)

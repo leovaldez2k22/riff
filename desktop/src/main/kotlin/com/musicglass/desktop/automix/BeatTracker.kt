@@ -197,6 +197,5 @@ private fun movingAverage(values: FloatArray, width: Int): FloatArray {
     }
 }
 
-/** Two songs' tempos compared after folding by 2, 1/2, 3/2 and 2/3: how far apart they are (0.04 is 4 %). */
-internal fun tempoGap(a: Double, b: Double): Double =
-    listOf(1.0, 2.0, 0.5, 1.5, 2.0 / 3).minOf { abs(b / a * it - 1) }
+/** Two songs' tempos compared after folding a third, half, two-thirds, three-halves, double and triple time (1.1). */
+internal fun tempoGap(a: Double, b: Double): Double = foldedTempoGap(a, b)

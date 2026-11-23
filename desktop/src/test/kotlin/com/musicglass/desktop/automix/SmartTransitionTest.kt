@@ -98,7 +98,7 @@ class SmartTransitionTest {
     }
 
     // Automix stage 2: a 120 BPM grid (500 ms beats) with downbeats every 2 s.
-    private fun grid(firstMs: Long, count: Int, confidence: Float = .8f, downbeat: Float = .6f) = BeatGrid(120.0,
+    private fun grid(firstMs: Long, count: Int, confidence: Float = .9f, downbeat: Float = .6f) = BeatGrid(120.0,
         LongArray(count) { firstMs + it * 500L }, LongArray(count / 4) { firstMs + it * 2_000L }, confidence, downbeat)
 
     @Test fun aSureBlendStartsOnADownbeatAndEntersOnOne() {
