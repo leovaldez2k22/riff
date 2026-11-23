@@ -23,8 +23,6 @@ internal data class VerifiedAccountIdentity(val stableId: String)
 internal fun verifiedAccountIdentity(syncId: String?): VerifiedAccountIdentity? =
     signInSyncId(syncId)?.let(::VerifiedAccountIdentity)
 
-private fun sha256Hex(text: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
 /** Scope v2: the account-chooser position routes requests but is not part of identity. */
 internal fun providerScope(identity: VerifiedAccountIdentity): AccountScope.Provider =

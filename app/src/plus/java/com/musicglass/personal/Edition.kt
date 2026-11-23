@@ -9,6 +9,15 @@ internal object Edition : EditionFeatures {
     override val statsUi: EditionStatsUi = PlusStatsUi
     override fun createStats(): EditionPlaybackStats = NerdStatsCollector()
     override val blendModes = BlendMode.entries.toList()
+    override fun keyReader(sampleRate: Int, channels: Int): KeyReader = ChromaKeyReader(sampleRate, channels)
+    override fun vocalReader(context: Context, mediaId: String, sampleRate: Int, channels: Int, startMs: Long): VocalReader? =
+        SingStore.get(context).open(mediaId)?.takeIf { it.rate == sampleRate && it.channels == channels }?.let { StemVocalReader(it, startMs) }
+    override fun hasVocals(context: Context, mediaId: String) = SingStore.get(context).has(mediaId)
+    override fun songStructure(context: Context, mediaId: String) = SongStructureStore.get(context).read(mediaId)
+    override fun wantsSongStructure(context: Context, mediaId: String) = BeatModel.present(context) && SongStructureStore.get(context).read(mediaId) == null
+    override fun analyseSong(context: Context, mediaId: String, audio: java.io.File) {
+        SongStructureReader.read(context, audio)?.let { SongStructureStore.get(context).write(mediaId, it) }
+    }
     override fun audioEffects(context: Context): EditionAudio = PlusAudioEffects(context)
     @androidx.compose.runtime.Composable
     override fun EqualizerEntry(model: ShellModel, modifier: androidx.compose.ui.Modifier) = PlusEqualizerEntry(model, modifier)

@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 internal const val SPEED_DIAL_SCRIM_DP = 42
 internal val speedDialScrim = arrayOf(0f to Color.Transparent, .45f to Color.Black.copy(alpha = .62f), 1f to Color.Black.copy(alpha = .9f))
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGateway,
     collections: LocalCollections, provider: YouTubeMusicProvider, onNotice: (String) -> Unit,
@@ -84,11 +86,13 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
     var loading by remember(mood,provider.authRevision,epoch) { mutableStateOf(!feedReady) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    // Pulled down at the top (owner, 13 Nov): the shelves on screen stay while the fresh feed loads.
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(provider.authRevision, mood, epoch, refresh) {
-        error = null; loading = provider.cachedFeed("home:$mood")==null
+        error = null; loading = provider.cachedFeed("home:$mood")==null && shelves.isEmpty()
         provider.homeSections(mood).fold(onSuccess = { shelves = it;feedReady=true },
             onFailure = { error = it.message ?: string(R.string.youtube_music_is_unavailable) })
-        loading = false
+        loading = false; refreshing = false
     }
     LaunchedEffect(provider.authRevision, epoch, refresh) {
         if (provider.signedIn) provider.profile()
@@ -119,11 +123,24 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
         }},confirmButton={androidx.compose.material3.TextButton({photoCredits=false}) {Text(string(R.string.done))}})
     }
     val statusInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // 5.3.2: the shelves and their keys are worked out when the feed changes, not on every recomposition. A shelf is
+    // keyed by its title, so one inserted above (Encore, recently played) leaves the others' state alone.
+    val forgottenTitle = string(R.string.forgotten_favourites)
+    val orderedShelves = remember(musicShelves, mood, loading, error, forgottenTitle) {
+        orderedHomeShelves(homeDiscoveryShelves(musicShelves)+if(mood.isBlank() && !loading && error==null && musicShelves.none {it.title.contains("forgotten fav",true)}) listOf(ProviderHomeSection(forgottenTitle,emptyList())) else emptyList())
+    }
+    val shelfKeys = remember(orderedShelves) { occurrenceKeys(orderedShelves) { "shelf:" + it.title } }
     Box(Modifier.fillMaxSize()) {
     if(mood.isNotBlank()) MoodBackdrop(mood)
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(isRefreshing = refreshing, state = pull,
+        onRefresh = { uiHaptic(); refreshing = true; provider.feedCache.invalidate(provider.feedKey("home:$mood")); refresh++ },
+        modifier = Modifier.fillMaxSize().testTag("home_pull_refresh"),
+        indicator = { androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(state = pull, isRefreshing = refreshing,
+            color = Pink, modifier = Modifier.align(Alignment.TopCenter).padding(top = statusInset)) }) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = statusInset + 2.dp, bottom = bottom + 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item {
+        item(key = "home_heading", contentType = "home_heading") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(string(R.string.home), color = White, style = RiffText.largeTitle, modifier = Modifier.weight(1f))
                 IconButton(onClick = { uiHaptic();  model.push(Route.Settings()) },modifier = Modifier.testTag("home_settings")) {
@@ -133,7 +150,7 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
                 }
             }
         }
-        item {
+        item(key = "home_chips", contentType = "home_chips") {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { label ->
@@ -144,14 +161,17 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
         }
         if(mood.isNotBlank() && currentPhoto!=null) item {Text(string(R.string.photo_credits),color=Muted,fontSize=10.sp,modifier=Modifier.padding(horizontal=20.dp).clickable {photoCredits=true})}
         // Placeholder shelves sized like the real ones (W3); Home still waits for the fresh feed (rc17).
-        if (loading && shelves.isEmpty()) item { HomeFeedSkeleton(Modifier.padding(top = 8.dp)) }
-        error?.let { message -> item {
+        if (loading && shelves.isEmpty()) item(key = "skeleton", contentType = "skeleton") { HomeFeedSkeleton(Modifier.padding(top = 8.dp)) }
+        error?.let { message -> item(key = "error", contentType = "state") {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(message, color = Muted)
                 Text(string(R.string.retry), color = Pink, modifier = Modifier.clickable { uiHaptic();  refresh++ }.padding(8.dp))
+                // With no connection at all, the songs that play anyway are one tap away (owner, 13 Nov).
+                if (offlineDownloadsShortcut(error, phoneHasInternet(photoContext))) Text(string(R.string.go_to_downloads), color = Pink,
+                    modifier = Modifier.testTag("home_go_downloads").clickable { uiHaptic(); model.push(Route.Downloads) }.padding(RiffSpace.item))
             }
         } }
-        if (speed.isNotEmpty()) item {
+        if (speed.isNotEmpty()) item(key = "speed_dial", contentType = "speed_dial") {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Text(if (!provider.signedIn) string(R.string.discover_your_music) else
                     profile?.name?.takeIf(String::isNotBlank)?.let { string(R.string.hello_x, it) } ?: string(R.string.welcome_back),
@@ -167,23 +187,24 @@ internal fun HomeFeedScreen(model: ShellModel, bottom: Dp, playback: PlaybackGat
         if (mood.isBlank() && encoreRecapToday(java.time.LocalDate.now())) item(key = "encore_week") {
             Box(Modifier.padding(horizontal = RiffSpace.screenEdge)) { EncoreLibraryCard(model, provider, sunday = true) }
         }
-        if (recent.isNotEmpty() && musicShelves.none {it.title.contains("listen again",true)}) item { HomeRowShelf(string(R.string.recently_played), recent, ::open) }
-        val shown=homeDiscoveryShelves(musicShelves)+if(mood.isBlank() && !loading && error==null && musicShelves.none {it.title.contains("forgotten fav",true)}) listOf(ProviderHomeSection(string(R.string.forgotten_favourites),emptyList())) else emptyList()
-        orderedHomeShelves(shown).forEachIndexed {index,shelf->
-            if(shelf.cards.isNotEmpty()) item(key="shelf:$index") {
-                if(shelf.title.contains("quick picks",true)) HomeRowShelf(shelf.title,shelf.cards,::open)
+        if (recent.isNotEmpty() && musicShelves.none {it.title.contains("listen again",true)}) item(key = "recent", contentType = "row_shelf") { HomeRowShelf(string(R.string.recently_played), recent, ::open) }
+        orderedShelves.forEachIndexed {index,shelf->
+            val rowShelf=shelf.title.contains("quick picks",true)
+            if(shelf.cards.isNotEmpty()) item(key=shelfKeys[index],contentType=if(rowShelf) "row_shelf" else "card_shelf") {
+                if(rowShelf) HomeRowShelf(shelf.title,shelf.cards,::open)
                 else HomeCardShelf(shelf.title,shelf.cards,150.dp,onOpen=::open)
-            } else if(shelf.title.contains("forgotten fav",true)) item(key="shelf:$index") {
+            } else if(shelf.title.contains("forgotten fav",true)) item(key=shelfKeys[index],contentType="state") {
                 Column(Modifier.padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     HomeHeading(string(R.string.forgotten_favourites))
                     Text(if(provider.signedIn) string(R.string.youtube_music_hasn_t_offered_this_shelf) else string(R.string.sign_in_to_find_your_forgotten_favourites),color=Muted,fontSize=13.sp)
                 }
             }
         }
-        if (!loading && error == null && speed.isEmpty()) item {
+        if (!loading && error == null && speed.isEmpty() && orderedShelves.none { it.cards.isNotEmpty() }) item(key = "empty", contentType = "state") {
             Text(string(R.string.no_recommendations_available_search_for_musi), color = Muted,
                 modifier = Modifier.padding(horizontal = 20.dp))
         }
+    }
     }
     }
 }
@@ -201,9 +222,16 @@ private fun HomeHeading(title: String, action: (() -> Unit)? = null,
     }
 }
 
+/** 5.6.3: two columns on a narrow window or at large text, so a label has room; three otherwise. */
+internal fun speedDialColumns(widthDp: Float, fontScale: Float): Int = if (widthDp < 340f || fontScale > 1.3f) 2 else 3
+
 @Composable
 internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, onOpen: (ProviderHomeCard) -> Unit) {
-    val pages = ((cards.size + 8) / 9).coerceAtLeast(1)
+    val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width
+    val density = LocalDensity.current
+    val columns = speedDialColumns(window / density.density, density.fontScale)
+    val perPage = columns * 3
+    val pages = ((cards.size + perPage - 1) / perPage).coerceAtLeast(1)
     val pager = rememberPagerState(pageCount = { pages })
     val pagerDragged by pager.interactionSource.collectIsDraggedAsState()
     var manualPage by remember {mutableStateOf(false)}
@@ -217,8 +245,8 @@ internal fun HomeSpeedDial(cards: List<ProviderHomeCard>, pinned: Set<String>, o
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 repeat(3) { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repeat(3) { column ->
-                            val card = cards.getOrNull(page * 9 + row * 3 + column)
+                        repeat(columns) { column ->
+                            val card = cards.getOrNull(page * perPage + row * columns + column)
                             Box(Modifier.weight(1f).aspectRatio(1f)
                                 .then(if (card != null) Modifier.cardPeek(card, 13.dp) { onOpen(card) }
                                     else Modifier).clip(RoundedCornerShape(13.dp))
@@ -296,12 +324,15 @@ internal fun HomeCardShelf(title: String, cards: List<ProviderHomeCard>, width: 
     /** Feature 8: set when YouTube sent a "See all" for this shelf. */
     onMore: (() -> Unit)? = null,
     onOpen: (ProviderHomeCard) -> Unit) {
+    // 5.3.2: cards keyed by their own id, not their position, so a reordered shelf keeps each card's state.
+    val shown = remember(cards, maxCards) { cards.take(maxCards) }
+    val keys = remember(shown) { occurrenceKeys(shown) { it.key() } }
     Column(Modifier.fillMaxWidth().fullBleed(LocalShelfInset.current), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         Box(Modifier.padding(horizontal=20.dp)) {HomeHeading(title, onMore.takeIf { cards.isNotEmpty() }, string(R.string.see_all))}
         if (cards.isEmpty()) CardShelfSkeleton(width)
         else LazyRow(Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            itemsIndexed(cards.take(maxCards),key={index,card->"$index:${card.key()}"}) {_,card->
+            itemsIndexed(shown,key={index,_->keys[index]},contentType={_,_->"card"}) {_,card->
                 Column(Modifier.width(width).cardPeek(card, 15.dp) { onOpen(card) }) {
                     HomeArtwork(card.artworkUrl,card.key(), Modifier.fillMaxWidth()
                         .aspectRatio(if (width > 200.dp && title.contains("videos", true)) 1.7f

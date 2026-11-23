@@ -88,7 +88,7 @@ class DownloadEngineTest {
         .code(code).message("fixture").body(body.toResponseBody("application/octet-stream".toMediaType())).build()
 
     @Before fun world() {
-        previous=processField.get(null);storeField.set(null,null)
+        previous=processField.get(null);resetOfflineStoreForTest()
         session("fixture-sync-A")
         val clock=object:AppClocks {
             var monotonic=0L
@@ -128,11 +128,11 @@ class DownloadEngineTest {
     }
     @After fun restore() {
         runCatching {container.provider.close()}
-        processField.set(null,previous);storeField.set(null,null);session(null)
+        processField.set(null,previous);resetOfflineStoreForTest();session(null)
     }
     private fun run(automatic:Boolean=false):Boolean=runBlocking {withTimeout(30_000) {OfflineDownloadEngine.run(context,automatic,runtime) {}}}
     /** The app starts again: the store is opened afresh and checks what it finds. */
-    private fun restart():ReconcileReport {storeField.set(null,null);return store.startupReport}
+    private fun restart():ReconcileReport {resetOfflineStoreForTest();return store.startupReport}
     private fun queue(vararg numbers:Int) {numbers.forEach {store.enqueue(track(it))}}
     private fun assertPlayable(n:Int) {
         val dir=store.directory(scope,id(n))

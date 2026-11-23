@@ -32,4 +32,17 @@ class LyricsPreloadTest {
             assertEquals(2L,ready.generation);assertEquals("New result",ready.document!!.lines.single().text);assertFalse(ready.failed)
         } finally {repo.close();directory.listFiles().orEmpty().forEach {it.delete()};directory.delete()}
     }
+    // Automix plan 2.6: the next song's lyrics ahead, only for a smart blend on free data.
+    @Test fun theNextSongsLyricsAreLoadedAheadOnlyForASmartBlendOnFreeData() {
+        val queue=listOf(QueueEntry("yt:aaaaaaaaaaa","One","A",durationMs=200_000),QueueEntry("yt:bbbbbbbbbbb","Two","B",durationMs=180_000),
+            QueueEntry("local:3","Three","C",durationMs=100_000))
+        val state=PlaybackUiState(index=0,queue=queue)
+        assertEquals(LyricsTrack("yt:bbbbbbbbbbb","Two","B","",180_000),nextLyricsTrack(state,smart=true,metered=false))
+        assertNull("metered",nextLyricsTrack(state,smart=true,metered=true))
+        assertNull("plain crossfade or none",nextLyricsTrack(state,smart=false,metered=false))
+        assertNull("shuffle",nextLyricsTrack(state.copy(shuffle=true),smart=true,metered=false))
+        assertNull("a file on the phone",nextLyricsTrack(state.copy(index=1),smart=true,metered=false))
+        assertNull("the last song",nextLyricsTrack(state.copy(index=2),smart=true,metered=false))
+        assertNull("no length",nextLyricsTrack(PlaybackUiState(queue=listOf(queue[0],queue[1].copy(durationMs=null))),smart=true,metered=false))
+    }
 }

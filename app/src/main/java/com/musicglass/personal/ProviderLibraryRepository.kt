@@ -32,6 +32,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     private val collectionCache get() = catalog.collectionCache
     private fun feedKey(key: String) = catalog.feedKey(key)
     private suspend fun requestCatalog(browseId: String, token: String? = null) = catalog.requestCatalog(browseId, token)
+    private fun dropCollection(id: String) = catalog.dropCollection(id)
     private suspend fun completeCollectionFresh(id: String, sort: CollectionSortEndpoint? = null) = catalog.completeCollectionFresh(id, sort)
     private fun libraryArtwork(page: CatalogPage) = catalog.libraryArtwork(page)
     var libraryScanRevision by mutableIntStateOf(0)
@@ -50,14 +51,14 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     suspend fun sortedCollection(id:String,endpoint:CollectionSortEndpoint):Result<CatalogPage> = providerResult {
         collectionSortGate.withLock {
             val revision=authRevision
-            val key=feedKey("collection:$id")
+            val key=feedKey(collectionAllKey(id))
             endpoint.playlistEdit?.let {edit->
                 check(signedIn) {string(R.string.sign_in_to_sort_this_playlist)}
                 require(edit.validFor(id)) {string(R.string.this_playlist_sort_command_is_unavailable)}
                 val session=innerTube.sessionSnapshot()
                 check(revision==authRevision) {string(R.string.account_changed_while_sorting)}
                 // Do not retry this write: a timeout can mean the preference was already applied.
-                collectionCache.invalidate(key)
+                dropCollection(id)
                 applyPlaylistSort(http,json,session,edit)
                 check(revision==authRevision) {string(R.string.account_changed_while_sorting)}
             }
@@ -88,7 +89,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         check(revision==authRevision) {string(R.string.account_changed_while_scanning_library)}
         val latest=libraryArtwork(CatalogPage(cards)).cards.filter {it.kind==CatalogKind.Playlist}.distinctBy {it.key()}
         val old=cachedLibrary("Playlists")?.cards.orEmpty()
-        old.filter {c->latest.none {it.key()==c.key()}}.forEach {collectionCache.invalidate(feedKey("collection:${it.browseId}"))}
+        old.filter {c->latest.none {it.key()==c.key()}}.forEach {dropCollection(it.browseId.orEmpty())}
         collectionCache.put(feedKey("library:$libraryRevision:Playlists"),CatalogPage(latest))
         libraryPlaylistSnapshot=latest;libraryScanRevision++
         cachedLibrary("All")?.let {collectionCache.put(feedKey("library:$libraryRevision:All"),it.copy(cards=it.cards.filterNot {c->c.kind==CatalogKind.Playlist}+latest))}
@@ -114,7 +115,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     private suspend fun playlistMutation(id:String,edit:String,applied:(CatalogPage)->Boolean,request:suspend ()->io.ktor.client.statement.HttpResponse):Result<Unit> = sessionSafeMutation {
         check(signedIn) {string(R.string.sign_in_to_edit_youtube_music_playlists)}
         require(id.startsWith("VL") && id.length>2 && id!="VLLM" && id!="VLSE" && id.matches(Regex("[A-Za-z0-9_-]{3,200}"))) {string(R.string.choose_an_editable_playlist)}
-        val revision=authRevision;val key="$revision:$id:$edit";val cacheKey=feedKey("collection:$id")
+        val revision=authRevision;val key="$revision:$id:$edit"
         suspend fun readBack():Boolean {
             val page=try {completeCollectionFresh(id).getOrThrow()} catch(e:CancellationException) {currentCoroutineContext().ensureActive();throw MutationUnconfirmed()} catch(e:Exception) {throw MutationUnconfirmed()}
             check(revision==authRevision) {string(R.string.account_changed_while_updating_playlist)}
@@ -122,16 +123,16 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
             if(page.truncation!=null && !applied(page)) throw MutationUnconfirmed()
             return applied(page)
         }
-        fun done() {unsettledEdits.remove(key);collectionCache.invalidate(cacheKey);libraryRevision++}
+        fun done() {unsettledEdits.remove(key);dropCollection(id);libraryRevision++}
         if(key in unsettledEdits) {
-            collectionCache.invalidate(cacheKey)
+            dropCollection(id)
             if(readBack()) {playbackEvents.append("provider_edit_settled applied=true");done();return@sessionSafeMutation}
             playbackEvents.append("provider_edit_settled applied=false");unsettledEdits.remove(key)
         }
         var fault:Exception?=null
         val outcome=sentOutcome({fault=it}) {val response=request();playlistEditOutcome(response.status.value,response.bodyAsText())}
         // Whatever was answered, what is cached may no longer be what the provider has.
-        collectionCache.invalidate(cacheKey)
+        dropCollection(id)
         check(revision==authRevision) {string(R.string.account_changed_while_updating_playlist)}
         when(outcome) {
             MutationOutcome.Acknowledged -> done()
@@ -145,7 +146,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         }
     }
     suspend fun addPlaylistSong(id:String,videoId:String):Result<Unit> {
-        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return Result.failure(IllegalStateException(string(R.string.this_song_cannot_be_added_to_a)))
+        if(!videoId.matches(PLAYABLE_ID)) return Result.failure(IllegalStateException(string(R.string.this_song_cannot_be_added_to_a)))
         return playlistMutation(id,"add:$videoId",{page->page.albumTracks.any {it.videoId==videoId}}) {innerTube.addToPlaylist(YouTubeClient.WEB_REMIX,id,videoId)}
     }
     /**
@@ -183,7 +184,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
         val revision=authRevision
         var fault:Exception?=null
         val outcome=sentOutcome({fault=it}) {val response=innerTube.deletePlaylist(YouTubeClient.WEB_REMIX,id);likeOutcome(response.status.value,response.bodyAsText())}
-        collectionCache.invalidate(feedKey("collection:$id"))
+        dropCollection(id)
         check(revision==authRevision) {string(R.string.account_changed_while_updating_playlist)}
         libraryRevision++
         when(outcome) {
@@ -228,7 +229,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     suspend fun setSongLike(videoId: String, liked: Boolean): Result<Unit> = providerResult {
         likeGate.withLock {
             check(signedIn) { string(R.string.sign_in_to_like_songs_on_youtube) }
-            require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { string(R.string.this_song_cannot_be_liked) }
+            require(videoId.matches(PLAYABLE_ID)) { string(R.string.this_song_cannot_be_liked) }
             val revision = authRevision
             val outcome = sentOutcome {
                 val response = if(liked) innerTube.likeVideo(YouTubeClient.WEB_REMIX,videoId) else innerTube.unlikeVideo(YouTubeClient.WEB_REMIX,videoId)
@@ -263,7 +264,7 @@ internal class ProviderLibraryRepository(private val session: ProviderSessionMan
     suspend fun sendNotInterested(videoId: String?, token: String?): Result<NotInterestedSent> = providerResult {
         if (!signedIn) return@providerResult NotInterestedSent.None
         val revision = authRevision
-        val song = videoId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        val song = videoId?.takeIf { it.matches(PLAYABLE_ID) }
         val feedback = token ?: song?.let { id ->
             val response = innerTube.next(YouTubeClient.WEB_REMIX, videoId = id, playlistId = "RDAMVM$id")
             if (response.status.value >= 400) null

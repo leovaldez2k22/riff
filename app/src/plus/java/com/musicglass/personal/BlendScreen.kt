@@ -137,10 +137,8 @@ private sealed interface BlendOutcome {
                 looking != null -> Text(string(R.string.blend_looking, looking.done, looking.total), color = White, modifier = Modifier.testTag("blend_looking"))
                 saved != null -> {
                     Text(string(R.string.blend_saved, saved.list.name, saved.list.songs.size, saved.shared), color = White, modifier = Modifier.testTag("blend_saved"))
-                    Text(string(R.string.blend_saved_detail), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
                 }
                 stage == BlendStage.Preview -> {
-                    Text(string(R.string.blend_preview, songs.size), color = White)
                     Text(string(R.string.blend_privacy), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(vertical = RiffSpace.tight))
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = RiffBlend.previewMax).testTag("blend_preview")) {
                         itemsIndexed(songs, key = { _, s -> s.id }) { i, s ->
@@ -150,12 +148,10 @@ private sealed interface BlendOutcome {
                 }
                 stage == BlendStage.Code -> {
                     BlendQr(code!!, Modifier.fillMaxWidth().aspectRatio(1f).testTag("blend_code"))
-                    Text(string(R.string.blend_code_help), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
                 }
                 stage == BlendStage.Scan -> {
                     BlendScan(Modifier.fillMaxWidth().aspectRatio(1f).testTag("blend_scanner")) { scanned(it) }
                     (outcome as? BlendOutcome.Problem)?.let { Text(string(it.text), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight).testTag("blend_problem")) }
-                        ?: Text(string(R.string.blend_scan_help), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.tight))
                 }
             }
         }
@@ -220,9 +216,12 @@ private sealed interface BlendOutcome {
         val main = ContextCompat.getMainExecutor(context)
         val future = ProcessCameraProvider.getInstance(context)
         var bound: ProcessCameraProvider? = null
+        var disposed = false
         var last: String? = null
         future.addListener({
+            if (disposed || analysis.isShutdown) return@addListener
             val cameras = runCatching { future.get() }.getOrNull() ?: return@addListener
+            if (disposed || analysis.isShutdown) return@addListener
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(view.surfaceProvider) }
             // 1080p: a code of 100 songs has about 120 squares a side, too fine for the default 640×480.
             val frames = ImageAnalysis.Builder()
@@ -235,7 +234,7 @@ private sealed interface BlendOutcome {
             }
             runCatching { cameras.unbindAll(); cameras.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, preview, frames); bound = cameras }
         }, main)
-        onDispose { runCatching { bound?.unbindAll() }; analysis.shutdown() }
+        onDispose { disposed = true; runCatching { bound?.unbindAll() }; analysis.shutdown() }
     }
     AndroidView({ view }, modifier)
 }

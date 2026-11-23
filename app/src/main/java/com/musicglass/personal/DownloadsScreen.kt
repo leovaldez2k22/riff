@@ -37,12 +37,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal suspend fun requestSongDownload(context:Context,track:ProviderTrack,onNotice:(String)->Unit) {
     try {
         if(!OfflineMusicStore.get(context).canSave) {uiHaptic(HapticCue.Reject);onNotice(VERIFY_TO_SAVE_NOTICE);return}
         withContext(Dispatchers.IO) {OfflineMusicStore.get(context).run {unhide(currentScope,track.videoId);enqueue(track)}}
-        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download);onNotice(string(R.string.downloading_highest_available_audio_artwork))
+        DownloadCoordinator.start(context);uiHaptic(HapticCue.Download);onNotice(string(R.string.downloading))
     } catch(e:CancellationException) {throw e} catch(_:Exception) {uiHaptic(HapticCue.Reject);onNotice(string(R.string.could_not_start_download_retry_from_download))}
 }
 /** What a song's menu offers for its download (Q16B): to remove one that is ready or on its way, else to download it. */
@@ -75,9 +77,10 @@ internal object DownloadRemovals {
  * song menu uses this one. The store is read off the main thread, so the item appears once it is known, and it
  * follows the store while the menu is open. [scope] should outlive the menu when the caller has one.
  */
-@Composable internal fun DownloadSongAction(track:ProviderTrack,onNotice:(String)->Unit={},onDismiss:()->Unit={},scope:CoroutineScope=rememberCoroutineScope()) {
+@Composable internal fun DownloadSongAction(track:ProviderTrack,onNotice:(String)->Unit={},onDismiss:()->Unit={},scope:CoroutineScope?=null) {
     if(track.isLive || !track.isMusic) return
     val context=LocalContext.current;val store=remember {OfflineMusicStore.get(context)}
+    val menuContext=rememberCoroutineScope().coroutineContext
     val revision by store.revision.collectAsStateWithLifecycle()
     val offer by produceState<String?>(null,track.videoId,revision) {
         value=withContext(Dispatchers.IO) {
@@ -85,9 +88,11 @@ internal object DownloadRemovals {
             if(store.awaitingRemoval(scopeName,track.videoId)) "Download song" else songDownloadOffer(store.song(scopeName,track.videoId),store.audio(scopeName,track.videoId)!=null)
         }
     }
+    // If no outer scope was passed, detach from the menu's Job while keeping Compose's dispatcher (M3 H11).
+    fun runAction(block:suspend CoroutineScope.()->Unit) { (scope?:CoroutineScope(menuContext.minusKey(Job)+SupervisorJob())).launch(block=block) }
     when(offer) {
-        "Remove download"->SongActionItem("Remove download",onClick={onDismiss();scope.launch {requestSongRemoval(context,track,onNotice)}})
-        "Download song"->SongActionItem("Download song",onClick={onDismiss();scope.launch {requestSongDownload(context,track,onNotice)}})
+        "Remove download"->SongActionItem("Remove download",onClick={onDismiss();runAction {requestSongRemoval(context,track,onNotice)}})
+        "Download song"->SongActionItem("Download song",onClick={onDismiss();runAction {requestSongDownload(context,track,onNotice)}})
     }
 }
 internal fun storageLabel(bytes:Long)=if(bytes>=1024L*1024*1024) "%.1f GB".format(bytes/(1024.0*1024*1024)) else "%.1f MB".format(bytes/(1024.0*1024))
@@ -113,10 +118,6 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     var budgetIndex by remember {mutableFloatStateOf(downloadBudgetIndex(store.budgetBytes).toFloat())}
     var dragging by remember {mutableStateOf(false)}
     var cacheBytes by remember {mutableLongStateOf(0)}
-    var confirmClearCache by remember {mutableStateOf(false)}
-    var clearingCache by remember {mutableStateOf(false)}
-    // A failure is said in the dialog that asked, and stays there until it is tried again or closed.
-    var cacheFailure by remember {mutableStateOf<String?>(null)}
     LaunchedEffect(revision) {
         enabled=store.smartEnabled;mobile=store.allowMobileData
         if(!dragging) budgetIndex=downloadBudgetIndex(store.budgetBytes).toFloat()
@@ -147,21 +148,19 @@ internal suspend fun requestCollectionDownload(context:Context,tracks:List<Provi
     SettingsDivider()
     SettingsLinkRow(string(R.string.downloaded_songs),icon=Icons.Rounded.DownloadDone,tag="settings_downloads") {model.push(Route.Downloads)}
     SettingsDivider()
-    SettingsLinkRow(string(R.string.clear_playback_cache),storageLabel(cacheBytes),Icons.Rounded.CleaningServices,"settings_clear_cache") {
-        confirmClearCache=true
+    // Cache reduction, stage 6: every store's size and clear is on its own page, which replaces the Clear playback cache row.
+    SettingsLinkRow(string(R.string.storage),storageLabel(cacheBytes),Icons.Rounded.CleaningServices,"settings_storage") {
+        model.push(Route.Settings(SettingsSection.Storage))
     }
-    if(confirmClearCache) FrostedAlertDialog(onDismissRequest={if(!clearingCache) {confirmClearCache=false;cacheFailure=null}},
-        title={Text(string(R.string.clear_playback_cache_2))},text={Text(cacheFailure?:string(R.string.remove_cached_streaming_audio_x_downloaded_s, storageLabel(cacheBytes)),
-            modifier=Modifier.testTag(if(cacheFailure==null) "clear_cache_prompt" else "clear_cache_failure"))},
-        confirmButton={TextButton(enabled=!clearingCache,onClick={clearingCache=true;cacheFailure=null;scope.launch {
-            try {withContext(Dispatchers.IO) {MusicDiskCache.clear(context)};cacheBytes=0;confirmClearCache=false;uiHaptic(HapticCue.Confirm);onNotice(string(R.string.playback_cache_cleared_downloads_kept))}
-            catch(e:CancellationException) {throw e} catch(_:Exception) {cacheFailure=string(R.string.the_playback_cache_could_not_be_cleared)}
-            finally {clearingCache=false}
-        }},modifier=Modifier.testTag("confirm_clear_cache")) {Text(if(cacheFailure==null) string(R.string.clear_cache) else string(R.string.try_again),color=Pink)}},
-        dismissButton={TextButton(enabled=!clearingCache,onClick={confirmClearCache=false;cacheFailure=null}) {Text(if(cacheFailure==null) string(R.string.cancel) else string(R.string.close))}})
-    Edition.SingStorageRow(onNotice)
 }
 
+/** A transferring song with the bytes received so far (3.3.1): only its own row follows the progress. */
+@Composable private fun OfflineSong.withProgress(store:OfflineMusicStore):OfflineSong {
+    if(status!=DownloadState.Transferring) return this
+    val key="$scope/${track.videoId}"
+    val bytes by remember(key) {store.progress.map {it[key]}.distinctUntilChanged()}.collectAsStateWithLifecycle(null)
+    return bytes?.let {copy(bytes=it)}?:this
+}
 private data class DownloadDisplay(val song:OfflineSong,val ready:Boolean,val artwork:String?)
 private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Long)
 @Composable internal fun DownloadsScreen(model:ShellModel,bottom:Dp,playback:PlaybackGateway,onNotice:(String)->Unit) {
@@ -190,24 +189,28 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
             finally {deleting=false}
         }},modifier=Modifier.testTag("confirm_delete_downloads")) {Text(if(deleteFailure==null) string(R.string.delete_all_downloads_2) else string(R.string.try_again),color=Pink)}},
         dismissButton={TextButton(enabled=!deleting,onClick={deleteScope=null;deleteFailure=null}) {Text(if(deleteFailure==null) string(R.string.cancel) else string(R.string.close))}})}
+    // A finished download whose files have gone is shown as needing a new download, not as downloaded. Checked when
+    // the screen opens or the account changes (3.3.2), not on every change: what it finds raises the revision itself.
+    LaunchedEffect(provider.authRevision) {withContext(Dispatchers.IO) {store.verifyComplete(store.currentScope)}}
     LaunchedEffect(revision,provider.authRevision) {
         val scopeKey=store.currentScope
         val result=withContext(Dispatchers.IO) {
-            // A finished download whose files have gone is shown as needing a new download, not as downloaded.
-            store.verifyComplete(scopeKey)
-            val songs=store.shown(scopeKey).filter {it.status!=DownloadState.Metadata && it.status!=DownloadState.Cancelled}
+            val songs=store.shown(scopeKey,store.rows(scopeKey,except=listOf(DownloadState.Metadata,DownloadState.Cancelled)))
                 .sortedWith(compareByDescending<OfflineSong> {it.downloadedAt}.thenBy {it.track.title.lowercase(java.util.Locale.ROOT)}.thenBy {it.track.videoId})
             songs.map {song->DownloadDisplay(song,store.audio(scopeKey,song.track.videoId)!=null,
-                store.artwork(scopeKey,song.track.videoId)?.toURI()?.toString()?:song.track.artworkUrl)}.let {DownloadListing(it,store.usedBytes(scopeKey,store.shown(scopeKey)))}
+                store.artwork(scopeKey,song.track.videoId)?.toURI()?.toString()?:song.track.artworkUrl)}.let {DownloadListing(it,store.usedBytes(scopeKey,shownOnly=true))}
         }
         // Written on the main thread: an effect's dispatcher need not bring it back there (a test's unconfined one
         // does not), and a write from elsewhere can land while the list is being measured ("Index 3, size 3").
         withContext(Dispatchers.Main.immediate) {listing=result}
     }
-    val ready=entries.filter {it.ready};val tracks=ready.map {it.song.track}
-    val filtered=entries.filter {filter=="All" || if(filter=="Downloaded") it.ready else !it.ready}
+    // 5.3.1: rebuilt only when the rows, the filter, the search or the sort change, not on every recomposition.
+    val ready=remember(entries) {entries.filter {it.ready}};val tracks=remember(ready) {ready.map {it.song.track}}
     val sort=CollectionSort.valueOf(sortName)
-    val visible=collectionView(filtered,query,sort,{it.song.track.title},{it.song.track.artist},{it.song.downloadedAt.takeIf {date->date>0}}).map {it.value}
+    val visible=remember(entries,filter,query,sort) {
+        val filtered=entries.filter {filter=="All" || if(filter=="Downloaded") it.ready else !it.ready}
+        collectionView(filtered,query,sort,{it.song.track.title},{it.song.track.artist},{it.song.downloadedAt.takeIf {date->date>0}}).map {it.value}
+    }
     val cover=ready.maxByOrNull {it.song.downloadedAt}?.artwork
     val tone=rememberArtworkColor(cover).readableArtworkTone()
     val height=(LocalConfiguration.current.screenHeightDp*.57f).dp
@@ -259,7 +262,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
                 else if(filter=="Pending") string(R.string.all_downloads_are_ready) else string(R.string.no_downloaded_songs_yet))
         }
         itemsIndexed(visible,key={_,entry->entry.song.track.videoId}) {index,entry->
-            val song=entry.song;var menu by remember(song.track.videoId) {mutableStateOf(false)}
+            val song=entry.song.withProgress(store);var menu by remember(song.track.videoId) {mutableStateOf(false)}
             val active=song.status?.pending==true
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
             val own=entry.ready && !active && song.scope==store.currentScope

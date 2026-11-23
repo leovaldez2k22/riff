@@ -35,7 +35,18 @@ internal const val BASS_SWAP_MS = 1_000L
  */
 internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val lowDb: FloatArray, val durationMs: Long,
     /** Automix stage 2: the beats in this stretch, when it has a pulse. */
-    val beats: BeatGrid? = null) {
+    val beats: BeatGrid? = null,
+    /**
+     * Automix plan 1.2: loudness as heard, per block: BS.1770's K-weighting, each channel's power summed. The blend's
+     * trim is predicted with it; [loudnessDb] (unweighted, of the mono mix) stays the measure of where sound is.
+     */
+    val kDb: FloatArray? = null,
+    /** Automix plan 2.5: this stretch's key, when the edition reads one and it is sure (Riff+). */
+    val key: KeyGuess? = null,
+    /** Automix plan 2.6: the vocals' level per block (Riff+, where Sing kept the instrumental); see [sungSpans]. */
+    val vocalDb: FloatArray? = null,
+    /** Automix plan 3.2: each block's sample peak in dBFS, for the blend's headroom ([BlendPeaks]). */
+    val peakDb: FloatArray? = null) {
     val endMs: Long get() = startMs + loudnessDb.size.toLong() * ENVELOPE_BLOCK_MS
     private fun timeOf(block: Int) = startMs + block.toLong() * ENVELOPE_BLOCK_MS
 
@@ -45,6 +56,50 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
     fun audibleStartMs(): Long? = loudnessDb.indexOfFirst { it > AUDIBLE_DBFS }.takeIf { it >= 0 }?.let(::timeOf)
     /** Just after the last sound, with 300 ms left for a reverb. */
     fun audibleEndMs(): Long? = loudnessDb.indexOfLast { it > AUDIBLE_DBFS }.takeIf { it >= 0 }?.let { minOf(timeOf(it + 1) + 300, durationMs) }
+    /**
+     * Automix plan 2.4: how the song ends, from its last audible 10 s. A fade-out falls at least
+     * [FADE_DB_PER_S] dB a second over its last 4 s or more (the longest such stretch is the fade); a cold ending drops
+     * [COLD_DROP_DB] from near the body to silence within [COLD_MS]; a ring-out takes longer than that but is no fade;
+     * anything else is plain. Null without an audible end or a body.
+     */
+    fun ending(): Ending? {
+        val end = audibleEndMs() ?: return null; val body = bodyDb ?: return null
+        val last = loudnessDb.indexOfLast { it > AUDIBLE_DBFS }.takeIf { it >= 0 } ?: return null
+        // The longest stretch ending at the last sound whose least-squares slope is a fade.
+        var fadeBlocks = 0
+        for (blocks in (FADE_MAX_MS / ENVELOPE_BLOCK_MS).toInt() downTo (FADE_MIN_MS / ENVELOPE_BLOCK_MS).toInt()) {
+            val from = last + 1 - blocks
+            if (from < 0) continue
+            if (slopeDbPerS(from, last + 1) <= FADE_DB_PER_S) { fadeBlocks = blocks; break }
+        }
+        if (fadeBlocks > 0) {
+            // A fitted stretch may take in a little of the level before the fall: the fade starts where the song last
+            // stood within 1.5 dB of its body, inside the stretch and at least 4 s before the end.
+            val fitted = last + 1 - fadeBlocks
+            val stood = maxOf(loudnessDb.indexOfLast { it >= body - 1.5f } + 1, fitted)
+            // A sudden drop near the end steepens a fitted stretch too; only a fall that itself lasts 4 s is a fade.
+            if ((last + 1 - stood).toLong() * ENVELOPE_BLOCK_MS >= FADE_MIN_MS) return Ending.FadeOut(timeOf(stood))
+        }
+        // Where the song was last near its body: from there to silence is how it stops.
+        val loud = loudnessDb.indexOfLast { it >= body + OUTRO_BELOW_DB }.takeIf { it >= 0 } ?: return Ending.Plain
+        val stopMs = (last + 1 - loud).toLong() * ENVELOPE_BLOCK_MS
+        val after = loudnessDb.getOrNull(last + 1) ?: AUDIBLE_DBFS
+        return when {
+            stopMs <= COLD_MS && loudnessDb[loud] - after >= COLD_DROP_DB -> Ending.Cold
+            stopMs <= FADE_MIN_MS -> Ending.RingOut
+            else -> Ending.Plain
+        }
+    }
+    /** The least-squares slope of the loudness lane over blocks [from] until [to], in dB a second. */
+    private fun slopeDbPerS(from: Int, to: Int): Double {
+        val n = to - from; if (n < 2) return 0.0
+        val meanX = (n - 1) / 2.0; val meanY = (from until to).sumOf { maxOf(loudnessDb[it], AUDIBLE_DBFS).toDouble() } / n
+        var sxy = 0.0; var sxx = 0.0
+        for (k in 0 until n) { val dx = k - meanX; sxy += dx * (maxOf(loudnessDb[from + k], AUDIBLE_DBFS) - meanY); sxx += dx * dx }
+        return sxy / sxx * (1_000.0 / ENVELOPE_BLOCK_MS)
+    }
+    /** Automix plan 2.4: how long the song takes from [fromMs] (where it is entered) to reach its body; null without a build-up. */
+    fun introLengthMs(fromMs: Long): Long? = introEndMs()?.let { (it - fromMs).coerceAtLeast(0) }
     /** Where the level last falls under 60 % of the body and stays there. */
     fun outroStartMs(body: Float? = bodyDb): Long? {
         body ?: return null
@@ -61,39 +116,62 @@ internal class TrackEnvelope(val startMs: Long, val loudnessDb: FloatArray, val 
 /** Builds a [TrackEnvelope] from 16-bit PCM, fed in pieces as it is decoded. */
 internal class EnvelopeBuilder(private val sampleRate: Int, private val channels: Int, private val startMs: Long,
     /** Automix stage 4: when there is one, the beats are the model's, from the window kept here as one channel. */
-    private val model: BeatAnalysis? = null) {
+    private val model: BeatAnalysis? = null,
+    /** Automix plan 1.8: false where nothing reads the beats (Smart, the silence skip): no onsets, no light tracker. */
+    beats: Boolean = true,
+    /** Automix plan 2.5: the window's key, where the edition reads one. */
+    private val key: KeyReader? = null,
+    /** Automix plan 2.6: the window's vocals, where the edition can read them. */
+    private val vocals: VocalReader? = null) {
     private val blockFrames = (sampleRate * ENVELOPE_BLOCK_MS / 1_000).coerceAtLeast(1)
     // Two one-pole low-passes at 150 Hz: a gentle split, enough to tell where the kick and bass are.
     private val lowCoefficient = (1 - exp(-2 * PI * 150 / sampleRate)).toFloat()
     private var low1 = 0f; private var low2 = 0f
     private var frames = 0; private var sum = 0.0; private var lowSum = 0.0
     private val loudness = ArrayList<Float>(); private val low = ArrayList<Float>()
-    private val onsets = OnsetBuilder(sampleRate, channels, startMs)
+    private val onsets = if (beats) OnsetBuilder(sampleRate, channels, startMs) else null
+    // Automix plan 1.2: each channel through BS.1770's two K-weighting stages, for loudness as heard.
+    private val kShelf = Array(channels) { KWeighting.shelf(sampleRate) }
+    private val kHigh = Array(channels) { KWeighting.highPass(sampleRate) }
+    private var kSum = 0.0
+    private val kLoudness = ArrayList<Float>()
+    // Automix plan 3.2: each block's largest sample, any channel.
+    private var largest = 0; private val peaks = ArrayList<Float>()
     private var window = FloatArray(if (model != null) sampleRate * 8 else 0); private var windowSize = 0
 
     fun add(samples: ShortArray, count: Int = samples.size) {
-        onsets.add(samples, count)
+        onsets?.add(samples, count); key?.add(samples, count); vocals?.add(samples, count)
         var i = 0
         while (i + channels <= count) {
             var mono = 0f
-            for (c in 0 until channels) mono += samples[i + c] / 32768f
+            for (c in 0 until channels) {
+                val s = samples[i + c].toInt()
+                if (s > largest) largest = s else if (-s > largest) largest = -s
+                val x = s / 32768.0
+                mono += x.toFloat()
+                val k = kHigh[c].next(kShelf[c].next(x)); kSum += k * k
+            }
             mono /= channels; i += channels
             if (model != null) { if (windowSize == window.size) window = window.copyOf(windowSize * 2); window[windowSize++] = mono }
             low1 += (mono - low1) * lowCoefficient; low2 += (low1 - low2) * lowCoefficient
             sum += mono * mono; lowSum += low2 * low2
             if (++frames == blockFrames) {
-                loudness += db(sum / frames); low += db(lowSum / frames)
-                frames = 0; sum = 0.0; lowSum = 0.0
+                loudness += db(sum / frames); low += db(lowSum / frames); kLoudness += db(kSum / frames); peaks += peakDb(largest)
+                frames = 0; sum = 0.0; lowSum = 0.0; kSum = 0.0; largest = 0
             }
         }
     }
     private fun db(power: Double) = if (power <= 1e-12) -120f else (10 * log10(power)).toFloat()
-    fun build(durationMs: Long) = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, beats())
+    fun build(durationMs: Long): TrackEnvelope {
+        val envelope = TrackEnvelope(startMs, loudness.toFloatArray(), low.toFloatArray(), durationMs, null, kLoudness.toFloatArray())
+        return TrackEnvelope(startMs, envelope.loudnessDb, envelope.lowDb, durationMs, beats()?.let { bassChecked(it, envelope) }, envelope.kDb,
+            key?.key(), vocals?.levelsDb()?.let { it.copyOf(envelope.loudnessDb.size) }, peaks.toFloatArray())
+    }
 
     /** The model's beats when there is a model and it found a pulse, else stage 2's. */
     private fun beats(): BeatGrid? = model?.let { m ->
         try { m.beats(window.copyOf(windowSize), sampleRate, startMs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-    } ?: onsets.beats()
+    } ?: onsets?.beats()
 }
 
 /**
@@ -112,20 +190,25 @@ internal data class SmartPlan(val startMs: Long, val endMs: Long, val incomingSt
     /** Report 1.2: the outgoing song's phrase phase was found, so the start is on a phrase line. For the event log. */
     val phrase: Boolean = false,
     /** Report 1.4: beats of both songs singing at once, when both have synced lyrics. For the event log. */
-    val vocalBeats: Double? = null) {
+    val vocalBeats: Double? = null,
+    /** Automix plan 1.9: why the blend is placed as it is ([PlanWhy]), for the event log. */
+    val why: String = "",
+    /** Automix plan 3.2: both songs' peaks through the blend, for the headroom of their sum; null without them. */
+    val peaks: BlendPeaks? = null,
+    /** Automix plan 3.3 (Riff+): the outgoing song is high-passed from 30 Hz to 2 kHz over the blend, in place of the swap. */
+    val sweep: Boolean = false) {
     val blendMs: Long get() = endMs - startMs
     /** The trim at [atMs] of the outgoing song: 0 outside the lane. */
     fun trimAt(atMs: Long): Float = trimDb?.getOrNull(((atMs - startMs) / ENVELOPE_BLOCK_MS).toInt().takeIf { atMs >= startMs } ?: -1) ?: 0f
+    /**
+     * Automix plan 1.2: each song's trim in dB at [atMs] of the outgoing song, (outgoing, incoming). An echo-out leaves
+     * the outgoing song alone and brings the incoming one in [ECHO_ENTRY_TRIM_DB] down, let go over a bar (AM-25).
+     */
+    fun trimsAt(atMs: Long): Pair<Float, Float> = echo?.let { 0f to echoEntryTrim(atMs, it) } ?: trimAt(atMs).let { it to it }
 }
 
 /** The bass passes from one song to the other over [lengthMs] centred on [atMs] of the outgoing song; 0 is a hard swap. */
 internal data class BassSwap(val atMs: Long, val lengthMs: Long)
-
-/**
- * An echo-out (report 4.5): over the bar before [cutMs] the outgoing song is fed into a delay of [delayMs] (one of its
- * beats); at [cutMs] it stops and only the echoes ring on; the incoming song comes in there, on its own downbeat.
- */
-internal data class EchoOut(val cutMs: Long, val delayMs: Long, val sendFromMs: Long)
 
 /**
  * The blend for [outgoing]'s analysed end and [incoming]'s analysed start, set by the song alone: it starts at the
@@ -139,40 +222,160 @@ internal fun planSmartTransition(outgoing: TrackEnvelope?, incoming: TrackEnvelo
     /** Report 1.4: where each song is sung, from its synced lyrics, when it has them. */
     outgoingVocals: List<LongRange>? = null, incomingVocals: List<LongRange>? = null,
     /** Report 1.6: each song's normalization gain, so the predicted levels are the ones heard. */
-    outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f): SmartPlan? {
-    val stage = planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals) ?: return null
-    if (stage.echo != null) return stage
+    outgoingGainDb: Float = 0f, incomingGainDb: Float = 0f,
+    /** Automix plan 1.2: Riff+'s shelved law plays the blend, so the trim is predicted with its gains. */
+    shelved: Boolean = false, outgoingSong: SongStructure? = null, incomingSong: SongStructure? = null,
+    /** Automix plan 3.3: Riff+ may choose the filter sweep; off ([SWEEPS_PLAYED]), on only to render it. */ sweeps: Boolean = SWEEPS_PLAYED): SmartPlan? {
+    // Automix plan 1.11 and owner, section 9 Q8: two songs that run into each other get a 3 s blend; on the same
+    // album the coordinator plays them without one.
+    val stage = (if (outgoing != null && incoming != null && gaplessJoin(outgoing, incoming)) gaplessPlan(outgoing) else null)
+        ?: planStages(outgoing, incoming, fallbackMs, incomingIsMusic, onBeat, outgoingVocals, incomingVocals, outgoingSong, incomingSong, shelved && sweeps) ?: return null
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
-    return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb))
+    val peaks = blendPeaks(stage, outgoing, head, outgoingGainDb, incomingGainDb)
+    if (stage.echo != null) return stage.copy(peaks = peaks)
+    return stage.copy(trimDb = loudnessTrim(stage, outgoing!!, head, outgoingGainDb, incomingGainDb,
+        if (shelved) shelvedGains(stage) else ::plainGains), peaks = peaks)
 }
 
+/**
+ * Automix plan 1.11: the outgoing song plays to its very end and the incoming one starts at once, with no gap of silence;
+ * and, unless they are of [oneAlbum], both loud there: the last and first [GAPLESS_EDGE_MS] within [GAPLESS_BELOW_BODY_DB]
+ * of each song's body. One album's songs may meet quietly (phone, 20 Nov: most of The Dark Side of the Moon's joins).
+ */
+internal fun gaplessJoin(tail: TrackEnvelope, head: TrackEnvelope, oneAlbum: Boolean = false): Boolean {
+    val tailBody = tail.bodyDb ?: return false; val headBody = head.bodyDb ?: return false
+    if (head.startMs != 0L || (head.audibleStartMs() ?: return false) > GAPLESS_SILENCE_MS) return false
+    val end = minOf(tail.endMs, tail.durationMs)
+    if (end < tail.durationMs - GAPLESS_SILENCE_MS || (tail.audibleEndMs() ?: return false) < tail.durationMs - GAPLESS_SILENCE_MS) return false
+    if (oneAlbum) return true
+    val last = tail.meanDb(tail.loudnessDb, end - GAPLESS_EDGE_MS, end) ?: return false; val first = head.meanDb(head.loudnessDb, 0, GAPLESS_EDGE_MS) ?: return false
+    return last >= tailBody + GAPLESS_BELOW_BODY_DB && first >= headBody + GAPLESS_BELOW_BODY_DB
+}
+internal const val GAPLESS_EDGE_MS = 300L
+internal const val GAPLESS_BELOW_BODY_DB = -6f; internal const val GAPLESS_SILENCE_MS = 100L
+
+/** Owner, section 9 Q8: a song that runs into another not of its album blends over 3 s, to its end. */
+internal fun gaplessPlan(tail: TrackEnvelope): SmartPlan {
+    val end = tail.durationMs
+    return SmartPlan(end - SMART_MIN_BLEND_MS, end, 0, why = PlanWhy.GAPLESS)
+}
+
+/** Automix plan 1.11: the same album, by its title. */
+internal fun sameAlbum(outgoing: String?, incoming: String?): Boolean =
+    !outgoing.isNullOrBlank() && outgoing.trim().equals(incoming?.trim(), ignoreCase = true)
+
+/** Automix plan 1.2: the gains a blend plays at [progress], at [atMs] of the outgoing song: (outgoing, incoming). */
+internal typealias GainLaw = (progress: Float, atMs: Long) -> Pair<Float, Float>
+
+/** Riff's law, and Riff+'s plain and echo blends: equal power. */
+@Suppress("UNUSED_PARAMETER")
+internal fun plainGains(progress: Float, atMs: Long): Pair<Float, Float> = crossfadeGains(progress)
+
+/** Riff+'s smart law: each player at the louder of its body and its bass ([deckLevel]), with [plan]'s swap. */
+internal fun shelvedGains(plan: SmartPlan): GainLaw {
+    val swap = plan.swap ?: BassSwap(plan.endMs - plan.blendMs / 2, BASS_SWAP_MS)
+    return { progress, atMs ->
+        val (a, b) = crossfadeGains(progress); val share = bassShare(atMs, swap)
+        deckLevel(a, 1 - share).volume to deckLevel(b, share).volume
+    }
+}
+
+/**
+ * Automix plan 1.9: the reason a plan is placed as it is. Smart blends say [SMART]; an Automix blend says what it had to
+ * work with, so a blend that fell back to stage 1's timing says which fact was missing.
+ */
+internal object PlanWhy {
+    const val SMART = "smart"
+    const val NO_HEAD = "no_head"
+    const val NO_BEATS_OUT = "no_beats_out"
+    const val NO_BEATS_IN = "no_beats_in"
+    const val UNSURE = "unsure"
+    const val NO_DOWNBEAT_IN_REACH = "no_downbeat_in_reach"
+    const val ECHO = "echo"
+    const val ALIGNED = "aligned"
+    const val ALIGNED_PHRASE = "aligned_phrase"
+    /** Automix plan 2.3: a fade-out, blended over its fade without beat work. */
+    const val FADE = "fade"
+    /** 2.3: tempos too far apart to align and no echo-out: a short loudness blend. */
+    const val SHORT = "short"
+    /** Automix plan 1.11: the songs run into each other; 3 s to the end. */
+    const val GAPLESS = "gapless"
+    /** Automix plan 3.3: keys that clash or beats that cannot be used: the outgoing song is filtered away. */
+    const val SWEEP = "sweep"
+}
+
+/** Automix plan 3.3: no filter sweep is played; the owner's blind listens (19 Nov) preferred the plain blend. */ internal const val SWEEPS_PLAYED = false
+
 private fun planStages(outgoing: TrackEnvelope?, incoming: TrackEnvelope?, fallbackMs: Long, incomingIsMusic: Boolean, onBeat: Boolean,
-    outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?): SmartPlan? {
+    outgoingVocals: List<LongRange>?, incomingVocals: List<LongRange>?, outgoingSong: SongStructure?, incomingSong: SongStructure?,
+    canSweep: Boolean = false): SmartPlan? {
     outgoing ?: return null
     val end = outgoing.audibleEndMs() ?: return null
-    val outro = outgoing.outroStartMs()
+    // Automix plan 2.8: the whole song's outro start, entry and phrase lines where Riff+ has read them.
+    val outro = songOutroMs(outgoingSong, outgoing, end) ?: outgoing.outroStartMs()
     val start = outro ?: (end - fallbackMs)
-    val blend = (end - start).coerceIn(SMART_MIN_BLEND_MS, SMART_MAX_BLEND_MS)
     val firstSound = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }?.audibleStartMs() ?: 0L
-    val built = incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.introEndMs()
+    val built = incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.let { songEntryMs(incomingSong, it) ?: it.introEndMs() }
     // A quiet intro is skipped to a moment before the song has built up; a long one is played as it is.
     val entry = if (built != null && built - firstSound in 1..SMART_MAX_INTRO_SKIP_MS) maxOf(firstSound, built - 1_000) else firstSound
+    // Automix plan 2.5: two keys that clash are heard together for half as long at most.
+    val clash = keysClash(outgoing.key, incoming?.key)
+    val most = if (clash) SMART_MAX_BLEND_MS / 2 else SMART_MAX_BLEND_MS
+    val ending = outgoing.ending()
+    val blend = blendLengthMs(ending, end, end - start,
+        incoming?.takeIf { incomingIsMusic && it.startMs < ENVELOPE_BLOCK_MS }?.let { it.introLengthMs(entry) ?: 0L }, most)
     val plan = SmartPlan((end - blend).coerceAtLeast(0), end, entry.coerceAtLeast(0))
     val head = incoming?.takeIf { it.startMs < ENVELOPE_BLOCK_MS }
     val sungOut = outgoingVocals?.takeIf { lyricsFitTheEnd(it, outgoing) }
     val sungIn = incomingVocals?.takeIf { head != null && lyricsFitTheStart(it, head) }
-    if (!onBeat) return avoidVocals(plan, null, null, sungOut, sungIn)
+    if (!onBeat) return avoidVocals(plan, null, null, sungOut, sungIn).copy(why = PlanWhy.SMART)
     val grid = outgoing.beats
-    val phase = grid?.let { phrasePhase(outgoing, it) }
-    echoOut(plan, outgoing, head?.beats, phase, sungOut)?.let { return it.copy(phrase = phase != null) }
-    val aligned = alignToBeats(plan, grid, head?.beats, phase)?.copy(phrase = phase != null) ?: plan
+    val phase = grid?.let { songPhrasePhase(outgoingSong, outgoing, it) ?: phrasePhase(outgoing, it) }
+    // Automix plan 2.3: the kind of transition, from its table.
+    val echo = echoOut(plan, outgoing, head?.beats, phase, sungOut)
+    val incomingGrid = head?.beats
+    when (chooseTransition(true, echo != null, ending, if (grid != null && incomingGrid != null) foldedTempoGap(grid.bpm, incomingGrid.bpm) else null,
+        grid != null && incomingGrid != null && beatsSure(grid, incomingGrid), canSweep, clash)) {
+        Transition.ECHO -> return echo!!.copy(phrase = phase != null, why = PlanWhy.ECHO)
+        Transition.SWEEP -> return avoidVocals(plan, null, null, sungOut, sungIn).copy(sweep = true, why = PlanWhy.SWEEP)
+        Transition.FADE -> return avoidVocals(plan, null, null, sungOut, sungIn).copy(why = PlanWhy.FADE)
+        Transition.SHORT -> return avoidVocals(plan.copy(startMs = maxOf(plan.startMs, plan.endMs - SHORT_BLEND_MAX_MS)), null, null, sungOut, sungIn)
+            .copy(why = PlanWhy.SHORT)
+        else -> Unit
+    }
+    val aligned = alignToBeats(plan, grid, head?.beats, phase, most)?.copy(phrase = phase != null) ?: plan
     val sung = avoidVocals(aligned, grid?.takeIf { aligned.onBeat }, phase, sungOut, sungIn)
-    return sung.copy(swap = grid?.let { swapOnDownbeat(sung, it, head?.beats) })
+    return sung.copy(swap = grid?.let { swapOnDownbeat(sung, it, head?.beats) }, why = when {
+        aligned.onBeat -> if (aligned.phrase) PlanWhy.ALIGNED_PHRASE else PlanWhy.ALIGNED
+        head == null -> PlanWhy.NO_HEAD
+        grid == null -> PlanWhy.NO_BEATS_OUT
+        head.beats == null -> PlanWhy.NO_BEATS_IN
+        !beatsSure(grid, head.beats) -> PlanWhy.UNSURE
+        else -> PlanWhy.NO_DOWNBEAT_IN_REACH
+    })
 }
 
+/**
+ * Automix plan 2.4: the blend's length. A fade-out blends over its fade; a cold ending gets the shortest blend, ending
+ * on its last block; otherwise the outro, but no longer than the incoming song's intro (from where it is entered) when
+ * that is longer than 3 s, so the incoming body does not arrive under a long outro. Always 3 s to [mostMs] (12 s, or
+ * 2.5's 6 s for keys that clash). [introMs] is null when the incoming song's start is not known.
+ */
+internal fun blendLengthMs(ending: Ending?, endMs: Long, outroMs: Long, introMs: Long?, mostMs: Long = SMART_MAX_BLEND_MS): Long = when (ending) {
+    is Ending.FadeOut -> endMs - ending.startMs
+    Ending.Cold -> SMART_MIN_BLEND_MS
+    else -> if (introMs == null) outroMs else minOf(outroMs, maxOf(introMs, SMART_MIN_BLEND_MS))
+}.coerceIn(SMART_MIN_BLEND_MS, mostMs)
+
+/** Both songs' beats and downbeats are sure enough for stage 2 to move the blend onto them. */
+private fun beatsSure(outgoing: BeatGrid, incoming: BeatGrid) =
+    minOf(outgoing.confidence, incoming.confidence) >= BEAT_CONFIDENCE && minOf(outgoing.downbeatConfidence, incoming.downbeatConfidence) >= DOWNBEAT_CONFIDENCE
+
 /** Stage 2 asks this much of both songs' beats and downbeats (engine report, section 5.4, DJ-assisted). */
-internal const val BEAT_CONFIDENCE = .35f
-internal const val DOWNBEAT_CONFIDENCE = .3f
+// Automix plan 2.2: each gate where the owner's set (13 November, the model's Kotlin path after 1.1) has 90 % of the
+// windows passing it right: beats right at 0.84 (0.35 passed 80 % right), downbeats at 0.58 (0.30 passed 82 %).
+internal const val BEAT_CONFIDENCE = .84f
+internal const val DOWNBEAT_CONFIDENCE = .58f
 /** How far a downbeat may move the blend's start from where stage 1 put it. */
 private const val BEAT_REACH_MS = 2_500L
 
@@ -182,27 +385,39 @@ private const val BEAT_REACH_MS = 2_500L
  * stage 1 entry. Both songs keep their speed; the downbeats meet as the blend begins. Null when either song's beats
  * are not sure enough, or no downbeat fits: then stage 1's timing stands.
  */
-internal fun alignToBeats(plan: SmartPlan, outgoing: BeatGrid?, incoming: BeatGrid?, phase: Int? = null): SmartPlan? {
+internal fun alignToBeats(plan: SmartPlan, outgoing: BeatGrid?, incoming: BeatGrid?, phase: Int? = null, mostMs: Long = SMART_MAX_BLEND_MS): SmartPlan? {
     outgoing ?: return null; incoming ?: return null
-    if (minOf(outgoing.confidence, incoming.confidence) < BEAT_CONFIDENCE) return null
-    if (minOf(outgoing.downbeatConfidence, incoming.downbeatConfidence) < DOWNBEAT_CONFIDENCE) return null
+    if (!beatsSure(outgoing, incoming)) return null
+    // Automix plan 1.10: two tempos apart drift by the gap's share of each beat, so the blend is no longer than it
+    // takes them to drift a quarter beat (at least 3 s); the start moves later to fit.
+    val gap = foldedTempoGap(outgoing.bpm, incoming.bpm)
+    val longest = maxOf((outgoing.beatMs / 4 / maxOf(gap, MIN_TEMPO_GAP)).toLong(), SMART_MIN_BLEND_MS).coerceAtMost(mostMs)
+    val wanted = maxOf(plan.startMs, plan.endMs - longest)
     val fits = outgoing.downbeatsMs.withIndex().filter { (_, ms) ->
-        abs(ms - plan.startMs) <= BEAT_REACH_MS && plan.endMs - ms in SMART_MIN_BLEND_MS..SMART_MAX_BLEND_MS }
+        abs(ms - wanted) <= BEAT_REACH_MS && plan.endMs - ms in SMART_MIN_BLEND_MS..longest }
     if (fits.isEmpty()) return null
     // Report 1.2: the phrase test was `index % 4 == 0`, counted from wherever the analysed window happened to begin,
     // so it hit the song's real phrase lines about one time in four.
-    val phrase = phase?.let { p -> fits.filter { (it.index - p).mod(PHRASE_BARS) == 0 }.minByOrNull { abs(it.value - plan.startMs) } }
-    val start = phrase?.value ?: fits.minBy { abs(it.value - plan.startMs) }.value
-    val entry = incoming.downbeatsMs.firstOrNull { it >= plan.incomingStartMs - 50 } ?: return null
+    val phrase = phase?.let { p -> fits.filter { (it.index - p).mod(PHRASE_BARS) == 0 }.minByOrNull { abs(it.value - wanted) } }
+    val start = phrase?.value ?: fits.minBy { abs(it.value - wanted) }.value
+    // 1.10: past 1.5 % the downbeats meet at the swap, the blend's middle, so they are half the drift apart at either end.
+    val meet = if (gap > MEET_AT_SWAP_GAP) swapOnDownbeat(SmartPlan(start, plan.endMs, 0), outgoing, incoming)?.atMs else null
+    val lead = (meet ?: start) - start
+    val entry = incoming.downbeatsMs.firstOrNull { it - lead >= plan.incomingStartMs - 50 }?.let { it - lead } ?: return null
     if (entry - plan.incomingStartMs > SMART_MAX_INTRO_SKIP_MS) return null
-    return SmartPlan(start, plan.endMs, entry, onBeat = true)
+    return SmartPlan(start, plan.endMs, entry.coerceAtLeast(0), onBeat = true)
 }
+
+/** Automix plan 1.10: the smallest tempo gap the blend's length is drawn from (a 0.5 % gap allows 50 beats). */
+private const val MIN_TEMPO_GAP = .005
+/** Automix plan 1.10: above this gap the two songs' downbeats meet at the swap instead of the start. */
+internal const val MEET_AT_SWAP_GAP = .015
 
 /** Report 2.3: bars to a phrase, and how sure the phase must be (its best score in standard deviations above the mean). */
 internal const val PHRASE_BARS = 4
 internal const val PHRASE_CONFIDENCE = 1.5f
 /** Below this the downbeats themselves may be wrong, and a phrase counted from them with them (report 2.3). */
-internal const val PHRASE_DOWNBEAT_CONFIDENCE = .5f
+internal const val PHRASE_DOWNBEAT_CONFIDENCE = .58f
 
 /**
  * Report 1.2 and 2.3: which of the outgoing song's downbeats (index mod [PHRASE_BARS]) start its four-bar phrases.
@@ -249,7 +464,8 @@ internal fun TrackEnvelope.meanDb(levels: FloatArray, fromMs: Long, toMs: Long):
 }
 
 /** Report 1.3: the outgoing song's downbeats are this sure before the swap goes on one; both this sure, and it is hard. */
-internal const val SWAP_DOWNBEAT_CONFIDENCE = .5f
+/** Automix plan 2.2: 0.58 as the other downbeat gates; a hard swap keeps 0.70 (91 % right), since fix 0.2 found its low-end hole. */
+internal const val SWAP_DOWNBEAT_CONFIDENCE = .58f
 internal const val HARD_SWAP_CONFIDENCE = .7f
 
 /**
@@ -366,9 +582,12 @@ internal const val ECHO_TEMPO_GAP = .08
 /** How long the echoes ring after the outgoing song stops: at a feedback of 0.55, about 30 dB down at 128 BPM. */
 internal const val ECHO_RING_MS = 3_000L
 
-/** Report 3.1: how far apart two tempos are, after folding half, two-thirds, three-halves and double time. */
+/**
+ * Report 3.1: how far apart two tempos are, after folding a third, half, two-thirds, three-halves, double and triple time
+ * (Automix plan 1.1 added the thirds; it is also the light tracker's comparison, which had its own copy).
+ */
 internal fun foldedTempoGap(outgoingBpm: Double, incomingBpm: Double): Double =
-    listOf(.5, 2.0 / 3, 1.0, 1.5, 2.0).minOf { abs(incomingBpm / (outgoingBpm * it) - 1) }
+    listOf(1.0 / 3, .5, 2.0 / 3, 1.0, 1.5, 2.0, 3.0).minOf { abs(incomingBpm / (outgoingBpm * it) - 1) }
 
 /**
  * Report 1.5 and the worked example in 4.5: when the two tempos can't be matched (more than [ECHO_TEMPO_GAP] apart),
@@ -390,42 +609,51 @@ private fun echoOut(plan: SmartPlan, outgoing: TrackEnvelope, incoming: BeatGrid
     val cut = cuts.firstOrNull { at -> vocals?.none { at in it } != false } ?: cuts.firstOrNull() ?: return null
     val entry = if (incoming.downbeatConfidence >= DOWNBEAT_CONFIDENCE) incoming.downbeatsMs.firstOrNull { it >= plan.incomingStartMs - 50 }
         ?.takeIf { it - plan.incomingStartMs <= SMART_MAX_INTRO_SKIP_MS } ?: plan.incomingStartMs else plan.incomingStartMs
-    // The incoming song plays muted for the bar before the cut, so its downbeat is where it is at the cut.
-    return SmartPlan(cut - bar, cut + ECHO_RING_MS, (entry - bar).coerceAtLeast(0), onBeat = true, echo = EchoOut(cut, beat, cut - bar))
+    // The incoming song plays muted for at most a bar before the cut, so its downbeat [entry] lands at [cut].
+    val preRoll = minOf(bar, entry)
+    return SmartPlan(cut - preRoll, cut + ECHO_RING_MS, entry - preRoll, onBeat = true, echo = EchoOut(cut, beat, cut - bar))
 }
 
 /** Report 6.3: how far the predicted trim may turn the blend down or up, and how smooth it is. */
 internal const val TRIM_DOWN_DB = -3f
-internal const val TRIM_UP_DB = 1.5f
+/** Automix plan 1.2: +1 dB until heard, as the booster's limiter may pump on a larger lift. */
+internal const val TRIM_UP_DB = 1f
 private const val TRIM_SMOOTH_BLOCKS = 10
 
 /**
- * Report 1.6 and 6.3: the blend's level, predicted from both songs' envelopes and their equal-power gains, against a
- * line from the outgoing song's level where the blend starts to the incoming one's where it ends. The difference is
- * the trim, between [TRIM_DOWN_DB] and [TRIM_UP_DB], smoothed over a second either way (the plan is known ahead, so
- * the smoothing doesn't lag). It answers the blend's continuity, not the songs' own dynamics. Null without both songs.
+ * Report 1.6 and 6.3: the blend's level, predicted from both songs' envelopes and the gains it plays, against each
+ * song's own level at that moment crossed over in dB by the blend's progress. The difference is the trim, between
+ * [TRIM_DOWN_DB] and [TRIM_UP_DB], smoothed over a second either way (the plan is known ahead, so the smoothing doesn't
+ * lag). It takes away what summing two songs adds and leaves the songs' own dynamics alone: owner, 13 November 2026,
+ * after the set's evaluation (Automix plan 1.2's log) found that the earlier target, a straight line from the outgoing
+ * song's level at the start to the incoming one's at the end, lifted outros that fade by design. Null without both songs.
  */
-internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: TrackEnvelope?, outgoingGainDb: Float, incomingGainDb: Float): FloatArray? {
+internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: TrackEnvelope?, outgoingGainDb: Float, incomingGainDb: Float,
+    /** Automix plan 1.2: the gains the blend is played with; before, equal power whatever played. */
+    gains: GainLaw = ::plainGains): FloatArray? {
     incoming ?: return null
     val blocks = (plan.blendMs / ENVELOPE_BLOCK_MS).toInt()
     if (blocks < 2) return null
     // Short-term loudness (3 s), or momentary (400 ms) for a blend too short for it (report 6.3).
     val reach = if (plan.blendMs < 4_000) 2 else 15
+    // Automix plan 1.2: loudness as heard (K-weighted) when both songs have it, else both unweighted.
+    val weighted = outgoing.kDb?.size == outgoing.loudnessDb.size && incoming.kDb?.size == incoming.loudnessDb.size
     fun level(envelope: TrackEnvelope, atMs: Long, gainDb: Float): Float? {
+        val lane = if (weighted) envelope.kDb!! else envelope.loudnessDb
         val block = ((atMs - envelope.startMs) / ENVELOPE_BLOCK_MS).toInt()
-        if (block < 0 || block >= envelope.loudnessDb.size) return null
-        val from = (block - reach).coerceAtLeast(0); val to = (block + reach + 1).coerceAtMost(envelope.loudnessDb.size)
+        if (block < 0 || block >= lane.size) return null
+        val from = (block - reach).coerceAtLeast(0); val to = (block + reach + 1).coerceAtMost(lane.size)
         var sum = 0.0
-        for (i in from until to) sum += 10.0.pow(maxOf(envelope.loudnessDb[i], -70f) / 10.0)
+        for (i in from until to) sum += 10.0.pow(maxOf(lane[i], -70f) / 10.0)
         return (10 * log10(sum / (to - from))).toFloat() + gainDb
     }
     val a = FloatArray(blocks) { level(outgoing, plan.startMs + it * ENVELOPE_BLOCK_MS, outgoingGainDb) ?: return null }
     val b = FloatArray(blocks) { level(incoming, plan.incomingStartMs + it * ENVELOPE_BLOCK_MS, incomingGainDb) ?: return null }
     val raw = FloatArray(blocks) { i ->
         val x = i.toFloat() / (blocks - 1)
-        val (ga, gb) = crossfadeGains(x)
+        val (ga, gb) = gains(x, plan.startMs + i * ENVELOPE_BLOCK_MS)
         val mix = 10 * log10(ga * ga * 10.0.pow(a[i] / 10.0) + gb * gb * 10.0.pow(b[i] / 10.0) + 1e-12).toFloat()
-        val target = a[0] + (b[blocks - 1] - a[0]) * x
+        val target = a[i] * (1 - x) + b[i] * x
         (target - mix).coerceIn(TRIM_DOWN_DB, TRIM_UP_DB)
     }
     return FloatArray(blocks) { i ->
@@ -439,7 +667,24 @@ internal fun loudnessTrim(plan: SmartPlan, outgoing: TrackEnvelope, incoming: Tr
 /** A smart blend: [plan] when the outgoing song's end could be read, else only the bass swap on the plain timing. */
 internal class SmartBlend(val plan: SmartPlan?)
 
-/** The last smart blend planned, for the stats panel. */
+/**
+ * Automix plan 1.4: the last plan with the inputs it was made from. The crossfade's monitor asks for the plan five times
+ * a second until the blend is prepared; it is planned again only when an input changed. [inputs] compares the songs'
+ * analyses by identity (TrackEnvelope has no equals), so a re-read analysis counts as a change.
+ */
+internal class PlanMemo {
+    private var inputs: Any? = null
+    private var plan: SmartPlan? = null
+    /** How many times the planner ran, for tests. */
+    var runs = 0; private set
+    fun plan(inputs: Any, compute: () -> SmartPlan?): SmartPlan? {
+        if (inputs == this.inputs) return plan
+        this.inputs = inputs; runs++
+        return compute().also { plan = it }
+    }
+}
+
+/** The last smart blend that played, for the stats panel. */
 internal data class AutomixNote(val mode: BlendMode, val blendMs: Long, val onBeat: Boolean)
 
 /** Classical music blends plainly (plan, Feature 20): its quiet ends and long builds are the music, not padding. */

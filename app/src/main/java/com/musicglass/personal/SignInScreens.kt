@@ -103,7 +103,7 @@ import kotlinx.coroutines.delay
         Spacer(Modifier.height(if (hasAccounts) RiffSignIn.welcomeTop else RiffSignIn.firstRunTop))
         Column(Modifier.fillMaxWidth().signInGlass().padding(RiffSignIn.welcomePad), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             SignInTitle(title)
-            Text(string(if (hasAccounts) R.string.signin_pick_account else R.string.signin_bring_music_body), color = Muted, fontSize = RiffType.body,
+            if (hasAccounts) Text(string(R.string.signin_pick_account), color = Muted, fontSize = RiffType.body,
                 textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             status?.let { Text(it, color = Muted, fontSize = RiffSignIn.note, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag("account_status")) }

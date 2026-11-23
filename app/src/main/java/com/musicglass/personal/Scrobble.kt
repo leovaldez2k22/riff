@@ -170,14 +170,16 @@ internal interface TokenSeal {
     fun open(sealed: String): String?
 }
 
-/** AES-GCM with a key that lives in Android Keystore and never leaves it. */
-internal object KeystoreSeal : TokenSeal {
-    private const val ALIAS = "riff_scrobble_tokens"
+/** AES-GCM with a key that lives in Android Keystore and never leaves it. Scrobbling's tokens. */
+internal object KeystoreSeal : TokenSeal by KeystoreTokenSeal("riff_scrobble_tokens")
+
+/** AES-GCM under the Keystore key [alias], made on first use; Wi-Fi sync's pairing keys use their own alias. */
+internal class KeystoreTokenSeal(private val alias: String) : TokenSeal {
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
         }.generateKey()
     }
@@ -355,9 +357,10 @@ internal class LastFmClient(private val key: String = BuildConfig.LASTFM_KEY, pr
 
     override suspend fun submit(token: String, rows: List<ScrobblePlay>): ScrobbleOutcome {
         if (rows.isEmpty()) return ScrobbleOutcome()
-        val ids = rows.map { it.id }.toSet()
+        val batch = rows.take(SCROBBLE_BATCH)
+        val ids = batch.map { it.id }.toSet()
         val params = linkedMapOf("method" to "track.scrobble", "sk" to token)
-        rows.take(SCROBBLE_BATCH).forEachIndexed { i, p ->
+        batch.forEachIndexed { i, p ->
             params["artist[$i]"] = p.artist; params["track[$i]"] = p.title; params["timestamp[$i]"] = (p.startedAtMs / 1000).toString()
             params["duration[$i]"] = (p.durationMs / 1000).toString(); if (p.album.isNotBlank()) params["album[$i]"] = p.album
         }
@@ -367,12 +370,12 @@ internal class LastFmClient(private val key: String = BuildConfig.LASTFM_KEY, pr
             error == 9 || error == 4 -> ScrobbleOutcome(retry = ids, unauthorized = true)
             error == 29 -> ScrobbleOutcome(retry = ids, waitMs = 5 * 60_000L)
             error != 0 -> ScrobbleOutcome(retry = ids, waitMs = if (error == 11 || error == 16) null else 60 * 60_000L)
-            reply.code != 200 -> ScrobbleOutcome(retry = ids)
+            reply.code != 200 || o == null -> ScrobbleOutcome(retry = ids)
             else -> {
                 // One answer per row, in the order sent; one Last.fm ignored is refused for good.
-                val list = o?.optJSONObject("scrobbles")?.let { s -> s.optJSONArray("scrobble") ?: s.optJSONObject("scrobble")?.let { JSONArray().put(it) } }
-                val ignored = rows.indices.filter { i -> list?.optJSONObject(i)?.optJSONObject("ignoredMessage")?.optString("code", "0").let { it != null && it != "0" } }
-                    .map { rows[it].id }.toSet()
+                val list = o.optJSONObject("scrobbles")?.let { s -> s.optJSONArray("scrobble") ?: s.optJSONObject("scrobble")?.let { JSONArray().put(it) } }
+                val ignored = batch.indices.filter { i -> list?.optJSONObject(i)?.optJSONObject("ignoredMessage")?.optString("code", "0").let { it != null && it != "0" } }
+                    .map { batch[it].id }.toSet()
                 ScrobbleOutcome(sent = ids - ignored, refused = ignored)
             }
         }
@@ -409,9 +412,12 @@ internal class Scrobbler(private val settings: ScrobbleSettings, private val out
     /** Every listen tick. [play] builds the play on now when a new one starts; null when it is not one Riff sends. */
     fun tick(deltaMs: Long, playing: Boolean, positionMs: Long, play: () -> ScrobblePlay?) {
         if (fresh && playing) {
-            fresh = false
-            val candidate = play()?.takeIf { (!it.device || settings.phoneFiles) && scrobbleThresholdMs(it.durationMs) != null }
-            meter.start(candidate?.copy(startedAtMs = wallNow() - deltaMs.coerceAtLeast(0)), (positionMs - deltaMs).coerceAtLeast(0))
+            val raw = play()
+            if (raw != null) {
+                fresh = false
+                val candidate = raw.takeIf { (!it.device || settings.phoneFiles) && scrobbleThresholdMs(it.durationMs) != null }
+                meter.start(candidate?.copy(startedAtMs = wallNow() - deltaMs.coerceAtLeast(0)), (positionMs - deltaMs).coerceAtLeast(0))
+            }
         }
         val current = meter.play
         if (current != null && playing && announced != current.id && settings.nowPlaying && historyOn()) {

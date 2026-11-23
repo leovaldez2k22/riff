@@ -43,7 +43,7 @@ internal const val BLEND_MAX_TEXT = (BLEND_HEADER + 8 * BLEND_SONGS + BLEND_CHEC
 private const val BLEND_RANK_K = 10.0
 
 private const val ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val VIDEO_ID = PLAYABLE_ID
 
 /**
  * A YouTube id in 8 bytes: its eleven base-64 characters carry 66 bits, and the last always ends in two zero bits

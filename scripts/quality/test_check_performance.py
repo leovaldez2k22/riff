@@ -179,7 +179,7 @@ class ApkTest(Files):
 
     def test_each_edition_has_its_own_size_rule(self):
         big = self.apk(self.good(), pad=perf.APK_LIMIT_BYTES)
-        self.assertEqual(["size at most 16 MiB"], self.failed(perf.check_apk(big, edition="riff")))
+        self.assertEqual(["size at most 30 MiB"], self.failed(perf.check_apk(big, edition="riff")))
         self.assertEqual([], self.failed(perf.check_apk(big, edition="plus")), "Riff+ has no size limit (owner, 8 November 2026)")
 
     def test_the_committed_profile_must_cover_the_journeys(self):

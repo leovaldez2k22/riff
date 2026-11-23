@@ -1,5 +1,6 @@
 package com.musicglass.personal
 
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -52,7 +53,8 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
     onClose:()->Unit,onLike:()->Unit,onMore:()->Unit,artworkModifier:Modifier=Modifier,onMoreBounds:(IntRect)->Unit={},
     /** Feature 2: the player's backdrop, which the queue's buttons and toggles bend. */
     glass:RiffBackdrop?=null) {
-    val state=playback.state
+    // Only what the queue shows (3.4.3): play state, timers and problems change without recomposing the list.
+    val state by remember(playback) { derivedStateOf { playback.state.forQueue() } }
     val songTransition=rememberSongPresentationTransition(state)
     val motion=LocalMotionPolicy.current
     var history by remember {mutableStateOf(false)}
@@ -70,7 +72,10 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
     // row and the scroll position fighting: it doubled over its neighbours, and at the top the list jumped (owner's video, 5 Nov).
     var dragOrder by remember {mutableStateOf<List<IndexedValue<QueueEntry>>?>(null)}
     var landed by remember {mutableStateOf<Pair<String,Int>?>(null)}
-    val visible=dragOrder?:state.queue.withIndex().filter {history || it.index>state.index}
+    // 5.3.3: rebuilt when the queue, the current song or the history toggle changes; drop() calls no predicate per row.
+    val queue=state.queue;val current=state.index
+    val upcoming=remember(queue,current,history) {if(history) queue.withIndex().toList() else queue.withIndex().drop(current+1)}
+    val visible=dragOrder?:upcoming
     val latestVisible by rememberUpdatedState(visible)
     LaunchedEffect(landed) {
         val (key,to)=landed?:return@LaunchedEffect
@@ -148,6 +153,16 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.continue_playing),color=White,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
                 Text(if(state.queueTitle.isNotBlank()) string(R.string.from_x, state.queueTitle) else if(state.album.isNotBlank()) string(R.string.from_x, state.album) else keyLabel(state.queueMessage).ifBlank {string(R.string.from_youtube_music)},color=White.copy(alpha=.6f),fontSize=11.sp,maxLines=1)
+                // Owner, 13 Nov: how long the queue has left. The position is read a minute at a time, so this line is
+                // composed again about once a minute, not on every tick.
+                val minute by remember(playback) {derivedStateOf {playback.positionMs/60_000}}
+                val left = remember(state.queue,state.index,state.durationMs,minute) {
+                    queueTimeLeft(state.queue,state.index,state.durationMs,minute*60_000)?.let(::queueTimeLeftLabel) }
+                left?.let {Text(it,color=White.copy(alpha=.6f),fontSize=RiffType.caption,maxLines=1,modifier=Modifier.testTag("queue_time_left"))}
+            }
+            // Owner, 13 Nov: a fresh batch in place of the songs autoplay added; the user's own picks stay.
+            if(state.queue.drop(state.index+1).any {it.automatic}) IconButton({uiHaptic(HapticCue.Spin);playback.refreshSuggestions()},modifier=Modifier.testTag("queue_refresh_suggestions")) {
+                Icon(Icons.Rounded.Refresh,string(R.string.refresh_suggestions),tint=White)
             }
             TextButton({uiHaptic(HapticCue.Selection);history=!history}) {Text(if(history) string(R.string.up_next) else string(R.string.history),color=White,fontSize=11.sp)}
         }
@@ -168,6 +183,15 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                     .graphicsLayer {val info=if(dragged) listState.layoutInfo.visibleItemsInfo.firstOrNull {it.key==key} else null;val view=listState.layoutInfo;translationY=if(info!=null) queueDraggedTop(fingerY-grabY,view.viewportStartOffset,view.viewportEndOffset,info.size)-info.offset else 0f;scaleX=if(dragged) 1.015f else 1f;scaleY=scaleX}
                     .background(if(dragged) White.copy(alpha=.1f) else Color.Transparent,RoundedCornerShape(8.dp))
                     .pointerInput(item.mediaId,index) {detectHorizontalDragGestures(onHorizontalDrag={change,x->val before=swipe;swipe+=x;if(before>= -70.dp.toPx() && swipe< -70.dp.toPx()) uiHaptic(HapticCue.Threshold);change.consume()},onDragCancel={swipe=0f},onDragEnd={if(swipe< -70.dp.toPx()) {playback.removeQueueItemWithUndo(latestIndex);uiHaptic(HapticCue.Confirm)};swipe=0f})}
+                    // 5.6.5: Delete, Alt+Up and Alt+Down on a focused row, as the swipe, the drag and TalkBack's actions do.
+                    .onKeyEvent {event-> queueKeyAction(event)?.takeIf {it in queueRowActions(index,state.index,state.queue.size)}?.let {action->
+                        when(action) {
+                            QueueRowAction.MoveUp->playback.moveQueueItem(index,index-1)
+                            QueueRowAction.MoveDown->playback.moveQueueItem(index,index+1)
+                            QueueRowAction.Remove->playback.removeQueueItemWithUndo(index)
+                        }
+                        uiHaptic(if(action==QueueRowAction.Remove) HapticCue.Remove else HapticCue.Selection);true
+                    }?:false}
                     .clickable { uiHaptic(); playback.seekQueueItem(index)}.semantics {
                         stateDescription=queuePositionLabel(index,state.index,state.queue.size)
                         customActions=queueRowActions(index,state.index,state.queue.size).map {action->CustomAccessibilityAction(action.label) {
@@ -179,7 +203,8 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                             uiHaptic(if(action==QueueRowAction.Remove) HapticCue.Remove else HapticCue.Selection);true
                         }}
                     },verticalAlignment=Alignment.CenterVertically) {
-                    AsyncImage(item.artworkUrl,null,contentScale=ContentScale.Crop,modifier=Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)))
+                    // 5.5 step 6: the catalog's cover fallback, so a row with no or a broken cover (a local file) shows one.
+                    CatalogArtwork(item.artworkUrl,item.mediaId,Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)))
                     Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                         Text(item.title,color=White,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(playerArtistLabel(item.artist),color=White.copy(alpha=.6f),fontSize=11.sp,maxLines=1)
@@ -197,6 +222,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
                                 val info=listState.layoutInfo.visibleItemsInfo.firstOrNull {it.key==key}
                                 fingerY=fingerInList(point)?:((info?.offset?:0)+point.y+7.dp.toPx());grabY=fingerY-(info?.offset?:0)
                                 uiHaptic(HapticCue.DragStart)
+                                autoScroll?.cancel()
                                 autoScroll=scope.launch {while(isActive) {
                                     val info=listState.layoutInfo;val edge=54.dp.toPx()
                                     val amount=queueEdgeScroll(fingerY,info.viewportStartOffset.toFloat(),info.viewportEndOffset.toFloat(),edge)
@@ -221,7 +247,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
 /** A glass pill in the queue's row of modes that does something once (Reshuffle; Riff+'s DJ order). */
 @Composable internal fun QueueActionPill(enabled:Boolean,glass:RiffBackdrop?,label:String,icon:androidx.compose.ui.graphics.vector.ImageVector,tag:String,
     modifier:Modifier,onClick:()->Unit) {
-    Box(modifier.height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass).clip(RoundedCornerShape(50))
+    Box(modifier.height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass,kyant=true).clip(RoundedCornerShape(50))
         .clickable(enabled=enabled,role=androidx.compose.ui.semantics.Role.Button,onClickLabel=label,onClick=onClick)
         .semantics {contentDescription=label}.testTag(tag),contentAlignment=Alignment.Center) {
         Icon(icon,null,tint=White.copy(alpha=if(enabled) 1f else .5f),modifier=Modifier.size(RiffQueue.buttonIcon))
@@ -232,7 +258,7 @@ internal fun queuePositionLabel(index:Int,current:Int,size:Int)=if(index==curren
 @Composable private fun RowScope.QueueModeButton(on:Boolean,enabled:Boolean,icon:androidx.compose.ui.graphics.vector.ImageVector,
     label:String,glass:RiffBackdrop?,onClick:()->Unit) {
     val shape=RoundedCornerShape(50)
-    Box(Modifier.weight(1f).height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass).clip(shape)
+    Box(Modifier.weight(1f).height(RiffQueue.buttonHeight).riffGlass(GlassRole.Button,backdrop=glass,kyant=true).clip(shape)
         .background(if(on) Pink.copy(alpha=.22f) else Color.Transparent)
         .toggleable(on,enabled=enabled,role=androidx.compose.ui.semantics.Role.Switch) {onClick()}
         .semantics {contentDescription=label},contentAlignment=Alignment.Center) {
@@ -252,3 +278,7 @@ internal fun queueDragTarget(nearest:Int,from:Int,firstVisible:Int,firstOffset:I
 /** The dragged row stays whole inside the list at both edges, rather than mostly hidden above the top (seen on the phone, 6 Nov). */
 internal fun queueDraggedTop(wanted:Float,viewportStart:Int,viewportEnd:Int,rowSize:Int):Float =
     if(viewportEnd-viewportStart<rowSize) wanted else wanted.coerceIn(viewportStart.toFloat(),(viewportEnd-rowSize).toFloat())
+
+/** The queue sheet's view of the playback state: fields it never shows are left at their defaults (3.4.3). */
+private fun PlaybackUiState.forQueue() = copy(playing = false, wantsPlayback = false, positionMs = 0, sleepDeadlineMs = 0,
+    error = null, notice = null, playback = PlaybackState(), speed = 1f, pitch = 1f)

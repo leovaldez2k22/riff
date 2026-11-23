@@ -134,26 +134,27 @@ internal class TabLensMotion(private val tabs: Int = 4, private val search: Bool
             ghost.snap(target); moving = pressed; return
         }
         restWidth.step(restWidthFor(selected), dt, SETTLE_STIFFNESS, 1f)
+        val safeSlot = slot.coerceAtLeast(1f)
         if (lifted) {
             val raw = fingerX - grabOffset
             val held = raw.coerceIn(firstCenter, lastCenter)
             catchUp.step(0f, dt, CATCH_STIFFNESS, CATCH_DAMPING)
             center.snap(held + catchUp.value)
             val over = abs(raw - held)
-            squash.step(1f - exp(-over / (SQUASH_REACH * slot)), dt, SQUASH_STIFFNESS, SQUASH_DAMPING)
+            squash.step(1f - exp(-over / (SQUASH_REACH * safeSlot)), dt, SQUASH_STIFFNESS, SQUASH_DAMPING)
             lift.step(1f, dt, LIFT_STIFFNESS, LIFT_DAMPING)
         } else {
             center.step(target, dt, GLIDE_STIFFNESS, GLIDE_DAMPING)
             squash.step(0f, dt, SQUASH_STIFFNESS, SQUASH_DAMPING)
             // Home first, then the lens lets go of its shape.
-            val home = abs(center.value - target) < HOME_NEAR * slot && abs(center.velocity) < HOME_SPEED * slot
+            val home = abs(center.value - target) < HOME_NEAR * safeSlot && abs(center.velocity) < HOME_SPEED * safeSlot
             val shrink = releasedAt < 0L || home || nowMs - releasedAt >= HOME_WAIT_MS
             lift.step(if (shrink) 0f else 1f, dt, LIFT_STIFFNESS, if (shrink) SHRINK_DAMPING else LIFT_DAMPING)
         }
         val measured = if (dt > 0f) (center.value - previousCenter) / dt else 0f
         speed = if (lifted) measured else center.velocity
         previousCenter = center.value
-        stretch.step((STRETCH_PER_TAB_SECOND * abs(speed) / slot).coerceAtMost(STRETCH_MAX), dt, STRETCH_STIFFNESS, STRETCH_DAMPING)
+        stretch.step((STRETCH_PER_TAB_SECOND * abs(speed) / safeSlot).coerceAtMost(STRETCH_MAX), dt, STRETCH_STIFFNESS, STRETCH_DAMPING)
         ghost.step(center.value, dt, GHOST_STIFFNESS, 1f)
         moving = pressed || lifted || abs(center.value - target) > .5f || abs(center.velocity) > 1f || abs(lift.value) > .002f ||
             abs(lift.velocity) > .01f || stretch.value > .002f || squash.value > .002f || abs(ghost.value - center.value) > .5f ||

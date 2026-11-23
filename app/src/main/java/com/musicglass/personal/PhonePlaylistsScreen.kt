@@ -117,19 +117,18 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
     }
     ScreenList(model, bottom) {
         item { BackHeading(string(R.string.library), model::back) }
-        item { ScreenTitle(string(R.string.phone_playlists), string(R.string.phone_playlists_detail)) }
+        item { ScreenTitle(string(R.string.phone_playlists)) }
         item(key = "import") { ToolLink(if (reading) string(R.string.loading) else string(R.string.import_playlist)) {
             if (!reading) { uiHaptic(); runCatching { pick.launch(arrayOf("text/*", "application/json", "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/octet-stream")) } } } }
-        item { Text(string(R.string.import_kinds), color = Muted, fontSize = RiffType.detail) }
         item(key = "blend") { Edition.BlendWithFriend(provider, playback, onNotice) }
         if (lists.isEmpty()) item(key = "empty") { ContentEmpty(string(R.string.phone_playlists_empty)) }
-        items(lists.asReversed(), key = { it.id }) { list -> PhonePlaylistRow(list, provider.signedIn,
+        items(lists.asReversed(), key = { it.id }) { list -> PhonePlaylistRow(list, provider.signedIn, onNotice,
             onPlay = { shuffle -> if (list.songs.isNotEmpty()) { uiHaptic(); playback.playCollection(list.songs.map { it.track }, 0, list.name, shuffle) } },
             onCopy = { copying = list }, onDelete = { deleting = list }) }
     }
 }
 
-@Composable private fun PhonePlaylistRow(list: PhonePlaylist, signedIn: Boolean, onPlay: (Boolean) -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
+@Composable private fun PhonePlaylistRow(list: PhonePlaylist, signedIn: Boolean, onNotice: (String) -> Unit, onPlay: (Boolean) -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.listRow).clickable { onPlay(false) }.testTag("phone_playlist_row"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -144,6 +143,7 @@ private fun readPicked(context: android.content.Context, uri: Uri): Pair<String,
             SongActionMenu(menu, { menu = false }) {
                 SongActionItem("Play") { menu = false; onPlay(false) }
                 SongActionItem("Shuffle") { menu = false; onPlay(true) }
+                SendCollectionToLaptopActions(list.songs.map { it.track }, onNotice) { menu = false }
                 if (signedIn && list.songs.isNotEmpty() && (list.remoteId == null || list.copied.size < list.songs.size))
                     SongActionItem("Copy to YouTube Music") { menu = false; onCopy() }
                 SongActionItem("Remove from this phone") { menu = false; onDelete() }

@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -104,12 +106,14 @@ private val Faint = White.copy(alpha = .08f)
                         Offset(i * slot + gap / 2, size.height - height), Size(slot - gap, height), corner)
                 }
             }
-            // One node per bar for TalkBack, laid over the canvas; a double tap opens the bar as a tap does.
+            // One node per bar for TalkBack, laid over the canvas; semantics onClick avoids stealing touch drag scrubs (M3 H16).
             Row(Modifier.fillMaxSize()) {
                 bars.forEach { bar ->
                     val words = encoreBarDetail(bar, range)
-                    Box(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = words }
-                        .then(bar.opens?.let { opens -> Modifier.clickable(role = Role.Button) { uiHaptic(); onOpen(opens) } } ?: Modifier))
+                    Box(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) {
+                        contentDescription = words
+                        bar.opens?.let { opens -> role = Role.Button; onClick { uiHaptic(); latestOpen(opens); true } }
+                    })
                 }
             }
         }
@@ -194,7 +198,7 @@ private val Faint = White.copy(alpha = .08f)
             }
         }
         val detail = chosen?.let { (r, h) -> string(R.string.encore_heat_cell, days[r].getDisplayName(TextStyle.FULL, locale), encoreHourLabel(h), encoreDuration(rows[r][h])) }
-        Text(detail ?: string(R.string.encore_heat_hint), color = if (detail != null) White else Muted, fontSize = RiffType.detail)
+        detail?.let { Text(it, color = White, fontSize = RiffType.detail) }
     }
 }
 
@@ -210,7 +214,7 @@ private val Faint = White.copy(alpha = .08f)
         val width = if (across) maxWidth else cell * weeks.toInt()
         val height = if (across) cell * weeks.toInt() else cell * 7
         Box(Modifier.fillMaxWidth().then(if (across) Modifier else Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)))) {
-            Canvas(Modifier.width(width).height(height).testTag("encore_calendar").pointerInput(daily) {
+            Canvas(Modifier.width(width).height(height).testTag("encore_calendar").pointerInput(daily, period, start, across, cell) {
                 detectTapGestures { offset ->
                     val side = cell.toPx()
                     val (week, weekday) = if (across) (offset.y / side).toInt() to (offset.x / side).toInt() else (offset.x / side).toInt() to (offset.y / side).toInt()

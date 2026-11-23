@@ -38,7 +38,7 @@ internal fun musicVideoPair(root:JsonElement,track:ProviderTrack):String? {
     fun renderer(value:JsonElement?):JsonObject? = (value as? JsonObject)?.let {o->(o["playlistPanelVideoRenderer"] as? JsonObject)?:o}
     fun id(r:JsonObject?)=(r?.get("videoId") as? JsonPrimitive)?.contentOrNull ?:catalogValue(r?.get("navigationEndpoint"),"videoId")
     fun valid(r:JsonObject?):String? {
-        val video=id(r)?.takeIf {it.matches(Regex("[A-Za-z0-9_-]{11}"))}?:return null
+        val video=id(r)?.takeIf {it.matches(PLAYABLE_ID)}?:return null
         if(catalogValue(r?.get("navigationEndpoint"),"musicVideoType")!="MUSIC_VIDEO_TYPE_OMV") return null
         return video.takeIf {pairedVideoTitleAllowed(track,catalogText(r?.get("title")))}
     }

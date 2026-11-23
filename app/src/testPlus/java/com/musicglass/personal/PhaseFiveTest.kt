@@ -40,6 +40,18 @@ class PhaseFiveTest {
         VisualizerTap.stop(); assertFalse(VisualizerTap.latest(window))
     }
 
+    @Test fun theTapReadsFromTheBuffersOwnPositionWithoutMovingIt() {
+        // 5.9.1: absolute reads, no duplicate(); a buffer whose position is not 0 is read from there.
+        VisualizerTap.stop(); VisualizerTap.start()
+        val audio = pcm(8, 1) { f, _ -> if (f < 4) .9 else -.5 }
+        audio.position(8)
+        VisualizerTap.feed(audio, 1, 48_000)
+        assertEquals(8, audio.position()); assertEquals(4L, VisualizerTap.written)
+        val window = FloatArray(4); assertTrue(VisualizerTap.latest(window))
+        assertEquals((-.5 * 32767).toInt() / 32768f, window[0], 1e-6f)
+        VisualizerTap.stop()
+    }
+
     @Test fun barsRiseWhereTheToneIsAndStayDownForSilence() {
         val bars = SpectrumBars()
         val tone = FloatArray(bars.size) { (.8 * sin(2 * PI * 1_000 * it / 48_000)).toFloat() }

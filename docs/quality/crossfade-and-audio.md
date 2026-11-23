@@ -43,6 +43,7 @@ Equal power keeps one song about as loud as the blend of two. It does not make a
 - One update moves the ramp by at most 50 ms of the blend, however late it arrives. A clock that goes back changes nothing.
 - On a device that is not buffering, a blend runs for its length within the larger of 150 ms and 5 percent. If updates arrive more than 50 ms apart for a stretch, the blend runs longer by the time lost; it does not run shorter.
 - If the incoming song does not play for 15 s, the blend ends.
+- Each blend writes one `crossfade_timing handover_delta_ms= seek_to_sound_ms= source=` line to the event log (Automix plan 0.1, 13 November 2026). `handover_delta_ms` is the main player's position minus the tail's when the handover begins. `seek_to_sound_ms` is how long the incoming song took to be heard after its seek: the first time it is playing past its entry point, less how far past it the audio clock already is, so the 16 ms poll does not round it; `none` when the blend ended first. `source` is where the incoming song plays from: `file`, `cache` (its start is in the music cache) or `network`. Each `automix_plan` line now begins `tail= head= beats=`: where each song's analysis came from (`store`, `file`, `cache`, or `none`) and whose beats both songs had (`model`, `light`, or `none`), so a blend that fell back to stage 1 says why.
 
 ## What ends a blend early
 
@@ -65,6 +66,7 @@ Off is 100 percent (unchanged audio, bit for bit in Riff's own stage). The defau
 
 - With Android's LoudnessEnhancer, limiting is done by the platform effect.
 - In Riff's own stage, a gain change ramps over 30 ms. Samples above 80 percent of full scale are compressed by a soft knee so that nothing exceeds 16-bit range or wraps. Loud passages are therefore flattened, and at 200 percent a full-scale peak comes out slightly below full scale. This is limiting, not clean amplification.
+- A smart blend's loudness trim (Automix plan 1.2, 13 November 2026) is a third factor in each player's own stage, beside the booster and normalization, in both editions: between −3 and +1 dB, predicted from each song's K-weighted loudness with the gains the blend plays. It aims at each song's own level crossed over by the blend's progress, so it takes away what two songs summed add and leaves an outro's fade alone (owner, 13 November). When it lifts a player already at full level the stage's limiter keeps every sample under full scale. An echo-out's incoming song comes in 1.5 dB down and is let go over a bar.
 - In the middle of a blend two songs play at 0.71 each. If both are at full scale at the same instant their sum is 1.41 times full scale at the device's mixer. Riff does not limit that sum; what happens is up to the device's output stage. In practice it needs two songs peaking at the same moment.
 
 ## Normalize volume (Q08A)

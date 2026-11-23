@@ -32,6 +32,7 @@ internal class ServiceCarSource(context: Context, private val online: () -> Bool
     private val provider = process.provider
     private val offline = OfflineMusicStore.get(context)
     override val signedIn get() = provider.signedIn
+    override fun owner() = offline.currentScope
     override fun online() = online.invoke()
     override suspend fun home() = provider.homeSections().getOrNull()
     override suspend fun library(kind: String) = provider.libraryCatalog(kind).getOrNull()?.cards

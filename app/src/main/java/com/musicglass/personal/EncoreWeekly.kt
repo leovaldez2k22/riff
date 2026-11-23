@@ -42,7 +42,7 @@ import androidx.compose.ui.semantics.semantics
  * week and the recap is of the week that just ended.
  */
 internal fun encoreRecapDay(today: java.time.LocalDate, firstDay: java.time.DayOfWeek = EncorePeriod.firstDayOfWeek()): java.time.LocalDate =
-    if (today.dayOfWeek == firstDay) today.minusDays(1) else today
+    if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY && firstDay == java.time.DayOfWeek.SUNDAY) today.minusDays(1) else today
 
 /** Home's Encore row and the weekly recap are on Sundays. */
 internal fun encoreRecapToday(today: java.time.LocalDate) = today.dayOfWeek == java.time.DayOfWeek.SUNDAY
@@ -79,7 +79,6 @@ internal fun encoreGoalProgress(listenedMs: Long, hours: Int): Float =
 @Composable internal fun EncoreGoalSetting(hours: Int, onChange: (Int) -> Unit) {
     EncoreCard {
         Text(string(R.string.encore_goal), color = White, style = RiffText.body)
-        Text(string(R.string.encore_goal_detail), color = Muted, fontSize = RiffType.detail)
         GlassSegmented(ENCORE_GOAL_HOURS.map { if (it == 0) string(R.string.encore_goal_off) else string(R.string.encore_goal_hours, it) },
             ENCORE_GOAL_HOURS.indexOf(hours).coerceAtLeast(0), { onChange(ENCORE_GOAL_HOURS[it]) }, "encore_goal_setting")
     }
@@ -103,7 +102,6 @@ internal fun encoreGoalProgress(listenedMs: Long, hours: Int): Float =
         }.testTag("encore_recap_toggle"), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.encore_recap), color = White, style = RiffText.body)
-                Text(string(R.string.encore_recap_detail), color = Muted, fontSize = RiffType.detail)
             }
             Spacer(Modifier.width(RiffSpace.item))
             GlassSwitch(on)

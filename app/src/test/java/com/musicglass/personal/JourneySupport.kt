@@ -18,6 +18,7 @@ internal class RecordingGateway(var shown: PlaybackUiState = PlaybackUiState()) 
         when (method.name) {
             "getState" -> shown
             "getPositionMs", "currentPositionMs" -> shown.positionMs
+            "getBufferedMs" -> 0L
             "hasProviderItems" -> false
             "equals" -> self === args[0]; "hashCode" -> System.identityHashCode(self); "toString" -> "recording gateway"
             else -> { asked += method.name + args.orEmpty().filter { it is Number || it is String || it is Boolean }.joinToString(",", "(", ")"); null }

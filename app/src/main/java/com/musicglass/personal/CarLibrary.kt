@@ -13,6 +13,8 @@ import androidx.media3.session.MediaConstants
  */
 internal interface CarSource {
     val signedIn: Boolean
+    /** Whose library this is now: the account's storage scope. Folders are kept per owner and never served across owners. */
+    fun owner(): String
     fun online(): Boolean
     suspend fun home(): List<ProviderHomeSection>?
     /** "Playlists", "Albums" or "Artists" from the account's library. */
@@ -48,7 +50,12 @@ private const val CAR_LIBRARY_KINDS = "Playlists,Albums,Artists"
 
 internal class CarLibrary(private val source: CarSource, private val clock: () -> Long) {
     private class Folder(val at: Long, val items: List<MediaItem>, val tracks: List<ProviderTrack>)
-    private val folders = java.util.concurrent.ConcurrentHashMap<String, Folder>()
+    /** A folder belongs to the owner it was loaded for (R-C4): another account must never be shown it, fresh or stale. */
+    private data class Key(val owner: String, val id: String)
+    private val folders = java.util.concurrent.ConcurrentHashMap<Key, Folder>()
+
+    /** The account is changing: drop every folder. Keys already keep owners apart; this frees them and the stale fallbacks. */
+    fun ownerChanged() = folders.clear()
 
     fun root(): MediaItem = folder(CAR_ROOT, string(R.string.app_name), grid = false)
 
@@ -96,9 +103,14 @@ internal class CarLibrary(private val source: CarSource, private val clock: () -
 
     private suspend fun folderOf(id: String): Folder? {
         if (id == CAR_ROOT) return Folder(clock(), tabs(), emptyList())
-        folders[id]?.takeIf { clock() - it.at < CAR_KEEP_MS }?.let { return it }
-        val loaded = load(id) ?: return folders[id]
-        folders[id] = loaded
+        val key = Key(source.owner(), id)
+        folders[key]?.takeIf { clock() - it.at < CAR_KEEP_MS }?.let { return it }
+        val loaded = load(id)
+        // Loaded for an owner who is no longer signed in: neither kept nor shown.
+        if (source.owner() != key.owner) return null
+        // A failed load may fall back to this owner's older folder, never to another owner's.
+        if (loaded == null) return folders[key]
+        folders[key] = loaded
         return loaded
     }
 

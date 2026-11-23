@@ -96,11 +96,14 @@ internal fun djDetail(facts: DjFacts?, stays: Boolean): String {
     val byEntry = snapshot.upcoming.associateBy { it.entry }
 
     fun analyse() {
+        if (analysis?.isActive == true) return
         stopped = null
-        analysis = scope.launch {
+        lateinit var job: Job
+        job = scope.launch {
             try { stopped = analyseQueueForDj(context, snapshot.upcoming.map { it.mediaId }) { done, total -> progress = done to total } }
-            finally { progress = null; analysis = null; round++ }
+            finally { if (analysis === job) { progress = null; analysis = null; round++ } }
         }
+        analysis = job
     }
 
     fun apply(target: List<String>) {
@@ -131,7 +134,6 @@ internal fun djDetail(facts: DjFacts?, stays: Boolean): String {
     FrostedAlertDialog(onDismissRequest = { analysis?.cancel(); onDismiss() }, title = { Text(string(R.string.dj_order)) },
         text = {
             Column(Modifier.testTag("dj_order"), verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-                Text(string(R.string.dj_order_help), color = Muted, fontSize = RiffType.body)
                 Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                     DjMode.entries.forEach { m ->
                         val selected = m == mode

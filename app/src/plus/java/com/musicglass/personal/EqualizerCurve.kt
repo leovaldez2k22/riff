@@ -15,7 +15,9 @@ import kotlin.math.tan
  * the analogue prototype's, read at the pre-warped frequency, which is what [sectionGainDb] computes.
  */
 
-internal enum class EqShape { LowShelf, Bell, HighShelf }
+internal enum class EqShape { LowShelf, Bell, HighShelf,
+    /** Automix plan 3.3: 12 dB an octave below [EqSection.frequency] (the SVF's high-pass mix), for the filter sweep. */
+    HighPass }
 
 /** One filter section: [gainDb] at [frequency] Hz, [q] wide. A section at 0 dB is skipped by the processor. */
 internal data class EqSection(val shape: EqShape, val frequency: Float, val q: Float, val gainDb: Float = 0f)
@@ -50,6 +52,7 @@ internal fun sectionGainDb(section: EqSection, frequency: Float, sampleRate: Int
         EqShape.Bell -> listOf(1 - w2, w * a / q, 1 - w2, w / (a * q))
         EqShape.LowShelf -> listOf(a * (a - w2), a * w * sqrt(a) / q, 1 - a * w2, w * sqrt(a) / q)
         EqShape.HighShelf -> listOf(a * (1 - a * w2), a * w * sqrt(a) / q, a - w2, w * sqrt(a) / q)
+        EqShape.HighPass -> listOf(-w2, 0.0, 1 - w2, w / q)
     }
     return (20 * log10(hypot(nr, ni) / hypot(dr, di))).toFloat()
 }

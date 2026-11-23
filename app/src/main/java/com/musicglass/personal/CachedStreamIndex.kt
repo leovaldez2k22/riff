@@ -78,6 +78,17 @@ internal class CachedStreamIndex(private val file: File, private val keep: Int =
         if (all.remove(key(scope, videoId, quality)) != null) save(all)
     }
 
+    /** Forgets whichever song [cacheKey] was the entry of (cache reduction: an entry removed from the cache). */
+    @Synchronized fun removeKey(cacheKey: String) {
+        val all = loaded()
+        if (all.entries.removeAll { it.value.cacheKey == cacheKey }) save(all)
+    }
+
+    /** Scope, track id and quality of each cache key the index knows. */
+    @Synchronized fun byCacheKey(): Map<String, IndexedSong> = loaded().entries.mapNotNull { (key, e) ->
+        val f = key.split('|'); if (f.size != 3) null else e.cacheKey to IndexedSong(f[0], f[1], f[2])
+    }.toMap()
+
     @Synchronized fun clear() { entries = linkedMapOf(); file.delete() }
 
     private fun key(scope: String, videoId: String, quality: String) = "$scope|$videoId|$quality"

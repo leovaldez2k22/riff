@@ -2,6 +2,62 @@
 
 What is measured, with what, on which build, and what has and has not been measured so far.
 
+**Kyant 9.1 & Tier R budgets with regenerated Baseline Profile, 23 November 2026.** Riff `benchmarkRelease` on the owner's phone (vivo I2217, Android 16 / API 36, 7.2 GiB RAM) at the panel's **120 Hz** (directly comparable to E2 below). Baseline Profile regenerated on the same phone (`73,185` rules including `356` Kyant rules and `7,073` `com.musicglass` rules, up from `31,106` / `0` Kyant; `BenchmarkFeed` and `ToneServer` excluded). Evidence: `artifacts/device/night-2026-11-22/kyant-bench-{on,off}/`, `artifacts/device/night-2026-11-22/tier-r-bench/`, `artifacts/device/night-2026-11-22/api-matrix/`.
+
+**9.1 Kyant glass ON vs OFF vs E2 pre-Kyant baseline (120 Hz, Riff):**
+
+| Journey (CPU P50 · P90 · P95 · P99 / overrun P50 · P95, ms) | E2 pre-Kyant (glass on) | Kyant (glass on) | Kyant (glass off) |
+| --- | --- | --- | --- |
+| Home scroll (profile) — CPU | 7.2 · 9.6 · 12.0 · 15.0 | **9.9 · 13.1 · 14.4 · 17.2** | 6.3 · 10.5 · 10.9 · 24.2 |
+| Home scroll (profile) — overrun | −1.6 · 3.7 | **−0.7 · +5.8** | −1.9 · +5.9 |
+| Home scroll, no profile — CPU | 9.2 · 12.3 · 13.2 · 18.0 | **11.8 · 16.4 · 17.9 · 23.7** | 7.1 · 11.3 · 12.4 · 14.7 |
+| Collection scroll — CPU | 6.8 · 10.0 · 11.3 · 12.9 | **7.8 · 13.2 · 14.6 · 18.3** | 6.0 · 8.6 · 9.6 · 10.6 |
+| Collection scroll — overrun | −2.6 · +0.8 | **−3.0 · +3.4** | −5.7 · −2.4 |
+| Player and queue — CPU | 6.7 · 8.3 · 9.4 · 13.0 | **7.3 · 9.9 · 11.2 · 16.0** | 6.2 · 7.9 · 8.7 · 13.4 |
+| Player and queue — overrun | −3.2 · +0.3 | **−3.1 · +3.9** | −4.9 · −0.1 |
+
+Kyant glass adds about +3.6 ms CPU median on Home (+2.7 ms vs E2), +1.8 ms on Collection (+1.0 ms vs E2), and +1.1 ms on Player & queue (+0.6 ms vs E2); all three medians stay under the 120 Hz frame budget (negative P50 overrun). **Owner accepted 9.1's cost on 23 November 2026.**
+
+**9.3 Tier R budgets after Baseline Profile regeneration (`check_performance.py summary --tier R --refresh-hz 120`):**
+
+| Budget (Tier R, I2217 API 36, 120 Hz) | Measured | Budget | Verdict |
+| --- | --- | --- | --- |
+| Cold start to usable shell, p95 (`n=20`) | **1,964.2 ms** (p50 1,910.7; without profile p95 2,202.3; first frame p95 492.9 vs 648.4) | 2,000 ms | **PASS** |
+| Six actions, p95 (`n=30/60`) | player_open **25.7**, player_close **21.8**, queue_open **65.5**, queue_close **38.2**, play_toggle **38.0**, skip **74.9 ms** | 150 ms | **PASS** |
+| 2,000-entry queue, p95 (`n=20`) | **221.0 ms** (main thread 14.6 ms; encode 63.9, decode 91.3) | 2,000 ms | **PASS** |
+| Local bundle first audio, p95 (`n=20`) | **300.1 ms** | 500 ms | **PASS** |
+| Controlled online first audio, p95 (`n=20`) | **300.5 ms** | 3,000 ms | **PASS** |
+| Memory over 10 journeys (`MemoryCheck`) | **173.3 → 167.2 MB** (**−6.1 MB**) | +20 MiB | **PASS** |
+| Missed-deadline frames at 120 Hz (`n=5`) | homeScroll **12.5 %** (without profile 20.8 %), collectionScroll **19.9 %**, playerAndQueue **8.0 %** | 3 % (Q18-030 / 9.1 accepted) | Accepted with 9.1 |
+
+**9.2 API 31 / 33 / 36 platform matrix (23 November 2026):**
+- **API 31 (Android 12 headless emulator `riff-glass-31`):** Riff `KyantSurfacesDeviceTest` PASS (1/1), `EditionJourneysDeviceTest` PASS (2/2 on Riff & Plus), `WifiSyncDeviceTest` PASS (2/2 on Riff & Plus — caught and fixed `NoSuchFieldError: BigInteger.TWO` in `SyncCrypto.kt`, replaced with `BigInteger.valueOf(2)`).
+- **API 33 (Android 13 headless emulator `riff-glass-33`):** Riff `KyantSurfacesDeviceTest` PASS (1/1), `EditionJourneysDeviceTest` PASS (2/2 on Riff & Plus), `WifiSyncDeviceTest` PASS (2/2).
+- **API 36 (physical I2217 phone):** full phone-night & daytime suites (Kyant 21/21, ShellLook 31/31, Cache Stages 0–6 & 4b, WifiSync Riff & Plus 2/2, Automix 60-blend release longrun + live listen, Tier R benchmarks) PASS.
+
+**E2 glass baseline, 12 November 2026 (before Kyant).** Riff `benchmarkRelease` built from d0a8e95 (Batch E), owner's
+phone (vivo I2217, Android 16) at the panel's 120 Hz, `FrameBenchmark`, 5 iterations a test, each run with glass as
+installed and with `-e riff.glass off` (Solid controls). Not in aeroplane mode: changing it is a phone setting, left to
+the owner, so the notification's cover request and a mood photo may have reached the network. Charging, battery
+35 °C, no thermal throttling reported. Evidence: `artifacts/quality/e2-glass-2026-11-12` (the two instrumentation
+outputs, and the glass-off `benchmarkData.json`; the glass-on JSON was overwritten by the second run, so its figures
+are from its instrumentation output).
+
+| Journey (frame CPU time / overrun, ms, P50 · P90 · P95 · P99) | Glass on | Glass off |
+| --- | --- | --- |
+| Home scroll (profile) — CPU | 7.2 · 9.6 · 12.0 · 15.0 | 6.1 · 8.0 · 8.6 · 10.6 |
+| Home scroll (profile) — overrun | −1.6 · 1.9 · 3.7 · 7.3 | −2.0 · −0.1 · 0.4 · 13.5 |
+| Home scroll, no profile — CPU | 9.2 · 12.3 · 13.2 · 18.0 | 8.3 · 11.0 · 12.1 · 13.7 |
+| Home scroll, no profile — overrun | −0.6 · 6.2 · 6.6 · 15.2 | −1.8 · 0.7 · 1.9 · 5.4 |
+| Collection scroll — CPU | 6.8 · 10.0 · 11.3 · 12.9 | 5.7 · 8.4 · 9.0 · 13.3 |
+| Collection scroll — overrun | −2.6 · 0.3 · 0.8 · 4.2 | −5.6 · −3.1 · −2.7 · 2.5 |
+| Player and queue — CPU | 6.7 · 8.3 · 9.4 · 13.0 | 6.1 · 7.6 · 8.4 · 13.8 |
+| Player and queue — overrun | −3.2 · −0.9 · 0.3 · 12.6 | −4.9 · −2.1 · −0.8 · 10.8 |
+
+At 120 Hz a frame has 8.33 ms; a positive overrun is a missed deadline. Glass costs about 1 ms of CPU a frame at the
+median and 1–3.5 ms at P90–P95 on the scrolling screens; the player and queue differ least. Five iterations is few:
+treat differences under about 1 ms as noise. This is the baseline Kyant (Phase 6) is compared with.
+
 **29 October 2026, feat/next-features: unsolved.** A benchmark lane on the same phone measured frames 2–4× worse than the table below and cold start at 1,990 ms p95. rc10's code, rebuilt and run on the phone that day, measured about as badly (Home 18.9 %, collection 20.6 %, player and queue 25.9 %), so the table below is not reproducible on the phone as it is now; the cause was not found and the owner stopped the investigation. The table stays as rc10's record. Details and evidence: the plan's implementation log, "Phone benchmark (29 Oct)".
 
 **Status on 24 October 2026 (0.10.0, measured on rc10).** Tier R is measured on the owner's phone (vivo I2217,
@@ -92,6 +148,10 @@ adb shell content call --uri content://com.musicglass.personal.benchmark.benchma
 | `latency` | milliseconds before each audio answer | at process start |
 | `rate` | audio bytes per second, 0 for no limit | at process start |
 | `tracks` | rows in every playlist page, up to 2,000; 0 for the fixture as it is | at each request |
+| `glass` | `on` / `off`: off writes the app's Solid controls setting, so no glass is drawn (E2 baseline) | at the next start |
+
+`-e riff.glass off` on the instrumentation command makes `cleanSlate()` set `glass off` after the first start,
+so every benchmark in the run measures without glass.
 
 The benchmarks set these themselves.
 
@@ -130,7 +190,7 @@ a tier.
 | 2,000 entry queue prepared, p95 | 2 s | 4 s | 10 runs, IO and main phases apart | `ActionBenchmark.queueOfTwoThousand` |
 | Complete local bundle to first audio, p95 | 500 ms | 800 ms | 20 starts | `ActionBenchmark.firstAudioLocalBundle` |
 | Controlled online first audio, p95 | 3 s | 5 s | 20 starts, 100 ms latency, 5 Mbit/s | `ActionBenchmark.firstAudioOnline` |
-| Release APK, by edition | Riff 16 MiB; Riff+ no limit (owner, 8 Nov 2026) | same per-edition rule | every release build | `check_performance.py apk --edition riff\|plus` |
+| Release APK, by edition | Riff 30 MiB (owner, 12 Nov 2026; was 16 MiB); Riff+ no limit (owner, 8 Nov 2026) | same per-edition rule | every release build | `check_performance.py apk --edition riff\|plus` |
 | App-owned network on the main thread | none | none | warmed journey | `MainThreadAudit` |
 | Avoidable disk access on the main thread, warmed journey | none | none | warmed journey | `MainThreadAudit` |
 | Retained memory growth | max(10%, 20 MiB) | same | short run here; the soaks are the real test | `MemoryCheck`, and the soaks |
@@ -219,6 +279,40 @@ The Java heap swings between 15 and 36 MB depending on when the runtime last col
 15-17.5 MB at its low points; the native heap moves between 33 and 40 MB. Nothing here shows a steady climb,
 and nothing here rules one out: the reading is noisier than the allowance. The budget is decided by the soaks.
 
+**D8, playback RAM on the owner's phone, 12–13 November 2026.** Riff+ debug side by side
+(`com.musicglass.personal.debug`, d0a8e95), signed in, autoplay, media volume 0. `dumpsys meminfo` every 30 s;
+evidence in `artifacts/quality/d8-ram-2026-11-12` (`samples.csv`, `heapalloc-skips.csv`, `meminfo-player-open.txt`).
+
+- Total PSS while playing was 716–840 MB, open player or not. Java heap 25–70 MB, graphics 90–170 MB
+  (170 MB with the full player open).
+- Native heap was the bulk. With the full player open, the heap had 750 MB allocated (`Heap Alloc`); 380 MB of that
+  was resident and the rest swapped. Paused for twelve minutes, its PSS fell from 407 to 37 MB only because the
+  kernel swapped the pages out, not because they were freed. Over ten song changes the allocation stayed at 749–752 MB:
+  it is held, not a leak per song.
+- Cause: Plus's beat model (`OrtBeatLogits`, Beat This! small0 on ONNX Runtime). A fresh process had 37 MB of
+  native heap; after the first 1,500-frame run it had 744 MB. The runtime's default CPU arena keeps the largest working
+  set it ever needed, for the life of the session, and the session lives as long as the process.
+- Fix (13 Nov): `setCPUArenaAllocator(false)`. Same check: 45 MB fresh, 65–67 MB after runs, steady over five songs.
+  A chunk takes 1.47–1.54 s instead of 1.29–1.64 s. Turning memory-pattern planning off as well kept 66 MB and made a
+  chunk 1.95 s, so it stays on. Riff (light beat model) does not have the runtime. The released Riff+ 0.30.0 has the
+  arena and so the same 700 MB.
+- Not measured: the transient peak during a run, which the arena hid. Sing's stem model (`Sing.kt`) also uses the
+  default arena, but its session is closed when Sing ends.
+
+**Device checks on the same night (new build, E7 + E11 + the arena fix).** Tap a song in a 198-song playlist:
+the queue held all 198 (already loaded), the tapped song played, and the tap took 0.90 s to playing and 1.07 s until
+audio advanced (D6). The search tap: 0.90 s to playing. Five taps on the seek bar: four rebuffered for 50–94 ms, one
+landed inside the buffer and did not rebuffer. The streams were DIRECT, so SABR was not exercised. Recovery after
+network loss was not checked: switching Wi-Fi or data is the owner's call. `dumpsys gfxinfo` over 20 s at 120 Hz:
+the full player had frames at P50 8 ms, P90 9, P95 11, P99 16 (0.25 % janky); the lyrics screen had P50 15 ms, P90 18,
+P95 19, P99 31 (0.63 % janky). That is the starting point for E9, the lyrics blur.
+
+**E9, lyrics blur on and off (13 Nov, 02:54, Riff+ debug side-by-side, same song, word-synced lyrics playing,
+`dumpsys gfxinfo` over 20 s, two runs each).** Blur on: P50 15 ms, P90 17–18, P95 21, P99 26 (0.91–1.21 % janky).
+Blur off (the debug app's own `lyrics_blur` preference, restored afterwards): P50 15–16, P90 17, P95 19–20, P99 25–28
+(0.62–1.09 % janky). The difference is within the run-to-run spread, so the blur is not the cost and E9 changes
+nothing; the plan's fallback (blur only the two nearest lines) is not needed. Screenshots: `artifacts/quality/13nov-items/e9-lyrics-blur-on.png`, `-off.png`.
+
 ### Emulator timings, for the record only
 
 Six cold starts of `benchmarkRelease`, read from the system's own log lines: first frame 0.55 to 0.80 s, fully
@@ -266,8 +360,7 @@ budget.
 
 ## BLOCKED, and how to unblock each
 
-Written in Q14. Since then Tier R timings, frames, memory, battery and both soaks have been run on the owner's
-phone (status at the top); what is still blocked is Tier L, the API matrix and a sustained-120 fps claim.
+Written in Q14. Since then Tier R timings, frames, memory, battery, both soaks, and the API 31/33/36 functional matrix (23 Nov, above) have been run (status at the top); what is still blocked is Tier L (no <=4 GiB phone available) and a sustained-120 fps claim.
 
 | Gate | Needs | Then run |
 | --- | --- | --- |

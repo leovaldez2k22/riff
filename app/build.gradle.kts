@@ -41,8 +41,9 @@ android {
     }
 
     // The device tests use the verification-only preview activity (not shipped in release or stress).
-    if (providers.gradleProperty("riffTestBuildType").orNull == "stress") {
-        sourceSets.maybeCreate("stress").java.srcDir("src/verification/java")
+    // preview: shape C's shrunk-build phone run (4.2, 22 Nov) tests the preview build the same way.
+    providers.gradleProperty("riffTestBuildType").orNull?.takeIf { it == "stress" || it == "preview" }?.let {
+        sourceSets.maybeCreate(it).java.srcDir("src/verification/java")
     }
 
     sourceSets.getByName("debug").java.srcDir("src/verification/java")
@@ -148,6 +149,8 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             matchingFallbacks += "release"
+            testProguardFiles("test-proguard-rules.pro")
+            if (providers.gradleProperty("riffTestBuildType").orNull == "preview") proguardFiles("preview-test-keep.pro")
         }
     }
 
@@ -225,6 +228,8 @@ baselineProfile {
 }
 
 dependencies {
+    // Wi-Fi sync's protocol, shared with the desktop app: plain Kotlin, no library.
+    implementation(project(":riff-sync"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
@@ -232,6 +237,7 @@ dependencies {
     implementation(libs.compose.tooling.preview)
     implementation(libs.activity.compose)
     implementation(libs.compose.icons)
+    implementation(libs.kyant.backdrop)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.media3.exoplayer)
@@ -259,6 +265,8 @@ dependencies {
     implementation(libs.profileinstaller)
     baselineProfile(project(":benchmark"))
     testImplementation("junit:junit:4.13.2")
+    // Automix plan 0.3 (owner, 13 Nov): the PC build of ONNX Runtime for AutomixModelEvaluation; never in an APK.
+    "testPlusImplementation"(libs.onnxruntime.jvm)
     testImplementation("org.robolectric:robolectric:4.17")
     testImplementation(platform(libs.compose.bom))
     testImplementation("androidx.compose.ui:ui-test-junit4")

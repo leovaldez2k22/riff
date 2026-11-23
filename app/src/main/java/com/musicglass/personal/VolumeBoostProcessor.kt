@@ -13,7 +13,8 @@ import kotlin.math.roundToInt
 
 /**
  * The one place a player's samples are scaled: the booster's gain (1 to 3) times the track's normalization
- * gain ([trim], at most 1). A change of either ramps over 30 ms. Both channels use the same gain for each PCM frame.
+ * gain ([trim], at most 1), each change ramped over 30 ms, times a blend's [lane] (Automix plan 3.1: the gain law and
+ * the loudness trim, read at the song's own position). Both channels use the same gain for each PCM frame.
  *
  * Q18-092: a boosted frame that would pass full scale is turned down just enough by a limiter, which lets go over
  * 100 ms; everything below full scale is scaled exactly. (Before, a soft knee bent every peak above 80 % of full
@@ -26,39 +27,87 @@ internal class PcmVolumeBoost {
     /** Normalize volume: a static gain for the track this player is playing. Only ever turns down. */
     @Volatile var trim = 1f
         set(value) { field = if (value.isFinite()) value.coerceIn(NORMALIZE_MIN_GAIN, 1f) else 1f }
+    /**
+     * Automix plan 3.1: this player's blend lane, read now, at the position counted from the last flush; null outside
+     * a blend. Taken away, the gain it had glides back to 1 over the usual 30 ms.
+     */
+    @Volatile var lane: BlendLanes? = null
+    /**
+     * 3.1: a lane for the song a seek is about to start (the incoming one): it takes over at the next flush, where the
+     * position is that song's. Until then this player is silent, so nothing of what it played before is heard with
+     * the new song's level; if no flush comes within [ARMED_SILENCE_S], the lane starts as if one had, at its start.
+     */
+    @Volatile private var armed: BlendLanes? = null
+    /** 4.2: with one output the frames before the seek's flush are the outgoing song's, still heard: not silenced. */
+    @Volatile private var armedSilent = true
+    fun arm(lane: BlendLanes?, silent: Boolean = true) { armedSilent = silent; armed = lane; if (lane == null) this.lane = null }
     private var gain = 1f
     /** The limiter's own gain: 1 when it is not acting. */
     private var limit = 1f
-    fun reset() { gain = targetGain * trim; limit = 1f }
+    /** Where the next frame is in the song, from the position the last flush gave. */
+    private var positionUs = 0.0
+    /** The lane read last, and the gain it gave: folded into [gain] when the lane goes, so nothing jumps. */
+    private var applied: BlendLanes? = null
+    private var laneGain = 1f
+    private var armedFrames = 0
+    /** At a flush: [positionUs] is where in the song the next frame is (the sink's `positionOffsetUs`). */
+    fun reset(positionUs: Long = 0) {
+        armed?.let { lane = it; armed = null }
+        gain = targetGain * trim; limit = 1f; this.positionUs = positionUs.toDouble(); armedFrames = 0
+        applied = lane; laneGain = 1f
+    }
     fun process(input: ByteBuffer, output: ByteBuffer, sampleRate: Int, channels: Int) {
         require(sampleRate > 0 && channels > 0 && input.remaining() % (2 * channels) == 0)
         if (!input.hasRemaining()) return
         input.order(ByteOrder.LITTLE_ENDIAN); output.order(ByteOrder.LITTLE_ENDIAN)
+        val frameUs = 1e6 / sampleRate
+        val frames = input.remaining() / (2 * channels)
+        armed?.let { waiting ->
+            armedFrames += frames
+            if (armedFrames < sampleRate * ARMED_SILENCE_S) {
+                if (armedSilent) {
+                    repeat(input.remaining() / 2) { output.putShort(0) }
+                    input.position(input.limit()); positionUs += frames * frameUs; return
+                }
+            } else { lane = waiting; armed = null; positionUs = waiting.startUs.toDouble() }
+        }
         val target = targetGain * trim
-        if (gain == 1f && target == 1f) { output.put(input); return }
+        val l = lane
+        if (l !== applied) {
+            // A lane taken away leaves its last gain with the ramp, which carries it to the target over 30 ms.
+            if (l == null) gain *= laneGain
+            laneGain = 1f; applied = l
+        }
+        if (l == null && gain == 1f && target == 1f) { output.put(input); positionUs += frames * frameUs; return }
         val step = 2f / (sampleRate * .03f)
         val release = 1f / (sampleRate * LIMITER_RELEASE_S)
         while (input.hasRemaining()) {
             gain += (target - gain).coerceIn(-step, step)
-            if (gain > 1f) {
+            if (l != null) laneGain = l.gainAt(positionUs)
+            val total = gain * laneGain
+            if (total > 1f) {
                 // The loudest channel of the frame decides, so every channel keeps the same gain.
                 val at = input.position()
                 var peak = 0
                 for (channel in 0 until channels) peak = maxOf(peak, abs(input.getShort(at + 2 * channel).toInt()))
-                val boosted = peak / 32768f * gain
+                val boosted = peak / 32768f * total
                 limit = minOf(1f, limit + release).let { if (boosted * it > LIMITER_CEILING) LIMITER_CEILING / boosted else it }
             } else limit = 1f
             repeat(channels) {
                 val sample = input.short
-                val value = if (gain == 1f) sample.toInt()
+                val value = if (total == 1f) sample.toInt()
                 // Turning down cannot leave the PCM range, so nothing is limited and quiet tracks keep their shape.
-                else if (gain < 1f) (sample * gain).roundToInt()
-                else (sample * gain * limit).roundToInt().coerceIn(-32768, 32767)
+                else if (total < 1f) (sample * total).roundToInt()
+                else (sample * total * limit).roundToInt().coerceIn(-32768, 32767)
                 output.putShort(value.toShort())
             }
+            positionUs += frameUs
         }
     }
 }
+
+/** 3.1: the longest an armed lane keeps its player silent waiting for the flush of the seek it was armed for. */
+private const val ARMED_SILENCE_S = .5f
 
 /** The highest a boosted sample may reach: full scale in 16-bit PCM. */
 private const val LIMITER_CEILING = 32767f / 32768f
@@ -75,7 +124,8 @@ internal class VolumeBoostProcessor : BaseAudioProcessor() {
             throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
         return inputAudioFormat // Remain in the PCM chain at 100% so live settings changes work.
     }
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) { format = inputAudioFormat; boost.reset() }
+    // positionOffsetUs is where in the song the first frame after this flush is (DefaultAudioSink, Media3 1.11).
+    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) { format = inputAudioFormat; boost.reset(streamMetadata.positionOffsetUs) }
     override fun queueInput(inputBuffer: ByteBuffer) {
         // The pipeline sends EMPTY_BUFFER between stages and at stream boundaries.
         // Input and output can then be the same shared empty instance; never copy it onto itself.
@@ -90,14 +140,18 @@ internal class VolumeBoostProcessor : BaseAudioProcessor() {
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffAudioRenderers(context: android.content.Context, processor: VolumeBoostProcessor,
     /** Stages that run before the booster, in order: the silence watch, then the equalizer. */
-    vararg before: androidx.media3.common.audio.AudioProcessor) =
+    vararg before: androidx.media3.common.audio.AudioProcessor,
+    /** Automix 4.2 (debug): stages after the booster (the resampler and the deck's tap) and the deck's track provider. */
+    after: List<androidx.media3.common.audio.AudioProcessor> = emptyList(),
+    provider: androidx.media3.exoplayer.audio.DefaultAudioSink.AudioTrackProvider? = null) =
     object : androidx.media3.exoplayer.DefaultRenderersFactory(context) {
         override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean,
             enableAudioOutputPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink =
             androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(*before, processor))
+                .setAudioProcessors(arrayOf(*before, processor, *after.toTypedArray()))
                 .setEnableFloatOutput(false)
-                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams).build()
+                .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .apply { provider?.let(::setAudioTrackProvider) }.build()
     }
 
 /** How much already-played audio a player keeps: enough to seek back to the start of most songs without fetching it again. */
@@ -115,17 +169,21 @@ internal fun riffLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
 
 /**
- * How far ahead the main player loads (owner, 9 November 2026): to the end of nearly every song, so a jump anywhere in
- * it is instant and the whole song lands in the music cache. Starting is unchanged (0.5 s, as above): only the loading
- * after that goes on. The byte target stops a video long before its end.
+ * How far ahead the main player loads in memory (owner, 9 November 2026): to the end of nearly every song, so a jump
+ * anywhere in it is instant and the whole song lands in the music cache. Starting is unchanged (0.5 s, as above): only
+ * the loading after that goes on. The byte target stops a video long before its end.
  */
 internal const val RIFF_AHEAD_MAX_MS = 15 * 60_000
 internal const val RIFF_AHEAD_BYTES = 48 * 1024 * 1024
-/** Under Data saver, no further ahead than before. */
+/** Under Data saver, and on a metered network (cache reduction stage 4), no further ahead than before. */
 internal const val RIFF_AHEAD_SAVER_MS = 60_000
 
-/** True while loading may go on, given how much is loaded and whether Data saver is on. */
-internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean): Boolean = !dataSaver || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
+/** Whether a song may load past one minute ahead: Data saver off and an unmetered network (stage 4). */
+internal fun wholeSongAllowed(dataSaver: Boolean, metered: Boolean): Boolean = !dataSaver && !metered
+
+/** True while loading may go on, given how much is loaded, Data saver and the network, read per decision. */
+internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean, metered: Boolean): Boolean =
+    wholeSongAllowed(dataSaver, metered) || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
 
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffWholeSongLoadControl(context: android.content.Context): androidx.media3.exoplayer.LoadControl {
@@ -134,7 +192,8 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
         .setBufferDurationsMs(30_000, RIFF_AHEAD_MAX_MS, 500, 1_500)
         .setTargetBufferBytes(RIFF_AHEAD_BYTES)
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
-    return WholeSongLoadControl(inner) { prefs.getBoolean("enabled", false) }
+    val app = context.applicationContext
+    return WholeSongLoadControl(inner, { prefs.getBoolean("enabled", false) }) { MeteredNetwork.metered(app) }
 }
 
 /**
@@ -143,9 +202,18 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean) :
-    androidx.media3.exoplayer.LoadControl {
-    private fun more(load: Boolean, bufferedUs: Long) = load && wholeSongMayLoad(bufferedUs, dataSaver())
+internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean,
+    private val metered: () -> Boolean = { false }) : androidx.media3.exoplayer.LoadControl {
+    private fun more(load: Boolean, bufferedUs: Long): Boolean {
+        val saver = dataSaver(); val onMeter = metered()
+        // Stage 4b: the memory buffer is full while whole songs may load, so a long song's rest is fetched to disk.
+        if (!load && wholeSongAllowed(saver, onMeter)) memoryFullAtMs = android.os.SystemClock.elapsedRealtime()
+        return load && wholeSongMayLoad(bufferedUs, saver, onMeter)
+    }
+    companion object {
+        /** When the main player's memory buffer last filled with whole songs allowed (elapsed realtime), for [LongSongFetch]. */
+        @Volatile var memoryFullAtMs = 0L
+    }
     override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onPrepared(playerId)
     override fun onPrepared() = inner.onPrepared()
     override fun onTracksSelected(parameters: androidx.media3.exoplayer.LoadControl.Parameters, trackGroups: androidx.media3.exoplayer.source.TrackGroupArray,

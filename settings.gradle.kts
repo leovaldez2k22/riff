@@ -35,3 +35,5 @@ include(":benchmark")
 // Windows desktop feasibility module; Android modules keep their existing boundaries.
 if (providers.gradleProperty("riffDesktop").orNull == "true") include(":desktop", ":desktop-data")
 
+// Wi-Fi sync: the protocol the phone and the desktop app share (desktop decision D17).
+include(":riff-sync")

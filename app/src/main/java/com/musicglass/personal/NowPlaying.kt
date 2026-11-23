@@ -62,6 +62,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -106,7 +107,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import androidx.compose.runtime.LaunchedEffect
@@ -115,11 +115,15 @@ import kotlinx.coroutines.launch
 
 /** 2:13, or 1:43:39 from an hour up. */
 internal fun playerClock(ms: Long): String {
+    // Integer arithmetic: no format string and no locale lookup, since the clocks change every second.
     val seconds = (ms.coerceAtLeast(0) / 1000).toInt()
     val hours = seconds / 3600
-    return if (hours > 0) "%d:%02d:%02d".format(hours, seconds % 3600 / 60, seconds % 60)
-        else "%d:%02d".format(seconds / 60, seconds % 60)
+    fun two(n: Int) = n.toString().padStart(2, '0')
+    return if (hours > 0) "$hours:${two(seconds % 3600 / 60)}:${two(seconds % 60)}" else "${seconds / 60}:${two(seconds % 60)}"
 }
+
+// Feature 34: times at 55 % in figures of one width, the quality streams ask for between them. Built once.
+private val ClockStyle = TextStyle(fontFamily = InterFamily, fontSize = RiffPlayer.time, fontFeatureSettings = RiffText.TABULAR)
 
 @Composable
 private fun TransportButton(icon: ImageVector, label: String, onClick: () -> Unit,
@@ -155,35 +159,57 @@ internal val LIVE_SEEK_EXPLANATION: String get() = string(R.string.live_radio_ca
 
 /** Position ticks only recompose this small subtree; the thumb follows a drag exactly. */
 @Composable
-internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs: Long) {
+internal fun SeekControl(playback: PlaybackGateway, mediaId: String, durationMs: Long, lyrics: PlayerLyrics? = null) {
     var dragging by remember(mediaId) { mutableStateOf(false) }
     var preview by remember(mediaId) { mutableFloatStateOf(0f) }
-    val live=playback.state.live
+    val live by remember { derivedStateOf { playback.state.live } }
     val duration = if(live) 1L else durationMs.coerceAtLeast(1L)
-    val position = if(live) 0f else if (dragging) preview else playback.positionMs
-        .coerceIn(0L, duration).toFloat()
+    // The clocks change once a second (3.4.3), so this control recomposes once a second; the slider below reads the
+    // position itself and is the only part redrawn on every tick.
+    // Each clock is kept in whole seconds of its own, so both read exactly as before and change once a second.
+    val second by remember(playback) { derivedStateOf { playback.positionMs / 1000 } }
+    val left by remember(playback, duration) { derivedStateOf { (duration - playback.positionMs.coerceIn(0L, duration)) / 1000 } }
+    val shownSecond = (if(live) 0L else if (dragging) preview.toLong() / 1000 else second).coerceIn(0L, duration / 1000)
+    val shownLeft = if(dragging) (duration - preview.toLong().coerceIn(0L, duration)) / 1000 else left
+    val elapsed = remember(shownSecond) { playerClock(shownSecond * 1000) }
+    val remaining = remember(shownLeft) { playerClock(shownLeft * 1000) }
+    val total = remember(duration) { playerClock(duration) }
+    // Owner, 13 Nov: while the thumb is held, the quality label gives way to the lyric line at the thumb's time. Only
+    // lyrics the player already has are read (the same load as the line above the bar); a drag asks for nothing.
+    val lyricAtThumb by remember(lyrics) { derivedStateOf { if (dragging) lyrics?.let { seekLyricLine(it, preview.toLong()) } else null } }
     Column {
         Edition.Visualizer(playback)
         Edition.ReplayPeakSeek(playback, mediaId, durationMs) {
-        ThinSlider(value=position.coerceIn(0f,duration.toFloat()),
-            onValueChange={dragging=true;preview=it},onValueChangeFinished={
-                if(dragging) playback.seekTo(preview.toLong());dragging=false
-            },valueRange=0f..duration.toFloat(),enabled=durationMs>0 && !playback.state.live,
-            // Said as a time, not as a percentage; a live stream says why it cannot be moved.
-            modifier=Modifier.fillMaxWidth().testTag("playback_seek").semantics {
-                contentDescription=string(R.string.position)
-                stateDescription=if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, playerClock(position.toLong()), playerClock(duration))
-            })
+            SeekSlider(playback, live, dragging, preview, duration, enabled = durationMs > 0 && !live,
+                description = if(live) LIVE_SEEK_EXPLANATION else string(R.string.position_x_of_x, elapsed, total),
+                onDrag = { dragging = true; preview = it }, onRelease = { if(dragging) playback.seekTo(preview.toLong()); dragging = false },
+                loaded = { if(live) 0f else playback.bufferedMs.toFloat() / duration })
         }
-        // Feature 34: times at 55 % in figures of one width, the quality streams ask for between them.
-        val timeStyle = TextStyle(fontFamily = InterFamily, fontSize = RiffPlayer.time, fontFeatureSettings = RiffText.TABULAR)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(if(playback.state.live) string(R.string.live) else playerClock(position.toLong()), color = if(playback.state.live) Pink else White.copy(alpha = .55f), style = timeStyle)
-            if(!live) PlayerQualityLabel(mediaId)
-            Text(if(playback.state.live) LIVE_SEEK_EXPLANATION else "−${playerClock((duration - position.toLong()).coerceAtLeast(0))}",
-                color = White.copy(alpha = .55f), style = timeStyle)
+            Text(if(live) string(R.string.live) else elapsed, color = if(live) Pink else White.copy(alpha = .55f), style = ClockStyle)
+            if(!live) Box(Modifier.weight(1f).padding(horizontal = RiffSpace.item), contentAlignment = Alignment.Center) {
+                lyricAtThumb?.let { Text(it, color = White, style = ClockStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("seek_lyric").semantics { liveRegion = LiveRegionMode.Polite; contentDescription = string(R.string.seek_lyric_at, it) }) }
+                    ?: PlayerQualityLabel(mediaId)
+            }
+            Text(if(live) LIVE_SEEK_EXPLANATION else "−$remaining", color = White.copy(alpha = .55f), style = ClockStyle)
         }
     }
+}
+
+/** The seek bar alone: the one part of the player that reads the position on every tick. */
+@Composable
+private fun SeekSlider(playback: PlaybackGateway, live: Boolean, dragging: Boolean, preview: Float, duration: Long, enabled: Boolean,
+    description: String, onDrag: (Float) -> Unit, onRelease: () -> Unit, loaded: () -> Float) {
+    val position = if(live) 0f else if (dragging) preview else playback.positionMs
+        .coerceIn(0L, duration).toFloat()
+    ThinSlider(value=position.coerceIn(0f,duration.toFloat()), onValueChange=onDrag, onValueChangeFinished=onRelease,
+        valueRange=0f..duration.toFloat(), enabled=enabled, loaded=loaded,
+        // Said as a time, not as a percentage; a live stream says why it cannot be moved.
+        modifier=Modifier.fillMaxWidth().testTag("playback_seek").semantics {
+            contentDescription=string(R.string.position)
+            stateDescription=description
+        })
 }
 
 @Composable
@@ -197,12 +223,12 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     onQueue: () -> Unit, onLibrary: () -> Unit, onEqualizer: () -> Unit = {},
     onLyrics: () -> Unit, onArtist: () -> Unit, onAlbum: () -> Unit, onFailureAction: (FailureAction) -> Unit,
     onNotice: (String) -> Unit) {
-    val state = playback.state
+    val state by remember(playback) { derivedStateOf { playback.state.forPanel() } }
     val songTransition=rememberSongPresentationTransition(state)
     val artworkColor=rememberArtworkColorState(state.artworkUrl)
     val context = LocalContext.current
     val motion = LocalMotionPolicy.current
-    val hasQueue = state.queue.size > 1
+    val hasQueue by remember(playback) { derivedStateOf { playback.state.queue.size > 1 } }
     val scope=rememberCoroutineScope()
     val videoId=state.mediaId.removePrefix("yt:")
     val favorite=provider.songLikes[videoId] == true
@@ -345,7 +371,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         dragX = 0f
                     }, onDragCancel = { dragX = 0f })
                 }.doubleTapSeek(!state.live && renderer != 2 && itemId == state.mediaId, seekNudge, playback, state.durationMs)) {
-                    if(renderer==2) InlineYouTubeVideo(playback,videoId,Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
+                    if(renderer==2) InlineYouTubeVideo(playback,itemId.removePrefix("yt:"),Modifier.fillMaxSize()) else if(renderer==1) NativeSongVideo(playback,Modifier.fillMaxSize()) else PlayerArtwork(itemArtwork ?: providerArtworkUrl(itemId.removePrefix("yt:")),
                         Modifier.fillMaxSize().sharedBounds(rememberSharedContentState("queue-art"),queueVisibility))
                     SeekNudgeOverlay(seekNudge)
                 }
@@ -360,11 +386,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 IconButton(onClick = hapticClick(onClose),enabled=!queueOpen, modifier = Modifier.testTag("player_close")) {
                     OverPictureIcon(Icons.Rounded.Close, string(R.string.close_player))
                 }
-                Box(Modifier.weight(1f)) {
-                    Text(string(R.string.now_playing), color = overPictureInk(lightPicture), fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp, maxLines = 1,
-                        style = TextStyle(shadow = overPictureShadow(lightPicture)))
-                }
+                // No "NOW PLAYING" heading beside the close button (owner, 13 Nov).
+                Spacer(Modifier.weight(1f))
             }
             }
         }
@@ -435,7 +458,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                         tint = White, modifier = Modifier.size(RiffPlayer.circleIcon))
                 }
                 PlayerActionMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }, anchorBounds=moreAnchor) {
-                    if(state.source=="YouTube Music") DownloadSongAction(providerTrack(),onNotice,onDismiss={moreExpanded=false})
+                    if(state.source=="YouTube Music") DownloadSongAction(providerTrack(),onNotice,onDismiss={moreExpanded=false},scope=scope)
+                    ContinueOnLaptopAction(onNotice) {moreExpanded=false}
                     // Encore keys a play by its media id, so a file on the phone has a history too; live radio has none.
                     if(!state.live) EncoreHistoryAction(EncoreKind.SONG,state.mediaId,state.title) {moreExpanded=false}
                     // Owner, 9 November 2026: the star, the queue and the library have their own buttons; one Share asks
@@ -466,7 +490,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 PlayerActionMenu(expanded = toolsExpanded, onDismissRequest = { toolsExpanded = false }, anchorBounds = moreAnchor,
                     paneTitle = string(R.string.playback_tools)) {
                     editionPlayerOptions(listOf("Sleep timer", "Playback speed", singOption(state), "Equalizer")).forEach { option ->
-                        SongActionItem(if(option=="Sleep timer" && state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
+                        SongActionItem(if(option=="Sleep timer" && playback.state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(playback.state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
                             toolsExpanded = false
                             when (option) {
                                 "Sleep timer" -> sleepTimerVisible=true
@@ -481,39 +505,10 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
         }
         if(preferences.playerLyricLine && !state.live && !state.video && fontScale < 1.5f)
             PlayerLyricLine(playback, provider, visible = interactive && !queueOpen, onLyrics = onLyrics)
-        SeekControl(playback, state.mediaId, state.durationMs)
-        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = transportAlpha() },
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically) {
-            TransportButton(RoundedTransportIcons.Shuffle,
-                if (state.shuffle) string(R.string.shuffle_on) else string(R.string.shuffle_off), playback::toggleShuffle,
-                modifier = Modifier.testTag("playback_shuffle"), active = state.shuffle,
-                enabled = hasQueue, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true, cue = HapticCue.Spin)
-            TransportButton(Icons.Rounded.FastRewind, string(R.string.previous_track), playback::previous,
-                // Q18-063: Previous starts a song on its own again, so it is never greyed while a song is loaded.
-                modifier = Modifier.testTag("playback_previous"), enabled = state.mediaId.isNotEmpty(),
-                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.SkipBack)
-            TransportButton(if (state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                if (state.playing) string(R.string.pause) else string(R.string.play), playback::toggle,
-                modifier = Modifier.testTag("playback_toggle")
-                    .graphicsLayer { alpha = sharedContentAlpha() }
-                    .onGloballyPositioned {
-                        onMorphElementBounds("play", it) },
-                diameter = RiffPlayer.play, iconSize = RiffPlayer.playIcon, cue = if (state.playing) HapticCue.Pause else HapticCue.Play)
-            TransportButton(Icons.Rounded.FastForward, string(R.string.next_track), playback::next,
-                modifier = Modifier.testTag("playback_next")
-                    .graphicsLayer { alpha = sharedContentAlpha() }
-                    .onGloballyPositioned {
-                        onMorphElementBounds("next", it) }, enabled = hasQueue,
-                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.Skip)
-            TransportButton(if (state.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat,
-                when (state.repeat) { 1 -> string(R.string.repeat_one); 2 -> string(R.string.repeat_all); else -> string(R.string.repeat_off) },
-                playback::cycleRepeat, modifier = Modifier.testTag("playback_repeat"),
-                active = state.repeat != 0, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true)
-        }
+        SeekControl(playback, state.mediaId, state.durationMs, rememberSeekLyrics(state, provider))
+        PlayerTransport(playback, hasQueue, transportAlpha, sharedContentAlpha, onMorphElementBounds)
         AudioOutputControls(onLyrics = onLyrics, onQueue = onQueue)
-        if(state.sleepDeadlineMs>0) SleepTimerCountdown(state.sleepDeadlineMs) {uiHaptic();sleepTimerVisible=true}
-        PlaybackProblem(state.notice, state.error, state.playback.failure, onFailureAction)
+        PlayerStatus(playback, { uiHaptic(); sleepTimerVisible = true }, onFailureAction)
         }
     }
     }
@@ -535,6 +530,61 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
  * What recovery tells the user (Q07): a notice while it waits for a connection, or a failure with
  * what can be done about it. Waiting is not a failure: Pause ends it, and nothing else needs doing.
  */
+
+/** The transport row (3.4.3): it reads only shuffle, repeat, play state and whether a song is loaded. */
+@Composable
+private fun PlayerTransport(playback: PlaybackGateway, hasQueue: Boolean, transportAlpha: () -> Float, sharedContentAlpha: () -> Float,
+    onMorphElementBounds: (String, androidx.compose.ui.layout.LayoutCoordinates) -> Unit) {
+    val t by remember(playback) { derivedStateOf { playback.state.let { TransportView(it.shuffle, it.playing, it.repeat, it.mediaId.isNotEmpty()) } } }
+        Row(Modifier.fillMaxWidth().graphicsLayer { alpha = transportAlpha() },
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            TransportButton(RoundedTransportIcons.Shuffle,
+                if (t.shuffle) string(R.string.shuffle_on) else string(R.string.shuffle_off), playback::toggleShuffle,
+                modifier = Modifier.testTag("playback_shuffle"), active = t.shuffle,
+                enabled = hasQueue, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true, cue = HapticCue.Spin)
+            TransportButton(Icons.Rounded.FastRewind, string(R.string.previous_track), playback::previous,
+                // Q18-063: Previous starts a song on its own again, so it is never greyed while a song is loaded.
+                modifier = Modifier.testTag("playback_previous"), enabled = t.loaded,
+                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.SkipBack)
+            TransportButton(if (t.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                if (t.playing) string(R.string.pause) else string(R.string.play), playback::toggle,
+                modifier = Modifier.testTag("playback_toggle")
+                    .graphicsLayer { alpha = sharedContentAlpha() }
+                    .onGloballyPositioned {
+                        onMorphElementBounds("play", it) },
+                diameter = RiffPlayer.play, iconSize = RiffPlayer.playIcon, cue = if (t.playing) HapticCue.Pause else HapticCue.Play)
+            TransportButton(Icons.Rounded.FastForward, string(R.string.next_track), playback::next,
+                modifier = Modifier.testTag("playback_next")
+                    .graphicsLayer { alpha = sharedContentAlpha() }
+                    .onGloballyPositioned {
+                        onMorphElementBounds("next", it) }, enabled = hasQueue,
+                diameter = RiffPlayer.skip, iconSize = RiffPlayer.skipIcon, cue = HapticCue.Skip)
+            TransportButton(if (t.repeat == 1) RoundedTransportIcons.RepeatOne else RoundedTransportIcons.Repeat,
+                when (t.repeat) { 1 -> string(R.string.repeat_one); 2 -> string(R.string.repeat_all); else -> string(R.string.repeat_off) },
+                playback::cycleRepeat, modifier = Modifier.testTag("playback_repeat"),
+                active = t.repeat != 0, diameter = RiffPlayer.toggle, iconSize = RiffPlayer.toggleIcon, toggle = true)
+        }
+}
+
+private data class TransportView(val shuffle: Boolean, val playing: Boolean, val repeat: Int, val loaded: Boolean)
+
+/** The sleep-timer countdown and what went wrong, each read here alone (3.4.3). */
+@Composable
+private fun PlayerStatus(playback: PlaybackGateway, onSleepTimer: () -> Unit, onFailureAction: (FailureAction) -> Unit) {
+    val sleep by remember(playback) { derivedStateOf { playback.state.sleepDeadlineMs } }
+    val problem by remember(playback) { derivedStateOf { playback.state.let { Triple(it.notice, it.error, it.playback.failure) } } }
+    if(sleep>0) SleepTimerCountdown(sleep, onSleepTimer)
+    PlaybackProblem(problem.first, problem.second, problem.third, onFailureAction)
+}
+
+/**
+ * What NowPlayingPanel's own body shows (3.4.3): the fields its children read for themselves (transport, sleep timer,
+ * problems, the queue) are left at their defaults, so a change to them does not recompose the panel.
+ */
+private fun PlaybackUiState.forPanel() = copy(playing = false, wantsPlayback = false, positionMs = 0, shuffle = false,
+    repeat = 0, sleepDeadlineMs = 0, error = null, notice = null, queue = emptyList(), index = 0, playback = PlaybackState())
+
 @Composable
 internal fun PlaybackProblem(notice: String?, error: String?, failure: PlaybackFailure?, onAction: (FailureAction) -> Unit) {
     Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {

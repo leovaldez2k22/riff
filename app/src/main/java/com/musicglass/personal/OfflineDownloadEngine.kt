@@ -31,6 +31,7 @@ internal fun interface AudioAssembler {
 @OptIn(ExperimentalSabrApi::class)
 internal object OfflineDownloadEngine {
     private val gate=Mutex()
+    @Volatile private var manualWaiting=false
     /** Not failures of the download: they say who must stop. Never swallowed by a step's own error handling. */
     private sealed class Control(reason:String):RuntimeException(reason)
     /** The whole run ends: the account changed, or Smart Downloads may no longer run. The song in hand waits again. */
@@ -53,8 +54,13 @@ internal object OfflineDownloadEngine {
     suspend fun run(context:Context,automatic:Boolean,
         dependencies:RuntimeDependencies=AppContainer.get(context).runtime,progress:(String)->Unit):Boolean=withContext(dependencies.dispatchers.io) {
         val store=OfflineMusicStore.get(context)
+        // Interrupted downloads are put back in the queue first; nothing is picked from a list not yet checked.
+        store.awaitReady()
         if(automatic && !automaticConditionsAllowed(context,store,dependencies)) return@withContext false
-        if(!gate.tryLock()) return@withContext false
+        if(automatic) { if(!gate.tryLock()) return@withContext false } else {
+            manualWaiting=true
+            try { gate.lock() } finally { manualWaiting=false }
+        }
         var ownedProvider:YouTubeMusicProvider?=null
         var engineResource:io.ktor.client.engine.HttpClientEngine?=null
         var clientResource:HttpClient?=null
@@ -79,6 +85,7 @@ internal object OfflineDownloadEngine {
             if(jobs.isEmpty()) break
             var stopped=false
             for(job in jobs) {
+                if(automatic && manualWaiting) {stopped=true;break}
                 when(song(context,automatic,dependencies,progress,store,process,scope,owner,{provider},resolver,http,events,::space,job)) {
                     SongOutcome.Next -> {}
                     SongOutcome.Stopped -> {stopped=true;break}
@@ -166,9 +173,10 @@ internal object OfflineDownloadEngine {
                                 }
                             } else {
                                 val length=stream.contentLength?.takeIf {it>0} ?: throw Stop(DownloadFailure.Unavailable)
+                                val chunkBytes=if(stream.boundedRange) streamRangeBytes(android.net.Uri.parse(stream.url)).coerceAtMost(STREAM_RANGE_BYTES) else length
                                 while(bytes<length) {
                                     checkState();ensureActive()
-                                    val end=if(stream.boundedRange) minOf(bytes+1_048_576-1,length-1) else length-1
+                                    val end=if(stream.boundedRange) minOf(bytes+chunkBytes-1,length-1) else length-1
                                     val url=if(stream.boundedRange) stream.url.toHttpUrl().newBuilder().setQueryParameter("range","$bytes-$end").build() else stream.url.toHttpUrl()
                                     val request=Request.Builder().url(url).apply {stream.headers.forEach {(k,v)->header(k,v)};if(bytes>0 && !stream.boundedRange) header("Range","bytes=$bytes-")}.build()
                                     dependencies.httpCalls.newCall(request).execute().use {response->
@@ -249,6 +257,8 @@ internal object OfflineDownloadEngine {
                 catch(_:Exception) {File(dir,"lyrics.part").delete();advance("lyrics" to "failed")}
             }
             checkState();advance("state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+            // Cache reduction, rule 5: the download is played instead of the stream, so its cached copy goes.
+            cleanCacheLater(context,"downloaded") {CacheRules.ofSongs(it,scope,setOf(id))}
         } catch(e:CancellationException) {
             // The job or the service was stopped. The song waits; what was committed stays.
             store.updateDownload(scope,id,generation,"state" to DownloadState.Queued.db)
@@ -269,7 +279,8 @@ internal object OfflineDownloadEngine {
             events.append("download_failed phase=$phase kind=${error::class.simpleName} failure=${failure.wire}")
             BundleValidator.sweep(dir)
             // Audio that was committed is a finished download even if a later step threw.
-            if(store.audio(scope,id)!=null) store.updateDownload(scope,id,generation,"state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+            if(store.audio(scope,id)!=null) {store.updateDownload(scope,id,generation,"state" to DownloadState.Complete.db,"error" to "","failures" to 0)
+                cleanCacheLater(context,"downloaded") {CacheRules.ofSongs(it,scope,setOf(id))}}
             else store.failDownload(scope,id,generation,failure)
         }
         return SongOutcome.Next
@@ -299,7 +310,7 @@ internal object OfflineDownloadEngine {
             if(row.status==DownloadState.Failed && row.failures>=DOWNLOAD_AUTOMATIC_RETRIES) continue
             val estimate=candidate.durationMs*320_000/8000
             if(NetworkStoragePolicy.admit(estimated,estimate,store.budgetBytes,available,stats.totalBytes)==NetworkStoragePolicy.Verdict.Fits) {
-                if(row.status?.pending!=true && row.status!=DownloadState.Failed) store.enqueue(row.track,false)
+                if(row.status?.pending!=true && row.status!=DownloadState.Failed) store.enqueue(row.track,false,scope=scope)
                 store.update(scope,candidate.id,"priority" to (250-index));estimated+=estimate;available-=estimate
             }
         }

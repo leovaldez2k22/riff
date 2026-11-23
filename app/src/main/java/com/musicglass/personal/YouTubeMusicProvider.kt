@@ -10,13 +10,15 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.flow.StateFlow
 
 internal fun providerArtworkUrl(videoId: String): String? =
-    videoId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+    videoId.takeIf { it.matches(PLAYABLE_ID) }
         ?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
 
 internal data class ProviderTrack(val videoId: String, val title: String, val artist: String,
     val artworkUrl: String? = providerArtworkUrl(videoId),
     val artistId: String? = null, val albumId: String? = null, val album: String = "",
-    val isLive: Boolean = false, val isMusic: Boolean = true)
+    val isLive: Boolean = false, val isMusic: Boolean = true,
+    /** The row's stated length, when YouTube Music shows one (the queue's time left, 13 Nov). */
+    val durationMs: Long? = null)
 internal data class ProviderSearchPage(val tracks: List<ProviderTrack>, val nextToken: String?)
 internal data class ProviderHomeCard(val title: String, val subtitle: String,
     val artworkUrl: String?, val videoId: String? = null, val browseId: String? = null, val kind: CatalogKind = CatalogKind.Song,
@@ -162,6 +164,7 @@ internal class YouTubeMusicProvider(context: Context,
     override suspend fun resolve(request:StreamRequest)=streams.resolve(request)
     suspend fun invalidateAttestation()=streams.invalidateAttestation()
     fun invalidateStream(videoId:String)=streams.invalidateStream(videoId)
+    fun refuseClient(profile:String)=streams.refuseClient(profile)
     fun streamQualityName()=streams.streamQualityName()
     /** The app is on the screen again: get the next song ready to start quickly ([ProviderStreamResolver.warmUp]). */
     /** The playback service's part in coming back to the screen; null while there is no service. */

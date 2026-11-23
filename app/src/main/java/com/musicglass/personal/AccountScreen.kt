@@ -588,8 +588,11 @@ internal fun AccountScreen(model: ShellModel, provider: YouTubeMusicProvider,
             TextButton(onClick = {
                 confirmSignOut = false
                 scope.launch {
+                    val leaving = provider.storageScopeKey()
                     val result = sessions.transition("sign_out", AccountScope.Guest) { provider.signOut(); true }
                     if (result is SessionTransition.Committed) {
+                        // Cache reduction, rule 6: the account's cached songs go with it.
+                        if (leaving != UNVERIFIED_SCOPE_KEY && leaving != DEVICE_LOCAL_SCOPE_KEY) cleanCacheLater(context, "account") { CacheRules.ofScope(it, leaving) }
                         accounts.clear()
                         status = string(R.string.signed_out_on_this_phone_reconnect_whenever)
                         go(SignInPhase.Welcome)

@@ -59,12 +59,12 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
             if (!prefs.getBoolean("restore_offered", false) && transfer.inventory().sumOf { it.counts.total } == 0)
                 return@withLock BackupOutcome.Skipped
             val folder = folder()
-            val written = mutableSetOf<String>(); var failed = 0
+            val written = mutableSetOf<String>(); val failedNames = mutableSetOf<String>(); var failed = 0
             for (owner in transfer.inventory()) {
                 // The account's opaque key, the same after a reinstall, so its file is found again.
                 val name = backupFileName(owner.kind, if (owner.kind == OwnerKind.Provider) exportScopeDigest(app, owner.key) else null)
                 val outcome = transfer.export(setOf(owner.key), { folder.output(name) })
-                if (outcome is ExportOutcome.Done) written += name else failed++
+                if (outcome is ExportOutcome.Done) written += name else { failed++; failedNames += name }
             }
             // Q18-078: copies Android numbered ("riff-backup-phone (1)") while an earlier install's file held the name
             // go once the name itself is written, which the folder the user chose allows. Only a copy that a restore
@@ -80,12 +80,13 @@ internal class LocalBackup(context: Context, private val transfer: LocalDataTran
                 if (!mine.second && copy.first <= mine.first) try { folder.delete(name) } catch (_: IOException) {} catch (_: SecurityException) {}
             }
             // A mirror: what this install wrote for an owner whose data is gone is removed. A file waiting for its
-            // account, or one this install never wrote, is left alone.
+            // account, one whose export just failed, or one this install never wrote is left alone.
             val waitingNames = pendingFiles().mapTo(HashSet()) { it.name }
             val before = prefs.getStringSet("written", emptySet()).orEmpty()
-            (before - written - waitingNames).forEach { runCatching { folder.delete(it) } }
+            (before - written - failedNames - waitingNames).forEach { runCatching { folder.delete(it) } }
             val now = wallTime()
-            prefs.edit { putStringSet("written", written); if (failed == 0) putLong("last_at", now) }
+            val kept = written + (before intersect failedNames)
+            prefs.edit { putStringSet("written", kept); if (failed == 0) putLong("last_at", now) }
             if (failed == 0) lastBackupAt = now
             event("local_backup action=write files=${written.size} failed=$failed")
             if (failed == 0) BackupOutcome.Done(written.size) else BackupOutcome.Failed(failed)

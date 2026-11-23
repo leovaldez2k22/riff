@@ -48,7 +48,7 @@ private const val RETENTION_NAME = "music_collections.$RETENTION_KEY"
 
 // ---- the file
 
-private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+private val VIDEO_ID = PLAYABLE_ID
 private val PROVIDER_ID = Regex("[A-Za-z0-9_-]{1,64}")
 private val HIDDEN_KEY = Regex("[A-Za-z0-9_-]{1,128}")
 private val PHONE_LIST_ID = Regex("[A-Za-z0-9-]{1,64}")
@@ -608,6 +608,8 @@ internal class LocalDataTransfer(context: Context, private val db: LibraryStateD
         }
         store("never-play list", got.neverPlay.isNotEmpty()) {
             val count = neverPlay().addAll(got.neverPlay) ?: return@store false
+            // Cache reduction, rule 7: what the import blocks leaves the cache.
+            got.neverPlay.forEach { (scope, entries) -> cleanNeverPlay(app, scope, entries) }
             added = added.copy(neverPlay = count); present += got.neverPlay.values.sumOf { it.size } - count
             true
         }

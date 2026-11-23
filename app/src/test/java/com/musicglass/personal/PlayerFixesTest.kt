@@ -94,8 +94,8 @@ class PlayerFixesTest {
         val player = java.io.File(source, "NowPlaying.kt").readText()
         assertFalse(player.contains("scrimForControl"))
         assertTrue(player.contains("OverPictureIcon(Icons.Rounded.Close"))
-        // Feature 33: the heading's shadow follows the cover: the same deep shadow over a dark one, a light one over a light cover.
-        assertTrue(player.contains("TextStyle(shadow = overPictureShadow(lightPicture))"))
+        // Feature 33's heading is gone (owner, 13 Nov: no "NOW PLAYING"); the shadow still follows the cover elsewhere.
+        assertFalse(player.contains("R.string.now_playing"))
         assertEquals(RiffOverPicture.textShadow, overPictureShadow(light = false))
         val parts = java.io.File(source, "ScreenParts.kt").readText()
         assertFalse(parts.contains("scrimPatch"))
@@ -155,6 +155,37 @@ class PlayerFixesTest {
         }
         compose.onNodeWithTag("layer").performTouchInput { click(center) }
         compose.runOnIdle { assertEquals(1, below) }
+    }
+
+    @Test fun draggingTheMorphMovesTheCopiesWithoutRecomposingTheHost() {
+        // 5.2: progress is read in layout and drawing, so a drag re-places the copies but composes nothing again.
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val recording = RecordingGateway(track)
+        val gateway = java.lang.reflect.Proxy.newProxyInstance(PlaybackGateway::class.java.classLoader, arrayOf(PlaybackGateway::class.java)) { _, method, args ->
+            if (method.name == "getState") reads.incrementAndGet()
+            method.invoke(recording.gateway, *args.orEmpty())
+        } as PlaybackGateway
+        val p = ProviderWorld(context, true).also { world = it; it.route = { error("unscripted ${it.endpoint}") } }.provider
+        val progress = androidx.compose.runtime.mutableFloatStateOf(.3f)
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilitySettings provides AccessibilitySettings(context)) {
+                RiffTheme { PlayerMorphHost({ progress.floatValue }, ShellModel(), true, gateway, LocalCollections(context), 0f,
+                    null, emptyMap(), false, p, {}, { _, _ -> }, {}, {}, {}, {}) }
+            }
+        }
+        compose.waitForIdle()
+        fun titleTop() = compose.onNodeWithTag("morph_mini_title", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+        val before = titleTop()
+        val idle0 = reads.get(); for (step in 1..10) { progress.floatValue = .3f; compose.waitForIdle() }; val idle = reads.get() - idle0
+        val settledReads = reads.get()
+        for (step in 1..10) { progress.floatValue = .3f + step * .02f; compose.waitForIdle() }
+        assertTrue("the copy moved: $before to ${titleTop()}", kotlin.math.abs(titleTop() - before) > 1f)
+        // Before 5.2 these ten frames read the playback state 92 times: the host and the whole player composed again
+        // every frame. Now the player composes at most twice over the drag (its own thresholds): six reads each time in
+        // Riff, nine in Riff+ (its extra player rows read the state too). Once a frame would be ten times that.
+        val perComposition = if (Edition.plus) 9 else 6
+        assertEquals("standing still composes nothing", 0, idle)
+        assertTrue("the drag recomposed per frame: ${reads.get() - settledReads} reads", reads.get() - settledReads <= 2 * perComposition)
     }
 
     @Test fun theFlyingCopiesHaveArrivedWheneverTheRealElementsShow() {

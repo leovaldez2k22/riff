@@ -1,6 +1,6 @@
 """Score Riff's beat tracker against reference marks on an Automix test set (engine report 6.1).
 
-Usage: python scripts/automix/score_beats.py <set.json> <pcm folder> <marks.json> <report.md> [estimate.json]
+Usage: python scripts/automix/score_beats.py <set.json> <pcm folder> <marks.json> <report.md> [estimate.json] [--confidence]
 
 Reads windows.json and riff-beats.json from the pcm folder (extract_windows.py, AutomixSetEvaluation) and the
 reference marks (mark_beats.py). [estimate.json] scores another tracker's rows instead (mark_windows.py). Each song's head (first 30 s) and tail (last 45 s) is scored on its own:
@@ -8,6 +8,8 @@ reference marks (mark_beats.py). [estimate.json] scores another tracker's rows i
 - tempo Acc2: Acc1, also allowing x2, x1/2, x3, x1/3;
 - beat and downbeat F-measure: a mark matched one to one within 70 ms.
 A window whose reference has fewer than 8 beats counts as "no beat": Riff should not be sure of one there.
+--confidence (Automix plan 0.3) adds how often the estimate is right at or above each confidence, for the beat and
+the downbeat, and where the planner's five gates sit on that table.
 """
 import json
 import os
@@ -17,7 +19,7 @@ import sys
 TOLERANCE_S = 0.070
 HEAD_S, TAIL_S = 30.0, 45.0
 # SmartTransition's gate for moving a blend onto the beat.
-BEAT_SURE, DOWNBEAT_SURE = 0.35, 0.30
+BEAT_SURE, DOWNBEAT_SURE = 0.84, 0.58  # Automix plan 2.2
 
 
 def f_measure(reference, estimate):
@@ -42,7 +44,17 @@ def tempo_match(reference_bpm, bpm, factors=(1.0,)):
     return any(abs(bpm - reference_bpm * f) <= 0.04 * reference_bpm * f for f in factors)
 
 
-def main(set_path, pcm, marks_path, report_path, estimate=None):
+# The planner's gates (SmartTransition.kt) and which confidence each reads.
+GATES = (("BEAT_CONFIDENCE (the blend moves onto the beat)", "confidence", 0.84),
+         ("DOWNBEAT_CONFIDENCE (the incoming song enters on its downbeat)", "downbeat_confidence", 0.58),
+         ("PHRASE_DOWNBEAT_CONFIDENCE (phrase lines; echo-out)", "downbeat_confidence", 0.58),
+         ("SWAP_DOWNBEAT_CONFIDENCE (the bass swap on a downbeat)", "downbeat_confidence", 0.58),
+         ("HARD_SWAP_CONFIDENCE (a hard swap)", "downbeat_confidence", 0.70))
+BEAT_RIGHT = lambda r: r["acc1"] and r["beat_f"] >= 0.85
+DOWN_RIGHT = lambda r: r["down_f"] >= 0.70
+
+
+def main(set_path, pcm, marks_path, report_path, estimate=None, confidence=False):
     songs = json.load(open(set_path, encoding="utf-8"))
     windows = {w["n"]: w for w in json.load(open(os.path.join(pcm, "windows.json"), encoding="utf-8"))}
     marks = {m["n"]: m for m in json.load(open(marks_path, encoding="utf-8"))}
@@ -69,6 +81,8 @@ def main(set_path, pcm, marks_path, report_path, estimate=None):
                            acc2=r.get("bpm") is not None and tempo_match(ref_bpm, r["bpm"], (1, 2, .5, 3, 1 / 3)))
             rows.append(row)
     write_report(rows, report_path)
+    if confidence:
+        open(report_path, "a", encoding="utf-8").write(confidence_tables(rows))
     json.dump(rows, open(os.path.splitext(report_path)[0] + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
@@ -106,6 +120,29 @@ def write_report(rows, path):
     open(path, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 
 
+def precision(rows, key, at, right):
+    chosen = [r for r in rows if not r["beat_free"] and r[key] >= at]
+    return len(chosen), (sum(1 for r in chosen if right(r)) / len(chosen) if chosen else float("nan"))
+
+
+def confidence_tables(rows):
+    lines = ["", "## Precision against confidence (Automix plan 0.3)", "",
+             "Right, for a beat: tempo Acc1 and beat F >= 0.85. For a downbeat: downbeat F >= 0.70. Each row: the windows",
+             "whose confidence is at or above the threshold, and the share of them that are right.", "",
+             "| Threshold | Beat: windows | Beat: right | Downbeat: windows | Downbeat: right |", "|---|---|---|---|---|"]
+    for t in [x / 100 for x in range(0, 100, 5)] + [0.97, 0.99]:
+        bn, bp = precision(rows, "confidence", t, BEAT_RIGHT)
+        dn, dp = precision(rows, "downbeat_confidence", t, DOWN_RIGHT)
+        lines.append(f"| {t:.2f} | {bn} | {bp:.0%} | {dn} | {dp:.0%} |")
+    lines += ["", "| Gate | Reads | Today | Windows passing | Right among them | Lowest threshold for 90 % right |", "|---|---|---|---|---|---|"]
+    for name, key, today in GATES:
+        right = BEAT_RIGHT if key == "confidence" else DOWN_RIGHT
+        n, p = precision(rows, key, today, right)
+        lowest = next((t / 100 for t in range(0, 100) if precision(rows, key, t / 100, right)[1] >= 0.9), None)
+        lines.append(f"| {name} | {key} | {today:.2f} | {n} | {p:.0%} | {'none below 1.00' if lowest is None else f'{lowest:.2f}'} |")
+    return chr(10).join(lines) + chr(10)
+
+
 def fmt(bpm):
     return "-" if bpm is None else f"{bpm:.1f}"
 
@@ -115,4 +152,6 @@ def yes(flag):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:6])
+    flags = [a for a in sys.argv[1:] if a.startswith("--")]
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(*args[:5], confidence="--confidence" in flags)

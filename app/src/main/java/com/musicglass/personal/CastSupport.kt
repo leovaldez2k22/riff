@@ -20,7 +20,10 @@ import com.google.android.gms.cast.framework.media.CastMediaOptions
 import com.google.android.gms.common.images.WebImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONObject
 
 /*
@@ -115,14 +118,29 @@ internal class CastSync(
     private val events: (String) -> Unit,
     private val refused: (MediaItem) -> Unit,
 ) : CastPlayer.TransferCallback {
-    var remote: RemoteCastPlayer? = null
-        set(value) { field?.removeListener(remoteListener); field = value; value?.addListener(remoteListener) }
+    var remote: Player? = null
+        set(value) { field?.removeListener(remoteListener); field = value; pendingTopUp = false; value?.addListener(remoteListener) }
     /** True while a speaker plays. */
     var casting = false; private set
     /** Whether the listener wants the speaker playing; read when a load finishes, so a later press wins. */
     private var wantPlay = false
     private var load: Job? = null
     private var ahead: Job? = null
+    /** Waiting for an async [RemoteCastPlayer.removeMediaItems] to shrink the speaker queue before topping up. */
+    private var pendingTopUp = false
+    /** Bumped when the queue's owner changes (main thread only): a resolution from before never reaches the speaker. */
+    private var generation = 0
+
+    /**
+     * The account is switching: nothing resolved for the outgoing owner may reach the speaker, and the speaker stops
+     * playing the outgoing owner's songs. Casting itself carries on; the next queue is sent as usual.
+     */
+    fun ownerChanged() {
+        generation++
+        pendingTopUp = false
+        load?.cancel(); ahead?.cancel()
+        if (casting) remote?.let { it.stop(); it.clearMediaItems() }
+    }
 
     override fun transferState(source: Player, target: Player) {
         when {
@@ -132,7 +150,7 @@ internal class CastSync(
         }
     }
 
-    private fun start(source: Player) {
+    internal fun start(source: Player) {
         wantPlay = source.playWhenReady
         val index = source.currentMediaItemIndex; val position = source.currentPosition
         source.pause()
@@ -145,7 +163,7 @@ internal class CastSync(
 
     private fun stop(source: Player, target: Player) {
         val entry = source.currentMediaItem?.entryId().orEmpty(); val position = source.currentPosition; val play = source.playWhenReady
-        casting = false; load?.cancel(); ahead?.cancel()
+        casting = false; pendingTopUp = false; load?.cancel(); ahead?.cancel()
         val index = nearestEntry(entries(target), entry, target.currentMediaItemIndex)
         events("cast_ended found=${index >= 0} playing=$play")
         if (index >= 0) target.seekTo(index, position)
@@ -160,43 +178,67 @@ internal class CastSync(
         is CastSource.Refused -> { events("cast_refused reason=${source.reason}"); null }
     }
 
-    /** Replaces what the speaker holds with the phone's queue from [from], starting at [position] in that song. */
+    /**
+     * Replaces what the speaker holds with the phone's queue from [from], starting at [position] in that song. Only the
+     * song to play (or the first playable one after it) is resolved before the speaker starts (4.3.1); [topUp] adds the
+     * following songs behind it.
+     */
     private fun send(from: Int, position: Long) {
+        pendingTopUp = false
         load?.cancel(); ahead?.cancel()
+        val mine = generation
         load = scope.launch {
             val player = local() ?: return@launch
-            val items = ArrayList<MediaItem>()
-            var index = from; var start = 0L
-            while (items.size <= CAST_AHEAD && index in 0 until player.mediaItemCount) {
+            var index = from; var first: MediaItem? = null
+            while (first == null && index in 0 until player.mediaItemCount) {
                 val item = player.getMediaItemAt(index)
-                val ready = forSpeaker(item)
-                if (ready != null) { if (items.isEmpty() && index == from) start = position; items += ready }
-                else if (items.isEmpty()) refused(item)
-                index++
+                first = forSpeaker(item)
+                // A resolution cut short by the switch is not a song the speaker refused.
+                if (mine != generation) return@launch
+                if (first == null) { refused(item); index++ }
             }
             val speaker = remote ?: return@launch
-            if (!casting) return@launch
-            if (items.isEmpty()) { speaker.stop(); return@launch }
-            speaker.setMediaItems(items, 0, start)
+            if (!casting || mine != generation) return@launch
+            if (first == null) { speaker.stop(); return@launch }
+            // A song skipped to in place of a refused one starts at its beginning.
+            speaker.setMediaItems(listOf(first), 0, if (index == from) position else 0L)
             speaker.prepare()
             speaker.playWhenReady = wantPlay
-        }
+        }.also { job -> load = job; job.invokeOnCompletion { cause -> if (cause == null) scope.launch { if (load === job) topUp() } } }
     }
 
-    /** Adds the phone's next songs after the speaker's last one, up to [CAST_AHEAD] past the current. */
+    /**
+     * Adds the phone's next songs after the speaker's last one, up to [CAST_AHEAD] past the current. Up to two are
+     * looked up at once, and each is added as soon as the ones before it are, so one slow song holds back only those
+     * after it.
+     */
     private fun topUp() {
         if (ahead?.isActive == true || load?.isActive == true) return
         val speaker = remote ?: return
         val player = local() ?: return
         val count = speaker.mediaItemCount
+        if (pendingTopUp) {
+            if (count > speaker.currentMediaItemIndex + 1) return
+            pendingTopUp = false
+        }
         if (count == 0 || count - speaker.currentMediaItemIndex - 1 >= CAST_AHEAD) return
+        val wanted = CAST_AHEAD - (count - speaker.currentMediaItemIndex - 1)
         val last = nearestEntry(entries(player), speaker.getMediaItemAt(count - 1).entryId(), player.currentMediaItemIndex)
         if (last < 0) return
+        val mine = generation
         ahead = scope.launch {
-            val items = ArrayList<MediaItem>()
-            var index = last + 1
-            while (items.size < CAST_AHEAD && index < player.mediaItemCount) { forSpeaker(player.getMediaItemAt(index))?.let(items::add); index++ }
-            if (casting && items.isNotEmpty() && remote === speaker) speaker.addMediaItems(items)
+            val lookups = Semaphore(2)
+            var added = 0; var index = last + 1
+            while (added < wanted && index < player.mediaItemCount) {
+                val batch = (index until minOf(player.mediaItemCount, index + wanted - added)).map { player.getMediaItemAt(it) }
+                index += batch.size
+                val ready = batch.map { item -> async { lookups.withPermit { forSpeaker(item) } } }
+                for (song in ready) {
+                    val copy = song.await()
+                    if (mine != generation || !casting || remote !== speaker) return@launch
+                    if (copy != null) { speaker.addMediaItem(copy); added++ }
+                }
+            }
         }
     }
 
@@ -210,12 +252,21 @@ internal class CastSync(
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (!casting || reason != Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED || load?.isActive == true) return
-            // Songs after the current one changed: the speaker's are sent again.
+            // Songs after the current one changed: the speaker's are sent again once its async removal lands.
             val speaker = remote ?: return
             val next = speaker.currentMediaItemIndex + 1
             ahead?.cancel()
-            if (next < speaker.mediaItemCount) speaker.removeMediaItems(next, speaker.mediaItemCount)
-            topUp()
+            if (next < speaker.mediaItemCount) {
+                pendingTopUp = true
+                speaker.removeMediaItems(next, speaker.mediaItemCount)
+                if (pendingTopUp && speaker.mediaItemCount <= next) {
+                    pendingTopUp = false
+                    topUp()
+                }
+            } else {
+                pendingTopUp = false
+                topUp()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -234,6 +285,15 @@ internal class CastSync(
             // The phone follows the speaker, paused; its own transition then matches and sends nothing.
             if (index >= 0 && index != player.currentMediaItemIndex) player.seekTo(index, 0)
             topUp()
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (!casting || !pendingTopUp) return
+            val speaker = remote ?: return
+            if (speaker.mediaItemCount <= speaker.currentMediaItemIndex + 1) {
+                pendingTopUp = false
+                topUp()
+            }
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (casting) wantPlay = playWhenReady }

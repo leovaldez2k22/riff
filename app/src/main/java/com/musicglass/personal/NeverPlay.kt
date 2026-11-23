@@ -25,7 +25,7 @@ import kotlinx.serialization.json.*
  */
 internal data class NeverPlayEntry(val key: String, val artist: Boolean, val name: String = "", val at: Long = 0)
 
-private val SONG_KEY = Regex("[A-Za-z0-9_-]{11}")
+private val SONG_KEY = PLAYABLE_ID
 private val ARTIST_KEY = Regex("UC[A-Za-z0-9_-]{10,40}")
 internal const val NEVER_PLAY_LIMIT = 1000
 /** How many blocked entries in a row are passed over before playback stops with a reason. */
@@ -122,6 +122,7 @@ internal fun toggleNeverPlay(context: Context, playback: PlaybackGateway, entry:
         return
     }
     store.add(scope, entry.copy(at = System.currentTimeMillis())); uiHaptic(HapticCue.Remove)
+    cleanNeverPlay(context, scope, listOf(entry))
     val playing = playback.state
     val current = if (entry.artist) playing.artistId == entry.key else playing.mediaId == "yt:${entry.key}"
     if (current && playing.queue.size > 1) playback.next() else if (current) playback.pause()
@@ -144,7 +145,6 @@ internal fun neverPlayLabel(context: Context, entry: NeverPlayEntry): String =
 /** Settings → Library → Not interested: the never-play list of the current account, each with Undo. */
 internal fun LazyListScope.neverPlayItems(entries: List<NeverPlayEntry>, onRemove: (NeverPlayEntry) -> Unit) {
     item { Text(string(R.string.never_play_heading), color = White, fontSize = RiffType.heading, modifier = Modifier.padding(top = RiffSpace.section).testTag("never_play_heading")) }
-    item { Text(string(R.string.never_play_explained), color = Muted, fontSize = RiffType.detail) }
     if (entries.isEmpty()) item { Text(string(R.string.never_play_empty), color = Muted) }
     items(entries.asReversed(), key = { "never:${it.artist}:${it.key}" }) { entry ->
         Row(Modifier.fillMaxWidth().heightIn(min = RiffSpace.compactRow).testTag("never_play_row"), verticalAlignment = Alignment.CenterVertically) {

@@ -56,7 +56,7 @@ internal class OnsetBuilder(sampleRate: Int, private val channels: Int, private 
             // Averaging the frames that fall in one output sample: a plain low-pass before taking every nth.
             acc += mono / channels; accCount++
             position += 1.0
-            if (position >= step) { position -= step; push(acc / accCount); acc = 0f; accCount = 0 }
+            if (position >= step) { val avg = acc / accCount; acc = 0f; accCount = 0; while (position >= step) { position -= step; push(avg) } }
         }
     }
 
@@ -197,6 +197,3 @@ private fun movingAverage(values: FloatArray, width: Int): FloatArray {
     }
 }
 
-/** Two songs' tempos compared after folding by 2, 1/2, 3/2 and 2/3: how far apart they are (0.04 is 4 %). */
-internal fun tempoGap(a: Double, b: Double): Double =
-    listOf(1.0, 2.0, 0.5, 1.5, 2.0 / 3).minOf { abs(b / a * it - 1) }

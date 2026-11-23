@@ -36,7 +36,7 @@ internal fun pitchUnavailable(state: PlaybackUiState): Int? = when {
 /** Feature 23 (Riff+): −6 to +6 whole semitones for songs, apart from speed, for this session; Reset puts it back. */
 @Composable internal fun PitchSteps(playback: PlaybackGateway) {
     val state = playback.state
-    var steps by remember { mutableIntStateOf(pitchSteps(state.pitch)) }
+    var steps by remember(state.pitch) { mutableIntStateOf(pitchSteps(state.pitch)) }
     val blocked = pitchUnavailable(state)
     fun choose(value: Int) { steps = value.coerceIn(PITCH_MIN_STEPS, PITCH_MAX_STEPS); uiHaptic(HapticCue.Selection); playback.setPitchSteps(steps) }
     Column(Modifier.fillMaxWidth().padding(top = RiffSpace.item).testTag("pitch_control")) {
@@ -52,6 +52,5 @@ internal fun pitchUnavailable(state: PlaybackUiState): Int? = when {
                 Icon(Icons.Rounded.Add, string(R.string.pitch_up)) }
             TextButton({ choose(0) }, enabled = steps != 0, modifier = Modifier.testTag("pitch_reset")) { Text(string(R.string.pitch_reset)) }
         }
-        Text(string(R.string.pitch_help), color = Muted, fontSize = RiffType.detail)
     }
 }

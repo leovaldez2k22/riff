@@ -20,12 +20,26 @@ internal enum class CollectionSort(private val labelRes:Int) {
     Original(R.string.manual_ordering),Title(R.string.title),TitleDescending(R.string.title_z_a),Artist(R.string.artist),Newest(R.string.newest_first),Oldest(R.string.oldest_first),Album(R.string.album),TopVoted(R.string.top_voted);
     val label:String get()=string(labelRes)
 }
-private fun searchKey(text:String)=Normalizer.normalize(text,Normalizer.Form.NFKD).replace(Regex("\\p{M}+"),"").lowercase(Locale.ROOT)
+/**
+ * 5.3.2: a key per item that survives reordering and insertion: the item's own id, with "#2", "#3"... for a repeat,
+ * so a duplicate keeps its own row.
+ */
+internal fun <T> occurrenceKeys(items: List<T>, id: (T) -> String): List<String> {
+    val seen = HashMap<String, Int>()
+    return items.map { item -> val key = id(item); val n = (seen[key] ?: 0) + 1; seen[key] = n; if (n == 1) key else "$key#$n" }
+}
+// Compiled once (5.3.1), not per row.
+private val MARKS=Regex("\\p{M}+")
+private val SPACES=Regex("\\s+")
+private fun searchKey(text:String)=Normalizer.normalize(text,Normalizer.Form.NFKD).replace(MARKS,"").lowercase(Locale.ROOT)
 /** Indexes continue to refer to the full authored collection, even after searching and sorting. */
 internal fun <T> collectionView(rows:List<T>,query:String,sort:CollectionSort,title:(T)->String,artist:(T)->String,added:(T)->Long?={null},album:(T)->String={""}):List<IndexedValue<T>> {
-    val terms=searchKey(query).split(Regex("\\s+")).filter {it.isNotBlank()}
-    val filtered=rows.withIndex().filter {row->val text=searchKey(title(row.value)+" "+artist(row.value));terms.all(text::contains)}
-    val collator=Collator.getInstance().apply {strength=Collator.PRIMARY}
+    // 5.3.1: an empty search normalizes nothing, and authored order returns before any comparator or collator exists.
+    val terms=if(query.isBlank()) emptyList() else searchKey(query).split(SPACES).filter {it.isNotBlank()}
+    val filtered=if(terms.isEmpty()) rows.withIndex().toList()
+        else rows.withIndex().filter {row->val text=searchKey(title(row.value)+" "+artist(row.value));terms.all(text::contains)}
+    if(sort==CollectionSort.Original || sort==CollectionSort.TopVoted) return filtered
+    val collator by lazy {Collator.getInstance().apply {strength=Collator.PRIMARY}}
     val titleOrder=Comparator<IndexedValue<T>> {a,b->collator.compare(title(a.value),title(b.value))}
     return when(sort) {
         CollectionSort.Original,CollectionSort.TopVoted->filtered

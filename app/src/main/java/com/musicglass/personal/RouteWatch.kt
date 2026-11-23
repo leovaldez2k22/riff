@@ -59,13 +59,35 @@ internal class RouteResume(private val windowMs: Long = BT_RESUME_WINDOW_MS) {
     }
 }
 
-internal fun shouldPauseOnMute(enabled: Boolean, playing: Boolean, local: Boolean, volume: Int) = enabled && playing && local && volume <= 0
+/**
+ * The volume was just turned down to nothing ([previous] above 0, [volume] 0). The watcher hears every system setting,
+ * so a change elsewhere (the screen dimming) while music already plays muted must not pause it (13 Nov, phone check).
+ */
+internal fun shouldPauseOnMute(enabled: Boolean, playing: Boolean, local: Boolean, volume: Int, previous: Int) =
+    enabled && playing && local && volume <= 0 && previous > 0
 /** Only music the mute paused comes back, on this phone, and only while it is still paused. */
 internal fun shouldResumeOnUnmute(enabled: Boolean, mutePaused: Boolean, playWhenReady: Boolean, local: Boolean, volume: Int) =
     enabled && mutePaused && !playWhenReady && local && volume > 0
 
 private val BLUETOOTH_OUTPUTS = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
     AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER)
+
+/** Bluetooth outputs music plays through (not the call profile). */
+private val BLUETOOTH_MEDIA = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,
+    AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HEARING_AID)
+internal fun bluetoothMedia(outputTypes: Collection<Int>) = outputTypes.any { it in BLUETOOTH_MEDIA }
+
+/**
+ * Automix 3.4 (owner, 22 Nov): whether music plays over Bluetooth now. Android 13 and later say where media goes;
+ * on Android 12 a connected Bluetooth media output is where it goes.
+ */
+internal fun mediaOnBluetooth(context: Context): Boolean = runCatching {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return false
+    val types = if (android.os.Build.VERSION.SDK_INT >= 33)
+        audio.getAudioDevicesForAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build()).map { it.type }
+    else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+    bluetoothMedia(types)
+}.getOrDefault(false)
 
 /** One Bluetooth output, the same across its A2DP and call profiles; null for anything else. */
 internal fun bluetoothRouteKey(type: Int, sink: Boolean, name: String, address: String): String? =
@@ -77,7 +99,8 @@ private fun inCall(mode: Int) = mode == AudioManager.MODE_IN_CALL || mode == Aud
     mode == AudioManager.MODE_RINGTONE || mode == AudioManager.MODE_CALL_SCREENING
 
 /** The Android side: listens only while the service runs; [release] stops every callback. */
-internal class RouteWatch(context: Context, private val player: Player, private val events: PlaybackEventLog) {
+internal class RouteWatch(context: Context, private val player: Player, private val events: PlaybackEventLog,
+    private val isLocal: () -> Boolean = { player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL }) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(AUDIO_BOOST_PREFS, Context.MODE_PRIVATE)
     private val audioManager = app.getSystemService(AudioManager::class.java)
@@ -85,6 +108,8 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val resume = RouteResume()
     /** The mute paused the music; cleared when it plays again for any reason, a call, or [cancel]. */
     private var mutePaused = false
+    /** The music volume when the watcher last looked, so only a change to 0 counts as muting. */
+    private var lastLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
     private val settle = Runnable {
         if (player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0 && !player.playWhenReady) {
             events.append("bluetooth_resume"); player.play()
@@ -106,15 +131,16 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     private val modes = AudioManager.OnModeChangedListener { mode -> if (inCall(mode)) cancel() }
     private val volume = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
-            val local = player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_LOCAL
+            val local = isLocal()
             val enabled = prefs.getBoolean(MUTE_PAUSE_KEY, false)
             val level = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val previous = lastLevel; lastLevel = level
             if (mutePaused && level > 0) {
                 val back = shouldResumeOnUnmute(enabled, true, player.playWhenReady, local, level) &&
                     player.playbackState != Player.STATE_IDLE && player.mediaItemCount > 0
                 mutePaused = false
                 if (back) { events.append("unmute_resume"); player.play() }
-            } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level)) {
+            } else if (shouldPauseOnMute(enabled, player.isPlaying, local, level, previous)) {
                 events.append("mute_pause"); player.pause(); mutePaused = true
             }
         }

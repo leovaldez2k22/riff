@@ -44,7 +44,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -102,14 +101,20 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
     var outputBounds by remember { mutableStateOf<androidx.compose.ui.unit.IntRect?>(null) }
     val phoneOutputs: () -> Unit = {
         if (Build.VERSION.SDK_INT >= 34) router.showSystemOutputSwitcher()
-        else context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        else runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
     }
     val mediaAttributes = remember { AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build() }
-    LaunchedEffect(audio, router) {
-        while (true) {
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+    // The slider sets the volume itself while it is dragged; the observer then leaves it alone, so the thumb does not jump.
+    var dragging by remember { mutableStateOf(false) }
+    // Read once, then again only when the system says something changed (3.4.4): no binder calls on a timer while the
+    // player is open. Every listener is removed when the controls leave the screen.
+    DisposableEffect(audio, router, canCast) {
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val main = androidx.core.content.ContextCompat.getMainExecutor(context)
+        fun readVolume() { if (!dragging) volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC) }
+        fun readRoute() {
             val routed = if(Build.VERSION.SDK_INT>=33) runCatching {audio.getAudioDevicesForAttributes(mediaAttributes)}.getOrDefault(emptyList()) else emptyList()
             val route=router.systemController.selectedRoutes.firstOrNull()
             val device=routed.firstOrNull()
@@ -119,7 +124,29 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
             routeKind=outputKind(type,routeName)
             castName=if(canCast) castingTo(context) else null
             castName?.let {routeName=it;routeKind=OutputKind.Speaker}
-            delay(500)
+        }
+        val devices = object : android.media.AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = readRoute()
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = readRoute()
+        }
+        // The same observer, URI and thread as the service's RouteWatch, so both see volume keys alike.
+        val volumes = object : android.database.ContentObserver(handler) { override fun onChange(selfChange: Boolean) = readVolume() }
+        val routes = object : MediaRouter2.RouteCallback() { override fun onRoutesUpdated(routes: List<android.media.MediaRoute2Info>) = readRoute() }
+        val controls = object : MediaRouter2.ControllerCallback() { override fun onControllerUpdated(controller: MediaRouter2.RoutingController) = readRoute() }
+        val transfers = object : MediaRouter2.TransferCallback() {
+            override fun onTransfer(oldController: MediaRouter2.RoutingController, newController: MediaRouter2.RoutingController) = readRoute()
+        }
+        audio.registerAudioDeviceCallback(devices, handler)
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volumes)
+        // An empty, passive preference: told of changes the system already knows, without starting a scan.
+        router.registerRouteCallback(main, routes, android.media.RouteDiscoveryPreference.Builder(emptyList(), false).build())
+        router.registerControllerCallback(main, controls); router.registerTransferCallback(main, transfers)
+        val stopCast = if (canCast) watchCastSessions(context) { readRoute() } else null
+        readVolume(); readRoute()
+        onDispose {
+            audio.unregisterAudioDeviceCallback(devices); context.contentResolver.unregisterContentObserver(volumes)
+            router.unregisterRouteCallback(routes); router.unregisterControllerCallback(controls); router.unregisterTransferCallback(transfers)
+            stopCast?.invoke()
         }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -127,8 +154,8 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit) {
             Icon(if (volume == 0) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeDown,
                 contentDescription = null, tint = White.copy(alpha = .5f), modifier = Modifier.size(RiffPlayer.volumeIcon))
             ThinSlider(value = volume.toFloat().coerceIn(0f,maxVolume.toFloat()), idle = RiffPlayer.volumeIdle, dragged = RiffPlayer.volumeDragged,
-                onValueChange={ next -> volume=next.roundToInt().coerceIn(0,maxVolume)
-                    audio.setStreamVolume(AudioManager.STREAM_MUSIC,volume,0) },valueRange=0f..maxVolume.toFloat(),haptics=SliderHaptics.Volume,
+                onValueChange={ next -> dragging=true;volume=next.roundToInt().coerceIn(0,maxVolume)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC,volume,0) },onValueChangeFinished={dragging=false},valueRange=0f..maxVolume.toFloat(),haptics=SliderHaptics.Volume,
                 modifier=Modifier.weight(1f).padding(horizontal=8.dp).testTag("player_volume").semantics {
                     contentDescription=string(R.string.volume)
                     stateDescription=if(volume==0) string(R.string.muted) else "${volume*100/maxVolume.coerceAtLeast(1)} percent"

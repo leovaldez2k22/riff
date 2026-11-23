@@ -16,6 +16,7 @@ internal fun songQualityFrom(key: String?): SongQuality = SongQuality.entries.fi
 
 /** Read at resolution time so an already running song isn't interrupted by a settings change. */
 internal class DataSaverSettings(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.applicationContext.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE)
     var enabled by mutableStateOf(prefs.getBoolean("enabled", false)); private set
     fun updateEnabled(value: Boolean) {
@@ -33,6 +34,9 @@ internal class DataSaverSettings(context: Context) {
     fun updateNetworkQuality(metered: Boolean, value: SongQuality) {
         if (metered) meteredQuality = value else unmeteredQuality = value
         prefs.edit().putString(if (metered) SONG_QUALITY_METERED_KEY else SONG_QUALITY_UNMETERED_KEY, value.key).apply()
+        // Cache reduction, rule 6: songs kept at a quality no network uses any more go.
+        val inUse = cacheQualitiesInUse(unmeteredQuality, meteredQuality)
+        cleanCacheLater(app, "quality") { CacheRules.staleQuality(it, inUse) }
     }
 }
 

@@ -28,12 +28,12 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.ShuffleOn
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SlowMotionVideo
-import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Text
@@ -82,6 +82,13 @@ import kotlin.math.sin
     SettingsPage(model, bottom, string(R.string.settings_sound)) {
         bentoRows(
             { BlendTile(crossfade, length, { length = it }) },
+            {
+                // Automix plan 2.7: for the smart blends, which read each song's end and start.
+                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
+                        Icons.Rounded.Downloading, "settings_analyse_ahead")
+                }
+            },
             {
                 BentoBeside(
                     tall = { m -> BoostTile(audio, boostLevel, m) },
@@ -184,8 +191,6 @@ import kotlin.math.sin
         }) },
             modes.indexOf(crossfade.mode).coerceAtLeast(0), { crossfade.updateMode(modes[it]); if (!crossfade.enabled) crossfade.updateEnabled(true) },
             "settings_blend", tags = modes.map { "settings_blend_${it.wire}" })
-        Text(string(when (crossfade.mode) { BlendMode.Crossfade -> R.string.blend_plain_detail; BlendMode.Smart -> R.string.smart_crossfade_detail
-            else -> R.string.blend_automix_detail }), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.item))
         // The length is the plain crossfade's: Smart and Automix take theirs from each song (owner, 30 Oct).
         AnimatedVisibility(crossfade.mode == BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(Modifier.padding(top = RiffSpace.item)) {
@@ -211,7 +216,7 @@ import kotlin.math.sin
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SettingIcon(Icons.AutoMirrored.Rounded.VolumeUp, audio.enabled)
             Spacer(Modifier.weight(1f))
-            GlassSwitch(audio.enabled)
+            GlassSwitch(audio.enabled, onCheckedChange = audio::updateEnabled)
         }
         Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = RiffSpace.item), contentAlignment = Alignment.Center) {
             Canvas(Modifier.size(RiffSettings.dial)) {
@@ -229,16 +234,6 @@ import kotlin.math.sin
 }
 
 /** Look and feel: a piece of real glass at the top that follows the sliders, then the switches. */
-/** The phone has turned the glass down for heat or power saver: said here, so the glass switches do not look broken. */
-@Composable private fun GlassCutTile(text: String) {
-    BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Coral, tag = "settings_glass_cut") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-            SettingIcon(Icons.Rounded.Thermostat, on = true, tint = Coral)
-            Column(Modifier.weight(1f)) { BentoHelp(text) }
-        }
-    }
-}
-
 @Composable internal fun LookSection(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
     val preferences = LocalAccessibilitySettings.current
     SettingsPage(model, bottom, string(R.string.settings_look_and_feel)) {
@@ -246,12 +241,9 @@ import kotlin.math.sin
         if (Edition.appearance) item(key = "appearance") { Edition.AppearanceEntry(model) }
         bentoRows(
             {
-                val note = glassCutNote(android.os.Build.VERSION.SDK_INT, preferences.solidControls, LocalGlassStyle.current.quality)
-                Column(verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {
-                    GlassSampleTile()
-                    if (note != null) GlassCutTile(string(note))
-                }
+                GlassSampleTile()
             },
+            { BackgroundTile(preferences) },
             {
                 BentoSlider(string(R.string.glass_intensity), "${(preferences.glassIntensity * 100).toInt()}%", Icons.Rounded.Opacity) {
                     CapsuleSlider(preferences.glassIntensity, preferences::updateGlassIntensity, valueRange = 0f..1.5f,
@@ -314,7 +306,7 @@ import kotlin.math.sin
                 }
             }
             Box(Modifier.align(Alignment.Center).fillMaxWidth(.62f).height(RiffSettings.glassPill)
-                .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes))
+                .riffGlass(GlassRole.Bar, RiffRadius.pill, backdrop = stripes, kyant = true))
             Text(string(R.string.settings_preview), color = White, fontSize = RiffType.detail, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(RiffSpace.item).background(Color.Black.copy(alpha = .25f), RoundedCornerShape(RiffRadius.pill))
                     .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight / 2))

@@ -101,6 +101,9 @@ internal class ApkTransfer(client: Call.Factory) {
 
     suspend fun fetch(asset: ReleaseAsset, file: File, progress: (Long) -> Unit): InstallFailure? {
         var address = asset.url?.toHttpUrlOrNull() ?: return InstallFailure.Refused
+        // 5.8.4: every published release lists a sha256 for each asset (checked 12 November 2026); one without it is
+        // refused before anything is downloaded, rather than trusting the length alone.
+        if (asset.sha256 == null) return InstallFailure.WrongDigest
         for (hop in 0 until MAX_HOPS) {
             currentCoroutineContext().ensureActive()
             val request = Request.Builder().url(address).get()
@@ -143,8 +146,8 @@ internal class ApkTransfer(client: Call.Factory) {
             out.fd.sync()
         }
         if (done != asset.bytes) return InstallFailure.WrongSize
-        val sha = digest.digest().joinToString("") { "%02x".format(it) }
-        return if (asset.sha256 != null && asset.sha256 != sha) InstallFailure.WrongDigest else null
+        val sha = hex(digest.digest())
+        return if (asset.sha256 != sha) InstallFailure.WrongDigest else null
     }
 
     private companion object { const val MAX_HOPS = 6 }
@@ -206,11 +209,15 @@ internal class UpdateInstaller(
         if (canInstall()) start(waiting.target) else if (waiting.asked) state = waiting.copy(denied = true)
     }
 
+    private val commitLock = Any()
+
     fun cancel() {
-        if (state !is InstallState.Downloading && state !is InstallState.Verifying) return
-        run++ // whatever the old transfer still does, it can no longer change the state or reach the installer
-        transfer.cancel(); job?.cancel(); job = null
-        state = InstallState.Idle
+        synchronized(commitLock) {
+            if (state !is InstallState.Downloading && state !is InstallState.Verifying) return
+            run++ // whatever the old transfer still does, it can no longer change the state or reach the installer
+            transfer.cancel(); job?.cancel(); job = null
+            state = InstallState.Idle
+        }
         log(DiagnosticEvent.parse("update_install result=Cancelled"))
     }
 
@@ -239,10 +246,21 @@ internal class UpdateInstaller(
                 val problem = checkApk(inspect(file), target, installed())
                 if (!current()) return@launch
                 if (problem != null) return@launch fail(target, problem)
-                state = InstallState.Installing(target)
+                val mayCommit = synchronized(commitLock) {
+                    if (!current()) false
+                    else {
+                        state = InstallState.Installing(target)
+                        prefs.edit().putString(KEY_KIND, target.kind.name)
+                            .putString(KEY_EDITION, target.edition.name).putString(KEY_VERSION, target.version.toString()).apply()
+                        true
+                    }
+                }
+                if (!mayCommit) return@launch
                 val session = sink.commit(file, target)
-                prefs.edit().putInt(KEY_SESSION, session).putString(KEY_KIND, target.kind.name)
-                    .putString(KEY_EDITION, target.edition.name).putString(KEY_VERSION, target.version.toString()).apply()
+                synchronized(commitLock) {
+                    if (state is InstallState.Installing || state is InstallState.AwaitingUser)
+                        prefs.edit().putInt(KEY_SESSION, session).apply()
+                }
                 log(DiagnosticEvent.parse("update_install result=Committed kind=${target.kind.name}"))
             } catch (e: CancellationException) {
                 throw e
@@ -325,7 +343,7 @@ internal class UpdateInstaller(
 
         private fun signersOf(info: android.content.pm.PackageInfo): Set<String> =
             info.signingInfo?.apkContentsSigners.orEmpty().map { signature ->
-                MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+                sha256Hex(signature.toByteArray())
             }.toSet()
 
         private const val FACT_FLAGS = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_META_DATA

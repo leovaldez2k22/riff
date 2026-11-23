@@ -28,6 +28,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,7 +56,7 @@ internal class AndroidStreamTokenProvider(
     private var cookieValue: String? = null
     private var playerToken: String? = null
     private var expiresAt = 0L
-    private var closed = false
+    @Volatile private var closed = false
 
     override suspend fun getPoToken(
         videoId: String,
@@ -65,7 +66,7 @@ internal class AndroidStreamTokenProvider(
         withContext(Dispatchers.IO) {
             StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) {
                 check(!closed) { "Token provider is closed" }
-                require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid video ID" }
+                require(videoId.matches(PLAYABLE_ID)) { "Invalid video ID" }
                 require(
                     visitorData.isNotBlank() && visitorData.length <= 4096 && visitorData.all { it.code in 0x21..0x7e },
                 ) { "Invalid visitor data" }
@@ -156,6 +157,11 @@ internal class AndroidStreamTokenProvider(
                     )
                     PoTokenResult(checkNotNull(playerToken), gvs, visitorData)
                 } catch (error: CancellationException) {
+                    if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                        reset()
+                        onEvent("token_failed stage=$stage elapsedMs=${(System.nanoTime() - started) / 1_000_000} type=${error::class.simpleName}")
+                        throw IllegalStateException("PO token minting timed out at $stage")
+                    }
                     withContext(NonCancellable) { reset() }
                     throw error
                 } catch (error: Exception) {
@@ -180,6 +186,10 @@ internal class AndroidStreamTokenProvider(
                         AndroidTokenRuntime(context).also { browser = it }.evaluate("'ready'")
                         onEvent("token_browser_ready")
                     } catch (error: CancellationException) {
+                        if (error is kotlinx.coroutines.TimeoutCancellationException) {
+                            reset()
+                            throw IllegalStateException("Chromium token browser timed out")
+                        }
                         withContext(NonCancellable) { reset() }
                         throw error
                     } catch (error: Exception) {
@@ -194,7 +204,14 @@ internal class AndroidStreamTokenProvider(
 
     override suspend fun invalidateAttestation() = withContext(Dispatchers.IO) { StartupDiagnostics.locked(mutex, StartupDiagnostics.Stage.TokenLock, StartupDiagnostics.Kind.Token) { reset() } }
 
-    fun dispose() { browser?.dispose(); http.close(); closed = true }
+    fun dispose() {
+        closed = true
+        if (mutex.tryLock()) {
+            try { try { reset() } finally { http.close() } } finally { mutex.unlock() }
+        } else {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch { runCatching { close() } }
+        }
+    }
 
     override suspend fun close() =
         withContext(Dispatchers.IO) {

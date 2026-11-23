@@ -106,7 +106,7 @@ import kotlinx.coroutines.withContext
                     SettingIcon(Icons.Rounded.AutoAwesome,true,tint=Lavender)
                     Column(Modifier.weight(1f)) {
                         BentoTitle(string(R.string.settings_moods))
-                        BentoHelp(mood?.let {string(R.string.mood_on_x,moodName(it))} ?: string(R.string.moods_detail))
+                        mood?.let { BentoHelp(string(R.string.mood_on_x,moodName(it))) }
                     }
                     Icon(Icons.Rounded.ChevronRight,null,tint=Muted)
                 }
@@ -150,7 +150,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
     val fill by animateColorAsState(if(on) Pink else White.copy(alpha=.06f),GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick fill")
     val ink by animateColorAsState(if(on) PinkInk else White,GlassMotion.timed(GlassMotion.selectionMs,motion),label="quick ink")
     val shape=RoundedCornerShape(RiffRadius.hero)
-    Column(modifier.heightIn(min=RiffSettings.quick).riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current).clip(shape)
+    Column(modifier.heightIn(min=RiffSettings.quick).riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
         .background(fill).border(RiffSettings.hairline,if(on) Pink else White.copy(alpha=.12f),shape)
         .toggleable(on,role=Role.Switch,onValueChange=hapticToggle(onChange)).testTag(tag).padding(vertical=RiffSpace.item),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
@@ -176,7 +176,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
 /** Search over the sections: their names, what is set in them, and the words for what is inside. */
 @Composable private fun SettingsSearch(query:String,onQuery:(String)->Unit,modifier:Modifier) {
     val shape=RoundedCornerShape(RiffRadius.pill)
-    Row(modifier.fillMaxWidth().height(RiffSettings.search).riffGlass(GlassRole.Card,RiffRadius.pill,backdrop=LocalPageBackdrop.current).clip(shape)
+    Row(modifier.fillMaxWidth().height(RiffSettings.search).riffGlass(GlassRole.Card,RiffRadius.pill,backdrop=LocalPageBackdrop.current, kyant = true).clip(shape)
         .border(RiffSettings.hairline,White.copy(alpha=.12f),shape).padding(horizontal=RiffSpace.block),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         Icon(Icons.Rounded.Search,null,tint=Muted,modifier=Modifier.size(RiffSettings.badgeIcon))
@@ -213,7 +213,7 @@ private class SettingsTile(val section:SettingsSection,val id:String,val title:I
         Text(title.uppercase(),color=Muted,fontSize=RiffType.detail,fontWeight=FontWeight.SemiBold,letterSpacing=.8.sp,
             modifier=Modifier.padding(start=RiffSpace.item).semantics {heading()})
         // Feature 2: a glass card over the screen's artwork-coloured background.
-        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current),
+        Surface(Modifier.fillMaxWidth().riffGlass(GlassRole.Card,RiffRadius.hero,backdrop=LocalPageBackdrop.current, kyant = true),
             shape=RoundedCornerShape(RiffRadius.hero),color=Color.Transparent) {
             Column(Modifier.padding(horizontal=RiffSpace.block,vertical=RiffSpace.tight),content=content)
         }
@@ -232,7 +232,7 @@ internal fun songQualityLabel(choice:SongQuality) = string(when(choice) {
             Text(title,color=White,style=RiffText.settingsRow)
             if(subtitle!=null) Text(subtitle,color=White.copy(alpha=.55f),style=RiffText.settingsHelp,modifier=Modifier.padding(top=3.dp))
         }
-        GlassSwitch(checked)
+        GlassSwitch(checked, onCheckedChange = onChange)
     }
 }
 @Composable internal fun SettingsLinkRow(title:String,value:String?=null,icon:ImageVector,tag:String,onClick:()->Unit) {
@@ -248,10 +248,10 @@ internal fun songQualityLabel(choice:SongQuality) = string(when(choice) {
 @Composable internal fun WidgetSettings(onNotice:(String)->Unit) {
     val context=androidx.compose.ui.platform.LocalContext.current
     val manager=remember(context) {android.appwidget.AppWidgetManager.getInstance(context)}
-    riffWidgetPresets.forEach {preset->
+    // M1: a launcher that cannot add widgets from an app shows no rows, rather than a how-to.
+    if(manager.isRequestPinAppWidgetSupported) riffWidgetPresets.forEach {preset->
         SettingsLinkRow(preset.title,icon=Icons.Rounded.Widgets,tag="widget_add_${preset.title.lowercase()}") {
-            if(manager.isRequestPinAppWidgetSupported) manager.requestPinAppWidget(android.content.ComponentName(context,preset.receiver),null,null)
-            else onNotice(string(R.string.touch_and_hold_your_home_screen_choose))
+            manager.requestPinAppWidget(android.content.ComponentName(context,preset.receiver),null,null)
         }
     }
 }

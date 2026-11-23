@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -100,7 +99,7 @@ internal fun ChromeBar(model: ShellModel, compact: Boolean, playback: PlaybackGa
         if (showMini) {
             Surface(shape = RoundedCornerShape(32.dp), color = Color.Transparent,
                 modifier = Modifier.fillMaxWidth().height(62.dp).testTag("mini_player")
-                    .riffGlass(GlassRole.Bar)
+                    .riffGlass(GlassRole.Bar, kyant = true)
                     .onGloballyPositioned { if(miniProgress<.001f) onMiniBounds(it.boundsInRoot()) }
                     .graphicsLayer { alpha = miniPlayerAlpha(miniProgress) }
                     .pointerInput(model) {
@@ -130,6 +129,11 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
     val largeText = LocalDensity.current.fontScale >= 1.6f
     val motion = LocalMotionPolicy.current
     val still = motion.reduced || accessibility.solidControls
+    // Owner, 13 Nov: Kyant's own pill and bar wherever the shell's scene carries a Kyant layer; Riff's pill otherwise.
+    val scene = LocalRiffBackdrop.current; val sceneLayer = scene?.kyant
+    if (!still && scene != null && sceneLayer != null && LocalGlassStyle.current.quality != GlassQuality.Solid) {
+        KyantLiquidTabBar(model, height, scene, sceneLayer); return
+    }
     // Feature 1: the pill and its lens, moved by TabLensMotion (NavigationLens.kt) a frame at a time while anything moves;
     // the draws read [tick], so a moving pill redraws without recomposing the bar.
     val lens = remember { TabLensMotion() }
@@ -150,7 +154,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
         }
     }
     val active = names.indexOf(model.tab).coerceAtLeast(0)
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(height).pointerInput(compact, rightToLeft, density, height) {
         awaitEachGesture {
             val width = size.width.toFloat()
             val searchWidth = height.value * density
@@ -197,11 +201,10 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
             return if (rightToLeft) f.copy(centerX = barWidth - f.centerX, ghostX = barWidth - f.ghostX) else f
         }
         // Feature 1: the tabs as drawn, for the lens over them.
-        val tabs = rememberGraphicsLayer()
-        val tabsBackdrop = remember(tabs) { RiffBackdrop(tabs) }
+        val tabsBackdrop = rememberRiffBackdrop()
         Row(Modifier.fillMaxSize().riffBackdropSource(tabsBackdrop), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(shape = RoundedCornerShape(height / 2), color = Color.Transparent,
-                modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar)) {
+                modifier = Modifier.width(mainWidth).height(height).testTag("navigation").riffGlass(GlassRole.Bar, kyant = true)) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     names.take(4).forEach { name ->
                         // The selected tab stays lit under a moving lens: the choice is made when the finger lets go.
@@ -212,7 +215,7 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
                 }
             }
             Surface(shape = CircleShape, color = Color.Transparent,
-                modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button)) {
+                modifier = Modifier.size(height).testTag("nav_search").riffGlass(GlassRole.Button, kyant = true)) {
                 NavItem("Search", active == 4, false, Modifier.fillMaxSize()) {
                     uiHaptic(HapticCue.Selection); model.selectFromTap("Search", android.os.SystemClock.uptimeMillis())
                 }
@@ -245,11 +248,16 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
  * not empty space (bug 8); its bright rim; and the fainter rim trailing it. Glass segmented controls use it too.
  */
 @Composable internal fun TabLens(frame: () -> TabLensFrame, tabs: RiffBackdrop, page: RiffBackdrop?, barWidth: Float, barHeight: Float, density: Float) {
+    // 7.3: Kyant's pop-out selection wherever both sources carry a Kyant layer; Riff's lens otherwise.
+    val tabsLayer = tabs.kyant; val pageLayer = page?.kyant
+    if (tabsLayer != null && page != null && pageLayer != null && LocalGlassStyle.current.quality != GlassQuality.Solid) return KyantTabLens(frame, tabs, tabsLayer, page, pageLayer, barHeight)
     val composite = rememberRiffBackdrop()
     val bar = remember { arrayOf(Offset.Zero) }
     // Read above and below the bar: what the lens stands out of it, and the page its rim bends in from outside.
     val spill = barHeight * .3f
     DisposableEffect(tabs) { tabs.readers++; onDispose { tabs.readers-- } }
+    // It draws the page's Riff layer too: with the bar now Kyant glass (7.3), the lens is what keeps that layer recorded.
+    DisposableEffect(page) { page?.let { it.readers++ }; onDispose { page?.let { it.readers-- } } }
     Box(Modifier.fillMaxSize().onGloballyPositioned { bar[0] = it.positionInRoot() }.drawWithCache {
         onDrawBehind {
             val f = frame()
@@ -289,16 +297,15 @@ internal fun LiquidTabBar(model: ShellModel, compact: Boolean, height: androidx.
 
 @Composable
 internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
-    modifier: Modifier, onClick: () -> Unit) {
-    val icon = when (name) {
-        "Home" -> Icons.Rounded.Home
-        "Podcasts" -> Icons.Rounded.Podcasts
-        "Radio" -> Icons.Rounded.Radio
-        "Library" -> Icons.Rounded.LibraryMusic
-        else -> Icons.Rounded.Search
-    }
+    modifier: Modifier, onClick: () -> Unit) = NavItem(name, selected, showLabel, modifier, tinted = true, onClick)
+
+/** [tinted] off: every tab in the plain colours, for Kyant's bar, where the pill's pink copy shows which is chosen. */
+@Composable
+internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
+    modifier: Modifier, tinted: Boolean, onClick: () -> Unit) {
     Column(modifier.fillMaxSize().onKeyEvent {event ->
-        if(event.type==KeyEventType.KeyUp && event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {onClick();true} else false
+        // The key-down is used too (5.6.5), so Space on a focused tab does not also reach the shell's play/pause.
+        if(event.key in listOf(Key.Enter,Key.NumPadEnter,Key.Spacebar)) {if(event.type==KeyEventType.KeyUp) onClick();true} else false
     }.focusable().testTag("tab_${name.lowercase()}")
         .semantics {
             contentDescription = string(if (selected) R.string.x_tab_selected else R.string.x_tab, keyLabel(name))
@@ -307,9 +314,22 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
             onClick { onClick(); true }
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(icon, contentDescription = null, tint = if (selected) Pink else White,
-            modifier = Modifier.size(23.dp))
-        if (showLabel) Text(keyLabel(name), color = if (selected) Pink else if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
+        NavFace(name, if (selected && tinted) Pink else null, showLabel)
+    }
+}
+
+/** A tab's icon and label; [tint] colours both (the pill's copy, or the selected tab), null the plain colours. */
+@Composable internal fun NavFace(name: String, tint: Color?, showLabel: Boolean) {
+    val icon = when (name) {
+        "Home" -> Icons.Rounded.Home
+        "Podcasts" -> Icons.Rounded.Podcasts
+        "Radio" -> Icons.Rounded.Radio
+        "Library" -> Icons.Rounded.LibraryMusic
+        else -> Icons.Rounded.Search
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(icon, contentDescription = null, tint = tint ?: White, modifier = Modifier.size(23.dp))
+        if (showLabel) Text(keyLabel(name), color = tint ?: if(LocalAccessibilitySettings.current.solidControls) White else Muted, fontSize = 10.sp, maxLines = 1)
     }
 }
 
@@ -324,7 +344,7 @@ internal fun NavItem(name: String, selected: Boolean, showLabel: Boolean,
                 backdrop.layer.record {this@drawWithContent.drawContent()}
                 drawLayer(backdrop.layer)
             } else drawContent()
-        },content={content()})
+        }.kyantBackdropSource(backdrop),content={content()})
     }
 }
 

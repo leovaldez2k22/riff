@@ -62,7 +62,7 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
 @Composable internal fun PlaylistPicker(track:ProviderTrack,onDismiss:()->Unit,onNotice:(String)->Unit)=PlaylistPicker(listOf(track),onDismiss,onNotice)
 /** Feature 22: [tracks] in the order picked, to every playlist chosen; songs already in a playlist are left alone. */
 @Composable internal fun PlaylistPicker(tracks:List<ProviderTrack>,onDismiss:()->Unit,onNotice:(String)->Unit) {
-    val track=tracks.first()
+    val track=tracks.firstOrNull() ?: run { LaunchedEffect(Unit) { onDismiss() }; return }
     val provider=YouTubeMusicProvider.shared(LocalContext.current)
     val scope=rememberCoroutineScope()
     var pages by remember {mutableStateOf<List<ProviderHomeCard>>(emptyList())}
@@ -106,7 +106,6 @@ internal suspend fun addTrackToPlaylist(reader:ProviderCatalogReader,mutations:P
                         label={Text(string(R.string.playlist_name))},modifier=Modifier.weight(1f).testTag("new_playlist_name"))
                     TextButton(enabled=newName.isNotBlank() && !busy,onClick={create()},modifier=Modifier.testTag("create_playlist")) {Text(string(R.string.create))}
                 } else TextButton(enabled=!busy,onClick={naming=true;uiHaptic(HapticCue.Selection)},modifier=Modifier.testTag("new_playlist")) {Text(string(R.string.new_playlist))}
-                if(naming) Text(string(R.string.new_playlists_are_private),color=Muted)
             }
         }},confirmButton={TextButton(enabled=selected.isNotEmpty() && !busy && !loading,onClick={
             busy=true;error=null;val revision=provider.authRevision;val requested=selected
@@ -167,7 +166,7 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
             scope.launch {
                 newPlaylistWithAll(provider,title,tracks) {done=it}.fold(onSuccess={count->
                     provider.refreshLibraryIndex()
-                    if(provider.authRevision==revision) {uiHaptic(HapticCue.Confirm);onSaved(title,count)}
+                    if(provider.authRevision==revision) {uiHaptic(HapticCue.Confirm);onSaved(title,count)} else {busy=false;onDismiss()}
                 },onFailure={uiHaptic(HapticCue.Reject);error=it.message;busy=false})
             }
         }) {Text(if(busy) string(R.string.saving) else string(R.string.save))}},
@@ -183,7 +182,6 @@ internal suspend fun newPlaylistWithAll(mutations:ProviderMutations,name:String,
             OutlinedTextField(name,{name=it.take(PLAYLIST_TITLE_LIMIT)},enabled=!busy,singleLine=true,
                 label={Text(string(R.string.playlist_name))},modifier=Modifier.fillMaxWidth().testTag("new_playlist_name"))
             if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top=RiffSpace.item))
-            Text(string(R.string.new_playlists_are_private),color=Muted,modifier=Modifier.padding(top=RiffSpace.item))
             error?.let {Text(it,color=Pink,modifier=Modifier.padding(top=RiffSpace.item))}
         }},
         confirmButton={TextButton(enabled=name.isNotBlank() && !busy,modifier=Modifier.testTag("create_playlist"),onClick={

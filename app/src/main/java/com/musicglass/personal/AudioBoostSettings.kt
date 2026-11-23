@@ -13,7 +13,7 @@ internal fun boostGain(enabled: Boolean, percent: Int) = if (enabled) boostPerce
 internal const val NORMALIZE_KEY = "normalize"
 
 /** Audio preferences shared by Settings and the playback service. Disabled by default. */
-internal class AudioBoostSettings(context: Context) {
+internal class AudioBoostSettings(private val context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(AUDIO_BOOST_PREFS, Context.MODE_PRIVATE)
     var enabled by mutableStateOf(prefs.getBoolean("enabled", false)); private set
     var percent by mutableIntStateOf(boostPercent(prefs.getInt("percent", 200))); private set
@@ -23,7 +23,7 @@ internal class AudioBoostSettings(context: Context) {
     /** Feature 9: skip the silence at the end of songs; or, Media3's own, every silence. Both off by default. */
     var skipEndSilence by mutableStateOf(prefs.getBoolean(SKIP_END_SILENCE_KEY, false)); private set
     var skipAllSilence by mutableStateOf(prefs.getBoolean(SKIP_ALL_SILENCE_KEY, false)); private set
-    fun updateSkipEndSilence(value: Boolean) { skipEndSilence = value; prefs.edit {putBoolean(SKIP_END_SILENCE_KEY, value)} }
+    fun updateSkipEndSilence(value: Boolean) { skipEndSilence = value; prefs.edit {putBoolean(SKIP_END_SILENCE_KEY, value)}; AnalysisAhead.schedule(context) }
     fun updateSkipAllSilence(value: Boolean) { skipAllSilence = value; prefs.edit {putBoolean(SKIP_ALL_SILENCE_KEY, value)} }
     /** Feature 6: resume after Bluetooth reconnects, and pause on mute. Both off by default. */
     var bluetoothResume by mutableStateOf(prefs.getBoolean(BT_RESUME_KEY, false)); private set
