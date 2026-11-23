@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.parseTypedAddress
@@ -54,7 +55,7 @@ private fun whenText(at: Long): String = if (at <= 0) string(R.string.wifi_sync_
     val store = remember(context) { WifiSyncStore.get(context) }
     var found by remember { mutableStateOf(emptyList<FoundLaptop>()) }
     var searchedLong by remember { mutableStateOf(false) }
-    val storeChanges by store.changes.collectAsState()
+    val storeChanges by store.changes.collectAsStateWithLifecycle()
     var revision by remember { mutableIntStateOf(0) }
     val syncEnabled = remember(revision, storeChanges) { store.isSyncEnabled() }
     val paired = remember(revision, storeChanges) { store.laptops() }

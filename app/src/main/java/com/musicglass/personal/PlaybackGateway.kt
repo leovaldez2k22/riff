@@ -695,6 +695,5 @@ internal fun removePlaybackQueueItem(player: Player, index: Int) {
 
 /** Every fourth tick (two seconds) the playback state is rebuilt even when no listener reported a change. */
 internal const val FULL_REFRESH_TICKS = 4
-
 /** 4.6.4: a parcel holds a string as UTF-16, so 32 k characters is about 64 KiB, far below the binder limit. */
 internal const val INLINE_QUEUE_CHARS = 32 * 1024

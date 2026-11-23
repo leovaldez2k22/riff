@@ -216,6 +216,7 @@ internal object RiffPlayer {
     val playIcon = 52.dp
     val activeDot = 4.dp
     val volumeIcon = 20.dp
+    val volumeInset = 8.dp
     val bottomIcon = 24.dp
     val pillHeight = 44.dp
     val pillWidth = 64.dp
@@ -241,6 +242,17 @@ internal object RiffEqualizer {
 /** Feature 12: Encore's page, charts and stories. */
 /** Feature 30: the shell on a wide window. */
 internal object RiffShell {
+    val compactChrome = 160.dp
+    val regularChrome = 154.dp
+    val compactTabs = 90.dp
+    val regularTabs = 84.dp
+
+    val linkedPlaybackInset = 56.dp
+    val linkedPlaybackCorner = 28.dp
+    val linkedPlaybackArtwork = 38.dp
+    val linkedPlaybackArtworkCorner = 8.dp
+    val linkedPlaybackVerticalPadding = 7.dp
+
     /** The rail's width, and the room it leaves at the start of the screens with [railEdge] on each side. */
     val rail = 80.dp
     val railItem = 60.dp

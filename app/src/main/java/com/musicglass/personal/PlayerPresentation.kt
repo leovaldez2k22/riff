@@ -211,10 +211,13 @@ internal fun MiniPlayerContents(playback: PlaybackGateway, onOpen: () -> Unit,
                     modifier = Modifier.testTag("mini_status").semantics { liveRegion = LiveRegionMode.Polite }
                         .onGloballyPositioned { onElementBounds("artist", it.unclippedBoundsInRoot()) })
             }
-            else if (LocalDensity.current.fontScale < 1.8f)
-                Text(playerArtistLabel(song.artist), color = Muted, fontSize = MINI_ARTIST_SIZE,
+            else if (LocalDensity.current.fontScale < 1.8f) {
+                val laptopName = if (playback is LaptopPlayer) wifiSyncLink?.connected?.name else null
+                val subtitle = laptopName?.let { string(R.string.wifi_sync_continued_on, it) } ?: playerArtistLabel(song.artist)
+                Text(subtitle, color = if (laptopName == null) Muted else Pink, fontSize = MINI_ARTIST_SIZE,
                     maxLines = 1, modifier = Modifier.onGloballyPositioned {
                         if(song.mediaId==state.mediaId) onElementBounds("artist", it.unclippedBoundsInRoot()) })
+            }
             }
         }
         if (crashNotice)
