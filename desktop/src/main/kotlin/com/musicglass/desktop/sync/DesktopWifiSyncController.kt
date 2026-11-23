@@ -287,6 +287,10 @@ internal class DesktopWifiSyncController(
             } else {
                 phones.recordSynced(phoneId, 0, 0, desktopSyncChangeSummary(0, 0))
             }
+            val activeRecords = store.allActiveRecords()
+            if (activeRecords.isNotEmpty()) {
+                runCatching { backups.writeBackup(phoneId, activeRecords, todayProvider()) }
+            }
         }
         synchronized(lock) { publishLocked() }
         return true
@@ -543,6 +547,16 @@ internal class DesktopWifiSyncController(
             session = SyncSession(peer.id, channel, link, activeStore, handler)
             delegate = playbackPeerHandler?.invoke(peer, session)
             activeSessions[peer.id] = session
+            if (activeStore != null) {
+                val today = todayProvider()
+                if (backups.listBackups(peer.id).none { it.date == today }) {
+                    val records = activeStore.allActiveRecords()
+                    if (records.isNotEmpty()) {
+                        runCatching { backups.writeBackup(peer.id, records, today) }
+                        synchronized(lock) { publishLocked() }
+                    }
+                }
+            }
             session.run()
         } finally {
             activeSessions.remove(peer.id)
