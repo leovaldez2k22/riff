@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.RemoteCommand
 import kotlinx.coroutines.delay
@@ -83,7 +82,7 @@ internal class LaptopPlayer(private val link: WifiSyncLink, private val local: P
     override fun setSleepTimer(minutes: Int) = local.setSleepTimer(minutes)
     override fun setSleepTimerSongs(songs: Int) = Unit
 
-    fun needsClock() = now?.playing == true || seek?.let { System.currentTimeMillis() - it.sentAt < 2_100 } == true
+    val lastSeekAt get() = seek?.sentAt ?: 0L
 }
 
 @Composable
@@ -91,12 +90,15 @@ internal fun rememberPlayerOutput(local: PlaybackGateway): PlaybackGateway {
     val link = wifiSyncLink?.takeIf { it.controllingLaptop && it.connected != null && it.handler.laptopPlaying != null }
         ?: return local
     val remote = remember(link, local) { LaptopPlayer(link, local) }
-    // Keep a pending seek responsive while paused as well as during playback.
-    LaunchedEffect(remote) {
-        while (true) {
+    val playing = link.handler.laptopPlaying?.playing == true
+    val lastSeekAt = remote.lastSeekAt
+    // Tick while playing or until a paused seek has time to settle.
+    LaunchedEffect(remote, playing, lastSeekAt) {
+        do {
             remote.wallNow = System.currentTimeMillis()
-            delay(if (remote.needsClock()) 200L else 500L)
-        }
+            if (!playing && remote.wallNow - lastSeekAt >= 2_000) break
+            delay(200)
+        } while (true)
     }
     return remote
 }
@@ -106,15 +108,16 @@ internal fun LinkedLaptopBanner(local: PlaybackGateway, onOpen: () -> Unit) {
     val link = wifiSyncLink?.takeUnless { it.controllingLaptop || local.state.playing } ?: return
     val laptop = link.connected ?: return
     val now = link.handler.laptopPlaying?.takeIf { it.playing } ?: return
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).riffGlass(GlassRole.Bar, kyant = true)
-        .testTag("linked_laptop_banner").padding(start = 8.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffShell.linkedPlaybackCorner)).riffGlass(GlassRole.Bar, kyant = true)
+        .testTag("linked_laptop_banner").padding(start = RiffSpace.item, end = RiffSpace.tight),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
         Row(Modifier.weight(1f).clickable(onClick = hapticClick {
             link.controlLaptop(true)
             onOpen()
-        }).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CatalogArtwork(now.artworkUrl, now.songId, Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)))
+        }).padding(vertical = RiffShell.linkedPlaybackVerticalPadding), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            CatalogArtwork(now.artworkUrl, now.songId, Modifier.size(RiffShell.linkedPlaybackArtwork)
+                .clip(RoundedCornerShape(RiffShell.linkedPlaybackArtworkCorner)))
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.wifi_sync_continued_on, laptop.name), color = Pink, style = RiffText.subtitle,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

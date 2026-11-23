@@ -26,7 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -58,13 +57,13 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
     val showRemoteBanner = showChrome && !playback.state.playing && link?.controllingLaptop == false &&
         link.connected != null && link.handler.laptopPlaying?.playing == true
     val chromePaddingTarget = if (!bottomTabs) { if (showChrome && showMini) RiffShell.miniOnly else RiffShell.bare }
-    else if (!showChrome) 20.dp else if (showMini) {
-        if (compact) 160.dp else 154.dp
-    } else if (compact) 90.dp else 84.dp
+    else if (!showChrome) RiffShell.bare else if (showMini) {
+        if (compact) RiffShell.compactChrome else RiffShell.regularChrome
+    } else if (compact) RiffShell.compactTabs else RiffShell.regularTabs
     val motion = LocalMotionPolicy.current
     val chromePadding by animateDpAsState(chromePaddingTarget,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "chrome inset")
-    val totalBottomPadding = chromePadding + navigationInset + if (showRemoteBanner) 56.dp else 0.dp
+    val totalBottomPadding = chromePadding + navigationInset + if (showRemoteBanner) RiffShell.linkedPlaybackInset else RiffShell.none
     Box(Modifier.fillMaxSize()) {
         ShellBackdrop(LocalAccessibilitySettings.current.background, { playback.state.artworkUrl?.takeUnless { playback.state.video || playback.state.live } }, ambient,
             LocalPageBackdrop.current?.let { Modifier.riffBackdropSource(it) } ?: Modifier)

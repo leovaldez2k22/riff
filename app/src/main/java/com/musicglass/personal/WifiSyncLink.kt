@@ -15,7 +15,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.musicglass.sync.FrameLink
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PhoneSync
@@ -38,6 +38,7 @@ import com.musicglass.sync.SyncSession
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -181,6 +182,9 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
             send { it.watchQueue(true) }
             true
+        } catch (cancelled: CancellationException) {
+            link.close()
+            throw cancelled
         } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); link.close(); false }
     }
 
@@ -308,7 +312,7 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
     val context = LocalContext.current
     val look = LocalAccessibilitySettings.current
     val store = remember(context) { WifiSyncStore.get(context) }
-    val storeRev by store.changes.collectAsState()
+    val storeRev by store.changes.collectAsStateWithLifecycle()
     val syncEnabled = remember(storeRev) { store.isSyncEnabled() }
     val link = remember(playback) { WifiSyncLink(context, playback, onNotice, onBackground = { look.updateBackground(ShellBackground.of(it)) }) }
     val handoffPrompt = remember(context) { WifiHandoffPromptState(initialOnWifi = isOnWifi(context)) }
@@ -361,13 +365,19 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
         }
     }
     val state = playback.state
-    val livePositionMs = playback.positionMs
     DisposableEffect(link, link.connected) {
         val stop = if (link.connected != null) link.watchLocalVolume() else null
         onDispose { stop?.invoke() }
     }
-    LaunchedEffect(state.playing, state.mediaId, state.positionMs, livePositionMs / 5_000, state.sleepDeadlineMs, state.shuffle, state.repeat, link.connected) {
-        link.onPlayback(state, playback.currentPositionMs())
+    LaunchedEffect(link, link.connected) {
+        if (link.connected == null) return@LaunchedEffect
+        launch {
+            while (true) {
+                delay(5_000)
+                if (playback.state.playing) link.onPlayback(playback.state)
+            }
+        }
+        snapshotFlow { playback.state }.collect { link.onPlayback(it) }
     }
     val transferable = remember(state.mediaId, state.live, state.queue.size, state.index) { handoffFrom(state, "") != null }
     LaunchedEffect(link.connected, state.playing, transferable, syncEnabled, wifiJoinTick) {
