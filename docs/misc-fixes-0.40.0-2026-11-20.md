@@ -2,6 +2,8 @@
 
 The "other miscellaneous updates" of 0.40.0's order (owner, 14 November): after the Automix overhaul, the cache reduction and Wi-Fi sync with desktop compatibility, and before the one full PR lane and the release. Each fix starts on the owner's word, like every phase.
 
+**Closed, 23 November 2026 (owner: "that's all"):** M1 to M3 are the whole list; no further miscellaneous updates go into 0.40.0.
+
 ## M1. Explanatory texts out (owner, 20 November)
 
 **Owner:** the app has "a lot of unnecessary explanatory texts that clutter up the space"; audit them all and remove them.
