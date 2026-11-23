@@ -47,8 +47,10 @@ internal class PlaybackController(private val host: HostContext) {
                     cancelLinkedResolution()
                     val entry = snapshot.queueEntries.firstOrNull { it.song.id == command.track.id && it.song.scope == command.track.scope }
                     if (entry == null) {
+                        val wasEmpty = snapshot.queueEntries.isEmpty()
                         val added = QueueEntry(song = command.track)
                         mutableState.value=snapshot.copy(neverPlayOverride=added.queueId)
+                        if (wasEmpty) radioContinuation.onQueueReplaced(listOf(added))
                         commitQueue(snapshot.queueEntries + added, added.queueId, 0, true)
                     } else {
                         select(entry, cancelLink = false,direct=true)
@@ -63,7 +65,9 @@ internal class PlaybackController(private val host: HostContext) {
                     val order=if(snapshot.isShuffle)queueOrder.reshuffle(entries.map{it.queueId},selected)else entries.map{it.queueId}
                     mutableState.value=snapshot.copy(unshuffledOrder=entries.map{it.queueId})
                     val byId=entries.associateBy{it.queueId}
-                    commitQueue(order.map(byId::getValue),selected,0,true)
+                    val ordered = order.map(byId::getValue)
+                    radioContinuation.onQueueReplaced(ordered)
+                    commitQueue(ordered,selected,0,true)
                 }
                 is DesktopCommand.ApplySyncHandoff -> if (command.tracks.isNotEmpty()) {
                     cancelLinkedResolution()
@@ -77,6 +81,7 @@ internal class PlaybackController(private val host: HostContext) {
                         unshuffledOrder = entries.map { it.queueId },
                     )
                     queueOrder.loaded(command.shuffle, entries.map { it.queueId }.takeIf { command.shuffle })
+                    radioContinuation.onQueueReplaced(entries)
                     commitQueue(entries, selected, command.positionMs.coerceAtLeast(0L), true)
                     liveOrReload { listOf(AudioCommand.SetRepeatMode(audioBridge.nextId(), effectiveNeverPlayRepeat(snapshot))) }
                 }

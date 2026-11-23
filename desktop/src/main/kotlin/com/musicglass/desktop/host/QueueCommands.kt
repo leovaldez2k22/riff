@@ -59,6 +59,7 @@ internal class QueueCommands(private val host: HostContext) {
                     }
                 }
                 DesktopCommand.RefreshSuggestions -> radioContinuation.refresh()
+                DesktopCommand.ExtendRadio -> radioContinuation.extendOnDemand()
                 is DesktopCommand.AddFileToQueue -> addFile(command.file)
                 is DesktopCommand.ReorderQueue -> move(command.fromIndex, command.toIndex)
                 is DesktopCommand.ReorderQueueByEntryId -> if (command.expectedRevision == null || command.expectedRevision == snapshot.queueRevision) {

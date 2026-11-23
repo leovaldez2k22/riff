@@ -43,7 +43,25 @@ internal suspend fun resolveRadioPage(seed:String,cursor:String?,next:suspend (S
 
 /** Android QueueCoordinator (audited 23 November 2026): recommendations stop at this many entries when added on their own. */
 internal const val RADIO_QUEUE_AUTO_LIMIT = 80
+/** Q18-096: on-demand extension when the listener scrolls to the end of the queue. */
+internal const val RADIO_QUEUE_LIMIT = 200
 /** And Android adds at most this many in one round. */
 internal const val RADIO_ROUND_SIZE = 6
+internal const val NO_MORE_RECOMMENDATIONS = "No more playable recommendations right now"
+
+/** Android QueueCoordinator.radioShouldExtend (Task 13.12 / D34). */
+internal fun radioShouldExtend(
+    onDemand: Boolean,
+    ready: Boolean,
+    playing: Boolean,
+    remaining: Int,
+    size: Int,
+    busy: Boolean,
+): Boolean = !busy && if (onDemand) size < RADIO_QUEUE_LIMIT else ready && playing && remaining <= 4 && size < RADIO_QUEUE_AUTO_LIMIT
+
+/** How many recommendations a round may add to a queue of [size]: none once it reaches the limit. */
+internal fun radioAdditions(size: Int, onDemand: Boolean = false): Int =
+    minOf(RADIO_ROUND_SIZE, (if (onDemand) RADIO_QUEUE_LIMIT else RADIO_QUEUE_AUTO_LIMIT) - size).coerceAtLeast(0)
+
 /** How many recommendations an automatic round may add to a queue of [size]: none once it reaches the limit. */
-internal fun radioAutoAdditions(size:Int):Int=minOf(RADIO_ROUND_SIZE,RADIO_QUEUE_AUTO_LIMIT-size).coerceAtLeast(0)
+internal fun radioAutoAdditions(size: Int): Int = radioAdditions(size, onDemand = false)

@@ -67,6 +67,7 @@ internal sealed interface DesktopCommand {
     data class AddTracksToQueue(val tracks:List<SongItem>):Queue
     data class AddTrackToQueue(val track:SongItem):Queue
     data object RefreshSuggestions : Queue
+    data object ExtendRadio : Queue
     data class AddFileToQueue(val file: File) : Queue
     data class DismissNotification(val dummy: Unit = Unit) : Shell
     data object LoadAccountLibrary:Provider
