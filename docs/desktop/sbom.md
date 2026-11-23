@@ -9,7 +9,7 @@
 
 ---
 
-This is a manually maintained inventory, not a complete generated/audited SBOM. Runtime versions below were checked against the local packaged jars on 2 November 2026. Authentication/installation claims are limited as described below.
+The jar table was checked against `:desktop:createDistributable` on 23 November 2026 (night): 89 jars, all other hashes unchanged; the desktop, desktop-data and Skiko runtime jars are rebuilt by packaging, so their names and hashes change with each build. This is a manually maintained inventory, not a complete generated/audited SBOM. Runtime versions below were checked against the local packaged jars on 2 November 2026. Authentication/installation claims are limited as described below.
 
 ## Direct Dependencies and Component Inventory
 
@@ -219,8 +219,8 @@ Worker protocol: `riff-audio/2.25`.
 | `collection-jvm-1.5.0-4421442c114a4f8c8fe587cf2d668237.jar` | `70b35924e4babcdffa37d0e575ee039c56a2d97123342624c48b603233704341` |
 | `core-3.5.3-b5269d7bf1eea1d06424c342829b117.jar` | `8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82` |
 | `core-common-2.2.0-2212d240dfe1e8a7598ee117ccc316d.jar` | `65308a06b1c00ee186cb9e19321383f043b993813f1522c47f4a3e3303bdba41` |
-| `desktop-135fb53fbb0a217bb735faa4fed39f.jar` | `88d0085327ab8e26bb7de6d854c8168e8759d1aeadccf3807ae5723635a995dc` |
-| `desktop-data-a2e1114e48cad3c0c4f4462a9a8b819f.jar` | `3f6650a5e1d25972895eae08f57b001d6ea8e8f032c2857f6f7731560e23a233` |
+| `desktop-4ba644a5a3fbb70a75fcae156ea4c39.jar` | `8c256d852e926aec93211df94e659061f3676a456af54a13f9392137b0e5c30d` |
+| `desktop-data-3bc16782e1c2c3c346f3ff7cbbcde1.jar` | `2502a5ed1d19b6b124620db630b47640f6dcf71bd02e85892c0ba0cb3068f0f6` |
 | `desktop-jvm-1.12.2-4ae609894295d208af37cd66a73dcb.jar` | `adaea6ec630420712dcfd52a356b46aef603129ca7f76cba204569112fa80e1c` |
 | `foundation-desktop-1.12.2-af970f7348edc832f57bd29a9aceaf.jar` | `e1dc29cd9de2f1628a741866a112eedc62fec43bc548d0e4f434bf31207fd1e3` |
 | `foundation-layout-desktop-1.12.2-a74242b69b6ea3e0269ad27af719fbe5.jar` | `57b54c104bae9eea0e90bb26487f8b64ead09a473f1b32cbed8579084f485e7b` |
@@ -284,7 +284,7 @@ Worker protocol: `riff-audio/2.25`.
 | `savedstate-desktop-1.4.0-e2a50762f9c6de234b04b12926df6b3.jar` | `e965ed7a011be83a271ac7d82249a776368479ee3a2b07948c3445b51d640856` |
 | `shapes-desktop-7b755ceb88581a5c7451e4d34fcd5de3.jar` | `167a6a13a3e6a5593dec05ab7c66accec516dce189ead3f974837cda7dfa672b` |
 | `skiko-awt-0.150.2-99a01d54f821b0ddb87ef3bbaec6f38.jar` | `6b36a9d9a931f5b4aedc3722ae9e769d13e945a8f18bd480340e625ea10e0171` |
-| `skiko-awt-runtime-windows-x64-0.150.2-a7c4ecddcc64a38f0976aa05768ad5b.jar` | `94a4e7c31f28fcebf8fa07d44924c4305e3f9bd18720fdb3a60510ac9102bef1` |
+| `skiko-awt-runtime-windows-x64-0.150.2-f72ac114c31040f45f55e6249f6056.jar` | `3ac4a1c7fcd41bf44fce071f4edee037ea26966e9544ead9185ddf8552d002a8` |
 | `slf4j-api-2.0.19-1ca3a2acac3d5947b37d9b5536c55829.jar` | `e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb` |
 | `snakeyaml-engine-kmp-jvm-3.1.1-bc7d99132634c1aee4d114c8d7d7a9.jar` | `733e1347e3ec909e8a7ee199e48a64d0180569461b3bc08c8a6bb1335f5ce1bd` |
 | `sqldelight-async-extensions-jvm-2.1.0-f02fcf79f99d5f2728e0fa5d684ce.jar` | `b14fbdce4acdd923faab8ca36da2d7aca51386cb0c6e8aaf2fab3979c91e640f` |
