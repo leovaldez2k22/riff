@@ -181,7 +181,6 @@ import kotlinx.coroutines.flow.*
                     current.habits.mostRepeatedTitle?.let{RiffText("Most repeated: $it · ${counted(current.habits.mostRepeatedPlays, "play")} in one day", style=RiffText.body, color=RiffColors.muted)}
                     current.personality?.let{RiffText(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"}, style=RiffText.body, color=RiffColors.pink)}
                     if(current.milestones.isNotEmpty())RiffText("Milestones: "+current.milestones.joinToString{it.name}, style=RiffText.body, color=RiffColors.pink)
-                    RiffText("Session detail follows history retention. Completion and remote playback-source statistics appear only when genuinely recorded.", style=RiffText.subtitle, color=RiffColors.muted, maxLines=3)
                 }}
             }
         }
@@ -284,6 +283,5 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
             }
         }
         shown.forEach{item->RiffButton("${item.title} · ${encoreTime(item.listenedMs)}",{selected=item.key;onSelect(item.key)})}
-        RiffText("Known genres for ranked artists; each artist's time is split across its first two genres.", style=RiffText.subtitle, color=RiffColors.muted)
     }
 }

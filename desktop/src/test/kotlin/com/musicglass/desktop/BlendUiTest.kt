@@ -10,7 +10,7 @@ class BlendUiTest {
  @Test fun previewDisclosesThePayloadAndLocalSaveWithoutStartingAnything():Unit=withOffscreenUi{ui->
   val actions=mutableListOf<DesktopCommand>();val scene=ImageComposeScene(800,800,Density(1f),ui){RiffTheme(true){BlendPanel(blendUiFixture(BlendPhase.Preview),{actions+=it},paste={})}}
   try{repeat(6){Snapshot.sendApplyNotifications();scene.render(System.nanoTime()).close();delay(10)}
-   val text=scene.renderedText();assertTrue(text.any{it.contains("only ordered song IDs")&&it.contains("YouTube Music")});assertTrue(actions.isEmpty());assertTrue(text.contains("Show my code"))
+   val text=scene.renderedText();assertTrue(text.any{it.contains("only song IDs")&&it.contains("YouTube Music")});assertTrue(actions.isEmpty());assertTrue(text.contains("Show my code"))
   }finally{scene.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
  }
  @Test fun sparseHistoryHasNoShareOrImageReadControl():Unit=withOffscreenUi{ui->

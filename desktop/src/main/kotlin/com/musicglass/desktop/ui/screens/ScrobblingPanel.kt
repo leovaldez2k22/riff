@@ -21,7 +21,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
     fun act(a:ScrobbleAction){dispatch(DesktopCommand.Scrobble(a))}
     RiffLazyColumn(modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
         item{RiffText("Scrobbling",style=RiffText.largeTitle)}
-        item{RiffText("Send heard songs to a connected service. Connections belong to this Windows device. Time skipped by seeking does not count.",color=RiffColors.muted,maxLines=5)}
+        item{RiffText("Sends played songs to your connected service.",color=RiffColors.muted,maxLines=2)}
         if(!state.historyOn)item{RiffText("Listening history is off. Nothing is queued or sent.",modifier=Modifier.testTag("scrobble_history_off"),maxLines=3)}
         state.message?.let{item{RiffText(it,color=RiffColors.muted,maxLines=5)}}
         if(state.busy)item{RiffText("Updating connection…")}
@@ -43,13 +43,12 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
             item{RiffSwitchRow("Send now playing",state.nowPlaying,{act(ScrobbleAction.NowPlaying(it))})}
             item{RiffSwitchRow("Include local files",state.localFiles,{act(ScrobbleAction.LocalFiles(it))})}
         }
-        item{RiffText("Now playing and local files are separate opt-ins. Disconnecting removes that service's saved token and pending plays. A lost reply can cause a duplicate; exactly-once delivery is not promised.",color=RiffColors.muted,maxLines=7)}
         if(state.finishLastFm&&!state.busy)item{RiffButton("I have allowed Riff",{act(ScrobbleAction.FinishLastFm)})}
     }
     if(askToken)Popup(alignment=Alignment.Center,onDismissRequest={askToken=false;token=""},properties=PopupProperties(focusable=true)) {
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).background(RiffColors.ink).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Connect ListenBrainz",style=RiffText.sectionHeading)
-            RiffText("Paste your ListenBrainz user token. Windows protects it for your current user; it is excluded from backups and diagnostics.",maxLines=5)
+            RiffText("Paste your ListenBrainz user token.",maxLines=2)
             BasicTextField(token,{token=it.trim().take(200)},singleLine=true,visualTransformation=PasswordVisualTransformation(),textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(RiffColors.pink),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("scrobble_token").riffTypingField())
             if(token.isNotBlank())RiffButton("Check and connect",{val chosen=token;token="";askToken=false;act(ScrobbleAction.ConnectListenBrainz(chosen))})
             RiffButton("Cancel",{token="";askToken=false})

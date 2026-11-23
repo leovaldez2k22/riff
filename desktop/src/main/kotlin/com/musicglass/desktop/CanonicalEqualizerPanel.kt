@@ -33,7 +33,6 @@ import kotlin.math.roundToInt
             RiffText("Equalizer", style=RiffText.rowTitle, color=RiffColors.white)
             Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){RiffLiquidSwitch(checked=config.enabled)}
         }
-        RiffText("Shapes the sound inside Riff, before it reaches the system", style=RiffText.subtitle, color=RiffColors.muted)
         RiffTabs(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
         if(config.mode==EqMode.Dynamic){
             RiffText("TONE", style=RiffText.subtitle, color=RiffColors.muted)

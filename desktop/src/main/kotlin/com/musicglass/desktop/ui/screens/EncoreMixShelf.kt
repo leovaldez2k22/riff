@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.*
                         else Column{covers.chunked(2).forEach{row->Row(Modifier.weight(1f)){row.forEach{song->Box(Modifier.weight(1f).fillMaxHeight().trackArtwork(song))}}}}
                     }
                     RiffText(mix.title,color=RiffColors.white,maxLines=1)
-                    RiffText(mix.detail,color=RiffColors.muted,maxLines=2)
                 }
             }
         }

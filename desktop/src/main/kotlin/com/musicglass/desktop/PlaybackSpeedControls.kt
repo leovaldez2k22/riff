@@ -33,8 +33,6 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
         RiffSegmented(speeds.map(::speedLabel), speeds.indexOfFirst{it==draft}.coerceAtLeast(0), {index->
             val speed=speeds[index];draft=speed;sent=speed;host.dispatch(DesktopCommand.SetPlaybackSpeed(speed,state.currentEntryId))
         }, "playback-speed")
-        RiffText(if(state.currentTrack.isEpisode)"Episodes share their remembered speed."else"Music returns to 1× when Riff restarts.", style=RiffText.subtitle, color=RiffColors.muted)
-        RiffText("Speed changes preserve pitch. Recordings longer than four hours use 1×.", style=RiffText.subtitle, color=RiffColors.muted)
         PitchControls(state.currentTrack,effectivePitchSteps(state)){host.dispatch(DesktopCommand.SetPitch(it,state.currentEntryId))}
     }
 }
@@ -67,7 +65,6 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
             PitchAction("Raise pitch",enabled=steps<PITCH_MAX_STEPS){choose((steps+1).coerceAtMost(PITCH_MAX_STEPS))}
             PitchAction("Reset pitch",enabled=steps!=0){choose(0)}
         }
-        RiffText("−6 to +6 whole semitones, without changing speed. Songs only; resets when Riff restarts.",style=RiffText.subtitle,color=RiffColors.muted)
     }
 }
 

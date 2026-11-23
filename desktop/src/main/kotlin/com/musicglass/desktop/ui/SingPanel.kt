@@ -38,28 +38,24 @@ internal sealed interface SingPanelAction {
      Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(RiffColors.pink))
     }
     RiffButton("Stop",{send(SingPanelAction.Stop)})
-    RiffText("Closing this panel doesn't stop preparation.",color=RiffColors.muted,maxLines=3)
    }
    running!=null->RiffText("Another song is being prepared",color=RiffColors.muted)
    view.status==SingSongStatus.Ready->{
-    RiffText("This song is ready to sing along to.",color=RiffColors.white,maxLines=3)
+    RiffText("Ready to sing along",color=RiffColors.white,maxLines=2)
     RiffSwitchRow("Vocals off",view.enabled,{send(SingPanelAction.Enabled(it))})
-    RiffText("Singing along doesn't play on Cast.",color=RiffColors.muted,maxLines=3)
    }
    view.status==SingSongStatus.CanPrepare->{
     view.job?.takeIf{!it.running&&it.key==view.key}?.failure?.let{RiffText(it,color=RiffColors.muted,maxLines=4)}
-    RiffText("Prepare this complete song once. It takes a few minutes and keeps the instrumental on this PC.",
-        color=RiffColors.muted,maxLines=4)
     RiffButton("Prepare this song",{send(SingPanelAction.Prepare)},emphasis=ButtonEmphasis.Primary)
    }
-   view.status==SingSongStatus.Loading->RiffText("This song is still loading. Sing can prepare it once the whole song is cached.",color=RiffColors.muted,maxLines=4)
+   view.status==SingSongStatus.Loading->RiffText("Song is still loading.",color=RiffColors.muted,maxLines=2)
    view.status==SingSongStatus.NoModel->RiffText("Vocal removal is unavailable in this build",color=RiffColors.muted)
-   else->RiffText("Choose a complete local or downloaded song. Sing does not support live audio or episodes.",color=RiffColors.muted,maxLines=4)
+   else->RiffText("Choose a complete local or downloaded song.",color=RiffColors.muted,maxLines=2)
   }
   view.message?.let{RiffText(it,color=RiffColors.muted,maxLines=4)}
   if(view.bytes>0&&!view.clearing){
    if(clearing){
-    RiffText("Clear the kept instrumentals? Songs can be prepared again.",color=RiffColors.muted,maxLines=3)
+    RiffText("Clear kept instrumentals?",color=RiffColors.muted,maxLines=2)
     RiffButton("Clear instrumentals",{clearing=false;send(SingPanelAction.Clear)},emphasis=ButtonEmphasis.Primary)
     RiffButton("Keep instrumentals",{clearing=false},emphasis=ButtonEmphasis.Quiet)
    }else RiffButton("Clear Sing instrumentals",{clearing=true})

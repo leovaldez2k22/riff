@@ -29,7 +29,6 @@ internal fun lyricsOffsetKey(key:Key,alt:Boolean):Long?=if(!alt)null else when(k
             RiffText(lyricsSyncLevel(loaded.document),color=RiffColors.muted)
             if(loaded.findingFiner)RiffText("Finding finer timing…",color=RiffColors.muted)
             RiffText("Offset: ${loaded.offsetMs} ms")
-            RiffText("Positive offsets show lyrics earlier. Alt+[ and Alt+] adjust by 0.1 seconds.",color=RiffColors.muted,maxLines=3)
             CanonicalEqAxis(loaded.offsetMs.toFloat(),-5000f,5000f,false,"Lyrics offset milliseconds",{kotlin.math.round(it/100)*100},keyboardStep=100f){onChange(it.toLong())}
             Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item)){
                 RiffButton("Earlier by 0.1s",{onNudge(100)})
