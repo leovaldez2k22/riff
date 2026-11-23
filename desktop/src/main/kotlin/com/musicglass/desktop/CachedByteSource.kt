@@ -51,12 +51,14 @@ internal class HttpRangeByteSource(
     private val cacheKeepFreeBytes:Long?=null,
     private val loadWholeSong:Boolean=false,
     private val aheadLimitMs:()->Long?={null},
+    private val entryTag:CacheEntryTag?=null,
+    private val playCounts:()->Map<Pair<String,String>,Int> = { emptyMap() },
 ) : CachedByteSource(durationMs) {
     private val file: File
     private val channel: FileChannel
     private val complete=java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
     var persistenceWarning:String?=null;private set
-    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes,keepFreeBytes=cacheKeepFreeBytes)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
+    private val persistent=representationKey?.let{try{PersistentAudioBlocks(File(directory,"verified-blocks"),it,budget=cacheBudgetBytes(),budgetProvider=cacheBudgetBytes,keepFreeBytes=cacheKeepFreeBytes,entryTag=entryTag,playCounts=playCounts)}catch(error:IOException){persistenceWarning="Persistent audio cache unavailable: ${error.javaClass.simpleName}";null}}
     @Volatile private var size = -1L
     /** Playback reads waiting on the network, and when the last one finished: the fill waits for both to clear. */
     @Volatile private var foregroundFetches = 0

@@ -110,6 +110,16 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffText(host?.state?.collectAsState()?.value?.downloadFolder?.takeIf{it.isNotBlank()}?:"Choose a folder from Downloads to keep songs offline.",color=RiffColors.muted,maxLines=3)
                             RiffButton("Open Downloads",{dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},icon=RiffIcons.Download)
                         }}
+                        wideItem{
+                            val snap=host?.state?.collectAsState()?.value
+                            StorageSettingsCard(
+                                downloadCount=snap?.downloads?.count{it.job.state==com.musicglass.data.DownloadState.Complete}?:0,
+                                downloadBytes=snap?.downloads?.filter{it.job.state==com.musicglass.data.DownloadState.Complete}?.sumOf{it.job.bytes}?:0L,
+                                onOpenDownloads={dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Downloads))},
+                                onClearArtwork={host?.artworkRepository?.clear()},
+                                onClearSing={dispatch(DesktopCommand.OpenSing)},
+                            )
+                        }
                         item{StreamingSettingsCard(state,dispatch)}
                         item{SettingsCard("Backup") {
                             RiffText("Import a phone backup, or export compatible history, playlists and settings.",color=RiffColors.muted,maxLines=3)

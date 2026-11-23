@@ -74,6 +74,7 @@ internal class ProviderCommands(private val host: HostContext) {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="The account changed. Review it before signing out.");return}
                     try{persistPlaybackSnapshot()}catch(_:Exception){mutableState.value=snapshot.copy(notificationMessage="Could not sign out safely. Try again.");return}
                     accountRuntime.signOut(command.expected)
+                    scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofScope(cacheStore.entries(),command.expected.scope))}}
 
                     linkJob?.cancel()
                     linkGeneration.incrementAndGet()

@@ -12,7 +12,10 @@ import java.security.MessageDigest
 /** Immutable verified encoded blocks. An active OS file lock pins a representation against eviction. */
 internal class PersistentAudioBlocks(private val root:File,representation:String,private val budget:Long=256L*1024*1024,private val budgetProvider:(()->Long)?=null,
     /** Owner, 19 November 2026 (the phone's rule of 9 November): no size cap, but the drive keeps this much free. */
-    private val keepFreeBytes:Long?=null,private val usableSpace:()->Long={root.usableSpace}):AutoCloseable {
+    private val keepFreeBytes:Long?=null,private val usableSpace:()->Long={root.usableSpace},
+    /** Task 13.6 (stage 0 & stage 3): song tag metadata and recent play counts for play-count-aware eviction. */
+    private val entryTag:CacheEntryTag?=null,
+    private val playCounts:()->Map<Pair<String,String>,Int> = { emptyMap() }):AutoCloseable {
     private val key=com.musicglass.data.SqliteLibraryRepository.digest(representation)
     private val representationHash=MessageDigest.getInstance("SHA-256").digest(representation.toByteArray())
     private val directory:File
@@ -26,6 +29,7 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
         synchronized(GUARD){global{
             if(!directory.mkdirs()&&!directory.isDirectory)throw IOException("Persistent representation directory is unavailable")
             require(directory.canonicalFile.parentFile==root.canonicalFile){"Cache representation escaped its root"}
+            entryTag?.let{DesktopCacheStore.writeTag(directory,it)}
             val file=File(directory,"${java.util.UUID.randomUUID()}.lease")
             val channel=FileChannel.open(file.toPath(),CREATE_NEW,READ,WRITE)
             try{result=Triple(file,channel,channel.lock())}catch(error:Throwable){channel.close();file.delete();throw error}
@@ -81,7 +85,13 @@ internal class PersistentAudioBlocks(private val root:File,representation:String
     private fun evict(){
         var size=used()
         val limit=budget(size)
-        for(candidate in root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sortedBy{it.lastModified()}){
+        val plays=playCounts()
+        fun rankOf(dir:File):Long{
+            val tag=DesktopCacheStore.readTag(dir)
+            val count=if(tag!=null)plays[tag.scope to tag.trackId]?:0 else 0
+            return cacheRank(dir.lastModified(),count)
+        }
+        for(candidate in root.listFiles().orEmpty().filter{it.name.matches(Regex("[0-9a-f]{64}"))&&Files.isDirectory(it.toPath(),LinkOption.NOFOLLOW_LINKS)}.sortedBy(::rankOf)){
             if(size<=limit-4*1024*1024)break
             if(candidate==directory)continue
             val leases=candidate.listFiles{file->file.name.endsWith(".lease")}.orEmpty()

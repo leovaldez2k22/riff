@@ -305,6 +305,7 @@ internal class HostContext(
     internal val publicFeeds=PublicFeedController(this)
     internal val encoreMixes=EncoreMixController(this)
     internal val dj=DjController(this,djDecoder)
+    internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
     internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
@@ -331,7 +332,15 @@ internal class HostContext(
                         if(mixSettingsChanged&&snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load()
                     }
                 }}},{message->scope.launch{enqueue{if(snapshot.running)mutableState.value=snapshot.copy(scanStatus=message)}}})
-                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->downloadAnalysis.completed(track,input);downloadedLyrics?.completed()})
+                downloads=DesktopDownloads(library!!.store,File(directory,"downloads"),{id->downloadProvider.value.openAudio(id,download=true)},completed={track,input->
+                    downloadAnalysis.completed(track,input);downloadedLyrics?.completed()
+                    scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.ofSongs(cacheStore.entries(),track.scope,setOf(track.id.removePrefix("youtube:"))))}}
+                })
+                scope.launch(Dispatchers.IO){runCatching{
+                    val inUse=cacheQualitiesInUse(snapshot.unmeteredQuality,snapshot.meteredQuality)
+                    val completedKeys=snapshot.downloads.filter{it.job.state==com.musicglass.data.DownloadState.Complete}.map{it.job.scope to it.job.trackId.removePrefix("youtube:")}.toSet()
+                    cacheStore.sweep(inUse=inUse,downloaded={s,id->(s to id) in completedKeys})
+                }}
                 mutableState.value=snapshot.copy(downloadFolder=downloads!!.selectedFolder)
                 lyricsRepository=SyncedLyricsRepository(library!!.store)
                 val lyricLibrary=checkNotNull(library)
