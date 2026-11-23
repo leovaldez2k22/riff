@@ -1,4 +1,6 @@
 package com.musicglass.desktop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 import com.musicglass.data.*
 import kotlinx.serialization.json.Json
@@ -105,6 +107,7 @@ internal class PlaybackController(private val host: HostContext) {
                     mutableState.value=snapshot.copy(unmeteredQuality=policy.unmeteredQuality,meteredQuality=policy.meteredQuality,dataSaver=policy.dataSaver,cacheSizeBytes=policy.cacheSizeBytes)
                     persistPlaybackSnapshot()
                     audio(AudioCommand.SetStreamingPolicy(audioBridge.nextId(),policy))
+                    scope.launch(Dispatchers.IO){runCatching{cacheStore.remove(CacheRules.staleQuality(cacheStore.entries(),cacheQualitiesInUse(policy.unmeteredQuality,policy.meteredQuality)))}}
                 }
                 is DesktopCommand.SetSkipAllSilence -> {
                     mutableState.value=snapshot.copy(skipAllSilence=command.enabled)

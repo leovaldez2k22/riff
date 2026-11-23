@@ -209,7 +209,15 @@ internal class ArtworkRepository(private val directory:File,private val incoming
     @Synchronized private fun evictDisk(keep:String){
         val images=oldestFirst(directory.listFiles{file->file.name.matches(Regex("[0-9a-f]{64}\\.png"))}.orEmpty())
         var total=images.sumOf{it.length()}
-        for(image in images){if(total<=128L*1024*1024)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
+        for(image in images){if(total<=ARTWORK_DISK_LIMIT_BYTES)break;if(image.nameWithoutExtension==keep)continue;val size=image.length();if(image.delete()){total-=size;File(directory,image.nameWithoutExtension+".json").delete()}}
+    }
+    /** Task 13.6 (stage 5 & 6): clears cached artwork files and in-memory bitmaps. */
+    @Synchronized fun clear(){
+        synchronized(bitmaps){bitmaps.clear();memoryBytes=0L}
+        urlKeys.clear()
+        directory.listFiles().orEmpty().forEach{file->
+            if(file.isFile&&(file.name.endsWith(".png")||file.name.endsWith(".json")||file.name.endsWith(".ref")))file.delete()
+        }
     }
 }
 private const val MAX_URL_REFS=4096

@@ -241,6 +241,7 @@ internal class DesktopProvider(
         val stream=resolveAtQuality(videoId,selectedQuality,download)
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
         val directory = File(DesktopPaths.root, "audio-cache")
+        val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
         return (stream.sabrBootstrap?.let { bootstrap ->
             GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
                 val renewed=resolveAtQuality(videoId,selectedQuality,download)
@@ -248,7 +249,10 @@ internal class DesktopProvider(
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
             })
         } ?: HttpRangeByteSource(java.net.URI(stream.audioUrl), stream.headers, directory, duration,representationKey=representation(stream,selectedQuality),cacheBudgetBytes={policy().checked().cacheSizeBytes},
-            cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,aheadLimitMs={if(policy().dataSaver)DATA_SAVER_AHEAD_MS else null},refreshLease={
+            cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=!download,
+            aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+            entryTag=CacheEntryTag(scopeTag,videoId,selectedQuality.name),
+            refreshLease={
             // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
             val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality,download)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
