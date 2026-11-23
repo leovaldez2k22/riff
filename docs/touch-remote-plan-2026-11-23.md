@@ -7,7 +7,7 @@
 - **Build it into 0.40.0, inactive.**
   - The shared messages ship in protocol 1.
   - The desktop's side is built behind a switch that is off.
-  - The phone's screen is left for later.
+  - The phone's side (`WifiSyncLink` watch/edit state + `WifiSyncRemoteScreen.kt`, steps 1–5) was built on 23 November on the owner's word, staying hidden behind `wifiSyncShown` and `acceptedOnce` until the desktop accepts a watch.
   - The owner may or may not turn it on in a later version.
 - **Why the messages ship now.** A 0.40.0 device ends the connection on a remote command it does not know (`RemoteCommand.from`). If the touch remote arrived later as new commands, every 0.40.0 peer would drop the link whenever it was used. With the messages in 0.40.0, turning the feature on later needs no protocol change.
 
@@ -34,7 +34,7 @@ Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
 - with it on, a 2,500-song queue arrives whole in three parts, edits name entries, and a gone entry changes nothing;
 - parts reassemble in any order, an older revision is dropped, and malformed edits are refused.
 
-## Desktop side (desktop `PLAN.md` Task 14.12, for the desktop chat)
+## Desktop side (desktop `PLAN.md` Task 14.12, written 23 November; decision D39)
 
 - **The switch.** A setting, off by default and not shown in 0.40.0's Settings. While it is off, the desktop keeps `SyncPeerHandler`'s defaults.
 - **When it is on:**
@@ -46,26 +46,26 @@ Tests (`SyncSessionTest`, 21 of 21 in `:riff-sync`):
   - against the phone's stand-in, with the switch both off and on;
   - one test for a queue edited on the laptop and the phone at the same moment.
 
-## Phone side (later, only if the owner turns the feature on)
+## Phone side (implemented 23 November 2026 on owner's word; hidden behind `wifiSyncShown` and `acceptedOnce`)
 
-Each step stays hidden behind `wifiSyncShown`, and adds no library, so Riff's size does not move beyond the screen's code.
+Each step stays hidden behind `wifiSyncShown`, adds no library, and keeps its entry point hidden until the laptop accepts a queue watch once.
 
-1. **Watch.**
-   - `WifiSyncLink` watches the laptop's queue while the remote screen is open, and stops when it closes.
-   - It keeps the latest snapshot and the edits still waiting for an answer.
-2. **The remote screen** (`WifiSyncRemoteScreen.kt`, new). It opens from the laptop's now-playing card.
-   - Now playing at the top, with transport and seek: the existing remote commands.
-   - The laptop's queue below, built from `InlineQueue`'s row parts. Drag to reorder (`QueueDragPolicy`), swipe to remove, tap to jump, and Play next in each row's menu.
-   - An edit shows at once, and is undone with a notice if the answer is `gone` or `refused`.
-3. **Search.** The phone searches YouTube Music itself and sends results with the existing *Add to the queue on laptop* (`RemoteCommand.AddToQueue`). No laptop search goes over the network.
-4. **The off state.**
-   - If the laptop answers `queue_unavailable`, the screen shows now playing and transport only, with one line saying the queue is not shared.
-   - The entry point stays hidden until the laptop has accepted a watch once.
-5. **Tests.**
-   - A JVM test against the stand-in laptop with the feature on: watch, a long queue, each edit, and `gone` after a removal on the laptop.
-   - A Robolectric test of the screen, in the off and on states.
-   - A device check over loopback, beside `WifiSyncDeviceTest`.
-6. **Cross-device checks** on the owner's phone and laptop:
+1. **Watch (Done, 23 Nov).**
+   - `WifiSyncLink` probes touch-remote support once on connect (immediately unsubscribing if the remote screen is closed), watches the laptop's queue while `WifiSyncRemoteScreen` is open, and stops when it closes (`watchQueue(true/false)`).
+   - `RemoteQueueState` keeps the latest `QueueSnapshot`, optimistic pending edits (`PendingRemoteEdit`) held across `OK` until the matching revision snapshot arrives, `unavailable`, and `acceptedOnce`.
+2. **The remote screen (Done, 23 Nov — `WifiSyncRemoteScreen.kt`, route `SettingsSection.WifiSyncRemote`).** Opens from `LaptopNowPlayingCard` on `WifiSyncScreen`.
+   - Now playing at the top, with live interpolated seek (`ThinSlider`) and transport (`Previous`, `Play`/`Pause`, `Next`) using existing `RemoteCommand`s.
+   - The laptop's queue below, built from `InlineQueue`'s row parts: drag to reorder (`QueueDragPolicy`), swipe to remove, tap to jump, and *Play next* / *Remove from queue* in each row's `SongActionMenu` (plus TalkBack custom actions).
+   - Optimistic edits render at once and roll back with a notice on `gone`, `refused`, or `off`.
+3. **Search (Done, 23 Nov).** Inline search in `WifiSyncRemoteScreen` queries YouTube Music locally on the phone (`YouTubeMusicProvider.search`) and sends picks with `RemoteCommand.AddToQueue`; no laptop search travels over the network.
+4. **The off state (Done, 23 Nov).**
+   - If the laptop answers `queue_unavailable`, the screen shows now playing and transport only, with one line saying the queue is not shared (`wifi_sync_remote_queue_unavailable`).
+   - The *Open remote* entry point on `LaptopNowPlayingCard` stays hidden until the laptop has accepted a watch once (`remoteQueue.acceptedOnce`).
+5. **Tests (Done, 23 Nov).**
+   - JVM against stand-in `LaptopSync`: `WifiSyncRemoteTest` (3/3 PASS on Riff & Plus — optimistic state, off-state probe, watch on/off, 2,100-entry 3-part queue, `PlayNext`/`Move`/`Jump`/`Remove`, `gone` and `refused` rollback).
+   - Robolectric UI: `WifiSyncRemoteScreenUiTest` (3/3 PASS on Riff & Plus — off state, `LaptopNowPlayingCard` entry-point gating, on state queue jump/menu/local search add).
+   - Device check over loopback: `WifiSyncDeviceTest.touchRemoteOverLoopback` beside `WifiSyncDeviceTest` (all 3/3 tests PASS on API 33 `riff-glass-33`, 28.4 s: off state + 1,500-entry multi-part queue + all edits + `gone` rollback + watch close).
+6. **Cross-device checks** on the owner's phone and laptop (waits for desktop Task 14.12):
    - edits both ways at once;
    - a 2,000-song queue;
    - the delay of each edit;

@@ -30,21 +30,34 @@ data class HandoffState(val queue: List<SyncSong>, val index: Int, val positionM
 
 /** What one device is playing, for the other's remote screen and its lyrics screen (plan items 26 and 33). */
 data class NowPlaying(val songId: String, val title: String, val artist: String, val artworkUrl: String, val positionMs: Long,
-    val durationMs: Long, val playing: Boolean, val sentAt: Long) {
+    val durationMs: Long, val playing: Boolean, val sentAt: Long,
+    val shuffle: Boolean = false, val repeat: Int = HandoffState.REPEAT_OFF, val volume: Float = -1f) {
     /** Where the song is [now], counting the time since it was sent while it plays. */
     fun positionAt(now: Long) = if (playing) (positionMs + (now - sentAt).coerceAtLeast(0)).coerceAtMost(durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE) else positionMs
 
     fun toMessage() = SyncMessage.of("now_playing", "song" to songId, "title" to title, "artist" to artist, "artwork" to artworkUrl,
-        "position" to positionMs, "duration" to durationMs, "playing" to playing, "at" to sentAt)
+        "position" to positionMs, "duration" to durationMs, "playing" to playing, "at" to sentAt,
+        "shuffle" to shuffle, "repeat" to repeat, "volume" to volume.toString())
 
     companion object {
         fun from(m: SyncMessage) = NowPlaying(m.text("song"), m.text("title"), m.text("artist"), m.textOrNull("artwork").orEmpty(),
-            m.long("position"), m.long("duration"), m.text("playing") == "true", m.long("at"))
+            m.long("position"), m.long("duration"), m.text("playing") == "true", m.long("at"),
+            m.textOrNull("shuffle") == "true",
+            m.textOrNull("repeat")?.toIntOrNull()?.takeIf { it in HandoffState.REPEAT_OFF..HandoffState.REPEAT_ONE }
+                ?: HandoffState.REPEAT_OFF,
+            m.textOrNull("volume")?.toFloatOrNull()?.takeIf { it in 0f..1f } ?: -1f)
     }
 }
 
 /** Remote control, both ways (plan items 25, 27, 30, 31 and 32). */
-sealed class RemoteCommand(val name: String) {
+sealed class RemoteCommand(val name: String, private val messageType: String = "remote") {
+    object RequestHandoff : RemoteCommand("request_handoff", "remote_output")
+    data class SetVolume(val volume: Float) : RemoteCommand("set_volume", "remote_output") {
+        init { require(volume in 0f..1f) }
+    }
+    object ToggleShuffle : RemoteCommand("toggle_shuffle", "remote_output")
+    object CycleRepeat : RemoteCommand("cycle_repeat", "remote_output")
+
     object Play : RemoteCommand("play")
     object Pause : RemoteCommand("pause")
     object Next : RemoteCommand("next")
@@ -60,19 +73,26 @@ sealed class RemoteCommand(val name: String) {
     data class CallStarted(val resumeAfter: Boolean) : RemoteCommand("call_started")
     object CallEnded : RemoteCommand("call_ended")
 
+    // Older peers ignore unrecognized message types, but reject unknown commands inside the original "remote" type.
     fun toMessage(): SyncMessage = when (this) {
+        is SetVolume -> SyncMessage.of(messageType, "do" to name, "volume" to volume.toString())
         is Seek -> SyncMessage.of("remote", "do" to name, "position" to positionMs)
         is PlayOn -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.songs(songs)))
         is AddToQueue -> SyncMessage("remote", mapOf("do" to name.utf8(), "songs" to SyncCodec.songs(songs)))
         is SleepTimer -> SyncMessage.of("remote", "do" to name, "ends" to endsAt)
         is CallStarted -> SyncMessage.of("remote", "do" to name, "resume" to resumeAfter)
-        else -> SyncMessage.of("remote", "do" to name)
+        else -> SyncMessage.of(messageType, "do" to name)
     }
 
     companion object {
         fun from(m: SyncMessage): RemoteCommand = when (val name = m.text("do")) {
             "play" -> Play; "pause" -> Pause; "next" -> Next; "previous" -> Previous; "call_ended" -> CallEnded
             "seek" -> Seek(m.long("position").coerceAtLeast(0))
+            "request_handoff" -> RequestHandoff
+            "toggle_shuffle" -> ToggleShuffle
+            "cycle_repeat" -> CycleRepeat
+            "set_volume" -> SetVolume(m.text("volume").toFloatOrNull()?.takeIf { it in 0f..1f }
+                ?: throw SyncFailure.BadMessage("remote volume outside 0..1"))
             "play_on" -> PlayOn(SyncCodec.songs(m.bytes("songs")).also { if (it.isEmpty()) throw SyncFailure.BadMessage("play_on without songs") })
             "add_to_queue" -> AddToQueue(SyncCodec.songs(m.bytes("songs")))
             "sleep_timer" -> SleepTimer(m.long("ends").coerceAtLeast(0))
