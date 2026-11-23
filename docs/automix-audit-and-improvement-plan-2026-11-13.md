@@ -1134,8 +1134,8 @@ Each item here **depends on the gate of section 8** and must not start before it
   window is not separated (4.7–11.5 s a pair instead of 8–12 s); the outgoing fade is unchanged. The same four pairs,
   re-rendered on the phone (4 of 4 lined up) and listened to blind again, reordered, stems on A twice and on B twice
   (`artifacts/automix/listen-stems-2/`): today 4, 3, 5, 4 and stems 5, 4, 5, 5, **4.0 against 4.75, +0.75: the
-  acceptance is met.** Stems was preferred or equal on every pair ("vocals clash far less"). Not yet: a blend heard
-  through the real player on the phone.
+  acceptance is met.** Stems was preferred or equal on every pair ("vocals clash far less"). **Real-player listen, 23 November:** owner heard live shape C blends in Riff+ debug (`why=fade` 10.3 s and `why=echo` 3.2 s, both `deck=1`, `late_frames=0`, `missing_frames=0`) and approved.
+- **Release-build shape C long run, 23 November:** `BlendLongRunDeviceTest` on shrunk `preview.apk` (`DECK_MIX = true`) passed 60/60 blends over 34 minutes with 0 problems, 60/60 `deck=1`, 0 `late_frames`, 0 playback errors (caught and fixed `SingProcessor.prepare()` `lateinit` race in `8a89d8ae`).
 - **Third blind listen, 23 November** (the same retuned renders, from `artifacts/device/night-2026-11-21/stems/`, on
   the laptop, shuffled again: stems on A three times, on B once): today 5, 4, 5, 5 and stems 4, 5, 5, 5, **4.75 each, a
   tie (+0.0)**. With the 22 November listen of the same files (+0.75), the two listens average +0.38, under the +0.5
