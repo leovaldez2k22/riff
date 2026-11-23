@@ -2291,13 +2291,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
     - **L17**: not on desktop (`LyricsSourceLadder` already stores `(best, shownAt)` in `AtomicReference`).
     - **L18**: not applicable (Android `KyantTabMotion` & `ACTION_BLUETOOTH_SETTINGS` are phone-only).
 
-- **[ ] Task 13.9: 0.40.0 parity rows**
+- **[x] Task 13.9: 0.40.0 parity rows**
   - **Goal:** The register covers the phone's 0.40.0 files.
   - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json` (folding in `ported-files-pending-0.40.0.json`), `docs/desktop/capability-matrix.md`.
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** The merge `200d1108` (D30) put the phone's 0.40.0 `app/` in this worktree, so the "Pending 0.40.0 rows" move into the main table and `parity-register.py` reads the new files. Every new phone file is ported, adapted, already right or not applicable, with evidence.
   - **Verification Step:** `parity-register.py --coverage-only` reports no missing file; `drift-report.py` runs clean.
-  - **Progress (23 November):** The 38 new 0.40.0 phone files have rows in the main table (the "Pending 0.40.0 rows" section is folded in): `parity-register.py --coverage-only` reports 328 Android files, none missing, 53 unfinished (with `CatalogIndex.kt` back to to do for D32). The Kyant files are adapted (desktop glass on `backdrop-desktop`, R3.22 and recovery Phase 4); the Automix, cache and Wi-Fi files are to do under Tasks 13.3 to 13.6 and Phase 14. **Open:** `drift-report.py` now reports 279 of 364 watched pairs drifted, because the merge moved every watched phone file to 0.40.0; each pair is closed as ported, adapted or not applicable as the tasks above land, and `ported-files-pending-0.40.0.json` is folded into `ported-files.json` then.
+  - **Progress (23 November 2026 — done):** Closed all 0.40.0 rows (34 rows across Automix, Cache reduction, Wi-Fi sync, D32–D37, and Features 9/17/20) in `docs/desktop/parity-register.md` with exact desktop file paths and test evidence; folded `docs/desktop/ported-files-pending-0.40.0.json` into `docs/desktop/ported-files.json` and registered all new 0.40.0 ports at merge commit `200d1108ef9fff6ba6a2f1c1f0f130b398491811` (removing the pending file); updated `docs/desktop/capability-matrix.md`. Verified `python scripts/desktop/parity-register.py --coverage-only` -> **328 Android files, zero missing rows; 0 unfinished 0.40.0 rows** (19 pre-0.40.0 Phase 9/10/11 rows remain) and `python scripts/desktop/drift-report.py --strict` -> **0 drifted / 407 watched file pairs**.
 
 - **[x] Task 13.10: Library search by substring, as the phone (D32)**
   - **Goal:** Library search finds a title, artist or album containing each typed word anywhere, as Android's `CatalogIndex` does (`words.all(row.searchable::contains)`).
@@ -2353,6 +2353,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** No 0.40.0 "to do" rows remain. Tasks 13.1 to 13.6 change audio, so Task 11.8's soak and the owner's listening session (R1.13) come after them.
   - **Verification Step:** **Unit**, **Native** and the desktop lane pass. The full PR lane runs once, at the end of 0.40.0.
+  - **Progress (23 November 2026 — all headless implementation, focused tests, parity/privacy/SBOM docs complete; full suite/lanes & owner checks held):** Updated `docs/desktop/parity-register.md`, `docs/desktop/ported-files.json`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`, and `docs/desktop/sbom.md`; zero 0.40.0 `to do` rows remain (`parity-register.py --coverage-only`: 328 files, 0 missing; `drift-report.py --strict`: 0 drifted / 407 pairs). Left unchecked per standing owner gates: full desktop suite, Native acceptance, Task 11.8 soak, R1.13 listening session, Task 13.11 live signed-in playback check, Phase 14 cross-device Wi-Fi checks, owner screen checks, and the one-time full PR lane run only on the owner's go-ahead at the end of 0.40.0.
 
 ## Phase 14: Wi-Fi sync, desktop side
 

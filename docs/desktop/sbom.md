@@ -319,3 +319,11 @@ No other Phase 12 task adds a library. No Phase 12 component contacts a network 
 - **`:riff-sync`** (internal pure-Kotlin project module, merged via `200d1108`, D17/D30): shared protocol, SPAKE2 pairing, AES-256-GCM framing, sync records and playback/queue messages. Adds no third-party library.
 - **Ktor 3.6.0 (`io.ktor:ktor-http-cio:3.6.0`, `io.ktor:ktor-network:3.6.0`, `io.ktor:ktor-websockets:3.6.0`)** (Apache-2.0): declared directly in `desktop/build.gradle.kts` for `SyncListener` (`RawWebSocket` + `DefaultWebSocketSession`). All three artifacts were already in the pinned runtime graph (lines 246, 250, 259 above and `gradle/verification-metadata.xml`); zero new external jars or unverified artifacts were added. (`ktor-server-cio:3.6.0` / `ktor-server-websockets:3.6.0` are not present in the offline toolchain cache.)
 - **Windows DNS-SD (`dnsapi.dll` via `riff_windows.dll`, Task 14.2, 23 November 2026)**: `native/riff-windows/riff_windows.cpp` links Windows' built-in `dnsapi` (`DnsServiceRegister` / `DnsServiceDeRegister`, already allowlisted in `scripts/desktop/audit-phase1-package.py`) to announce `_riff._tcp.local` while the Wi-Fi sync listener is active. Rebuilt `riff_windows.dll`: 472,576 bytes, SHA-256 `413557137d9809ca03d4c133cb000df1c49ef2d1c19b393ab89f41be169ed496`. Zero third-party libraries added.
+- **Tasks 14.3–14.12 (23 November 2026)**: reuse `:riff-sync`, existing Windows DPAPI (`DpapiCredentialVault`), and SQLite schema 17 (`16.sqm`). Zero new third-party libraries or external hosts.
+
+## Phase 13 summary — 0.40.0 desktop parity (Tasks 13.1–13.16, 23 November 2026)
+
+Zero new external libraries, native binaries, or network hosts were added across Phase 13:
+- **Automix overhaul (Tasks 13.1–13.5)**: reuses the existing bundled ONNX Runtime 1.31.1, beat model, Spleeter 2-stems model, and `DesktopDualDeckMixer`.
+- **Cache reduction (Task 13.6)**: pure Kotlin over existing `PersistentAudioBlocks`, `ArtworkRepository`, `WindowsNetworkCost`, and Compose UI.
+- **M1 texts, M3 desktop bug fixes, D32–D37 (Tasks 13.7–13.15)**: pure Kotlin + SQLite schema 18 (`17.sqm`, built-in FTS5 `trigram` tokenizer in Xerial SQLite JDBC 3.51.3.0).
