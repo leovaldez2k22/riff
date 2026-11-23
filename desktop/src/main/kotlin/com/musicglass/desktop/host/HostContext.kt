@@ -381,7 +381,63 @@ internal class HostContext(
             }
             library?.start()
             playlistImports.restore()
-            library?.let{data->scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))}
+            library?.let{data->
+                scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))
+                val syncBridge = object : com.musicglass.desktop.sync.DesktopSyncHostBridge {
+                    override fun extraScopes(): Collection<String> = listOf(accounts.token.value.scope)
+                    override fun speedDialPins(): List<ProviderHomeCard> = snapshot.speedDialPins
+                    override fun applyPin(card: ProviderHomeCard) { enqueue { if (snapshot.running) runCatching { handle(DesktopCommand.PinHomeCard(card, true)) } } }
+                    override fun removePin(key: String) {
+                        enqueue {
+                            if (snapshot.running) {
+                                snapshot.speedDialPins.firstOrNull { it.key() == key }?.let { card ->
+                                    runCatching { handle(DesktopCommand.PinHomeCard(card, false)) }
+                                }
+                            }
+                        }
+                    }
+                    override fun recentSearches(scope: String): List<String> = snapshot.recentSearches[scope].orEmpty()
+                    override fun applySearch(scope: String, query: String) {
+                        enqueue {
+                            if (snapshot.running) {
+                                val existing = snapshot.recentSearches[scope].orEmpty().filterNot { it.equals(query, ignoreCase = true) }
+                                val updated = (listOf(query) + existing).take(20)
+                                mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
+                                persist(snapshot)
+                            }
+                        }
+                    }
+                    override fun removeSearch(scope: String, queryLower: String) {
+                        enqueue {
+                            if (snapshot.running) {
+                                val updated = snapshot.recentSearches[scope].orEmpty().filterNot { it.lowercase() == queryLower }
+                                mutableState.value = snapshot.copy(recentSearches = snapshot.recentSearches + (scope to updated))
+                                persist(snapshot)
+                            }
+                        }
+                    }
+                    override fun historyPrivacy(): PrivacyPreferences = snapshot.historyPrivacy
+                    override fun applyHistoryPrivacy(enabled: Boolean, retentionDays: Int?) {
+                        enqueue {
+                            if (snapshot.running) {
+                                val days = retentionDays ?: snapshot.historyPrivacy.retentionDays
+                                handle(DesktopCommand.SetHistoryPrivacy(snapshot.historyPrivacy.copy(saveHistory = enabled, retentionDays = days)))
+                            }
+                        }
+                    }
+                }
+                wifiSync.syncStore = com.musicglass.desktop.sync.DesktopSyncStore(data.store, wifiSync.phones.identity().id, syncBridge)
+                wifiSync.settingsCopyProvider = { choices -> com.musicglass.desktop.sync.SyncSettingsCopy.captureFromDesktop(snapshot, choices) }
+                wifiSync.onIncomingSettingsCopied = { _, values ->
+                    enqueue {
+                        if (snapshot.running) {
+                            com.musicglass.desktop.sync.SyncSettingsCopy.commandsForIncoming(values, snapshot).forEach { cmd ->
+                                runCatching { handle(cmd) }
+                            }
+                        }
+                    }
+                }
+            }
             if(enableDataLayer)wifiSync.startIfEnabled()
             scope.launch{wifiSync.state.collect{view->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(wifiSync=view)}}}
             musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{

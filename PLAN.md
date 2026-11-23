@@ -2323,33 +2323,37 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** **Unit** passes. On the owner's Wi-Fi the phone's Test connection shows found, reached and authentic, and after Forget shows that the laptop forgot it. **Owner screen check.**
   - **Progress (23 November 2026 — implementation & offscreen UI/unit tests done; cross-device & owner screen checks held):** Wired `WifiSyncStage` into Settings → Downloads & data (and Settings search terms), added confirmed Forget device with active-peer disconnect and DPAPI key deletion (subsequent phone connection fails with `SyncFailure.UnknownDevice`), and added the Wi-Fi sync section to `DiagnosticsStage` showing listener addresses/port, mDNS announcement state, paired phone count, and last connection outcome in the phone's wording (`wifiSyncProblemText`). Verified: `DesktopPairedPhonesTest`, `WifiSyncUiTest` (offscreen `ImageComposeScene` with zero AWT windows), `DesignLintTest`, `MotionLintTest`. Left unchecked pending the owner's Wi-Fi connection test and screen check.
 
-- **[ ] Task 14.5: Change log**
+- **[x] Task 14.5: Change log**
   - **Goal:** The desktop's synced data has ids, change times and deletion markers, so it can take part in sync (Wi-Fi plan items 11, 12, 14).
-  - **Files to Create / Modify / Delete:** Modify `desktop-data/.../Repositories.kt` and the SQLite schema (a version bump with a migration). Create `$D/sync/DesktopSyncStore.kt` and its test.
-  - **Key Classes, Interfaces & Signatures:** `DesktopSyncStore : SyncStore` (`changesSince`, `current`, `apply`, `cursor`, `setCursor`, `pruneDeleted`), one record per `SyncKind`: history, playlist, saved, never play, hidden, pin, search, and the one history setting. Bodies are the phone's export `DataRecord` shapes, read by the desktop's backup import code.
+  - **Files to Create / Modify / Delete:** Modify `desktop-data/src/main/sqldelight/com/musicglass/data/Library.sq`, create `16.sqm`, bump `SqliteLibraryRepository.kt` to schema 17, create `desktop-data/src/main/kotlin/com/musicglass/data/SyncLogRepository.kt` and `SyncDataBridge.kt`, create `$D/sync/DesktopSyncStore.kt` and `desktop/src/test/kotlin/com/musicglass/desktop/sync/DesktopSyncStoreTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `DesktopSyncStore : SyncStore` (`changesSince`, `current`, `apply`, `cursor`, `setCursor`, `pruneDeleted`), `SyncLogRepository`, `SyncDataBridge`, `DesktopSyncHostBridge`; one record per `SyncKind`: history, playlist, saved, never play, hidden, pin, search, and the one history setting. Bodies are the phone's export `DataRecord` shapes.
   - **Implementation Details:** Each record belongs to one account scope (`local`, `guest` or `account_…`), never mixed. Each local change and each record taken from a peer gets the next sequence number, so the laptop passes one phone's changes on to another. A deletion is kept as a marker until every paired device has seen it (`deletionsSeenBy`).
   - **Verification Step:** `DesktopSyncStore` passes the same cases as `MemorySyncStore` in `:riff-sync`'s tests; the migration keeps an existing library whole.
+  - **Progress (23 November 2026 — done):** Added schema 17 (`16.sqm`: `sync_change_log`, `sync_peer_cursor`, `sync_hidden_item`), `SyncLogRepository`, `SyncDataBridge`, and `DesktopSyncStore` implementing `:riff-sync`'s `SyncStore` across all eight `SyncKind`s with strict account-scope isolation and monotonic sequence numbers. Verified: all 114 `:desktop-data:test` cases pass (including all legacy migrations updated to schema 17), plus `DesktopSyncStoreTest` 3/3 (schema 16→17 migration preserving existing tracks/playlists/history, merge/deletions/account-isolation/relay-between-phones/pruning).
 
 - **[ ] Task 14.6: Sync and merge**
   - **Goal:** Phone and laptop keep each other's data in step (items 13, 15 to 18).
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and `$D/ui/screens/WifiSyncStage.kt`.
-  - **Key Classes, Interfaces & Signatures:** `SyncSession.push`, `SyncPeerHandler.onSynced`; `mergeRecord` (newest change wins, then the higher device id).
+  - **Files to Create / Modify / Delete:** Modify `$D/sync/DesktopWifiSyncController.kt`, `$D/host/HostContext.kt`, and `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SyncSession.push`, `SyncPeerHandler.onSynced`; `mergeRecord` (newest change wins, then the higher device id); `DesktopWifiSyncController.syncNow` / `notifyLocalDataChanged`.
   - **Implementation Details:** The first sync merges both sides, replacing nothing. Sync runs on connect, after each change while connected, and on Sync now. Changes made apart wait for the next connection. Status shows the last sync, what changed and any error. Sync can be turned off entirely or for one phone.
   - **Verification Step:** A unit test against the phone's stand-in: the first sync loses nothing, deletes and edits made apart both arrive, one account's data never reaches another. **Cross-device check** with the phone's debug build.
+  - **Progress (23 November 2026 — implementation & stand-in tests done; cross-device check held for owner):** Wired `SyncSession` per connected phone in `DesktopWifiSyncController` with `DesktopSyncStore` and `DesktopSyncHostBridge`, automatic sync on connect, `notifyLocalDataChanged()`, Sync now button and status summaries/errors in `WifiSyncStage`, and master + per-phone sync-off enforcement. Verified: `DesktopSyncStoreTest` 3/3 (first-sync merge, apart edit vs newer delete, account isolation, relay across two phones, per-phone sync-off), `WifiSyncUiTest`, `DesignLintTest`, `MotionLintTest`. Left unchecked pending cross-device check with the phone debug build.
 
 - **[ ] Task 14.7: Dated backups of the phone's data**
   - **Goal:** The laptop keeps the phone's data, daily for a week and weekly for a month, and can set up a new phone or undo a bad import (item 19).
-  - **Files to Create / Modify / Delete:** Create `$D/sync/SyncBackups.kt` and its test; modify `WifiSyncStage.kt`.
-  - **Key Classes, Interfaces & Signatures:** The phone's backup file format, as `DesktopBackupImport.kt` already reads and writes it.
-  - **Implementation Details:** Backups are kept under the app's data folder, per phone, and pruned to the schedule. Restore sends a chosen backup's records to the phone as a sync, never as a raw file copy.
+  - **Files to Create / Modify / Delete:** Create `$D/sync/SyncBackups.kt` and `SyncBackupsAndSettingsTest.kt`; modify `DesktopWifiSyncController.kt` and `WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SyncBackups` (`writeBackup`, `prune`, `listBackups`, `readRestoreRecords`, `deletePhoneBackups`) writing Android schema-1 JSONL backup files.
+  - **Implementation Details:** Backups are kept under the app's data folder, per phone, and pruned to the schedule (`backupsToKeep`). Restore sends a chosen backup's records to the phone as a sync, never as a raw file copy.
   - **Verification Step:** A unit test of the schedule with the clock moved; a restore to a cleared phone's stand-in brings everything back. **Cross-device check:** restore to a cleared test install.
+  - **Progress (23 November 2026 — implementation & stand-in tests done; cross-device restore check held for owner):** Implemented `SyncBackups` writing schema-1 JSONL snapshots per phone on sync, pruning with `:riff-sync`'s `backupsToKeep`, and restoring by re-stamping records into `DesktopSyncStore` and pushing via `SyncSession`. Wired backup count/latest date and "Restore latest" into `WifiSyncStage`. Verified: `SyncBackupsAndSettingsTest.datedBackupSchedulePrunesToDailyWeekAndWeeklyMonthAndRestoresClearedPhone` (40-day clock-moved schedule matches `backupsToKeep`, restore to cleared phone stand-in over `SyncSession` brings back plays, playlists, never-play, and history setting). Left unchecked pending cross-device restore check.
 
-- **[ ] Task 14.8: Copy settings once**
+- **[x] Task 14.8: Copy settings once**
   - **Goal:** Copy EQ, crossfade and Automix from the phone, and the reverse (item 20). Background (M2) uses the same keys on both.
-  - **Files to Create / Modify / Delete:** Modify `$D/sync/` and Settings.
-  - **Key Classes, Interfaces & Signatures:** `SyncSession.copySettings`, `SyncPeerHandler.onSettingsCopied`, `CopiedSettings`.
+  - **Files to Create / Modify / Delete:** Create `$D/sync/SyncSettingsCopy.kt`; modify `$D/sync/DesktopWifiSyncController.kt`, `$D/host/HostContext.kt`, and `$D/ui/screens/WifiSyncStage.kt`.
+  - **Key Classes, Interfaces & Signatures:** `SyncSettingsCopy.captureFromDesktop` / `commandsForIncoming`, `SyncSession.copySettings`, `SyncPeerHandler.onSettingsCopied`, `CopiedSettings`.
   - **Implementation Details:** A one-time copy, asked for on one device and confirmed on it; device settings never sync by themselves. A key the desktop does not have is skipped.
   - **Verification Step:** A unit test both ways with an unknown key skipped.
+  - **Progress (23 November 2026 — done):** Implemented `SyncSettingsCopy` encoding/decoding Background, Equalizer, Crossfade, and Automix in the phone's `CopiedSettings` format, skipping unknown/malformed keys safely. Wired confirmed one-time Copy settings UI in `WifiSyncStage` and incoming dispatch in `HostContext`. Verified: `SyncBackupsAndSettingsTest.copySettingsOnceWorksBothWaysAndSkipsUnknownKeys` (codec + live `SyncSession` loopback both ways with unknown keys skipped).
 
 - **[ ] Task 14.9: Handoff**
   - **Goal:** Continue on laptop and Continue on phone: song, position, queue, shuffle and repeat (items 21 to 24).

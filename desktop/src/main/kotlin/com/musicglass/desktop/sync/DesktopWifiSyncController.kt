@@ -1,16 +1,28 @@
 package com.musicglass.desktop.sync
 
+import com.musicglass.sync.CopiedSettings
 import com.musicglass.sync.FrameLink
+import com.musicglass.sync.HandoffState
 import com.musicglass.sync.LaptopSync
+import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.PairingWindow
+import com.musicglass.sync.QueueEdit
+import com.musicglass.sync.QueueEditResult
+import com.musicglass.sync.QueueSnapshot
+import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SYNC_DEFAULT_PORT
 import com.musicglass.sync.SYNC_MIN_VERSION
 import com.musicglass.sync.SYNC_STEP_TIMEOUT_MS
 import com.musicglass.sync.SecureChannel
 import com.musicglass.sync.SyncFailure
+import com.musicglass.sync.SyncPeerHandler
+import com.musicglass.sync.SyncRecord
+import com.musicglass.sync.SyncSession
+import com.musicglass.sync.deletionsSeenBy
 import java.io.File
 import java.net.InetAddress
+import java.time.LocalDate
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +75,9 @@ internal data class WifiSyncUiState(
     val pairingExpiresAtMs: Long? = null,
     val pairedPhones: List<PairedPhoneRecord> = emptyList(),
     val connectedPhoneIds: Set<String> = emptySet(),
+    val backupsByPhone: Map<String, List<SyncBackupEntry>> = emptyMap(),
+    val phoneNowPlaying: NowPlaying? = null,
+    val phoneNowPlayingPeerId: String? = null,
     val lastConnectionResult: String? = null,
     val lastConnectionAtMs: Long = 0L,
     val statusNotice: String? = null,
@@ -73,7 +88,7 @@ internal data class WifiSyncUiState(
             "pairingActive=${pairingCode != null}, phones=${pairedPhones.size}, connected=${connectedPhoneIds.size})"
 }
 
-/** Actions dispatched from Settings → Wi-Fi sync or Diagnostics. */
+/** Actions dispatched from Settings → Wi-Fi sync, Diagnostics, menus, or remote controls. */
 internal sealed interface WifiSyncAction {
     data class SetEnabled(val enabled: Boolean) : WifiSyncAction
     data object ConfirmFirewallAndEnable : WifiSyncAction
@@ -83,26 +98,35 @@ internal sealed interface WifiSyncAction {
     data object RefreshPairing : WifiSyncAction
     data class ForgetPhone(val phoneId: String) : WifiSyncAction
     data class SetPhoneSyncEnabled(val phoneId: String, val enabled: Boolean) : WifiSyncAction
+    data class SyncNow(val phoneId: String) : WifiSyncAction
+    data class RestoreBackup(val phoneId: String, val date: LocalDate) : WifiSyncAction
+    data class CopySettingsToPhone(val phoneId: String, val choices: Set<String> = CopiedSettings.names) : WifiSyncAction
+    data class HandOffToPhone(val phoneId: String) : WifiSyncAction
+    data class SendRemote(val phoneId: String, val command: RemoteCommand) : WifiSyncAction
     data object DismissNotice : WifiSyncAction
 }
 
 /**
- * PLAN.md Tasks 14.3–14.4: owns the desktop's [DesktopPairedPhones], [PairingWindow], [SyncListener], and
- * [SyncAnnouncer]. The listener runs only while Wi-Fi sync is enabled and closes cleanly on [close].
+ * PLAN.md Tasks 14.3–14.12: owns the desktop's [DesktopPairedPhones], [PairingWindow], [SyncListener],
+ * [SyncAnnouncer], [SyncBackups], and live [SyncSession]s for each connected phone.
+ * The listener runs only while Wi-Fi sync is enabled and closes cleanly on [close].
  */
 internal class DesktopWifiSyncController(
     directory: File,
     internal val phones: DesktopPairedPhones = DesktopPairedPhones(File(directory, "wifi-sync")),
+    internal val backups: SyncBackups = SyncBackups(File(directory, "wifi-sync/backups")),
     private val port: Int = SYNC_DEFAULT_PORT,
     private val addressProvider: () -> List<InetAddress> = ::localSyncBindAddresses,
     private val announcerFactory: () -> SyncAnnouncer = { WindowsSyncAnnouncer() },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val todayProvider: () -> LocalDate = LocalDate::now,
     private val stepTimeoutMs: Long = SYNC_STEP_TIMEOUT_MS,
-    private val sessionHandler: (PairedPeer, SecureChannel, FrameLink) -> Unit = LaptopSync::answerPings,
+    private val customSessionHandler: ((PairedPeer, SecureChannel, FrameLink) -> Unit)? = null,
 ) : AutoCloseable {
     private val lock = Any()
     private val window = PairingWindow(clock = clock, lifetimeMs = PAIRING_WINDOW_LIFETIME_MS)
     private val connectedIds = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val activeSessions = ConcurrentHashMap<String, SyncSession>()
     private var listener: SyncListener? = null
     private var pairingExpiresAt: Long? = null
     private var firewallPromptOpen: Boolean = false
@@ -110,6 +134,14 @@ internal class DesktopWifiSyncController(
     private var lastConnectionAt: Long = 0L
     private var statusNotice: String? = null
     private var listenerError: String? = null
+    @Volatile private var phoneNowPlaying: NowPlaying? = null
+    @Volatile private var phoneNowPlayingPeerId: String? = null
+
+    @Volatile var syncStore: DesktopSyncStore? = null
+    @Volatile var settingsCopyProvider: ((Set<String>) -> Map<String, String>)? = null
+    @Volatile var onIncomingSettingsCopied: ((PairedPeer, Map<String, String>) -> Unit)? = null
+    @Volatile var handoffBuilder: (() -> HandoffState?)? = null
+    @Volatile var playbackPeerHandler: ((PairedPeer, SyncSession) -> SyncPeerHandler)? = null
 
     private val mutableState = MutableStateFlow(snapshotLocked())
     val state: StateFlow<WifiSyncUiState> = mutableState
@@ -130,6 +162,11 @@ internal class DesktopWifiSyncController(
             WifiSyncAction.RefreshPairing -> refreshPairingExpiry()
             is WifiSyncAction.ForgetPhone -> forgetPhone(action.phoneId)
             is WifiSyncAction.SetPhoneSyncEnabled -> setPhoneSyncEnabled(action.phoneId, action.enabled)
+            is WifiSyncAction.SyncNow -> syncNow(action.phoneId)
+            is WifiSyncAction.RestoreBackup -> restoreBackup(action.phoneId, action.date)
+            is WifiSyncAction.CopySettingsToPhone -> copySettingsToPhone(action.phoneId, action.choices)
+            is WifiSyncAction.HandOffToPhone -> handOffToPhone(action.phoneId)
+            is WifiSyncAction.SendRemote -> sendRemote(action.phoneId, action.command)
             WifiSyncAction.DismissNotice -> synchronized(lock) {
                 statusNotice = null
                 publishLocked()
@@ -201,8 +238,15 @@ internal class DesktopWifiSyncController(
     }
 
     fun forgetPhone(phoneId: String) = synchronized(lock) {
+        activeSessions.remove(phoneId)?.let { runCatching { it.close() } }
         listener?.disconnectPeer(phoneId)
         connectedIds.remove(phoneId)
+        if (phoneNowPlayingPeerId == phoneId) {
+            phoneNowPlaying = null
+            phoneNowPlayingPeerId = null
+        }
+        syncStore?.forgetPeer(phoneId)
+        backups.deletePhoneBackups(phoneId)
         val name = phones.list().firstOrNull { it.id == phoneId }?.name
         if (phones.forget(phoneId)) {
             statusNotice = name?.let { "Forgot $it" } ?: "Forgot device"
@@ -214,6 +258,129 @@ internal class DesktopWifiSyncController(
         phones.setPhoneSyncEnabled(phoneId, enabled)
         publishLocked()
     }
+
+    /** Triggers an immediate sync push to [phoneId] if connected and allowed (PLAN.md Task 14.6). */
+    fun syncNow(phoneId: String): Boolean {
+        if (!phones.canSync(phoneId)) {
+            synchronized(lock) { statusNotice = "Sync is turned off for this phone."; publishLocked() }
+            return false
+        }
+        val session = activeSessions[phoneId]
+        if (session == null || !session.open) {
+            synchronized(lock) { statusNotice = "Connect this phone on Wi-Fi to sync now."; publishLocked() }
+            return false
+        }
+        val store = syncStore
+        if (store != null) {
+            store.refresh(clock())
+            val pending = store.changesSince(store.cursor(phoneId), 10_000).records
+            runCatching { session.push() }
+            if (pending.isNotEmpty()) {
+                phones.recordSynced(
+                    phoneId,
+                    sent = pending.size,
+                    taken = 0,
+                    summary = desktopSyncChangeSummary(pending.size, 0, pending.map { it.kind }),
+                )
+            } else {
+                phones.recordSynced(phoneId, 0, 0, desktopSyncChangeSummary(0, 0))
+            }
+        }
+        synchronized(lock) { publishLocked() }
+        return true
+    }
+
+    /** Pushes local desktop data changes to every currently connected phone allowed to sync (Task 14.6). */
+    fun notifyLocalDataChanged() {
+        val store = syncStore ?: return
+        if (!phones.isEnabled()) return
+        val changed = store.refresh(clock())
+        if (changed <= 0) return
+        for ((peerId, session) in activeSessions) {
+            if (session.open && phones.canSync(peerId)) {
+                runCatching { session.push() }
+            }
+        }
+        synchronized(lock) { publishLocked() }
+    }
+
+    /** Restores a dated backup's records into the sync log and pushes them to [phoneId] via sync (Task 14.7). */
+    fun restoreBackup(phoneId: String, date: LocalDate): Int {
+        val store = syncStore ?: return 0
+        val entry = backups.listBackups(phoneId).firstOrNull { it.date == date } ?: return 0
+        val records = backups.readRestoreRecords(entry.file, phones.identity().id, clock())
+        if (records.isEmpty()) return 0
+        store.apply(records)
+        activeSessions[phoneId]?.takeIf { it.open }?.let { runCatching { it.push() } }
+        synchronized(lock) {
+            statusNotice = "Queued ${records.size} records from $date backup to restore to phone."
+            publishLocked()
+        }
+        return records.size
+    }
+
+    /** Sends a one-time settings copy to a connected phone (Task 14.8). */
+    fun copySettingsToPhone(phoneId: String, choices: Set<String> = CopiedSettings.names): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open }
+        if (session == null) {
+            synchronized(lock) { statusNotice = "Connect this phone on Wi-Fi to copy settings."; publishLocked() }
+            return false
+        }
+        val values = settingsCopyProvider?.invoke(choices).orEmpty()
+        if (values.isEmpty()) return false
+        return runCatching {
+            session.copySettings(values)
+            val name = phones.list().firstOrNull { it.id == phoneId }?.name ?: "phone"
+            synchronized(lock) { statusNotice = "Copied settings to $name"; publishLocked() }
+            true
+        }.getOrElse { error ->
+            phones.recordError(phoneId, wifiSyncProblemText(error))
+            synchronized(lock) { publishLocked() }
+            false
+        }
+    }
+
+    /** Hands desktop's current playback queue off to [phoneId] (Task 14.9). */
+    fun handOffToPhone(phoneId: String): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        val state = handoffBuilder?.invoke() ?: return false
+        return runCatching {
+            session.handoff(state)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Sends a [RemoteCommand] to [phoneId] (Task 14.10). */
+    fun sendRemote(phoneId: String, command: RemoteCommand): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        return runCatching {
+            session.remote(command)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Broadcasts desktop's `playing` signal to connected phones so latest-to-play wins (Task 14.10). */
+    fun notifyDesktopPlaying() {
+        for ((_, session) in activeSessions) {
+            if (session.open) runCatching { session.playing() }
+        }
+    }
+
+    /** Broadcasts desktop's current [NowPlaying] to connected phones (Task 14.10). */
+    fun broadcastNowPlaying(now: NowPlaying?) {
+        for ((_, session) in activeSessions) {
+            if (session.open) runCatching { session.nowPlaying(now) }
+        }
+    }
+
+    /** Broadcasts desktop's [QueueSnapshot] to connected phones watching it (Task 14.12). */
+    fun sendQueueToPeer(phoneId: String, snapshot: QueueSnapshot): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        return runCatching { session.sendQueue(snapshot); true }.getOrDefault(false)
+    }
+
+    /** Active session lookup for tests and remote helpers. */
+    fun activeSession(phoneId: String): SyncSession? = activeSessions[phoneId]
 
     /** Diagnostics summary for Settings → Diagnostics (PLAN.md Task 14.4). */
     fun diagnosticsFacts(): List<Pair<String, String>> = wifiSyncDiagnosticsFacts(state.value)
@@ -261,7 +428,11 @@ internal class DesktopWifiSyncController(
     private fun stopListenerLocked() {
         val current = listener
         listener = null
+        activeSessions.values.forEach { runCatching { it.close() } }
+        activeSessions.clear()
         connectedIds.clear()
+        phoneNowPlaying = null
+        phoneNowPlayingPeerId = null
         runCatching { current?.stop() }
     }
 
@@ -274,9 +445,110 @@ internal class DesktopWifiSyncController(
             publishLocked()
         }
         try {
-            sessionHandler(peer, channel, link)
+            val custom = customSessionHandler
+            if (custom != null) {
+                custom(peer, channel, link)
+                return
+            }
+            val canSync = phones.canSync(peer.id)
+            val activeStore = if (canSync) syncStore?.also { it.refresh(clock()) } else null
+            val beforeCursor = activeStore?.cursor(peer.id) ?: 0L
+            lateinit var session: SyncSession
+            var delegate: SyncPeerHandler? = null
+            val handler = object : SyncPeerHandler {
+                override fun onSynced(applied: List<SyncRecord>) {
+                    val sent = activeStore?.let { s ->
+                        if (s.cursor(peer.id) > beforeCursor) 1 else 0
+                    } ?: 0
+                    phones.recordSynced(
+                        peer.id,
+                        sent = sent,
+                        taken = applied.size,
+                        summary = desktopSyncChangeSummary(sent, applied.size, applied.map { it.kind }),
+                    )
+                    if (activeStore != null) {
+                        val seen = deletionsSeenBy(activeStore, phones.list().map { it.id })
+                        if (seen > 0L) activeStore.pruneDeleted(seen)
+                        runCatching {
+                            backups.writeBackup(peer.id, activeStore.allActiveRecords(), todayProvider())
+                        }
+                    }
+                    delegate?.onSynced(applied)
+                    synchronized(lock) { publishLocked() }
+                }
+
+                override fun onSettingsCopied(values: Map<String, String>) {
+                    onIncomingSettingsCopied?.invoke(peer, values)
+                    delegate?.onSettingsCopied(values)
+                    synchronized(lock) {
+                        statusNotice = "Applied copied settings from ${peer.name}"
+                        publishLocked()
+                    }
+                }
+
+                override fun onHandoff(state: HandoffState): Boolean =
+                    delegate?.onHandoff(state) ?: false
+
+                override fun onHandedOff() {
+                    delegate?.onHandedOff()
+                }
+
+                override fun onRemote(command: RemoteCommand) {
+                    delegate?.onRemote(command)
+                }
+
+                override fun onNowPlaying(now: NowPlaying?) {
+                    phoneNowPlaying = now
+                    phoneNowPlayingPeerId = if (now != null) peer.id else null
+                    delegate?.onNowPlaying(now)
+                    synchronized(lock) { publishLocked() }
+                }
+
+                override fun onOtherPlaying() {
+                    delegate?.onOtherPlaying()
+                }
+
+                override fun onQueueWatch(on: Boolean): Boolean =
+                    delegate?.onQueueWatch(on) ?: false
+
+                override fun onQueue(snapshot: QueueSnapshot) {
+                    delegate?.onQueue(snapshot)
+                }
+
+                override fun onQueueUnavailable() {
+                    delegate?.onQueueUnavailable()
+                }
+
+                override fun onQueueEdit(edit: QueueEdit): QueueEditResult =
+                    delegate?.onQueueEdit(edit) ?: QueueEditResult.off(edit)
+
+                override fun onQueueEditResult(result: QueueEditResult) {
+                    delegate?.onQueueEditResult(result)
+                }
+
+                override fun onClosed(failure: SyncFailure?) {
+                    if (failure != null) {
+                        phones.recordError(peer.id, wifiSyncProblemText(failure))
+                    }
+                    if (phoneNowPlayingPeerId == peer.id) {
+                        phoneNowPlaying = null
+                        phoneNowPlayingPeerId = null
+                    }
+                    delegate?.onClosed(failure)
+                    synchronized(lock) { publishLocked() }
+                }
+            }
+            session = SyncSession(peer.id, channel, link, activeStore, handler)
+            delegate = playbackPeerHandler?.invoke(peer, session)
+            activeSessions[peer.id] = session
+            session.run()
         } finally {
+            activeSessions.remove(peer.id)
             connectedIds -= peer.id
+            if (phoneNowPlayingPeerId == peer.id) {
+                phoneNowPlaying = null
+                phoneNowPlayingPeerId = null
+            }
             synchronized(lock) { publishLocked() }
         }
     }
@@ -319,6 +591,8 @@ internal class DesktopWifiSyncController(
         val running = active?.isRunning == true
         val code = window.code
         val expires = if (code != null) pairingExpiresAt else null
+        val phoneList = phones.list()
+        val backupMap = phoneList.associate { it.id to backups.listBackups(it.id) }
         return WifiSyncUiState(
             enabled = phones.isEnabled(),
             firewallNoticeSeen = phones.firewallNoticeSeen(),
@@ -331,8 +605,11 @@ internal class DesktopWifiSyncController(
             announceState = if (running) active.announceState else AnnounceState.Stopped,
             pairingCode = code,
             pairingExpiresAtMs = expires,
-            pairedPhones = phones.list(),
+            pairedPhones = phoneList,
             connectedPhoneIds = connectedIds.toSet(),
+            backupsByPhone = backupMap,
+            phoneNowPlaying = phoneNowPlaying,
+            phoneNowPlayingPeerId = phoneNowPlayingPeerId,
             lastConnectionResult = lastConnectionResult,
             lastConnectionAtMs = lastConnectionAt,
             statusNotice = statusNotice,
