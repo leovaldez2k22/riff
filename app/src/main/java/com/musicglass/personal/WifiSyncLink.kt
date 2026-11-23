@@ -1,6 +1,9 @@
 package com.musicglass.personal
 
 import android.content.Context
+import android.database.ContentObserver
+import android.media.AudioManager
+import android.provider.Settings
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -25,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.musicglass.sync.FrameLink
+import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PhoneSync
 import com.musicglass.sync.QueueEdit
 import com.musicglass.sync.QueueEditResult
@@ -32,11 +37,17 @@ import com.musicglass.sync.RemoteCommand
 import com.musicglass.sync.SyncSession
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Wi-Fi sync on the phone, the open link (plan items 15 and 21–32): one session with one paired laptop while Riff is in
@@ -48,11 +59,46 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     private val store: WifiSyncStore = WifiSyncStore.get(context),
     private val dataStore: () -> PhoneSyncStore? = { phoneSyncStore(context) }) {
     private val main = Handler(Looper.getMainLooper())
+    private val mainScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var incomingHandoff: Job? = null
     private val io = Executors.newSingleThreadExecutor { Thread(it, "riff-wifi-link").apply { isDaemon = true } }
     /** The laptop this phone is linked to now; null when there is none. */
     var connected by mutableStateOf<PairedLaptop?>(null); private set
     /** Touch remote (plan item 34): latest laptop queue snapshot, optimistic pending edits, and availability. */
     val remoteQueue = RemoteQueueState()
+    var controllingLaptop by mutableStateOf(false)
+        private set
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    fun controlLaptop(control: Boolean) {
+        controllingLaptop = control && connected != null && handler.laptopPlaying != null
+        if (controllingLaptop && playback.state.wantsPlayback) playback.pause()
+    }
+
+    private fun localVolume(): Float {
+        val manager = audio ?: return -1f
+        if (manager.isVolumeFixed) return -1f
+        val stream = AudioManager.STREAM_MUSIC
+        val maximum = manager.getStreamMaxVolume(stream)
+        return if (maximum > 0) manager.getStreamVolume(stream).toFloat() / maximum else -1f
+    }
+
+    private fun setLocalVolume(fraction: Float) {
+        val manager = audio ?: return
+        if (manager.isVolumeFixed) return
+        val stream = AudioManager.STREAM_MUSIC
+        val steps = manager.getStreamMaxVolume(stream)
+        runCatching { manager.setStreamVolume(stream, (fraction * steps).roundToInt(), 0) }
+        onPlayback(playback.state)
+    }
+
+    fun watchLocalVolume(): () -> Unit {
+        val observer = object : ContentObserver(main) {
+            override fun onChange(selfChange: Boolean) { onPlayback(playback.state) }
+        }
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+        return { context.contentResolver.unregisterContentObserver(observer) }
+    }
     @Volatile private var session: SyncSession? = null
     @Volatile private var watchingQueue = false
     private val nextEditId = AtomicLong(0)
@@ -84,11 +130,25 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
                     else -> Unit
                 }
             }
-        })
+        },
+        onRequestHandoff = { handOff() },
+        onSetVolume = ::setLocalVolume,
+        onStartLocal = { controlLaptop(false) },
+        onRemoteStopped = { controlLaptop(false) },
+        finishHandoff = if (playback is MusicPlaybackGateway) { id, prior, taken ->
+            incomingHandoff?.cancel()
+            incomingHandoff = mainScope.launch {
+                val accepted = withTimeoutOrNull(30_000) {
+                    snapshotFlow { playback.state }.first {
+                        it.playing && it.mediaId == "yt:$id" &&
+                            it.playback.queueItemId.isNotBlank() && it.playback.queueItemId != prior
+                    }
+                }
+                if (accepted != null) taken() else onNotice(string(R.string.wifi_sync_handoff_failed, connected?.name.orEmpty()))
+            }
+        } else null)
     private var lastPlaying = false
-    private var lastSentAt = 0L
-    private var lastSentPosMs = 0L
-    private var lastSong = ""
+    private var lastSent: NowPlaying? = null
     /** The shared sleep timer's end as last sent or taken (item 31), so a timer the laptop set is not sent back. */
     @Volatile var sleepEndsAt = 0L
 
@@ -105,10 +165,17 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             val syncData = dataStore()?.also { it.refresh(); this.data = it }
             val s = SyncSession(laptop.id, channel, link, syncData, handler)
             session = s
-            main.post { remoteQueue.reset(); connected = laptop.copy(name = name) }
+            main.post {
+                if (session !== s) return@post
+                remoteQueue.reset()
+                connected = laptop.copy(name = name)
+                lastSent = null
+                lastPlaying = playback.state.playing
+                onPlayback(playback.state, force = true)
+            }
             Thread({
                 s.run()
-                main.post { if (session === s) { session = null; connected = null; watchingQueue = false; remoteQueue.reset() } }
+                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); remoteQueue.reset() } }
             }, "riff-wifi-session").apply { isDaemon = true }.start()
             // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
             // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
@@ -119,7 +186,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 
     fun close() {
         val s = session; session = null; watchingQueue = false
-        onMain { connected = null; remoteQueue.reset() }
+        onMain { incomingHandoff?.cancel(); connected = null; controlLaptop(false); remoteQueue.reset() }
         if (s != null) io.execute { s.close() }
     }
 
@@ -141,10 +208,18 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 
     /** Item 21: hands this phone's queue to the laptop; it pauses here once the laptop has taken it. False when it cannot travel. */
     fun handOff(): Boolean {
+        if (session?.open != true) return false
         val owner = YouTubeMusicProvider.shared(context).storageScopeKey()
         val account = when (owner) { DEVICE_LOCAL_SCOPE_KEY -> SYNC_ACCOUNT_DEVICE; GUEST_SCOPE_KEY -> SYNC_ACCOUNT_GUEST; else -> exportScopeDigest(context, owner) }
         val state = handoffFrom(playback.state, account, playback.currentPositionMs()) ?: return false
         send { it.handoff(state) }
+        return true
+    }
+
+    fun playSelectionOnLaptop(tracks: List<ProviderTrack>, index: Int): Boolean {
+        if (!controllingLaptop || session?.open != true || tracks.getOrNull(index)?.let { it.isLive || !it.isMusic } != false)
+            return false
+        playOn(tracks.drop(index).filter { !it.isLive && it.isMusic }.take(2_000))
         return true
     }
 
@@ -187,24 +262,29 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
      * Fed the player's state on the main thread: tells the laptop when this phone starts playing, so it pauses (item 28),
      * and what it plays, on each change of song, play state, or seek and at most every 5 s otherwise (items 26 and 33).
      */
-    fun onPlayback(state: PlaybackUiState, positionMs: Long = playback.currentPositionMs(), now: Long = System.currentTimeMillis()) {
+    fun onPlayback(state: PlaybackUiState, positionMs: Long = playback.currentPositionMs(),
+        now: Long = System.currentTimeMillis(), force: Boolean = false) {
         if (session == null) return
         val livePos = positionMs.coerceAtLeast(0L)
-        if (state.playing && !lastPlaying) send { it.playing() }
+        if (state.playing && !lastPlaying) {
+            controlLaptop(false)
+            send { it.playing() }
+        }
+        lastPlaying = state.playing
         // Item 31: a sleep timer set here is set on the laptop too. The deadline is on the phone's own clock.
         val ends = if (state.sleepDeadlineMs > 0) now + (state.sleepDeadlineMs - android.os.SystemClock.elapsedRealtime()) else 0L
         if ((ends == 0L) != (sleepEndsAt == 0L) || kotlin.math.abs(ends - sleepEndsAt) > 90_000) { sleepEndsAt = ends; send { it.remote(RemoteCommand.SleepTimer(ends)) } }
-        val expectedPos = if (lastPlaying) lastSentPosMs + (now - lastSentAt).coerceAtLeast(0L) else lastSentPosMs
-        val jumped = lastSentAt > 0L && kotlin.math.abs(livePos - expectedPos) > 1_500L
-        val changed = state.playing != lastPlaying || state.mediaId != lastSong || jumped
-        lastPlaying = state.playing; lastSong = state.mediaId
-        if (!changed && now - lastSentAt < 5_000) return
-        lastSentAt = now; lastSentPosMs = livePos
-        val playing = nowPlayingFrom(state, now, livePos)
-        send { it.nowPlaying(playing) }
+        val playing = nowPlayingFrom(state, now, livePos, localVolume())
+        val previous = lastSent
+        val changed = previous?.copy(positionMs = livePos, sentAt = now) != playing
+        val jumped = previous != null && kotlin.math.abs(livePos - previous.positionAt(now)) > 750
+        if (force || changed || jumped || (state.playing && previous != null && now - previous.sentAt >= 5_000)) {
+            lastSent = playing
+            send { it.nowPlaying(playing) }
+        }
     }
 
-    fun shutdown() { close(); io.shutdown() }
+    fun shutdown() { close(); mainScope.cancel(); io.shutdown() }
 }
 
 /** The shell's link, for the menus that send to the laptop; null when Wi-Fi sync is hidden or nothing is linked yet. */
@@ -282,7 +362,11 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
     }
     val state = playback.state
     val livePositionMs = playback.positionMs
-    LaunchedEffect(state.playing, state.mediaId, state.positionMs, livePositionMs / 5_000, state.sleepDeadlineMs, link.connected) {
+    DisposableEffect(link, link.connected) {
+        val stop = if (link.connected != null) link.watchLocalVolume() else null
+        onDispose { stop?.invoke() }
+    }
+    LaunchedEffect(state.playing, state.mediaId, state.positionMs, livePositionMs / 5_000, state.sleepDeadlineMs, state.shuffle, state.repeat, link.connected) {
         link.onPlayback(state, playback.currentPositionMs())
     }
     val transferable = remember(state.mediaId, state.live, state.queue.size, state.index) { handoffFrom(state, "") != null }
@@ -324,6 +408,7 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
     if (!wifiSyncShown) return
     val link = wifiSyncLink ?: return
     val laptop = link.connected ?: return
+    if (link.controllingLaptop) return
     SongActionItem(string(R.string.wifi_sync_continue_on, laptop.name)) {
         onDismiss(); uiHaptic()
         if (!link.handOff()) onNotice(string(R.string.wifi_sync_cannot_hand_off))

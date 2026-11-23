@@ -7,6 +7,10 @@ interface SyncPeerHandler {
     fun onSettingsCopied(values: Map<String, String>) {}
     /** Start playing [state] here; true when this device took it over, which tells the other one to pause. */
     fun onHandoff(state: HandoffState): Boolean = false
+    /** Asynchronous players can acknowledge once the received queue actually starts. */
+    fun onHandoff(state: HandoffState, onTaken: () -> Unit) {
+        if (onHandoff(state)) onTaken()
+    }
     /** The other device took over what this one handed it: pause here (plan item 22). */
     fun onHandedOff() {}
     fun onRemote(command: RemoteCommand) {}
@@ -95,7 +99,9 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 push()
             }
             "settings_copy" -> handler.onSettingsCopied(CopiedSettings.from(m))
-            "handoff" -> if (handler.onHandoff(HandoffState.from(m))) send(SyncMessage.of("handoff_taken"))
+            "handoff" -> handler.onHandoff(HandoffState.from(m)) {
+                if (open) runCatching { send(SyncMessage.of("handoff_taken")) }
+            }
             "handoff_taken" -> handler.onHandedOff()
             "remote", "remote_output" -> handler.onRemote(RemoteCommand.from(m))
             "now_playing" -> handler.onNowPlaying(if (m.fields.containsKey("stopped")) null else NowPlaying.from(m))

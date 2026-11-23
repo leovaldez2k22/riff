@@ -70,8 +70,8 @@ class SyncSessionTest {
     }
 
     /** Pairs over one pipe, then opens a session on a second, both sides running [SyncSession]. */
-    private class Linked(val phoneStore: SyncStore?, val laptopStore: SyncStore?) {
-        val phoneEvents = Recorder(); val laptopEvents = Recorder()
+    private class Linked(val phoneStore: SyncStore?, val laptopStore: SyncStore?, val laptopEvents: Recorder = Recorder()) {
+        val phoneEvents = Recorder()
         lateinit var phone: SyncSession; lateinit var laptop: SyncSession
         private val laptopReady = CountDownLatch(1)
         init {
@@ -93,6 +93,26 @@ class SyncSessionTest {
             assertTrue(laptopReady.await(5, TimeUnit.SECONDS))
         }
         fun close() { phone.close() }
+    }
+
+    @Test fun handoffAcknowledgementWaitsForTheReceivingPlayer() {
+        val callbacks = LinkedBlockingQueue<() -> Unit>()
+        val device = object : Recorder() {
+            override fun onHandoff(state: HandoffState, onTaken: () -> Unit) {
+                events.put(state)
+                callbacks.put(onTaken)
+            }
+        }
+        val pair = Linked(null, null, device)
+        try {
+            val handoff = HandoffState(listOf(SyncSong("fxsong00001", "Track", "Artist")), 0, 14_200)
+            pair.phone.handoff(handoff)
+            assertEquals(handoff, pair.laptopEvents.next())
+            val accepted = callbacks.poll(5, TimeUnit.SECONDS) ?: error("missing handoff callback")
+            assertNull(pair.phoneEvents.events.poll(100, TimeUnit.MILLISECONDS))
+            accepted()
+            assertEquals("handed_off", pair.phoneEvents.next())
+        } finally { pair.close() }
     }
 
     private fun record(kind: SyncKind, id: String, at: Long, device: String, body: String = "", deleted: Boolean = false, account: String = "acc-1") =
