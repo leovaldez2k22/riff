@@ -46,6 +46,22 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
         (page as? PageState.Ready)?.items.orEmpty().filter{it.kind==CatalogKind.Song&&it.videoId!=null}
             .map{it.song(state.account.owner ?: com.musicglass.data.Scopes.GUEST)}
     }
+    // Owner, 23 November 2026: signed-in YouTube Music playlists, albums and artists belong in Library alongside local
+    // ones, matching the sidebar instead of disappearing when the user opens the Library screen.
+    val playlists=remember(catalog,state.account){
+        mergedLibraryTiles(playlistTiles(catalog),accountLibraryTiles(state.account,AccountLibraryKind.Playlists))
+    }
+    val albums=remember(catalog,state.account){
+        mergedLibraryTiles(albumTiles(catalog),accountLibraryTiles(state.account,AccountLibraryKind.Albums))
+    }
+    val artists=remember(catalog,state.account){
+        mergedLibraryTiles(artistTiles(catalog),accountLibraryTiles(state.account,AccountLibraryKind.Artists,round=true))
+    }
+    fun openTile(tile:LibraryTile,openLocal:(String)->Unit){
+        if(tile.account)dispatch(DesktopCommand.BrowseProvider(tile.key,
+            accountScope=state.account.owner?:com.musicglass.data.Scopes.GUEST))
+        else openLocal(tile.key)
+    }
     // Owner, 21 November 2026 (Library markup, change 1): the window's full width; the subtitle (wrong for songs on this
     // PC) and the History button (the History chip does the same) are gone. Shelves on All run on to the window's edge.
     val pageEnd=RiffSpace.screenEdge+RiffHome.pageEnd
@@ -67,7 +83,9 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                 transitionSpec={fadeIn(GlassMotion.timed(GlassMotion.selectionMs,motion)) togetherWith
                     fadeOut(GlassMotion.exit(GlassMotion.selectionMs,motion))}) {tab->
                 if(tab=="All"){
-                    LibraryOverview(catalog,dispatch,pageEnd,onOpenAlbum,onOpenArtist,onOpenPlaylist,
+                    LibraryOverview(catalog,playlists,albums,artists,dispatch,pageEnd,
+                        onOpenAlbum={openTile(it,onOpenAlbum)},onOpenArtist={openTile(it,onOpenArtist)},
+                        onOpenPlaylist={openTile(it,onOpenPlaylist)},
                         onAllSongs={selectedCategory="Songs"},onSearch=search)
                     return@AnimatedContent
                 }
@@ -80,12 +98,12 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
                     "Liked songs" -> SongLibraryTable(likedSongs,onPlayTrack,LibraryEmpty("No liked songs yet",
                         "Songs you like on YouTube Music list here once your account library loads.","Search",search))
                     // Owner review, 19 November: the collection tabs are tiles, like Home; artists are round.
-                    "Playlists" -> LibraryTileGrid(playlistTiles(catalog),LibraryEmpty("No playlists yet",
-                        "Playlists you make or save show here.","Search",search),onOpen={onOpenPlaylist(it.key)})
-                    "Albums" -> LibraryTileGrid(albumTiles(catalog),LibraryEmpty("No albums yet",
-                        "Albums in your library show here.","Search",search),onOpen={onOpenAlbum(it.key)})
-                    "Artists" -> LibraryTileGrid(artistTiles(catalog),LibraryEmpty("No artists yet",
-                        "Artists in your library show here.","Search",search),onOpen={onOpenArtist(it.key)})
+                    "Playlists" -> LibraryTileGrid(playlists,LibraryEmpty("No playlists yet",
+                        "Playlists you make or save show here.","Search",search),onOpen={openTile(it,onOpenPlaylist)})
+                    "Albums" -> LibraryTileGrid(albums,LibraryEmpty("No albums yet",
+                        "Albums in your library show here.","Search",search),onOpen={openTile(it,onOpenAlbum)})
+                    "Artists" -> LibraryTileGrid(artists,LibraryEmpty("No artists yet",
+                        "Artists in your library show here.","Search",search),onOpen={openTile(it,onOpenArtist)})
                     "Podcasts" -> LibraryTileGrid(emptyList(),LibraryEmpty("No saved podcasts yet",
                         "Shows you save on YouTube Music show here once the account sends them.","Browse podcasts",
                         {dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Podcasts))}),onOpen={})
@@ -101,12 +119,14 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
  * Change 4: All is an overview - the playlists, albums and artists as Home's rails (artists round), then the first
  * songs in two columns with a way on to the Songs tab - instead of one table where everything came after every song.
  */
-@Composable private fun LibraryOverview(catalog:DesktopCatalog,dispatch:HostCommandSink,pageEnd:androidx.compose.ui.unit.Dp,
-    onOpenAlbum:(String)->Unit,onOpenArtist:(String)->Unit,onOpenPlaylist:(String)->Unit,onAllSongs:()->Unit,onSearch:()->Unit) {
-    val shelves=remember(catalog){listOf(
-        Triple("Playlists",playlistTiles(catalog),onOpenPlaylist),
-        Triple("Albums",albumTiles(catalog),onOpenAlbum),
-        Triple("Artists",artistTiles(catalog),onOpenArtist)).filter{it.second.isNotEmpty()}}
+@Composable private fun LibraryOverview(catalog:DesktopCatalog,playlists:List<LibraryTile>,albums:List<LibraryTile>,
+    artists:List<LibraryTile>,dispatch:HostCommandSink,pageEnd:androidx.compose.ui.unit.Dp,
+    onOpenAlbum:(LibraryTile)->Unit,onOpenArtist:(LibraryTile)->Unit,onOpenPlaylist:(LibraryTile)->Unit,
+    onAllSongs:()->Unit,onSearch:()->Unit) {
+    val shelves=remember(playlists,albums,artists){listOf(
+        Triple("Playlists",playlists,onOpenPlaylist),
+        Triple("Albums",albums,onOpenAlbum),
+        Triple("Artists",artists,onOpenArtist)).filter{it.second.isNotEmpty()}}
     if(shelves.isEmpty()&&catalog.all.isEmpty()) {
         Box(Modifier.padding(end=pageEnd)){LibraryEmptyCard(LibraryEmpty("Your library is empty",
             "Import audio with Ctrl+O, or search YouTube Music and save what you like.","Search",onSearch))}
@@ -118,7 +138,7 @@ internal fun LibraryStage(state:LibraryScreenState,dispatch:HostCommandSink,onPl
             item(key="shelf-$title") {
                 RiffShelf(title,height=RiffLibrary.tile,endPad=pageEnd,titleStyle=RiffSearch.sectionHeading) {
                     items(tiles,key={it.key}){tile->
-                        Box(Modifier.width(RiffLibrary.tile)){LibraryTileCard(tile){open(tile.key)}}
+                        Box(Modifier.width(RiffLibrary.tile)){LibraryTileCard(tile){open(tile)}}
                     }
                 }
             }

@@ -291,4 +291,61 @@ class SyncBackupsAndSettingsTest {
             controller.close()
         }
     }
+
+    @Test fun rePairedUpToDatePhoneAndSyncNowEnsureTodaysBackupExists() {
+        val hostDir = folder.newFolder("repaired-backup-host")
+        val backupDir = folder.newFolder("repaired-backups")
+        val today = LocalDate.of(2026, 11, 23)
+        SqliteLibraryRepository(hostDir).use { db ->
+            val controller = DesktopWifiSyncController(
+                directory = hostDir,
+                backups = SyncBackups(backupDir),
+                port = 0,
+                addressProvider = { listOf(InetAddress.getLoopbackAddress()) },
+                announcerFactory = ::noopAnnouncer,
+                clock = { 1_795_438_000_000L },
+                todayProvider = { today },
+            )
+            val store = DesktopSyncStore(db, controller.phones.identity().id, clock = { 1_795_438_000_000L })
+            store.recordChange(
+                SyncRecord(
+                    SyncKind.History.key,
+                    "guest",
+                    "play-existing",
+                    1_795_437_000_000L,
+                    "phone-repaired",
+                    false,
+                    """{"t":"play","e":"play-existing","id":"yt:abcdefghijk","title":"Existing","artist":"Artist","at":1795437000000,"dur":180000}""".toByteArray(),
+                ),
+            )
+            controller.syncStore = store
+            try {
+                controller.confirmFirewallAndEnable()
+                val port = assertNotNull(controller.state.value.boundPort)
+                val code = assertNotNull(controller.openPairing())
+                val phoneId = SyncIdentity("phone-repaired", "Phone")
+                val key = PhoneSync.pair(openLoopbackLink(port), phoneId, code)
+
+                // Phone connects with 0 new records (already in desktop's change log); today's backup must still be written.
+                val link = openLoopbackLink(port)
+                val (ch, _) = PhoneSync.connect(link, phoneId, key)
+                val session = SyncSession(key.id, ch, link, MemorySyncStore(), object : SyncPeerHandler {})
+                val reader = thread { session.run() }
+                awaitCondition {
+                    controller.state.value.backupsByPhone[phoneId.id].orEmpty().any { it.date == today }
+                }
+
+                // Even if backups are removed and Sync now runs with 0 pending changes, syncNow recreates today's backup.
+                controller.backups.deletePhoneBackups(phoneId.id)
+                assertTrue(controller.backups.listBackups(phoneId.id).isEmpty())
+                assertTrue(controller.syncNow(phoneId.id))
+                assertTrue(controller.state.value.backupsByPhone[phoneId.id].orEmpty().any { it.date == today })
+
+                session.close()
+                reader.join(3_000)
+            } finally {
+                controller.close()
+            }
+        }
+    }
 }

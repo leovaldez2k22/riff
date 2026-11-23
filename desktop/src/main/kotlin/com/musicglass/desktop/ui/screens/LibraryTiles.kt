@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 /** One Library tile: a playlist, album, podcast or (round) artist, with what it plays from its menu. */
 internal data class LibraryTile(val key: String, val title: String, val detail: String, val artwork: SongItem?,
-    val round: Boolean = false, val tracks: List<SongItem> = emptyList())
+    val round: Boolean = false, val tracks: List<SongItem> = emptyList(), val account: Boolean = false)
 
 internal fun playlistTiles(catalog: DesktopCatalog) = catalog.playlists.map { playlist ->
     LibraryTile(playlist.id, playlist.name, songCount(playlist.tracks.size), playlist.tracks.firstOrNull(), tracks = playlist.tracks)
@@ -33,6 +33,17 @@ internal fun artistTiles(catalog: DesktopCatalog) = catalog.artists.map { artist
     LibraryTile(artist.id, artist.name, songCount(catalog.all.count { it.artist == artist.name }),
         artist.topTracks.firstOrNull(), round = true, tracks = artist.topTracks)
 }
+internal fun accountLibraryTiles(account: AccountLibraryView, kind: AccountLibraryKind, round: Boolean = false): List<LibraryTile> {
+    val owner = account.owner ?: com.musicglass.data.Scopes.GUEST
+    val page = account.pages[kind] as? com.musicglass.data.PageState.Ready ?: return emptyList()
+    return page.items.mapNotNull { card ->
+        card.browseId?.let { id ->
+            LibraryTile(id, card.title, card.subtitle, card.song(owner), round = round, account = true)
+        }
+    }
+}
+internal fun mergedLibraryTiles(local: List<LibraryTile>, account: List<LibraryTile>): List<LibraryTile> =
+    (local + account).distinctBy { it.key }
 private fun songCount(count: Int) = counted(count, "song")
 
 /**

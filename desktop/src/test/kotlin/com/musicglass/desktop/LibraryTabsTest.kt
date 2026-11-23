@@ -178,4 +178,51 @@ class LibraryTabsTest {
             assertTrue(calls.any { it is DesktopCommand.SetRoute && it.route == WorkspaceRoute.Encore }, "$calls")
         } finally { scene.close() }
     }
+
+    /** Owner, 23 November 2026: signed-in account playlists, albums and artists show in Library (All and tabs), not just the sidebar. */
+    @Test fun accountPlaylistsAlbumsAndArtistsShowInLibraryAndOpenThroughProvider() = withOffscreenUi { ui ->
+        val owner = "account_" + "a".repeat(64)
+        val accountView = AccountLibraryView(
+            owner = owner,
+            pages = mapOf(
+                AccountLibraryKind.Playlists to PageState.Ready(listOf(
+                    ProviderHomeCard("Late Night Drive", "YouTube Music", artworkUrl = null, browseId = "VLPL123", kind = CatalogKind.Playlist),
+                )),
+                AccountLibraryKind.Albums to PageState.Ready(listOf(
+                    ProviderHomeCard("Blue Hour", "Indie Band", artworkUrl = null, browseId = "MPREb_album1", kind = CatalogKind.Album),
+                )),
+                AccountLibraryKind.Artists to PageState.Ready(listOf(
+                    ProviderHomeCard("Nora Vale", "Artist", artworkUrl = null, browseId = "UC_artist1", kind = CatalogKind.Artist),
+                )),
+            ),
+            connected = true,
+        )
+        val emptyLocal = DesktopCatalog(emptyList(), emptyList(), emptyList())
+        val screenState = LibraryScreenState(emptyLocal, emptyList(), null, null, null, accountView, accountAvailable = true)
+        val calls = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+            RiffTheme(true) { LibraryStage(screenState, { calls += it }, {}, modifier = Modifier.fillMaxSize()) }
+        }
+        val r = Rig(scene, mutableStateOf(screenState))
+        try {
+            r.settle()
+            assertTrue(r.textNode("Late Night Drive") != null, "account playlist on All: ${r.text()}")
+            assertTrue(r.textNode("Blue Hour") != null, "account album on All: ${r.text()}")
+            assertTrue(r.textNode("Nora Vale") != null, "account artist on All: ${r.text()}")
+
+            r.clickChip("Playlists")
+            val plTile = r.tagged("library_tile_square:Late Night Drive") ?: error("account playlist tile: ${r.text()}")
+            r.click(plTile); r.settle()
+            assertTrue(
+                calls.any { it is DesktopCommand.BrowseProvider && it.id == "VLPL123" && it.accountScope == owner },
+                "clicking an account playlist opens BrowseProvider: $calls",
+            )
+
+            r.clickChip("Albums")
+            assertTrue(r.tagged("library_tile_square:Blue Hour") != null, "account album tile: ${r.text()}")
+            r.clickChip("Artists")
+            assertTrue(r.tagged("library_tile_round:Nora Vale") != null, "account artist round tile: ${r.text()}")
+        } finally { scene.close() }
+        assertTrue(java.awt.Window.getWindows().isEmpty())
+    }
 }
