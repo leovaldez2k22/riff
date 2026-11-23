@@ -2,6 +2,39 @@
 
 What is measured, with what, on which build, and what has and has not been measured so far.
 
+**Kyant 9.1 & Tier R budgets with regenerated Baseline Profile, 23 November 2026.** Riff `benchmarkRelease` on the owner's phone (vivo I2217, Android 16 / API 36, 7.2 GiB RAM) at the panel's **120 Hz** (directly comparable to E2 below). Baseline Profile regenerated on the same phone (`73,185` rules including `356` Kyant rules and `7,073` `com.musicglass` rules, up from `31,106` / `0` Kyant; `BenchmarkFeed` and `ToneServer` excluded). Evidence: `artifacts/device/night-2026-11-22/kyant-bench-{on,off}/`, `artifacts/device/night-2026-11-22/tier-r-bench/`, `artifacts/device/night-2026-11-22/api-matrix/`.
+
+**9.1 Kyant glass ON vs OFF vs E2 pre-Kyant baseline (120 Hz, Riff):**
+
+| Journey (CPU P50 · P90 · P95 · P99 / overrun P50 · P95, ms) | E2 pre-Kyant (glass on) | Kyant (glass on) | Kyant (glass off) |
+| --- | --- | --- | --- |
+| Home scroll (profile) — CPU | 7.2 · 9.6 · 12.0 · 15.0 | **9.9 · 13.1 · 14.4 · 17.2** | 6.3 · 10.5 · 10.9 · 24.2 |
+| Home scroll (profile) — overrun | −1.6 · 3.7 | **−0.7 · +5.8** | −1.9 · +5.9 |
+| Home scroll, no profile — CPU | 9.2 · 12.3 · 13.2 · 18.0 | **11.8 · 16.4 · 17.9 · 23.7** | 7.1 · 11.3 · 12.4 · 14.7 |
+| Collection scroll — CPU | 6.8 · 10.0 · 11.3 · 12.9 | **7.8 · 13.2 · 14.6 · 18.3** | 6.0 · 8.6 · 9.6 · 10.6 |
+| Collection scroll — overrun | −2.6 · +0.8 | **−3.0 · +3.4** | −5.7 · −2.4 |
+| Player and queue — CPU | 6.7 · 8.3 · 9.4 · 13.0 | **7.3 · 9.9 · 11.2 · 16.0** | 6.2 · 7.9 · 8.7 · 13.4 |
+| Player and queue — overrun | −3.2 · +0.3 | **−3.1 · +3.9** | −4.9 · −0.1 |
+
+Kyant glass adds about +3.6 ms CPU median on Home (+2.7 ms vs E2), +1.8 ms on Collection (+1.0 ms vs E2), and +1.1 ms on Player & queue (+0.6 ms vs E2); all three medians stay under the 120 Hz frame budget (negative P50 overrun). **Owner accepted 9.1's cost on 23 November 2026.**
+
+**9.3 Tier R budgets after Baseline Profile regeneration (`check_performance.py summary --tier R --refresh-hz 120`):**
+
+| Budget (Tier R, I2217 API 36, 120 Hz) | Measured | Budget | Verdict |
+| --- | --- | --- | --- |
+| Cold start to usable shell, p95 (`n=20`) | **1,964.2 ms** (p50 1,910.7; without profile p95 2,202.3; first frame p95 492.9 vs 648.4) | 2,000 ms | **PASS** |
+| Six actions, p95 (`n=30/60`) | player_open **25.7**, player_close **21.8**, queue_open **65.5**, queue_close **38.2**, play_toggle **38.0**, skip **74.9 ms** | 150 ms | **PASS** |
+| 2,000-entry queue, p95 (`n=20`) | **221.0 ms** (main thread 14.6 ms; encode 63.9, decode 91.3) | 2,000 ms | **PASS** |
+| Local bundle first audio, p95 (`n=20`) | **300.1 ms** | 500 ms | **PASS** |
+| Controlled online first audio, p95 (`n=20`) | **300.5 ms** | 3,000 ms | **PASS** |
+| Memory over 10 journeys (`MemoryCheck`) | **173.3 → 167.2 MB** (**−6.1 MB**) | +20 MiB | **PASS** |
+| Missed-deadline frames at 120 Hz (`n=5`) | homeScroll **12.5 %** (without profile 20.8 %), collectionScroll **19.9 %**, playerAndQueue **8.0 %** | 3 % (Q18-030 / 9.1 accepted) | Accepted with 9.1 |
+
+**9.2 API 31 / 33 / 36 platform matrix (23 November 2026):**
+- **API 31 (Android 12 headless emulator `riff-glass-31`):** Riff `KyantSurfacesDeviceTest` PASS (1/1), `EditionJourneysDeviceTest` PASS (2/2 on Riff & Plus), `WifiSyncDeviceTest` PASS (2/2 on Riff & Plus — caught and fixed `NoSuchFieldError: BigInteger.TWO` in `SyncCrypto.kt`, replaced with `BigInteger.valueOf(2)`).
+- **API 33 (Android 13 headless emulator `riff-glass-33`):** Riff `KyantSurfacesDeviceTest` PASS (1/1), `EditionJourneysDeviceTest` PASS (2/2 on Riff & Plus), `WifiSyncDeviceTest` PASS (2/2).
+- **API 36 (physical I2217 phone):** full phone-night & daytime suites (Kyant 21/21, ShellLook 31/31, Cache Stages 0–6 & 4b, WifiSync Riff & Plus 2/2, Automix 60-blend release longrun + live listen, Tier R benchmarks) PASS.
+
 **E2 glass baseline, 12 November 2026 (before Kyant).** Riff `benchmarkRelease` built from d0a8e95 (Batch E), owner's
 phone (vivo I2217, Android 16) at the panel's 120 Hz, `FrameBenchmark`, 5 iterations a test, each run with glass as
 installed and with `-e riff.glass off` (Solid controls). Not in aeroplane mode: changing it is a phone setting, left to
