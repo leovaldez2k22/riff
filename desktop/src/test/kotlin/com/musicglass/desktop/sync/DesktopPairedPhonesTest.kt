@@ -119,13 +119,12 @@ class DesktopPairedPhonesTest {
             clock = now::get,
         )
         try {
-            // Firewall notice gate before first enable.
+            // The switch turns on at once; the firewall notice, shown under it while off, is marked seen.
+            assertFalse(controller.state.value.firewallNoticeSeen)
             controller.requestEnable()
-            assertTrue(controller.state.value.firewallPromptOpen)
-            assertFalse(controller.state.value.running)
-
-            controller.confirmFirewallAndEnable()
             assertFalse(controller.state.value.firewallPromptOpen)
+            assertTrue(controller.state.value.enabled)
+            assertTrue(controller.state.value.firewallNoticeSeen)
             assertTrue(controller.state.value.running)
             val port = assertNotNull(controller.state.value.boundPort)
 

@@ -174,14 +174,16 @@ internal class DesktopWifiSyncController(
         }
     }
 
+    /**
+     * Turns Wi-Fi sync on at once. The firewall explanation is shown under the switch while it is still off, so it is
+     * read before Windows' prompt; turning on marks it seen (owner, 23 November 2026: a switch that stayed off behind
+     * a second confirmation looked broken).
+     */
     fun requestEnable() {
         synchronized(lock) {
             if (phones.isEnabled() && listener?.isRunning == true) return
-            if (!phones.firewallNoticeSeen()) {
-                firewallPromptOpen = true
-                publishLocked()
-                return
-            }
+            if (!phones.firewallNoticeSeen()) phones.markFirewallNoticeSeen()
+            firewallPromptOpen = false
             phones.setEnabled(true)
             startListenerLocked()
             publishLocked()
