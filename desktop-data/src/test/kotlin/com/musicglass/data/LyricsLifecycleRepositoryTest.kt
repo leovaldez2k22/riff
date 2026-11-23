@@ -63,7 +63,7 @@ class LyricsLifecycleRepositoryTest {
             }}
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite")}").use{c->c.createStatement().use{it.dropLyricsLifecycle();it.execute("PRAGMA user_version=15")}}
             SqliteLibraryRepository(root).use{db->val cache=LyricsCacheRepository(db)
-                assertEquals(17L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertNull(cache.get(Scopes.GUEST,id));assertEquals(payload(),cache.downloaded(Scopes.GUEST,id)!!.payload)
+                assertEquals(18L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertNull(cache.get(Scopes.GUEST,id));assertEquals(payload(),cache.downloaded(Scopes.GUEST,id)!!.payload)
                 assertEquals(LyricsCacheRepository.Preferences(350,"Both"),cache.preferences(Scopes.GUEST,id));assertEquals(80L,db.query("SELECT count(*) FROM lyrics_cache"){it.getLong(1)}.single());assertEquals("ok",db.integrity())
             }
         }finally{root.deleteRecursively()}

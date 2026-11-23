@@ -15,7 +15,7 @@ class ScrobbleRepositoryTest {
         val root=kotlin.io.path.createTempDirectory("riff-scrobble-migrate-").toFile()
         try{var id="";SqliteLibraryRepository(root).use{db->id=PlaylistRepository(db).create("local","Kept")}
             java.sql.DriverManager.getConnection("jdbc:sqlite:${File(root,"library.sqlite")}").use{c->c.createStatement().use{s->s.execute("DROP TABLE scrobble_pending");s.execute("DROP TABLE scrobble_preference");s.dropTransitionFacts();s.execute("PRAGMA user_version=11")}}
-            SqliteLibraryRepository(root).use{db->assertEquals(17L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(id,PlaylistRepository(db).list("local").single().id);assertEquals("ok",db.integrity());assertTrue(ScrobbleRepository(db).rows("listenbrainz").isEmpty())}
+            SqliteLibraryRepository(root).use{db->assertEquals(18L,db.query("PRAGMA user_version"){it.getLong(1)}.single());assertEquals(id,PlaylistRepository(db).list("local").single().id);assertEquals("ok",db.integrity());assertTrue(ScrobbleRepository(db).rows("listenbrainz").isEmpty())}
         }finally{root.deleteRecursively()}
     }
 }

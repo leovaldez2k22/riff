@@ -44,22 +44,24 @@ class SqliteLibraryRepository(
         val url="jdbc:sqlite:${File(directory,"library.sqlite").absolutePath}"
         JdbcSqliteDriver(url).use {driver->
             val version=driver.executeQuery(null,"PRAGMA user_version",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
-            check(version in 0..17){"Library was written by a newer app"}
-            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=17",0)}}
-            if(version in 1L..16L){LibraryDb(driver).transaction{
+            check(version in 0..18){"Library was written by a newer app"}
+            if(version==0L){LibraryDb(driver).transaction{LibraryDb.Schema.create(driver);driver.execute(null,"PRAGMA user_version=18",0)}}
+            if(version in 1L..17L){LibraryDb(driver).transaction{
                 val collisions=driver.executeQuery(null,"SELECT count(*) FROM(SELECT scope,occurrence FROM history_span GROUP BY scope,occurrence HAVING count(DISTINCT track_id)>1)",{c->c.next();app.cash.sqldelight.db.QueryResult.Value(c.getLong(0)?:0)},0).value
                 check(collisions==0L){"Legacy listening occurrence contains multiple recording identities; database preserved for review"}
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_DDL)
-                LibraryDb.Schema.migrate(driver,version,17)
+                LibraryDb.Schema.migrate(driver,version,18)
                 migrationObserver(LibraryMigrationCheckpoint.AFTER_DDL)
-                driver.execute(null,"PRAGMA user_version=17",0)
+                driver.execute(null,"PRAGMA user_version=18",0)
                 migrationObserver(LibraryMigrationCheckpoint.BEFORE_COMMIT)
             };migrationObserver(LibraryMigrationCheckpoint.AFTER_COMMIT)}
         }
         connection=DriverManager.getConnection(url)
         connection.createStatement().use{statement->
             statement.execute("PRAGMA journal_mode=WAL");statement.execute("PRAGMA synchronous=NORMAL");statement.execute("PRAGMA foreign_keys=ON");statement.execute("PRAGMA busy_timeout=5000")
-            val complete=statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN('track_fts','track_ai','track_ad','track_au')").use{it.next();it.getInt(1)==4}
+            val ftsSql=statement.executeQuery("SELECT sql FROM sqlite_master WHERE name='track_fts'").use{if(it.next())it.getString(1).orEmpty() else ""}
+            val trigramReady=ftsSql.contains("trigram",ignoreCase=true)&&ftsSql.contains("searchable",ignoreCase=true)
+            val complete=trigramReady&&statement.executeQuery("SELECT count(*) FROM sqlite_master WHERE name IN('track_fts','track_ai','track_ad','track_au')").use{it.next();it.getInt(1)==4}
             connection.autoCommit=false
             try{
             for ((name,column) in listOf("artist" to "artist COLLATE NOCASE","album" to "album COLLATE NOCASE","duration" to "duration_ms","added" to "added_ms"))
@@ -69,10 +71,26 @@ class SqliteLibraryRepository(
             statement.execute("CREATE INDEX IF NOT EXISTS album_scope_artist ON album(scope,artist_id,title COLLATE NOCASE,id)")
             statement.execute("CREATE INDEX IF NOT EXISTS encore_repeat ON encore_daily(kind,day,key,scope,plays,title)")
             statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS lyrics_phrase_fts USING fts5(scope UNINDEXED,track UNINDEXED,tokens,detail=none)")
-            statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS track_fts USING fts5(title,artist,album,scope UNINDEXED,content='track',content_rowid='row_id',tokenize='unicode61 remove_diacritics 2')")
-            statement.execute("CREATE TRIGGER IF NOT EXISTS track_ai AFTER INSERT ON track BEGIN INSERT INTO track_fts(rowid,title,artist,album,scope) VALUES(new.row_id,new.title,new.artist,new.album,new.scope); END")
-            statement.execute("CREATE TRIGGER IF NOT EXISTS track_ad AFTER DELETE ON track BEGIN INSERT INTO track_fts(track_fts,rowid,title,artist,album,scope) VALUES('delete',old.row_id,old.title,old.artist,old.album,old.scope); END")
-            statement.execute("CREATE TRIGGER IF NOT EXISTS track_au AFTER UPDATE OF title,artist,album ON track BEGIN INSERT INTO track_fts(track_fts,rowid,title,artist,album,scope) VALUES('delete',old.row_id,old.title,old.artist,old.album,old.scope); INSERT INTO track_fts(rowid,title,artist,album,scope) VALUES(new.row_id,new.title,new.artist,new.album,new.scope); END")
+            if(!complete){
+                statement.execute("DROP TRIGGER IF EXISTS track_ai")
+                statement.execute("DROP TRIGGER IF EXISTS track_ad")
+                statement.execute("DROP TRIGGER IF EXISTS track_au")
+                statement.execute("DROP TABLE IF EXISTS track_fts")
+                val pending=mutableListOf<Pair<Long,String>>()
+                statement.executeQuery("SELECT row_id,title,artist,album FROM track WHERE searchable='' AND (title!='' OR artist!='' OR album!='')").use{rows->
+                    while(rows.next())pending+=rows.getLong(1) to foldSearchText("${rows.getString(2)} ${rows.getString(3)} ${rows.getString(4)}")
+                }
+                if(pending.isNotEmpty()){
+                    connection.prepareStatement("UPDATE track SET searchable=? WHERE row_id=?").use{ps->
+                        for((rowId,folded) in pending){ps.setString(1,folded);ps.setLong(2,rowId);ps.addBatch()}
+                        ps.executeBatch()
+                    }
+                }
+            }
+            statement.execute("CREATE VIRTUAL TABLE IF NOT EXISTS track_fts USING fts5(searchable,scope UNINDEXED,content='track',content_rowid='row_id',tokenize='trigram case_sensitive 0')")
+            statement.execute("CREATE TRIGGER IF NOT EXISTS track_ai AFTER INSERT ON track BEGIN INSERT INTO track_fts(rowid,searchable,scope) VALUES(new.row_id,new.searchable,new.scope); END")
+            statement.execute("CREATE TRIGGER IF NOT EXISTS track_ad AFTER DELETE ON track BEGIN INSERT INTO track_fts(track_fts,rowid,searchable,scope) VALUES('delete',old.row_id,old.searchable,old.scope); END")
+            statement.execute("CREATE TRIGGER IF NOT EXISTS track_au AFTER UPDATE OF searchable ON track BEGIN INSERT INTO track_fts(track_fts,rowid,searchable,scope) VALUES('delete',old.row_id,old.searchable,old.scope); INSERT INTO track_fts(rowid,searchable,scope) VALUES(new.row_id,new.searchable,new.scope); END")
             if(!complete)statement.execute("INSERT INTO track_fts(track_fts) VALUES('rebuild')")
             connection.commit()
             }catch(error:Throwable){connection.rollback();connection.close();throw error}
@@ -124,11 +142,12 @@ class SqliteLibraryRepository(
         val albumId=track.albumId?:track.album.takeIf{it.isNotBlank()}?.let{"local-album:${digest(track.artist+"\u0000"+it)}"}
         artistId?.let{execute("INSERT INTO artist(scope,id,name,artwork_url) VALUES(?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET name=excluded.name,artwork_url=COALESCE(excluded.artwork_url,artist.artwork_url)",track.scope,it,track.artist,track.artworkUrl)}
         albumId?.let{execute("INSERT INTO album(scope,id,title,artist,artist_id,artwork_url) VALUES(?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,artist_id=excluded.artist_id,artwork_url=COALESCE(excluded.artwork_url,album.artwork_url)",track.scope,it,track.album,track.artist,artistId,track.artworkUrl)}
-        execute("""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number)
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
+        val searchable=foldSearchText("${track.title} ${track.artist} ${track.album}")
+        execute("""INSERT INTO track(scope,id,title,artist,album,duration_ms,source_kind,source_path,file_identity,artist_id,album_id,artwork_key,artwork_url,available,codec,added_ms,is_episode,is_live,is_video,track_number,searchable)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(scope,id) DO UPDATE SET title=excluded.title,artist=excluded.artist,album=excluded.album,duration_ms=excluded.duration_ms,
             source_path=excluded.source_path,file_identity=excluded.file_identity,artist_id=excluded.artist_id,album_id=excluded.album_id,
-            artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number)""",
-            track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber)
+            artwork_key=COALESCE(excluded.artwork_key,track.artwork_key),artwork_url=COALESCE(excluded.artwork_url,track.artwork_url),available=excluded.available,codec=excluded.codec,is_episode=MAX(track.is_episode,excluded.is_episode),is_live=MAX(track.is_live,excluded.is_live),is_video=MAX(track.is_video,excluded.is_video),track_number=COALESCE(excluded.track_number,track.track_number),searchable=excluded.searchable""",
+            track.scope,track.id,track.title,track.artist,track.album,track.durationMs,track.sourceKind,track.sourcePath,track.fileIdentity,artistId,albumId,track.artworkKey,track.artworkUrl,track.available,track.codec,track.addedMs,track.isEpisode,track.isLive,track.isVideo,track.trackNumber,searchable)
     }
     @Synchronized fun upsertAll(tracks: Sequence<TrackRecord>) {
         val imported = TrackMetadataCache()
@@ -222,10 +241,28 @@ class SqliteLibraryRepository(
     fun count(scope:String)=query("SELECT count(*) AS n FROM track WHERE scope=?",Scopes.validate(scope)){it.getLong("n")}.single()
     fun search(scope:String,text:String,limit:Int=100,offset:Long=0):List<TrackRecord>{
         Scopes.validate(scope);require(text.length<=500&&limit in 1..5000&&offset>=0)
-        val words=Regex("[\\p{L}\\p{N}]+").findAll(text).take(12).map{it.value}.toList()
-        val tokens=words.mapIndexed{index,word->"\"$word\""+if(index==words.lastIndex)"*"else""}.joinToString(" AND ")
-        if(tokens.isEmpty())return tracks(scope,limit,offset)
-        return query("SELECT t.* FROM track_fts CROSS JOIN track t ON t.row_id=track_fts.rowid WHERE track_fts MATCH ? AND t.scope=? LIMIT ? OFFSET ?",tokens,scope,limit,offset,map=::track)
+        val words=foldSearchText(text).trim().split(Regex("\\s+")).filter{it.isNotEmpty()}.take(12)
+        if(words.isEmpty())return tracks(scope,limit,offset)
+        val trigramWords=words.filter{it.length>=3}
+        val shortWords=words.filter{it.length<3}
+        val args=mutableListOf<Any?>()
+        val sql=StringBuilder()
+        if(trigramWords.isNotEmpty()){
+            val ftsQuery=trigramWords.joinToString(" AND "){"\"${it.replace("\"","\"\"")}\""}
+            sql.append("SELECT t.* FROM track_fts CROSS JOIN track t ON t.row_id=track_fts.rowid WHERE track_fts MATCH ? AND t.scope=?")
+            args+=ftsQuery;args+=scope
+        }else{
+            sql.append("SELECT t.* FROM track t WHERE t.scope=?")
+            args+=scope
+        }
+        for(word in shortWords){
+            sql.append(" AND t.searchable LIKE ? ESCAPE '\\'")
+            val escaped=word.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")
+            args+="%$escaped%"
+        }
+        sql.append(" LIMIT ? OFFSET ?")
+        args+=limit;args+=offset
+        return query(sql.toString(),*args.toTypedArray(),map=::track)
     }
     fun observe(scope:String,text:String="",limit:Int=500):Flow<List<TrackRecord>> = revisions.mapLatest{withContext(Dispatchers.IO){if(text.isBlank())tracks(scope,limit)else search(scope,text,limit)}}.distinctUntilChanged()
     fun collection(scope:String,kind:String,id:String,limit:Int=500,offset:Long=0):List<TrackRecord>{
@@ -335,6 +372,19 @@ class SqliteLibraryRepository(
         }
         internal fun track(row:ResultSet)=TrackRecord(row.getString("scope"),row.getString("id"),row.getString("title"),row.getString("artist"),row.getString("album"),row.getLong("duration_ms"),row.getString("source_kind"),row.getString("source_path"),row.getString("file_identity"),row.getString("artist_id"),row.getString("album_id"),row.getString("artwork_key"),row.getString("artwork_url"),row.getBoolean("available"),row.getString("codec"),row.getLong("added_ms"),row.getBoolean("is_episode"),row.getBoolean("is_live"),row.getBoolean("is_video"),row.getObject("track_number")?.let{(it as Number).toInt()})
     }
+}
+
+/** Case- and accent-folded searchable text (D32, matching Android CatalogIndex). */
+internal fun foldSearchText(text: String): String {
+    if (text.isEmpty()) return ""
+    val decomposed = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD)
+    val out = StringBuilder(decomposed.length)
+    for (c in decomposed) {
+        if (Character.getType(c) != Character.NON_SPACING_MARK.toInt()) {
+            out.append(c.lowercaseChar())
+        }
+    }
+    return out.toString()
 }
 
 /** Shared across scopes, with both a row cap and an estimated retained-metadata budget. */
