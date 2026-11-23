@@ -2309,10 +2309,11 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 
 - **[ ] Task 13.11: Stream hints as the phone (D33)**
   - **Goal:** The desktop narrows SABR and bounded-range answers as Android does.
-  - **Files to Create / Modify / Delete:** Modify `$D/StreamHints.kt` and its streaming policy; `StreamHintsTest`.
-  - **Key Classes, Interfaces & Signatures:** Android's hint order and fallbacks.
-  - **Implementation Details:** Premium per account, no HLS, and signed-out VISIONOS_SABR excluded, as night Stage 2B already did. The narrowing follows the phone's code; a prewarm only if the phone has one.
+  - **Files to Create / Modify / Delete:** Modify `$D/StreamHints.kt`, `$D/DesktopProvider.kt`, and `StreamHintsTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** Android's hint order and fallbacks (`desktopStreamHints(..., signedOut)`, `desktopDownloadClientOverride`).
+  - **Implementation Details:** Premium per account, no HLS, and signed-out VISIONOS_SABR excluded, as night Stage 2B already did. The narrowing follows the phone's code (`allowSabr = download || signedOut`, `allowBoundedRange = download`, `WEB_REMIX` preferred client on downloads).
   - **Verification Step:** `StreamHintsTest`, `StreamingPolicyTest`, `StreamLookupDeadlineTest`. **Owner check:** a live signed-in playback (it needs the owner's account; no account writes).
+  - **Progress (23 November 2026 — implementation & unit tests done; live signed-in playback held for owner):** Narrowed `desktopStreamHints` to match Android's `ProviderStreamResolver.streamHints` (`allowHls = false`, `allowSabr = download || signedOut`, `allowBoundedRange = download`, `withPremium()` on `AudioQuality.HIGH` once confirmed per account) and added `desktopDownloadClientOverride` (`WEB_REMIX` preferred with fallback) in `DesktopProvider.kt`. Verified `StreamHintsTest`, `StreamingPolicyTest`, and `StreamLookupDeadlineTest`. Left unchecked pending the owner's live signed-in playback check (no account writes).
 
 - **[ ] Task 13.12: Radio seed as the phone (D34)**
   - **Goal:** Radio keeps one seed and extends it with its continuation, as Android does.
