@@ -7,5 +7,13 @@ internal fun java.sql.Statement.dropTransitionFacts(){
 }
 
 internal fun java.sql.Statement.dropLyricsLifecycle(){
+    dropSyncLog()
     execute("DROP TABLE downloaded_lyrics");execute("DROP TABLE lyrics_preferences");execute("DROP TABLE lyrics_retry");execute("DROP INDEX lyrics_cache_age")
+}
+
+internal fun java.sql.Statement.dropSyncLog(){
+    execute("DROP INDEX IF EXISTS sync_change_log_seq")
+    execute("DROP TABLE IF EXISTS sync_change_log")
+    execute("DROP TABLE IF EXISTS sync_peer_cursor")
+    execute("DROP TABLE IF EXISTS sync_hidden_item")
 }

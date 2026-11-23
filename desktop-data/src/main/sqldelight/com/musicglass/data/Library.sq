@@ -150,3 +150,24 @@ CREATE TABLE lyrics_retry (
  PRIMARY KEY(scope,track_id)
 );
 CREATE INDEX lyrics_cache_age ON lyrics_cache(scope,fetched_ms DESC,track_id);
+CREATE TABLE sync_change_log (
+    kind TEXT NOT NULL,
+    account TEXT NOT NULL,
+    id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL,
+    device TEXT NOT NULL,
+    deleted INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY(kind, account, id)
+);
+CREATE INDEX sync_change_log_seq ON sync_change_log(seq);
+CREATE TABLE sync_peer_cursor (
+    peer TEXT PRIMARY KEY,
+    upto INTEGER NOT NULL
+);
+CREATE TABLE sync_hidden_item (
+    key TEXT PRIMARY KEY,
+    payload TEXT NOT NULL,
+    updated_ms INTEGER NOT NULL
+);

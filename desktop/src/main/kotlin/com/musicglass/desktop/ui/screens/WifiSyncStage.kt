@@ -20,11 +20,14 @@ import com.musicglass.desktop.sync.AnnounceState
 import com.musicglass.desktop.sync.PairedPhoneRecord
 import com.musicglass.desktop.sync.SYNC_FIREWALL_NOTICE
 import com.musicglass.desktop.sync.SYNC_FIREWALL_TITLE
+import com.musicglass.desktop.sync.SyncBackupEntry
 import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.WifiSyncUiState
 import com.musicglass.desktop.sync.announceFailureFallbackText
 import com.musicglass.desktop.sync.pairingCountdownTicks
+import com.musicglass.sync.CopiedSettings
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -67,6 +70,8 @@ internal fun WifiSyncStage(
     nowProvider: () -> Long = System::currentTimeMillis,
 ) {
     var confirmingForget by remember { mutableStateOf<PairedPhoneRecord?>(null) }
+    var confirmingCopyPhoneId by remember { mutableStateOf<String?>(null) }
+    var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
     var nowMs by remember { mutableLongStateOf(nowProvider()) }
 
     LaunchedEffect(state.pairingCode, state.pairingExpiresAtMs) {
@@ -199,11 +204,27 @@ internal fun WifiSyncStage(
                             PairedPhoneRow(
                                 phone = phone,
                                 connectedNow = live,
+                                backups = state.backupsByPhone[phone.id].orEmpty(),
                                 confirmingForget = confirming,
+                                confirmingCopy = confirmingCopyPhoneId == phone.id,
+                                copyChoices = copyChoices,
                                 nowMs = nowMs,
                                 onToggleSync = { on ->
                                     dispatch(DesktopCommand.WifiSync(WifiSyncAction.SetPhoneSyncEnabled(phone.id, on)))
                                 },
+                                onSyncNow = { dispatch(DesktopCommand.WifiSync(WifiSyncAction.SyncNow(phone.id))) },
+                                onRestoreBackup = { date ->
+                                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.RestoreBackup(phone.id, date)))
+                                },
+                                onRequestCopy = { confirmingCopyPhoneId = phone.id },
+                                onToggleCopyChoice = { key, on ->
+                                    copyChoices = if (on) copyChoices + key else copyChoices - key
+                                },
+                                onConfirmCopy = {
+                                    confirmingCopyPhoneId = null
+                                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.CopySettingsToPhone(phone.id, copyChoices)))
+                                },
+                                onCancelCopy = { confirmingCopyPhoneId = null },
                                 onRequestForget = { confirmingForget = phone },
                                 onConfirmForget = {
                                     confirmingForget = null
@@ -223,9 +244,18 @@ internal fun WifiSyncStage(
 private fun PairedPhoneRow(
     phone: PairedPhoneRecord,
     connectedNow: Boolean,
+    backups: List<SyncBackupEntry>,
     confirmingForget: Boolean,
+    confirmingCopy: Boolean,
+    copyChoices: Set<String>,
     nowMs: Long,
     onToggleSync: (Boolean) -> Unit,
+    onSyncNow: () -> Unit,
+    onRestoreBackup: (LocalDate) -> Unit,
+    onRequestCopy: () -> Unit,
+    onToggleCopyChoice: (String, Boolean) -> Unit,
+    onConfirmCopy: () -> Unit,
+    onCancelCopy: () -> Unit,
     onRequestForget: () -> Unit,
     onConfirmForget: () -> Unit,
     onCancelForget: () -> Unit,
@@ -251,6 +281,22 @@ private fun PairedPhoneRow(
                     RiffText("Last error: ${phone.lastError}", color = RiffColors.muted, maxLines = 2)
                 }
             }
+            if (connectedNow && phone.syncEnabled) {
+                RiffButton(
+                    text = "Sync now",
+                    onClick = onSyncNow,
+                    emphasis = ButtonEmphasis.Secondary,
+                    modifier = Modifier.testTag("wifi_sync_now:${phone.id}"),
+                )
+            }
+            if (connectedNow && !confirmingCopy) {
+                RiffButton(
+                    text = "Copy settings",
+                    onClick = onRequestCopy,
+                    emphasis = ButtonEmphasis.Quiet,
+                    modifier = Modifier.testTag("wifi_sync_copy:${phone.id}"),
+                )
+            }
             if (!confirmingForget) {
                 RiffButton(
                     text = "Forget device",
@@ -261,6 +307,52 @@ private fun PairedPhoneRow(
             }
         }
         RiffSwitchRow("Sync with this phone", phone.syncEnabled, onToggleSync)
+        if (confirmingCopy) {
+            Column(
+                modifier = Modifier.fillMaxWidth().testTag("wifi_sync_copy_panel:${phone.id}"),
+                verticalArrangement = Arrangement.spacedBy(RiffSpace.tight),
+            ) {
+                RiffText("One-time copy. Device settings do not stay synced after this.", color = RiffColors.muted, maxLines = 2)
+                listOf(
+                    CopiedSettings.BACKGROUND to "Background",
+                    CopiedSettings.EQUALIZER to "Equalizer",
+                    CopiedSettings.CROSSFADE to "Crossfade",
+                    CopiedSettings.AUTOMIX to "Automix",
+                ).forEach { (key, label) ->
+                    RiffSwitchRow(label, key in copyChoices, { on -> onToggleCopyChoice(key, on) })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+                    RiffButton(
+                        text = "Copy to ${phone.name}",
+                        onClick = onConfirmCopy,
+                        enabled = copyChoices.isNotEmpty(),
+                        modifier = Modifier.testTag("wifi_sync_copy_confirm:${phone.id}"),
+                    )
+                    RiffButton(text = "Cancel", onClick = onCancelCopy, emphasis = ButtonEmphasis.Quiet)
+                }
+            }
+        }
+        if (backups.isNotEmpty()) {
+            val latest = backups.first()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(RiffSpace.item),
+            ) {
+                RiffText(
+                    "Backups: ${backups.size} (latest ${latest.date})",
+                    color = RiffColors.muted,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                RiffButton(
+                    text = "Restore latest",
+                    onClick = { onRestoreBackup(latest.date) },
+                    emphasis = ButtonEmphasis.Quiet,
+                    modifier = Modifier.testTag("wifi_sync_restore:${phone.id}"),
+                )
+            }
+        }
         if (confirmingForget) {
             Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalAlignment = Alignment.CenterVertically) {
                 RiffText("Forget ${phone.name}? To connect again, pair again.", color = RiffColors.muted, modifier = Modifier.weight(1f), maxLines = 2)

@@ -67,6 +67,6 @@ class AccountPlaylistCopyTest {
  @Test fun schemaThirteenUpgradePreservesOldSameOwnerCopyReceipts()=test{dir,db->
     val repo=PlaylistImportRepository(db);val id=saved(db,"account_a");repo.bindCopy("account_a",id,"PLold");repo.markCopied("account_a",id,repo.entries("account_a",id).first().entryId)
     java.sql.DriverManager.getConnection("jdbc:sqlite:${File(dir,"library.sqlite")}").use{c->c.createStatement().use{s->s.execute("DROP TABLE playlist_copy_target_entry");s.execute("DROP TABLE playlist_copy_target");s.dropTransitionFacts();s.execute("PRAGMA user_version=13")}}
-    SqliteLibraryRepository(dir).use{upgraded->val copy=PlaylistImportRepository(upgraded).copyState("account_a",id);assertEquals("PLold",copy.remoteId);assertEquals(1,copy.copied.size);assertEquals("ok",upgraded.integrity());assertEquals(16L,upgraded.query("PRAGMA user_version"){it.getLong(1)}.single())}
+    SqliteLibraryRepository(dir).use{upgraded->val copy=PlaylistImportRepository(upgraded).copyState("account_a",id);assertEquals("PLold",copy.remoteId);assertEquals(1,copy.copied.size);assertEquals("ok",upgraded.integrity());assertEquals(17L,upgraded.query("PRAGMA user_version"){it.getLong(1)}.single())}
  }
 }
