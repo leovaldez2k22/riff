@@ -241,6 +241,44 @@ internal object RiffEqualizer {
 
 /** Feature 12: Encore's page, charts and stories. */
 /** Feature 30: the shell on a wide window. */
+internal object RiffStorage {
+    val ageLabel = 15.sp
+    val otherRowPadding = 14.dp
+}
+
+internal object RiffBackgroundSwatches {
+    val width = 60.dp
+    val diameter = 44.dp
+    val selectedStroke = 2.dp
+    val stroke = 1.dp
+    val caption = 11.sp
+}
+
+internal object RiffTouchRemote {
+    val previewArtwork = 44.dp
+    val previewCorner = 8.dp
+    val previewTitle = 14.sp
+    val previewArtist = 12.sp
+    val previewButton = 36.dp
+    val nowPlayingArtwork = 56.dp
+    val nowPlayingCorner = 10.dp
+    val nowPlayingTitle = 16.sp
+    val trackTitle = 13.sp
+    val trackDetail = 11.sp
+    val skipIcon = 30.dp
+    val playIcon = 36.dp
+    val searchRow = 50.dp
+    val searchArtwork = 36.dp
+    val trackArtworkCorner = 6.dp
+    val queueArtwork = 38.dp
+    val rowAction = 44.dp
+    val queueHeading = 15.sp
+    val menuIcon = 20.dp
+    val swipeThreshold = 70.dp
+    val dragAnchorAdjustment = 7.dp
+    val dragScrollEdge = 54.dp
+}
+
 internal object RiffShell {
     val compactChrome = 160.dp
     val regularChrome = 154.dp

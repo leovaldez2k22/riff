@@ -1,6 +1,7 @@
 package com.musicglass.personal
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,10 +73,14 @@ internal fun cleanCacheLater(context: Context, rule: String,
     pick: (List<CacheEntryInfo>) -> List<CacheEntryInfo>) {
     val app = context.applicationContext
     cacheCleanup.launch {
-        runCatching {
+        try {
             if (delayMs > 0L) delay(delayMs)
             if (MusicDiskCache.isOpen && skipNeedsRetry(rule, pick(MusicDiskCache.entries(app)))) delay(SKIP_CLEAN_DELAY_MS)
             cleanCache(app, rule, pick)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Cleanup can be retried on the next cache event.
         }
     }
 }

@@ -70,8 +70,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.QueueEdit
@@ -197,25 +195,25 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (nowPlaying != null) {
                 CatalogArtwork(nowPlaying.artworkUrl.ifBlank { null }, "yt:${nowPlaying.songId}",
-                    Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(nowPlaying.title, color = White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(playerArtistLabel(nowPlaying.artist), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Modifier.size(RiffTouchRemote.previewArtwork).clip(RoundedCornerShape(RiffTouchRemote.previewCorner)))
+                Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowPad)) {
+                    Text(nowPlaying.title, color = White, fontSize = RiffTouchRemote.previewTitle, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(playerArtistLabel(nowPlaying.artist), color = Muted, fontSize = RiffTouchRemote.previewArtist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             } else {
                 Text(string(R.string.wifi_sync_remote_nothing_playing, laptop.name), color = Muted, fontSize = RiffType.detail,
                     modifier = Modifier.weight(1f))
             }
             if (nowPlaying != null) {
-                IconButton(onClick = hapticClick { onRemote(RemoteCommand.Previous) }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = hapticClick { onRemote(RemoteCommand.Previous) }, modifier = Modifier.size(RiffTouchRemote.previewButton)) {
                     Icon(Icons.Rounded.SkipPrevious, string(R.string.widget_previous), tint = White)
                 }
                 IconButton(onClick = hapticClick { onRemote(if (nowPlaying.playing) RemoteCommand.Pause else RemoteCommand.Play) },
-                    modifier = Modifier.size(36.dp)) {
+                    modifier = Modifier.size(RiffTouchRemote.previewButton)) {
                     Icon(if (nowPlaying.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         string(if (nowPlaying.playing) R.string.pause else R.string.play), tint = White)
                 }
-                IconButton(onClick = hapticClick { onRemote(RemoteCommand.Next) }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = hapticClick { onRemote(RemoteCommand.Next) }, modifier = Modifier.size(RiffTouchRemote.previewButton)) {
                     Icon(Icons.Rounded.SkipNext, string(R.string.widget_next), tint = White)
                 }
             }
@@ -383,10 +381,10 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                     } else {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             CatalogArtwork(nowPlaying.artworkUrl.ifBlank { null }, "yt:${nowPlaying.songId}",
-                                Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)))
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(nowPlaying.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(playerArtistLabel(nowPlaying.artist), color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Modifier.size(RiffTouchRemote.nowPlayingArtwork).clip(RoundedCornerShape(RiffTouchRemote.nowPlayingCorner)))
+                            Column(Modifier.weight(1f).padding(start = RiffSpace.rowGap)) {
+                                Text(nowPlaying.title, color = White, fontSize = RiffTouchRemote.nowPlayingTitle, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(playerArtistLabel(nowPlaying.artist), color = Muted, fontSize = RiffTouchRemote.trackTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (durationMs > 0L) {
@@ -399,27 +397,27 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                     seeking = false
                                     onRemote(RemoteCommand.Seek(seekPos.toLong().coerceIn(0L, durationMs)))
                                 },
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("wifi_remote_seek"),
+                                modifier = Modifier.fillMaxWidth().padding(top = RiffSpace.chipGap).testTag("wifi_remote_seek"),
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(playerClock(shownPos), color = Muted, fontSize = 11.sp)
-                                Text(playerClock(durationMs), color = Muted, fontSize = 11.sp)
+                                Text(playerClock(shownPos), color = Muted, fontSize = RiffTouchRemote.trackDetail)
+                                Text(playerClock(durationMs), color = Muted, fontSize = RiffTouchRemote.trackDetail)
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = RiffSpace.tight), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = hapticClick { onRemote(RemoteCommand.Previous) }, modifier = Modifier.testTag("wifi_remote_prev")) {
-                            Icon(Icons.Rounded.SkipPrevious, string(R.string.widget_previous), tint = White, modifier = Modifier.size(30.dp))
+                            Icon(Icons.Rounded.SkipPrevious, string(R.string.widget_previous), tint = White, modifier = Modifier.size(RiffTouchRemote.skipIcon))
                         }
                         IconButton(
                             onClick = hapticClick { onRemote(if (nowPlaying?.playing == true) RemoteCommand.Pause else RemoteCommand.Play) },
                             modifier = Modifier.testTag("wifi_remote_play_pause"),
                         ) {
                             Icon(if (nowPlaying?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                string(if (nowPlaying?.playing == true) R.string.pause else R.string.play), tint = Pink, modifier = Modifier.size(36.dp))
+                                string(if (nowPlaying?.playing == true) R.string.pause else R.string.play), tint = Pink, modifier = Modifier.size(RiffTouchRemote.playIcon))
                         }
                         IconButton(onClick = hapticClick { onRemote(RemoteCommand.Next) }, modifier = Modifier.testTag("wifi_remote_next")) {
-                            Icon(Icons.Rounded.SkipNext, string(R.string.widget_next), tint = White, modifier = Modifier.size(30.dp))
+                            Icon(Icons.Rounded.SkipNext, string(R.string.widget_next), tint = White, modifier = Modifier.size(RiffTouchRemote.skipIcon))
                         }
                     }
                 }
@@ -455,20 +453,20 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                 Icon(Icons.Rounded.Search, string(R.string.wifi_sync_remote_search_button), tint = Pink)
                             }
                         }
-                        searchError?.let { err -> Text(err, color = Pink, fontSize = RiffType.detail, modifier = Modifier.padding(top = 6.dp)) }
+                        searchError?.let { err -> Text(err, color = Pink, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.chipGap)) }
                         val results = searchResults
                         if (results != null) {
                             if (results.isEmpty()) {
-                                Text(string(R.string.wifi_sync_remote_search_empty), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = 6.dp))
+                                Text(string(R.string.wifi_sync_remote_search_empty), color = Muted, fontSize = RiffType.detail, modifier = Modifier.padding(top = RiffSpace.chipGap))
                             } else {
-                                Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(top = RiffSpace.chipGap), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
                                     results.forEach { track ->
-                                        Row(Modifier.fillMaxWidth().height(50.dp).testTag("wifi_remote_search_result_${track.videoId}"),
+                                        Row(Modifier.fillMaxWidth().height(RiffTouchRemote.searchRow).testTag("wifi_remote_search_result_${track.videoId}"),
                                             verticalAlignment = Alignment.CenterVertically) {
-                                            CatalogArtwork(track.artworkUrl, "yt:${track.videoId}", Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
-                                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                                Text(track.title, color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(playerArtistLabel(track.artist), color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            CatalogArtwork(track.artworkUrl, "yt:${track.videoId}", Modifier.size(RiffTouchRemote.searchArtwork).clip(RoundedCornerShape(RiffTouchRemote.trackArtworkCorner)))
+                                            Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowPad)) {
+                                                Text(track.title, color = White, fontSize = RiffTouchRemote.trackTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(playerArtistLabel(track.artist), color = Muted, fontSize = RiffTouchRemote.trackDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                             IconButton(
                                                 onClick = {
@@ -476,7 +474,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                                     onAddTracks(listOf(track))
                                                     onNotice(string(R.string.wifi_sync_remote_added_song, track.title, laptopName))
                                                 },
-                                                modifier = Modifier.size(44.dp).testTag("wifi_remote_search_add_${track.videoId}"),
+                                                modifier = Modifier.size(RiffTouchRemote.rowAction).testTag("wifi_remote_search_add_${track.videoId}"),
                                             ) {
                                                 Icon(Icons.Rounded.Add, string(R.string.wifi_sync_queue_on, laptopName), tint = Pink)
                                             }
@@ -490,13 +488,13 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
 
                 // Step 2: Laptop's queue below, built from InlineQueue's row parts.
                 item(key = "queue_header") {
-                    Text(string(R.string.wifi_sync_remote_queue_title, laptopName), color = White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                        modifier = Modifier.padding(top = 4.dp).testTag("wifi_remote_queue_header"))
+                    Text(string(R.string.wifi_sync_remote_queue_title, laptopName), color = White, fontWeight = FontWeight.SemiBold, fontSize = RiffTouchRemote.queueHeading,
+                        modifier = Modifier.padding(top = RiffSpace.tight).testTag("wifi_remote_queue_header"))
                 }
                 if (visible.isEmpty()) {
                     item(key = "queue_empty") {
                         Text(string(R.string.wifi_sync_remote_queue_empty, laptopName), color = Muted, fontSize = RiffType.body,
-                            modifier = Modifier.padding(vertical = 8.dp).testTag("wifi_remote_queue_empty"))
+                            modifier = Modifier.padding(vertical = RiffSpace.item).testTag("wifi_remote_queue_empty"))
                     }
                 } else {
                     itemsIndexed(visible, key = { _, entry -> "q:${entry.entryId}" }) { index, entry ->
@@ -512,7 +510,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp)
+                                .height(RiffSpace.compactRow)
                                 .zIndex(if (dragged) 1f else 0f)
                                 .then(if (motion.reduced || dragged) Modifier else Modifier.animateItem())
                                 .graphicsLayer {
@@ -527,18 +525,18 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                         isCurrent -> Pink.copy(alpha = .14f)
                                         else -> Color.Transparent
                                     },
-                                    RoundedCornerShape(8.dp),
+                                    RoundedCornerShape(RiffTouchRemote.previewCorner),
                                 )
                                 .pointerInput(entry.entryId) {
                                     detectHorizontalDragGestures(
                                         onHorizontalDrag = { change, x ->
                                             val before = swipe; swipe += x
-                                            if (before >= -70.dp.toPx() && swipe < -70.dp.toPx()) uiHaptic(HapticCue.Threshold)
+                                            if (before >= -RiffTouchRemote.swipeThreshold.toPx() && swipe < -RiffTouchRemote.swipeThreshold.toPx()) uiHaptic(HapticCue.Threshold)
                                             change.consume()
                                         },
                                         onDragCancel = { swipe = 0f },
                                         onDragEnd = {
-                                            if (swipe < -70.dp.toPx()) { onRemove(entry.entryId); uiHaptic(HapticCue.Confirm) }
+                                            if (swipe < -RiffTouchRemote.swipeThreshold.toPx()) { onRemove(entry.entryId); uiHaptic(HapticCue.Confirm) }
                                             swipe = 0f
                                         },
                                     )
@@ -564,19 +562,19 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                 .testTag("wifi_remote_row_${entry.entryId}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(RiffSpace.tight))
                             CatalogArtwork(entry.song.artworkUrl.ifBlank { null }, "yt:${entry.song.id}",
-                                Modifier.size(38.dp).clip(RoundedCornerShape(6.dp)))
-                            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                Text(entry.song.title, color = if (isCurrent) Pink else White, fontSize = 13.sp,
+                                Modifier.size(RiffTouchRemote.queueArtwork).clip(RoundedCornerShape(RiffTouchRemote.trackArtworkCorner)))
+                            Column(Modifier.weight(1f).padding(horizontal = RiffSpace.rowPad)) {
+                                Text(entry.song.title, color = if (isCurrent) Pink else White, fontSize = RiffTouchRemote.trackTitle,
                                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 val sub = if (isCurrent) string(R.string.wifi_sync_remote_playing_now) else playerArtistLabel(entry.song.artist)
-                                Text(sub, color = if (isCurrent) Pink.copy(alpha = .85f) else White.copy(alpha = .6f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(sub, color = if (isCurrent) Pink.copy(alpha = .85f) else White.copy(alpha = .6f), fontSize = RiffTouchRemote.trackDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Box {
                                 IconButton(onClick = { uiHaptic(); menuOpen = true },
-                                    modifier = Modifier.size(44.dp).testTag("wifi_remote_menu_${entry.entryId}")) {
-                                    Icon(Icons.Rounded.MoreVert, string(R.string.song_options), tint = White.copy(alpha = .7f), modifier = Modifier.size(20.dp))
+                                    modifier = Modifier.size(RiffTouchRemote.rowAction).testTag("wifi_remote_menu_${entry.entryId}")) {
+                                    Icon(Icons.Rounded.MoreVert, string(R.string.song_options), tint = White.copy(alpha = .7f), modifier = Modifier.size(RiffTouchRemote.menuIcon))
                                 }
                                 SongActionMenu(menuOpen, { menuOpen = false }) {
                                     if (!isCurrent) {
@@ -591,7 +589,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                             }
                             Icon(
                                 Icons.Rounded.DragHandle, null, tint = White.copy(alpha = .45f),
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(RiffTouchRemote.rowAction)
                                     .clearAndSetSemantics { testTag = "wifi_remote_drag_${entry.entryId}" }
                                     .onGloballyPositioned { handleCoordinates.value = it }
                                     .clickable { uiHaptic(HapticCue.Selection) }
@@ -600,13 +598,13 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                             onDragStart = { point ->
                                                 dragOrder = latestVisible; draggingId = entry.entryId
                                                 val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "q:${entry.entryId}" }
-                                                fingerY = fingerInList(point) ?: ((info?.offset ?: 0) + point.y + 7.dp.toPx())
+                                                fingerY = fingerInList(point) ?: ((info?.offset ?: 0) + point.y + RiffTouchRemote.dragAnchorAdjustment.toPx())
                                                 grabY = fingerY - (info?.offset ?: 0)
                                                 uiHaptic(HapticCue.DragStart)
                                                 autoScroll?.cancel()
                                                 autoScroll = scope.launch {
                                                     while (isActive) {
-                                                        val view = listState.layoutInfo; val edge = 54.dp.toPx()
+                                                        val view = listState.layoutInfo; val edge = RiffTouchRemote.dragScrollEdge.toPx()
                                                         val amount = queueEdgeScroll(fingerY, view.viewportStartOffset.toFloat(), view.viewportEndOffset.toFloat(), edge)
                                                         if (amount != 0f) { listState.scrollBy(amount); reorder() }
                                                         delay(16)
@@ -622,7 +620,7 @@ private class RemoteQueueCoordinates { var value: LayoutCoordinates? = null }
                                             },
                                         )
                                     }
-                                    .padding(4.dp),
+                                    .padding(RiffSpace.tight),
                             )
                         }
                     }
