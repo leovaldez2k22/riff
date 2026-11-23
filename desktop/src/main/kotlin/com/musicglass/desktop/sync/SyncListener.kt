@@ -69,7 +69,12 @@ private const val PORT_SEARCH_LIMIT = 64
 /** Outcome reported by [SyncListener] for Diagnostics and tests. */
 internal sealed interface SyncConnectionEvent {
     data class RefusedRemote(val address: String?) : SyncConnectionEvent
-    data class Served(val peer: PairedPeer?, val remoteAddress: String) : SyncConnectionEvent
+    data class Served(
+        val peer: PairedPeer?,
+        val remoteAddress: String,
+        val kind: String? = null,
+        val failure: SyncFailure? = null,
+    ) : SyncConnectionEvent
 }
 
 /**
@@ -199,12 +204,21 @@ private class PeerGateFrameLink(
     private var sendCount = 0
     private var helloPeerId: String? = null
     @Volatile private var claimedPeerId: String? = null
+    @Volatile var firstMessageType: String? = null
+        private set
+    @Volatile var handshakeFailure: SyncFailure? = null
+        private set
 
     override fun receive(timeoutMs: Long): ByteArray {
         val frame = delegate.receive(timeoutMs)
-        if (++receiveCount == 1) {
+        val count = ++receiveCount
+        if (count == 1) {
             val first = runCatching { SyncMessage.decode(frame) }.getOrNull()
+            firstMessageType = first?.type
             if (first?.type == "hello") helloPeerId = first.textOrNull("id")
+        } else if (count == 2 && claimedPeerId == null) {
+            val msg = runCatching { SyncMessage.decode(frame) }.getOrNull()
+            if (msg?.type == "error") handshakeFailure = SyncFailure.from(msg)
         }
         return frame
     }
@@ -212,7 +226,9 @@ private class PeerGateFrameLink(
     override fun send(frame: ByteArray) {
         val count = ++sendCount
         val peerId = helloPeerId
-        if (count == 2 && peerId != null && !isClearError(frame)) {
+        val clearError = if (claimedPeerId == null) decodeClearError(frame) else null
+        if (clearError != null && handshakeFailure == null) handshakeFailure = clearError
+        if (count == 2 && peerId != null && clearError == null) {
             val previous = activePeers.put(peerId, this)
             claimedPeerId = peerId
             if (previous != null && previous !== this) runCatching { previous.close() }
@@ -230,8 +246,11 @@ private class PeerGateFrameLink(
         activePeers.remove(peerId, this)
     }
 
-    private fun isClearError(frame: ByteArray): Boolean =
-        runCatching { SyncMessage.decode(frame).type == "error" }.getOrDefault(false)
+    private fun decodeClearError(frame: ByteArray): SyncFailure? =
+        runCatching {
+            val message = SyncMessage.decode(frame)
+            if (message.type == "error") SyncFailure.from(message) else null
+        }.getOrNull()
 }
 
 /**
@@ -358,6 +377,11 @@ internal class SyncListener(
         )
     }
 
+    /** Closes any active authenticated connection for [peerId], e.g. when the user forgets a phone. */
+    fun disconnectPeer(peerId: String) {
+        activePeers.remove(peerId)?.let { runCatching { it.close() } }
+    }
+
     override fun close() = stop()
 
     private fun sanitizeAddresses(raw: List<InetAddress>): List<InetAddress> {
@@ -447,7 +471,14 @@ internal class SyncListener(
                 } finally {
                     activeLinks.remove(gated)
                     gated.close()
-                    onConnectionResult(SyncConnectionEvent.Served(peer, formatHost(remote)))
+                    onConnectionResult(
+                        SyncConnectionEvent.Served(
+                            peer = peer,
+                            remoteAddress = formatHost(remote),
+                            kind = gated.firstMessageType,
+                            failure = if (peer == null) gated.handshakeFailure else null,
+                        ),
+                    )
                 }
             }
         } catch (_: Throwable) {

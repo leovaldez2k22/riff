@@ -19,20 +19,20 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
 
-internal enum class SettingsSection(val label:String) { Appearance("Look & feel"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer"),Lyrics("Lyrics"),Downloads("Downloads & data") }
+internal enum class SettingsSection(val label:String) { Appearance("Look & feel"),Sound("Sound"),Playback("Playback"),Privacy("Privacy"),Library("Library"),Desktop("Desktop"),Shortcuts("Shortcuts"),About("About"),Scrobbling("Scrobbling"),DataTransfer("Data transfer"),WifiSync("Wi-Fi sync"),Lyrics("Lyrics"),Downloads("Downloads & data") }
 
 internal val LocalSettingsTint=compositionLocalOf{RiffSettingsHome.look}
 internal fun settingsSectionTint(section:SettingsSection)=when(section) {
     SettingsSection.Sound,SettingsSection.Playback->RiffSettingsHome.sound
     SettingsSection.Lyrics->RiffSettingsHome.lyrics
-    SettingsSection.Downloads,SettingsSection.DataTransfer->RiffSettingsHome.downloads
+    SettingsSection.Downloads,SettingsSection.DataTransfer,SettingsSection.WifiSync->RiffSettingsHome.downloads
     SettingsSection.Privacy,SettingsSection.Library,SettingsSection.Scrobbling->RiffSettingsHome.library
     SettingsSection.About,SettingsSection.Desktop,SettingsSection.Shortcuts->RiffSettingsHome.about
     else->RiffSettingsHome.look
 }
 
 /** Recovery R3.2: a desktop settings page. Every row is a label and a kit control; nothing is a text toggle. */
-@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false) {
+@Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState()) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
     val reducedMotion=state.reducedMotion
@@ -46,11 +46,12 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
         @Composable fun Detail(contentModifier:Modifier) {
             if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,contentModifier);return}
             if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,contentModifier);return}
+            if(section==SettingsSection.WifiSync){WifiSyncStage(wifiSync,dispatch,contentModifier);return}
             // Owner, 22 November 2026: compact, as on the phone: cards beside and under each other, not one per row.
             RiffStaggeredGrid(RiffRevamp.settingsColumn,contentModifier) {
                 if(!embedded)wideItem{RiffText(section.label,style=RiffPage.title,modifier=Modifier.riseIn(0))}
                 when(section) {
-                    SettingsSection.DataTransfer,SettingsSection.Scrobbling->Unit
+                    SettingsSection.DataTransfer,SettingsSection.Scrobbling,SettingsSection.WifiSync->Unit
                     SettingsSection.Appearance->{
                         // Overnight wireframe, 22 November 2026: "Background" once, Glass and Frosted in one card over a live
                         // preview, and no explanatory sentences (misc plan M1).
@@ -114,6 +115,14 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffText("Import a phone backup, or export compatible history, playlists and settings.",color=RiffColors.muted,maxLines=3)
                             RiffLink("Import & export backup",{section=SettingsSection.DataTransfer})
                         }}
+                        item{
+                            val syncSummary=when {
+                                !wifiSync.enabled->"Off"
+                                wifiSync.pairedPhones.isEmpty()->"On · No phones paired"
+                                else->"On · ${counted(wifiSync.pairedPhones.size,"phone")}"
+                            }
+                            SettingsLinkCard("Wi-Fi sync",syncSummary){section=SettingsSection.WifiSync}
+                        }
                     }
                     SettingsSection.Sound->{
                         // Overnight wireframe, 22 November 2026: the blend's choices show only while it is on, and the link to

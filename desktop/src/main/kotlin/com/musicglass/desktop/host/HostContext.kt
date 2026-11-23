@@ -293,6 +293,7 @@ internal class HostContext(
     private val playback = PlaybackController(this)
     private val queue = QueueCommands(this)
     internal var scrobbling:DesktopScrobbling?=null
+    internal val wifiSync:com.musicglass.desktop.sync.DesktopWifiSyncController = com.musicglass.desktop.sync.DesktopWifiSyncController(directory)
     internal val playlistImports=PlaylistImportController(this)
     private val libraryCommands = LibraryCommands(this)
     internal val moodPhotos by lazy{DailyMoodPhotos(File(directory,"mood-photos"))}
@@ -381,6 +382,8 @@ internal class HostContext(
             library?.start()
             playlistImports.restore()
             library?.let{data->scrobbling=scrobbleFactory?.invoke(directory,data.store)?:DesktopScrobbling(directory,data.store);observeScrobbling(checkNotNull(scrobbling))}
+            if(enableDataLayer)wifiSync.startIfEnabled()
+            scope.launch{wifiSync.state.collect{view->enqueue{if(snapshot.running)mutableState.value=snapshot.copy(wifiSync=view)}}}
             musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
                 if(snapshot.queueEntries.any{it.song.scope.startsWith("account_")&&it.song.playbackSource.startsWith("youtube:")}){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)
@@ -1075,6 +1078,7 @@ internal class HostContext(
             providerLibrary.close()
             musicCatalog.close()
             accountRuntime.close()
+            wifiSync.close()
             scrobbling?.close()
             downloadedLyrics?.close();downloadedLyrics=null
             (lyricsLookup as? AutoCloseable)?.close()

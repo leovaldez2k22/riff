@@ -18,6 +18,7 @@ internal sealed interface DesktopCommand {
     data class SetLyricsBlur(val enabled:Boolean):Shell
     data object OpenSing:Shell
     data class Sing(val action:SingPanelAction,val expected:AccountToken?=null,val expectedKey:String?=null):Shell
+    data class WifiSync(val action:com.musicglass.desktop.sync.WifiSyncAction):Shell
     data class SetVisualizerShown(val enabled:Boolean):Shell
     data class SetReducedMotion(val enabled: Boolean) : Shell
     /** R4.1: the user's motion pace, `MotionPace.key`. */
@@ -281,6 +282,7 @@ internal data class HostSnapshot(
     val accountWrite:AccountWriteView=AccountWriteView(),
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),
+    val wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),
     /** The player's format line for one queue entry, as the phone's stats line ("Opus · 48.0 kHz · 160 kbps · Stereo"). */
     val audioFormat:AudioFormatLine?=null,
     val diagnosticsStatus:String?=null,
