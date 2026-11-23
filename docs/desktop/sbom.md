@@ -313,3 +313,8 @@ Every library and bundled artifact Phase 12 uses, in one list. Hosts are in `doc
 | 12.23 Blend | ZXing core | `com.google.zxing:core:3.5.3` | Apache-2.0 | Yes |
 
 No other Phase 12 task adds a library. No Phase 12 component contacts a network host by itself.
+
+## Phase 14 — Wi-Fi sync listener (Task 14.1, 23 November 2026)
+
+- **`:riff-sync`** (internal pure-Kotlin project module, merged via `200d1108`, D17/D30): shared protocol, SPAKE2 pairing, AES-256-GCM framing, sync records and playback/queue messages. Adds no third-party library.
+- **Ktor 3.6.0 (`io.ktor:ktor-http-cio:3.6.0`, `io.ktor:ktor-network:3.6.0`, `io.ktor:ktor-websockets:3.6.0`)** (Apache-2.0): declared directly in `desktop/build.gradle.kts` for `SyncListener` (`RawWebSocket` + `DefaultWebSocketSession`). All three artifacts were already in the pinned runtime graph (lines 246, 250, 259 above and `gradle/verification-metadata.xml`); zero new external jars or unverified artifacts were added. (`ktor-server-cio:3.6.0` / `ktor-server-websockets:3.6.0` are not present in the offline toolchain cache.)

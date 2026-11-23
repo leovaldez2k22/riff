@@ -13,6 +13,7 @@ kotlin { jvmToolchain(21) }
 
 dependencies {
     implementation(project(":desktop-data"))
+    implementation(project(":riff-sync"))
     implementation(libs.zxing.core)
     implementation("com.ibm.icu:icu4j:78.3")
     implementation("com.microsoft.onnxruntime:onnxruntime:1.31.1")
@@ -27,6 +28,10 @@ dependencies {
     implementation("io.ktor:ktor-client-cio:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")
     implementation("io.ktor:ktor-serialization-kotlinx-json:3.6.0")
+    // PLAN.md Task 14.1 (D21): Ktor 3.6.0 WebSocket/CIO listener over the shared :riff-sync protocol.
+    implementation("io.ktor:ktor-http-cio:3.6.0")
+    implementation("io.ktor:ktor-network:3.6.0")
+    implementation("io.ktor:ktor-websockets:3.6.0")
     testImplementation(kotlin("test-junit"))
 }
 
