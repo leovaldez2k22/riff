@@ -128,4 +128,6 @@ def main():
         print(f'{kind:13} {len(names):3}x  {node!r} {detail}  e.g. {names[0]}')
 
 if __name__ == '__main__':
+    # Node names include non-Latin titles; a cp1252 console cannot print them (night of 23 November 2026).
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     main()
