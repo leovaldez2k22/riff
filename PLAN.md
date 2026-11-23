@@ -2221,12 +2221,75 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** Offscreen gallery shots of the same screens with no empty space left; the design lint passes.
   - **Progress (23 November 2026 — done):** Audited all desktop screens against M1 in `docs/misc-fixes-0.40.0-2026-11-20.md`. Removed explanatory paragraphs/how-tos/footnotes/subtitles in `SettingsStage.kt` (Lyrics, Backup, Not-interested, Skip silence, Streaming), `SingPanel.kt`, `DataTransferStage.kt`, `ScrobblingPanel.kt`, `BlendStage.kt`, `CanonicalEqualizerPanel.kt`, `HeadphoneProfileCard.kt`, `PlaybackSpeedControls.kt`, `DesktopEncore.kt`, `LyricsTiming.kt`, and `EncoreMixShelf.kt` (`DjOrderStage.kt` and `TransitionTile.kt` were already cleared on 22 Nov). Kept licence credits (AutoEq MIT, Wikipedia CC BY-SA) and shortened privacy/data notices to one line each. Updated the 3 UI tests that quoted removed texts (`BlendUiTest`, `PitchUiTest`, `SheetsTest`). Verified all 335 focused offscreen UI & lint tests pass (`Settings*`, `Sing*`, `Blend*`, `Scrobbl*`, `DataTransfer*`, `Equalizer*`, `AutoEq*`, `Encore*`, `Lyrics*`, `Speed*`, `Pitch*`, `SheetsTest`, `DesignLintTest`, `MotionLintTest`) with zero AWT windows.
 
-- **[ ] Task 13.8: M3 bug survey, desktop counterparts**
+- **[x] Task 13.8: M3 bug survey, desktop counterparts**
   - **Goal:** Each of the phone's M3 bugs is checked against the desktop's own code. M2 (background choice) came from the desktop and needs nothing.
   - **Files to Create / Modify / Delete:** As each confirmed bug requires. Survey: `docs/quality/mobile-bug-survey-2026-11-20.md`; the phone's results are in M3 of the misc plan.
   - **Key Classes, Interfaces & Signatures:** None.
   - **Implementation Details:** The phone's rule: confirm first, write a test that fails today, fix, keep the test. Phone-only items (Cast, the wide-window rail, Android services) are recorded as not applicable with the reason.
   - **Verification Step:** One line per survey item in this task's progress note: fixed (with its test), not on desktop, or not applicable.
+  - **Progress (23 November 2026 — done):** Audited all 62 M3 items against desktop (`DesktopM3BugSurveyTest` + `AutomixOverhaulTest` + existing suites passing):
+    - **C1**: not on desktop (`AccountWriteController` & `LibraryCommands.AddSelectionToPlaylist` filter music items and return a clean notice/empty batch without calling `.first()`).
+    - **H1**: not applicable (Cast is phone-only).
+    - **H2**: fixed in Task 13.3 (`SmartTransition.kt` `echoOut` uses `minOf(bar, entry)` pre-roll; verified in `AutomixOverhaulTest` & 33-song evaluation).
+    - **H3**: not on desktop (`DesktopDualDeckMixer` decrements `SleepMode.Tracks` on every deck handoff including Crossfade/Automix/Skip-end-silence, and `SleepTimerTools` has no cancelling Close button).
+    - **H4**: not on desktop (desktop Encore records presented playback spans from hardware clock anchors, not Media3 seek-end callbacks).
+    - **H5**: not on desktop (`DesktopProvider` and `ProviderDeadline` already catch `TimeoutCancellationException` as `StreamLookupTimeoutException`).
+    - **H6**: not on desktop (`DesktopBackupExporter` writes to `.riff-export-*.tmp` and moves atomically only on success).
+    - **H7**: not applicable (CameraX `BlendCamera` is phone-only; desktop uses paste/file image).
+    - **H8**: not on desktop (`SingController` already polls in a `while(isActive)` loop while `Loading`).
+    - **H9**: not applicable (Android `GlassRail` is phone-only).
+    - **H10**: not applicable (`InlineYouTubeVideo` WebView is phone-only).
+    - **H11**: not on desktop (desktop menus dispatch commands onto `DesktopHost`'s actor/scope, never a popup-owned coroutine scope).
+    - **H12**: **fixed** (`LyricsShare.kt` clamps `anchor` in `lyricShareSelection`; `LyricsPanel.kt` clamps `anchor`/`selection` on `shareable.size` shrink; test `DesktopM3BugSurveyTest.h12LyricShareSelectionClampsAnchorWhenLyricsShrink`).
+    - **H13**: **fixed** (`LyricModels.kt` `parseTtml` clamps `LyricPart` bounds via `trimTo(length)` on trailing spaces for main & backing lines; test `DesktopM3BugSurveyTest.h13ParseTtmlKeepsLastWordTimingWhenSpanEndsWithSpace`).
+    - **H14**: **fixed** (`ScrobbleOutbox.kt` `Scrobbler.tick` keeps `fresh = true` until `eligible(play()) != null`; `ScrobbleClients` already retries non-JSON HTTP 200 and caps at `SCROBBLE_BATCH`; test `DesktopM3BugSurveyTest.h14ScrobblerTickWaitsForMetadataBeforeClearingFreshFlag`).
+    - **H15**: not on desktop (desktop writes history/Encore sequentially through SQLite transactions on the host actor).
+    - **H16**: **fixed** (`DesktopSharedLinks.kt` `parseYouTubeLink` strips trailing punctuation and unwraps `song.link` universal shares; test `DesktopM3BugSurveyTest.h16ParseYouTubeLinkStripsTrailingPunctuationAndUnwrapsSongLink`; desktop has no Android TalkBack overlay swallowing bar-chart scrub, `AccountWriteController.accountChanged()` already resets state on account change, and desktop search uses direct query state).
+    - **M1**: not on desktop (`DesktopDualDeckMixer.patchQueue` aborts/invalidates blend if `deckBEntry` leaves the queue).
+    - **M2**: not on desktop (desktop queue state is single-owner on the host actor / mixer control thread).
+    - **M3**: not on desktop (`DesktopDualDeckMixer` decodes both decks synchronously on one render thread, no Android `DeckOutput` feeder thread).
+    - **M4**: not on desktop (desktop mixer holds no shared `finally` clearing deck/lanes across blends).
+    - **M5**: not on desktop (desktop Automix & Smart use separate analysis paths and v6 `AnalysisStore` checks beats/mode explicitly).
+    - **M6**: not applicable (Android `LoudnessEnhancer` audio effect is phone-only).
+    - **M7**: not on desktop (`DesktopBeatRuntime` / `SingModel` synchronize `RunOptions` termination under `guard` monitor).
+    - **M8**: fixed in Task 13.3 (`DesktopSongStructureReader` streaming-downsamples to `MODEL_RATE` and catches OOM).
+    - **M9**: not on desktop (`SingController` bumps `policyGeneration` and reloads worker policy explicitly).
+    - **M10**: not on desktop (`FloatEcho` keeps its fixed-size stereo delay line without collapsing on cue clear).
+    - **M11**: not on desktop (`PitchControls` reads `effectivePitchSteps(state)` directly without stale local state).
+    - **M12**: not applicable (Android launcher `<activity-alias>` is phone-only).
+    - **M13**: not on desktop (`CanonicalTonePad` computes grid border inside `aspectRatio(1f)` cleanly).
+    - **M14**: not applicable (Android `RemoteCipherClient` Binder service is phone-only).
+    - **M15**: not on desktop (`DownloadManager` binds every download job to an explicit `(scope, trackId)` key).
+    - **M16**: not on desktop (desktop `RANGE_BLOCK_BYTES` is 256 KB, already under the 512 KB cap).
+    - **M17**: not applicable (Android `OfflineDownloadService` JobScheduler `tryLock` is phone-only).
+    - **M18**: not applicable (Android `RingtoneDialog` / MediaMuxer is phone-only).
+    - **M19**: not applicable (Android `UpdateInstaller` PackageInstaller is phone-only).
+    - **M20**: not on desktop (`LyricsPanel.kt` `LyricGapRow` already clamps `leave` to `0f..1f`).
+    - **M21**: not on desktop (`PlayerLyricSweep.kt` reads `position.value` dynamically in draw phase while paused).
+    - **M22**: not on desktop (`LyricsPanel.kt` already guards auto-scroll with `viewportHeight > 0`).
+    - **M23**: **fixed** (`EncoreRepository.kt` `encoreLongestSession` credits 0 ms for non-`PLAYING` 0-ms skips instead of 3-minute estimate; test `DesktopM3BugSurveyTest.m23EncoreLongestSessionDoesNotCountInstantSkipsAsThreeMinutes`; `firstHeard` already uses `lower(title)` and `DesktopEncoreCalendar` uses click cells without stale `pointerInput`).
+    - **M24**: not on desktop (`HomeStage` checks `feed !is PageState.Ready` rather than song-only shelves; voice search is phone-only; desktop SQLite library transactions serialize saves).
+    - **M25**: not applicable (Android home-screen `RiffWidgets` are phone-only).
+    - **M26**: not applicable (Android Kyant/RTL layout widgets are phone-only; desktop tokens use `backdrop-desktop`).
+    - **M27**: not applicable (Android predictive back & configuration-change recreation are phone-only).
+    - **L1**: not applicable (Cast `RouteWatch` is phone-only).
+    - **L2**: not on desktop (desktop session restore uses `DesktopSessionRepository` queue entries directly without Android `QueueCoordinator.restore`).
+    - **L3**: not applicable (Android Auto `carQueue` is phone-only).
+    - **L4**: not on desktop (`DesktopBeatRuntime.desktopCpuOrtSession` already closes `OrtSession.SessionOptions` with `.use`, used by both beat model and `SingModel`).
+    - **L5**: not on desktop (`SingController` cancels poll/work on close and account change).
+    - **L6**: not on desktop (`DjController` already guards `if (snapshot.dj.progress != null) return`).
+    - **L7**: not applicable (desktop `M4aExport` uses native FFmpeg, not Android `MediaCodec`).
+    - **L8**: **fixed** (`BeatTracker.kt` `OnsetBuilder.add` changed `if (position >= step)` to `while (position >= step)` matching `ChromaBuilder`; test `DesktopM3BugSurveyTest.l8OnsetBuilderHandlesSampleRatesBelow11025HzWithoutDroppingFrames`).
+    - **L9**: not applicable (Android `DownloadRepack` is phone-only).
+    - **L10**: not applicable (Android WebView `ProviderSessionManager` / `AndroidStreamTokenProvider` are phone-only).
+    - **L11**: not on desktop (`LyricsShare.kt` renders/encodes PNGs on dedicated `lyricsImageDispatcher` off AWT/main thread).
+    - **L12**: not on desktop (desktop has no multi-touch `InlineQueue` drag or RTL marquee, and stores `HomeMood` as JSON rather than newline-delimited text).
+    - **L13**: not on desktop (`DesktopDualDeckMixer` tracks `SleepMode.Tracks` by audio frames, never wall-clock deadline).
+    - **L14**: not on desktop (desktop SABR writes to `GrowingMediaByteSource` file-backed spool, not Android `SabrSpool` memory array).
+    - **L15**: not applicable (Android scheduled `EncoreRecap` notification is phone-only).
+    - **L16**: not on desktop (`AndroidBackupSettings.value` already checks `n.isFinite() && n in -12f..12f`; verified in `DesktopM3BugSurveyTest.l16BackupSettingsRejectsNonFiniteEqualizerManualValues`).
+    - **L17**: not on desktop (`LyricsSourceLadder` already stores `(best, shownAt)` in `AtomicReference`).
+    - **L18**: not applicable (Android `KyantTabMotion` & `ACTION_BLUETOOTH_SETTINGS` are phone-only).
 
 - **[ ] Task 13.9: 0.40.0 parity rows**
   - **Goal:** The register covers the phone's 0.40.0 files.

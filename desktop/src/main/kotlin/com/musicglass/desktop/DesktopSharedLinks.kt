@@ -8,9 +8,18 @@ internal sealed interface DesktopSharedTarget{
     data class Collection(val browseId:String):DesktopSharedTarget
 }
 /** Interpret only validated IDs. Neither the supplied host nor query can become a media fetch destination. */
-internal fun parseYouTubeLink(text:String?):DesktopSharedTarget?=runCatching{
+internal fun parseYouTubeLink(text:String?):DesktopSharedTarget?{
     if(text==null||text.length>32768)return null
-    val raw=Regex("https?://[^\\s\"'<>]+").find(text)?.value?:return null
+    for(match in Regex("https?://[^\\s\"'<>]+").findAll(text)){
+        val raw=match.value.trimEnd{it in ".,!?;:)]}>'\""}
+        parseSingleDesktopYouTubeUrl(raw)?.let{return it}
+        // M3 H16: Riff's own universal song.link share wraps the YouTube Music URL after "song.link/".
+        val embedded=raw.indexOf("https://",startIndex=8).takeIf{it>0}?:raw.indexOf("http://",startIndex=8).takeIf{it>0}
+        if(embedded!=null)parseSingleDesktopYouTubeUrl(raw.substring(embedded))?.let{return it}
+    }
+    return null
+}
+private fun parseSingleDesktopYouTubeUrl(raw:String):DesktopSharedTarget?=runCatching{
     val uri=URI(raw);if(uri.userInfo!=null||uri.port !in setOf(-1,80,443)||uri.host?.lowercase() !in setOf("music.youtube.com","www.youtube.com","m.youtube.com","youtube.com","youtu.be"))return null
     val path=uri.path.trim('/').split('/');val parameters=uri.rawQuery.orEmpty().split('&').filter{it.isNotBlank()}.map{val pair=it.split('=',limit=2);URLDecoder.decode(pair[0],Charsets.UTF_8) to URLDecoder.decode(pair.getOrElse(1){""},Charsets.UTF_8)}.groupBy({it.first},{it.second})
     if(parameters.any{it.key in setOf("v","t","list")&&it.value.size!=1})return null

@@ -89,6 +89,14 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
     var anchor by remember(key){mutableIntStateOf(-1)};var selection by remember(key){mutableStateOf<IntRange?>(null)}
     val shareableIndices=remember(lyrics){lyrics.indices.filter{lyricShareText(lyrics[it])!=null}}
     val shareable=remember(lyrics){shareableIndices.map{lyrics[it]}}
+    LaunchedEffect(shareable.size){
+        if(shareable.isEmpty()){sharing=false;sharePopup=false;anchor=-1;selection=null}
+        else{
+            if(anchor>=shareable.size)anchor=shareable.lastIndex
+            selection=selection?.let{r->if(r.first>=shareable.size)null else r.first..minOf(r.last,shareable.lastIndex)}
+            if(selection==null)sharePopup=false
+        }
+    }
     val listState=rememberLazyListState();val follow=remember(track.scope,track.id){LyricsFollowState()}
     val userScroll=remember(follow){object:NestedScrollConnection{override fun onPostScroll(consumed:Offset,available:Offset,source:NestedScrollSource):Offset{if(source==NestedScrollSource.UserInput&&consumed.y!=0f)follow.onUserScroll();return Offset.Zero}}}
     LaunchedEffect(track.scope,track.id){listState.scrollToItem(0)}
