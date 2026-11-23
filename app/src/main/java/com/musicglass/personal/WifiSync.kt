@@ -10,23 +10,25 @@ import com.musicglass.sync.FrameLink
 import com.musicglass.sync.PairedPeer
 import com.musicglass.sync.PhoneSync
 import com.musicglass.sync.QueuedFrameLink
+import com.musicglass.sync.SYNC_MAX_FRAME
 import com.musicglass.sync.SYNC_PATH
 import com.musicglass.sync.SYNC_SERVICE_TYPE
 import com.musicglass.sync.SyncFailure
 import com.musicglass.sync.SyncIdentity
 import com.musicglass.sync.isLocalAddress
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
-import okhttp3.HttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import okio.ByteString
-import okio.ByteString.Companion.toByteString
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -200,29 +202,198 @@ internal class WifiSyncDiscovery(context: Context, private val onChange: (List<F
 /** The laptop could not be reached at all: the plain message about Wi-Fi that keeps devices apart (plan 1.8). */
 internal class SyncUnreachable(cause: Throwable?) : Exception(cause)
 
-/** The phone's WebSocket to a laptop (OkHttp, already in the APK). Binary frames only; text frames end the link. */
+/**
+ * The phone's WebSocket to a laptop over a raw TCP socket (RFC 6455, binary frames only; text frames end the link).
+ * Uses `java.net.Socket` directly so `android:usesCleartextTraffic="false"` stays enforced for all web/OkHttp traffic
+ * while LAN, hotspot, and Tailscale sync peers remain reachable (every sync frame is SPAKE2 + AES-256-GCM sealed).
+ */
 internal object WifiSyncSocket {
-    private val client by lazy {
-        OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
-    }
+    private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    private const val PING_INTERVAL_MS = 20_000
+    private const val MAX_HEADER_BYTES = 16 * 1024
+    private val rng = SecureRandom()
 
     /** Opens a link to [host]:[port]; blocks until it is open. Throws [SyncUnreachable] when nothing answers there. */
     fun open(host: String, port: Int, timeoutMs: Long = 8_000): FrameLink {
-        val url = HttpUrl.Builder().scheme("http").host(host).port(port).encodedPath(SYNC_PATH).build()
-        val opened = CountDownLatch(1)
-        var failure: Throwable? = null
-        lateinit var socket: WebSocket
-        val link = QueuedFrameLink({ frame -> if (!socket.send(frame.toByteString())) throw SyncFailure.Closed() }, { socket.close(1000, null) })
-        socket = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) { opened.countDown() }
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) { link.deliver(bytes.toByteArray()) }
-            override fun onMessage(webSocket: WebSocket, text: String) { webSocket.close(1003, null); link.closed() }
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) { webSocket.close(1000, null); link.closed() }
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) { link.closed() }
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { failure = t; opened.countDown(); link.closed() }
-        })
-        if (!opened.await(timeoutMs, TimeUnit.MILLISECONDS)) { socket.cancel(); throw SyncUnreachable(null) }
-        failure?.let { throw SyncUnreachable(it) }
+        val connectMs = timeoutMs.coerceIn(1_000L, 5_000L).toInt()
+        val handshakeMs = timeoutMs.coerceAtLeast(1_000L).toInt()
+        val socket = Socket()
+        try {
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(host, port), connectMs)
+            socket.soTimeout = handshakeMs
+            val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+            val output = BufferedOutputStream(socket.getOutputStream())
+            val keyBytes = ByteArray(16).also { rng.nextBytes(it) }
+            val key = Base64.encodeToString(keyBytes, Base64.NO_WRAP)
+            val hostHeader = if (host.contains(':') && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
+            val request = "GET $SYNC_PATH HTTP/1.1\r\n" +
+                "Host: $hostHeader\r\n" +
+                "Upgrade: websocket\r\n" +
+                "Connection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: $key\r\n" +
+                "Sec-WebSocket-Version: 13\r\n\r\n"
+            output.write(request.toByteArray(Charsets.US_ASCII))
+            output.flush()
+            verifyUpgradeResponse(input, key)
+            socket.soTimeout = PING_INTERVAL_MS
+            return startLink(socket, input, output)
+        } catch (e: Exception) {
+            runCatching { socket.close() }
+            throw SyncUnreachable(e)
+        }
+    }
+
+    private fun verifyUpgradeResponse(input: DataInputStream, key: String) {
+        val buf = ByteArrayOutputStream()
+        var matched = 0
+        while (buf.size() < MAX_HEADER_BYTES) {
+            val b = input.read()
+            if (b < 0) throw IOException("closed during WebSocket handshake")
+            buf.write(b)
+            matched = when {
+                (matched == 0 || matched == 2) && b == '\r'.code -> matched + 1
+                (matched == 1 || matched == 3) && b == '\n'.code -> matched + 1
+                b == '\r'.code -> 1
+                else -> 0
+            }
+            if (matched == 4) break
+        }
+        if (matched != 4) throw IOException("WebSocket handshake headers too large")
+        val lines = buf.toString(Charsets.US_ASCII.name()).split("\r\n")
+        val status = lines.firstOrNull().orEmpty()
+        if (!status.startsWith("HTTP/1.1 101") && !status.startsWith("HTTP/1.0 101")) {
+            throw IOException("WebSocket upgrade refused: $status")
+        }
+        val expectedAccept = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-1").digest((key + WS_GUID).toByteArray(Charsets.US_ASCII)),
+            Base64.NO_WRAP,
+        )
+        val accept = lines.drop(1).firstNotNullOfOrNull { line ->
+            val colon = line.indexOf(':')
+            if (colon > 0 && line.substring(0, colon).trim().equals("Sec-WebSocket-Accept", ignoreCase = true)) {
+                line.substring(colon + 1).trim()
+            } else null
+        }
+        if (accept != expectedAccept) throw IOException("invalid Sec-WebSocket-Accept")
+    }
+
+    private fun startLink(socket: Socket, input: DataInputStream, output: BufferedOutputStream): FrameLink {
+        val writeLock = Any()
+        val closed = AtomicBoolean(false)
+
+        fun writeFrame(opcode: Int, payload: ByteArray) {
+            synchronized(writeLock) {
+                if (closed.get()) throw SyncFailure.Closed()
+                try {
+                    output.write(0x80 or (opcode and 0x0F))
+                    val len = payload.size
+                    when {
+                        len < 126 -> output.write(0x80 or len)
+                        len <= 0xFFFF -> {
+                            output.write(0x80 or 126)
+                            output.write((len ushr 8) and 0xFF)
+                            output.write(len and 0xFF)
+                        }
+                        else -> {
+                            output.write(0x80 or 127)
+                            val longLen = len.toLong()
+                            for (shift in 56 downTo 0 step 8) output.write(((longLen ushr shift) and 0xFF).toInt())
+                        }
+                    }
+                    val mask = ByteArray(4).also { rng.nextBytes(it) }
+                    output.write(mask)
+                    val masked = ByteArray(len)
+                    for (i in 0 until len) masked[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()
+                    output.write(masked)
+                    output.flush()
+                } catch (_: IOException) {
+                    closed.set(true)
+                    runCatching { socket.close() }
+                    throw SyncFailure.Closed()
+                }
+            }
+        }
+
+        fun closeSocket(code: Int = 1000) {
+            if (!closed.compareAndSet(false, true)) return
+            runCatching {
+                synchronized(writeLock) {
+                    val payload = byteArrayOf(((code ushr 8) and 0xFF).toByte(), (code and 0xFF).toByte())
+                    val mask = ByteArray(4).also { rng.nextBytes(it) }
+                    output.write(0x88)
+                    output.write(0x80 or 2)
+                    output.write(mask)
+                    output.write(payload[0].toInt() xor mask[0].toInt())
+                    output.write(payload[1].toInt() xor mask[1].toInt())
+                    output.flush()
+                }
+            }
+            runCatching { socket.close() }
+        }
+
+        val link = QueuedFrameLink(
+            sender = { frame ->
+                if (frame.size > SYNC_MAX_FRAME) throw SyncFailure.BadMessage("frame too large")
+                writeFrame(0x2, frame)
+            },
+            closer = { closeSocket(1000) },
+        )
+
+        Thread({
+            var fragment: ByteArrayOutputStream? = null
+            try {
+                while (!closed.get()) {
+                    val b0 = try {
+                        input.read()
+                    } catch (_: SocketTimeoutException) {
+                        writeFrame(0x9, ByteArray(0))
+                        continue
+                    }
+                    if (b0 < 0) break
+                    val b1 = input.read()
+                    if (b1 < 0) break
+                    val fin = (b0 and 0x80) != 0
+                    val rsv = b0 and 0x70
+                    val opcode = b0 and 0x0F
+                    val masked = (b1 and 0x80) != 0
+                    if (rsv != 0 || masked) break
+                    val len7 = b1 and 0x7F
+                    val payloadLen: Long = when (len7) {
+                        126 -> input.readUnsignedShort().toLong()
+                        127 -> input.readLong()
+                        else -> len7.toLong()
+                    }
+                    if (payloadLen < 0 || payloadLen > SYNC_MAX_FRAME) { closeSocket(1009); break }
+                    val payload = ByteArray(payloadLen.toInt())
+                    input.readFully(payload)
+                    when (opcode) {
+                        0x8 -> { closeSocket(1000); break }
+                        0x9 -> if (fin && payload.size <= 125) writeFrame(0xA, payload) else break
+                        0xA -> if (!fin || payload.size > 125) break
+                        0x1 -> { closeSocket(1003); break }
+                        0x2 -> {
+                            if (fragment != null) break
+                            if (fin) link.deliver(payload)
+                            else fragment = ByteArrayOutputStream(payload.size).apply { write(payload) }
+                        }
+                        0x0 -> {
+                            val acc = fragment ?: break
+                            if (acc.size() + payload.size > SYNC_MAX_FRAME) { closeSocket(1009); break }
+                            acc.write(payload)
+                            if (fin) { link.deliver(acc.toByteArray()); fragment = null }
+                        }
+                        else -> break
+                    }
+                }
+            } catch (_: Throwable) {
+                // Socket closed or peer failed; fall through to close link cleanly.
+            } finally {
+                closeSocket(1000)
+                link.closed()
+            }
+        }, "RiffSyncSocket").apply { isDaemon = true }.start()
+
         return link
     }
 }
