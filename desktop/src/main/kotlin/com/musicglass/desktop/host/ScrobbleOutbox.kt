@@ -83,7 +83,10 @@ internal class Scrobbler(private val settings:ScrobbleSettings,private val outbo
     private fun eligible(p:ScrobblePlay?)=p?.takeIf{(!it.device||settings.phoneFiles)&&scrobbleThresholdMs(it.durationMs)!=null}
     @Synchronized fun tick(deltaMs:Long,playing:Boolean,positionMs:Long,play:()->ScrobblePlay?) {
         if(!historyOn()){restart();cancelSends();return}
-        if(fresh&&playing){fresh=false;meter.start(eligible(play())?.copy(startedAtMs=wallNow()-deltaMs.coerceAtLeast(0)),(positionMs-deltaMs).coerceAtLeast(0))}
+        if(fresh&&playing){
+            val ready=eligible(play())
+            if(ready!=null){fresh=false;meter.start(ready.copy(startedAtMs=wallNow()-deltaMs.coerceAtLeast(0)),(positionMs-deltaMs).coerceAtLeast(0))}
+        }
         process(meter.heard(deltaMs,playing,positionMs),playing)
     }
     @Synchronized fun observe(clock:ScrobbleClockSample,play:ScrobblePlay?){if(!historyOn()){restart();cancelSends();return};process(counter.sample(clock,eligible(play)),clock.playing)}

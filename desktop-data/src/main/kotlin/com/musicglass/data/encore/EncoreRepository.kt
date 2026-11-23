@@ -147,7 +147,11 @@ data class EncorePlay(val playedAt: Long, val mediaId: String, val title: String
 fun encoreLongestSession(plays: List<EncorePlay>): Pair<Int, Long> {
     var best = 0 to 0L; var count = 0; var time = 0L; var lastEnd = Long.MIN_VALUE
     for (play in plays.sortedBy { it.playedAt }) {
-        val heard = play.listenedMs.takeIf { it > 0 } ?: minOf(play.durationMs ?: ENCORE_ESTIMATE_MS, ENCORE_ESTIMATE_MS)
+        val heard = when {
+            play.listenedMs > 0 -> play.listenedMs
+            play.ended == EncoreEnded.PLAYING -> minOf(play.durationMs ?: ENCORE_ESTIMATE_MS, ENCORE_ESTIMATE_MS)
+            else -> 0L
+        }
         if (count == 0 || play.playedAt - lastEnd > ENCORE_SESSION_GAP_MS) { count = 0; time = 0 }
         count++; time += heard; lastEnd = maxOf(lastEnd, play.playedAt + heard)
         if (count > best.first || (count == best.first && time > best.second)) best = count to time

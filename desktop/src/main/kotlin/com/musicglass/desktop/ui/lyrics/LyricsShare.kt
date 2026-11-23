@@ -34,9 +34,10 @@ internal const val LYRIC_SHARE_MAX_LINES=5
 internal enum class LyricCardLook{Cover,Dark,Pink,Aurora}
 internal fun lyricShareText(line:LyricLine):String?=line.text.trim().ifBlank{line.backing?.text?.trim().orEmpty()}.takeIf{it.isNotBlank()&&!line.gap}
 internal fun lyricShareSelection(anchor:Int,tapped:Int,lineCount:Int,max:Int=LYRIC_SHARE_MAX_LINES):IntRange {
-    require(lineCount>0&&anchor in 0 until lineCount&&max in 1..LYRIC_SHARE_MAX_LINES)
+    require(lineCount>0&&max in 1..LYRIC_SHARE_MAX_LINES)
+    val safeAnchor=anchor.coerceIn(0,lineCount-1)
     val target=tapped.coerceIn(0,lineCount-1)
-    return if(target>=anchor)anchor..minOf(target,anchor+max-1)else maxOf(target,anchor-max+1)..anchor
+    return if(target>=safeAnchor)safeAnchor..minOf(target,safeAnchor+max-1)else maxOf(target,safeAnchor-max+1)..safeAnchor
 }
 @Composable internal fun LyricsShareCard(lines:List<String>,track:SongItem,look:LyricCardLook,modifier:Modifier=Modifier){
     val colors=when(look){

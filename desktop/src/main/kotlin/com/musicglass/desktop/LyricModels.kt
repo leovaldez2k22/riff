@@ -284,11 +284,12 @@ internal fun parseTtml(raw: String, durationMs: Long, source: String = "Better L
                 spanTime(node)?.let { (a, b) -> words += LyricPart(a, b, from, out.length) }
         }
         walk(p, text, parts)
+        fun List<LyricPart>.trimTo(length: Int) = mapNotNull { part -> val to = minOf(part.to, length); if (part.from < to) part.copy(to = to) else null }
         val backing = backText.toString().takeIf { it.isNotBlank() }?.let { raw ->
-            // Trailing spaces are trimmed from the text only; word offsets stay inside it.
+            // Trailing spaces are trimmed from the text only; word offsets clamp to the trimmed end (M3 H13).
             val trimmed = raw.trimEnd()
             LyricBacking(if (backStart == Long.MAX_VALUE) -1 else backStart, backEnd, trimmed,
-                backParts.filter { it.to <= trimmed.length })
+                backParts.trimTo(trimmed.length))
         }
         val key = ttmlLineKey(p)?.takeIf { keyCount[it] == 1 }
         val romanized = romanText.toString().trim().replace(Regex("\\s+"), " ").takeIf { it.isNotBlank() }
@@ -297,7 +298,8 @@ internal fun parseTtml(raw: String, durationMs: Long, source: String = "Better L
         inline.forEach { (language, value) -> translationText(value)?.let { translations[language] = it } }
         if (key != null) translated.forEach { (language, byKey) -> byKey[key]?.let { translations.putIfAbsent(language, it) } }
         val sung = lyricsNormalize(text.toString())
-        if (text.isNotBlank() || backing != null) lines += LyricLine(start, end, if (backing == null) text.toString() else text.toString().trimEnd(), parts, backing,
+        val lineText = if (backing == null) text.toString() else text.toString().trimEnd()
+        if (text.isNotBlank() || backing != null) lines += LyricLine(start, end, lineText, parts.trimTo(lineText.length), backing,
             romanized = romanized, translations = translations.filterValues { lyricsNormalize(it) != sung }.entries
                 .take(LYRIC_TRANSLATIONS_MAX).associate { it.key to it.value })
     }
