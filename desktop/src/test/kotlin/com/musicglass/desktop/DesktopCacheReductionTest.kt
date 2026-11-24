@@ -106,21 +106,24 @@ class DesktopCacheReductionTest {
         assertFalse("0-play entry evicted first: $remaining", "once" in remaining)
     }
 
-    // --- Stage 4 & 4b (WholeSongLoadingTest & LongSongFetchTest) ---
+    // --- Stage 4 & 4b / Phase 15.18 (WholeSongLoadingTest & LongSongFetchTest) ---
 
     @Test fun wholeSongAndLongSongFetchRules() {
         assertTrue(wholeSongAllowed(dataSaver = false, metered = false))
+        assertTrue("Phase 15.18: metered network allows whole-song loading when Data saver is off", wholeSongAllowed(dataSaver = false, metered = true))
         assertFalse(wholeSongAllowed(dataSaver = true, metered = false))
-        assertFalse(wholeSongAllowed(dataSaver = false, metered = true))
+        assertFalse(wholeSongAllowed(dataSaver = true, metered = true))
         assertNull(desktopAheadLimitMs(dataSaver = false, metered = false))
-        assertEquals(DATA_SAVER_AHEAD_MS, desktopAheadLimitMs(dataSaver = false, metered = true))
+        assertNull(desktopAheadLimitMs(dataSaver = false, metered = true))
         assertEquals(DATA_SAVER_AHEAD_MS, desktopAheadLimitMs(dataSaver = true, metered = false))
+        assertEquals(DATA_SAVER_AHEAD_MS, desktopAheadLimitMs(dataSaver = true, metered = true))
         // Stage 4b: 14 min+ tracks use long-song piece policy; no 15-min cap
         assertFalse(longSongPieces("key", 10 * 60_000L))
         assertTrue(longSongPieces("key", 20 * 60_000L))
         assertFalse(longSongPieces(null, 20 * 60_000L))
         assertTrue(longSongFetchWanted(offered = true, playing = true, dataSaver = false, metered = false))
-        assertFalse(longSongFetchWanted(offered = true, playing = true, dataSaver = false, metered = true))
+        assertTrue("Phase 15.18: long-song fetch runs on metered connection with Data saver off", longSongFetchWanted(offered = true, playing = true, dataSaver = false, metered = true))
+        assertFalse(longSongFetchWanted(offered = true, playing = true, dataSaver = true, metered = true))
         assertFalse(longSongFetchWanted(offered = true, playing = false, dataSaver = false, metered = false))
     }
 

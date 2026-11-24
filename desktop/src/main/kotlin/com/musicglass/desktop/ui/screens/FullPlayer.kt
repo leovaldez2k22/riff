@@ -106,6 +106,8 @@ internal data class FullPlayerState(
     val remoteName: String? = null,
     val projectedLyrics: Boolean = false,
     val showStatsForNerds: Boolean = true,
+    val playerLyricLine: Boolean = true,
+    val playerStats: Boolean = false,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, includeProjected: Boolean = false): FullPlayerState = FullPlayerState(
@@ -117,6 +119,8 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, include
     replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
     showStatsForNerds = snapshot.showStatsForNerds,
+    playerLyricLine = snapshot.playerLyricLine,
+    playerStats = snapshot.playerStats,
 ).let { local ->
     val projected = if (includeProjected) snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics } else null
     val output = projected ?: snapshot.remotePhoneOutput() ?: return@let local
@@ -488,12 +492,17 @@ private fun PlayerColumn(
         group(0) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffDesktop.compactGap)) {
                 val remoteName = state.remoteName
-                val header = if (remoteName != null) "Playing on $remoteName"
-                    else state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music"
-                RiffText(header, style = RiffText.subtitle, maxLines = 1,
-                    color = if (remoteName != null) LocalAccent.current else RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (remoteName == null) "Audio format" else header })
+                val header = when {
+                    remoteName != null -> "Playing on $remoteName"
+                    state.playerStats -> state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music"
+                    else -> null
+                }
+                if (header != null) {
+                    RiffText(header, style = RiffText.subtitle, maxLines = 1,
+                        color = if (remoteName != null) LocalAccent.current else RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (remoteName == null) "Audio format" else header })
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         RiffText(state.track.title, style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize),
@@ -518,34 +527,36 @@ private fun PlayerColumn(
                          RiffIcon(RiffIcons.More, tint = tint, modifier = Modifier.size(accessory))
                     }
                 }
-                Row(Modifier.fillMaxWidth().riffClickable(role = Role.Button, label = "Lyrics", hover = HoverKind.None,
-                    onClick = onLyrics), verticalAlignment = Alignment.CenterVertically) {
-                    // Owner, 20 November (bug 8): the phone's rules; with no lyrics the row keeps its height and stays empty.
-                    val (row, lyricOffset) = currentLyricRow(state.track.id, position)
-                    val swept = (row as? PlayerLyricRow.Line)?.takeIf { !it.past && it.parts.isNotEmpty() }
-                    val entryId = LocalDesktopHost.current?.state?.collectAsState()?.value?.currentEntryId
-                    val sweepClock = rememberPlayerLyricClock(entryId, state.playing, swept != null, position, state.track.durationMs, lyricOffset)
-                    Box(Modifier.weight(1f).heightIn(min = RiffImmersive.lyricRowHeight), contentAlignment = Alignment.CenterStart) {
-                        when {
-                            swept != null -> SweptPlayerLyric(swept.text, swept.parts, RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
-                                sweepClock, Modifier.semantics { contentDescription = "Current lyric" })
-                            row is PlayerLyricRow.Line -> RiffText(row.text,
-                                style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
-                                color = RiffColors.white.copy(alpha = if (row.past) RiffImmersive.lyricPastAlpha else RiffImmersive.lyricAlpha),
-                                maxLines = 1, modifier = Modifier.semantics { contentDescription = "Current lyric" })
-                            row is PlayerLyricRow.Gap -> androidx.compose.foundation.Canvas(Modifier
-                                .width(RiffImmersive.lyricDot * (LYRIC_GAP_DOTS * 2 - 1)).height(RiffImmersive.lyricDot)
-                                .semantics { contentDescription = "Instrumental" }) {
-                                val radius = size.height / 2f
-                                repeat(LYRIC_GAP_DOTS) { dot ->
-                                    drawCircle(Color.White.copy(alpha = RiffImmersive.lyricDotDim + RiffImmersive.lyricDotLit * lyricGapDotFill(row.progress, dot)), radius,
-                                        Offset(radius + dot * radius * 4, size.height / 2f))
+                if (state.playerLyricLine) {
+                    Row(Modifier.fillMaxWidth().riffClickable(role = Role.Button, label = "Lyrics", hover = HoverKind.None,
+                        onClick = onLyrics), verticalAlignment = Alignment.CenterVertically) {
+                        // Owner, 20 November (bug 8): the phone's rules; with no lyrics the row keeps its height and stays empty.
+                        val (row, lyricOffset) = currentLyricRow(state.track.id, position)
+                        val swept = (row as? PlayerLyricRow.Line)?.takeIf { !it.past && it.parts.isNotEmpty() }
+                        val entryId = LocalDesktopHost.current?.state?.collectAsState()?.value?.currentEntryId
+                        val sweepClock = rememberPlayerLyricClock(entryId, state.playing, swept != null, position, state.track.durationMs, lyricOffset)
+                        Box(Modifier.weight(1f).heightIn(min = RiffImmersive.lyricRowHeight), contentAlignment = Alignment.CenterStart) {
+                            when {
+                                swept != null -> SweptPlayerLyric(swept.text, swept.parts, RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
+                                    sweepClock, Modifier.semantics { contentDescription = "Current lyric" })
+                                row is PlayerLyricRow.Line -> RiffText(row.text,
+                                    style = RiffText.body.copy(fontSize = RiffImmersive.lyricSize),
+                                    color = RiffColors.white.copy(alpha = if (row.past) RiffImmersive.lyricPastAlpha else RiffImmersive.lyricAlpha),
+                                    maxLines = 1, modifier = Modifier.semantics { contentDescription = "Current lyric" })
+                                row is PlayerLyricRow.Gap -> androidx.compose.foundation.Canvas(Modifier
+                                    .width(RiffImmersive.lyricDot * (LYRIC_GAP_DOTS * 2 - 1)).height(RiffImmersive.lyricDot)
+                                    .semantics { contentDescription = "Instrumental" }) {
+                                    val radius = size.height / 2f
+                                    repeat(LYRIC_GAP_DOTS) { dot ->
+                                        drawCircle(Color.White.copy(alpha = RiffImmersive.lyricDotDim + RiffImmersive.lyricDotLit * lyricGapDotFill(row.progress, dot)), radius,
+                                            Offset(radius + dot * radius * 4, size.height / 2f))
+                                    }
                                 }
+                                else -> Unit
                             }
-                            else -> Unit
                         }
+                        if (row != null) RiffText("›", style = RiffText.body, color = RiffColors.white.copy(alpha = RiffImmersive.artistAlpha))
                     }
-                    if (row != null) RiffText("›", style = RiffText.body, color = RiffColors.white.copy(alpha = RiffImmersive.artistAlpha))
                 }
             }
         }

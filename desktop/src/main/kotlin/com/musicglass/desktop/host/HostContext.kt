@@ -312,7 +312,7 @@ internal class HostContext(
     internal val encoreMixes=EncoreMixController(this)
     internal val dj=DjController(this,djDecoder)
     internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
-    internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence})
+    internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence},analyseAhead={snapshot.analyseAhead})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
     internal val m4aExport=M4aExportController(this,m4aBackend?:NativeM4aBackend())

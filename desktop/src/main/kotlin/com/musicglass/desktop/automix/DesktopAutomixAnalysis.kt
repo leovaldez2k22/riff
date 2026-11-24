@@ -35,6 +35,7 @@ internal class DesktopAutomixAnalysis(
     private val decoderVersion: () -> String = { NativeAudio.version() },
     private val pollMs: Long = 2000,
     private val waitMs: Long = 180000,
+    private val analyseAhead: () -> Boolean = { true },
 ) : AutoCloseable {
     private val generation = AtomicLong()
     private val executor = ThreadPoolExecutor(
@@ -107,7 +108,7 @@ internal class DesktopAutomixAnalysis(
         allowed: () -> Boolean = { true },
         done: (Boolean) -> Unit = {},
     ): Boolean {
-        if (closed) return false
+        if (closed || !analyseAhead()) return false
         val ticket = generation.get()
         return try {
             executor.execute {
