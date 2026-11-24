@@ -1,30 +1,25 @@
 {
-  "version": 36,
+  "version": 37,
   "cards": [
     {
-      "title": "Meet Riff+",
-      "body": "Everything in Riff, plus Automix, the app equalizer and Stats for nerds. Both editions are free.",
+      "title": "Smoother blends",
+      "body": "Automix follows each song's tempo and its downbeats, matches loudness across the blend, and turns both songs down together where their sum would clip.",
       "action": "player"
     },
     {
-      "title": "Sing",
-      "body": "Remove the vocals from a song, right on the phone. Find it under Playback tools in the player's menu.",
-      "action": "player"
+      "title": "A Storage page",
+      "body": "Settings, Downloads and data, Storage shows what downloads, the playback cache, Sing instrumentals, lyrics, artwork and other files take, with a clear for each.",
+      "action": "settings"
     },
     {
-      "title": "Blend with a friend",
-      "body": "Scan each other's QR code and both get one playlist from your 100 most-played songs. Library → Phone playlists.",
-      "action": ""
+      "title": "The cache keeps what you play",
+      "body": "Cached songs you have not played for 30 days go once a day. Pick 14, 60 or 90 days, or Never, on the Storage page, which also says what each choice frees.",
+      "action": "settings"
     },
     {
-      "title": "Your headphones, tuned",
-      "body": "Pick your headphones from thousands of AutoEq profiles, and change a song's key, on the Equalizer screen.",
-      "action": "equalizer"
-    },
-    {
-      "title": "Mixes made from Encore",
-      "body": "On repeat, Time of day, Heating up and more on Home, built on the phone from what you play.",
-      "action": ""
+      "title": "Glass everywhere",
+      "body": "Switches, sliders, the bottom tabs, menus, sheets and notices are liquid glass now. Look and feel also offers Artwork wash and Gradient backgrounds.",
+      "action": "settings"
     }
   ]
 }
