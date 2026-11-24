@@ -12,9 +12,7 @@ import kotlinx.serialization.json.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -326,11 +324,6 @@ internal class HostContext(
     init {
         mutableState.value=snapshot.copy(accountState=accounts.state.value,accountToken=accounts.token.value,musicSignIn=accountRuntime.state.value)
         enqueue {
-            // DESK-HOST-01: start-up used to finish only at the `initialized` line below. A throw before it (a corrupt
-            // session file, an unwritable folder, one settings field of the wrong shape) left the app open and
-            // permanently uninitialised, refusing every command for the life of the process. Open the shell anyway and
-            // say what failed; the next launch retries with the notice already on screen.
-            try {
             repository = DesktopSessionRepository(directory)
             val saved=repository?.load()
             saved?.let { restore(it) }
@@ -451,14 +444,6 @@ internal class HostContext(
                             }
                         }
                     }
-                    override fun onRecordsApplied(records: List<com.musicglass.sync.SyncRecord>) {
-                        enqueue {
-                            if (!snapshot.running) return@enqueue
-                            library?.refresh()
-                            refreshSavedState()
-                            refreshNeverPlay(false)
-                        }
-                    }
                 }
                 wifiSync.syncStore = com.musicglass.desktop.sync.DesktopSyncStore(data.store, wifiSync.phones.identity().id, syncBridge)
                 wifiSync.settingsCopyProvider = { choices -> com.musicglass.desktop.sync.SyncSettingsCopy.captureFromDesktop(snapshot, choices) }
@@ -500,34 +485,13 @@ internal class HostContext(
                         }
                     }
                 }
-                scope.launch(Dispatchers.IO) {
-                    state.map { s ->
-                        listOf(
-                            s.libraryPlaylists, s.libraryCount, s.encore, s.historyPrivacy,
-                            s.isCurrentTrackSaved, s.neverPlayEntries, s.speedDialPins, s.recentSearches,
-                        )
-                    }.distinctUntilChanged().drop(1).collectLatest {
-                        if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
-                            kotlinx.coroutines.delay(1_500L)
-                            if (snapshot.running && wifiSync.phones.isEnabled() && wifiSync.state.value.connectedPhoneIds.isNotEmpty()) {
-                                runCatching { wifiSync.notifyLocalDataChanged() }
-                            }
-                        }
-                    }
-                }
             }
             if(enableDataLayer){
                 wifiSync.startIfEnabled()
                 scope.launch(Dispatchers.IO){
-                    var tick=0
                     while(snapshot.running){
                         kotlinx.coroutines.delay(15_000L)
-                        if(wifiSync.phones.isEnabled()){
-                            runCatching{wifiSync.refreshNetworkBinding()}
-                            if(++tick%4==0&&wifiSync.state.value.connectedPhoneIds.isNotEmpty()){
-                                runCatching{wifiSync.notifyLocalDataChanged()}
-                            }
-                        }
+                        if(wifiSync.phones.isEnabled())runCatching{wifiSync.refreshNetworkBinding()}
                     }
                 }
             }
@@ -538,12 +502,6 @@ internal class HostContext(
             }}
             authenticationJob=scope.launch(Dispatchers.IO){musicSessions.restore()}
             mutableState.value = snapshot.copy(initialized=true,isPlaying=false)
-            } catch (t: Exception) {
-                // DESK-HOST-01: keep the shell usable and say what stopped start-up. Nothing here is re-run, so a
-                // corrupt file is cleared from Settings rather than needing the app data folder deleted by hand.
-                mutableState.value = snapshot.copy(initialized=true,isPlaying=false,
-                    notificationMessage = "Could not finish starting: ${t.message?.take(200) ?: t.javaClass.simpleName}")
-            }
         }
         scope.launch {
             wifiSync.state.collect { view -> enqueue {
