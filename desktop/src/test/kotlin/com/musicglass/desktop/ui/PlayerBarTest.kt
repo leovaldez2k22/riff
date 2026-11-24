@@ -134,4 +134,16 @@ class PlayerBarTest {
         r.settle()
         assertEquals(listOf("previous", "next", "play"), r.calls)
     }
+
+    @Test fun moreMenuMatchesFullPlayerAndOmitsSongLink() = withBar(height = 800) { r ->
+        r.settle()
+        r.click("More for this song")
+        r.settle(4)
+        val text = r.scene.renderedText()
+        for (expected in listOf("Playback tools", "Sleep timer", "Playback speed", "Sing", "Equalizer",
+            "This song", "Add to playlist", "Share YouTube Music link")) {
+            assertTrue(expected in text, "expected '$expected' in player bar menu: $text")
+        }
+        assertFalse("Copy song.link" in text, "song.link must not appear in player bar menu: $text")
+    }
 }

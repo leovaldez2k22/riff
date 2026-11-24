@@ -28,7 +28,7 @@ import kotlin.math.roundToInt
 }
 @Composable internal fun CanonicalEqualizerControls(config:EqualizerConfig,profile:HeadphoneProfileState?,change:(EqualizerConfig)->Unit,applyProfile:(AutoEqFit)->Unit,revertProfile:()->Unit,profileQuery:String="") {
     fun update(value:EqualizerConfig){if(value!=config)change(value)}
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffDesktop.rowInset)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
             RiffText("Equalizer", style=RiffText.rowTitle, color=RiffColors.white)
             Box(Modifier.semantics{role=Role.Switch;stateDescription=if(config.enabled)"On"else"Off"}.riffClickable{update(config.copy(enabled=!config.enabled))}){RiffLiquidSwitch(checked=config.enabled)}
@@ -36,7 +36,9 @@ import kotlin.math.roundToInt
         RiffTabs(listOf("Dynamic","Manual"),config.mode.ordinal,{update(config.copy(mode=EqMode.entries[it]))},"equalizer-mode")
         if(config.mode==EqMode.Dynamic){
             RiffText("TONE", style=RiffText.subtitle, color=RiffColors.muted)
-            CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
+            Box(Modifier.fillMaxWidth(), contentAlignment=Alignment.Center){
+                CanonicalTonePad(config.toneX,config.toneY){x,y->update(config.copy(toneX=x,toneY=y))}
+            }
             RiffText("Tilt ${eqLabel(config.toneX*1.2f)} dB   ·   Contour ${eqLabel(config.toneY*1.2f)} dB", style=RiffText.subtitle, color=RiffColors.muted)
             Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
                 RiffChip("Broad",!config.focused,{update(config.copy(focused=false))})
@@ -73,7 +75,7 @@ import kotlin.math.roundToInt
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
     val callback by rememberUpdatedState(onChange)
     val px by animateFloatAsState(x.toFloat(),spring(.7f,600f));val py by animateFloatAsState(y.toFloat(),spring(.7f,600f)) // motion: gesture
-    Canvas(Modifier.widthIn(max=RiffDesktop.equalizerPanelWidth).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.white.copy(alpha=RiffOpacity.faint))
+    Canvas(Modifier.widthIn(max=RiffToolDialog.tonePadMax).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.white.copy(alpha=RiffOpacity.faint))
         .semantics{contentDescription="Tone pad. Arrow keys adjust tilt and contour";stateDescription="Tilt $x, contour $y"}
         .onPreviewKeyEvent{event->if(event.type!=KeyEventType.KeyDown)false else when(event.key){
             Key.DirectionLeft->{callback((x-1).coerceAtLeast(-5),y);true};Key.DirectionRight->{callback((x+1).coerceAtMost(5),y);true}

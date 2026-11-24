@@ -240,26 +240,36 @@ internal fun RiffGlassPopup(
     LaunchedEffect(Unit) { if (takeFocus) focus.requestFocus() }
 }
 
-/** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall. Hover is the M13 wash. */
+/** A menu row: a 24 dp icon 20 dp from the edge, 16 dp before the words, the row 48 dp tall (or compact 36 dp / 13.5 sp). Hover is the M13 wash. */
 @Composable
 internal fun RiffGlassMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
-    detail: String? = null, enabled: Boolean = true, reserveIcon: Boolean = false, onClick: () -> Unit) {
+    detail: String? = null, enabled: Boolean = true, reserveIcon: Boolean = false, compact: Boolean = false,
+    onClick: () -> Unit) {
     val wash = remember { MutableInteractionSource() }
     val alpha by rememberHoverWash(wash)
-    Row(Modifier.fillMaxWidth().height(RiffMenu.row).hoverWash({ alpha }, RoundedCornerShape(RiffDesktop.controlRadius))
+    val rowHeight = if (compact) RiffCompactMenu.row else RiffMenu.row
+    val edgePad = if (compact) RiffCompactMenu.edge else RiffMenu.edge
+    val iconSize = if (compact) RiffCompactMenu.icon else RiffMenu.icon
+    val iconGap = if (compact) RiffCompactMenu.iconGap else RiffMenu.iconGap
+    val textStyle = if (compact) {
+        RiffMenu.text.copy(fontSize = RiffCompactMenu.fontSize, lineHeight = RiffCompactMenu.lineHeight)
+    } else {
+        RiffMenu.text
+    }
+    Row(Modifier.fillMaxWidth().height(rowHeight).hoverWash({ alpha }, RoundedCornerShape(RiffDesktop.controlRadius))
         .hoverable(wash)
         .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null,
             role = Role.Button, onClick = onClick)
-        .padding(horizontal = RiffMenu.edge), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RiffMenu.iconGap)) {
+        .padding(horizontal = edgePad), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(iconGap)) {
         if (icon != null) RiffIcon(icon, tint = if (enabled) RiffColors.white else RiffColors.muted,
-            modifier = Modifier.size(RiffMenu.icon))
+            modifier = Modifier.size(iconSize))
         // Audit F14: single-choice menus keep the check's slot on every row, so the words never move.
-        else if (reserveIcon) Spacer(Modifier.size(RiffMenu.icon))
+        else if (reserveIcon) Spacer(Modifier.size(iconSize))
         Column(Modifier.weight(1f)) {
             // Live audit (21 November 2026): a label too long for the row ends in "…" instead of being cut mid-word.
             androidx.compose.foundation.text.BasicText(label,
-                style = RiffMenu.text.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1,
+                style = textStyle.copy(color = if (enabled) RiffColors.white else RiffColors.muted), maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             detail?.let {
                 androidx.compose.foundation.text.BasicText(it, style = RiffMenu.detail.copy(color = RiffColors.muted), maxLines = 2)

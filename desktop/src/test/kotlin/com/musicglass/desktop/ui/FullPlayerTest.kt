@@ -192,9 +192,10 @@ class FullPlayerTest {
             r.click("More song options")
             r.settle(4)
             val text = r.text()
-            for (expected in listOf("Download song", "Sing", "Copy song.link", "Pin to speed dial")) {
+            for (expected in listOf("Download song", "Sing", "Share YouTube Music link", "Pin to speed dial")) {
                 assertTrue(expected in text, "expected '$expected' in full player menu: $text")
             }
+            assertFalse("Copy song.link" in text, "song.link must not appear in full player menu: $text")
             val downloadNode = r.nodes().first { node ->
                 node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null && (
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Download song" } ||

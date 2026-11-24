@@ -78,7 +78,8 @@ class WifiSyncUiTest {
             scene.sendPointerEvent(PointerEventType.Release, confirmNode.boundsInRoot.center, buttons = PointerButtons())
             repeat(2) { Snapshot.sendApplyNotifications(); scene.render((it + 8) * 16_000_000L).close() }
 
-            assertEquals(listOf<DesktopCommand>(DesktopCommand.WifiSync(WifiSyncAction.ForgetPhone("phone-1"))), commands)
+            assertTrue(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork) in commands, "expected RefreshNetwork on open: $commands")
+            assertEquals(DesktopCommand.WifiSync(WifiSyncAction.ForgetPhone("phone-1")), commands.last())
             assertTrue(java.awt.Window.getWindows().isEmpty())
         } finally {
             scene.close()
@@ -133,6 +134,36 @@ class WifiSyncUiTest {
             assertTrue(commands.isNotEmpty() && commands.all { it == DesktopCommand.WifiSync(WifiSyncAction.SetEnabled(true)) }, "$commands")
         } finally {
             scene.close()
+        }
+    }
+
+    @Test fun refreshNetworkBindingRebindsWhenAddressListChanges() {
+        val dir = kotlin.io.path.createTempDirectory("riff-sync-rebind-").toFile()
+        var current = listOf(java.net.InetAddress.getByName("127.0.0.1"))
+        val controller = com.musicglass.desktop.sync.DesktopWifiSyncController(
+            directory = dir,
+            port = 0,
+            addressProvider = { current },
+            announcerFactory = {
+                object : com.musicglass.desktop.sync.SyncAnnouncer {
+                    override fun start(name: String, id: String, port: Int) = Result.success(name)
+                    override fun stop() {}
+                }
+            },
+        )
+        try {
+            controller.requestEnable()
+            assertEquals(listOf("127.0.0.1"), controller.state.value.boundAddresses)
+            assertFalse(controller.refreshNetworkBinding(), "unchanged address list should not restart listener")
+
+            current = listOf(java.net.InetAddress.getByName("127.0.0.1"), java.net.InetAddress.getByName("127.0.0.2"))
+            val code = controller.openPairing()
+            assertTrue(code != null && code.length == 8, "openPairing should succeed after rebinding")
+            assertEquals(setOf("127.0.0.1", "127.0.0.2"), controller.state.value.boundAddresses.toSet())
+            assertFalse(controller.refreshNetworkBinding(), "second refresh after rebind should be a no-op")
+        } finally {
+            controller.close()
+            dir.deleteRecursively()
         }
     }
 }

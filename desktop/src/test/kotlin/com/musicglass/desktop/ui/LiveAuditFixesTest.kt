@@ -118,7 +118,7 @@ class LiveAuditFixesTest {
         // the phone's, the menu the phone's 290 dp.
         assertTrue(RiffDesktop.outputMenuWidth >= RiffMenu.maxWidth * RiffDesktop.textScale + 24.dp)
         val player = File("src/main/kotlin/com/musicglass/desktop/ui/screens/FullPlayer.kt").readText()
-        val chooser = player.substringAfter("private fun OutputChooser(").substringBefore("RiffMenuGroupLabel(")
+        val chooser = player.substringAfter("fun OutputChooser(").substringBefore("RiffMenuGroupLabel(")
         assertTrue("width = RiffDesktop.outputMenuWidth" in chooser, chooser)
         val popup = File("src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlassPopup.kt").readText()
         val row = popup.substringAfter("internal fun RiffGlassMenuRow(").substringBefore("detail?.let")

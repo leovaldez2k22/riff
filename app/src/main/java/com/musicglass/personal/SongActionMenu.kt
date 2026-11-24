@@ -42,17 +42,12 @@ import androidx.compose.ui.unit.dp
     HorizontalDivider(color=RiffMenu.dividerColor,modifier=Modifier.padding(horizontal=RiffMenu.dividerInset,vertical=4.dp))
 
 /**
- * One "Share song" in every menu (owner, 9 November 2026): this asks which link. A song with only one kind of link
- * shares it straight away.
+ * Owner, 24 November 2026: share only the YouTube Music link directly (song.link removed from menus).
  */
 @Composable internal fun ShareSongChoice(title: String, artist: String, videoId: String, onShare: (String) -> Unit, onDismiss: () -> Unit) {
     val music = songShareText(title, artist, videoId)
-    val anyApp = songShareText(title, artist, videoId, universal = true)
-    if (music == null || anyApp == null) { LaunchedEffect(Unit) { onDismiss(); (music ?: anyApp)?.let(onShare) }; return }
-    FrostedAlertDialog(onDismissRequest = onDismiss, title = { Text(string(R.string.share_song)) }, text = {
-        Column(Modifier.testTag("share_song_choice")) {
-            SongActionItem("Share YouTube Music link") { onDismiss(); onShare(music) }
-            SongActionItem("Share song.link") { onDismiss(); onShare(anyApp) }
-        }
-    }, confirmButton = { TextButton({ uiHaptic(); onDismiss() }) { Text(string(R.string.cancel)) } })
+    LaunchedEffect(music) {
+        onDismiss()
+        music?.let(onShare)
+    }
 }

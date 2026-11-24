@@ -22,8 +22,8 @@ class SongShareUiTest {
             val copy=rememberSongLinkCopy{commands+=it};RiffMenuPopup(songLinkActions(EmptyDesktopTrack.copy(id="youtube:Ab-_12345cd",title="Song",artist="Artist"),copy)){}
         }}}
         try{repeat(8){Snapshot.sendApplyNotifications();scene.render(it*16000000L).close();delay(10)}
-            scene.sendKeyEvent(KeyEvent(Key.DirectionDown,KeyEventType.KeyDown));scene.sendKeyEvent(KeyEvent(Key.Enter,KeyEventType.KeyDown))
-            assertEquals(if(fail)null else songShareText("Song","Artist","Ab-_12345cd",true),copied?.text)
+            scene.sendKeyEvent(KeyEvent(Key.Enter,KeyEventType.KeyDown))
+            assertEquals(if(fail)null else songShareText("Song","Artist","Ab-_12345cd",false),copied?.text)
             assertEquals(DesktopCommand.OsCapabilityNotice(if(fail)"Could not copy the song link"else"Song link copied"),commands.single())
         }finally{scene.close()}
         assertTrue(java.awt.Window.getWindows().isEmpty())

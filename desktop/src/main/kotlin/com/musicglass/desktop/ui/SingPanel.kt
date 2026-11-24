@@ -19,16 +19,24 @@ internal sealed interface SingPanelAction {
  data object Close:SingPanelAction
 }
 /** Prepare-ahead management, shared by Now Playing and Settings (R4.21, G49/M51). */
-@Composable internal fun SingPanel(view:SingView,send:(SingPanelAction)->Unit){
+@Composable internal fun SingPanel(view:SingView,send:(SingPanelAction)->Unit) = SingPanel(view,framed=true,send=send)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable internal fun SingPanel(view:SingView,framed:Boolean,send:(SingPanelAction)->Unit){
  var clearing by remember{mutableStateOf(false)}
  val running=view.job?.takeIf{it.running}
  val policy=LocalMotionPolicy.current
  val progress by animateFloatAsState((running?.progress ?: 0f).coerceIn(0f,1f),
      GlassMotion.timed(GlassMotion.selectionMs,policy),label="sing progress")
- Column(Modifier.width(SingPanelTokens.width).riffGlass(RiffGlassRole.Popup, RoundedCornerShape(RiffRadius.card))
-     .padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSpace.rowGap)){
+ val containerModifier = if (framed) {
+     Modifier.width(RiffToolDialog.singWidth).riffGlass(RiffGlassRole.Popup, RoundedCornerShape(RiffRadius.card))
+         .padding(RiffSpace.screenEdge)
+ } else {
+     Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)
+ }
+ Column(containerModifier,verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
   RiffText("Sing",style=RiffText.sectionHeading)
-  if(view.title.isNotBlank())RiffText(view.title,maxLines=2)
+  if(view.title.isNotBlank())RiffText(view.title,style=RiffText.body,color=RiffColors.muted,maxLines=2)
   when{
    view.clearing->RiffText("Clearing instrumentals…",color=RiffColors.muted)
    running!=null&&running.key==view.key->{
@@ -56,18 +64,27 @@ internal sealed interface SingPanelAction {
   if(view.bytes>0&&!view.clearing){
    if(clearing){
     RiffText("Clear kept instrumentals?",color=RiffColors.muted,maxLines=2)
-    RiffButton("Clear instrumentals",{clearing=false;send(SingPanelAction.Clear)},emphasis=ButtonEmphasis.Primary)
-    RiffButton("Keep instrumentals",{clearing=false},emphasis=ButtonEmphasis.Quiet)
+    FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+     RiffButton("Clear instrumentals",{clearing=false;send(SingPanelAction.Clear)},emphasis=ButtonEmphasis.Primary)
+     RiffButton("Keep instrumentals",{clearing=false},emphasis=ButtonEmphasis.Quiet)
+    }
    }else RiffButton("Clear Sing instrumentals",{clearing=true})
   }
-  RiffButton("Done",{send(SingPanelAction.Close)},emphasis=ButtonEmphasis.Primary)
+  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
+   RiffButton("Done",{send(SingPanelAction.Close)},emphasis=ButtonEmphasis.Secondary)
+  }
  }
 }
 
 @Composable internal fun SingOverlay(view:SingView,send:(SingPanelAction)->Unit){
- if(view.open)androidx.compose.ui.window.Popup(alignment=androidx.compose.ui.Alignment.BottomCenter,
+ if(view.open)RiffGlassPopup(
+     expanded=true,
      onDismissRequest={send(SingPanelAction.Close)},
-     properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
-     Box(Modifier.padding(bottom=RiffDesktop.dockHeight+RiffDesktop.panelRadius)){SingPanel(view,send)}
+     anchor=null,
+     veil=true,
+     width=RiffToolDialog.singWidth,
+     paneTitle="Sing",
+ ){
+     SingPanel(view,framed=false,send=send)
  }
 }

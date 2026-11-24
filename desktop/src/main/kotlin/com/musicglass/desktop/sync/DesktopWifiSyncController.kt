@@ -101,6 +101,7 @@ internal sealed interface WifiSyncAction {
     data object OpenPairing : WifiSyncAction
     data object ClosePairing : WifiSyncAction
     data object RefreshPairing : WifiSyncAction
+    data object RefreshNetwork : WifiSyncAction
     data class ForgetPhone(val phoneId: String) : WifiSyncAction
     data class SetPhoneSyncEnabled(val phoneId: String, val enabled: Boolean) : WifiSyncAction
     data class SyncNow(val phoneId: String) : WifiSyncAction
@@ -165,6 +166,7 @@ internal class DesktopWifiSyncController(
             WifiSyncAction.OpenPairing -> openPairing()
             WifiSyncAction.ClosePairing -> closePairing()
             WifiSyncAction.RefreshPairing -> refreshPairingExpiry()
+            WifiSyncAction.RefreshNetwork -> { refreshNetworkBinding() }
             is WifiSyncAction.ForgetPhone -> forgetPhone(action.phoneId)
             is WifiSyncAction.SetPhoneSyncEnabled -> setPhoneSyncEnabled(action.phoneId, action.enabled)
             is WifiSyncAction.SyncNow -> syncNow(action.phoneId)
@@ -219,6 +221,7 @@ internal class DesktopWifiSyncController(
     }
 
     fun openPairing(): String? = synchronized(lock) {
+        if (phones.isEnabled()) refreshNetworkBindingLocked()
         if (listener?.isRunning != true) {
             statusNotice = "Turn on Wi-Fi sync before pairing a phone."
             publishLocked()
@@ -229,6 +232,31 @@ internal class DesktopWifiSyncController(
         statusNotice = null
         publishLocked()
         code
+    }
+
+    /**
+     * Re-binds [SyncListener] whenever the PC's local Wi-Fi/LAN IP addresses change (e.g. switching networks
+     * or hotspot ↔ router) so the listener never stays orphaned on a stale IP.
+     */
+    fun refreshNetworkBinding(): Boolean = synchronized(lock) {
+        refreshNetworkBindingLocked()
+    }
+
+    private fun refreshNetworkBindingLocked(): Boolean {
+        if (!phones.isEnabled()) return false
+        val desired = runCatching {
+            addressProvider()
+                .filterNot { it.isAnyLocalAddress || it.isMulticastAddress }
+                .mapNotNull { it.hostAddress?.substringBefore('%') }
+                .toSet()
+        }.getOrDefault(emptySet())
+        val active = listener
+        val current = active?.takeIf { it.isRunning }?.boundAddresses()?.toSet().orEmpty()
+        if (active?.isRunning == true && desired == current) return false
+        if (desired.isEmpty() && active?.isRunning != true) return false
+        startListenerLocked()
+        publishLocked()
+        return true
     }
 
     fun closePairing() = synchronized(lock) {

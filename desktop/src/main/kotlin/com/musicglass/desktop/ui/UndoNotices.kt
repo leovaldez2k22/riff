@@ -43,7 +43,7 @@ import kotlinx.coroutines.delay
             }
         }
         Row(Modifier.height(RiffNoticeTokens.height)
-            .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(RiffRadius.pill))
+            .clip(RoundedCornerShape(RiffRadius.pill)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(RiffRadius.pill), readPage = true)
             .onPointerEvent(PointerEventType.Enter) { hovered = true }
             .onPointerEvent(PointerEventType.Exit) { hovered = false }
             .padding(horizontal = RiffSpace.block), verticalAlignment = Alignment.CenterVertically,
