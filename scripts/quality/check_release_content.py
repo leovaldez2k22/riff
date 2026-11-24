@@ -36,10 +36,15 @@ EXPORTED = {
     # Feature 27: only the system, holding this permission, can bind a Quick Settings tile.
     "com.musicglass.personal.PlaybackTile": "android.permission.BIND_QUICK_SETTINGS_TILE",
 }
-# Feature 21 (Riff+): one launcher entry per icon style and colour, all opening MainActivity without a permission, exactly
-# as MainActivity's own launcher entry did. Riff+ ships all of them, with only A/Rose enabled by default; Riff ships none.
-LAUNCHER_ALIASES = {f"com.musicglass.personal.Launcher{style}{colour}" for style in "ACD"
-                    for colour in ("Rose", "Violet", "Blue", "Teal", "Green", "Amber", "Coral", "Silver")}
+# Feature 21 & Phase 3 (Riff+): one launcher entry per icon design (16) and colour (16) = 256 aliases, all opening
+# MainActivity without a permission, exactly as MainActivity's own launcher entry did. Riff+ ships all 256, with only
+# A/Rose enabled by default; Riff ships none.
+LAUNCHER_ALIASES = {
+    f"com.musicglass.personal.Launcher{style}{colour}"
+    for style in ("A", "C", "D", "E", "F", "H", "I", "Split", "Horizon", "Deep", "Pastel", "Stripes", "Dots", "Duotone", "Corner", "Ring")
+    for colour in ("Rose", "Violet", "Blue", "Teal", "Green", "Amber", "Coral", "Silver",
+                   "Crimson", "Orange", "Lime", "Mint", "Sky", "Indigo", "Magenta", "Gold")
+}
 LAUNCHER_DEFAULT = "com.musicglass.personal.LauncherARose"
 # Feature 24 (Riff+ only): the camera that scans a blend code. check_edition_components requires it in Riff+ and
 # refuses it in Riff; check_manifest leaves it to that check.
