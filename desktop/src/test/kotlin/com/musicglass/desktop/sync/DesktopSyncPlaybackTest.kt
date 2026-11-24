@@ -277,6 +277,7 @@ class DesktopSyncPlaybackTest {
                 RemoteCommand.SetVolume(0.65f),
                 RemoteCommand.ToggleShuffle,
                 RemoteCommand.CycleRepeat,
+                RemoteCommand.ProjectLyrics,
                 RemoteCommand.PlayOn(handoffSongs),
                 RemoteCommand.AddToQueue(handoffSongs),
                 RemoteCommand.SleepTimer(sleepEnd),

@@ -205,6 +205,7 @@ internal class DesktopPlaybackSyncHandler(
     private val onSleepTimerFromPeer: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val onRequestHandoff: () -> Unit = {},
+    private val onProjectLyrics: () -> Unit = {},
     private val applyHandoff: ((DesktopCommand.ApplySyncHandoff, () -> Unit) -> Unit)? = null,
 ) : SyncPeerHandler {
     @Volatile private var resumeAfterCall = false
@@ -252,6 +253,7 @@ internal class DesktopPlaybackSyncHandler(
             is RemoteCommand.SetVolume -> dispatch(DesktopCommand.SetVolume(command.volume))
             RemoteCommand.ToggleShuffle -> dispatch(DesktopCommand.ToggleShuffle)
             RemoteCommand.CycleRepeat -> dispatch(DesktopCommand.ToggleRepeat)
+            RemoteCommand.ProjectLyrics -> onProjectLyrics()
             RemoteCommand.Play -> dispatch(DesktopCommand.SetPlaying(true))
             RemoteCommand.Pause -> dispatch(DesktopCommand.SetPlaying(false))
             RemoteCommand.Next -> dispatch(DesktopCommand.NextTrack)

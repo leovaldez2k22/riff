@@ -36,7 +36,7 @@ class WifiSyncPlaybackTest {
     private val notices = mutableListOf<String>(); private val backgrounds = mutableListOf<String>(); private val sleeps = mutableListOf<Long>()
     private val handler = PhoneSyncHandler({ gateway }, { it() }, { "Desk" }, notices::add, onBackground = backgrounds::add,
         onSleepTimer = sleeps::add, clock = { 1_000_000L }, onRequestHandoff = { calls += "handoff requested" },
-        onSetVolume = { calls += "volume $it" })
+        onSetVolume = { calls += "volume $it" }, onProjectLyrics = { calls += "project lyrics" })
 
     private fun song(n: Int) = SyncSong("song0000${n}aa".take(11), "Song $n", "Artist $n", "https://img/$n", 200_000L)
     private fun entry(id: String, title: String = id) = QueueEntry(id, title, "Artist", null, durationMs = 180_000)
@@ -80,8 +80,8 @@ class WifiSyncPlaybackTest {
 
     @Test fun playerOutputControlsReachThePhone() {
         listOf(RemoteCommand.SetVolume(0.4f), RemoteCommand.ToggleShuffle, RemoteCommand.CycleRepeat,
-            RemoteCommand.RequestHandoff).forEach(handler::onRemote)
-        assertEquals(listOf("volume 0.4", "toggleShuffle", "cycleRepeat", "handoff requested"), calls)
+            RemoteCommand.RequestHandoff, RemoteCommand.ProjectLyrics).forEach(handler::onRemote)
+        assertEquals(listOf("volume 0.4", "toggleShuffle", "cycleRepeat", "handoff requested", "project lyrics"), calls)
     }
 
     @Test fun `the shared sleep timer, a call, and the background copied once`() {

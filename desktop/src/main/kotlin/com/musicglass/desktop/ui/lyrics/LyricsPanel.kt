@@ -76,8 +76,8 @@ private fun RemotePhoneLyrics(
     var status by remember(track.id, attempt) { mutableStateOf<LyricsLoadState>(LyricsLoadState.Loading) }
     val remoteState = host?.let { h ->
         remember(h) {
-            h.state.map { s -> Triple(s.remotePhoneOutput(), s.remoteSeek, s.lyricsBlur) }.distinctUntilChanged()
-        }.collectAsState(Triple(h.snapshot.remotePhoneOutput(), h.snapshot.remoteSeek, h.snapshot.lyricsBlur)).value
+            h.state.map { s -> Triple(s.lyricsPhoneOutput(), s.remoteSeek, s.lyricsBlur) }.distinctUntilChanged()
+        }.collectAsState(Triple(h.snapshot.lyricsPhoneOutput(), h.snapshot.remoteSeek, h.snapshot.lyricsBlur)).value
     }
     val output = remoteState?.first
     val seek = remoteState?.second

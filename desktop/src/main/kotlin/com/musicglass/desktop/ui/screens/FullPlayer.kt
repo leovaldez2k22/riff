@@ -104,10 +104,11 @@ internal data class FullPlayerState(
     val entryId: String? = null,
     val formatLine: String? = null,
     val remoteName: String? = null,
+    val projectedLyrics: Boolean = false,
     val showStatsForNerds: Boolean = true,
 )
 
-internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
+internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?, includeProjected: Boolean = false): FullPlayerState = FullPlayerState(
     track = snapshot.currentTrack, playing = snapshot.playWhenReady, buffering = snapshot.isBuffering,
     volume = snapshot.volume, shuffle = snapshot.isShuffle, repeatMode = snapshot.repeatMode,
     sing = snapshot.singEnabled, saved = snapshot.isCurrentTrackSaved,
@@ -117,11 +118,12 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
     showStatsForNerds = snapshot.showStatsForNerds,
 ).let { local ->
-    val output = snapshot.remotePhoneOutput() ?: return@let local
+    val projected = if (includeProjected) snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics } else null
+    val output = projected ?: snapshot.remotePhoneOutput() ?: return@let local
     local.copy(track = output.track, playing = output.now.playing, buffering = false, volume = output.now.volume,
         shuffle = output.now.shuffle, repeatMode = desktopRepeatFromSync(output.now.repeat), sing = false,
         saved = false, accountLike = false, visualizerShown = false, outputName = output.name, remoteName = output.name,
-        lyricLine = null, replay = null, entryId = null, formatLine = null)
+        projectedLyrics = projected != null, lyricLine = null, replay = null, entryId = null, formatLine = null)
 }
 
 internal fun sleepRemainingLabel(sleep: SleepPlan, now: Long = System.currentTimeMillis()): String? = when (sleep.mode) {
@@ -668,7 +670,7 @@ private fun PlayerColumn(
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             LyricsView(state.track, position, onSeek, surface = LyricsSurface.Player, remote = state.remoteName != null)
                         }
-                        if (state.remoteName != null) {
+                        if (state.remoteName != null && !state.projectedLyrics) {
                             PlayerTimeline(position, state.track.durationMs, onSeek, showTimes = true)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                                 RiffIconButton(RiffIcons.Previous, "Previous", onClick = onPrevious)
@@ -779,10 +781,10 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
                     )
                 }
             }
-            if (focusedNow != null) {
+            if (pcCanMove && snapshot?.remoteTargetPeerId == null) {
                 RiffGlassMenuRow("Project lyrics", RiffIcons.Lyrics, detail = focusedPhone.name, compact = true) {
                     onDismiss()
-                    dispatch(DesktopCommand.OpenRemotePlayer(focusedPhone.id, PlayerPanel.Lyrics))
+                    dispatch(DesktopCommand.WifiSync(WifiSyncAction.ProjectLyricsToPhone(focusedPhone.id)))
                 }
             }
             RiffGlassMenuDivider()
@@ -1129,7 +1131,8 @@ internal fun RiffPlayerHost(
     var present by remember { mutableStateOf(open) }
     val progress = remember { Animatable(if (open) 1f else 0f) }
     val barArtwork = remember { mutableStateOf<Rect?>(null) }
-    val output = snapshot.remotePhoneOutput()
+    val projected = snapshot.projectedPhoneOutput()?.takeIf { snapshot.playerPanel == PlayerPanel.Lyrics }
+    val output = projected ?: snapshot.remotePhoneOutput()
     val playerPosition = rememberRemotePhonePosition(output, snapshot.remoteSeek, position)
     LaunchedEffect(open, inMain, motion.reduced) {
         if (open) {
@@ -1160,10 +1163,10 @@ internal fun RiffPlayerHost(
             val clock = LocalDesktopHost.current?.clock?.collectAsState()
             val partnerPosition = remember(clock) { derivedStateOf { clock?.value?.secondaryPositionMs ?: 0L } }
             RiffFullPlayer(
-                state = fullPlayerState(snapshot, null).copy(shape = shape, partner = partner), position = playerPosition,
+                state = fullPlayerState(snapshot, null, includeProjected = true).copy(shape = shape, partner = partner), position = playerPosition,
                 partnerPosition = partnerPosition, progress = progress.value,
                 onClose = { dispatch(DesktopCommand.CloseFocusedPlayer) }, dispatch = dispatch,
-                onSeek = { dispatch(DesktopCommand.SeekTo(it)) },
+                onSeek = { if (projected == null) dispatch(DesktopCommand.SeekTo(it)) },
                 onTogglePlay = { dispatch(DesktopCommand.TogglePlayPause) },
                 onNext = { dispatch(DesktopCommand.NextTrack) },
                 onPrevious = { dispatch(DesktopCommand.PreviousTrack) },

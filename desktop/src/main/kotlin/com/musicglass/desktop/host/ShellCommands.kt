@@ -18,11 +18,22 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 is DesktopCommand.WifiSync -> {
                     val action = command.action
-                    if (action is com.musicglass.desktop.sync.WifiSyncAction.HandOffToPhone) {
-                        if (!wifiSync.handOffToPhone(action.phoneId)) {
-                            mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                    when (action) {
+                        is com.musicglass.desktop.sync.WifiSyncAction.HandOffToPhone -> {
+                            if (!wifiSync.handOffToPhone(action.phoneId)) {
+                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can be played on the phone.")
+                            }
                         }
-                    } else wifiSync.handle(action)
+                        is com.musicglass.desktop.sync.WifiSyncAction.ProjectLyricsToPhone -> {
+                            val phoneName = snapshot.wifiSync.pairedPhones.firstOrNull { it.id == action.phoneId }?.name ?: "phone"
+                            if (projectLyricsToPhone(action.phoneId)) {
+                                mutableState.value = snapshot.copy(notificationMessage = "Projecting lyrics to $phoneName")
+                            } else {
+                                mutableState.value = snapshot.copy(notificationMessage = "Choose a song that can project lyrics to $phoneName.")
+                            }
+                        }
+                        else -> wifiSync.handle(action)
+                    }
                     mutableState.value = snapshot.copy(wifiSync = wifiSync.state.value)
                 }
                 DesktopCommand.RefreshPage -> when (snapshot.currentRoute) {
@@ -90,19 +101,25 @@ internal class ShellCommands(private val host: HostContext) {
                     navigate(WorkspaceRoute.Settings, RouteArgs(settingsSection = command.section))
                 }
                 DesktopCommand.NavigateBack -> if(snapshot.blend.phase!=BlendPhase.Idle)host.handle(DesktopCommand.Blend(BlendAction.Close))
-                    else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false)
+                    else if (snapshot.playerOpen) mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
                     else if (navigation.back()) publishNavigation(loadContent = true)
                 DesktopCommand.NavigateForward -> if (navigation.forward()) publishNavigation(loadContent = true)
                 is DesktopCommand.OpenAlbumDetail -> if(command.albumId.startsWith("MPRE")||command.albumId.startsWith("VL"))handle(DesktopCommand.BrowseProvider(command.albumId))else navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
                 is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
-                DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false)
+                DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
                 is DesktopCommand.SetPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
-                    mutableState.value = snapshot.copy(playerPanel = command.panel)
+                    val leavingProjected = snapshot.projectedLyricsPeerId != null && command.panel != PlayerPanel.Lyrics
+                    val keepOpen = !leavingProjected || snapshot.remoteTargetPeerId != null || snapshot.currentTrack.id.isNotBlank()
+                    mutableState.value = snapshot.copy(
+                        playerPanel = command.panel,
+                        projectedLyricsPeerId = if (leavingProjected) null else snapshot.projectedLyricsPeerId,
+                        playerOpen = snapshot.playerOpen && keepOpen,
+                    )
                 }
                 is DesktopCommand.OpenPlayerPanel -> if (allowsPlayerPanel(command.panel)) {
-                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel)
+                    mutableState.value = snapshot.copy(playerOpen = true, playerPanel = command.panel, projectedLyricsPeerId = null)
                 }
                 DesktopCommand.CloseSongBackground -> mutableState.value=snapshot.copy(backgroundPanelOpen=false,backgroundTrack=null)
                 is DesktopCommand.OpenSongBackground -> {
@@ -114,10 +131,10 @@ internal class ShellCommands(private val host: HostContext) {
                     // background tab has no surface yet (its About this song row is the … menu's).
                     when (command.tab) {
                         InspectorTab.Queue -> if (allowsPlayerPanel(PlayerPanel.Queue)) {
-                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue)
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Queue, projectedLyricsPeerId = null)
                         }
                         InspectorTab.Lyrics -> {
-                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics)
+                            mutableState.value = snapshot.copy(playerOpen = true, playerPanel = PlayerPanel.Lyrics, projectedLyricsPeerId = null)
                             if (snapshot.remoteTargetPeerId == null) loadLyrics()
                         }
                         else -> mutableState.value = snapshot.copy(notificationMessage = "About this song is in the player's … menu")

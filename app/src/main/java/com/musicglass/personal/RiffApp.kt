@@ -123,7 +123,7 @@ private fun PlaybackRootEffects(playback: PlaybackGateway, model: ShellModel, co
     LaunchedEffect(playback.state.mediaId) {
         PerfTrace.shown("skip")
         model.miniVisible = playback.state.mediaId.isNotBlank()
-        if (!model.miniVisible) model.sheet = ""
+        if (!model.miniVisible && wifiSyncLink?.projectedLyrics != true) model.sheet = ""
         model.mediaChanged(playback.state.mediaId, System.currentTimeMillis())
     }
     LaunchedEffect(playback.state.mediaId,playback.state.title,playback.state.artist,playback.state.durationMs,playback.state.playing) {
@@ -293,11 +293,20 @@ internal fun RiffApp() {
     val window = LocalWindowInfo.current.containerSize
     val widthClass = shellWidth(window.width / density, window.height / density)
     val railed = widthClass != ShellWidth.Compact
+    val syncLink = wifiSyncLink
+    val projectedLyrics = syncLink?.projectedLyrics == true && syncLink.connected != null && syncLink.handler.laptopPlaying != null
     val playerOutput = rememberPlayerOutput(playback)
+    val lyricsOutput = rememberProjectedLyricsOutput(playerOutput, playback)
     val controllingLaptop = playerOutput is LaptopPlayer
-    LaunchedEffect(controllingLaptop) {
+    LaunchedEffect(syncLink?.projectLyricsRequest) {
+        if ((syncLink?.projectLyricsRequest ?: 0) > 0 && projectedLyrics) model.sheet = "lyrics"
+    }
+    LaunchedEffect(model.sheet) {
+        if (model.sheet != "lyrics") syncLink?.clearProjectedLyrics()
+    }
+    LaunchedEffect(controllingLaptop, projectedLyrics) {
         if (controllingLaptop && model.sheet == "queue") model.sheet = "mini"
-        if (!controllingLaptop && !model.miniVisible && model.sheet in setOf("mini", "lyrics")) model.sheet = ""
+        if (!controllingLaptop && !projectedLyrics && !model.miniVisible && model.sheet in setOf("mini", "lyrics")) model.sheet = ""
     }
     val playerLoaded = model.miniVisible || controllingLaptop
     val paned = widthClass == ShellWidth.Expanded && playerLoaded
@@ -454,7 +463,11 @@ internal fun RiffApp() {
                 // Touches that no lyrics control takes stop here: before, a tap between the controls at the bottom
                 // reached the home page underneath and could start one of its songs.
                 Box(Modifier.fillMaxSize().playerBackPreview(backGesture).background(Color.Black).blockTouchesBelow().testTag("lyrics_screen")) {
-                    LyricsPanel(playerOutput, provider, lyricsRepository, onBack = { model.sheet = "mini" })
+                    LyricsPanel(lyricsOutput, provider, lyricsRepository, onBack = {
+                        val wasProjected = syncLink?.projectedLyrics == true
+                        syncLink?.clearProjectedLyrics()
+                        model.sheet = if (wasProjected && !model.miniVisible && !controllingLaptop) "" else "mini"
+                    })
                 }
                 }
             }

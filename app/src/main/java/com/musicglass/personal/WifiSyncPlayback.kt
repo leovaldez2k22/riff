@@ -40,6 +40,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val onSetVolume: (Float) -> Unit = {},
     private val onStartLocal: () -> Unit = {},
     private val onRemoteStopped: () -> Unit = {},
+    private val onProjectLyrics: () -> Unit = {},
     private val finishHandoff: ((String, String, () -> Unit) -> Unit)? = null) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
@@ -93,6 +94,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
             is RemoteCommand.SetVolume -> post { onSetVolume(command.volume) }
             RemoteCommand.ToggleShuffle -> player { toggleShuffle() }
             RemoteCommand.CycleRepeat -> player { cycleRepeat() }
+            RemoteCommand.ProjectLyrics -> post(onProjectLyrics)
             RemoteCommand.Play -> player { onStartLocal(); resume() }
             RemoteCommand.Pause -> player { pause() }
             RemoteCommand.Next -> player { next() }
