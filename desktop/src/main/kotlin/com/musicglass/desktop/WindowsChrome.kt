@@ -14,7 +14,11 @@ internal const val APPCOMMAND_BROWSER_FORWARD = 2
 private const val WM_APPCOMMAND = 0x319
 
 /** Subclasses only this app's frame and its rendering children; restores every surviving procedure on close. */
-internal class WindowsChrome(private val window: Window, private val onAppCommand: (Int)->Boolean = {false}) : AutoCloseable {
+internal class WindowsChrome(
+    private val window: Window,
+    private val onAppCommand: (Int)->Boolean = {false},
+    private val onMaximizeClick: ()->Unit = {},
+) : AutoCloseable {
     private interface Api : StdCallLibrary {
         fun GetWindowLongPtrW(hwnd:Pointer,index:Int):Pointer?
         fun SetWindowLongPtrW(hwnd:Pointer,index:Int,value:Pointer?):Pointer?
@@ -65,9 +69,15 @@ internal class WindowsChrome(private val window: Window, private val onAppComman
             if(msg==WM_APPCOMMAND && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
             val hit=Pointer.nativeValue(wp).toInt()
             if(msg==0x210 && hit and 0xffff==1) javax.swing.SwingUtilities.invokeLater { refreshChildren() }
+            // On a custom WM_NCCALCSIZE=0 frame, HTMAXBUTTON hover still lets Windows 11 show Snap Layouts, while
+            // button down/up must toggle maximize/restore directly instead of letting DefWindowProcW swallow clicks.
+            if(hit==9) {
+                if(msg==0xA0) return api.DefWindowProcW(hwnd,msg,wp,lp)
+                if(msg==0xA1) return Pointer.NULL
+                if(msg==0xA2) { javax.swing.SwingUtilities.invokeLater { onMaximizeClick() }; return Pointer.NULL }
+            }
             // Undecorated AWT peers suppress these non-client actions; USER32 owns their native move/resize loop.
-            if((msg==0xA1 && (hit==2 || hit==9 || hit in 10..17)) || (msg==0xA3 && hit==2) ||
-                (msg==0xA5 && hit==2) || (msg==0xA0 && hit==9) || (msg==0xA2 && hit==9))
+            if((msg==0xA1 && (hit==2 || hit in 10..17)) || (msg==0xA3 && hit==2) || (msg==0xA5 && hit==2))
                 return api.DefWindowProcW(hwnd,msg,wp,lp)
             if(msg==0x83 && Pointer.nativeValue(wp)!=0L) return Pointer.NULL
             if(msg==0x84) { val r=region(lp); if(r!=0) return Pointer.createConstant(r) }

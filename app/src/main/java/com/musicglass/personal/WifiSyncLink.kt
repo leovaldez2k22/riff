@@ -274,7 +274,6 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         val livePos = positionMs.coerceAtLeast(0L)
         if (state.playing && !lastPlaying) {
             controlLaptop(false)
-            send { it.playing() }
         }
         lastPlaying = state.playing
         // Item 31: a sleep timer set here is set on the laptop too. The deadline is on the phone's own clock.

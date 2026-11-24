@@ -66,7 +66,7 @@ class WifiSyncPlaybackTest {
         assertNull(nowPlayingFrom(state.copy(mediaId = "local:12"), 0))
     }
 
-    @Test fun `remote commands drive the player, and the latest device to play wins`() {
+    @Test fun `remote commands drive the player, and independent playback on the other device does not pause here`() {
         state = PlaybackUiState(playing = true)
         listOf(RemoteCommand.Play, RemoteCommand.Pause, RemoteCommand.Next, RemoteCommand.Previous, RemoteCommand.Seek(9_000)).forEach(handler::onRemote)
         assertEquals(listOf("resume", "pause", "next", "previous", "seek 9000"), calls)
@@ -75,10 +75,7 @@ class WifiSyncPlaybackTest {
         assertEquals(listOf("play ${song(5).id}"), calls)
         calls.clear()
         handler.onOtherPlaying()
-        assertEquals(listOf("pause"), calls)
-        state = PlaybackUiState(playing = false); calls.clear()
-        handler.onOtherPlaying()
-        assertTrue("nothing to pause", calls.isEmpty())
+        assertTrue("independent playback on the other device must not pause this phone", calls.isEmpty())
     }
 
     @Test fun playerOutputControlsReachThePhone() {

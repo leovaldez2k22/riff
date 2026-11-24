@@ -123,7 +123,8 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
         if (now == null) post { if (laptopPlaying == null) onRemoteStopped() }
     }
 
-    override fun onOtherPlaying() = player { if (state.playing || state.wantsPlayback) pause() }
+    // Owner, 24 November 2026: phone and laptop can play independently; only explicit handoff pauses the other device.
+    override fun onOtherPlaying() = Unit
 
     override fun onQueue(snapshot: QueueSnapshot) { onQueueSnapshot(snapshot) }
 
