@@ -2,7 +2,7 @@
 
 24 November 2026. The owner picked ten ideas for Riff+ from a longer list (1, 2, 3, 9, 10, 14, 16, 18, 19, 20) and asked how viable each is, how much work each takes and how much each adds to the app. Nothing here is built.
 
-**Owner's update (24 November 2026):** the stem mixer (2) is dropped, and lyric timing (1) and lyric translation (16) are English only. This report now covers the other nine with those limits; 9 and 10 stay on Sing's 2-stem model.
+**Owner's update (24 November 2026):** the stem mixer (2) is dropped and lyric timing (1) is English only; later the same day, lyric translation (16) was dropped too. This report now covers the other eight; 9 and 10 stay on Sing's 2-stem model.
 
 ## How to read the numbers
 
@@ -23,11 +23,10 @@
 | 3 | "Sounds like this" and mood | Yes, on songs on the phone only | 7–10 days | 0 to +5 MiB | Model or no model |
 | 14 | Running mode | Partly: few songs have a known tempo | 8–10 days | 0 | A new permission |
 | 10 | 3D sound from stems | Weak with 2 stems; taste is uncertain | 6–8 days | +1 MiB | A listen before it ships |
-| 16 | Lyric translation (into English) | Yes, the heaviest | 12–18 days | about +17 MiB per source language | Source languages, engine, possibly the native gate |
 
-**All nine with the recommended options:** about +182 MiB (1 +90, 3 +5, 10 +1, translation into English from five languages +86); Riff+ would go from 123 MiB to about 305 MiB. Each source language for 16 is about 17 MiB, so one language makes it about +113 MiB in all (about 236 MiB).
+**All eight with the recommended options:** about +96 MiB (1 +90, 3 +5, 10 +1); Riff+ would go from 123 MiB to about 220 MiB.
 
-**Total work:** about 55–75 days for all nine, before phone checks.
+**Total work:** about 43–62 days for all eight, before phone checks.
 
 ## The quick wins (no size, little risk)
 
@@ -89,19 +88,6 @@ Find songs on the phone that sound like the one playing, and tag songs by mood a
 - **Coverage:** this is the main limit. Only songs on the phone (downloads, phone files and songs played whole) can be analysed, so the radio draws from your library, not all of YouTube Music. YouTube Music's own radio already covers streams. Analysis runs in the idle-time pass downloads already get (Automix 2.7).
 - **Work:** 7–10 days for option B. It also improves 19 (calm picks) and Automix's DJ order.
 
-### 16. Lyric translation on the phone
-
-An English line under each lyric line, offline, beside the existing romanized lyrics. English only (owner, 24 November): lyrics are translated into English and never into other languages, and English lyrics are left as they are.
-
-- **The engine is the hard part:**
-  - **Firefox Translations / Bergamot models** (MPL 2.0): about 15–20 MiB per language direction, good quality, made to run on phones. Their engine is native C++ (bergamot-translator), which is the **native gate**. Running these models in the bundled ONNX Runtime instead is possible but unproven and would need a trial first.
-  - **Opus-MT models** (CC BY 4.0) run in ONNX Runtime, but each direction is about 75 MiB at int8, so five languages would be about 375 MiB.
-  - **Google ML Kit translation** is a small library, but it downloads each language's model from Google at first use. That breaks Riff+'s bundle-the-models rule and adds a new host, which is an owner gate.
-  - **Meta's NLLB** covers 200 languages in one model, but it is about 600 MiB at int8 and licensed non-commercial.
-- **Recommended:** Bergamot models into English, one per source language the owner listens to (about 17 MiB each). A tiny language identifier (about 1 MiB) picks the model, and lyrics in a language without one are left as they are.
-- **Quality:** lyrics are poetry and slang, and machine translation of them reads stiffly. It would be labelled as machine translated and be off by default.
-- **Work:** 12–18 days, more if the native engine is built. **Size:** about +17 MiB per source language, plus 1 MiB.
-
 ## The ones with real doubts
 
 ### 14. Running mode
@@ -134,12 +120,9 @@ Place the parts of a song around the listener on headphones: the voice in front,
 2. **1:** English lyric timing, which most people would notice.
 3. **3:** it makes 19 and the DJ order smarter.
 4. **14 and 10:** after a check that enough songs have a tempo (14) and an owner listen (10).
-5. **16** last, once the source languages and the engine are chosen.
 
 ## Decisions for the owner
 
-1. **16:** which languages should be translated into English? Each costs about 17 MiB.
-2. **16:** Bergamot's native engine (the native gate), a trial of its models in ONNX Runtime, or ML Kit's downloaded models (a new host)?
-3. **3:** a small model (about 5 MiB), or none?
-4. **14:** is the Physical activity permission acceptable?
-5. **Licences:** the report leaves out every non-commercial model (MMS, Essentia's, NLLB). Keep that rule?
+1. **3:** a small model (about 5 MiB), or none?
+2. **14:** is the Physical activity permission acceptable?
+3. **Licences:** the report leaves out every non-commercial model (MMS, Essentia's). Keep that rule?
