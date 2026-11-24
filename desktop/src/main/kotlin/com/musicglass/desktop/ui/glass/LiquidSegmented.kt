@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -70,14 +72,19 @@ internal fun RiffSegmented(labels: List<String>, selected: Int, onSelect: (Int) 
     }
 
     fun indexAt(point: Offset, bar: Float) = (point.x / (bar / count)).toInt().coerceIn(0, count - 1)
+    // DESK-UI-KIT-1-01: pointerInput is keyed on `count` only, so the handler kept the callbacks captured at the first
+    // composition. Callers pass fresh lambdas that close over changing state (the chosen gradient, the phone list), so a
+    // later tap could apply the previous value. These read the current ones without restarting the gesture detector.
+    val currentSelect by rememberUpdatedState(onSelect)
+    val currentLongPress by rememberUpdatedState(onLongPress)
     BoxWithConstraints(
         modifier.fillMaxWidth().height(RiffLiquidTabs.height)
             .pointerInput(count) {
                 detectTapGestures(
-                    onLongPress = onLongPress?.let { press ->
+                    onLongPress = currentLongPress?.let { press ->
                         { point: Offset -> press(indexAt(point, size.width.toFloat())) }
                     },
-                    onTap = { point -> onSelect(indexAt(point, size.width.toFloat())) },
+                    onTap = { point -> currentSelect(indexAt(point, size.width.toFloat())) },
                 )
             },
     ) {

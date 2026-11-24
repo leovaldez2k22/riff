@@ -183,6 +183,34 @@ class LiquidControlsTest {
         }
     }
 
+    /**
+     * DESK-UI-KIT-1-01: the gesture detector was keyed on the option count only, so it kept the `onSelect` captured at
+     * the first composition. Callers pass lambdas that close over changing state (the chosen gradient, the phone list),
+     * so a later tap could write the previous value back.
+     */
+    @Test fun aTapUsesTheCurrentCallbackAfterARecomposition() {
+        val generation = mutableStateOf(0)
+        var seen = -1
+        rig({
+            val g = generation.value
+            RiffSegmented(listOf("Low", "High", "Lossless"), 0, { seen = g * 100 + it }, "seg")
+        }) { scene ->
+            scene.frames()
+            generation.value = 1
+            scene.frames()
+            fun third() = scene.semanticsOwners.flatMap { owner ->
+                fun all(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> =
+                    listOf(node) + node.children.flatMap(::all)
+                all(owner.rootSemanticsNode)
+            }.first { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == "seg_2" }
+            val at = third().boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press, at, buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, at, buttons = androidx.compose.ui.input.pointer.PointerButtons())
+            scene.frames()
+            assertEquals(102, seen, "the callback from the current composition ran, not the first one's")
+        }
+    }
+
     @Test fun theChipGroupReadsOneLensAndOneShaderPerChipAndSolidReadsNone() {
         fun readers(quality: GlassQuality): Int {
             var backdrop: RiffBackdrop? = null

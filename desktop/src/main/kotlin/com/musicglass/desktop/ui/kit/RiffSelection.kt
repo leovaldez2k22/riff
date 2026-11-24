@@ -45,7 +45,10 @@ internal fun selectRows(order:List<String>,selected:Set<String>,anchor:String?,c
     fun resolve(keys:List<String>)=keys.mapNotNull(songs::get)
     fun click(key:String,control:Boolean,shift:Boolean){
         val result=selectRows(order,selected,anchor,key,control,shift)
-        if(shift)set(picks+order.filter{it in result.keys})
+        // DESK-UI-KIT-1-02: a plain Shift-click replaced nothing - it unioned with the earlier picks, so a bulk like,
+        // queue or playlist action hit songs the user had not selected. selectRows already returns just the range for
+        // Shift and the union for Ctrl+Shift; use its answer. (Keyboard Shift+Arrow still unions, as it passes control.)
+        if(shift)set(if(control)picks+order.filter{it in result.keys} else order.filter{it in result.keys})
         else if(control)set(if(key in selected)picks-key else picks+key)
         else set(listOf(key))
         anchor=result.anchor;focusedKey=key
