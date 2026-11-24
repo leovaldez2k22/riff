@@ -62,7 +62,7 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 **Rules.**
 - **Moves only.** No setting changes its key, default or behaviour, so nothing a user set is lost. The tests check the keys.
 - **Cast stays in the player.** It has no saved settings, so Devices does not list it.
-- **Quick switches:** Resume on Bluetooth, on the opening page, stays there.
+- **Quick switches:** the four quick switches on the opening page (Automix/Blend, Boost, Data saver, Haptics) stay unchanged.
 - **Search:** each tile's keywords move with its settings (`settings_keywords_*`), so searching "crossfade" finds Playback and "laptop" finds Devices.
 - **While Wi-Fi sync is still hidden** (`wifiSyncShown` is debug-only until the desktop passes its checks), Devices shows only Resume on Bluetooth. The tile ships either way.
 - **Strings:** no apostrophes or contractions.
@@ -322,7 +322,7 @@ The report has the mockup colour values.
 
 | Phase | State | Notes |
 |---|---|---|
-| S | Not started | For 0.40.0, owner 24 November |
+| S | Done (both editions pass `SettingsPagesTest`, `ShellNavigationTest`, `AppearanceTest`) | For 0.40.0, owner 24 November; phone screenshots left for phone check |
 | 0 | Not started | Bug reported 24 November |
 | 1 | Committed (both editions pass `Update*` tests) | Device self-update check left for the phone |
 | 1b | Not started | Added 24 November on owner's word |

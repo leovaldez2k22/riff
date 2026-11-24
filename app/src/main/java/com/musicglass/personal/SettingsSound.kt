@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Downloading
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.ShuffleOn
@@ -72,23 +73,13 @@ import kotlin.math.sin
     return { now }
 }
 
-/** Sound: the blend gets the big tile, the booster grows a dial, and the rest are switches (owner, 30 Oct). */
+/** Sound: what shapes the audio itself — equalizer, normalize volume, and the booster dial (Phase S, 0.40.0). */
 @Composable internal fun SoundSection(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
     val context = LocalContext.current
     val audio = remember(context) { AudioBoostSettings(context) }
-    val crossfade = remember(context) { CrossfadeSettings.get(context) }
     var boostLevel by remember(audio) { mutableFloatStateOf(audio.percent.toFloat()) }
-    var length by remember(crossfade) { mutableFloatStateOf(crossfade.seconds.toFloat()) }
     SettingsPage(model, bottom, string(R.string.settings_sound)) {
         bentoRows(
-            { BlendTile(crossfade, length, { length = it }) },
-            {
-                // Automix plan 2.7: for the smart blends, which read each song's end and start.
-                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
-                        Icons.Rounded.Downloading, "settings_analyse_ahead")
-                }
-            },
             {
                 BentoBeside(
                     tall = { m -> BoostTile(audio, boostLevel, m) },
@@ -105,6 +96,25 @@ import kotlin.math.sin
                             modifier = Modifier.fillMaxWidth().testTag("settings_boost_level"))
                     }
                 }
+            })
+    }
+}
+
+/** Playback: how songs follow each other — blend/Automix, analyse ahead, silence skipping, and pause on mute (Phase S). */
+@Composable internal fun PlaybackSection(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
+    val audio = remember(context) { AudioBoostSettings(context) }
+    val crossfade = remember(context) { CrossfadeSettings.get(context) }
+    var length by remember(crossfade) { mutableFloatStateOf(crossfade.seconds.toFloat()) }
+    SettingsPage(model, bottom, string(R.string.settings_playback)) {
+        bentoRows(
+            { BlendTile(crossfade, length, { length = it }) },
+            {
+                // Automix plan 2.7: for the smart blends, which read each song's end and start.
+                AnimatedVisibility(crossfade.enabled && crossfade.mode != BlendMode.Crossfade, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    BentoToggle(string(R.string.analyse_ahead), crossfade.analyseAhead, crossfade::updateAnalyseAhead,
+                        Icons.Rounded.Downloading, "settings_analyse_ahead")
+                }
             },
             {
                 BentoPair(
@@ -114,11 +124,42 @@ import kotlin.math.sin
                         Icons.Rounded.ContentCut, "settings_skip_all_silence", m) })
             },
             {
-                BentoPair(
-                    { m -> BentoToggle(string(R.string.bluetooth_resume), audio.bluetoothResume, audio::updateBluetoothResume,
-                        Icons.Rounded.Bluetooth, "settings_bluetooth_resume", m) },
-                    { m -> BentoToggle(string(R.string.pause_on_mute), audio.pauseOnMute, audio::updatePauseOnMute,
-                        Icons.AutoMirrored.Rounded.VolumeOff, "settings_pause_on_mute", m) })
+                BentoToggle(string(R.string.pause_on_mute), audio.pauseOnMute, audio::updatePauseOnMute,
+                    Icons.AutoMirrored.Rounded.VolumeOff, "settings_pause_on_mute", Modifier.fillMaxWidth())
+            })
+    }
+}
+
+/** Devices: Wi-Fi sync with paired laptops (when shown), touch remote card, and Resume on Bluetooth (Phase S). */
+@Composable internal fun DevicesSection(model: ShellModel, bottom: androidx.compose.ui.unit.Dp) {
+    val context = LocalContext.current
+    val audio = remember(context) { AudioBoostSettings(context) }
+    val store = remember(context) { WifiSyncStore.get(context) }
+    val link = wifiSyncLink
+    val connected = link?.connected
+    SettingsPage(model, bottom, string(R.string.settings_devices)) {
+        bentoRows(
+            {
+                if (wifiSyncShown) {
+                    val laptops = remember(connected) { store.laptops() }
+                    val value = when {
+                        connected != null -> string(R.string.summary_device_linked, connected.name)
+                        laptops.isNotEmpty() -> string(R.string.summary_devices_paired, laptops.size)
+                        else -> string(R.string.wifi_sync_none_paired)
+                    }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSettings.tileGap)) {
+                        BentoLink(string(R.string.wifi_sync), Icons.Rounded.Lan, "settings_wifi_sync", Modifier.fillMaxWidth(),
+                            value = value, tint = Sky) { model.push(Route.Settings(SettingsSection.WifiSync)) }
+                        if (connected != null && (link.handler.laptopPlaying != null || link.remoteQueue.acceptedOnce)) {
+                            LaptopNowPlayingCard(connected, link.handler.laptopPlaying, link.remoteQueue.acceptedOnce,
+                                link::remote) { model.push(Route.Settings(SettingsSection.WifiSyncRemote)) }
+                        }
+                    }
+                }
+            },
+            {
+                BentoToggle(string(R.string.bluetooth_resume), audio.bluetoothResume, audio::updateBluetoothResume,
+                    Icons.Rounded.Bluetooth, "settings_bluetooth_resume", Modifier.fillMaxWidth())
             })
     }
 }

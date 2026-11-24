@@ -3,6 +3,7 @@
     <string name="app_name">Riff</string>
     <string name="debug_app_name">Riff Debug</string>
     <string name="stress_app_name">Riff Stress</string>
-    <string name="settings_keywords_sound">crossfade blend smart boost volume loudness equalizer phone sound silence</string>
+    <string name="settings_keywords_sound">boost volume loudness equalizer phone sound normalize</string>
+    <string name="settings_keywords_playback">crossfade blend smart playback silence mute pause transitions analyse</string>
     <string name="settings_keywords_look">glass frosted motion contrast haptics vibration transitions</string>
 </resources>

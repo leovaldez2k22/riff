@@ -96,11 +96,6 @@ private suspend fun buildReport(context: Context, io: CoroutineContext) = withCo
                 model.push(Route.Settings(SettingsSection.GlassGallery))
             }
         }
-        if (wifiSyncShown) item(key = "wifi_sync") {
-            SettingsLinkRow(string(R.string.wifi_sync), icon = Icons.Rounded.Lan, tag = "diagnostics_wifi_sync") {
-                model.push(Route.Settings(SettingsSection.WifiSync))
-            }
-        }
         item(key = "exits") {
             SettingsSection(string(R.string.last_exits)) {
                 val exits = data?.exits.orEmpty().asReversed()

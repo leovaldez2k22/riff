@@ -112,7 +112,8 @@ internal fun ShellScene(model: ShellModel, compact: Boolean, showChrome: Boolean
             Route.DeviceAudio -> OnDeviceScreen(model, totalBottomPadding, playback)
             Route.Downloads -> DownloadsScreen(model,totalBottomPadding,playback,onNotice)
             Route.Settings(SettingsSection.Main) -> SettingsScreen(model,totalBottomPadding,provider,collections,onNotice)
-            Route.Settings(SettingsSection.Sound), Route.Settings(SettingsSection.Look), Route.Settings(SettingsSection.Lyrics),
+            Route.Settings(SettingsSection.Sound), Route.Settings(SettingsSection.Playback), Route.Settings(SettingsSection.Devices),
+            Route.Settings(SettingsSection.Look), Route.Settings(SettingsSection.Lyrics),
             Route.Settings(SettingsSection.Downloads), Route.Settings(SettingsSection.Library), Route.Settings(SettingsSection.About),
             Route.Settings(SettingsSection.Moods) -> SettingsSectionScreen(model, (Route.plain(route) as Route.Settings).section, totalBottomPadding, onNotice)
             Route.Encore -> EncoreScreen(model,totalBottomPadding,provider,playback,onNotice)

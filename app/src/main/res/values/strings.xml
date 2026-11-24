@@ -959,6 +959,8 @@
     <plurals name="n_times"><item quantity="one">%1$d time</item><item quantity="other">%1$d times</item></plurals>
     <!-- F5: settings compartments -->
     <string name="settings_sound">Sound</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_devices">Devices</string>
     <string name="background">Background</string>
     <string name="background_wash">Artwork wash</string>
     <string name="background_glow">Dark glow</string>
@@ -1191,12 +1193,18 @@
     <string name="settings_eq_on">Equalizer on</string>
     <string name="summary_lyric_line_on">Line in the player</string>
     <string name="summary_lyric_line_off">Lyrics page only</string>
-    <string name="settings_keywords_sound">crossfade blend automix smart boost volume loudness equalizer silence bass</string>
+    <string name="settings_keywords_sound">boost volume loudness equalizer bass normalize</string>
+    <string name="settings_keywords_playback">crossfade blend automix smart beat playback silence mute pause transitions analyse</string>
+    <string name="settings_keywords_devices">devices bluetooth wifi sync laptop remote pair handoff</string>
     <string name="settings_keywords_look">glass frosted motion contrast haptics vibration transitions stats</string>
     <string name="settings_keywords_lyrics">lyrics lines blur karaoke player</string>
     <string name="settings_keywords_downloads">downloads data saver quality wifi mobile storage cache links offline</string>
-    <string name="settings_keywords_library">privacy history not interested widgets data</string>
+    <string name="settings_keywords_library">privacy history not interested widgets data scrobbling</string>
     <string name="settings_keywords_about">about version updates diagnostics new tips</string>
+    <string name="summary_device_linked">Linked to %1$s</string>
+    <string name="summary_devices_paired">%1$d paired</string>
+    <string name="summary_bluetooth_resume_on">Bluetooth resume on</string>
+    <string name="summary_bluetooth_resume_off">Bluetooth resume off</string>
     <string name="settings_preview">Preview</string>
     <string name="blend_between_songs">Between songs</string>
     <string name="blend_length_every_song">%1$d s, every song</string>
