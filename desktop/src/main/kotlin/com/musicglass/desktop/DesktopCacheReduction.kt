@@ -160,11 +160,14 @@ internal fun sweepPicks(
 internal fun cacheRank(lastTouchMs: Long, plays: Int): Long =
     lastTouchMs + plays.coerceIn(0, CACHE_PLAY_BONUS_MAX) * CACHE_PLAY_BONUS_MS
 
-/** Stage 4 (pick 9): load the whole song ahead only when Data saver is off and network is unmetered. */
-internal fun wholeSongAllowed(dataSaver: Boolean, metered: Boolean): Boolean = !dataSaver && !metered
+/**
+ * Stage 4 / Phase 15.18 (phone Phase 1b, owner 24 Nov 2026): whole-song loading runs on metered networks too;
+ * only Data saver limits ahead-loading to one minute (`DATA_SAVER_AHEAD_MS`). Reverses Task 13.6 pick 9's metered gate.
+ */
+internal fun wholeSongAllowed(dataSaver: Boolean, metered: Boolean = false): Boolean = !dataSaver
 
-/** Stage 4: ahead-loading limit for `HttpRangeByteSource` (null = whole song; 60 s on Data saver or metered). */
-internal fun desktopAheadLimitMs(dataSaver: Boolean, metered: Boolean): Long? =
+/** Stage 4 / Phase 15.18: ahead-loading limit for `HttpRangeByteSource` (null = whole song; 60 s only on Data saver). */
+internal fun desktopAheadLimitMs(dataSaver: Boolean, metered: Boolean = false): Long? =
     if (wholeSongAllowed(dataSaver, metered)) null else DATA_SAVER_AHEAD_MS
 
 /** Stage 4b: long-song piece reading & background whole-song fetch eligibility (no 15-min limit). */

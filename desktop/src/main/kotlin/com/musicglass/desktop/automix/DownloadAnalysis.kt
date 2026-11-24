@@ -15,10 +15,11 @@ internal class DownloadAnalysis(
     private val powerSave: () -> Boolean = ::windowsPowerSave,
     private val onMainsPower: () -> Boolean = ::windowsOnMainsPower,
     private val structureEnabled: () -> Boolean = { true },
-    private val owner: DesktopAutomixAnalysis = DesktopAutomixAnalysis(directory),
+    private val analyseAhead: () -> Boolean = { true },
+    private val owner: DesktopAutomixAnalysis = DesktopAutomixAnalysis(directory, analyseAhead = analyseAhead),
 ) : AutoCloseable {
     fun completed(track: TrackRecord, input: () -> DownloadExportLease) {
-        if (track.isEpisode || track.isLive || track.isVideo || powerSave()) return
+        if (!analyseAhead() || track.isEpisode || track.isLive || track.isVideo || powerSave()) return
         val (mode, silence) = policy(); val smart = mode != BlendMode.Crossfade
         if (!smart && !silence) return
         val doStructure = mode == BlendMode.Automix && structureEnabled() && onMainsPower()
@@ -30,7 +31,7 @@ internal class DownloadAnalysis(
                 val lease = input()
                 AnalysisFileLease.borrowed(lease.file) { lease.close() }
             },
-            allowed = { val p = policy(); !powerSave() && p.first == mode && p.second == silence },
+            allowed = { val p = policy(); analyseAhead() && !powerSave() && p.first == mode && p.second == silence },
         )
     }
 
