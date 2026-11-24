@@ -85,6 +85,7 @@ FIXTURE_CLASSES = [f"{PACKAGE}.{name}" for name in (
 EMULATOR_CLASSES = {f"{PACKAGE}.DownloadTimeLimitDeviceTest": 35, f"{PACKAGE}.SignInScreensDeviceTest": 31}
 # Device tests kept out of both lists, each with its reason (Q18-044: a new class must be placed on purpose).
 OUTSIDE_THE_LANES = {
+    "RingtoneDeviceTest": "Phase 0 MediaStore ringtone insert/readback/MediaPlayer check on API 33+ emulator",
     "WifiSyncDeviceTest": "standalone side-by-side Keystore, WebSocket and store loopback check with its own report",
     "KyantSurfacesDeviceTest": "owner-reviewed screenshot gallery of glass surfaces",
     "ShellLookDeviceTest": "owner-reviewed screenshot gallery of shell and Settings",

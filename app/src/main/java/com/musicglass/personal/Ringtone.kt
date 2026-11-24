@@ -147,7 +147,8 @@ private fun audioTrackMime(source: File): String? {
         extractor.setDataSource(source.absolutePath)
         (0 until extractor.trackCount).map { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty() }
             .firstOrNull { it.startsWith("audio/") }
-    } catch (_: Exception) { null } finally { extractor.release() }
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { null } finally { extractor.release() }
 }
 
 private fun remuxWithMediaMuxer(source: File, output: File, cut: RingtoneCut?, formatCode: Int) {

@@ -343,11 +343,12 @@ internal object RiffMixes {
 
 /** Riff+'s Appearance page (feature 21): the chosen icon's ring and the colour swatches. */
 internal object RiffAppearance {
-    val iconRing = 2.dp
-    val iconCorner = 18.dp
-    val swatch = 36.dp
-    val swatchRing = 3.dp
+    val iconRing = 2.dp; val iconCorner = 18.dp; val swatch = 36.dp; val swatchRing = 3.dp
+    val wheel = 164.dp; val wheelThumb = 12.dp; val wheelThumbStroke = 3.dp
+    val tileIcon = 44.dp; val tileDot = 10.dp; val liveIcon = 64.dp
 }
+/** Phase 2.4 (Riff+): ringtone waveform picker bar. */
+internal object RiffRingtone { val waveformHeight = 64.dp; val barGap = 2.dp; val handleWidth = 4.dp }
 
 /** Riff+'s DJ order (feature 18): the preview of the new order scrolls past this height. */
 internal object RiffDjOrder {
