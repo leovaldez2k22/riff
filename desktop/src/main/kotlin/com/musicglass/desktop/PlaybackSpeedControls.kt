@@ -26,7 +26,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
         PitchControls(state.currentTrack,effectivePitchSteps(state)){}
         return
     }
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         RiffText("Playback speed · ${speedLabel(draft)}", style=RiffText.rowTitle, color=RiffColors.white)
         CanonicalEqAxis(draft,.5f,2f,false,"Playback speed",{(it*20).roundToInt()/20f}){draft=it}
         val speeds=listOf(.75f,1f,1.25f,1.5f,2f)
@@ -55,12 +55,17 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun PitchControls(song:SongItem,steps:Int,choose:(Int)->Unit){
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
         RiffText("Pitch (Key) · ${pitchLabel(steps)} semitones",style=RiffText.rowTitle,color=RiffColors.white)
         val unavailable=pitchUnavailable(song)
         if(unavailable!=null){RiffText(unavailable,style=RiffText.subtitle,color=RiffColors.muted);return@Column}
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
+        FlowRow(
+            modifier=Modifier.fillMaxWidth(),
+            horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight),
+            verticalArrangement=Arrangement.spacedBy(RiffSpace.tight),
+        ){
             PitchAction("Lower pitch",enabled=steps>PITCH_MIN_STEPS){choose((steps-1).coerceAtLeast(PITCH_MIN_STEPS))}
             PitchAction("Raise pitch",enabled=steps<PITCH_MAX_STEPS){choose((steps+1).coerceAtMost(PITCH_MAX_STEPS))}
             PitchAction("Reset pitch",enabled=steps!=0){choose(0)}

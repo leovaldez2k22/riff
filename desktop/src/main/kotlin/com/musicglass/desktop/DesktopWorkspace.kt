@@ -188,9 +188,10 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
 
                 Box(Modifier.fillMaxSize().padding(start=clearance,top=RiffDesktop.titleBarHeight)) {
                     BlendStage(hostSnapshot.blend,host::dispatch)
-                    if(hostSnapshot.backgroundPanelOpen)AboutSongOverlay(hostSnapshot.backgroundTrack?:hostSnapshot.asPresented().currentTrack,host::dispatch)
+                    val playerCoversStage = hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main
+                    if(!playerCoversStage && hostSnapshot.backgroundPanelOpen)AboutSongOverlay(hostSnapshot.backgroundTrack?:hostSnapshot.asPresented().currentTrack,host::dispatch)
                     M4aExportOverlay(hostSnapshot.m4aExport,host::dispatch)
-                    SingOverlay(hostSnapshot.sing){host.dispatch(DesktopCommand.Sing(it,hostSnapshot.accountToken,hostSnapshot.sing.key))}
+                    if(!playerCoversStage)SingOverlay(hostSnapshot.sing){host.dispatch(DesktopCommand.Sing(it,hostSnapshot.accountToken,hostSnapshot.sing.key))}
                     AccountWriteOverlay(hostSnapshot.accountWrite,host::dispatch)
                 }
             }

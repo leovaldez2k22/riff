@@ -96,7 +96,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
     val owner by host.accounts.token.collectAsState()
     var clearing by remember(owner){mutableStateOf(false)}
     if(clearing)RiffGlassDialog("Clear history and Encore on this PC?",
-        "This removes this profile’s listening history and Encore statistics from this PC. Your songs and playlists stay available.",
+        "This removes this profileï¿½s listening history and Encore statistics from this PC. Your songs and playlists stay available.",
         "Clear history",style=DialogStyle.Destructive,
         onConfirm={clearing=false;if(host.accounts.isCurrent(owner))host.dispatch(DesktopCommand.ClearHistory)},
         onDismiss={clearing=false})
@@ -135,24 +135,37 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 @Composable internal fun SleepTimerTools(remote: Boolean = false){
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
-    var fade by remember{mutableLongStateOf(15000)}
-    Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
-        RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
-        if (state.sleep.mode == SleepMode.Deadline) {
-            val left = ((state.sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
-            RiffText("$left min left", style=RiffText.body, color=RiffColors.white)
+    var fade by remember{mutableLongStateOf(state.sleep.fadeMs.takeIf{it>=0L}?:15000L)}
+    Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween){
+            Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
+                RiffText("SLEEP TIMER", style=RiffText.subtitle, color=RiffColors.muted)
+                if (state.sleep.mode == SleepMode.Deadline) {
+                    val left = ((state.sleep.deadlineMs - System.currentTimeMillis()).coerceAtLeast(0) + 59999) / 60000
+                    RiffText("$left min left", style=RiffText.rowTitle, color=RiffColors.white)
+                }
+                RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(state.sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
+            }
+            RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet,enabled=state.sleep.mode!=SleepMode.Off)
         }
-        RiffText(when(state.sleep.mode){SleepMode.Off->"Off";SleepMode.Deadline->"Stops at ${java.time.Instant.ofEpochMilli(state.sleep.deadlineMs).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withNano(0)}";SleepMode.Tracks->"${counted(state.sleep.songsLeft, "song")} left";SleepMode.Queue->"Stops at the end of this queue"}, style=RiffText.subtitle, color=RiffColors.muted)
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
-            RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet)
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            RiffText("By time", style=RiffText.subtitle, color=RiffColors.muted)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+                for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
+            }
         }
-        if (!remote) Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"${counted(count, "song")}",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
-            RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
+        if (!remote) Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            RiffText("By songs", style=RiffText.subtitle, color=RiffColors.muted)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+                for(count in listOf(1,2,3,5))RiffButton(if(count==1)"This song"else"${counted(count, "song")}",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Tracks,songsLeft=count,fadeMs=fade)))})
+                RiffButton("Queue end",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Queue,fadeMs=fade)))})
+            }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
-            for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(state.sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(state.sleep.copy(fadeMs=fade)))})
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            RiffText("Fade out", style=RiffText.subtitle, color=RiffColors.muted)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+                for(seconds in listOf(0,5,15,30,60))RiffChip("Fade ${seconds}s",fade==seconds*1000L,{fade=seconds*1000L;if(state.sleep.mode!=SleepMode.Off)host.dispatch(DesktopCommand.SetSleepTimer(state.sleep.copy(fadeMs=fade)))})
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.musicglass.desktop
 
 import androidx.compose.animation.AnimatedContent
@@ -18,10 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,22 +61,45 @@ internal fun MiniPlayerContent(
     val positionMs by position
     val motion = LocalMotionPolicy.current
     val tone by rememberArtworkTone(currentTrack)
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(
-        listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink))).miniSurfaceInput(onRestoreMain)) {
+    val miniBackdrop = rememberRiffBackdrop()
+    val host = LocalDesktopHost.current
+    val menuDispatch: HostCommandSink = { cmd -> host?.dispatch(cmd) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    CompositionLocalProvider(
+        LocalRiffBackdrop provides miniBackdrop,
+        LocalPageBackdrop provides miniBackdrop,
+    ) {
+    Box(modifier.fillMaxSize().miniSurfaceInput(onRestoreMain)) {
+        Box(Modifier.matchParentSize().kyantBackdropSource(miniBackdrop)
+            .background(Brush.verticalGradient(listOf(tone, tone.darker(RiffMini.shelf), RiffMini.ink))))
         LocalWindowDragArea.current?.invoke(Modifier.matchParentSize())
-        AnimatedContent(targetState = isExpanded,
-            transitionSpec = {
-                fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
-                    fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
-            }, label = "mini layout") { expanded ->
-            if (expanded) MiniExpanded(currentTrack, isPlaying, position, positionMs, tone, isAlwaysOnTop,
-                isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
-                onRestoreMain, onToggleLike)
-            else MiniCompact(currentTrack, isPlaying, positionMs, tone, isAlwaysOnTop, isSaved,
-                onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
-                onToggleLike)
+        Box(Modifier.matchParentSize().kyantPageSource(miniBackdrop)) {
+            AnimatedContent(targetState = isExpanded,
+                transitionSpec = {
+                    fadeIn(GlassMotion.timed(GlassMotion.screenMs, motion)) togetherWith
+                        fadeOut(GlassMotion.exit(GlassMotion.screenMs, motion))
+                }, label = "mini layout") { expanded ->
+                if (expanded) MiniExpanded(currentTrack, isPlaying, position, positionMs, tone, isAlwaysOnTop,
+                    isSaved, onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand,
+                    onRestoreMain, onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
+                else MiniCompact(currentTrack, isPlaying, positionMs, tone, isAlwaysOnTop, isSaved,
+                    onTogglePlay, onNext, onPrevious, onSeek, onToggleAlwaysOnTop, onToggleExpand, onRestoreMain,
+                    onToggleLike, onOpenMenu = { anchor -> menuAnchor = anchor; menuOpen = true })
+            }
+            MiniTopSeek(positionMs, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
         }
-        MiniTopSeek(positionMs, currentTrack.durationMs, onSeek, Modifier.align(Alignment.TopCenter))
+        PlayerSongMenuOverlay(
+            song = currentTrack,
+            menuOpen = menuOpen,
+            menuAnchor = menuAnchor,
+            onDismissMenu = { menuOpen = false },
+            dispatch = menuDispatch,
+            placement = PopupPlacement.Below,
+            clearPlayerBar = false,
+            onNavigateAway = onRestoreMain,
+        )
+    }
     }
 }
 
@@ -78,14 +108,21 @@ private fun MiniCompact(
     currentTrack: SongItem, isPlaying: Boolean, positionMs: Long, tone: Color, pinned: Boolean, saved: Boolean,
     onTogglePlay: () -> Unit, onNext: () -> Unit, onPrevious: () -> Unit, onSeek: (Long) -> Unit,
     onTogglePin: () -> Unit, onToggleExpand: () -> Unit, onRestore: () -> Unit, onToggleLike: () -> Unit,
+    onOpenMenu: (Rect?) -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
+    var artBounds by remember { mutableStateOf<Rect?>(null) }
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(RiffMini.pad), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))) {
-                RiffSongContextMenu(currentTrack) {
-                    Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
-                }
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))
+                .onGloballyPositioned { artBounds = it.boundsInWindow() }
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed && currentTrack.id.isNotBlank()) {
+                        onOpenMenu(artBounds)
+                        event.changes.forEach { it.consume() }
+                    }
+                }) {
+                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                     listOf(Color.Transparent, Color.Transparent, tone), startX = 0f)))
             }
@@ -125,19 +162,25 @@ private fun MiniExpanded(
     currentTrack: SongItem, isPlaying: Boolean, position: State<Long>, positionMs: Long,
     tone: Color, pinned: Boolean, saved: Boolean, onTogglePlay: () -> Unit, onNext: () -> Unit,
     onPrevious: () -> Unit, onSeek: (Long) -> Unit, onTogglePin: () -> Unit, onToggleExpand: () -> Unit,
-    onRestore: () -> Unit, onToggleLike: () -> Unit,
+    onRestore: () -> Unit, onToggleLike: () -> Unit, onOpenMenu: (Rect?) -> Unit,
 ) {
     // Overnight wireframe, 22 November 2026: the window's top edge cut the cover off, and the window buttons sat on it.
     // The cover now sits whole beside the song and artist, with the window buttons in that row; the times sit over the
     // controls (the window's top edge stays the seek strip).
     val motion = LocalMotionPolicy.current
+    var artBounds by remember { mutableStateOf<Rect?>(null) }
     Column(Modifier.fillMaxSize().padding(start = RiffMini.pad, end = RiffMini.pad, bottom = RiffMini.pad,
         top = RiffMini.topPad + RiffMini.resizeEdge + RiffMini.topSeekTouch)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))) {
-                RiffSongContextMenu(currentTrack) {
-                    Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
-                }
+            Box(Modifier.size(RiffMini.artwork).clip(RoundedCornerShape(RiffMini.artworkCorner))
+                .onGloballyPositioned { artBounds = it.boundsInWindow() }
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed && currentTrack.id.isNotBlank()) {
+                        onOpenMenu(artBounds)
+                        event.changes.forEach { it.consume() }
+                    }
+                }) {
+                Box(Modifier.fillMaxSize().trackArtwork(currentTrack, 512))
             }
             Spacer(Modifier.width(RiffMini.pad))
             Column(Modifier.weight(1f)) {

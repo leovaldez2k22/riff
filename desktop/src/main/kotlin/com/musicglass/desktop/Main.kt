@@ -397,16 +397,26 @@ fun main(rawArgs: Array<String>) {
                             rememberPausedFor(hostSnapshot.playWhenReady),ShownGlassQuality),
                         ShellBackground.of(hostSnapshot.shellBackground)) {
                     Box(Modifier.fillMaxSize()) {
+                        val fullPlayerBackdrop = rememberRiffBackdrop()
                         // R4.5: the workspace fills the window from its top edge; the bar and its gradient float over it.
                         // R4.8: the full player is an overlay inside this host, below the gradient and the caption buttons.
                         CompositionLocalProvider(LocalWindowDragArea provides { m -> WindowDraggableArea(m) { Box(Modifier.fillMaxSize()) } }) {
-                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch) {
+                        RiffPlayerHost(hostSnapshot, playbackPosition, host::dispatch, overlayBackdrop = fullPlayerBackdrop) {
                         Column(Modifier.fillMaxSize()) {
                             // PLAN.md Task 3.4: the workspace is its own composable, so offscreen tests can compose it without a window.
                             DesktopWorkspace(host, hostSnapshot, playbackPosition, constraints, searchFocusRequester, searchFocusGeneration)
                         }
                         }
                         }
+                        val activeBackdrop = if (hostSnapshot.playerOpen && hostSnapshot.windowMode == WindowMode.Main) {
+                            fullPlayerBackdrop
+                        } else {
+                            LocalRiffBackdrop.current
+                        }
+                        CompositionLocalProvider(
+                            LocalRiffBackdrop provides activeBackdrop,
+                            LocalPageBackdrop provides activeBackdrop,
+                        ) {
                         // G5: the always-black gradient and title bar belong to the main window only; the mini-player
                         // fills its own window with the song's tone, so no black band or caption bar sits over it.
                         if (hostSnapshot.windowMode == WindowMode.Main) {
@@ -470,6 +480,7 @@ fun main(rawArgs: Array<String>) {
                             onDismiss = { host.dispatch(DesktopCommand.DismissNotification()) },
                             modifier = Modifier.align(Alignment.BottomCenter).padding(
                                 bottom = noticeClearance(hostSnapshot.replayTarget()?.positionMs, hostSnapshot.windowMode == WindowMode.Main) + RiffDesktop.rowInset))
+                        }
                     }
                     }
                     }

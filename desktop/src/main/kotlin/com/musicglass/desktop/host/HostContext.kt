@@ -485,7 +485,15 @@ internal class HostContext(
                     }
                 }
             }
-            if(enableDataLayer)wifiSync.startIfEnabled()
+            if(enableDataLayer){
+                wifiSync.startIfEnabled()
+                scope.launch(Dispatchers.IO){
+                    while(snapshot.running){
+                        kotlinx.coroutines.delay(15_000L)
+                        if(wifiSync.phones.isEnabled())runCatching{wifiSync.refreshNetworkBinding()}
+                    }
+                }
+            }
             musicSessions.quiesce={musicCatalog.close();syncWorkerMusic(clear=true);enqueue{
                 if(snapshot.queueEntries.any{it.song.scope.startsWith("account_")&&it.song.playbackSource.startsWith("youtube:")}){
                     engineView=engineView.copy(engine=EngineQueue.Cold);sentSources=emptyMap();mutableState.value=snapshot.copy(isPlaying=false,playWhenReady=false)

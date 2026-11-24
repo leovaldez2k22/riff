@@ -73,6 +73,12 @@ internal fun WifiSyncStage(
     var copyChoices by remember { mutableStateOf(CopiedSettings.names) }
     var nowMs by remember { mutableLongStateOf(nowProvider()) }
 
+    LaunchedEffect(state.enabled) {
+        if (state.enabled) {
+            dispatch(DesktopCommand.WifiSync(WifiSyncAction.RefreshNetwork))
+        }
+    }
+
     LaunchedEffect(state.pairingCode, state.pairingExpiresAtMs) {
         val expires = state.pairingExpiresAtMs
         if (state.pairingCode != null && expires != null) {

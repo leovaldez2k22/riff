@@ -144,6 +144,7 @@ internal fun RiffFullPlayer(
     onLike: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onMiniPlayer: () -> Unit,
     modifier: Modifier = Modifier, panel: PlayerPanel = PlayerPanel.Controls, onPanel: (PlayerPanel) -> Unit = {},
     partnerPosition: State<Long> = remember { mutableStateOf(0L) },
+    overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
 ) {
     if (state.track.id.isBlank()) return
     // Owner, 22 November 2026: the format line says what is playing, as on the phone. The engine knows it a moment
@@ -169,18 +170,19 @@ internal fun RiffFullPlayer(
     var square by remember { mutableStateOf(Rect.Zero) }
     var menuOpen by remember { mutableStateOf(false) }
     var menuAnchor by remember { mutableStateOf(Rect.Zero) }
-    var sheet by remember { mutableStateOf<String?>(null) }
     var addingTo by remember { mutableStateOf(false) }
-    val copyLink = rememberSongLinkCopy(dispatch)
-    // Owner fix 4: the player is its own backdrop source, so its Pill glass bends the player's colour and artwork.
-    val overlayBackdrop = rememberRiffBackdrop()
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    CompositionLocalProvider(LocalPageTint provides tone) {
+    // Owner fix 4 + 24 Nov 2026: the player provides its own backdrop for the ENTIRE overlay — including popups,
+    // menus, tool dialogs, and glass controls inside them — so nothing over Full Player ever bends the Home screen.
+    CompositionLocalProvider(
+        LocalPageTint provides tone,
+        LocalRiffBackdrop provides overlayBackdrop,
+        LocalPageBackdrop provides overlayBackdrop,
+    ) {
         Box(modifier.fillMaxSize().blockInputBehind().onPreviewKeyEvent { event ->
             if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) { onClose(); true } else false
         }.focusRequester(focus).focusable()) {
-            CompositionLocalProvider(LocalRiffBackdrop provides overlayBackdrop) {
             BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { rootOrigin = it.boundsInWindow().topLeft }) {
                 val coverWidth = playerCoverWidth(maxWidth.value, maxHeight.value)?.let { androidx.compose.ui.unit.Dp(it) }
                 val stacked = coverWidth == null
@@ -218,6 +220,9 @@ internal fun RiffFullPlayer(
                      .then(if (stacked) Modifier else Modifier.playerArtworkEdgeFade())
                      .paintTrackArtwork(artwork, coverOpacity, tone))
                 }
+                // Record the player's foreground (turntable, controls, lyrics, queue) into overlayBackdrop.page
+                // so glass popups opened over the full player refract both the artwork and the live player UI.
+                Box(Modifier.matchParentSize().kyantPageSource(overlayBackdrop)) {
                 // The ⌄ close button, under the title-bar gradient. The glass is a child behind the glyph, so the face is
                 // never inside the layer the lens bends.
                 Box(Modifier.offset { IntOffset(with(density) { RiffSpace.screenEdge.toPx() }.roundToInt(),
@@ -261,118 +266,175 @@ internal fun RiffFullPlayer(
                         }
                     }
                 }
-            }
-            }
-            if (menuOpen) {
-                val song = state.track
-                val host = LocalDesktopHost.current
-                val hostSnapshot = host?.state?.collectAsState()?.value
-                val videoId = publicSongId(song)
-                val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
-                val isDownloaded = hostSnapshot?.downloads?.any {
-                    it.job.state == com.musicglass.data.DownloadState.Complete &&
-                        it.job.scope == downloadKey.first && it.job.trackId == downloadKey.second
-                } == true && hostSnapshot.pendingDownloadRemoval != downloadKey
-                val connectedPhones = if (state.remoteName == null && song.toSyncSong() != null) {
-                    hostSnapshot?.wifiSync?.pairedPhones.orEmpty().filter { it.id in hostSnapshot?.wifiSync?.connectedPhoneIds.orEmpty() }
-                } else emptyList()
-                val pinCard = videoId?.let { id ->
-                    ProviderHomeCard(song.title, song.artist, song.artworkUrl, videoId = id, kind = CatalogKind.Song,
-                        artistId = song.artistId, albumId = song.albumId, album = song.album,
-                        durationMs = song.durationMs.takeIf { it > 0 })
                 }
-                val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
-                val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
-                    hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
-                RiffGlassPopup(expanded = true, onDismissRequest = { menuOpen = false }, anchor = menuAnchor,
-                    placement = PopupPlacement.End, paneTitle = "Song options") {
-                    if (canDownloadSong(song)) {
-                        if (isDownloaded) {
-                            RiffGlassMenuRow("Remove download", RiffIcons.Download) {
-                                menuOpen = false; dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
-                            }
-                            if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
-                                RiffGlassMenuRow("Export as M4A", RiffIcons.Download) {
-                                    menuOpen = false; dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
-                                }
-                            }
-                        } else {
-                            RiffGlassMenuRow("Download song", RiffIcons.Download) {
-                                menuOpen = false; dispatch(DesktopCommand.DownloadTrack(song))
-                            }
+            }
+            PlayerSongMenuOverlay(
+                song = state.track,
+                menuOpen = menuOpen,
+                menuAnchor = menuAnchor,
+                onDismissMenu = { menuOpen = false },
+                dispatch = dispatch,
+                remoteName = state.remoteName,
+                sleepText = state.sleepText,
+                showStatsForNerds = state.showStatsForNerds,
+                placement = PopupPlacement.End,
+                clearPlayerBar = false,
+                onNavigateAway = onClose,
+                externalAddingTo = addingTo,
+                onDismissExternalAddingTo = { addingTo = false },
+            )
+        }
+    }
+}
+
+/**
+ * Shared song-options popup and playback tool dialogs used identically by the Full Player, bottom PlayerBar,
+ * and floating MiniPlayer (owner, 24 November 2026). Compact rows keep all actions visible without scrolling.
+ */
+@Composable
+internal fun PlayerSongMenuOverlay(
+    song: SongItem,
+    menuOpen: Boolean,
+    menuAnchor: Rect?,
+    onDismissMenu: () -> Unit,
+    dispatch: HostCommandSink,
+    remoteName: String? = null,
+    sleepText: String? = null,
+    showStatsForNerds: Boolean = true,
+    placement: PopupPlacement = PopupPlacement.End,
+    clearPlayerBar: Boolean = true,
+    onNavigateAway: () -> Unit = {},
+    externalAddingTo: Boolean = false,
+    onDismissExternalAddingTo: () -> Unit = {},
+) {
+    var sheet by remember { mutableStateOf<String?>(null) }
+    var menuAddingTo by remember { mutableStateOf(false) }
+    val copyLink = rememberSongLinkCopy(dispatch)
+    val host = LocalDesktopHost.current
+    val hostSnapshot = host?.state?.collectAsState()?.value
+    val effectiveSleepText = sleepText ?: hostSnapshot?.let { sleepRemainingLabel(it.sleep) }
+    val effectiveShowStats = if (hostSnapshot != null) hostSnapshot.showStatsForNerds else showStatsForNerds
+    if (menuOpen) {
+        val videoId = publicSongId(song)
+        val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
+        val isDownloaded = hostSnapshot?.downloads?.any {
+            it.job.state == com.musicglass.data.DownloadState.Complete &&
+                it.job.scope == downloadKey.first && it.job.trackId == downloadKey.second
+        } == true && hostSnapshot.pendingDownloadRemoval != downloadKey
+        val connectedPhones = if (remoteName == null && song.toSyncSong() != null) {
+            hostSnapshot?.wifiSync?.pairedPhones.orEmpty().filter { it.id in hostSnapshot?.wifiSync?.connectedPhoneIds.orEmpty() }
+        } else emptyList()
+        val pinCard = videoId?.let { id ->
+            ProviderHomeCard(song.title, song.artist, song.artworkUrl, videoId = id, kind = CatalogKind.Song,
+                artistId = song.artistId, albumId = song.albumId, album = song.album,
+                durationMs = song.durationMs.takeIf { it > 0 })
+        }
+        val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
+        val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
+            hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
+        RiffGlassPopup(expanded = true, onDismissRequest = onDismissMenu, anchor = menuAnchor,
+            placement = placement, clearPlayerBar = clearPlayerBar, paneTitle = "Song options") {
+            if (canDownloadSong(song)) {
+                if (isDownloaded) {
+                    RiffGlassMenuRow("Remove download", RiffIcons.Download, compact = true) {
+                        onDismissMenu(); dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
+                    }
+                    if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
+                        RiffGlassMenuRow("Export as M4A", RiffIcons.Download, compact = true) {
+                            onDismissMenu(); dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
                         }
                     }
-                    connectedPhones.forEach { phone ->
-                        RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone) {
-                            menuOpen = false; dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
-                        }
-                    }
-                    RiffMenuGroupLabel("Playback tools")
-                    RiffGlassMenuRow(if (state.sleepText != null) "Sleep timer · ${state.sleepText}" else "Sleep timer",
-                        RiffIcons.Timer) { menuOpen = false; sheet = "sleep" }
-                    if (state.remoteName == null) {
-                        RiffGlassMenuRow("Playback speed", RiffIcons.Play) { menuOpen = false; sheet = "speed" }
-                        RiffGlassMenuRow("Sing", RiffIcons.Sing) { menuOpen = false; dispatch(DesktopCommand.OpenSing) }
-                        RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq) { menuOpen = false; sheet = "eq" }
-                    }
-                    RiffMenuGroupLabel("This song")
-                    RiffGlassMenuRow("Add to playlist", RiffIcons.Add) { menuOpen = false; addingTo = true }
-                    RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank()) {
-                        menuOpen = false; onClose()
-                        dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
-                    }
-                    RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank()) {
-                        menuOpen = false; onClose()
-                        dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
-                    }
-                    RiffGlassMenuRow("About this song", RiffIcons.Open) {
-                        menuOpen = false; sheet = "about"
-                    }
-                    RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
-                        enabled = videoId != null) {
-                        menuOpen = false
-                        videoId?.let { id ->
-                            songShareText(song.title, song.artist, id, false)?.let(copyLink)
-                        }
-                    }
-                    if (videoId != null) {
-                        RiffGlassMenuRow("Copy song.link", RiffIcons.Share) {
-                            menuOpen = false
-                            songShareText(song.title, song.artist, videoId, true)?.let(copyLink)
-                        }
-                    }
-                    if (state.remoteName == null && state.showStatsForNerds) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
-                        menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
-                    }
-                    if (pinCard != null) {
-                        RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
-                            if (isPinned) RiffIcons.StarFilled else RiffIcons.Star) {
-                            menuOpen = false; dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
-                        }
-                    }
-                    neverPlays.forEach { action ->
-                        RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle) {
-                            menuOpen = false; action.run()
-                        }
+                } else {
+                    RiffGlassMenuRow("Download song", RiffIcons.Download, compact = true) {
+                        onDismissMenu(); dispatch(DesktopCommand.DownloadTrack(song))
                     }
                 }
             }
-            if (addingTo) PlaylistChooser(state.track, onDismiss = { addingTo = false }, dispatch = dispatch)
-            sheet?.let { which ->
-                val title = when (which) { "sleep" -> "Sleep timer"; "speed" -> "Playback speed"; "eq" -> "Equalizer"; "about" -> "About this song"; "stats" -> "Stats for nerds"; else -> "Player" }
-                RiffGlassPopup(expanded = true, onDismissRequest = { sheet = null }, anchor = null, veil = true,
-                    paneTitle = title) {
-                    when (which) {
-                        "sleep" -> SleepTimerTools(remote = state.remoteName != null)
-                        "speed" -> PlaybackSpeedControls()
-                        "eq" -> CanonicalEqualizerPanel()
-                        "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)){SongBackgroundPanel(state.track)}
-                        "stats" -> {
-                            val current=LocalDesktopHost.current?.state?.collectAsState()?.value
-                            if(current!=null)Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)){
-                                DiagnosticsStage(current.diagnostics,current.diagnosticsStatus,dispatch)
-                            }
-                        }
+            connectedPhones.forEach { phone ->
+                RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone, compact = true) {
+                    onDismissMenu(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
+                }
+            }
+            RiffMenuGroupLabel("Playback tools", compact = true)
+            RiffGlassMenuRow(if (effectiveSleepText != null) "Sleep timer · $effectiveSleepText" else "Sleep timer",
+                RiffIcons.Timer, compact = true) { onDismissMenu(); sheet = "sleep" }
+            if (remoteName == null) {
+                RiffGlassMenuRow("Playback speed", RiffIcons.Play, compact = true) { onDismissMenu(); sheet = "speed" }
+                RiffGlassMenuRow("Sing", RiffIcons.Sing, compact = true) { onDismissMenu(); dispatch(DesktopCommand.OpenSing) }
+                RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq, compact = true) { onDismissMenu(); sheet = "eq" }
+            }
+            RiffMenuGroupLabel("This song", compact = true)
+            RiffGlassMenuRow("Add to playlist", RiffIcons.Add, compact = true) { onDismissMenu(); menuAddingTo = true }
+            RiffGlassMenuRow("View artist", RiffIcons.Podcasts, enabled = song.artist.isNotBlank(), compact = true) {
+                onDismissMenu(); onNavigateAway()
+                dispatch(DesktopCommand.OpenArtistDetail(song.artistId ?: "artist:${song.artist}"))
+            }
+            RiffGlassMenuRow("View album", RiffIcons.Library, enabled = song.album.isNotBlank(), compact = true) {
+                onDismissMenu(); onNavigateAway()
+                dispatch(DesktopCommand.OpenAlbumDetail(song.albumId ?: "album:${song.album}:${song.artist}"))
+            }
+            RiffGlassMenuRow("About this song", RiffIcons.Open, compact = true) {
+                onDismissMenu(); sheet = "about"
+            }
+            RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
+                enabled = videoId != null, compact = true) {
+                onDismissMenu()
+                videoId?.let { id ->
+                    songShareText(song.title, song.artist, id, false)?.let(copyLink)
+                }
+            }
+            if (remoteName == null && effectiveShowStats) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info, compact = true) {
+                onDismissMenu(); sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
+            }
+            if (pinCard != null) {
+                RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
+                    if (isPinned) RiffIcons.StarFilled else RiffIcons.Star, compact = true) {
+                    onDismissMenu(); dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
+                }
+            }
+            neverPlays.forEach { action ->
+                RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle, compact = true) {
+                    onDismissMenu(); action.run()
+                }
+            }
+        }
+    }
+    if (menuAddingTo || externalAddingTo) {
+        PlaylistChooser(song, onDismiss = { menuAddingTo = false; onDismissExternalAddingTo() }, dispatch = dispatch)
+    }
+    sheet?.let { which ->
+        val title = when (which) {
+            "sleep" -> "Sleep timer"
+            "speed" -> "Playback speed"
+            "eq" -> "Equalizer"
+            "about" -> "About this song"
+            "stats" -> "Stats for nerds"
+            else -> "Player"
+        }
+        val dialogWidth = when (which) {
+            "sleep", "speed" -> RiffToolDialog.compactWidth
+            "eq" -> RiffToolDialog.equalizerWidth
+            else -> RiffToolDialog.wideWidth
+        }
+        RiffGlassPopup(expanded = true, onDismissRequest = { sheet = null }, anchor = null, veil = true,
+            width = dialogWidth, paneTitle = title) {
+            when (which) {
+                "sleep" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+                    SleepTimerTools(remote = remoteName != null)
+                }
+                "speed" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+                    PlaybackSpeedControls()
+                }
+                "eq" -> Box(Modifier.fillMaxWidth().padding(horizontal = RiffSpace.screenEdge, vertical = RiffSpace.item)) {
+                    CanonicalEqualizerPanel()
+                }
+                "about" -> Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight).padding(RiffSpace.block)) {
+                    SongBackgroundPanel(song)
+                }
+                "stats" -> {
+                    val current = LocalDesktopHost.current?.state?.collectAsState()?.value
+                    if (current != null) Box(Modifier.fillMaxWidth().height(RiffDesktop.dialogMaximumHeight)) {
+                        DiagnosticsStage(current.diagnostics, current.diagnosticsStatus, dispatch)
                     }
                 }
             }
@@ -850,9 +912,13 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
 }
 
 @Composable
-private fun RiffMenuGroupLabel(text: String) {
+private fun RiffMenuGroupLabel(text: String, compact: Boolean = false) {
     RiffText(text, style = RiffText.subtitle, color = RiffColors.muted,
-        modifier = Modifier.padding(start = RiffDesktop.rowInset, top = RiffDesktop.compactGap, bottom = RiffDesktop.microInset))
+        modifier = Modifier.padding(
+            start = if (compact) RiffCompactMenu.edge else RiffDesktop.rowInset,
+            top = if (compact) RiffCompactMenu.groupTop else RiffDesktop.compactGap,
+            bottom = if (compact) RiffCompactMenu.groupBottom else RiffDesktop.microInset,
+        ))
 }
 
 /** Feather only the sharp cover; the blurred artwork stays continuous underneath it. */
@@ -886,6 +952,7 @@ internal fun playerArtworkRect(from: Rect, to: Rect, progress: Float): Rect {
 @Composable
 internal fun RiffPlayerHost(
     snapshot: HostSnapshot, position: State<Long>, dispatch: HostCommandSink, modifier: Modifier = Modifier,
+    overlayBackdrop: RiffBackdrop = rememberRiffBackdrop(),
     content: @Composable () -> Unit,
 ) {
     val motion = LocalMotionPolicy.current
@@ -949,7 +1016,17 @@ internal fun RiffPlayerHost(
                 onQueue = { dispatch(DesktopCommand.SetPlayerPanel(PlayerPanel.Queue)) },
                 onMiniPlayer = { dispatch(DesktopCommand.SetWindowMode(WindowMode.MiniCompact)) },
                 modifier = modifier, panel = snapshot.playerPanel,
-                onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) })
+                onPanel = { dispatch(DesktopCommand.SetPlayerPanel(it)) },
+                overlayBackdrop = overlayBackdrop)
+            CompositionLocalProvider(
+                LocalRiffBackdrop provides overlayBackdrop,
+                LocalPageBackdrop provides overlayBackdrop,
+            ) {
+                if (snapshot.backgroundPanelOpen) {
+                    AboutSongOverlay(snapshot.backgroundTrack ?: snapshot.asPresented().currentTrack, dispatch)
+                }
+                SingOverlay(snapshot.sing) { dispatch(DesktopCommand.Sing(it, snapshot.accountToken, snapshot.sing.key)) }
+            }
         }
     }
 }

@@ -129,9 +129,9 @@ internal fun neverPlayActions(song:SongItem,entries:List<com.musicglass.data.Nev
 }
 internal fun songLinkActions(song:SongItem,copyText:((String)->Unit)?):List<MenuAction> {
     val id=publicSongId(song)?:return emptyList();val copy=copyText?:return emptyList()
-    return listOf(false,true).map{universal->MenuAction(if(universal)"song-link"else"song-share",if(universal)"Copy song.link"else"Copy song link",RiffIcons.Open){
-        songShareText(song.title,song.artist,id,universal)?.let(copy)
-    }}
+    return listOf(MenuAction("song-share","Share YouTube Music link",RiffIcons.Share){
+        songShareText(song.title,song.artist,id,false)?.let(copy)
+    })
 }
 
 /** How long past the fold a closed menu stays composed, so its last frame is drawn. */

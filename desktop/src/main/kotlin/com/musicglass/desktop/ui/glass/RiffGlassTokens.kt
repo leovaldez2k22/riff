@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /*
  * Recovery R4.2: the phone's Kyant control tokens, ported with the same names and values from
@@ -156,4 +157,25 @@ internal fun glassBlurFor(role: RiffGlassRole, style: GlassStyle): Float {
         return KyantLook.BLUR_BASE + (absolute - KyantLook.BLUR_BASE) * reach
     }
     return look.blurDp + spec.extraBlurDp
+}
+
+/** Owner, 24 November 2026: compact player-menu sizing so all rows fit without scrolling. */
+internal object RiffCompactMenu {
+    val row = 36.dp
+    val edge = 16.dp
+    val icon = 18.dp
+    val iconGap = 12.dp
+    val fontSize = 13.5.sp
+    val lineHeight = 18.sp
+    val groupTop = 6.dp
+    val groupBottom = 2.dp
+}
+
+/** Owner, 24 November 2026: comfortable widths for player tool dialogs (Sleep timer, Playback speed, Equalizer, Sing, About/Stats). */
+internal object RiffToolDialog {
+    val compactWidth = 440.dp
+    val equalizerWidth = 520.dp
+    val wideWidth = 560.dp
+    val singWidth = 400.dp
+    val tonePadMax = 260.dp
 }

@@ -111,7 +111,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (Str
     val sent = remember { ArrayDeque<String>() }
     LaunchedEffect(query) { field = searchFieldEcho(field, sent, query) }
     Box(modifier.fillMaxWidth().height(RiffSidebar.searchHeight)
-        .riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill))
+        .riffGlass(RiffGlassRole.Field, RoundedCornerShape(RiffRadius.pill), readPage = true)
         .onGloballyPositioned { onBounds(it.boundsInWindow()) }
         .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {

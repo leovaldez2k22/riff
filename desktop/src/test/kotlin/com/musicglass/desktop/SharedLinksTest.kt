@@ -13,8 +13,8 @@ class SharedLinksTest {
     @Test fun theOrdinaryLinkIsUnchanged(){assertEquals("Song · Artist\nhttps://music.youtube.com/watch?v=9bZkp7q19f0",songShareText("Song","Artist","9bZkp7q19f0"))}
     @Test fun theUniversalLinkWrapsTheCanonicalSongAddress(){assertEquals("Song · Artist\nhttps://song.link/https://music.youtube.com/watch?v=Ab-_12345cd",songShareText("Song","Artist","Ab-_12345cd",true))}
     @Test fun anythingButAPublicSongIdHasNothingToShare(){for(id in listOf("","local:42","short","9bZkp7q19f0&t=1","9bZkp7q19f0/x","../../etc"))for(universal in listOf(false,true))assertNull(songShareText("Song","Artist",id,universal))}
-    @Test fun onlyPublicSongsOfferBothCopyActionsAndDownloadsKeepTheirId(){val texts=mutableListOf<String>();val song=EmptyDesktopTrack.copy(id="youtube:$id",title="Song",artist="Artist",sourcePath="C:/downloads/held.audio")
-        val actions=songActions(song,ActionContext({},copyText=texts::add)).filter{it.id in setOf("song-share","song-link")};assertEquals(listOf("Copy song link","Copy song.link"),actions.map{it.label});actions.forEach{it.run()};assertEquals(listOf(false,true).map{songShareText(song.title,song.artist,id,it)},texts)
+    @Test fun onlyPublicSongsOfferYoutubeMusicShareActionAndDownloadsKeepTheirId(){val texts=mutableListOf<String>();val song=EmptyDesktopTrack.copy(id="youtube:$id",title="Song",artist="Artist",sourcePath="C:/downloads/held.audio")
+        val actions=songActions(song,ActionContext({},copyText=texts::add)).filter{it.id in setOf("song-share","song-link")};assertEquals(listOf("Share YouTube Music link"),actions.map{it.label});actions.forEach{it.run()};assertEquals(listOf(songShareText(song.title,song.artist,id,false)),texts)
         for(local in listOf("local:42","C:/music/track.flac","youtube:short",id))assertTrue(songLinkActions(song.copy(id=local),texts::add).isEmpty())
         assertTrue(songLinkActions(song,null).isEmpty())
     }

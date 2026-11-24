@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -86,7 +87,12 @@ internal fun PlayerBar(
     }
     BoxWithConstraints(modifier.fillMaxWidth().height(RiffPlayerBar.height).blockInputBehind()
         .onGloballyPositioned { barOrigin = it.boundsInWindow().topLeft; barWidth = it.size.width.toFloat() }) {
-    var menuRequests by remember { mutableIntStateOf(0) }
+    val host = LocalDesktopHost.current
+    val hostSnapshot = host?.state?.collectAsState()?.value
+    val menuDispatch: HostCommandSink = deviceDispatch ?: { cmd -> host?.dispatch(cmd) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuAnchor by remember { mutableStateOf<Rect?>(null) }
+    var middleBounds by remember { mutableStateOf<Rect?>(null) }
     var moreButton by remember { mutableStateOf<Rect?>(null) }
     // Owner, 19 November 2026 (Home picture): one full-width strip along the window's bottom, frosted over the page.
     // The sidebar card's glass: its lens, extra blur and dark film keep the page behind as colour, not words.
@@ -129,7 +135,21 @@ internal fun PlayerBar(
             // Middle: artwork, title, "artist · album", like and the song's menu, centred in the space left.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Row(Modifier.widthIn(max = RiffPlayerBar.middleMax), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f, fill = false)) { RiffSongContextMenu(currentTrack, openRequests = menuRequests, requestAnchor = moreButton) {
+                    Box(Modifier.weight(1f, fill = false)
+                        .onGloballyPositioned { middleBounds = it.boundsInWindow() }
+                        .onPointerEvent(PointerEventType.Press) { event ->
+                            if (event.buttons.isSecondaryPressed && currentTrack.id.isNotBlank()) {
+                                val pos = event.changes.firstOrNull()?.position
+                                val origin = middleBounds
+                                menuAnchor = if (pos != null && origin != null) {
+                                    Rect(origin.left + pos.x, origin.top + pos.y, origin.left + pos.x, origin.top + pos.y)
+                                } else {
+                                    moreButton ?: origin
+                                }
+                                menuOpen = true
+                                event.changes.forEach { it.consume() }
+                            }
+                        }) {
                         Row(Modifier.riffClickable(role = Role.Button, label = "Open the player", hover = HoverKind.None, onClick = onOpenFocusedPlayer),
                             verticalAlignment = Alignment.CenterVertically) {
                             val cover = LocalPlayerCover.current
@@ -164,11 +184,16 @@ internal fun PlayerBar(
                                 }
                             }
                         }
-                    } }
+                    }
                     Spacer(Modifier.width(RiffDesktop.compactGap))
                     BarLikeButton(currentTrack)
                     Box(Modifier.onGloballyPositioned { moreButton = it.boundsInWindow() }) {
-                        BarIcon(RiffIcons.More, "More for this song", { menuRequests++ })
+                        BarIcon(RiffIcons.More, "More for this song", {
+                            if (currentTrack.id.isNotBlank()) {
+                                menuAnchor = moreButton
+                                menuOpen = true
+                            }
+                        })
                     }
                 }
             }
@@ -235,12 +260,25 @@ internal fun PlayerBar(
                 .graphicsLayer { alpha = if (bubbleWidth > 0f) RiffOpacity.opaque else 0f }
                 .height(RiffPlayerBar.lyricBubbleHeight).widthIn(max = RiffPlayerBar.lyricBubbleMaxWidth)
                 .onGloballyPositioned { bubbleWidth = it.size.width.toFloat() }
-                .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50))
+                .clip(RoundedCornerShape(50)).riffGlass(RiffGlassRole.Chrome, RoundedCornerShape(50), readPage = true)
                 .padding(horizontal = RiffDesktop.rowInset), contentAlignment = Alignment.Center) {
                 RiffText(line, style = RiffText.subtitle, color = RiffColors.white, maxLines = 1)
             }
         }
     }
+
+    PlayerSongMenuOverlay(
+        song = currentTrack,
+        menuOpen = menuOpen,
+        menuAnchor = menuAnchor,
+        onDismissMenu = { menuOpen = false },
+        dispatch = menuDispatch,
+        remoteName = remoteName,
+        sleepText = hostSnapshot?.let { sleepRemainingLabel(it.sleep) },
+        showStatsForNerds = hostSnapshot?.showStatsForNerds ?: true,
+        placement = PopupPlacement.Above,
+        clearPlayerBar = true,
+    )
 
     // The volume pill, entirely above the bar with the gap.
     if (volumeOpen && volume >= 0f) {
