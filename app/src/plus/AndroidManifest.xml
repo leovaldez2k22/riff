@@ -5,6 +5,8 @@
          phone without a camera; that phone shows its code and the friend scans it. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode step cadence, asked only when turned on. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- As in main: Android Auto search uses the media session; no activity accepts Assistant search. -->
     <application tools:ignore="MissingIntentFilterForMediaSearch">
         <!-- Plus bundles ONNX Runtime; its automatic telemetry initializer must never run. -->

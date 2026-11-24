@@ -1,14 +1,43 @@
 package com.musicglass.personal
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.core.content.ContextCompat
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Phase 6.2 (Riff+, feature 14): Running mode cadence engine, tempo-matching queue filter, pitch-preserving
  * playback speed nudge, and Automix non-1.0x beat-timing check.
  *
- * Owner gate respected: `ACTIVITY_RECOGNITION` permission is NOT added to `AndroidManifest.xml` until the owner
- * explicitly approves it (Open Decision #4). This file contains the pure cadence, tempo matching, and Automix
- * speed-scaling logic so wiring the step sensor and UI toggle later is trivial once approved.
+ * Owner approved `ACTIVITY_RECOGNITION` (25 Nov): permission is requested ONLY when Running mode is first turned on.
  */
 internal const val RUNNING_TOLERANCE = 0.08
 internal const val RUNNING_MIN_CADENCE_SPM = 100.0
@@ -93,3 +122,101 @@ internal fun automixWallTimeAtSpeed(songDeltaMs: Long, speed: Float): Long {
 
 /** Adjusts a song's [BeatGrid] effective BPM and beat wall-clock spacing for playback at [speed]. */
 internal fun effectiveAutomixBpm(grid: BeatGrid, speed: Float): Double = grid.bpm * speed.coerceIn(0.5f, 2.0f)
+
+/** Live step-sensor controller for Running mode (Riff+ only). */
+internal object RunningModeController : SensorEventListener {
+    var active by mutableStateOf(false); private set
+    var cadenceSpm by mutableStateOf<Double?>(null); private set
+    var sensorUnavailable by mutableStateOf(false); private set
+    private val tracker = StepCadenceTracker()
+    private var sensorManager: SensorManager? = null
+
+    fun hasPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT < 29 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    fun start(context: Context): Boolean {
+        if (!hasPermission(context)) return false
+        val sm = context.applicationContext.getSystemService(SensorManager::class.java)
+        val step = sm?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+        if (sm == null || step == null) {
+            sensorUnavailable = true
+            active = false
+            return false
+        }
+        sensorUnavailable = false
+        tracker.reset()
+        cadenceSpm = null
+        sensorManager = sm
+        sm.unregisterListener(this)
+        sm.registerListener(this, step, SensorManager.SENSOR_DELAY_NORMAL)
+        active = true
+        return true
+    }
+
+    fun stop() {
+        sensorManager?.unregisterListener(this)
+        sensorManager = null
+        tracker.reset()
+        cadenceSpm = null
+        active = false
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type != Sensor.TYPE_STEP_DETECTOR) return
+        cadenceSpm = tracker.onStep(SystemClock.elapsedRealtime())
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+}
+
+/** Settings -> Playback tile for Running mode (Riff+ only); asks Physical activity permission only on first turn-on. */
+@Composable internal fun RunningModeTile(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var permissionDenied by androidx.compose.runtime.remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            permissionDenied = false
+            RunningModeController.start(context)
+        } else {
+            permissionDenied = true
+            RunningModeController.stop()
+        }
+    }
+    fun toggle(on: Boolean) {
+        if (!on) {
+            permissionDenied = false
+            RunningModeController.stop()
+            return
+        }
+        if (RunningModeController.hasPermission(context)) {
+            permissionDenied = false
+            RunningModeController.start(context)
+        } else {
+            launcher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+    }
+    val active = RunningModeController.active
+    val spm = RunningModeController.cadenceSpm
+    val subtitle = when {
+        permissionDenied -> string(R.string.running_mode_permission_needed)
+        RunningModeController.sensorUnavailable -> string(R.string.running_mode_no_sensor)
+        active && spm != null -> string(R.string.running_mode_cadence, spm.roundToInt())
+        active -> string(R.string.running_mode_waiting)
+        else -> string(R.string.running_mode_detail)
+    }
+    BentoTile(
+        modifier.fillMaxWidth().toggleable(active, role = Role.Switch, onValueChange = hapticToggle(::toggle)).testTag("settings_running_mode"),
+        lit = active,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SettingIcon(Icons.AutoMirrored.Rounded.DirectionsRun, active)
+                Spacer(Modifier.weight(1f))
+                GlassSwitch(active, onCheckedChange = ::toggle)
+            }
+            BentoTitle(string(R.string.running_mode))
+            BentoHelp(subtitle)
+        }
+    }
+}

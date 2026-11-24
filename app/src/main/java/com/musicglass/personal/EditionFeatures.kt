@@ -83,9 +83,12 @@ internal interface EditionFeatures {
     /** Feature 18: the queue's action for it, beside Reshuffle; Riff shows nothing. */
     @androidx.compose.runtime.Composable
     fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier)
-    /** Phase 2 (Riff+): Night mode and Vocal clarity tiles on the Sound settings page; empty in Riff. */
+    /** Phase 2 & 6.1 (Riff+): Night mode, Vocal clarity, and 3D sound tiles on Sound settings; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun SoundExtras() = Unit
+    /** Phase 6.2 (Riff+): Running mode tile on Playback settings; empty in Riff. */
+    @androidx.compose.runtime.Composable
+    fun PlaybackExtras() = Unit
     /** Phase 2 (Riff+): Night mode and Vocal clarity sheet from the player's Playback tools; empty in Riff. */
     @androidx.compose.runtime.Composable
     fun PlayerSoundSheet(onDismiss: () -> Unit) = Unit

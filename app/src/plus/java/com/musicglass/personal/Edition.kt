@@ -19,8 +19,10 @@ internal object Edition : EditionFeatures {
         val struct = SongStructureReader.read(context, audio)?.also { SongStructureStore.get(context).write(mediaId, it) }
         val dj = DjAnalysisStore.get(context).read(mediaId)
         val loudness = BundleLoudness.read(audio.parentFile)
-        val profile = AcousticFeatureEmbedding.embed(
+        val profile = YamnetAudioModel.embedAudioFile(
+            context = context,
             mediaId = mediaId,
+            audio = audio,
             bpm = struct?.bpm?.takeIf { it > 0 } ?: dj?.bpm,
             keyNumber = dj?.key?.tonic,
             major = dj?.key?.let { !it.minor },
@@ -75,6 +77,11 @@ internal object Edition : EditionFeatures {
     override fun SoundExtras() {
         NightModeTile()
         VocalClarityTile()
+        SpatialAudioTile()
+    }
+    @androidx.compose.runtime.Composable
+    override fun PlaybackExtras() {
+        RunningModeTile()
     }
     @androidx.compose.runtime.Composable
     override fun PlayerSoundSheet(onDismiss: () -> Unit) = PlusSoundSheetDialog(onDismiss)

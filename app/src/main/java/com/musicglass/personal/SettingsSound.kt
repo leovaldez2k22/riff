@@ -127,7 +127,8 @@ import kotlin.math.sin
             {
                 BentoToggle(string(R.string.pause_on_mute), audio.pauseOnMute, audio::updatePauseOnMute,
                     Icons.AutoMirrored.Rounded.VolumeOff, "settings_pause_on_mute", Modifier.fillMaxWidth())
-            })
+            },
+            { Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) { Edition.PlaybackExtras() } })
     }
 }
 
