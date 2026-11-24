@@ -99,13 +99,9 @@ internal fun Modifier.lyricLineLook(dim: Boolean, chosen: Boolean): Modifier =
 private const val RIFF_WAVES = "M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z " +
     "M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"
 
-internal const val LYRIC_CARD_MAX_CHARS = 2_000
-internal const val LYRIC_CARD_MAX_HEIGHT_RATIO = 4
-
 /**
  * F2: draws the card: the chosen lines large, the song and artist at the bottom left, Riff's waves and name at the
- * bottom right. [cover] is the artwork's colour, used by [LyricCardLook.Cover]. Square at least, taller for long lines,
- * never taller than [LYRIC_CARD_MAX_HEIGHT_RATIO] times its width.
+ * bottom right. [cover] is the artwork's colour, used by [LyricCardLook.Cover]. Square at least, taller for long lines.
  */
 internal fun renderLyricCard(lines: List<String>, title: String, artist: String, look: LyricCardLook, cover: Int,
     width: Int = 1080): Bitmap {
@@ -118,14 +114,11 @@ internal fun renderLyricCard(lines: List<String>, title: String, artist: String,
     val lyricPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ink; textSize = width * .062f; typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
-    // The words come from a provider and are not bounded: both the text and the card's height are capped, so a
-    // pathological line cannot allocate hundreds of megabytes here (AND-LYRICS-01).
-    val words = lines.joinToString("\n").take(LYRIC_CARD_MAX_CHARS)
+    val words = lines.joinToString("\n")
     val lyrics = StaticLayout.Builder.obtain(words, 0, words.length, lyricPaint, textWidth)
         .setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(width * .018f, 1f).build()
     val footer = width * .1f
     val height = maxOf(width, (pad * 1.4f + lyrics.height + pad + footer + pad).toInt())
-        .coerceAtMost(width * LYRIC_CARD_MAX_HEIGHT_RATIO)
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
     if (look == LyricCardLook.Aurora) drawAurora(canvas, width, height) else {
@@ -288,13 +281,7 @@ internal fun saveLyricCard(context: Context, card: Bitmap, title: String): Boole
     var status by remember { mutableStateOf<String?>(null) }
     val coverArgb = cover.toArgb()
     val card by produceState<Bitmap?>(null, lines, title, artist, look, coverArgb) {
-        // A card that cannot be drawn (or a provider line that exhausts the heap) fails the preview and the share
-        // instead of taking the process with it.
-        value = withContext(Dispatchers.Default) {
-            try { renderLyricCard(lines, title, artist, look, coverArgb) }
-            catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Throwable) { null }
-        }
+        value = withContext(Dispatchers.Default) { renderLyricCard(lines, title, artist, look, coverArgb) }
     }
     FrostedAlertDialog(onDismissRequest = onDismiss, modifier = Modifier.testTag("lyrics_share_sheet"),
         title = { Text(string(R.string.share_lyrics)) },

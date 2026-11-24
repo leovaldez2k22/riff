@@ -33,31 +33,6 @@ internal fun clearArtwork(context: Context) {
 internal fun artworkDiskCache(context: Context): DiskCache =
     DiskCache.Builder().directory(context.applicationContext.cacheDir.resolve(ARTWORK_DISK_DIR).toOkioPath()).maxSizeBytes(ARTWORK_DISK_BYTES).build()
 
-/**
- * One client for every artwork request (C3-05). A client per distinct artwork URL meant a new dispatcher, connection
- * pool, route database and DNS cache for each cover, so tens of TLS handshakes and thread pools per Home or Search
- * screen, and none of the playback client's connection reuse.
- */
-internal val artworkHttpClient: OkHttpClient by lazy {
-    OkHttpClient.Builder().addInterceptor { chain ->
-        val request = chain.request()
-        val response = chain.proceed(request)
-        // Some uploads have no max-resolution cover; keep their standard cover usable.
-        if (response.code == 404 && request.url.host == "i.ytimg.com" &&
-            request.url.encodedPath.endsWith("/maxresdefault.jpg") ||
-            response.code == 404 && request.url.host == "i.ytimg.com" &&
-            request.url.encodedPath.endsWith("/maxresdefault.webp")) {
-            response.close()
-            chain.proceed(request.newBuilder().url(request.url.newBuilder()
-                .encodedPath(request.url.encodedPath.replace("/maxresdefault.", "/hqdefault."))
-                .build()).build())
-        } else response
-    }.build()
-}
-
-/** What Coil asks for each artwork fetch: the same client every time. */
-internal fun artworkCallFactory(): okhttp3.Call.Factory = artworkHttpClient
-
 /** One cached artwork pipeline; network support does not depend on service-loader packaging. */
 internal fun configureArtworkLoader(context: Context) {
     SingletonImageLoader.setSafe {
@@ -67,7 +42,22 @@ internal fun configureArtworkLoader(context: Context) {
                 add(object : Mapper<String, String> {
                     override fun map(data: String, options: Options) = highQualityArtworkUrl(data)
                 })
-                add(OkHttpNetworkFetcherFactory(callFactory = ::artworkCallFactory))
+                add(OkHttpNetworkFetcherFactory(callFactory = {
+                    OkHttpClient.Builder().addInterceptor { chain ->
+                        val request = chain.request()
+                        val response = chain.proceed(request)
+                        // Some uploads have no max-resolution cover; keep their standard cover usable.
+                        if (response.code == 404 && request.url.host == "i.ytimg.com" &&
+                            request.url.encodedPath.endsWith("/maxresdefault.jpg") ||
+                            response.code == 404 && request.url.host == "i.ytimg.com" &&
+                            request.url.encodedPath.endsWith("/maxresdefault.webp")) {
+                            response.close()
+                            chain.proceed(request.newBuilder().url(request.url.newBuilder()
+                                .encodedPath(request.url.encodedPath.replace("/maxresdefault.", "/hqdefault."))
+                                .build()).build())
+                        } else response
+                    }.build()
+                }))
             }
             .eventListenerFactory {
                 object : EventListener() {

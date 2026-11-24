@@ -19,35 +19,18 @@ import org.json.JSONObject
  * written into the stores and logged as the laptop made it, so it is not sent back as a change of this phone.
  */
 internal class WifiSyncLog(context: Context, name: String? = "wifi_sync.db") : SyncStore {
-    private val helper = object : SQLiteOpenHelper(context.applicationContext, name, null, 2) {
+    private val helper = object : SQLiteOpenHelper(context.applicationContext, name, null, 1) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE log(kind TEXT NOT NULL, account TEXT NOT NULL, id TEXT NOT NULL, seq INTEGER NOT NULL, changed_at INTEGER NOT NULL, " +
                 "device TEXT NOT NULL, deleted INTEGER NOT NULL, body BLOB NOT NULL, PRIMARY KEY(kind, account, id))")
             db.execSQL("CREATE INDEX log_seq ON log(seq)")
             db.execSQL("CREATE TABLE cursors(peer TEXT PRIMARY KEY, upto INTEGER NOT NULL)")
-            db.execSQL("CREATE TABLE seq(next INTEGER NOT NULL)")
-            db.execSQL("INSERT INTO seq(next) VALUES(1)")
         }
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-            // C5-01: existing logs start the issuing counter above every number already handed out.
-            if (old < 2) {
-                db.execSQL("CREATE TABLE IF NOT EXISTS seq(next INTEGER NOT NULL)")
-                db.execSQL("INSERT INTO seq(next) SELECT COALESCE(MAX(seq), 0) + 1 FROM log WHERE NOT EXISTS(SELECT 1 FROM seq)")
-            }
-        }
+        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
     }
     private val db get() = helper.writableDatabase
 
-    /**
-     * Reserves [count] numbers and returns the first. The counter lives in its own row, not as `MAX(seq) + 1`: pruning
-     * a deletion marker removes the highest row, and a number taken from what is left can sit at or below a peer's
-     * cursor, so [changesSince] would never return the change made with it (C5-01).
-     */
-    private fun reserve(d: SQLiteDatabase, count: Int): Long {
-        val first = d.rawQuery("SELECT next FROM seq", null).use { it.moveToFirst(); it.getLong(0) }
-        d.execSQL("UPDATE seq SET next = ?", arrayOf<Any>(first + count))
-        return first
-    }
+    private fun nextSeq(d: SQLiteDatabase): Long = d.rawQuery("SELECT COALESCE(MAX(seq), 0) FROM log", null).use { it.moveToFirst(); it.getLong(0) } + 1
 
     private fun put(d: SQLiteDatabase, r: SyncRecord, seq: Long) {
         d.insertWithOnConflict("log", null, ContentValues().apply {
@@ -72,7 +55,7 @@ internal class WifiSyncLog(context: Context, name: String? = "wifi_sync.db") : S
 
     @Synchronized override fun apply(records: List<SyncRecord>) {
         val d = db; d.beginTransaction()
-        try { var seq = reserve(d, records.size); records.forEach { put(d, it, seq++) }; d.setTransactionSuccessful() } finally { d.endTransaction() }
+        try { var seq = nextSeq(d); records.forEach { put(d, it, seq++) }; d.setTransactionSuccessful() } finally { d.endTransaction() }
     }
 
     /** One lock for the read, the decision and the write: two links to this phone cannot undo each other. */
@@ -102,13 +85,11 @@ internal class WifiSyncLog(context: Context, name: String? = "wifi_sync.db") : S
     @Synchronized fun refresh(snapshot: Map<Triple<String, String, String>, ByteArray>, accounts: Set<String>, device: String, now: Long): Int {
         val d = db; d.beginTransaction()
         try {
-            var changed = 0
+            var seq = nextSeq(d); var changed = 0
             val known = HashMap<Triple<String, String, String>, Pair<Boolean, ByteArray>>()
             d.rawQuery("SELECT kind, account, id, deleted, body FROM log", null).use { c ->
                 while (c.moveToNext()) if (c.getString(1) in accounts) known[Triple(c.getString(0), c.getString(1), c.getString(2))] = (c.getInt(3) != 0) to c.getBlob(4)
             }
-            // One reservation for the whole pass: gaps in the numbering are harmless, a reused number is not (C5-01).
-            var seq = reserve(d, snapshot.size + known.size)
             for ((key, body) in snapshot) {
                 val was = known[key]
                 if (was == null || was.first || !was.second.contentEquals(body)) {

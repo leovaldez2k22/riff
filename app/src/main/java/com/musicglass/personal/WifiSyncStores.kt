@@ -10,8 +10,8 @@ import com.musicglass.sync.SyncPeerHandler
 import com.musicglass.sync.SyncRecord
 import com.musicglass.sync.SyncSession
 import com.musicglass.sync.SyncStore
-import com.musicglass.sync.deletionsSeenBy
 import com.musicglass.sync.mergeRecord
+import com.musicglass.sync.deletionsSeenBy
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
@@ -70,37 +70,23 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
 
     /**
      * Writes records that won the merge into the stores. Returns each as it is logged: with this phone's own encoding of
-     * what was stored, so the next [snapshot] matches it and it is not sent back as a change. A record the store did not
-     * actually keep is **not** returned: logging it as applied made the next [WifiSyncLog.refresh] see it missing and
-     * write a deletion tombstone every paired device applied (AND-WIFI-01).
+     * what was stored, so the next [snapshot] matches it and it is not sent back as a change.
      */
     suspend fun write(records: List<SyncRecord>, scopes: Map<String, String>): List<SyncRecord> {
         val now = wallTime(); var plays = false
-        val logged = ArrayList<SyncRecord>(records.size)
-        for (r in records) {
-            val scope = scopes[r.account]
-            if (scope == null) {
-                // An account this phone does not hold: keep the record as the laptop made it, so it can be passed on,
-                // and touch no store. [WifiSyncLog.refresh] only compares accounts in [scopes], so this row is never
-                // mistaken for a deletion either way (AND-WIFI-02).
-                logged += r
-                continue
-            }
-            if (r.deleted) {
-                remove(r, scope)
-                logged += r
-                continue
-            }
+        val logged = records.map { r ->
+            val scope = scopes[r.account] ?: return@map r
             val stored: ByteArray? = try {
-                add(r, scope, now)
+                if (r.deleted) {
+                    remove(r, scope)
+                    null
+                } else add(r, scope, now)?.also { if (r.kind == SyncKind.History.key) plays = true }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
             }
-            if (stored == null) continue
-            if (r.kind == SyncKind.History.key) plays = true
-            logged += SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, stored)
+            if (r.deleted || stored == null) r else SyncRecord(r.kind, r.account, r.id, r.changedAt, r.device, false, stored)
         }
         if (plays) history.changed()
         return logged
@@ -110,39 +96,21 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
         parseRecord(when (r.account) { SYNC_ACCOUNT_DEVICE -> OwnerKind.Device; SYNC_ACCOUNT_GUEST -> OwnerKind.Guest; else -> OwnerKind.Provider }, JSONObject(String(r.body)), now)
     }.getOrNull()
 
-    /**
-     * Stores one record and says how this phone encodes it, or null when the store dropped it: a list at its cap, a
-     * failed commit, a record that does not parse. The read-back is what tells the difference (AND-WIFI-01).
-     */
     private suspend fun add(r: SyncRecord, scope: String, now: Long): ByteArray? = when (SyncKind.of(r.kind)) {
-        SyncKind.Saved -> (parsed(r, now) as? DataRecord.Saved)?.let { s ->
-            addToCollections(app, mapOf(scope to mapOf(s.list to listOf(s.track))))
-            if (storedCollection(app, scope, s.list).none { it.videoId == s.track.videoId }) null else encodeRecord(s).toByteArray()
-        }
-        SyncKind.Search -> (parsed(r, now) as? DataRecord.Search)?.let { s ->
-            searches().importEntries(mapOf(scope to listOf(s.query)))
-            if (searches().stored(scope).none { it.equals(s.query, ignoreCase = true) }) null else encodeRecord(s).toByteArray()
-        }
+        SyncKind.Saved -> (parsed(r, now) as? DataRecord.Saved)?.let { s -> addToCollections(app, mapOf(scope to mapOf(s.list to listOf(s.track)))); encodeRecord(s).toByteArray() }
+        SyncKind.Search -> (parsed(r, now) as? DataRecord.Search)?.let { s -> searches().importEntries(mapOf(scope to listOf(s.query))); encodeRecord(s).toByteArray() }
         SyncKind.NeverPlay -> (parsed(r, now) as? DataRecord.NeverPlay)?.let { n ->
             neverPlay().remove(scope, n.entry.key, n.entry.artist); neverPlay().addAll(mapOf(scope to listOf(n.entry)))
             // Cache reduction, rule 7: what is blocked leaves the cache, as on an import.
-            cleanNeverPlay(app, scope, listOf(n.entry))
-            if (neverPlay().entries(scope).none { it.key == n.entry.key && it.artist == n.entry.artist }) null
-            else encodeRecord(n).toByteArray()
+            cleanNeverPlay(app, scope, listOf(n.entry)); encodeRecord(n).toByteArray()
         }
-        SyncKind.Hidden -> (parsed(r, now) as? DataRecord.Hidden)?.let { h ->
-            hidden().remove(h.entry.key); hidden().addAll(listOf(h.entry))
-            if (hidden().entries.none { it.key == h.entry.key }) null else encodeRecord(h).toByteArray()
-        }
-        SyncKind.Pin -> (parsed(r, now) as? DataRecord.Pin)?.let { p ->
-            pins().addAll(listOf(p.card))
-            if (pins().cards.none { it.key() == p.card.key() }) null else pinRecord(p.card).toString().toByteArray()
-        }
+        SyncKind.Hidden -> (parsed(r, now) as? DataRecord.Hidden)?.let { h -> hidden().remove(h.entry.key); hidden().addAll(listOf(h.entry)); encodeRecord(h).toByteArray() }
+        SyncKind.Pin -> (parsed(r, now) as? DataRecord.Pin)?.let { p -> pins().addAll(listOf(p.card)); pinRecord(p.card).toString().toByteArray() }
         SyncKind.Playlist -> parseSyncPlaylist(r.id, r.body, now)?.let { list ->
             val store = phoneLists()
             val here = store.lists(scope).firstOrNull { it.id == r.id }
             if (here == null) store.importAll(mapOf(scope to listOf(list))) else store.update(scope, r.id) { list.copy(remoteId = it.remoteId, copied = it.copied) }
-            store.lists(scope).firstOrNull { it.id == r.id }?.let(::syncPlaylistBody)
+            syncPlaylistBody(store.lists(scope).firstOrNull { it.id == r.id } ?: list)
         }
         SyncKind.History -> (parsed(r, now) as? DataRecord.Play)?.takeIf { historyEnabled(app) }?.let { p ->
             db.write { d -> if (insertHistoryEvent(d, scope, p.entry)) encoreRecordPlay(d, scope, p.entry) }
@@ -152,7 +120,7 @@ internal class WifiSyncStores(context: Context, private val db: LibraryStateDb, 
             val o = JSONObject(String(r.body))
             app.getSharedPreferences("music_collections", Context.MODE_PRIVATE).edit(commit = true) { putBoolean("history_enabled", o.getBoolean("on")) }
             setHistoryRetentionDays(app, o.optInt("days").takeIf { it > 0 })
-            if (historyEnabled(app) != o.getBoolean("on")) null else syncHistorySetting(historyEnabled(app), historyRetentionDays(app))
+            syncHistorySetting(historyEnabled(app), historyRetentionDays(app))
         }.getOrNull() else null
         null -> null
     }
@@ -291,14 +259,6 @@ internal fun phoneSyncLog(context: Context): WifiSyncLog = synchronized(WifiSync
 internal fun phoneSyncStore(context: Context): PhoneSyncStore {
     val app = AppContainer.get(context)
     val log = phoneSyncLog(context)
-    // Every account this phone holds, including one signed in now with no data of its own yet: leaving it out let a
-    // record for it pass through unapplied and be tombstoned the moment the account first played something
-    // (AND-WIFI-02).
-    val signedIn = runCatching { YouTubeMusicProvider.shared(context).storageScopeKey() }.getOrNull()
-    val stores = WifiSyncStores(context, app.libraryState, app.history, {
-        (app.localTransfer.inventory().map { it.key } + listOfNotNull(signedIn)).distinct()
-    })
-    return PhoneSyncStore(log, stores, WifiSyncStore.get(context).identity().id,
-        // What the laptop wrote must reach the lists the screens already hold (AND-WIFI-07).
-        onChanged = { LocalCollectionsLive.refreshAll() })
+    val stores = WifiSyncStores(context, app.libraryState, app.history, { app.localTransfer.inventory().map { it.key } })
+    return PhoneSyncStore(log, stores, WifiSyncStore.get(context).identity().id)
 }
