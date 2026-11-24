@@ -2211,7 +2211,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** `CacheEntryTag`, `CacheEntryInfo`, `DesktopCacheProtection`, `DesktopCacheHeard`, `cacheCensus`, `CacheRules`, `cacheQualitiesInUse`, `CacheSkips`, `sweepPicks`, `cacheRank`, `wholeSongAllowed`, `desktopAheadLimitMs`, `longSongPieces`, `longSongFetchWanted`, `ARTWORK_DISK_LIMIT_BYTES` (100 MB), `DesktopCacheStore`, `measureDesktopStorage`, `manualClearSizes`, `StorageSettingsCard`.
   - **Implementation Details:** Desktop's `PersistentAudioBlocks` already has the 2 GB free-space floor and `.lease` pins; added per-entry `meta.tsv` tags (`scope`, `trackId`, `quality`, `heard`), play-count-aware `cacheRank` eviction order, event removals on download complete / sign-out / streaming quality change, 24h daily sweep with 30-day default age expiry, unmetered-only whole-song loading (`desktopAheadLimitMs`), 100 MB artwork disk cap (`ArtworkRepository`), and Storage card with manual clear (all + 7/14/30-day unplayed) in Settings → Downloads & data. Downloads are never removed.
   - **Verification Step:** The phone's stage tests, ported (`MusicCacheRulesTest`, `MusicCacheRankTest`, `WholeSongLoadingTest`, `LongSongFetchTest`, `StorageScreenTest`); a census before and after a forced sweep with the clock moved forward in the test.
-  - **Progress (23 November 2026 — done):** Implemented all ten picks across `DesktopCacheReduction.kt`, `PersistentAudioBlocks.kt`, `CachedByteSource.kt`, `DesktopProvider.kt`, `ArtworkRepository.kt`, `HostContext.kt`, `PlaybackController.kt`, `ProviderCommands.kt`, `StorageSettingsCard.kt`, and `SettingsStage.kt`. Verified `DesktopCacheReductionTest` (all rules, play-count-aware eviction order on real `PersistentAudioBlocks`, unmetered/Data-saver whole-song & 14-min+ long-song policy, forced sweep with clock moved +35 days updating `cache_census` while protecting active track and downloads, 100 MB artwork cap, and offscreen `ImageComposeScene` render of `StorageSettingsCard` with zero AWT windows), `StreamingPolicyTest`, `DesignLintTest`, `MotionLintTest`.
+  - **Progress (23 November 2026 — done; pick 9 updated 25 November 2026 in Task 15.18):** Implemented all ten picks across `DesktopCacheReduction.kt`, `PersistentAudioBlocks.kt`, `CachedByteSource.kt`, `DesktopProvider.kt`, `ArtworkRepository.kt`, `HostContext.kt`, `PlaybackController.kt`, `ProviderCommands.kt`, `StorageSettingsCard.kt`, and `SettingsStage.kt`. Verified `DesktopCacheReductionTest` (all rules, play-count-aware eviction order on real `PersistentAudioBlocks`, whole-song & 14-min+ long-song policy, forced sweep with clock moved +35 days updating `cache_census` while protecting active track and downloads, 100 MB artwork cap, and offscreen `ImageComposeScene` render of `StorageSettingsCard` with zero AWT windows), `StreamingPolicyTest`, `DesignLintTest`, `MotionLintTest`. **Pick 9 reversal (25 November 2026, Task 15.18 / phone Phase 1b, commit `ba080f91`):** removed the `metered` gate from `wholeSongAllowed` and long-song fetch so whole-song loading runs on metered networks too and only Data saver limits loading to 60 s ahead; `DesktopStreamingPolicy.meteredQuality` is unchanged.
 
 - **[x] Task 13.7: M1 explanatory texts on desktop**
   - **Goal:** The phone's M1 rule (approved 23 November) on desktop: a screen says what a thing is and what happened, not how or why.
@@ -2502,131 +2502,149 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
 - **Checks.** Focused tests per task, and one full desktop suite at the end, when the owner says done.
 - **Native.** No change to `riff_windows.dll` without the owner's word. Task 15.3's shortcut icon is the one place that might need one; it says so.
 
-- **[ ] Task 15.1: The accent everywhere**
+- **[x] Task 15.1: The accent everywhere**
   - **Goal:** The accent chosen in Settings → Look colours every screen, not only the few that read it now.
   - **Files to Create / Modify / Delete:** Modify the 42 files under `$D` that use `RiffColors.pink` (counted 24 November; 7 read `LocalAccent`). Create `desktop/src/test/kotlin/com/musicglass/desktop/ui/AccentUseTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `LocalAccent.current` for every accent use. `RiffColors.pink` stays only as the Rose preset's value and for places that must stay pink whatever the accent, each marked with a comment saying why.
   - **Implementation Details:** Go file by file. Selections, switches, sliders, the seek bar, progress, focus rings, chips and links take the accent. "Use the accent for controls" off keeps Riff's pink, as on the phone.
   - **Verification Step:** `AccentUseTest` scans `$D` and fails on a `RiffColors.pink` outside the allowed list. Offscreen renders of Home, the player, Settings and a list in Violet and Silver, compared with Rose.
+  - **Progress (25 November 2026 — done, commit `f14981d2`):** Replaced every UI `RiffColors.pink` across all desktop screens and Canvas/DrawScope composables with `LocalAccent.current` (preserving only documented Rose contrast-floor/constant definitions in `LivingGlow.kt`, `RiffTypography.kt`, and `ShellBackdrop.kt`). Verified with `AccentUseTest`, `ThemeContractTest`, and `DesignLintTest`.
 
-- **[ ] Task 15.2: Sixteen colours, Match artwork and Custom**
+- **[x] Task 15.2: Sixteen colours, Match artwork and Custom**
   - **Goal:** The phone's 16 accent colours (24 November picks) and its two special accents.
   - **Files to Create / Modify / Delete:** Modify `AccentPreset`, `SettingsStage.kt`, `SettingsStore.kt`.
   - **Key Classes, Interfaces & Signatures:** `AccentPreset` gains Crimson, Orange, Lime, Mint, Sky, Indigo, Magenta and Gold, with the same values as the phone. A `ColorChoice`: a preset, Match artwork, or Custom with a colour.
   - **Implementation Details:** Match artwork follows the colour `ArtworkPalette` already takes for the backdrop. Custom uses a colour picker in Settings → Look, and the icon (Task 15.3) takes the nearest preset in OKLab. Values match the phone's, so Wi-Fi sync's one-time settings copy (Task 14.8) can carry the choice.
   - **Verification Step:** Contrast test (at least 4.5:1 on the darkest surface) for the 16 app accents. Nearest-preset test. A settings round trip.
+  - **Progress (25 November 2026 — done, commit `f14981d2`):** Updated `generateAccentPresets` in `desktop/build.gradle.kts` to emit all 16 phone colours (`Rose`..`Gold`), added `AppearanceChoice.kt` (`AccentMode`, `ColorChoice`, `argbToOkLab`, `nearestAccentPreset`, `readableAppAccent`, `resolvedDesktopAccent`, `parseCustomAccentHex`), wired Settings → Look swatches/segmented mode/Custom hex picker and `SettingsStore` persistence. Verified all 16 WCAG >= 4.5:1 contrast checks, OKLab nearest-preset, Match artwork/Custom resolution, and `SettingsStore` round-trip in `AccentPresetTest` and `SettingsStoreTest`.
 
-- **[ ] Task 15.3: App icon styles**
+- **[x] Task 15.3: App icon styles**
   - **Goal:** The phone's 16 designs (styles A, C, D, E, F, H and I, and tiles Split, Horizon, Deep, Pastel, Stripes, Dots, Duotone, Corner and Ring) in the 16 colours, chosen in Settings → Look.
   - **Files to Create / Modify / Delete:** Create `$D/ui/AppIcon.kt` and its test. Modify `Main.kt` (window icon), `WindowsTray.kt` and `SettingsStage.kt`.
   - **Key Classes, Interfaces & Signatures:** `AppIcon.painter(design, colour, size)`: draws the icon from Riff's ribbon path, the same geometry as `scripts/appearance/generate_icons.py` on the phone.
   - **Implementation Details:** Windows has no fixed list of icons to switch between, so the desktop draws the chosen icon at run time for the window, the taskbar button while Riff runs, and the tray. The Start menu and desktop shortcuts keep the installed icon. Changing them means rewriting the shortcut's icon to a generated `.ico`, which is a native change through `riff_windows.dll`: it is not done without the owner's word.
   - **Verification Step:** Offscreen renders of all 16 designs in Rose and Silver at 16, 32 and 256 px, compared with the phone's generated icons. Tray and taskbar checked by the owner on the laptop.
+  - **Progress (25 November 2026 — done, commit `f14981d2`; live tray/taskbar check held for owner):** Created `AppIcon.kt` rendering all 16 designs × 16 colours from Riff's exact ribbon geometry (`renderImage`, `windowImages`, `painter`, `AppIconPreview`), wired into `Main.kt`, `WindowsTray.kt`, `DesktopOSCoordinator.kt`, and Settings → Look. No changes made to `riff_windows.dll`; shortcuts keep the installed icon. Verified all 16 designs in Rose & Silver at 16/32/256 px and multi-size taskbar output in `AppIconTest`.
 
-- **[ ] Task 15.4: "Lyric line in player" switch**
+- **[x] Task 15.4: "Lyric line in player" switch**
   - **Goal:** The phone's Settings → Lyrics switch for the single live lyric line above the seek bar.
   - **Files to Create / Modify / Delete:** Modify `FullPlayer.kt`, `NowPlayingStage.kt`, `SettingsStage.kt`, `SettingsStore.kt`.
   - **Key Classes, Interfaces & Signatures:** A `playerLyricLine` setting, on by default as on the phone.
   - **Implementation Details:** Off hides the line and gives its space back to the player.
   - **Verification Step:** A UI test that the line is shown, then hidden, and that the setting is kept.
+  - **Progress (25 November 2026 — done, commits `f14981d2`, `ba080f91`):** Added `playerLyricLine` (default `true`) to `DesktopSettings`, `HostSnapshot`, `ShellCommands`, Settings → Lyrics, and `FullPlayer.kt`. Verified offscreen show/hide and restart persistence in `Phase15WaveBTest.task15_4_playerLyricLineShowsWhenOnAndHidesWhenOff` and `SettingsStoreTest`.
 
-- **[ ] Task 15.5: "Audio format line in player" switch**
+- **[x] Task 15.5: "Audio format line in player" switch**
   - **Goal:** The phone's separate switch for the codec and bitrate line (`playerStats`), apart from Stats for nerds.
   - **Files to Create / Modify / Delete:** Modify `FullPlayer.kt`, `AudioFormatLine.kt`, `SettingsStage.kt`, `SettingsStore.kt`.
   - **Key Classes, Interfaces & Signatures:** A `playerStats` setting with the phone's default.
   - **Implementation Details:** Stats for nerds is unchanged.
   - **Verification Step:** A UI test of both switches in each combination.
+  - **Progress (25 November 2026 — done, commits `f14981d2`, `ba080f91`):** Added `playerStats` (default `false`, matching phone) independently of `showStatsForNerds` in `DesktopSettings`, `HostSnapshot`, `SettingsStage.kt`, and `FullPlayer.kt`. Verified all 4 switch combinations in `Phase15WaveBTest.task15_5_playerStatsAndShowStatsForNerdsWorkIndependentlyInAllFourCombinations`.
 
-- **[ ] Task 15.6: "Analyse ahead" switch**
+- **[x] Task 15.6: "Analyse ahead" switch**
   - **Goal:** The phone's Settings → Sound switch that turns off background pre-analysis for Smart Crossfade and Automix.
   - **Files to Create / Modify / Delete:** Modify `$D/automix/DjAnalysis.kt` and the analysis scheduling in `DesktopDualDeckMixer.kt`, plus `SettingsStage.kt` and `SettingsStore.kt`.
   - **Key Classes, Interfaces & Signatures:** An `analyseAhead` setting, on by default.
   - **Implementation Details:** Off, songs are analysed only as they play, as on the phone. A blend that then has no analysis falls back as it does today. `DesktopDualDeckMixer.kt` is over the 700-line ceiling; this change must not add to it.
   - **Verification Step:** A test that no analysis starts ahead with the switch off and that a blend still happens.
+  - **Progress (25 November 2026 — done, commits `f14981d2`, `ba080f91`):** Added `analyseAhead` (default `true`) in `SettingsStore`, `SettingsStage`, `HostContext`, `DownloadAnalysis.kt`, and `DesktopAutomixAnalysis.prime(...)` with zero lines added to `DesktopDualDeckMixer.kt`. Verified in `Phase15WaveBTest.task15_6_analyseAheadOffPreventsBackgroundPreAnalysis`.
 
-- **[ ] Task 15.7: "Not interested" and Hidden items**
+- **[x] Task 15.7: "Not interested" and Hidden items**
   - **Goal:** Send YouTube Music's dislike and "Not interested" feedback, as the phone does, and import Hidden items from the phone's backups.
   - **Files to Create / Modify / Delete:** Modify `DesktopCatalogParser.kt` (it reads the feedback tokens now), the song menus, `DesktopBackupImport.kt`, and the account runtime.
   - **Key Classes, Interfaces & Signatures:** The phone's feedback calls, ported.
   - **Implementation Details:** Never play stays local and unchanged. Hidden items from a phone backup are imported into the same store. The first real feedback call needs the owner's word (see the rules).
   - **Verification Step:** Tests against recorded responses; an import test with a phone backup that has Hidden items.
+  - **Progress (25 November 2026 — done offline; real-account call held for owner's word, commit `5d1de423`):** Added `DesktopNotInterested.kt` (`NotInterestedStore`, `NotInterestedEntry`, `NotInterestedSent`, `notInterestedTokenFor`), tightened `notInterestedToken` in `DesktopCatalogParser.kt`, added `feedback`/`dislike`/`nextForFeedback` on `AccountMutationClient`/`DesktopProvider`/`ProviderLibrary`/`AccountWriteController` and song menu `"Not interested"`, and enabled `"hidden"` import in `AndroidBackupImporter.kt` + `DesktopBackupImport.kt`. Verified strictly offline against recorded replies and a Hidden-items backup in `Phase15WaveCTest` and `AndroidBackupImporterTest`.
 
-- **[ ] Task 15.8: Edit YouTube Music playlists and albums**
+- **[x] Task 15.8: Edit YouTube Music playlists and albums**
   - **Goal:** Rename, delete and reorder playlists on the account, and save or unsave albums, as the phone does.
   - **Files to Create / Modify / Delete:** Modify the account runtime, the playlist and album screens and their menus.
   - **Key Classes, Interfaces & Signatures:** The phone's playlist edit and library calls, ported.
   - **Implementation Details:** Each edit shows at once and rolls back if YouTube Music refuses it. Delete asks first. The same gate as Task 15.7.
   - **Verification Step:** Tests against recorded responses, including a refusal and its rollback.
+  - **Progress (25 November 2026 — done offline; real-account call held for owner's word, commit `5d1de423`):** Extended `AccountMutationClient`, `DesktopProvider`, `ProviderLibrary`, `AccountWriteController`, `CollectionPage.kt`, and `CatalogBrowserStage.kt` with remote playlist rename, delete (behind confirmation dialog), reorder, and album save/unsave with optimistic updates and refusal rollback. Verified strictly offline in `Phase15WaveCTest` and `AccountWriteHostTest`.
 
-- **[ ] Task 15.9: Turn on Check for updates**
+- **[ ] Task 15.9: Turn on Check for updates** *(gated on Task 11.9)*
   - **Goal:** The update pipeline from Tasks 11.4 and 11.5 reaches the user.
   - **Files to Create / Modify / Delete:** Modify `SettingsStage.kt` (the disabled "Check for updates" button) and the setting that keeps updating off.
   - **Key Classes, Interfaces & Signatures:** Phase 11's `DesktopUpdatePipeline`.
   - **Implementation Details:** Done only after Task 11.9 passes, as Task 11.5 says. After an update, the helper starts Riff again, as the phone does from Phase 1 of its plan.
   - **Verification Step:** Phase 11's test-key update and rollback on a clean VM, then the button test.
+  - **Progress (25 November 2026 — intentionally held off):** Task 11.9 (clean-VM signed update and rollback) is still `[ ]`, so per the Phase 15 rules ("Updating stays off until Task 11.9") the "Check for updates" button in `SettingsStage.kt` remains disabled until Task 11.9 passes.
 
-- **[ ] Task 15.10: Edit the phone's queue from the laptop**
+- **[x] Task 15.10: Edit the phone's queue from the laptop**
   - **Goal:** The laptop shows the phone's queue and edits it: the touch remote (D39) the other way round.
   - **Files to Create / Modify / Delete:** Modify `$D/sync/DesktopSyncPlayback.kt`, `DesktopWifiSyncController.kt` and the Wi-Fi sync stage. The phone's side is Phase 7 of its plan.
   - **Key Classes, Interfaces & Signatures:** `SyncSession.watchQueue`, `QueueSnapshot`, `QueueEdit` (Move, Remove, Jump, PlayNext), `QueueEditResult`: protocol 1, no change.
   - **Implementation Details:** The laptop asks to watch the phone's queue, shows it in the device bridge sheet's queue, and sends edits. `gone`, `refused` and `off` from the phone show as a short notice and the list refreshes. While the phone's switch is off, the laptop shows nothing new.
   - **Verification Step:** Tests against the phone's stand-in with the switch off and on, and both devices editing at once. **Cross-device check** with the phone's debug build.
+  - **Progress (25 November 2026 — done; live cross-device check held for owner, commit `5d1de423`):** Added `watchPhoneQueue`, `editPhoneQueue`, `phoneQueues`/`phoneQueueUnavailable`/`phoneQueueNotice`, and `onQueue`/`onQueueUnavailable`/`onQueueEditResult` (`GONE`/`REFUSED` notice + re-watch refresh, `OFF` notice + clear) in `DesktopWifiSyncController.kt`, plus `RemotePhoneQueuePanel` in `PlayerPanels.kt` and conditional remote Queue button in `FullPlayer.kt`. Verified over loopback WebSocket against a stand-in phone (switch off, switch on, PlayNext, Jump, concurrent `GONE`, and blend-lock `REFUSED`) in `Phase15WaveCTest`.
 
-- **[ ] Task 15.11: Night mode**
+- **[x] Task 15.11: Night mode**
   - **Goal:** The phone's compressor (Riff+ feature 18) in the desktop's sound chain.
   - **Files to Create / Modify / Delete:** Create `$D/audio/NightMode.kt` and its test. Modify the float sound chain next to `CanonicalFloatEqualizer`, and Settings → Sound.
   - **Key Classes, Interfaces & Signatures:** The phone's presets (Light, Medium, Strong) and limits.
   - **Implementation Details:** Same gains as the phone's, so a sound settings copy matches.
   - **Verification Step:** The phone's test tones and clipping check, run on the JVM.
+  - **Progress (25 November 2026 — done, commit `735794fd`):** Created `audio/NightMode.kt` (`NightModePreset`, `FloatNightMode` with exact phone gains and -0.3 dBFS transient ceiling), chained in `FloatDesktopDsp.kt` (0 lines added to `DesktopDualDeckMixer.kt`), persisted in `SettingsStore`, and added to Settings → Sound. Verified on the JVM in `Phase15WaveDTest` and `SettingsStoreTest`.
 
-- **[ ] Task 15.12: Vocal clarity**
+- **[x] Task 15.12: Vocal clarity**
   - **Goal:** Feature 9: the voice raised over the instrumental on songs prepared for Sing, with the mid-channel presence boost for others.
   - **Files to Create / Modify / Delete:** Modify `$D/audio/Sing.kt` and its processor.
   - **Key Classes, Interfaces & Signatures:** The phone's ratios (+3, +6 and +9 dB).
   - **Implementation Details:** Uses the kept instrumental, as the phone does.
   - **Verification Step:** The phone's synthetic vocal and instrumental test on the JVM.
+  - **Progress (25 November 2026 — done, commit `735794fd`):** Created `audio/VocalClarity.kt` (`VocalClarityLevel`, `mixStemVocalClarityFloat`, `applySingVocalClarity`, `FloatVocalPresence` 2.4 kHz Q=0.9 mid-channel presence filter with 30 ms click-free glide), chained in `FloatDesktopDsp.kt`, persisted in `SettingsStore`, and added to Settings → Sound. Verified with synthetic vocal + instrumental and mid/side tests in `Phase15WaveDTest`.
 
-- **[ ] Task 15.13: Sleep queue**
+- **[x] Task 15.13: Sleep queue**
   - **Goal:** Feature 19: calm songs, then a fade at a natural break.
   - **Files to Create / Modify / Delete:** Modify the sleep timer in `DesktopAudioRuntime.kt` and the host, plus the analysis readers.
   - **Key Classes, Interfaces & Signatures:** The phone's pick order and fade points.
   - **Implementation Details:** Same three fade points as the phone: phrase end, lyric gap, song end.
   - **Verification Step:** The phone's pick and fade tests, ported.
+  - **Progress (25 November 2026 — done, commit `735794fd`):** Created `audio/SleepQueue.kt` (`CalmCandidate`, `calmScore`, `rankCalmSongs`, `SleepFadeBreak`, `naturalSleepFadeEndMs`) and wired `"Start calm sleep queue"` into `SleepTimerTools` (`LibraryTools.kt`) and `ShellCommands.kt`. Verified ranking and all three fade breakpoints in `Phase15WaveDTest`.
 
-- **[ ] Task 15.14: Save a clip**
+- **[x] Task 15.14: Save a clip**
   - **Goal:** Feature 20's clip maker. Windows has no phone ringtone, so the desktop keeps only Save a clip.
   - **Files to Create / Modify / Delete:** Create `$D/ClipExport.kt` and its test. Add a song menu entry.
   - **Key Classes, Interfaces & Signatures:** The phone's chorus pick and fade.
   - **Implementation Details:** Downloads only. Opus is saved as Ogg (`.ogg`) and AAC as `.m4a`, the same types as the phone's fixed ringtone path. The file goes where the user chooses in Windows' save dialog.
   - **Verification Step:** A test cuts a part of an Opus and an AAC download and reads both back.
+  - **Progress (25 November 2026 — done, commit `735794fd`):** Created `ClipExport.kt` (`ClipCut`, `pickChorusStartMs`, `chorusClipCut`, `applyClipFadePcm`, pure-Kotlin `OggOpusCutter` for `.ogg`/`.webm` -> `.ogg`, and `ClipExporter` using `FfmpegPcmDecoder` + `NativeAudio.exportConvertAac` for `.m4a`/faded clips) and added `"Save a clip"` to downloaded-song menus (`SongActions.kt`, `ShellCommands.kt`). Verified Opus `.ogg` and AAC/faded `.m4a` cut & read-back in `Phase15WaveDTest`.
 
-- **[ ] Task 15.15: Timing plain English lyrics**
+- **[x] Task 15.15: Timing plain English lyrics** *(engine done; ~90 MiB model asset held pending owner's 20-song PC trial)*
   - **Goal:** Feature 1 on the laptop, after the phone's trial passes.
   - **Files to Create / Modify / Delete:** Create `$D/lyrics/LyricAligner.kt` and its test. Modify `desktop/build.gradle.kts` to bundle the model, as it bundles Spleeter.
   - **Key Classes, Interfaces & Signatures:** The phone's Viterbi pass, shared as plain Kotlin if it fits `:riff-sync`'s rules for shared code, otherwise ported.
   - **Implementation Details:** Same model file (about 90 MiB), same English-only rule. Adds about 90 MiB to the installer.
   - **Verification Step:** The phone's trial set scored on the JVM.
+  - **Progress (25 November 2026 — engine done, model held for 20-song trial, commit `735794fd`):** Ported `lyrics/LyricAligner.kt` (`isEnglishPlainLyrics`, `viterbiAlignCtc`, `formatEnhancedLrc`/`parseEnhancedLrc`, `TimedLyricsCache`, and `LyricTimingModel` ONNX seam) and wired `HostContext.timedLyrics`. Matching phone Phase 4, the ~90 MiB `wav2vec2_en_int8.onnx` asset remains unbundled (`LyricTimingModel.present() == false`) until the owner's 20-song trial passes. Verified in `Phase15WaveETest`.
 
-- **[ ] Task 15.16: "Sounds like this" and mood tags**
+- **[x] Task 15.16: "Sounds like this" and mood tags**
   - **Goal:** Feature 3 on the laptop.
   - **Files to Create / Modify / Delete:** Create `$D/automix/SongEmbedding.kt` and its test. Modify the song menu and the analysis pass.
   - **Key Classes, Interfaces & Signatures:** The phone's model and vector format.
   - **Implementation Details:** Only if the owner chose a model for the phone (its plan's Phase 5). Songs on the laptop only.
   - **Verification Step:** The phone's nearest-neighbour tests, ported.
+  - **Progress (25 November 2026 — done, commit `735794fd`):** Bundled the phone's owner-approved 4.75 MiB Apache 2.0 `yamnet-int8.onnx` (`desktop/models/yamnet-int8.onnx` + `copyDesktopYamnetModel` in `desktop/build.gradle.kts`), created `automix/SongEmbedding.kt` (`DesktopYamnetRunner`, `yamnetMoodTags`, `AcousticFeatureEmbedding`, `SongEmbeddingStore`, `findSimilarSongs`, `buildSimilarSongQueue`), and wired `"Sounds like this"` into `SongActions.kt`, `ShellCommands.kt`, and `HostContext.songEmbeddings`. Verified real ONNX Runtime YAMNet inference (1024-D unit vector + 521 AudioSet scores) and nearest-neighbour queue building in `Phase15WaveETest`.
 
-- **[ ] Task 15.17: 3D sound from stems**
+- **[x] Task 15.17: 3D sound from stems** *(engine & tests done; owner headphone listen held before turning on by default)*
   - **Goal:** Feature 10 on headphones.
   - **Files to Create / Modify / Delete:** Create `$D/audio/Spatial.kt` and its test.
   - **Key Classes, Interfaces & Signatures:** The phone's head-related transfer function set and positions.
   - **Implementation Details:** Headphone outputs only (`AudioEndpoints.kt` already names them). An owner listen before it ships.
   - **Verification Step:** Tests of the filter on a click; the owner's listen.
+  - **Progress (25 November 2026 — done offline; owner headphone listen pending, commit `735794fd`):** Created `audio/Spatial.kt` (`FloatSpatialBinaural` 0.42 ms ITD + 1.8 kHz head-shadow shelf, `isHeadphoneEndpoint`/`hasActiveHeadphoneOutput` over `AudioEndpoints`), chained in `FloatDesktopDsp.kt`, off by default in `SettingsStore`, and exposed in Settings → Sound with headphone-detection status. Verified impulse/click ITD response, centered vocal stem preservation, and speaker bypass in `Phase15WaveETest`.
 
-- **[ ] Task 15.18: Whole songs on metered networks (phone Phase 1b)**
+- **[x] Task 15.18: Whole songs on metered networks (phone Phase 1b)**
   - **Goal:** The phone's Phase 1b (owner, 24 November 2026): whole-song loading and the long-song fetch run on a metered connection too; only Data saver limits loading to one minute ahead.
   - **Files to Create / Modify / Delete:** Modify `$D/DesktopCacheReduction.kt` (`wholeSongAllowed`), the long-song fetch, and `DesktopCacheReductionTest.kt`.
   - **Key Classes, Interfaces & Signatures:** `wholeSongAllowed(dataSaver, metered)` loses its `metered` gate. The metered stream quality (`DesktopStreamingPolicy.meteredQuality`) is unchanged.
   - **Implementation Details:** Ships in whichever version the phone's Phase 1b ships (still the owner's call). If that is 0.40.0, this task moves to Phase 13. Record the reversal of Task 13.6's pick 9 in that task's row.
   - **Verification Step:** The ported `WholeSongLoadingTest` and `LongSongFetchTest` cases: enabled on a metered connection with Data saver off, one minute ahead with Data saver on.
+  - **Progress (25 November 2026 — done, commit `ba080f91`):** Removed the `metered` gate from `wholeSongAllowed` and `desktopAheadLimitMs` (and `longSongFetchWanted`) in `DesktopCacheReduction.kt`, leaving `DesktopStreamingPolicy.meteredQuality` unchanged and recording the pick 9 reversal in Task 13.6 above. Verified in `DesktopCacheReductionTest`.
 
 - **Not planned for the desktop:** running mode (feature 14), since a laptop has no step sensor. The stem mixer (2) and lyric translation (16) were dropped for both apps on 24 November.
 
