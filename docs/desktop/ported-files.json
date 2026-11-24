@@ -46,8 +46,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/DesignTokens.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "R3.21 reviewed 60786c9, 4504aac and e5dee1b: Android layout tokens (sheets, selection gutter, background panel) only; no colour or artwork rule on desktop. 0.40.0 audited at 200d1108 (Phase 13/14)."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "R3.21 reviewed 60786c9, 4504aac and e5dee1b: Android layout tokens (sheets, selection gutter, background panel) only; no colour or artwork rule on desktop. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopEncore.kt",
@@ -178,8 +178,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/RiffApp.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "R3.21 reviewed e5dee1b and 60786c9: Android app composition, haptics binding and Android sheets only; no artwork rule. 0.40.0 audited at 200d1108 (Phase 13/14)."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "R3.21 reviewed e5dee1b and 60786c9: Android app composition, haptics binding and Android sheets only; no artwork rule. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
@@ -352,14 +352,14 @@
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14)."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14)."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioSessionEffects.kt",
@@ -496,8 +496,8 @@
     {
       "android": "app/src/main/java/com/musicglass/personal/SmartTransition.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/automix/SmartTransition.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "R2.30 source read 14 November 2026: eligibility, acquired-only head/tail, completed-download priming, model/light preservation and shared-clock adaptation. Integration verified headlessly, with approved native track tags, 359 focused cases, 13 decode-only codec tests and final 1,147-test desktop lane PASS_LOCAL. R1.13 remains held; see transition-integration-status.md. 0.40.0 audited at 200d1108 (Phase 13/14)."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "R2.30 source read 14 November 2026: eligibility, acquired-only head/tail, completed-download priming, model/light preservation and shared-clock adaptation. Integration verified headlessly, with approved native track tags, 359 focused cases, 13 decode-only codec tests and final 1,147-test desktop lane PASS_LOCAL. R1.13 remains held; see transition-integration-status.md. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/TrackAnalysis.kt",
@@ -2218,8 +2218,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DockStatus.kt",
       "android": "app/src/main/java/com/musicglass/personal/PlayerPresentation.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist. Folded from ported-files-pending-0.40.0.json at 200d1108."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "miniPlayerStatus without the desktop-missing notice state: failure with Retry, Loading while buffering, else the artist. Folded from ported-files-pending-0.40.0.json at 200d1108. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopSearchSuggestions.kt",
@@ -2284,8 +2284,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlassTokens.kt",
       "android": "app/src/main/java/com/musicglass/personal/DesignTokens.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "RiffLiquidSwitch, RiffLiquidTabs and RiffLiquidSlider names and values, plus the seven role specs. Folded from ported-files-pending-0.40.0.json at 200d1108."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "RiffLiquidSwitch, RiffLiquidTabs and RiffLiquidSlider names and values, plus the seven role specs. Folded from ported-files-pending-0.40.0.json at 200d1108. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/glass/RiffGlass.kt",
@@ -2380,32 +2380,32 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/DesktopCacheReduction.kt",
       "android": "app/src/main/java/com/musicglass/personal/MusicCacheRules.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Task 13.6 cache reduction rules, rank, long-song and census port."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Task 13.6 cache reduction rules, rank, long-song and census port. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/StorageSettingsCard.kt",
       "android": "app/src/main/java/com/musicglass/personal/StorageScreen.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Task 13.6 Storage settings card adaptation."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Task 13.6 Storage settings card adaptation. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/SyncListener.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncLink.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Task 14.1 Wi-Fi sync WebSocket listener over :riff-sync."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Task 14.1 Wi-Fi sync WebSocket listener over :riff-sync. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopPairedPhones.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncStores.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Task 14.3 DPAPI-sealed paired phones store."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Task 14.3 DPAPI-sealed paired phones store. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopWifiSyncController.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSync.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Phase 14 desktop Wi-Fi sync coordinator."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Phase 14 desktop Wi-Fi sync coordinator. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopSyncStore.kt",
@@ -2416,14 +2416,14 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopSyncPlayback.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncPlayback.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Tasks 14.9-14.12 handoff, remote control, and inactive touch remote."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Tasks 14.9-14.12 handoff, remote control, and inactive touch remote. Synced at 5e899f66."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/WifiSyncStage.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncScreen.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
-      "note": "Tasks 14.3-14.11 desktop Wi-Fi sync UI."
+      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "note": "Tasks 14.3-14.11 desktop Wi-Fi sync UI. Synced at 5e899f66."
     },
     {
       "desktop": "desktop-data/src/main/kotlin/com/musicglass/data/SqliteLibraryRepository.kt",
