@@ -157,6 +157,9 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             RiffButton("Turn off",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan()))},emphasis=ButtonEmphasis.Quiet,enabled=state.sleep.mode!=SleepMode.Off)
         }
         Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            if (!remote) {
+                RiffButton("Start calm sleep queue", { host.dispatch(DesktopCommand.StartCalmSleepQueue) }, emphasis = ButtonEmphasis.Secondary, modifier = Modifier.fillMaxWidth())
+            }
             RiffText("By time", style=RiffText.subtitle, color=RiffColors.muted)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
                 for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})

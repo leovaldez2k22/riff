@@ -737,6 +737,16 @@ val copyDesktopSingModel=tasks.register<Copy>("copyDesktopSingModel"){
 }
 tasks.processResources{dependsOn(copyDesktopSingModel);from(rootProject.file("licenses/SPLEETER-MIT.txt")){into("META-INF/licenses")}}
 
+// PLAN.md Task 15.16: bundle Google Research YAMNet int8 (4.75 MiB, Apache 2.0) for "Sounds like this" & mood tags.
+val copyDesktopYamnetModel = tasks.register<Copy>("copyDesktopYamnetModel") {
+    val androidModel = rootProject.file("app/src/plus/assets/audio/yamnet-int8.onnx")
+    val desktopModel = project.file("models/yamnet-int8.onnx")
+    val chosen = if (androidModel.isFile) androidModel else desktopModel
+    from(chosen)
+    into(layout.buildDirectory.dir("generated/riffResources/models"))
+}
+tasks.processResources { dependsOn(copyDesktopYamnetModel) }
+
 // Decode + CPU inference only. This never opens a WASAPI endpoint or app window.
 tasks.register<JavaExec>("singBenchmark"){
     dependsOn(tasks.testClasses)

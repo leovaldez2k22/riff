@@ -192,6 +192,28 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         wideItem{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
+                        item{SettingsCard("Night mode") {
+                            val presets = com.musicglass.desktop.audio.NightModePreset.entries
+                            val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
+                            RiffText("Gentle dynamics compression for late-night listening; never clips.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
+                            RiffSegmented(presets.map { it.label }, presets.indexOf(activePreset), { dispatch(DesktopCommand.SetNightMode(presets[it].key)) }, tag = "settings-night-mode")
+                        }}
+                        item{SettingsCard("Vocal clarity") {
+                            val levels = com.musicglass.desktop.audio.VocalClarityLevel.entries
+                            val activeLevel = com.musicglass.desktop.audio.VocalClarityLevel.of(state.vocalClarity)
+                            RiffText("Raises vocals using Sing stems when available, or a mid-channel presence boost.", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 2)
+                            RiffSegmented(levels.map { it.label }, levels.indexOf(activeLevel), { dispatch(DesktopCommand.SetVocalClarity(levels[it].key)) }, tag = "settings-vocal-clarity")
+                        }}
+                        item{SettingsCard("3D sound") {
+                            val headphones = com.musicglass.desktop.audio.hasActiveHeadphoneOutput(outputDevices.endpoints, state.outputDeviceId)
+                            RiffSwitchRow("3D sound on headphones", state.spatialAudioEnabled, { dispatch(DesktopCommand.SetSpatialAudio(it)) })
+                            RiffText(
+                                if (state.spatialAudioEnabled && !headphones) "Waiting for headphones output — bypassed on speakers." else "Headphones-only binaural spatializer (off by default).",
+                                style = RiffText.subtitle,
+                                color = RiffColors.muted,
+                                maxLines = 2,
+                            )
+                        }}
                         item{SettingsCard("Volume") {
                             RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
                             if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
