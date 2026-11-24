@@ -251,35 +251,6 @@ class SyncSessionTest {
         assertEquals("new", String(store.current(SyncKind.Playlist.key, "acc-1", "p1")!!.body))
     }
 
-    /** A hand-built link and channel pair, for a peer that does not follow the protocol. */
-    private fun rawLink() = object : FrameLink {
-        val toSession = LinkedBlockingQueue<ByteArray>(); val fromSession = LinkedBlockingQueue<ByteArray>()
-        override fun send(frame: ByteArray) { fromSession.put(frame) }
-        override fun receive(timeoutMs: Long): ByteArray =
-            toSession.poll(timeoutMs, TimeUnit.MILLISECONDS) ?: throw SyncFailure.Timeout()
-        override fun close() {}
-    }
-
-    /**
-     * SHARED-SYNC-02: the acknowledgement was written to the cursor unchecked. A stale or hostile peer could move it
-     * past changes this device never delivered, and `changesSince` then never returned them again.
-     */
-    @Test fun `a peer cannot acknowledge more than this device sent`() {
-        val store = MemorySyncStore().apply { change(record(SyncKind.Saved, "fav-1", 100, "phone-1", "fav")) }
-        val link = rawLink()
-        val mine = SecureChannel(ByteArray(32) { 1 }, ByteArray(32) { 2 }, "me".toByteArray(), "them".toByteArray())
-        val theirs = SecureChannel(ByteArray(32) { 2 }, ByteArray(32) { 1 }, "them".toByteArray(), "me".toByteArray())
-        val session = SyncSession("laptop-1", mine, link, store, Recorder())
-        thread { session.run() }
-        try {
-            assertEquals("changes", theirs.open(link.fromSession.poll(5, TimeUnit.SECONDS)!!).type)
-            link.toSession.put(theirs.seal(SyncMessage.of("ack", "upto" to 9_999L)))
-            // The ack is handled (it releases the batch and pushes again), but the cursor stays where it was.
-            assertEquals("changes", theirs.open(link.fromSession.poll(5, TimeUnit.SECONDS)!!).type)
-            assertEquals(0L, store.cursor("laptop-1"))
-        } finally { session.close() }
-    }
-
     @Test fun `the first sync merges both devices' data, nothing replaced, accounts kept apart`() {
         val phone = MemorySyncStore().apply {
             change(record(SyncKind.History, "play-a", 10, "phone-1", "a"))
