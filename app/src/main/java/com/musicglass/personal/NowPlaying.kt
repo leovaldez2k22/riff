@@ -472,7 +472,8 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                     // Owner, 9 November 2026: the star, the queue and the library have their own buttons; one Share asks
                     // which link; Never play also tells YouTube Music; the sound tools sit together under Playback tools.
                     val options = if (state.source == "YouTube Music")
-                        listOf("About this song", "Add to playlist", "Share song", "View album", "View artist", "Playback tools", "Stats for nerds",
+                        listOf("About this song", "Add to playlist", if (Edition.plus && !state.live) "Sounds like this" else "",
+                            "Share song", "View album", "View artist", "Playback tools", "Stats for nerds",
                             if(providerTrack().videoId in pins) "Unpin from speed dial" else "Pin to speed dial") + nowPlayingNeverPlay(context,state).map { neverPlayLabel(context,it) }
                         else listOf("About this song", "Playback tools", "Stats for nerds")
                     editionPlayerOptions(options).filter { it != "Share song" || songShareText("", "", providerTrack().videoId) != null }.forEach { option ->
@@ -482,6 +483,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                                 "Never play this song", "Play this song again", "Never play this artist", "Play this artist again" ->
                                     nowPlayingNeverPlay(context,state).firstOrNull { neverPlayLabel(context,it) == option }?.let { entry -> scope.launch {
                                         neverPlayEverywhere(context, provider, playback, entry, NotInterestedEntry(videoId,state.title,state.artist,state.artworkUrl), null, onNotice) } }
+                                "Sounds like this" -> Edition.playSimilarSongs(context, providerTrack(), playback, onNotice)
                                 "View artist" -> onArtist()
                                 "View album" -> onAlbum()
                                 "Add to playlist" -> playlistTrack=providerTrack()

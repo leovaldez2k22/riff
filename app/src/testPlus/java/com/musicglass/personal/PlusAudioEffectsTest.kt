@@ -20,19 +20,21 @@ class PlusAudioEffectsTest {
         EqualizerSettings.write(prefs, first)
         val effects = PlusAudioEffects(context)
         effects.start()
-        // Sing first, then vocal clarity fallback, then blend stem lanes, equalizer, night mode (Phase 2).
+        // Sing first, then vocal clarity fallback, then blend stem lanes, equalizer, spatial (off by default), night mode.
         assertTrue(effects.beforeBoost[0] is SingProcessor)
         assertTrue(effects.beforeBoost[1] is VocalClarityProcessor)
         assertTrue(effects.beforeBoost[2] is StemLaneProcessor)
         val main = effects.beforeBoost[3] as EqualizerProcessor
-        val mainNight = effects.beforeBoost[4] as NightModeProcessor
+        assertTrue(effects.beforeBoost[4] is SpatialAudioProcessor)
+        val mainNight = effects.beforeBoost[5] as NightModeProcessor
         val tail = effects.createTail()
         assertTrue(tail.processors[0] is SingProcessor)
         assertTrue(tail.processors[1] is VocalClarityProcessor)
         assertTrue(tail.processors[2] is StemLaneProcessor)
         val outgoing = tail.processors[3] as EqualizerProcessor
-        val tailNight = tail.processors[4] as NightModeProcessor
-        assertTrue(tail.processors[5] is EchoProcessor)
+        assertTrue(tail.processors[4] is SpatialAudioProcessor)
+        val tailNight = tail.processors[5] as NightModeProcessor
+        assertTrue(tail.processors[6] is EchoProcessor)
         assertEquals(first, main.equalizer.config)
         assertEquals(first, outgoing.equalizer.config)
         NightModeSettings.set(context, NightModePreset.Medium)
@@ -51,7 +53,7 @@ class PlusAudioEffectsTest {
         assertNull(outgoing.equalizer.lane); assertNull(main.equalizer.lane)
         val cue = EchoOut(1000, 250, 500)
         effects.echo(cue)
-        assertEquals(cue, (tail.processors[5] as EchoProcessor).echo.cue)
+        assertEquals(cue, (tail.processors[6] as EchoProcessor).echo.cue)
         tail.release(); effects.release()
         EqualizerSettings.write(prefs, first)
         assertEquals(next, main.equalizer.config)
