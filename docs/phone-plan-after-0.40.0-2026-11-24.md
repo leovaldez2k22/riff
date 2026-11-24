@@ -324,6 +324,6 @@ The report has the mockup colour values.
 |---|---|---|
 | S | Not started | For 0.40.0, owner 24 November |
 | 0 | Not started | Bug reported 24 November |
-| 1 | Code and unit tests uncommitted | Riff compile, device test and commit left |
+| 1 | Committed (both editions pass `Update*` tests) | Device self-update check left for the phone |
 | 1b | Not started | Added 24 November on owner's word |
 | 2–8 | Not started | |

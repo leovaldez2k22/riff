@@ -1247,6 +1247,9 @@
     <string name="update_install_declined">The install was cancelled. Nothing changed.</string>
     <string name="update_install_installer">Android couldn\'t install it. Nothing changed.</string>
     <string name="update_install_release_page">Release page</string>
+    <string name="update_installed_channel">App updates</string>
+    <string name="update_installed_title">Update installed</string>
+    <string name="update_installed_text">Tap to open Riff again.</string>
     <string name="never_play_song_added">Riff won\'t play %1$s</string>
     <string name="never_play_artist_added">Riff won\'t play songs by %1$s</string>
     <string name="never_play_removed">%1$s can play again</string>
