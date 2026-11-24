@@ -1557,5 +1557,6 @@ internal class HostContext(
             done.get(20,java.util.concurrent.TimeUnit.SECONDS)
         }
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        com.musicglass.desktop.audio.DesktopSoundEffects.reset()
     }
 }

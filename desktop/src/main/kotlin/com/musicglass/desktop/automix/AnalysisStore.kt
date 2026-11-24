@@ -147,12 +147,25 @@ internal fun decodeEnvelope(bytes: ByteArray, key: String, version: Int = ANALYS
         } else null
         val k = if (input.readBoolean()) FloatArray(n) { input.readFloat() } else null
         val peak = if (input.readBoolean()) FloatArray(n) { input.readUnsignedByte() / 2f - 120f } else null
-        val musicalKey = when (input.read()) {
-            1 -> KeyGuess(input.readByte().toInt().takeIf { it in 0..11 } ?: return null, input.readBoolean(), input.readFloat())
-            0 -> null
-            else -> if (keys) return null else null
+        val keyTag = input.read()
+        val musicalKey: KeyGuess?
+        val vocal: FloatArray?
+        if (keyTag == -1) {
+            if (keys) return null
+            musicalKey = null
+            vocal = null
+        } else {
+            musicalKey = when (keyTag) {
+                1 -> KeyGuess(input.readByte().toInt().takeIf { it in 0..11 } ?: return null, input.readBoolean(), input.readFloat())
+                0 -> null
+                else -> return null
+            }
+            vocal = when (input.read()) {
+                1 -> FloatArray(n) { input.readUnsignedByte() / 2f - 120f }
+                0 -> null
+                else -> return null
+            }
         }
-        val vocal = if (input.read() == 1) FloatArray(n) { input.readUnsignedByte() / 2f - 120f } else null
         if (input.available() != 0 || start < 0 || duration <= 0 || start > duration || loudness.any { !it.isFinite() } || low.any { !it.isFinite() }) return null
         if (k != null && k.any { !it.isFinite() }) return null
         if (musicalKey != null && !musicalKey.sureness.isFinite()) return null
