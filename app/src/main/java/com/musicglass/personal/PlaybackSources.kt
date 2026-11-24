@@ -47,8 +47,9 @@ internal class PlaybackSources(private val context: Context, private val scope: 
     fun selected(entry: String?) { selectedForDiagnostics = entry; preparationGate.update(entry, false) }
     fun isResolving(entry: String) = entry in resolving
     /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
-    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append,
-        { context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false) }, { MeteredNetwork.metered(context) })
+    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append) {
+        context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
+    }
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
     private var lookupCount = 0
