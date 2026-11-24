@@ -248,9 +248,8 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
     val backingActive by remember(line){derivedStateOf{line.backing?.let{latestClock() in it.startMs..it.endMs}==true}}
     val radius=lyricLineBlur(index,focus,active,blur)
     if(line.gap) {
-        // Audit F10: a gap has no 32 dp click floor; its tap surface is its animated height, which closes to nothing.
         Box(Modifier.fillMaxWidth().semantics{selected=active}
-            .then(if(!sharing&&line.startMs>=0)Modifier.clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},
+            .then(if(active&&!sharing&&line.startMs>=0)Modifier.clickable(interactionSource=remember{androidx.compose.foundation.interaction.MutableInteractionSource()},
                 indication=null,onClick=onTap) else Modifier)) {LyricGapRow(line,active,position,motion)}
         return
     }
@@ -278,8 +277,8 @@ internal fun lyricsBlurOn(setting:Boolean,reduced:Boolean,timed:Boolean,followin
 internal fun Modifier.lyricsEdgeFade()=graphicsLayer{compositingStrategy=CompositingStrategy.Offscreen}.drawWithContent{drawContent();drawRect(Brush.verticalGradient(0f to Color.Transparent,RiffLyrics.fadeTop to Color.Black,RiffLyrics.fadeBottom to Color.Black,1f to Color.Transparent),blendMode=androidx.compose.ui.graphics.BlendMode.DstIn)}
 @Composable internal fun LyricGapRow(line:LyricLine,active:Boolean,position:()->Long,motion:MotionPolicy){
     val open by animateFloatAsState(if(active)1f else 0f,if(active)GlassMotion.timed(GlassMotion.screenMs,motion)else GlassMotion.exit(GlassMotion.screenMs,motion),label="lyric gap")
-    Box(Modifier.fillMaxWidth().height((RiffLyrics.gapRow+RiffLyrics.gapRowBelow)*open).clipToBounds()){
-        Canvas(Modifier.fillMaxWidth().height(RiffLyrics.gapRow).semantics{contentDescription="Instrumental"}){
+    Box(Modifier.fillMaxWidth().height(RiffLyrics.gapRow)){
+        Canvas(Modifier.fillMaxWidth().height(RiffLyrics.gapRow).then(if(active)Modifier.semantics{contentDescription="Instrumental"}else Modifier)){
             val progress=((position()-line.startMs).toFloat()/(line.endMs-line.startMs).coerceAtLeast(1)).coerceIn(0f,1f)
             val leave=if(motion.reduced)1f else ((line.endMs-position()).toFloat()/RiffLyrics.gapExitMs).coerceIn(0f,1f)
             val breath=if(motion.reduced)1f else 1f+RiffLyrics.gapBreath*kotlin.math.sin((position()-line.startMs)*2.0*kotlin.math.PI/RiffLyrics.gapBreathMs).toFloat()
