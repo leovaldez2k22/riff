@@ -16,7 +16,18 @@ internal object Edition : EditionFeatures {
     override fun songStructure(context: Context, mediaId: String) = SongStructureStore.get(context).read(mediaId)
     override fun wantsSongStructure(context: Context, mediaId: String) = BeatModel.present(context) && SongStructureStore.get(context).read(mediaId) == null
     override fun analyseSong(context: Context, mediaId: String, audio: java.io.File) {
-        SongStructureReader.read(context, audio)?.let { SongStructureStore.get(context).write(mediaId, it) }
+        val struct = SongStructureReader.read(context, audio)?.also { SongStructureStore.get(context).write(mediaId, it) }
+        val dj = DjAnalysisStore.get(context).read(mediaId)
+        val loudness = BundleLoudness.read(audio.parentFile)
+        val profile = AcousticFeatureEmbedding.embed(
+            mediaId = mediaId,
+            bpm = struct?.bpm?.takeIf { it > 0 } ?: dj?.bpm,
+            keyNumber = dj?.key?.tonic,
+            major = dj?.key?.let { !it.minor },
+            loudnessDb = loudness,
+            structure = struct,
+        )
+        AudioTagStore.get(context).write(profile)
     }
     override fun audioEffects(context: Context): EditionAudio = PlusAudioEffects(context)
     @androidx.compose.runtime.Composable
@@ -72,6 +83,11 @@ internal object Edition : EditionFeatures {
     @androidx.compose.runtime.Composable
     override fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
         PlusRingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
+    override fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) {
+        val tracks = buildSimilarSongQueue(context, track)
+        if (tracks.isEmpty()) onNotice(context.getString(R.string.similar_songs_empty))
+        else playback.playCollection(tracks, 0, context.getString(R.string.similar_songs_title, track.title))
+    }
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }

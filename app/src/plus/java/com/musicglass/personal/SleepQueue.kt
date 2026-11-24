@@ -147,7 +147,7 @@ internal suspend fun buildCalmSleepQueue(context: Context, provider: YouTubeMusi
             val djRec = dj.read(mediaId)
             val struct = structures.read(mediaId)
             val loudness = BundleLoudness.read(store.directory(dl.scope, dl.track.videoId))
-            val tags = emptySet<String>() // Phase 5 wires AudioTagStore mood tags here.
+            val tags = AudioTagStore.get(context).read(mediaId)?.moodTags.orEmpty()
             CalmCandidate(
                 track = dl.track,
                 bpm = struct?.bpm?.takeIf { it > 0 } ?: djRec?.bpm,

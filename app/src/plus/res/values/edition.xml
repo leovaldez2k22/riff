@@ -246,4 +246,6 @@
     <string name="clip_save_button">Save clip</string>
     <string name="clip_saved">Clip saved.</string>
     <string name="clip_save_failed">Riff couldn\'t save this clip.</string>
+    <string name="similar_songs_title">Sounds like %1$s</string>
+    <string name="similar_songs_empty">No analysed songs on this phone match yet.</string>
 </resources>

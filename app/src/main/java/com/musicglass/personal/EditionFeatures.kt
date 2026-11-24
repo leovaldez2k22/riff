@@ -96,6 +96,8 @@ internal interface EditionFeatures {
     @androidx.compose.runtime.Composable
     fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
         RingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
+    /** Phase 5 (Riff+): starts a "Sounds like this" queue from analysed songs on the phone; no-op in Riff. */
+    fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
 }
