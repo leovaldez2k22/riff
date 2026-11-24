@@ -81,6 +81,19 @@ internal interface EditionFeatures {
     /** Feature 18: the queue's action for it, beside Reshuffle; Riff shows nothing. */
     @androidx.compose.runtime.Composable
     fun QueueOrderAction(playback: PlaybackGateway, glass: RiffBackdrop?, modifier: androidx.compose.ui.Modifier)
+    /** Phase 2 (Riff+): Night mode and Vocal clarity tiles on the Sound settings page; empty in Riff. */
+    @androidx.compose.runtime.Composable
+    fun SoundExtras() = Unit
+    /** Phase 2 (Riff+): Night mode and Vocal clarity sheet from the player's Playback tools; empty in Riff. */
+    @androidx.compose.runtime.Composable
+    fun PlayerSoundSheet(onDismiss: () -> Unit) = Unit
+    /** Phase 2.3 (Riff+): Sleep queue button inside the sleep timer dialog; empty in Riff. */
+    @androidx.compose.runtime.Composable
+    fun SleepQueueAction(playback: PlaybackGateway, onDismiss: () -> Unit) = Unit
+    /** Phase 2.4 (Riff+): Ringtone & clip editor with waveform + fade + Save clip; Riff opens [RingtoneDialog]. */
+    @androidx.compose.runtime.Composable
+    fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
+        RingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
 }

@@ -20,18 +20,24 @@ class PlusAudioEffectsTest {
         EqualizerSettings.write(prefs, first)
         val effects = PlusAudioEffects(context)
         effects.start()
-        // Sing first, so the equalizer shapes the instrumental too (feature 20).
+        // Sing first, then vocal clarity fallback, then blend stem lanes, equalizer, night mode (Phase 2).
         assertTrue(effects.beforeBoost[0] is SingProcessor)
-        // 4.4: the blend's stem lanes right after Sing, in both chains.
-        assertTrue(effects.beforeBoost[1] is StemLaneProcessor)
-        val main = effects.beforeBoost[2] as EqualizerProcessor
+        assertTrue(effects.beforeBoost[1] is VocalClarityProcessor)
+        assertTrue(effects.beforeBoost[2] is StemLaneProcessor)
+        val main = effects.beforeBoost[3] as EqualizerProcessor
+        val mainNight = effects.beforeBoost[4] as NightModeProcessor
         val tail = effects.createTail()
         assertTrue(tail.processors[0] is SingProcessor)
-        assertTrue(tail.processors[1] is StemLaneProcessor)
-        val outgoing = tail.processors[2] as EqualizerProcessor
-        assertTrue(tail.processors[3] is EchoProcessor)
+        assertTrue(tail.processors[1] is VocalClarityProcessor)
+        assertTrue(tail.processors[2] is StemLaneProcessor)
+        val outgoing = tail.processors[3] as EqualizerProcessor
+        val tailNight = tail.processors[4] as NightModeProcessor
+        assertTrue(tail.processors[5] is EchoProcessor)
         assertEquals(first, main.equalizer.config)
         assertEquals(first, outgoing.equalizer.config)
+        NightModeSettings.set(context, NightModePreset.Medium)
+        assertEquals(NightModePreset.Medium, mainNight.engine.preset)
+        assertEquals(NightModePreset.Medium, tailNight.engine.preset)
         val next = first.copy(toneX = -3, focused = true)
         EqualizerSettings.write(prefs, next)
         assertEquals(next, main.equalizer.config)
@@ -45,10 +51,11 @@ class PlusAudioEffectsTest {
         assertNull(outgoing.equalizer.lane); assertNull(main.equalizer.lane)
         val cue = EchoOut(1000, 250, 500)
         effects.echo(cue)
-        assertEquals(cue, (tail.processors[3] as EchoProcessor).echo.cue)
+        assertEquals(cue, (tail.processors[5] as EchoProcessor).echo.cue)
         tail.release(); effects.release()
         EqualizerSettings.write(prefs, first)
         assertEquals(next, main.equalizer.config)
+        NightModeSettings.set(context, NightModePreset.Off)
     }
 
     @Test fun releasingAnEarlierTailDoesNotDetachItsReplacement() {
@@ -59,8 +66,8 @@ class PlusAudioEffectsTest {
         old.release()
         val lane = BlendLanes(0, 1_000, floatArrayOf(1f), floatArrayOf(-18f))
         effects.shelfLanes(lane, null)
-        assertSame(lane, (current.processors[2] as EqualizerProcessor).equalizer.lane)
-        assertNull((old.processors[2] as EqualizerProcessor).equalizer.lane)
+        assertSame(lane, (current.processors[3] as EqualizerProcessor).equalizer.lane)
+        assertNull((old.processors[3] as EqualizerProcessor).equalizer.lane)
         current.release(); effects.release()
     }
 }

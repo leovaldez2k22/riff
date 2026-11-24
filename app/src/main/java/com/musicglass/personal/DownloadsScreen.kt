@@ -267,7 +267,7 @@ private data class DownloadListing(val entries:List<DownloadDisplay>,val used:Lo
             // Feature 9 and 15: a finished download of the account in use, as a ringtone or (Riff+) an M4A file.
             val own=entry.ready && !active && song.scope==store.currentScope
             var ringtone by remember(song.track.videoId) {mutableStateOf(false)}
-            if(ringtone) RingtoneDialog(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
+            if(ringtone) Edition.RingtoneEditor(song.track,song.scope,song.durationMs,{ringtone=false},onNotice)
             val export=if(own) Edition.downloadExport(song.track,song.scope,song.durationMs,onNotice) else null
             Column(Modifier.padding(horizontal=20.dp).testTag("download_${song.track.videoId}")) {
                 HorizontalDivider(color=White.copy(alpha=.1f))

@@ -96,7 +96,8 @@ import kotlin.math.sin
                             modifier = Modifier.fillMaxWidth().testTag("settings_boost_level"))
                     }
                 }
-            })
+            },
+            { Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) { Edition.SoundExtras() } })
     }
 }
 

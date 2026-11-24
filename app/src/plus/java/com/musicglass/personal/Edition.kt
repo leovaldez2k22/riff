@@ -59,6 +59,18 @@ internal object Edition : EditionFeatures {
     override fun SingStorageRow(onNotice: (String) -> Unit) = SingStorageSettings(onNotice)
     @androidx.compose.runtime.Composable
     override fun SongBackgroundPanel(title: String, artist: String, onDismiss: () -> Unit) = SongBackgroundDialog(title, artist, onDismiss)
+    @androidx.compose.runtime.Composable
+    override fun SoundExtras() {
+        NightModeTile()
+        VocalClarityTile()
+    }
+    @androidx.compose.runtime.Composable
+    override fun PlayerSoundSheet(onDismiss: () -> Unit) = PlusSoundSheetDialog(onDismiss)
+    @androidx.compose.runtime.Composable
+    override fun SleepQueueAction(playback: PlaybackGateway, onDismiss: () -> Unit) = SleepQueueDialogAction(playback, onDismiss)
+    @androidx.compose.runtime.Composable
+    override fun RingtoneEditor(track: ProviderTrack, scopeKey: String, durationMs: Long, onDismiss: () -> Unit, onNotice: (String) -> Unit) =
+        PlusRingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }
