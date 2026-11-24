@@ -35,6 +35,12 @@ internal sealed interface DesktopCommand {
     data class SetPlayerLyricLine(val enabled:Boolean):Shell
     data class SetPlayerStats(val enabled:Boolean):Shell
     data class SetAnalyseAhead(val enabled:Boolean):Shell
+    data class SetNightMode(val key:String):Shell
+    data class SetVocalClarity(val key:String):Shell
+    data class SetSpatialAudio(val enabled:Boolean):Shell
+    data object StartCalmSleepQueue:Shell
+    data class SoundsLikeThis(val track:SongItem):Shell
+    data class SaveClip(val track:SongItem,val destination:File,val cut:ClipCut?=null,val fade:Boolean=false):Shell
     data class SetShellBackground(val key:String):Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data class SetRemoteTarget(val peerId: String?) : Shell
@@ -241,6 +247,9 @@ internal data class HostSnapshot(
     val playerLyricLine: Boolean = true,
     val playerStats: Boolean = false,
     val analyseAhead: Boolean = true,
+    val nightMode: String = com.musicglass.desktop.audio.NightModePreset.Off.key,
+    val vocalClarity: String = com.musicglass.desktop.audio.VocalClarityLevel.Off.key,
+    val spatialAudioEnabled: Boolean = false,
     val shellBackground: String = ShellBackground.Wash.key,
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,

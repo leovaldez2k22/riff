@@ -1,5 +1,7 @@
 package com.musicglass.desktop
 
+import kotlinx.coroutines.launch
+
 import kotlinx.serialization.json.*
 
 /**
@@ -159,6 +161,68 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetPlayerLyricLine -> mutableState.value = snapshot.copy(playerLyricLine = command.enabled)
                 is DesktopCommand.SetPlayerStats -> mutableState.value = snapshot.copy(playerStats = command.enabled)
                 is DesktopCommand.SetAnalyseAhead -> mutableState.value = snapshot.copy(analyseAhead = command.enabled)
+                is DesktopCommand.SetNightMode -> {
+                    val preset = com.musicglass.desktop.audio.NightModePreset.of(command.key)
+                    com.musicglass.desktop.audio.DesktopSoundEffects.nightMode = preset
+                    mutableState.value = snapshot.copy(nightMode = preset.key)
+                }
+                is DesktopCommand.SetVocalClarity -> {
+                    val level = com.musicglass.desktop.audio.VocalClarityLevel.of(command.key)
+                    com.musicglass.desktop.audio.DesktopSoundEffects.vocalClarity = level
+                    mutableState.value = snapshot.copy(vocalClarity = level.key)
+                }
+                is DesktopCommand.SetSpatialAudio -> {
+                    com.musicglass.desktop.audio.DesktopSoundEffects.spatialAudioEnabled = command.enabled
+                    mutableState.value = snapshot.copy(spatialAudioEnabled = command.enabled)
+                }
+                DesktopCommand.StartCalmSleepQueue -> {
+                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
+                    val candidates = pool.map { song ->
+                        val profile = songEmbeddings.read(song.id)
+                        com.musicglass.desktop.audio.CalmCandidate(
+                            track = song,
+                            energy = profile?.energy,
+                            moodTags = profile?.moodTags.orEmpty(),
+                        )
+                    }
+                    val ranked = com.musicglass.desktop.audio.rankCalmSongs(candidates, limit = 25).map { it.track }
+                    if (ranked.isNotEmpty()) {
+                        handle(DesktopCommand.PlayCollection(ranked, 0))
+                        if (snapshot.sleep.mode == SleepMode.Off) {
+                            handle(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline, System.currentTimeMillis() + 30 * 60_000L)))
+                        }
+                        mutableState.value = snapshot.copy(notificationMessage = "Calm sleep queue started (${ranked.size} songs)")
+                    } else {
+                        mutableState.value = snapshot.copy(notificationMessage = "No local or downloaded songs available for Sleep queue")
+                    }
+                }
+                is DesktopCommand.SoundsLikeThis -> {
+                    val pool = (snapshot.libraryTracks + snapshot.downloads.filter { it.job.state == com.musicglass.data.DownloadState.Complete }.map { it.song }).distinctBy { it.id }
+                    val queue = com.musicglass.desktop.automix.buildSimilarSongQueue(command.track, pool, songEmbeddings, limit = 25)
+                    if (queue.size > 1) {
+                        handle(DesktopCommand.PlayCollection(queue, 0))
+                        mutableState.value = snapshot.copy(notificationMessage = "Playing songs like ${command.track.title}")
+                    } else {
+                        mutableState.value = snapshot.copy(notificationMessage = "Analyse more songs on this PC for Sounds like this")
+                    }
+                }
+                is DesktopCommand.SaveClip -> {
+                    val lease = downloads?.exportSource(command.track)
+                    if (lease == null) {
+                        mutableState.value = snapshot.copy(notificationMessage = "Download this song first to save a clip")
+                    } else {
+                        tracked {
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                val res = runCatching { lease.use { l -> ClipExporter.export(l.file, command.destination, command.cut, command.fade) } }
+                                enqueue {
+                                    if (snapshot.running) mutableState.value = snapshot.copy(
+                                        notificationMessage = if (res.isSuccess) "Saved clip to ${command.destination.name}" else "Could not save clip: ${res.exceptionOrNull()?.message?.take(120) ?: "error"}",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 is DesktopCommand.SetShellBackground -> mutableState.value = snapshot.copy(shellBackground = ShellBackground.of(command.key).key)
                 is DesktopCommand.SetAlwaysOnTop -> mutableState.value = snapshot.copy(isAlwaysOnTop = command.enabled)
                 is DesktopCommand.SetSidebarWidth -> mutableState.value = snapshot.copy(sidebarWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat()))

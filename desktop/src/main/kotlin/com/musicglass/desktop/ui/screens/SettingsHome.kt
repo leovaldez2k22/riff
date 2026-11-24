@@ -56,6 +56,8 @@ internal val settingsTerms = listOf(
     SettingsTerm("Search suggestions", SettingsTile.Library), SettingsTerm("Close to tray", SettingsTile.About),
     SettingsTerm("Always on top", SettingsTile.About), SettingsTerm("Global shortcuts", SettingsTile.About),
     SettingsTerm("Audio format line", SettingsTile.About), SettingsTerm("Stats for nerds", SettingsTile.About),
+    SettingsTerm("Night mode", SettingsTile.Sound), SettingsTerm("Vocal clarity", SettingsTile.Sound),
+    SettingsTerm("3D sound", SettingsTile.Sound), SettingsTerm("Sleep queue", SettingsTile.Sound),
     SettingsTerm("Diagnostics", SettingsTile.About),
 )
 

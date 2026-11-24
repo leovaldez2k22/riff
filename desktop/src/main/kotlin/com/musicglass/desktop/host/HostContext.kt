@@ -313,6 +313,8 @@ internal class HostContext(
     internal val dj=DjController(this,djDecoder)
     internal val cacheStore=DesktopCacheStore(File(directory,"audio-cache/verified-blocks"))
     internal val notInterested=NotInterestedStore(File(directory,"not-interested.json"))
+    internal val songEmbeddings=com.musicglass.desktop.automix.SongEmbeddingStore(File(directory,"audio-tags"))
+    internal val timedLyrics=com.musicglass.desktop.lyrics.TimedLyricsCache(File(directory,"timed-lyrics"))
     internal val downloadAnalysis=com.musicglass.desktop.automix.DownloadAnalysis(File(directory,"automix"),{snapshot.blendMode to snapshot.skipEndSilence},analyseAhead={snapshot.analyseAhead})
     internal val sing=SingController(this,singModelFactory,singDecoder,singSource,singPollMs)
     internal val blend=BlendController(this,blendLookup?:{id->publicCatalogProvider.value.recommendations(id).cards.firstOrNull{it.videoId==id&&it.title.isNotBlank()}},blendWaitMs)
@@ -689,7 +691,7 @@ internal class HostContext(
         audio(AudioCommand.ListOutputDevices(audioBridge.nextId()),failed={message->
             mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error=message))
         }){result->
-            try{val endpoints=decodeAudioEndpoints(checkNotNull(result.details));mutableState.value=snapshot.copy(outputDevices=OutputDeviceState(endpoints,enumerated=true))}
+            try{val endpoints=decodeAudioEndpoints(checkNotNull(result.details));com.musicglass.desktop.audio.DesktopSoundEffects.headphonesActive=com.musicglass.desktop.audio.hasActiveHeadphoneOutput(endpoints,snapshot.outputDeviceId);mutableState.value=snapshot.copy(outputDevices=OutputDeviceState(endpoints,enumerated=true))}
             catch(_:Exception){mutableState.value=snapshot.copy(outputDevices=snapshot.outputDevices.copy(loading=false,error="Windows returned an invalid output device list"))}
         }
     }
@@ -1154,7 +1156,12 @@ internal class HostContext(
      */
     internal fun loadSettings() {
         when(val loaded=settingsStore.load()) {
-            is SettingsLoad.Loaded -> {mutableState.value=snapshot.withSettings(loaded.settings);lastSettings=loaded.settings}
+            is SettingsLoad.Loaded -> {
+                mutableState.value=snapshot.withSettings(loaded.settings);lastSettings=loaded.settings
+                com.musicglass.desktop.audio.DesktopSoundEffects.nightMode=com.musicglass.desktop.audio.NightModePreset.of(loaded.settings.nightMode)
+                com.musicglass.desktop.audio.DesktopSoundEffects.vocalClarity=com.musicglass.desktop.audio.VocalClarityLevel.of(loaded.settings.vocalClarity)
+                com.musicglass.desktop.audio.DesktopSoundEffects.spatialAudioEnabled=loaded.settings.spatialAudioEnabled
+            }
             SettingsLoad.Missing -> saveSettings()
             is SettingsLoad.Corrupt -> {
                 mutableState.value=snapshot.copy(notificationMessage="Settings could not be read (${loaded.reason}), so the last session's settings are in use."+

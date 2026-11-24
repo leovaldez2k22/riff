@@ -1,0 +1,263 @@
+package com.musicglass.desktop.lyrics
+
+import com.musicglass.desktop.LyricLine
+import com.musicglass.desktop.LyricPart
+import com.musicglass.desktop.LyricsDocument
+import java.io.File
+
+/**
+ * PLAN.md Task 15.15 (Riff+ feature 1): desktop port of phone `EnglishLyricAligner.kt` —
+ * timing plain English lyrics via log-space CTC Viterbi forced alignment + Enhanced LRC cache.
+ *
+ * The ~90 MiB `wav2vec2_en_int8.onnx` asset remains gated (`LyricTimingModel.present() == false`)
+ * until the owner's 20-song PC trial passes and the quantized asset is bundled, matching phone Phase 4.
+ */
+internal const val LYRIC_TIMED_ON_DESKTOP = "Timed on this PC"
+internal const val WAV2VEC_MODEL_RESOURCE = "models/wav2vec2_en_int8.onnx"
+
+private val ENGLISH_COMMON_WORDS = setOf(
+    "the", "and", "you", "that", "was", "for", "are", "with", "his", "they", "this", "have", "from", "one",
+    "had", "but", "not", "what", "all", "were", "when", "your", "can", "said", "there", "will", "into",
+    "like", "time", "just", "know", "take", "out", "about", "love", "night", "heart", "don't", "can't",
+    "i'm", "you're", "we", "me", "my", "in", "to", "of", "on", "is", "it",
+)
+
+/** Standard wav2vec 2.0 English CTC vocabulary (blank=0, word delimiter `|`=4, A..Z, `'`). */
+internal val WAV2VEC_CTC_VOCAB: Map<Char, Int> = buildMap {
+    put('|', 4)
+    val letters = "ETAOINSHRDLCUMWFGYPBVKJXQZ'"
+    letters.forEachIndexed { idx, c -> put(c, 5 + idx) }
+}
+
+/**
+ * Returns true only when [doc] has plain (unsynced) non-instrumental lyrics that look like English text
+ * (mostly Latin letters and common English words).
+ */
+internal fun isEnglishPlainLyrics(doc: LyricsDocument): Boolean {
+    if (doc.timed || doc.instrumental) return false
+    val nonEmpty = doc.lines.map { it.text.trim() }.filter { it.isNotEmpty() }
+    if (nonEmpty.size < 4) return false
+    val joined = nonEmpty.joinToString(" ")
+    val letters = joined.filter { it.isLetter() }
+    if (letters.length < 30) return false
+    val asciiLetters = letters.count { it in 'a'..'z' || it in 'A'..'Z' }
+    if (asciiLetters.toFloat() / letters.length < 0.88f) return false
+    val words = joined.lowercase().split(Regex("[^a-z']+")).filter { it.isNotEmpty() }
+    if (words.size < 10) return false
+    val hits = words.count { it in ENGLISH_COMMON_WORDS }
+    return hits.toFloat() / words.size >= 0.14f
+}
+
+internal data class WordTokenSpan(
+    val lineIndex: Int,
+    val fromChar: Int,
+    val toChar: Int,
+    val tokenStart: Int,
+    val tokenEnd: Int,
+)
+
+/**
+ * Log-space CTC Viterbi forced alignment in pure Kotlin (matches phone `viterbiAlignCtc`).
+ * [logProbs] is `[numFrames][vocabSize]` log-probabilities (`t * frameStepMs`), blank = [blankId].
+ */
+internal fun viterbiAlignCtc(
+    logProbs: Array<FloatArray>,
+    frameStepMs: Double,
+    plainLines: List<String>,
+    vocab: Map<Char, Int> = WAV2VEC_CTC_VOCAB,
+    blankId: Int = 0,
+): LyricsDocument? {
+    val cleanLines = plainLines.map { it.trim() }.filter { it.isNotEmpty() }
+    if (logProbs.isEmpty() || cleanLines.isEmpty() || frameStepMs <= 0.0) return null
+
+    val tokens = mutableListOf<Int>()
+    val wordSpans = mutableListOf<WordTokenSpan>()
+    val delimId = vocab['|'] ?: 4
+    val wordRegex = Regex("[A-Za-z0-9']+")
+    cleanLines.forEachIndexed { lineIdx, line ->
+        for (match in wordRegex.findAll(line)) {
+            val word = match.value.uppercase()
+            val mapped = word.mapNotNull { vocab[it] }
+            if (mapped.isEmpty()) continue
+            if (tokens.isNotEmpty()) tokens.add(delimId)
+            val startTok = tokens.size
+            tokens.addAll(mapped)
+            wordSpans.add(WordTokenSpan(lineIdx, match.range.first, match.range.last + 1, startTok, tokens.size - 1))
+        }
+    }
+    if (tokens.isEmpty() || wordSpans.isEmpty()) return null
+
+    val k = tokens.size
+    val sCount = 2 * k + 1
+    val tCount = logProbs.size
+    if (tCount < k) return null
+    val states = IntArray(sCount) { idx -> if (idx % 2 == 0) blankId else tokens[idx / 2] }
+
+    val negInf = -1e30f
+    var prev = FloatArray(sCount) { negInf }
+    val back = Array(tCount) { IntArray(sCount) { -1 } }
+    prev[0] = logProbs[0].getOrElse(states[0]) { -20f }
+    if (sCount > 1) prev[1] = logProbs[0].getOrElse(states[1]) { -20f }
+
+    for (t in 1 until tCount) {
+        val cur = FloatArray(sCount) { negInf }
+        val frame = logProbs[t]
+        for (s in 0 until sCount) {
+            val emit = frame.getOrElse(states[s]) { -20f }
+            var bestScore = prev[s]
+            var bestPrev = s
+            if (s > 0 && prev[s - 1] > bestScore) {
+                bestScore = prev[s - 1]
+                bestPrev = s - 1
+            }
+            if (s > 1 && states[s] != blankId && states[s] != states[s - 2] && prev[s - 2] > bestScore) {
+                bestScore = prev[s - 2]
+                bestPrev = s - 2
+            }
+            if (bestScore > negInf / 2f) {
+                cur[s] = bestScore + emit
+                back[t][s] = bestPrev
+            }
+        }
+        prev = cur
+    }
+
+    var state = if (sCount > 1 && prev[sCount - 2] > prev[sCount - 1]) sCount - 2 else sCount - 1
+    if (prev[state] <= negInf / 2f) return null
+
+    val path = IntArray(tCount)
+    for (t in tCount - 1 downTo 0) {
+        path[t] = state
+        val p = back[t][state]
+        if (t > 0) state = if (p >= 0) p else state
+    }
+
+    val tokFirstFrame = IntArray(k) { Int.MAX_VALUE }
+    val tokLastFrame = IntArray(k) { -1 }
+    for (t in 0 until tCount) {
+        val st = path[t]
+        if (st % 2 == 1) {
+            val tokIdx = st / 2
+            if (t < tokFirstFrame[tokIdx]) tokFirstFrame[tokIdx] = t
+            if (t > tokLastFrame[tokIdx]) tokLastFrame[tokIdx] = t
+        }
+    }
+
+    val spansByLine = wordSpans.groupBy { it.lineIndex }
+    val lyricLines = cleanLines.mapIndexedNotNull { lineIdx, text ->
+        val words = spansByLine[lineIdx].orEmpty()
+        val parts = words.mapNotNull { w ->
+            val fStart = (w.tokenStart..w.tokenEnd).minOfOrNull { tokFirstFrame[it] }?.takeIf { it < Int.MAX_VALUE } ?: return@mapNotNull null
+            val fEnd = (w.tokenStart..w.tokenEnd).maxOfOrNull { tokLastFrame[it] }?.takeIf { it >= fStart } ?: fStart
+            val startMs = (fStart * frameStepMs).toLong()
+            val endMs = ((fEnd + 1) * frameStepMs).toLong().coerceAtLeast(startMs + 40L)
+            LyricPart(startMs, endMs, w.fromChar, w.toChar)
+        }
+        if (parts.isEmpty()) null
+        else LyricLine(
+            startMs = parts.first().startMs,
+            endMs = parts.last().endMs,
+            text = text,
+            parts = parts,
+            knownEnd = true,
+        )
+    }
+    if (lyricLines.isEmpty()) return null
+    return LyricsDocument(source = LYRIC_TIMED_ON_DESKTOP, sourceUrl = "", lines = lyricLines)
+}
+
+/** Formats a word-timed [LyricsDocument] as Enhanced LRC (`[mm:ss.xx]<mm:ss.xx>word ...`). */
+internal fun formatEnhancedLrc(doc: LyricsDocument): String = buildString {
+    appendLine("[by:$LYRIC_TIMED_ON_DESKTOP]")
+    for (line in doc.lines) {
+        append(lrcTag(line.startMs, '[', ']'))
+        if (line.parts.isEmpty()) {
+            appendLine(line.text)
+        } else {
+            var cursor = 0
+            for (part in line.parts) {
+                val from = part.from.coerceIn(cursor, line.text.length)
+                val to = part.to.coerceIn(from, line.text.length)
+                if (from > cursor) append(line.text.substring(cursor, from))
+                append(lrcTag(part.startMs, '<', '>'))
+                append(line.text.substring(from, to))
+                cursor = to
+            }
+            if (cursor < line.text.length) append(line.text.substring(cursor))
+            appendLine()
+        }
+    }
+}
+
+/** Parses an Enhanced LRC written by [formatEnhancedLrc] back into a [LyricsDocument]. */
+internal fun parseEnhancedLrc(lrc: String): LyricsDocument? {
+    val lineRegex = Regex("^\\[(\\d{2}):(\\d{2})\\.(\\d{2})](.*)$")
+    val wordTagRegex = Regex("<(\\d{2}):(\\d{2})\\.(\\d{2})>")
+    val parsed = mutableListOf<LyricLine>()
+    for (raw in lrc.lineSequence()) {
+        val m = lineRegex.matchEntire(raw.trim()) ?: continue
+        val lineStart = parseLrcMs(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+        val body = m.groupValues[4]
+        val matches = wordTagRegex.findAll(body).toList()
+        if (matches.isEmpty()) {
+            if (body.isNotBlank()) parsed.add(LyricLine(lineStart, lineStart + 2_500L, body.trim()))
+        } else {
+            val clean = StringBuilder()
+            val starts = mutableListOf<Triple<Long, Int, Int>>()
+            var bodyPos = 0
+            for (idx in matches.indices) {
+                val tag = matches[idx]
+                if (tag.range.first > bodyPos) clean.append(body.substring(bodyPos, tag.range.first))
+                val tMs = parseLrcMs(tag.groupValues[1], tag.groupValues[2], tag.groupValues[3])
+                val nextTagStart = matches.getOrNull(idx + 1)?.range?.first ?: body.length
+                val seg = body.substring(tag.range.last + 1, nextTagStart)
+                val from = clean.length
+                clean.append(seg)
+                val trimmedEnd = from + seg.trimEnd().length
+                if (trimmedEnd > from) starts.add(Triple(tMs, from, trimmedEnd))
+                bodyPos = nextTagStart
+            }
+            val parts = starts.mapIndexed { i, (tMs, from, to) ->
+                val endMs = starts.getOrNull(i + 1)?.first?.coerceAtLeast(tMs + 40L) ?: (tMs + 350L)
+                LyricPart(tMs, endMs, from, to)
+            }
+            val lineEnd = parts.lastOrNull()?.endMs ?: (lineStart + 2_500L)
+            parsed.add(LyricLine(lineStart, lineEnd, clean.toString(), parts = parts, knownEnd = true))
+        }
+    }
+    if (parsed.isEmpty()) return null
+    return LyricsDocument(source = LYRIC_TIMED_ON_DESKTOP, sourceUrl = "", lines = parsed)
+}
+
+private fun lrcTag(ms: Long, open: Char, close: Char): String {
+    val safe = ms.coerceAtLeast(0L)
+    val min = safe / 60_000L
+    val sec = (safe % 60_000L) / 1_000L
+    val cs = (safe % 1_000L) / 10L
+    return "$open${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}.${cs.toString().padStart(2, '0')}$close"
+}
+
+private fun parseLrcMs(m: String, s: String, cs: String): Long =
+    m.toLong() * 60_000L + s.toLong() * 1_000L + cs.toLong() * 10L
+
+/** Local cache of timed LRC files (`<desktopDir>/timed-lyrics`). */
+internal class TimedLyricsCache(private val dir: File) {
+    private fun fileFor(mediaId: String) = File(dir, "${mediaId.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80)}.lrc")
+
+    fun write(mediaId: String, doc: LyricsDocument) {
+        dir.mkdirs()
+        fileFor(mediaId).writeText(formatEnhancedLrc(doc), Charsets.UTF_8)
+    }
+
+    fun read(mediaId: String): LyricsDocument? =
+        fileFor(mediaId).takeIf { it.isFile }?.let { runCatching { parseEnhancedLrc(it.readText(Charsets.UTF_8)) }.getOrNull() }
+}
+
+/**
+ * ONNX Runtime seam for `wav2vec 2.0 base` English CTC (`models/wav2vec2_en_int8.onnx`).
+ * Intentionally unbundled until the owner's 20-song PC trial passes (matches phone Phase 4 gate).
+ */
+internal object LyricTimingModel {
+    fun present(): Boolean =
+        LyricTimingModel::class.java.classLoader?.getResource(WAV2VEC_MODEL_RESOURCE) != null
+}

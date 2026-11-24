@@ -48,7 +48,25 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     context.onChoosePlaylist?.takeIf{!song.scope.startsWith("account_")||context.accountToken?.scope==song.scope}?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
     if(canDownloadSong(song))
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
-    if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest"))add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
+    if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest")){
+        add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
+        add(MenuAction("save-clip","Save a clip",RiffIcons.Download){
+            val cut = clipFirstCut(song.durationMs)
+            val suggested = clipFileName(song.title, song.artist, cut, "m4a")
+            javax.swing.SwingUtilities.invokeLater {
+                val chooser = javax.swing.JFileChooser().apply {
+                    dialogTitle = "Save audio clip"
+                    selectedFile = java.io.File(suggested)
+                }
+                if (chooser.showSaveDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                    context.dispatch(DesktopCommand.SaveClip(song, chooser.selectedFile, cut, fade = false))
+                }
+            }
+        })
+    }
+    if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
+        add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
+    }
     if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})
     if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenArtistDetail(song.artistId?:"artist:${song.artist}"))})
     if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
