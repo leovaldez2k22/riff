@@ -8,7 +8,6 @@ import com.musicglass.sync.ChangeBatch
 import com.musicglass.sync.SyncKind
 import com.musicglass.sync.SyncRecord
 import com.musicglass.sync.SyncStore
-import com.musicglass.sync.mergeRecord
 import org.json.JSONArray
 import org.json.JSONObject
 

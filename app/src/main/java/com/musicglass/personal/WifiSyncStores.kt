@@ -10,7 +10,6 @@ import com.musicglass.sync.SyncPeerHandler
 import com.musicglass.sync.SyncRecord
 import com.musicglass.sync.SyncSession
 import com.musicglass.sync.SyncStore
-import com.musicglass.sync.mergeRecord
 import com.musicglass.sync.deletionsSeenBy
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
