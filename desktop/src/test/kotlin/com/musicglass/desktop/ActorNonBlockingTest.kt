@@ -133,6 +133,9 @@ class ActorNonBlockingTest {
             // Shutdown joins in close(), bounded by a timeout.
             "DesktopDownloads.kt" to 1,
             "DesktopLibraryController.kt" to 1,
+            // Wi-Fi sync's Ktor WebSocket FrameLink send/close run on dedicated RiffSyncConnection worker threads,
+            // and bindAll runs when starting the listener; never on the host actor.
+            "SyncListener.kt" to 3,
         )
         // Task 3.8 moved the harnesses to src/acceptance, so every file in main counts.
         val found = root.walkTopDown().filter { it.isFile && it.extension == "kt" }

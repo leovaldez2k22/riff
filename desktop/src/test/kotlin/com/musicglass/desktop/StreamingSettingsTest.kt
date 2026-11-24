@@ -33,11 +33,11 @@ class StreamingSettingsTest {
             frames();click("Playback");frames()
             clickTag("settings_unmetered_2");frames();clickTag("settings_unmetered_0");frames()
             clickTag("settings_metered_2");frames();click("Data saver");frames()
-            // Owner, 19 November 2026: no cache-size slider; the cache leaves 2 GB free instead.
+            // Owner, 19 November 2026: no cache-size slider; Task 13.7 (M1, 23 Nov) removed explanatory paragraphs.
             val last=assertIs<DesktopCommand.SetStreamingPolicy>(sent.last()).policy
             assertEquals(DesktopStreamingPolicy(StreamQuality.High,StreamQuality.Low,true,DesktopSettings().cacheSizeBytes),last)
             assertTrue(scene.renderedText().none{"Stream cache" in it})
-            assertTrue(scene.renderedText().any{"leaves 2 GB free" in it})
+            assertTrue(scene.renderedText().any{"Data saver" in it})
             val file=File("../artifacts/desktop/phase7-streaming/settings.png").apply{parentFile.mkdirs()}
             scene.render(frame*16_000_000).use{image->image.encodeToData()!!.use{file.writeBytes(it.bytes)}}
         }finally{

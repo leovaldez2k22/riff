@@ -127,4 +127,12 @@ internal object DesktopSoundEffects {
     @Volatile var spatialAudioEnabled: Boolean = false
     @Volatile var headphonesActive: Boolean = false
     @Volatile var singStemsActive: Boolean = false
+
+    fun reset() {
+        nightMode = NightModePreset.Off
+        vocalClarity = VocalClarityLevel.Off
+        spatialAudioEnabled = false
+        headphonesActive = false
+        singStemsActive = false
+    }
 }

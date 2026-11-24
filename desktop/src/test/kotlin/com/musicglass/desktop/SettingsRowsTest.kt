@@ -62,13 +62,12 @@ class SettingsRowsTest {
         assertTrue("${DesktopBuildIdentity.displayName} $version" in text&&"Windows 11 x64" in text,"the version and the platform: $text")
     }
 
-    /** Owner, 19 November 2026: the phone's rules, so no cache-size slider; the page says what happens instead. */
+    /** Owner, 19 November 2026: no cache-size slider; Task 13.7 (M1, 23 Nov) removed explanatory paragraphs. */
     @Test fun streamingExplainsWholeSongLoadingAndTheFreeSpaceRule()=withRig(SettingsSection.Playback){r->
         r.frames()
         val text=r.scene.renderedText().joinToString(" ")
         assertFalse("Stream cache" in text,"no cache-size slider: $text")
-        assertTrue("load whole in the background" in text,"whole-song loading is explained: $text")
-        assertTrue("leaves 2 GB free" in text,"the free-space rule is explained: $text")
+        assertTrue("Unmetered networks" in text && "Metered networks" in text && "Data saver" in text,"streaming controls shown: $text")
     }
 
     @Test fun glassIntensityAtTheEndDispatchesOneHundredAndFiftyPercent()=withRig(SettingsSection.Appearance){r->

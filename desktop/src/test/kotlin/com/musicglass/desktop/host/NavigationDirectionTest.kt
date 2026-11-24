@@ -52,7 +52,7 @@ class NavigationDirectionTest {
     @Test fun everyRootRouteIsListed() {
         assertEquals(
             setOf(WorkspaceRoute.Home, WorkspaceRoute.Podcasts, WorkspaceRoute.Radio, WorkspaceRoute.Library,
-                WorkspaceRoute.Settings, WorkspaceRoute.Account),
+                WorkspaceRoute.Settings, WorkspaceRoute.Account, WorkspaceRoute.Search, WorkspaceRoute.Downloads, WorkspaceRoute.Encore),
             ROOT_ROUTES,
             "the brief's sidebar destinations",
         )
