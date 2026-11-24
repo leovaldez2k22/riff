@@ -30,9 +30,9 @@ private const val LOCKED_STEP_BYTES = 256L * 1024
 /** Whether a song is read in pieces: one the audio cache keeps (never a video or a live stream), of [LONG_SONG_MS] or more. */
 internal fun longSongPieces(cacheKey: String?, durationMs: Long?): Boolean = cacheKey != null && (durationMs ?: 0) >= LONG_SONG_MS
 
-/** Whether the playing long song's rest is fetched now: it plays, whole songs are allowed (stage 4), and memory is full. */
-internal fun longSongFetchWanted(offered: Boolean, playing: Boolean, dataSaver: Boolean, metered: Boolean): Boolean =
-    offered && playing && wholeSongAllowed(dataSaver, metered)
+/** Whether the playing long song's rest is fetched now: it plays, whole songs are allowed (Data saver off), and memory is full. */
+internal fun longSongFetchWanted(offered: Boolean, playing: Boolean, dataSaver: Boolean): Boolean =
+    offered && playing && wholeSongAllowed(dataSaver)
 
 /**
  * Reads [inner] (a cache reader) in bounded pieces of [piece] bytes, opening the next where one ends. A piece that ends
@@ -137,7 +137,7 @@ internal fun fetchRest(cache: Cache, key: String, reader: () -> DataSource, spec
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal class LongSongFetch(private val scope: CoroutineScope, private val cache: () -> Cache, private val log: (String) -> Unit,
-    private val dataSaver: () -> Boolean, private val metered: () -> Boolean) {
+    private val dataSaver: () -> Boolean) {
     private class Offer(val factory: CacheDataSource.Factory, val spec: DataSpec, val key: String, val length: Long?)
     private val offers = object : LinkedHashMap<String, Offer>() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Offer>?) = size > 6
@@ -163,7 +163,7 @@ internal class LongSongFetch(private val scope: CoroutineScope, private val cach
         val now = player.currentMediaItem?.entryId()?.takeIf(String::isNotEmpty)
         if (now != entry) { stop(); entry = now; entryAtMs = android.os.SystemClock.elapsedRealtime() }
         val offer = now?.let { synchronized(offers) { offers[it] } }
-        if (!longSongFetchWanted(offer != null, player.isPlaying || started, dataSaver(), metered())) { stop(); return }
+        if (!longSongFetchWanted(offer != null, player.isPlaying || started, dataSaver())) { stop(); return }
         if (started || WholeSongLoadControl.memoryFullAtMs < entryAtMs) return
         start(checkNotNull(offer))
     }

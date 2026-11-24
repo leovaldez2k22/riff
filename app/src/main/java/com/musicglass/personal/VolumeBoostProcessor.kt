@@ -182,15 +182,15 @@ internal fun riffLoadControl(): androidx.media3.exoplayer.DefaultLoadControl =
  */
 internal const val RIFF_AHEAD_MAX_MS = 15 * 60_000
 internal const val RIFF_AHEAD_BYTES = 48 * 1024 * 1024
-/** Under Data saver, and on a metered network (cache reduction stage 4), no further ahead than before. */
+/** Under Data saver, no further ahead than one minute (Phase 1b removed the mobile-data cap). */
 internal const val RIFF_AHEAD_SAVER_MS = 60_000
 
-/** Whether a song may load past one minute ahead: Data saver off and an unmetered network (stage 4). */
-internal fun wholeSongAllowed(dataSaver: Boolean, metered: Boolean): Boolean = !dataSaver && !metered
+/** Whether a song may load past one minute ahead: Data saver off, on both Wi-Fi and mobile data. */
+internal fun wholeSongAllowed(dataSaver: Boolean): Boolean = !dataSaver
 
-/** True while loading may go on, given how much is loaded, Data saver and the network, read per decision. */
-internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean, metered: Boolean): Boolean =
-    wholeSongAllowed(dataSaver, metered) || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
+/** True while loading may go on, given how much is loaded and Data saver, read per decision. */
+internal fun wholeSongMayLoad(bufferedUs: Long, dataSaver: Boolean): Boolean =
+    wholeSongAllowed(dataSaver) || bufferedUs < RIFF_AHEAD_SAVER_MS * 1000L
 
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 internal fun riffWholeSongLoadControl(context: android.content.Context): androidx.media3.exoplayer.LoadControl {
@@ -199,8 +199,7 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
         .setBufferDurationsMs(30_000, RIFF_AHEAD_MAX_MS, 500, 1_500)
         .setTargetBufferBytes(RIFF_AHEAD_BYTES)
         .setBackBuffer(RIFF_BACK_BUFFER_MS, true).build()
-    val app = context.applicationContext
-    return WholeSongLoadControl(inner, { prefs.getBoolean("enabled", false) }) { MeteredNetwork.metered(app) }
+    return WholeSongLoadControl(inner) { prefs.getBoolean("enabled", false) }
 }
 
 /**
@@ -209,13 +208,13 @@ internal fun riffWholeSongLoadControl(context: android.content.Context): android
  */
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean,
-    private val metered: () -> Boolean = { false }) : androidx.media3.exoplayer.LoadControl {
+internal class WholeSongLoadControl(private val inner: androidx.media3.exoplayer.DefaultLoadControl, private val dataSaver: () -> Boolean) :
+    androidx.media3.exoplayer.LoadControl {
     private fun more(load: Boolean, bufferedUs: Long): Boolean {
-        val saver = dataSaver(); val onMeter = metered()
+        val saver = dataSaver()
         // Stage 4b: the memory buffer is full while whole songs may load, so a long song's rest is fetched to disk.
-        if (!load && wholeSongAllowed(saver, onMeter)) memoryFullAtMs = android.os.SystemClock.elapsedRealtime()
-        return load && wholeSongMayLoad(bufferedUs, saver, onMeter)
+        if (!load && wholeSongAllowed(saver)) memoryFullAtMs = android.os.SystemClock.elapsedRealtime()
+        return load && wholeSongMayLoad(bufferedUs, saver)
     }
     companion object {
         /** When the main player's memory buffer last filled with whole songs allowed (elapsed realtime), for [LongSongFetch]. */

@@ -325,5 +325,5 @@ The report has the mockup colour values.
 | S | Done (both editions pass `SettingsPagesTest`, `ShellNavigationTest`, `AppearanceTest`) | For 0.40.0, owner 24 November; phone screenshots left for phone check |
 | 0 | Done (both editions pass `RingtoneTest`/`M3Batch4Test`; `RingtoneDeviceTest` PASS on API 33 emulator) | Opus remuxed to `audio/ogg` (`.ogg`) with `.mka` fallback; real phone set/restore check left for phone |
 | 1 | Committed (both editions pass `Update*` tests) | Device self-update check left for the phone |
-| 1b | Not started | Added 24 November on owner's word |
+| 1b | Done (both editions pass `WholeSongLoadingTest`, `LongSongFetchTest`, `SeekBackBufferTest`) | Removed mobile-data 1-minute cap; Data saver remains sole 1-minute cap |
 | 2–8 | Not started | |

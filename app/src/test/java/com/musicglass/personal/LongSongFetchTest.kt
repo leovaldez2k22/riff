@@ -59,11 +59,10 @@ class LongSongFetchTest {
 
     @Test fun `only long cacheable songs are read in pieces, and fetched only when whole songs may load`() {
         assertTrue(longSongPieces(key, LONG_SONG_MS)); assertFalse(longSongPieces(key, LONG_SONG_MS - 1)); assertFalse(longSongPieces(null, 3_600_000))
-        assertTrue(longSongFetchWanted(offered = true, playing = true, dataSaver = false, metered = false))
-        assertFalse(longSongFetchWanted(offered = true, playing = true, dataSaver = true, metered = false))
-        assertFalse(longSongFetchWanted(offered = true, playing = true, dataSaver = false, metered = true))
-        assertFalse(longSongFetchWanted(offered = false, playing = true, dataSaver = false, metered = false))
-        assertFalse(longSongFetchWanted(offered = true, playing = false, dataSaver = false, metered = false))
+        assertTrue(longSongFetchWanted(offered = true, playing = true, dataSaver = false))
+        assertFalse(longSongFetchWanted(offered = true, playing = true, dataSaver = true))
+        assertFalse(longSongFetchWanted(offered = false, playing = true, dataSaver = false))
+        assertFalse(longSongFetchWanted(offered = true, playing = false, dataSaver = false))
     }
 
     @Test fun `pieces read the whole song in order, and its length is learned at the end, also on a piece boundary`() {
