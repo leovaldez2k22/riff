@@ -175,6 +175,57 @@ class SyncProtocolTest {
         assertEquals("t", round.type); assertEquals(1, round.int("a")); assertArrayEquals(byteArrayOf(0, 1), round.bytes("b"))
     }
 
+    /**
+     * SHARED-SYNC-06: the window is reached by one connection thread per pairing attempt from anywhere on the local
+     * network. An unsynchronized counter let more than [PairingWindow]'s three guesses through on one code.
+     */
+    @Test fun `more guesses than the window allows never get through when they arrive at once`() {
+        repeat(40) {
+            val window = PairingWindow(tries = 3)
+            val first = window.open()
+            val start = java.util.concurrent.CountDownLatch(1)
+            val granted = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val threads = (1..8).map {
+                kotlin.concurrent.thread {
+                    start.await()
+                    try { granted.add(window.attempt()) } catch (_: SyncFailure) { }
+                }
+            }
+            start.countDown(); threads.forEach { it.join(5_000) }
+            assertTrue("at most three guesses at one code: ${granted.count { it == first }}", granted.count { it == first } <= 3)
+        }
+    }
+
+    /**
+     * SHARED-SYNC-08: frames are queued before either side is authenticated, so a host on the same network could make
+     * the queue grow until the process ran out of memory. Past the cap the link ends instead.
+     */
+    @Test fun `a flood before the handshake ends the link instead of growing without bound`() {
+        var closed = 0
+        val link = QueuedFrameLink({ }, { closed++ }, maxQueuedBytes = 1_024)
+        repeat(64) { link.deliver(ByteArray(256)) }
+        var received = 0
+        try {
+            while (true) { link.receive(5); received++ }
+        } catch (_: SyncFailure.Closed) {
+            // The queue was dropped and the reader told to stop.
+        } catch (_: SyncFailure.Timeout) {
+            fail("the queue never ended after $received frames")
+        }
+        assertTrue("only what fits was kept, got $received", received in 1..4)
+        // A frame delivered afterwards is not queued either.
+        link.deliver(ByteArray(16))
+        try { link.receive(5); fail("nothing arrives after the drop") } catch (_: SyncFailure.Closed) {}
+    }
+
+    @Test fun `bytes leave the queue as they are read, so a long link is not capped cumulatively`() {
+        val link = QueuedFrameLink({ }, { }, maxQueuedBytes = 1_024)
+        repeat(20) {
+            link.deliver(ByteArray(256))
+            assertEquals(256, link.receive(5).size)
+        }
+    }
+
     @Test fun `found devices must be local, typed addresses parse`() {
         for (local in listOf("192.168.1.20", "10.0.0.5", "172.16.3.4", "169.254.1.1", "100.100.1.1", "fe80::1", "fd12::1", "127.0.0.1"))
             assertTrue(local, isLocalAddress(InetAddress.getByName(local)))

@@ -68,20 +68,22 @@ class PhonePairing(private val me: SyncIdentity, code: String, private val rando
 
 /**
  * The code the laptop shows while it is pairing: [digits] digits, open for [lifetimeMs], and [tries] wrong attempts
- * before a new code is made. The desktop app shows [code]; tests read it the same way.
+ * before a new code is made. The desktop app shows [code]; tests read it the same way. Every method is synchronized:
+ * an unpaired host on the local network reaches [attempt] one connection thread at a time, and a lost increment would
+ * hand out more than [tries] guesses at one code.
  */
 class PairingWindow(private val clock: () -> Long = System::currentTimeMillis, private val random: SecureRandom = SecureRandom(),
     private val digits: Int = 8, private val lifetimeMs: Long = 5 * 60_000L, private val tries: Int = 3) {
-    var code: String? = null; private set
+    @Volatile var code: String? = null; private set
     private var openedAt = 0L
     private var attempts = 0
 
     /** Opens the window with a new code. */
-    fun open(): String = (1..digits).joinToString("") { random.nextInt(10).toString() }.also { code = it; openedAt = clock(); attempts = 0 }
-    fun close() { code = null }
+    @Synchronized fun open(): String = (1..digits).joinToString("") { random.nextInt(10).toString() }.also { code = it; openedAt = clock(); attempts = 0 }
+    @Synchronized fun close() { code = null }
 
     /** The code to check an attempt against, counting the attempt; a window past its tries gets a new code. */
-    internal fun attempt(): String {
+    @Synchronized internal fun attempt(): String {
         val current = code ?: throw SyncFailure.NotPairing()
         if (clock() - openedAt > lifetimeMs) { close(); throw SyncFailure.NotPairing() }
         if (++attempts > tries) { open(); throw SyncFailure.TooManyTries() }
