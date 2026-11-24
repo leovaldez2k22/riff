@@ -196,23 +196,21 @@ internal class PhoneSyncStore(private val log: WifiSyncLog, private val stores: 
     /** Logs what changed in the stores since the last time. Called before each sync starts and on Sync now, not per batch: it reads every store. */
     fun refresh(): Int = runBlocking { val scopes = stores.scopes(); log.refresh(stores.snapshot(scopes), scopes.keys, device, clock()) }
 
-    override fun apply(records: List<SyncRecord>) = writeAndLog(records, runBlocking { stores.scopes() })
+    override fun apply(records: List<SyncRecord>) { synchronized(mergeLock) { commit(records, decide = false) } }
 
     /**
      * Merges what the laptop sent against the log and writes only the winners into the stores. The read, the decision
      * and the write happen under [mergeLock] so two sessions sharing this store cannot let an older record land last.
      */
-    override fun merge(incoming: List<SyncRecord>): List<SyncRecord> = synchronized(mergeLock) {
-        val scopes = runBlocking { stores.scopes() }
-        val winners = incoming.mapNotNull { mergeRecord(log.current(it.kind, it.account, it.id), it) }
-        if (winners.isNotEmpty()) writeAndLog(winners, scopes)
-        winners
-    }
+    override fun merge(incoming: List<SyncRecord>): List<SyncRecord> = synchronized(mergeLock) { commit(incoming, decide = true) }
 
-    private fun writeAndLog(records: List<SyncRecord>, scopes: Map<String, String>) {
-        val written = runBlocking { stores.write(records, scopes) }
+    private fun commit(records: List<SyncRecord>, decide: Boolean): List<SyncRecord> {
+        val winners = if (decide) records.mapNotNull { mergeRecord(log.current(it.kind, it.account, it.id), it) } else records
+        if (winners.isEmpty()) return emptyList()
+        val written = runBlocking { stores.write(winners, stores.scopes()) }
         log.apply(written)
         onChanged()
+        return winners
     }
 }
 
