@@ -2347,6 +2347,19 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** `KeyboardAndMotionAuditTest`: the first focused node at start is the first sidebar entry.
   - **Progress (23 November 2026 — done):** Added a one-shot `FocusRequester` (`LaunchedEffect(Unit)`) on the first `SidebarDestination` (`Home`) in `NavigationSidebar.kt`. Verified `KeyboardAndMotionAuditTest.firstSidebarEntryTakesFocusAtStart` confirms the first focused node at window start is `"Home"` with zero AWT windows.
 
+- **[ ] Task 13.17: Settings in eight sections (phone Phase S)**
+  - **Goal:** The phone's 0.40.0 Settings layout (owner, 24 November 2026): Sound, Playback, Devices, Look & feel, Lyrics, Downloads & data, Library & privacy and About, in that order.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/screens/SettingsHome.kt` (tiles and `settingsTerms`), `$D/ui/screens/SettingsStage.kt`, and the settings UI tests.
+  - **Key Classes, Interfaces & Signatures:** `SettingsTile` gains `Playback` and `Devices`. `SettingsSection` already has `Playback` and `WifiSync`; Devices opens a page holding Wi-Fi sync.
+  - **Implementation Details:**
+    - **Sound:** output, equalizer and volume.
+    - **Playback:** transitions (crossfade, Smart, Automix), playback speed, the sleep timer and skip silence, moved out of Sound.
+    - **Devices:** Wi-Fi sync and Pair a phone, moved out of Downloads & data, plus the output behaviour for Bluetooth if the phone's Resume on Bluetooth has a desktop match.
+    - **Search:** the matching terms ("Crossfade", "Sleep timer", "Pair a phone", "Wi-Fi sync") point at the new tiles.
+    - **Moves only:** no setting key or default changes.
+    - **Sizes:** eight tiles fill the opening grid evenly at the window's minimum and maximum widths.
+  - **Verification Step:** UI tests for each tile opening its page, each moved setting on its new page and not its old one, and search finding the moved settings. Offscreen render of the opening page next to the phone's.
+
 - **[ ] Task 13.16: Phase exit**
   - **Goal:** Phase 13 is ready for the 0.40.0 release.
   - **Files to Create / Modify / Delete:** Modify `docs/desktop/parity-register.md`, `docs/desktop/capability-matrix.md`, `docs/privacy.md`, `docs/desktop/sbom.md`.
@@ -2607,6 +2620,13 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Key Classes, Interfaces & Signatures:** The phone's head-related transfer function set and positions.
   - **Implementation Details:** Headphone outputs only (`AudioEndpoints.kt` already names them). An owner listen before it ships.
   - **Verification Step:** Tests of the filter on a click; the owner's listen.
+
+- **[ ] Task 15.18: Whole songs on metered networks (phone Phase 1b)**
+  - **Goal:** The phone's Phase 1b (owner, 24 November 2026): whole-song loading and the long-song fetch run on a metered connection too; only Data saver limits loading to one minute ahead.
+  - **Files to Create / Modify / Delete:** Modify `$D/DesktopCacheReduction.kt` (`wholeSongAllowed`), the long-song fetch, and `DesktopCacheReductionTest.kt`.
+  - **Key Classes, Interfaces & Signatures:** `wholeSongAllowed(dataSaver, metered)` loses its `metered` gate. The metered stream quality (`DesktopStreamingPolicy.meteredQuality`) is unchanged.
+  - **Implementation Details:** Ships in whichever version the phone's Phase 1b ships (still the owner's call). If that is 0.40.0, this task moves to Phase 13. Record the reversal of Task 13.6's pick 9 in that task's row.
+  - **Verification Step:** The ported `WholeSongLoadingTest` and `LongSongFetchTest` cases: enabled on a metered connection with Data saver off, one minute ahead with Data saver on.
 
 - **Not planned for the desktop:** running mode (feature 14), since a laptop has no step sensor. The stem mixer (2) and lyric translation (16) were dropped for both apps on 24 November.
 
