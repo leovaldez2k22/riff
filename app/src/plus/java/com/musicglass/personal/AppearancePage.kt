@@ -162,7 +162,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
     }
     Canvas(
         modifier
-            .size(164.dp)
+            .size(RiffAppearance.wheel)
             .testTag("appearance_custom_wheel")
             .pointerInput(Unit) { detectTapGestures { pos -> pickAt(pos, Size(size.width.toFloat(), size.height.toFloat())) } }
             .pointerInput(Unit) {
@@ -181,8 +181,8 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
         val dist = hsv[1].coerceIn(0f, 1f) * radius
         val px = center.x + (kotlin.math.cos(rad) * dist).toFloat()
         val py = center.y + (kotlin.math.sin(rad) * dist).toFloat()
-        drawCircle(Color(selected), radius = 12.dp.toPx(), center = Offset(px, py))
-        drawCircle(White, radius = 12.dp.toPx(), center = Offset(px, py), style = Stroke(width = 3.dp.toPx()))
+        drawCircle(Color(selected), radius = RiffAppearance.wheelThumb.toPx(), center = Offset(px, py))
+        drawCircle(White, radius = RiffAppearance.wheelThumb.toPx(), center = Offset(px, py), style = Stroke(width = RiffAppearance.wheelThumbStroke.toPx()))
     }
 }
 
@@ -199,11 +199,11 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
     BentoTile(Modifier.fillMaxWidth(), lit = true, tint = swatch, tag = "settings_appearance",
         onClick = { model.push(Route.Settings(SettingsSection.Appearance)) }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-            LauncherIconPreview(choice.style, choice.iconAccent, Modifier.size(44.dp).testTag("settings_appearance_icon"))
+            LauncherIconPreview(choice.style, choice.iconAccent, Modifier.size(RiffAppearance.tileIcon).testTag("settings_appearance_icon"))
             Column(Modifier.weight(1f)) {
                 BentoTitle(string(R.string.appearance))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(swatch))
+                    Box(Modifier.size(RiffAppearance.tileDot).clip(CircleShape).background(swatch))
                     BentoHelp(string(R.string.appearance_value, string(choice.style.label), colourLabel))
                 }
             }
@@ -227,7 +227,7 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
         item {
             BentoTile(Modifier.fillMaxWidth(), lit = true, tint = Pink) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
-                    LauncherIconPreview(choice.style, choice.iconAccent, Modifier.size(64.dp).testTag("appearance_live_icon"))
+                    LauncherIconPreview(choice.style, choice.iconAccent, Modifier.size(RiffAppearance.liveIcon).testTag("appearance_live_icon"))
                     Column(Modifier.weight(1f)) {
                         BentoTitle(string(choice.style.label))
                         val detail = when (choice.mode) {

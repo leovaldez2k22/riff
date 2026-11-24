@@ -173,6 +173,8 @@ internal fun computeWaveformPeaks(source: File, bars: Int = 64): FloatArray {
         }
         val max = peaks.maxOrNull()?.takeIf { it > 0.01f } ?: return fallback
         FloatArray(bars) { i -> (peaks[i] / max).coerceIn(0.08f, 1f) }
+    } catch (e: CancellationException) {
+        throw e
     } catch (_: Exception) {
         fallback
     } finally {
@@ -332,7 +334,7 @@ internal fun cutAudioWithFadeToAac(source: File, output: File, cut: RingtoneCut?
     Box(
         modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(RiffRingtone.waveformHeight)
             .testTag("ringtone_waveform")
             .pointerInput(durationMs, cut) {
                 detectHorizontalDragGestures(
@@ -358,7 +360,7 @@ internal fun cutAudioWithFadeToAac(source: File, output: File, cut: RingtoneCut?
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val count = peaks.size.coerceAtLeast(1)
-            val gap = 2.dp.toPx()
+            val gap = RiffRingtone.barGap.toPx()
             val barW = ((size.width - gap * (count - 1)) / count).coerceAtLeast(2f)
             val startFrac = (cut.startMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
             val endFrac = (cut.endMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(startFrac, 1f)
@@ -375,7 +377,7 @@ internal fun cutAudioWithFadeToAac(source: File, output: File, cut: RingtoneCut?
                     cornerRadius = CornerRadius(barW / 2f, barW / 2f),
                 )
             }
-            val handleW = 4.dp.toPx()
+            val handleW = RiffRingtone.handleWidth.toPx()
             val sx = (startFrac * size.width).coerceIn(0f, size.width - handleW)
             val ex = (endFrac * size.width).coerceIn(0f, size.width - handleW)
             drawRoundRect(White, Offset(sx, 0f), Size(handleW, size.height), CornerRadius(handleW / 2f, handleW / 2f))
