@@ -256,7 +256,7 @@ private fun MiniPlay(isPlaying: Boolean, onClick: () -> Unit) {
 @Composable
 private fun MiniLike(saved: Boolean, onClick: () -> Unit) {
     val motion = LocalMotionPolicy.current
-    val tint by animateColorAsState(if (saved) RiffColors.pink else RiffColors.white,
+    val tint by animateColorAsState(if (saved) LocalAccent.current else RiffColors.white,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "mini like")
     Box(Modifier.size(RiffMini.circle)
         .riffClickable(role = Role.Button, label = if (saved) "Unlike" else "Like", hover = HoverKind.Icon, onClick = onClick)

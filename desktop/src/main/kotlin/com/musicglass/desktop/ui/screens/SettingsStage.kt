@@ -74,11 +74,53 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSlider("Glass intensity",state.glassIntensity,0f..1.5f,{dispatch(DesktopCommand.SetGlassIntensity(it))},
                                 Modifier.fillMaxWidth(),step=.05f,valueText={"${(it*100).roundToInt()} %"})
                         }}
-                        item{SettingsCard("Accent") {
-                            FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
-                                AccentPreset.entries.forEach{preset->AccentSwatch(preset,preset.key==state.accent){dispatch(DesktopCommand.SetAccent(preset.key,state.accentTint))}}
+                        wideItem{SettingsCard("Accent") {
+                            val mode = AccentMode.of(state.accentMode)
+                            val iconDesign = IconDesign.of(state.iconStyle)
+                            val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
+                                AppIconPreview(iconDesign, iconPreset, sizePx = 128, modifier = Modifier.size(RiffDesktop.mediumArtwork).testTag("settings_icon_preview"))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                                    RiffText("${iconDesign.label} · ${accentDisplayName(iconPreset)}", style = RiffText.rowTitle)
+                                    RiffText("Window, taskbar and tray icon", style = RiffText.subtitle, color = RiffColors.muted)
+                                }
                             }
-                            RiffSwitchRow("Use the accent for controls",state.accentTint,{dispatch(DesktopCommand.SetAccent(state.accent,it))},enabled=state.accent!="rose")
+                            RiffSegmentedRow(
+                                "Accent source",
+                                AccentMode.entries.map { it.label },
+                                AccentMode.entries.indexOf(mode),
+                                { idx ->
+                                    val next = AccentMode.entries[idx]
+                                    dispatch(DesktopCommand.SetAccent(state.accent, state.accentTint, next.key, state.customAccentColor))
+                                },
+                                "settings_accent_mode",
+                            )
+                            if (mode == AccentMode.Preset) {
+                                FlowRow(horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)) {
+                                    AccentPreset.entries.forEach{preset->AccentSwatch(preset,preset.key==state.accent){dispatch(DesktopCommand.SetAccent(preset.key,state.accentTint,AccentMode.Preset.key,state.customAccentColor))}}
+                                }
+                            } else if (mode == AccentMode.Custom) {
+                                CustomAccentPicker(state.customAccentColor, iconPreset) { nextArgb ->
+                                    dispatch(DesktopCommand.SetAccent(state.accent, state.accentTint, AccentMode.Custom.key, nextArgb))
+                                }
+                            }
+                            RiffSwitchRow(
+                                "Use the accent for controls",
+                                state.accentTint,
+                                { dispatch(DesktopCommand.SetAccent(state.accent, it, state.accentMode, state.customAccentColor)) },
+                                enabled = mode != AccentMode.Preset || state.accent != "rose",
+                            )
+                        }}
+                        wideItem{SettingsCard("App icon") {
+                            val iconDesign = IconDesign.of(state.iconStyle)
+                            val iconPreset = resolvedDesktopIconPreset(state.accent, state.accentMode, state.customAccentColor)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                                IconDesign.entries.forEach { design ->
+                                    IconDesignSwatch(design, iconPreset, design == iconDesign) {
+                                        dispatch(DesktopCommand.SetIconStyle(design.key))
+                                    }
+                                }
+                            }
                         }}
                         item{SettingsCard("Motion") {
                             RiffSwitchRow("Reduced motion",reducedMotion,{dispatch(DesktopCommand.SetReducedMotion(it))})
@@ -96,6 +138,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     SettingsSection.Lyrics->{
                         item{SettingsCard("Focus") {
                             RiffSwitchRow("Blur other lyric lines",state.lyricsBlur,{dispatch(DesktopCommand.SetLyricsBlur(it))})
+                            RiffSwitchRow("Lyric line in player",state.playerLyricLine,{dispatch(DesktopCommand.SetPlayerLyricLine(it))})
                         }}
                         item{SettingsCard("Translation") {
                             RiffSwitchRow("Lyrics translation",state.lyricsTranslation,{dispatch(DesktopCommand.SetLyricsTranslation(it))})
@@ -137,6 +180,9 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         // the Playback page became cards that say what each setting is now.
                         wideItem{SettingsCard(null) {
                             TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
+                            if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
+                                RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
+                            }
                         }}
                         // Owner, 22 November 2026: Silence's switches are on this page, not behind a link to Playback.
                         item{AllSilenceCard(state.skipAllSilence,dispatch)}
@@ -187,6 +233,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
+                            RiffSwitchRow("Audio format line in player",state.playerStats,{dispatch(DesktopCommand.SetPlayerStats(it))})
                             RiffSwitchRow("Show stats for nerds",state.showStatsForNerds,{dispatch(DesktopCommand.SetShowStatsForNerds(it))})
                         }}
                     }
@@ -212,6 +259,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
+                            RiffSwitchRow("Audio format line in player",state.playerStats,{dispatch(DesktopCommand.SetPlayerStats(it))})
                             RiffSwitchRow("Show stats for nerds",state.showStatsForNerds,{dispatch(DesktopCommand.SetShowStatsForNerds(it))})
                         }}
                         item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
@@ -236,18 +284,55 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 }
 
 
-/** The phone's eight presets by name; the swatches are settings-only, so they live here rather than in the kit. */
-private fun accentName(preset:AccentPreset)=when(preset){
-    AccentPreset.Rose->"Rose";AccentPreset.Violet->"Violet";AccentPreset.Blue->"Blue";AccentPreset.Teal->"Teal"
-    AccentPreset.Green->"Green";AccentPreset.Amber->"Amber";AccentPreset.Coral->"Coral";AccentPreset.Silver->"Silver"
-}
+/** The phone's sixteen presets by name; the swatches are settings-only, so they live here rather than in the kit. */
+private fun accentName(preset:AccentPreset)=accentDisplayName(preset)
 
 @Composable private fun AccentSwatch(preset:AccentPreset,selected:Boolean,onClick:()->Unit) {
     Column(Modifier.semantics{this.selected=selected;role=Role.RadioButton}.riffClickable(role=Role.RadioButton,label=accentName(preset),onClick=onClick).focusable()
         .padding(RiffSpace.tight),horizontalAlignment=Alignment.CenterHorizontally) {
-        Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(Color(preset.ui)))
+        Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(Color(preset.ui))
+            .then(if(selected)Modifier.border(RiffRevamp.dropStroke*2,RiffColors.white,CircleShape)else Modifier))
         Spacer(Modifier.height(RiffSpace.tight))
         RiffText(accentName(preset),style=RiffText.subtitle,color=if(selected)RiffColors.white else RiffColors.muted)
+    }
+}
+
+@Composable private fun IconDesignSwatch(design: IconDesign, colour: AccentPreset, selected: Boolean, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card)
+    Column(
+        Modifier.semantics { this.selected = selected; role = Role.RadioButton }
+            .riffClickable(role = Role.RadioButton, label = design.label, onClick = onClick)
+            .focusable().padding(RiffSpace.tight).testTag("settings_icon_${design.key}"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(RiffDesktop.touchTarget).clip(shape)
+                .then(if (selected) Modifier.border(RiffRevamp.dropStroke * 2, LocalAccent.current, shape) else Modifier),
+        ) {
+            AppIconPreview(design, colour, sizePx = 64, modifier = Modifier.fillMaxSize())
+        }
+        Spacer(Modifier.height(RiffSpace.tight))
+        RiffText(design.label, style = RiffText.subtitle, color = if (selected) RiffColors.white else RiffColors.muted)
+    }
+}
+
+@Composable private fun CustomAccentPicker(argb: Long, nearest: AccentPreset, onChange: (Long) -> Unit) {
+    val red = ((argb shr 16) and 0xFF).toFloat()
+    val green = ((argb shr 8) and 0xFF).toFloat()
+    val blue = (argb and 0xFF).toFloat()
+    fun update(r: Float, g: Float, b: Float) {
+        val next = 0xFF000000L or ((r.roundToInt().coerceIn(0, 255).toLong() shl 16) or
+            (g.roundToInt().coerceIn(0, 255).toLong() shl 8) or b.roundToInt().coerceIn(0, 255).toLong())
+        onChange(next)
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
+            Box(Modifier.size(RiffDesktop.iconTarget).clip(CircleShape).background(readableAppAccent(Color(argb))))
+            RiffText("${formatAccentHex(argb)} · Icon uses ${accentDisplayName(nearest)}", style = RiffText.subtitle, color = RiffColors.muted)
+        }
+        RiffSlider("Red", red, 0f..255f, { update(it, green, blue) }, Modifier.fillMaxWidth(), step = 5f, valueText = { "${it.roundToInt()}" })
+        RiffSlider("Green", green, 0f..255f, { update(red, it, blue) }, Modifier.fillMaxWidth(), step = 5f, valueText = { "${it.roundToInt()}" })
+        RiffSlider("Blue", blue, 0f..255f, { update(red, green, it) }, Modifier.fillMaxWidth(), step = 5f, valueText = { "${it.roundToInt()}" })
     }
 }
 

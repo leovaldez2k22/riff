@@ -76,7 +76,7 @@ internal fun EncorePage(summary: EncoreSummary?, range: EncoreRange, onRange: (E
                     RiffText(encoreNumberText(counted.value), style = RiffPage.encoreNumber)
                     summary.personality?.let { personality ->
                         RiffText(personalitySentence(personality), style = RiffText.body.copy(fontSize = RiffEncoreText.sentence),
-                            color = RiffColors.pink, maxLines = 2)
+                            color = LocalAccent.current, maxLines = 2)
                     }
                     RiffText(factsLine(summary), style = RiffText.body, color = RiffColors.muted, maxLines = 2)
                 }
@@ -276,7 +276,7 @@ private fun PeakHours(summary: EncoreSummary) {
                 val fraction = (value.toFloat() / most).coerceIn(0f, 1f) * growth.value
                 Box(Modifier.weight(1f).fillMaxHeight(fraction.coerceAtLeast(.02f))
                     .clip(RoundedCornerShape(RiffDesktop.microInset))
-                    .background(if (hour == peak) RiffColors.pink else RiffColors.white.copy(alpha = RiffOpacity.selected)))
+                    .background(if (hour == peak) LocalAccent.current else RiffColors.white.copy(alpha = RiffOpacity.selected)))
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -300,7 +300,7 @@ private fun SourceBars(sources: Map<String, Int>) {
                 }
                 Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline)
                     .background(RiffColors.white.copy(alpha = RiffOpacity.quiet))) {
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(RiffColors.pink))
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(LocalAccent.current))
                 }
             }
         }

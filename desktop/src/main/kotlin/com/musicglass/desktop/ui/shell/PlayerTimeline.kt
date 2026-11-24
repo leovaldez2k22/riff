@@ -142,12 +142,13 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                     }
                 }
                 .then(
-                    if (isSeekFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.microInset))
+                    if (isSeekFocused) Modifier.border(RiffDesktop.hairline, LocalAccent.current, RoundedCornerShape(RiffDesktop.microInset))
                     else Modifier
                 ),
             contentAlignment = Alignment.CenterStart
         ) {
             val motion = LocalMotionPolicy.current
+            val accent = LocalAccent.current
             val barHeight by androidx.compose.animation.core.animateDpAsState(
                 if (isDraggingSeek) barHeld else barIdle,
                 GlassMotion.timed(GlassMotion.pressMs, motion), label = "seek bar")
@@ -164,12 +165,12 @@ internal fun PlayerTimeline(position:State<Long>,durationMs:Long,onSeek:(Long)->
                 )
             }
             SeekThumb(isDraggingSeek, progressFraction)
-            // Owner, 21 November 2026: the phone's most-replayed mark, a 2 by 10 dp pink bar at 90 %.
+            // Owner, 21 November 2026: the phone's most-replayed mark, a 2 by 10 dp accent bar at 90 %.
             if(peak!=null)Canvas(Modifier.matchParentSize().testTag("replay_peak_mark")) {
                 val mark=RiffImmersive.replayMark
                 val w=mark.width.toPx()*zoom; val h=mark.height.toPx()*zoom
                 val x=size.width*(peak.toDouble()/durationMs).toFloat()
-                drawRoundRect(RiffColors.pink.copy(alpha=RiffImmersive.replayMarkAlpha),Offset(x-w/2,size.height/2-h/2),Size(w,h),
+                drawRoundRect(accent.copy(alpha=RiffImmersive.replayMarkAlpha),Offset(x-w/2,size.height/2-h/2),Size(w,h),
                     CornerRadius(RiffImmersive.replayMarkCorner.toPx()*zoom))
             }
             if(isDraggingSeek&&seekLyric!=null&&onSeekDrag==null){

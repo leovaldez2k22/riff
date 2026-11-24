@@ -220,7 +220,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
                 Text("Streak" + ": " + "${summary.habits.streakDays} days", color = White, fontSize = RiffEncore.storyBody)
                 summary.habits.discovery?.let { Text("Discovery" + ": " + encorePercent(it), color = White, fontSize = RiffEncore.storyBody) }
                 summary.personality?.let {
-                    Text(encorePersonalityName(it), color = Pink, fontSize = RiffEncore.storyTitle, fontWeight = FontWeight.Bold, modifier = lift)
+                    Text(encorePersonalityName(it), color = LocalAccent.current, fontSize = RiffEncore.storyTitle, fontWeight = FontWeight.Bold, modifier = lift)
                     Text(encorePersonalityRule(it), color = Muted, fontSize = RiffEncore.storyBody, textAlign = TextAlign.Center)
                 }
             }
@@ -235,7 +235,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
 
 @Composable private fun StoryRow(rank: Int, item: EncoreItem, modifier: Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(rank.toString(), color = Pink, fontSize = RiffEncore.storyBody, fontWeight = FontWeight.Bold)
+        Text(rank.toString(), color = LocalAccent.current, fontSize = RiffEncore.storyBody, fontWeight = FontWeight.Bold)
         Spacer(Modifier.size(RiffSpace.rowGap))
         CatalogArtwork(item.artwork, item.key, modifier = Modifier.size(RiffEncore.storyRowArt).clip(RoundedCornerShape(RiffRadius.artwork)))
         Column(Modifier.weight(1f).padding(start = RiffSpace.rowGap)) {
@@ -247,6 +247,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
 
 /** The shareable card: time, top song, top artist, top genre, personality, and Riff's two waves in the corner. */
 @Composable private fun SummaryCard(summary: EncoreSummary, today: java.time.LocalDate) {
+    val accent = LocalAccent.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(RiffRadius.hero)).background(White.copy(alpha = RiffOpacity.border)).padding(RiffSpace.block * 1.5f),
         verticalArrangement = Arrangement.spacedBy(RiffSpace.block)) {
         Text(encoreStoryTitle(summary.period.range), color = White, fontSize = RiffEncore.storyBody, fontWeight = FontWeight.Bold)
@@ -263,7 +264,7 @@ private fun storyGradient(slide: EncoreSlide): Brush {
                     val path = androidx.compose.ui.graphics.Path()
                     val y = size.height * (.38f + row * .28f)
                     path.moveTo(0f, y); path.cubicTo(size.width * .3f, y - size.height * .25f, size.width * .6f, y + size.height * .25f, size.width, y)
-                    drawPath(path, Pink, style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                    drawPath(path, accent, style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 }
             }
         }
@@ -296,9 +297,10 @@ private fun storyGradient(slide: EncoreSlide): Brush {
 }
 @Composable private fun DesktopEncoreStoryDonut(items:List<EncoreItem>){
     val total=items.sumOf{it.listenedMs}.coerceAtLeast(1).toFloat()
+    val accent=LocalAccent.current
     Canvas(Modifier.size(RiffEncore.donut).semantics{contentDescription=items.joinToString{it.title+" · "+encoreTime(it.listenedMs)}}){
         var angle=-90f
-        items.forEachIndexed{index,item->val sweep=item.listenedMs/total*360;drawArc(Pink.copy(alpha=(1f-index*.12f).coerceAtLeast(.2f)),angle,sweep-1,false,Offset(RiffEncore.donutStroke.toPx()/2,RiffEncore.donutStroke.toPx()/2),Size(size.width-RiffEncore.donutStroke.toPx(),size.height-RiffEncore.donutStroke.toPx()),style=Stroke(RiffEncore.donutStroke.toPx()));angle+=sweep}
+        items.forEachIndexed{index,item->val sweep=item.listenedMs/total*360;drawArc(accent.copy(alpha=(1f-index*.12f).coerceAtLeast(.2f)),angle,sweep-1,false,Offset(RiffEncore.donutStroke.toPx()/2,RiffEncore.donutStroke.toPx()/2),Size(size.width-RiffEncore.donutStroke.toPx(),size.height-RiffEncore.donutStroke.toPx()),style=Stroke(RiffEncore.donutStroke.toPx()));angle+=sweep}
     }
 }
 private fun encoreStoryTitle(range:EncoreRange)=when(range){EncoreRange.Day->"Your day in Encore";EncoreRange.Week->"Your week in Encore";EncoreRange.Month->"Your month in Encore";EncoreRange.Year->"Your year in Encore";EncoreRange.All->"Your Encore so far"}

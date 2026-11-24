@@ -278,7 +278,7 @@ internal fun Turntable(
                 .size(RiffTurntable.heartSize)
                 .graphicsLayer { val fade = 1f - rise; alpha = fade
                     scaleX = RiffTurntable.heartScale + rise * RiffTurntable.heartScale; scaleY = scaleX }) {
-                RiffLikeIcon(true, RiffColors.pink, Modifier.fillMaxSize())
+                RiffLikeIcon(true, LocalAccent.current, Modifier.fillMaxSize())
             }
         }
     }

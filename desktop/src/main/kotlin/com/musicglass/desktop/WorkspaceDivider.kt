@@ -102,7 +102,7 @@ internal fun WorkspaceDivider(
                 )
             }
             .then(
-                if (isFocused) Modifier.border(RiffDesktop.hairline, RiffColors.pink, RoundedCornerShape(RiffDesktop.detailGap))
+                if (isFocused) Modifier.border(RiffDesktop.hairline, LocalAccent.current, RoundedCornerShape(RiffDesktop.detailGap))
                 else Modifier
             ),
         contentAlignment = Alignment.Center
@@ -114,7 +114,7 @@ internal fun WorkspaceDivider(
                 .fillMaxHeight()
                 .background(
                     when {
-                        isFocused -> RiffColors.pink
+                        isFocused -> LocalAccent.current
                         else -> Color.Transparent
                     }
                 )

@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
 
 /** A tinted section of content, with the face above the shared glass layer. */
 @Composable internal fun RiffSectionCard(title:String?=null,modifier:Modifier=Modifier,
-    tint:Color=RiffColors.pink,content:@Composable ColumnScope.()->Unit) {
+    tint:Color=LocalAccent.current,content:@Composable ColumnScope.()->Unit) {
     val shape=RoundedCornerShape(RiffRadius.card)
     Column(modifier.fillMaxWidth().riffGlass(RiffGlassRole.Card,shape)
         .background(tint.copy(alpha=RiffRevamp.cardTint),shape).padding(RiffSpace.block),

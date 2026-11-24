@@ -67,6 +67,7 @@ internal class WindowsTrayAdapter : TrayAdapter {
         }
     }
     override fun updateTooltip(tooltip:String) { EventQueue.invokeLater {icon?.toolTip=tooltip.take(127)} }
+    override fun updateIcon(image:java.awt.Image) { EventQueue.invokeLater { icon?.image = image } }
     override fun updatePlaybackStatus(status:OSPlaybackStatus) { EventQueue.invokeLater {playPause?.label=if(status==OSPlaybackStatus.PLAYING)"Pause" else "Play"} }
     override fun updateTrayState(state:TrayState) { EventQueue.invokeLater {
         song?.label=if(state.title.isBlank())"Nothing playing" else "${state.title} \u2014 ${state.artist}".take(120)

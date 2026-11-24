@@ -95,7 +95,7 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                                     saved.handle,
                                     if (isCurrent) "Current" else desktopAccountLastUsedLabel(nowMs, saved.lastUsedMs),
                                 ).joinToString(" · ")
-                                RiffText(meta, style = RiffText.subtitle, color = if (isCurrent) RiffColors.pink else RiffColors.muted, maxLines = 1)
+                                RiffText(meta, style = RiffText.subtitle, color = if (isCurrent) LocalAccent.current else RiffColors.muted, maxLines = 1)
                             }
                             if (!isCurrent) {
                                 RiffButton(

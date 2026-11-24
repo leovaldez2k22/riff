@@ -43,6 +43,7 @@ internal fun Modifier.riffHover(kind:HoverKind=HoverKind.Row):Modifier=this // O
 internal fun Modifier.riffFocusRing(shape:androidx.compose.ui.graphics.Shape=androidx.compose.ui.graphics.RectangleShape):Modifier=composed {
     var focused by remember {mutableStateOf(false)};val input=LocalInputModeManager.current
     val motion=LocalMotionPolicy.current
+    val accent=LocalAccent.current
     val alpha=remember{Animatable(0f)}
     val shown=focused&&input.inputMode==InputMode.Keyboard
     LaunchedEffect(shown){alpha.animateTo(if(shown)1f else 0f,GlassMotion.timed(GlassMotion.pressMs,motion))}
@@ -51,7 +52,7 @@ internal fun Modifier.riffFocusRing(shape:androidx.compose.ui.graphics.Shape=and
         if(alpha.value>0f){
             val stroke=RiffDesktop.hairline.toPx()
             inset(stroke/2){
-                drawOutline(shape.createOutline(size,layoutDirection,this),RiffColors.pink.copy(alpha=alpha.value),style=Stroke(stroke))
+                drawOutline(shape.createOutline(size,layoutDirection,this),accent.copy(alpha=alpha.value),style=Stroke(stroke))
             }
         }
     }

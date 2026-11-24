@@ -268,7 +268,7 @@ private fun ArtistSongRow(song: SongItem, index: Int, all: List<SongItem>, dispa
             .padding(horizontal = RiffSpace.item),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("${index + 1}", style = RiffText.subtitle.copy(fontFeatureSettings = RiffText.TABULAR),
-                color = if (playing) RiffColors.pink else RiffColors.muted, modifier = Modifier.width(RiffSpace.block))
+                color = if (playing) LocalAccent.current else RiffColors.muted, modifier = Modifier.width(RiffSpace.block))
             Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
                 .riffClickable(label = "Play ${song.title}", hover = HoverKind.None, onClick = play)) {
                 Box(Modifier.matchParentSize().trackArtwork(song, requestPixels = 96))
@@ -278,7 +278,7 @@ private fun ArtistSongRow(song: SongItem, index: Int, all: List<SongItem>, dispa
                 }
             }
             Column(Modifier.weight(1f)) {
-                RiffText(song.title, style = RiffText.body, color = if (playing) RiffColors.pink else RiffColors.white,
+                RiffText(song.title, style = RiffText.body, color = if (playing) LocalAccent.current else RiffColors.white,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 RiffText(song.album.ifBlank { song.artist }, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)

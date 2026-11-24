@@ -30,7 +30,11 @@ internal sealed interface DesktopCommand {
     data class SetGlassIntensity(val value:Float):Shell
     data class SetFrostedGlass(val enabled:Boolean):Shell
     data class SetFrostIntensity(val value:Float):Shell
-    data class SetAccent(val key:String,val tint:Boolean=true):Shell
+    data class SetAccent(val key:String,val tint:Boolean=true,val mode:String=AccentMode.Preset.key,val customColor:Long=AccentPreset.Rose.ui):Shell
+    data class SetIconStyle(val key:String):Shell
+    data class SetPlayerLyricLine(val enabled:Boolean):Shell
+    data class SetPlayerStats(val enabled:Boolean):Shell
+    data class SetAnalyseAhead(val enabled:Boolean):Shell
     data class SetShellBackground(val key:String):Shell
     data class SetRoute(val route: WorkspaceRoute) : Shell
     data class SetRemoteTarget(val peerId: String?) : Shell
@@ -228,9 +232,15 @@ internal data class HostSnapshot(
     val glassIntensity: Float = 1.5f,
     val frostedGlass: Boolean = true,
     val frostIntensity: Float = 0.10f,
-    /** R3.4 accent preset key and whether it tints the app (PLAN 12.19); artwork backgrounds never change. */
+    /** R3.4 / Task 15.2-15.3 accent preset, mode (Preset/MatchArtwork/Custom), custom ARGB, tint, and 16 icon designs. */
     val accent: String = "rose",
     val accentTint: Boolean = true,
+    val accentMode: String = AccentMode.Preset.key,
+    val customAccentColor: Long = AccentPreset.Rose.ui,
+    val iconStyle: String = IconDesign.A.key,
+    val playerLyricLine: Boolean = true,
+    val playerStats: Boolean = false,
+    val analyseAhead: Boolean = true,
     val shellBackground: String = ShellBackground.Wash.key,
     val scrobbling:ScrobblingState=ScrobblingState(),
     val accountState:AccountState=AccountState.SignedOut,

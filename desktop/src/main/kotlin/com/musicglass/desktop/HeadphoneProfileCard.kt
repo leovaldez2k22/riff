@@ -24,7 +24,7 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
         RiffText("Headphone profile",style=RiffText.sectionHeading)
         applied?.let{RiffText("Applied: ${it.name} · %.1f dB error".format(java.util.Locale.ROOT,it.errorDb),color=RiffColors.muted,maxLines=3)}
         RiffText("Search headphones",color=RiffColors.muted)
-        BasicTextField(query,{query=it.take(80)},singleLine=true,textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(RiffColors.pink),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("headphone_profile_search").riffTypingField())
+        BasicTextField(query,{query=it.take(80)},singleLine=true,textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(LocalAccent.current),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("headphone_profile_search").riffTypingField())
         if(query.isNotBlank()&&preview==null)when {
             library==null->RiffText("Loading profiles…")
             matches.isEmpty()->RiffText("No matching headphones",color=RiffColors.muted)
@@ -40,12 +40,12 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
             }finally{reading=false}}}
         })
         if(applied!=null)RiffButton("Revert to my curve",{revert()})
-        notice?.let{RiffText(it,color=RiffColors.pink,maxLines=4)}
+        notice?.let{RiffText(it,color=LocalAccent.current,maxLines=4)}
         preview?.let{shown->Column(Modifier.fillMaxWidth().testTag("headphone_profile_preview"),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
             RiffText(shown.entry?.name?:shown.fit.name,style=RiffText.sectionHeading,maxLines=3)
             shown.entry?.let{RiffText("Measured by ${it.source} · ${it.rig}",color=RiffColors.muted,maxLines=3)}
             AutoEqFitPreview(shown.target,eqCurve(eqSections(config.copy(enabled=true,mode=EqMode.Manual,manual=shown.fit.gains))))
-            RiffText(fitQualityLabel(shown.fit),color=if(shown.fit.quality==FitQuality.Poor)RiffColors.pink else RiffColors.white)
+            RiffText(fitQualityLabel(shown.fit),color=if(shown.fit.quality==FitQuality.Poor)LocalAccent.current else RiffColors.white)
             if(shown.skipped>0)RiffText("${shown.skipped} unsupported filter lines skipped",color=RiffColors.muted)
             RiffButton("Apply headphone profile",{apply(shown.fit);preview=null},emphasis=ButtonEmphasis.Primary)
             RiffButton("Cancel preview",{preview=null},emphasis=ButtonEmphasis.Quiet)
@@ -53,12 +53,13 @@ internal data class ProfilePreview(val fit:AutoEqFit,val target:FloatArray?=null
     }
 }
 @Composable private fun AutoEqFitPreview(target:FloatArray?,fitted:FloatArray){
+    val accent=LocalAccent.current
     Canvas(Modifier.fillMaxWidth().height(RiffDesktop.mediumArtwork)){
         fun draw(curve:FloatArray,color:androidx.compose.ui.graphics.Color){
             val mean=curve.indices.filter{eqProbeFrequencies[it]<=10000}.map{curve[it]}.average().toFloat()
             val path=androidx.compose.ui.graphics.Path();curve.forEachIndexed{i,db->val x=i*size.width/(curve.size-1);val y=size.height/2-(db-mean).coerceIn(-15f,15f)*size.height/30;if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
             drawPath(path,color,style=androidx.compose.ui.graphics.drawscope.Stroke(RiffDesktop.detailGap.toPx()))
         }
-        target?.let{draw(it,RiffColors.muted)};draw(fitted,RiffColors.pink)
+        target?.let{draw(it,RiffColors.muted)};draw(fitted,accent)
     }
 }

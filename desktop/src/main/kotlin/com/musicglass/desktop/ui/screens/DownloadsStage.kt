@@ -184,7 +184,7 @@ private fun DownloadsSearch(value: String, onValue: (String) -> Unit, onClose: (
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) RiffText("Search downloaded songs", style = RiffText.subtitle, color = RiffColors.muted)
             BasicTextField(value, onValue, singleLine = true,
-                textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
+                textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(LocalAccent.current),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = "Search downloaded songs" })
         }
@@ -238,18 +238,18 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink, on
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffDesktop.detailGap)) {
-                RiffText(song.title, style = RiffText.body, color = if (playing) RiffColors.pink else RiffColors.white,
+                RiffText(song.title, style = RiffText.body, color = if (playing) LocalAccent.current else RiffColors.white,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 RiffText(listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "),
                     style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (job.state in MOVING) Box(Modifier.fillMaxWidth().height(RiffDesktop.hairline)
                     .background(RiffColors.white.copy(alpha = RiffOpacity.quiet))) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(RiffColors.pink))
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(LocalAccent.current))
                 }
             }
             if (job.state == DownloadState.Complete) {
                 Box(Modifier.graphicsLayer { scaleX = tick; scaleY = tick }) {
-                    RiffIcon(RiffIcons.Check, tint = RiffColors.pink, modifier = Modifier.size(RiffLibrary.playGlyph),
+                    RiffIcon(RiffIcons.Check, tint = LocalAccent.current, modifier = Modifier.size(RiffLibrary.playGlyph),
                         label = "Ready offline")
                 }
                 RiffText(downloadSizeText(job.bytes), style = RiffText.subtitle, color = RiffColors.muted,
@@ -259,7 +259,7 @@ private fun DownloadRow(item: DesktopDownloadItem, dispatch: HostCommandSink, on
                     textAlign = androidx.compose.ui.text.style.TextAlign.End)
             } else {
                 RiffText(downloadStatusWord(job), style = RiffText.subtitle,
-                    color = if (job.state == DownloadState.Failed) RiffColors.pink else RiffColors.white)
+                    color = if (job.state == DownloadState.Failed) LocalAccent.current else RiffColors.white)
                 val (icon, label, action) = when (job.state) {
                     DownloadState.Paused -> Triple(RiffIcons.Play, "Resume download",
                         { dispatch(DesktopCommand.PauseDownload(job.scope, job.trackId, false)) })

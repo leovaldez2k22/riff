@@ -222,5 +222,5 @@ internal fun isSongMixesShelf(shelf:ProviderHomeSection):Boolean=shelf.title.con
 /** The account's picture beside the first shelf's heading, as in the owner's Home picture. */
 @Composable private fun HomeAccountPicture(account:AccountState,name:String,avatarKey:String?) {
     val picture=rememberArtworkBitmap(avatarKey,128)
-    AccountPicture(account,name,RiffColors.pink,picture,Modifier.size(RiffHome.eyebrowPicture))
+    AccountPicture(account,name,LocalAccent.current,picture,Modifier.size(RiffHome.eyebrowPicture))
 }

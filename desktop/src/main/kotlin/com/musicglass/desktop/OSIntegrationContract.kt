@@ -38,6 +38,8 @@ interface TrayAdapter : AutoCloseable {
     fun updatePlaybackStatus(status: OSPlaybackStatus)
     /** R4.10: the song row and the toggle labels of the tray menu. */
     fun updateTrayState(state: TrayState) {}
+    /** PLAN.md Task 15.3: updates the tray icon to match the chosen desktop icon style and colour. */
+    fun updateIcon(image: java.awt.Image) {}
     fun isSupported(): Boolean
     fun isReady(): Boolean = isSupported()
     fun removeTray()

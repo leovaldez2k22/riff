@@ -205,7 +205,7 @@ internal fun TrackListRow(track: SongItem, isDownloaded: Boolean = false, select
                     .background(RiffColors.white.copy(alpha = RiffOpacity.hover))
                     .padding(horizontal = RiffSpace.chipGap, vertical = RiffDesktop.detailGap)
             ) {
-                RiffText("Offline", style=RiffText.subtitle, color=RiffColors.pink)
+                RiffText("Offline", style=RiffText.subtitle, color=LocalAccent.current)
             }
             Spacer(Modifier.width(RiffSpace.rowGap))
         }

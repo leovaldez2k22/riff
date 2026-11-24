@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.selected
         Box(modifier.sizeIn(minWidth=RiffDesktop.iconTarget,minHeight=RiffDesktop.iconTarget)
             .riffClickable(enabled=enabled,role=Role.Button,label=label,hover=HoverKind.Icon,onClick=onClick)
             .semantics {this.selected=selected;if(!enabled)disabled()},contentAlignment=Alignment.Center) {
-            RiffIcon(icon,label,tint=when{!enabled&&fadeDisabled->RiffColors.muted.copy(alpha=RiffOpacity.quiet);selected->RiffColors.pink;else->RiffColors.muted})
+            RiffIcon(icon,label,tint=when{!enabled&&fadeDisabled->RiffColors.muted.copy(alpha=RiffOpacity.quiet);selected->LocalAccent.current;else->RiffColors.muted})
         }
     }
 }

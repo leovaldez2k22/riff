@@ -462,7 +462,8 @@ internal fun kindLabel(kind:CatalogKind):String=when(kind) {
             items(state.lyricHits,key={songSelectionKey(it.track)}){hit->
                 Column {
                     TrackListRow(hit.track,isDownloaded=true){dispatch(DesktopCommand.PlayTrack(hit.track))}
-                    val text=remember(hit.excerpt,hit.highlight){lyricsSearchExcerpt(hit)}
+                    val accent=LocalAccent.current
+                    val text=remember(hit.excerpt,hit.highlight,accent){lyricsSearchExcerpt(hit,accent)}
                     RiffText(text,color=RiffColors.muted,maxLines=3,modifier=Modifier.padding(horizontal=RiffSpace.block))
                 }
             }
@@ -470,7 +471,7 @@ internal fun kindLabel(kind:CatalogKind):String=when(kind) {
     }
 }
 
-internal fun lyricsSearchExcerpt(hit:LyricsSearchHit):androidx.compose.ui.text.AnnotatedString {
+internal fun lyricsSearchExcerpt(hit:LyricsSearchHit,accent:Color=Color(AccentPreset.Rose.ui)):androidx.compose.ui.text.AnnotatedString {
     val match=hit.highlight
     var start=((match?.first?:0)-100).coerceAtLeast(0)
     var end=((match?.last?:0)+160).coerceAtMost(hit.excerpt.length)
@@ -481,7 +482,7 @@ internal fun lyricsSearchExcerpt(hit:LyricsSearchHit):androidx.compose.ui.text.A
         val prefix=length
         append(hit.excerpt.substring(start,end))
         if(match!=null && match.first>=start && match.last<end)addStyle(
-            androidx.compose.ui.text.SpanStyle(color=RiffColors.pink,fontWeight=FontWeight.Bold),prefix+match.first-start,prefix+match.last+1-start)
+            androidx.compose.ui.text.SpanStyle(color=accent,fontWeight=FontWeight.Bold),prefix+match.first-start,prefix+match.last+1-start)
         if(end<hit.excerpt.length)append("…")
     }
 }

@@ -69,7 +69,7 @@ internal fun recentImports(playlists:List<PlaylistItem>):List<PlaylistItem> =
                     if(state.matches.isNotEmpty()) {
                         RiffText("Playlist name",color=RiffColors.muted)
                         BasicTextField(name,{name=it.filter{c->c>=' '}.take(300)},singleLine=true,
-                            textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(RiffColors.pink),
+                            textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
                             modifier=Modifier.fillMaxWidth().riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius))
                                 .padding(RiffDesktop.rowInset).testTag("import_name").riffTypingField())
                     }

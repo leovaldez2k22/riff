@@ -118,6 +118,7 @@ private fun DrawScope.drawGlow(glow:LivingGlow) {
  */
 internal fun desktopBackdropScrim(cells:IntArray):Float {
     if(cells.isEmpty())return 1f
+    // Allowed RiffColors.pink: fixed Rose baseline for backdrop scrim contrast floor.
     val foreground=minOf(backdropLight(RiffColors.muted.toArgb()),backdropLight(RiffColors.pink.toArgb()))
     fun readable(alpha:Float)=cells.all {pixel->
         fun channel(shift:Int)=kotlin.math.ceil(((pixel shr shift and 255)*(1f-alpha)*.9f+25.5f).toDouble()).toInt().coerceIn(0,255)

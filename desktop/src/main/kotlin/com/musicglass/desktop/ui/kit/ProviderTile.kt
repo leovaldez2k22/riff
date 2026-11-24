@@ -115,7 +115,7 @@ private fun Modifier.grafics(alpha: Float, scale: Float) = this.graphicsLayer {
 
 /** R4.13 (G25): a live station or video carries the phone's solid pink LIVE badge, on tiles and the On air card alike. */
 @Composable internal fun RiffLiveBadge(title:String,modifier:Modifier=Modifier) {
-    Box(modifier.clip(RoundedCornerShape(RiffHome.liveCorner)).background(RiffColors.pink)
+    Box(modifier.clip(RoundedCornerShape(RiffHome.liveCorner)).background(LocalAccent.current)
         .padding(horizontal=RiffHome.livePadX,vertical=RiffHome.livePadY).testTag("live_badge:$title")) {
         RiffText("LIVE",style=RiffText.subtitle.copy(fontSize=RiffHome.liveSize,
             fontWeight=androidx.compose.ui.text.font.FontWeight.Bold),color=RiffColors.white)

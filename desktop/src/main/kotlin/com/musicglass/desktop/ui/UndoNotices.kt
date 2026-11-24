@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
                 modifier = Modifier.widthIn(max = RiffNoticeTokens.messageWidth)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
             if (onUndo != null && undoLabel != null) RiffText(undoLabel, style = RiffText.body,
-                color = RiffColors.pink, modifier = Modifier.riffClickable(
+                color = LocalAccent.current, modifier = Modifier.riffClickable(
                     role = androidx.compose.ui.semantics.Role.Button, label = undoLabel, onClick = onUndo))
         }
     }

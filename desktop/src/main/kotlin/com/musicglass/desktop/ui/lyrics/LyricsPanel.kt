@@ -150,7 +150,7 @@ internal fun lyricsNudgeCommand(track:SongItem,loaded:LyricsLoadState.Loaded,del
     val scrollIndex by remember(lyrics,timed){derivedStateOf{if(timed)activeLyricLines(lyrics,latestPosition()).firstOrNull()?:startedLyricLine(lyrics,latestPosition())else -1}}
     if(surface==LyricsSurface.Mini){
         val text by remember(loaded,lyrics){derivedStateOf{miniLyricText(loaded,latestPosition()-(loaded?.offsetMs?:0),lyrics)}}
-        text?.let{value->Column{value.lineSequence().take(2).forEach{RiffText(it,style=RiffText.body,color=RiffColors.pink,maxLines=1)}}}
+        text?.let{value->Column{value.lineSequence().take(2).forEach{RiffText(it,style=RiffText.body,color=LocalAccent.current,maxLines=1)}}}
         return
     }
     val key=track.scope+":"+track.id+":"+(loaded?.documentId?:"")
@@ -254,7 +254,7 @@ internal val LocalCandidateDispatch=staticCompositionLocalOf<((String)->Unit)?>{
         return
     }
     Column(Modifier.fillMaxWidth().padding(bottom=if(roomy)RiffLyricsPage.lineGap else RiffSpace.item).semantics{selected=if(sharing)chosen else active}.graphicsLayer{alpha=if(sharing&&!chosen).4f else 1f}
-        .background(if(chosen)RiffColors.pink.copy(alpha=RiffLyricCard.chosenAlpha)else Color.Transparent,androidx.compose.foundation.shape.RoundedCornerShape(RiffLyrics.chosenCorner))
+        .background(if(chosen)LocalAccent.current.copy(alpha=RiffLyricCard.chosenAlpha)else Color.Transparent,androidx.compose.foundation.shape.RoundedCornerShape(RiffLyrics.chosenCorner))
         .then(if(radius.value>0)Modifier.blur(radius,BlurredEdgeTreatment.Unbounded)else Modifier)
         .riffClickable(enabled=sharing||line.startMs>=0,onClick=onTap)){
         if(line.gap)LyricGapRow(line,active,position,motion)

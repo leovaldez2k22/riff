@@ -277,12 +277,12 @@ private fun SidebarPlaylistRow(playlist: SidebarPlaylist, narrow: Boolean, label
                 Spacer(Modifier.width(RiffDesktop.compactGap))
                 Column(Modifier.weight(1f).graphicsLayer { alpha = labelAlpha }) {
                     RiffText(playlist.title, style = RiffText.body.copy(fontSize = RiffSidebar.playlistTitle),
-                        color = if (playlist.playing) RiffColors.pink else RiffColors.white)
+                        color = if (playlist.playing) LocalAccent.current else RiffColors.white)
                     RiffText(playlist.detail, style = RiffText.subtitle.copy(fontSize = RiffSidebar.playlistDetail),
                         color = RiffColors.muted, maxLines = 1)
                 }
                 if (playlist.playing) {
-                    RiffIcon(RiffIcons.Volume, tint = RiffColors.pink, modifier = Modifier.size(RiffDesktop.rowInset))
+                    RiffIcon(RiffIcons.Volume, tint = LocalAccent.current, modifier = Modifier.size(RiffDesktop.rowInset))
                 } else if (hovered) {
                     Box(Modifier.onGloballyPositioned { menuBounds = it.boundsInWindow() }) {
                         RiffIconButton(RiffIcons.More, "Playlist options") { onMenu(menuBounds) }
