@@ -788,6 +788,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             if (startPositionMs > 0) a?.seekTo(startPositionMs * 48)
             control {
                 check(operation==operationGeneration.get()){"Audio queue operation was superseded"}
+                startAck?.complete(Unit);startAck=null
                 playing = false; output?.setPlaying(false);outputActive=false; output?.reset();dropFadeOut()
                 deckA?.close(); deckB?.close(); deckA = a; deckB = null;deckAEntry=trackIds.getOrNull(startIndex);deckBEntry=null;resetLoadedLayer()
                 sources.keys.retainAll(trackIds.toSet());sourceParameters.keys.retainAll(trackIds.toSet());transitionHints.keys.retainAll(trackIds.toSet())
@@ -817,7 +818,9 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
             // A restored or fully drained last track has no frames with which to start the output.
             if(value&&rewindAtEnd&&!playing&&deckA?.exhausted==true&&deckB==null&&awaitingSource==null&&
                 rendered<=(output?.presentedFrames()?:0L))return@control false
-            if(value) { check(deckA!=null){"No playable track is loaded"};if(output==null){
+            if(value) {
+                if(sleep.mode==SleepMode.Deadline&&System.currentTimeMillis()>=sleep.deadlineMs){sleep=SleepPlan()}
+                check(deckA!=null){"No playable track is loaded"};if(output==null){
                 val created=outputFactory()
                 try{producerScheduling=created.acquireProducerScheduling();output=created}catch(error:Throwable){created.close();throw error}
             } }
@@ -839,7 +842,28 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         return ack
     }
     fun finishPlaying(ack: CompletableFuture<Unit>) {
-        ack.get(30,TimeUnit.SECONDS)
+        try {
+            ack.get(30, TimeUnit.SECONDS)
+        } catch (timeout: java.util.concurrent.TimeoutException) {
+            // If the mixer thread still answers a control probe, it is alive and only the stream stalled;
+            // pause cleanly and throw a retryable I/O failure rather than killing the healthy mixer.
+            val alive = running && runCatching {
+                control {
+                    if (startAck === ack) {
+                        startAck = null
+                        playing = false
+                        output?.setPlaying(false)
+                        outputActive = false
+                        buffering = false
+                        onBufferingState(AudioEvent.BufferingState(sequence.incrementAndGet(), epoch.get(), false, bufferedValue()))
+                        emitClockAnchor()
+                    }
+                }
+                true
+            }.getOrDefault(false)
+            if (alive) throw AudioStartTimeoutException()
+            throw timeout
+        }
         onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),isPlaying(),currentId,currentPosition))
     }
     private fun startOutput() {
@@ -856,7 +880,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
         val intent=playbackIntent.get();val operation=operationGeneration.get()
         require(positionMs in 0..86_400_000)
         val wasPlaying = playing
-        control { playing = false; output?.setPlaying(false);outputActive=false }
+        control { startAck?.complete(Unit); startAck = null; playing = false; output?.setPlaying(false);outputActive=false }
         try {
             val actualFrame=checkNotNull(deckA).seekTo(positionMs * 48)
             seekSecondary(0)
@@ -927,7 +951,7 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                 val out = checkNotNull(output)
                 if (rendered - out.presentedFrames() > 16800) { Thread.sleep(2); if (System.nanoTime()-lastAnchor > 100_000_000) { emitClockAnchor(); lastAnchor=System.nanoTime() }; continue }
                 if(sleep.mode==SleepMode.Deadline&&System.currentTimeMillis()>=sleep.deadlineMs){
-                    sleep=SleepPlan();playing=false;out.setPlaying(false);outputActive=false;emitClockAnchor();onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition));continue
+                    sleep=SleepPlan();playing=false;out.setPlaying(false);outputActive=false;startAck?.complete(Unit);startAck=null;emitClockAnchor();onPlaybackState(AudioEvent.PlaybackStateChanged(sequence.incrementAndGet(),epoch.get(),false,currentId,currentPosition));continue
                 }
                 deckB?.takeIf{it.decodeFailure!=null}?.let{rejectNext(it)}
                 val primary = checkNotNull(deckA); val start = primary.contentFrame
@@ -1113,7 +1137,10 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
                 var sent = 0
                 while (sent < count && running) {
                     val accepted = out.write(a, sent, count - sent)
-                    if (accepted == 0) Thread.sleep(1) else {visualizerTap.feed(a,sent,accepted);sent += accepted}
+                    if (accepted == 0) {
+                        if (!outputActive && rendered + sent > out.presentedFrames()) startOutput()
+                        Thread.sleep(1)
+                    } else {visualizerTap.feed(a,sent,accepted);sent += accepted}
                 }
                 rendered += count
                 if(!outputActive && rendered-out.presentedFrames()>=4800)startOutput()

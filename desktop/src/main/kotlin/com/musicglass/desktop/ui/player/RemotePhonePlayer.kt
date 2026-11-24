@@ -14,7 +14,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,22 +24,23 @@ import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.toDesktopSong
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.RemoteCommand
+import com.musicglass.sync.RemotePositionSmoother
 import com.musicglass.sync.SyncSong
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
-internal data class RemotePhoneSeek(val songId: String, val positionMs: Long, val sentAtMs: Long) {
-    fun position(now: NowPlaying, wallNow: Long): Long {
-        val live = now.positionAt(wallNow)
-        val age = (wallNow - sentAtMs).coerceAtLeast(0)
-        if (songId != now.songId || age >= 2_000) return live
-        val optimistic = (positionMs + if (now.playing) age else 0L)
-            .coerceAtMost(now.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
-        return if (abs(live - optimistic) < 500) live else optimistic
-    }
-}
+internal data class RemotePhoneSeek(
+    val songId: String,
+    val positionMs: Long,
+    val sentAtNanos: Long,
+)
 
-internal data class RemotePhoneOutput(val peerId: String, val name: String, val now: NowPlaying, val track: SongItem)
+internal data class RemotePhoneOutput(
+    val peerId: String,
+    val name: String,
+    val now: NowPlaying,
+    val track: SongItem,
+    val receivedAtNanos: Long = 0L,
+)
 
 internal fun NowPlaying.phoneTrack() =
     SyncSong(songId, title, artist, artworkUrl, durationMs).toDesktopSong()
@@ -49,24 +50,45 @@ internal fun HostSnapshot.remotePhoneOutput(): RemotePhoneOutput? {
     if (id !in wifiSync.connectedPhoneIds) return null
     val now = wifiSync.nowPlayingFor(id) ?: return null
     val track = now.phoneTrack() ?: return null
-    return RemotePhoneOutput(id, wifiSync.pairedPhones.firstOrNull { it.id == id }?.name ?: "Phone", now, track)
+    val receivedAtNanos = wifiSync.nowPlayingReceivedAtNanos(id)
+    return RemotePhoneOutput(id, wifiSync.pairedPhones.firstOrNull { it.id == id }?.name ?: "Phone", now, track, receivedAtNanos)
 }
+
+internal fun remotePhonePositionAt(
+    output: RemotePhoneOutput,
+    seek: RemotePhoneSeek?,
+    nowNanos: Long,
+    wallNowMs: Long = System.currentTimeMillis(),
+): Long = RemotePositionSmoother.targetPositionMs(
+    now = output.now,
+    receivedAtNanos = output.receivedAtNanos,
+    nowNanos = nowNanos,
+    pendingSeekSongId = seek?.songId,
+    pendingSeekPosMs = seek?.positionMs ?: 0L,
+    pendingSeekAtNanos = seek?.sentAtNanos ?: 0L,
+    wallNowMs = wallNowMs,
+)
 
 @Composable
 internal fun rememberRemotePhonePosition(output: RemotePhoneOutput?, seek: RemotePhoneSeek?, local: State<Long>): State<Long> {
     if (output == null) return local
-    var wallNow by remember(output.peerId) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(output.peerId, output.now.playing, seek) {
-        do {
-            wallNow = System.currentTimeMillis()
-            if (!output.now.playing && (seek == null || wallNow - seek.sentAtMs >= 2_000)) break
+    val latestOutput by rememberUpdatedState(output)
+    val latestSeek by rememberUpdatedState(seek)
+    val state = remember(output.peerId) {
+        mutableLongStateOf(remotePhonePositionAt(output, seek, System.nanoTime()))
+    }
+    LaunchedEffect(output.peerId, output.now, output.receivedAtNanos, seek) {
+        while (true) {
+            val nowNanos = System.nanoTime()
+            val cur = latestOutput
+            val pending = latestSeek
+            state.longValue = remotePhonePositionAt(cur, pending, nowNanos)
+            val seekPending = pending != null && cur.now.songId == pending.songId && nowNanos - pending.sentAtNanos < 2_000_000_000L
+            if (!cur.now.playing && !seekPending) break
             delay(200) // motion: music-timed
-        } while (true)
+        }
     }
-    return androidx.compose.runtime.derivedStateOf {
-        val time = maxOf(wallNow, seek?.sentAtMs ?: 0L)
-        seek?.position(output.now, time) ?: output.now.positionAt(time)
-    }
+    return state
 }
 
 @Composable

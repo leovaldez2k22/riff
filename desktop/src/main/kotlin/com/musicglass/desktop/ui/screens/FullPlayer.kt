@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.desktopRepeatFromSync
+import com.musicglass.desktop.sync.toSyncSong
 import com.musicglass.sync.RemoteCommand
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -262,13 +263,54 @@ internal fun RiffFullPlayer(
             }
             if (menuOpen) {
                 val song = state.track
+                val host = LocalDesktopHost.current
+                val hostSnapshot = host?.state?.collectAsState()?.value
+                val videoId = publicSongId(song)
+                val downloadKey = com.musicglass.data.Scopes.GUEST to song.id
+                val isDownloaded = hostSnapshot?.downloads?.any {
+                    it.job.state == com.musicglass.data.DownloadState.Complete &&
+                        it.job.scope == downloadKey.first && it.job.trackId == downloadKey.second
+                } == true && hostSnapshot.pendingDownloadRemoval != downloadKey
+                val connectedPhones = if (state.remoteName == null && song.toSyncSong() != null) {
+                    hostSnapshot?.wifiSync?.pairedPhones.orEmpty().filter { it.id in hostSnapshot?.wifiSync?.connectedPhoneIds.orEmpty() }
+                } else emptyList()
+                val pinCard = videoId?.let { id ->
+                    ProviderHomeCard(song.title, song.artist, song.artworkUrl, videoId = id, kind = CatalogKind.Song,
+                        artistId = song.artistId, albumId = song.albumId, album = song.album,
+                        durationMs = song.durationMs.takeIf { it > 0 })
+                }
+                val isPinned = pinCard != null && hostSnapshot?.speedDialPins.orEmpty().any { it.key() == pinCard.key() }
+                val neverPlays = neverPlayActions(song, hostSnapshot?.neverPlayEntries.orEmpty(),
+                    hostSnapshot?.accountToken ?: host?.accounts?.token?.value, dispatch)
                 RiffGlassPopup(expanded = true, onDismissRequest = { menuOpen = false }, anchor = menuAnchor,
                     placement = PopupPlacement.End, paneTitle = "Song options") {
+                    if (canDownloadSong(song)) {
+                        if (isDownloaded) {
+                            RiffGlassMenuRow("Remove download", RiffIcons.Download) {
+                                menuOpen = false; dispatch(DesktopCommand.RemoveDownload(downloadKey.first, downloadKey.second))
+                            }
+                            if (!song.isEpisode && !song.isLive && song.scope in setOf(com.musicglass.data.Scopes.LOCAL, com.musicglass.data.Scopes.GUEST)) {
+                                RiffGlassMenuRow("Export as M4A", RiffIcons.Download) {
+                                    menuOpen = false; dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))
+                                }
+                            }
+                        } else {
+                            RiffGlassMenuRow("Download song", RiffIcons.Download) {
+                                menuOpen = false; dispatch(DesktopCommand.DownloadTrack(song))
+                            }
+                        }
+                    }
+                    connectedPhones.forEach { phone ->
+                        RiffGlassMenuRow("Continue on ${phone.name}", RiffIcons.Phone) {
+                            menuOpen = false; dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id)))
+                        }
+                    }
                     RiffMenuGroupLabel("Playback tools")
                     RiffGlassMenuRow(if (state.sleepText != null) "Sleep timer · ${state.sleepText}" else "Sleep timer",
                         RiffIcons.Timer) { menuOpen = false; sheet = "sleep" }
                     if (state.remoteName == null) {
                         RiffGlassMenuRow("Playback speed", RiffIcons.Play) { menuOpen = false; sheet = "speed" }
+                        RiffGlassMenuRow("Sing", RiffIcons.Sing) { menuOpen = false; dispatch(DesktopCommand.OpenSing) }
                         RiffGlassMenuRow("Equalizer", RiffIcons.GraphicEq) { menuOpen = false; sheet = "eq" }
                     }
                     RiffMenuGroupLabel("This song")
@@ -285,14 +327,31 @@ internal fun RiffFullPlayer(
                         menuOpen = false; sheet = "about"
                     }
                     RiffGlassMenuRow("Share YouTube Music link", RiffIcons.Share,
-                        enabled = publicSongId(song) != null) {
+                        enabled = videoId != null) {
                         menuOpen = false
-                        publicSongId(song)?.let { id ->
+                        videoId?.let { id ->
                             songShareText(song.title, song.artist, id, false)?.let(copyLink)
+                        }
+                    }
+                    if (videoId != null) {
+                        RiffGlassMenuRow("Copy song.link", RiffIcons.Share) {
+                            menuOpen = false
+                            songShareText(song.title, song.artist, videoId, true)?.let(copyLink)
                         }
                     }
                     if (state.remoteName == null) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
                         menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
+                    }
+                    if (pinCard != null) {
+                        RiffGlassMenuRow(if (isPinned) "Unpin from speed dial" else "Pin to speed dial",
+                            if (isPinned) RiffIcons.StarFilled else RiffIcons.Star) {
+                            menuOpen = false; dispatch(DesktopCommand.PinHomeCard(pinCard, !isPinned))
+                        }
+                    }
+                    neverPlays.forEach { action ->
+                        RiffGlassMenuRow(action.label, RiffIcons.RemoveCircle) {
+                            menuOpen = false; action.run()
+                        }
                     }
                 }
             }
@@ -775,7 +834,7 @@ internal fun PlaylistChooser(song: SongItem, onDismiss: () -> Unit, dispatch: Ho
         if(canLikeOnAccount(song,snapshot))RiffGlassMenuRow("Add to playlist (account)",RiffIcons.Account){
             snapshot.accountToken?.let{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),it)))};onDismiss()
         }
-        if(song.scope in setOf("local","guest")&&song.playbackSource.startsWith("youtube:"))RiffGlassMenuRow("Save offline",RiffIcons.Download){
+        if(canDownloadSong(song))RiffGlassMenuRow("Save offline",RiffIcons.Download){
             dispatch(DesktopCommand.DownloadTrack(song));onDismiss()
         }
         RiffGlassMenuRow("New playlist",RiffIcons.Add){creating=true}

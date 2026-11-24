@@ -2,6 +2,7 @@ package com.musicglass.personal
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
@@ -42,6 +43,8 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val finishHandoff: ((String, String, () -> Unit) -> Unit)? = null) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
+    /** Receiver monotonic timestamp when [laptopPlaying] arrived, to eliminate cross-device wall-clock skew. */
+    var laptopPlayingReceivedAtNanos by mutableLongStateOf(0L); private set
     @Volatile var closed: SyncFailure? = null; private set
     /** Paused for a call that the laptop said to resume after (item 32). */
     @Volatile private var resumeAfterCall = false
@@ -115,6 +118,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     }
 
     override fun onNowPlaying(now: NowPlaying?) {
+        laptopPlayingReceivedAtNanos = if (now != null) System.nanoTime() else 0L
         laptopPlaying = now
         if (now == null) post { if (laptopPlaying == null) onRemoteStopped() }
     }
@@ -127,7 +131,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
 
     override fun onQueueEditResult(result: QueueEditResult) { onQueueEditResultCallback(result) }
 
-    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; if (failure != null) onLinkError(failure) }
+    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; laptopPlayingReceivedAtNanos = 0L; if (failure != null) onLinkError(failure) }
 }
 
 /**

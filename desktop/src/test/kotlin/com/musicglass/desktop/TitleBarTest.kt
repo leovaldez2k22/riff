@@ -147,4 +147,24 @@ class TitleBarTest {
             } finally { bar.close() }
         }
     }
+
+    @Test fun titleBarTooltipsFlipBelowTopEdgeButtonsAndNeverOverlapThem() {
+        val window = androidx.compose.ui.unit.IntSize(1280, 800)
+        val popup = androidx.compose.ui.unit.IntSize(120, 32)
+        // Top-left Back arrow and top-right Close button sit at y = 0..36: tooltip must land strictly below them.
+        val back = androidx.compose.ui.unit.IntRect(12, 8, 44, 40)
+        val backPos = tooltipPosition(back, window, popup, gapPx = 6, edgePx = 6)
+        assertTrue(backPos.y >= back.bottom + 6, "Back tooltip must sit below Back arrow: $backPos vs $back")
+        assertTrue(backPos.x >= 6 && backPos.x + popup.width <= window.width - 6, "Back tooltip clamped inside window")
+
+        val close = androidx.compose.ui.unit.IntRect(1234, 0, 1280, 36)
+        val closePos = tooltipPosition(close, window, popup, gapPx = 6, edgePx = 6)
+        assertTrue(closePos.y >= close.bottom + 6, "Close tooltip must sit below Close button: $closePos vs $close")
+        assertTrue(closePos.x + popup.width <= window.width - 6, "Close tooltip clamped inside right edge: $closePos")
+
+        // Bottom dock control still places its tooltip above the control.
+        val dockPlay = androidx.compose.ui.unit.IntRect(80, 740, 116, 776)
+        val dockPos = tooltipPosition(dockPlay, window, popup, gapPx = 6, edgePx = 6)
+        assertTrue(dockPos.y + popup.height <= dockPlay.top - 6, "Dock tooltip sits above dock button: $dockPos vs $dockPlay")
+    }
 }

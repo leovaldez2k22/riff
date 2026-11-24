@@ -1217,7 +1217,7 @@ internal class HostContext(
             DesktopCommand.ToggleRepeat -> RemoteCommand.CycleRepeat
             is DesktopCommand.SeekTo -> {
                 val position = command.positionMs.coerceIn(0L, now.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
-                mutableState.value = snapshot.copy(remoteSeek = RemotePhoneSeek(now.songId, position, System.currentTimeMillis()))
+                mutableState.value = snapshot.copy(remoteSeek = RemotePhoneSeek(now.songId, position, System.nanoTime()))
                 RemoteCommand.Seek(position)
             }
             is DesktopCommand.SetVolume -> {

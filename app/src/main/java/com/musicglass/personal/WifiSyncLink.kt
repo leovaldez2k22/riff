@@ -230,6 +230,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     fun playOn(tracks: List<ProviderTrack>) = send { it.remote(RemoteCommand.PlayOn(tracks.map { t -> t.syncSong() })) }
     fun addToQueue(tracks: List<ProviderTrack>) = send { it.remote(RemoteCommand.AddToQueue(tracks.map { t -> t.syncSong() })) }
     fun remote(command: RemoteCommand) = send { it.remote(command) }
+    /** App-level keepalive so idle links do not trip SyncSession's idle timeout on either device. */
+    fun ping() = send { it.ping() }
 
     /** Touch remote (item 34): start or stop watching the laptop's queue while the remote screen is open. */
     fun watchQueue(on: Boolean) {
@@ -348,20 +350,28 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
         onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
     val wanted = syncEnabled && (front || playback.state.playing)
-    LaunchedEffect(wanted, link, storeRev, wifiJoinTick) {
+    val linked = link.connected != null
+    LaunchedEffect(wanted, linked, link, storeRev, wifiJoinTick) {
         if (!wanted) { link.close(); return@LaunchedEffect }
         val active = link.connected
-        if (active != null && !store.canSync(active.id)) link.close()
-        while (true) {
-            // Changes made here go across each minute while linked (item 15); a dropped link is tried again.
-            val current = link.connected
-            if (current != null) {
-                if (store.canSync(current.id)) link.pushChanges() else link.close()
-            } else {
-                store.laptops().filter { it.syncEnabled }.maxByOrNull { it.connectedAt }
-                    ?.let { laptop -> withContext(Dispatchers.IO) { link.connect(laptop) } }
+        if (active != null && !store.canSync(active.id)) { link.close(); return@LaunchedEffect }
+        if (active != null) {
+            while (true) {
+                val current = link.connected ?: break
+                if (!store.canSync(current.id)) { link.close(); break }
+                // App-level ping resets SyncSession's idle timeout on both sides while idle; changes sync each minute.
+                link.ping()
+                link.pushChanges()
+                delay(60_000)
             }
-            delay(60_000)
+        } else {
+            var retryMs = 3_000L
+            while (link.connected == null) {
+                val candidate = store.laptops().filter { it.syncEnabled }.maxByOrNull { it.connectedAt }
+                if (candidate != null && withContext(Dispatchers.IO) { link.connect(candidate) }) break
+                delay(retryMs)
+                retryMs = (retryMs * 2).coerceAtMost(30_000L)
+            }
         }
     }
     val state = playback.state
