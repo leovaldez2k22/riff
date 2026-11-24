@@ -136,7 +136,7 @@ internal object LocalCollectionsLive {
     /** Re-reads the lists every live instance is showing, on the main thread. */
     fun refreshAll() {
         val all = synchronized(live) { live.toList() }
-        val run = { all.forEach { collections -> try { collections.refresh() } catch (_: RuntimeException) { } } }
+        val run = { all.forEach { runCatching { it.refresh() } } }
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) run()
         else android.os.Handler(android.os.Looper.getMainLooper()).post(run)
     }
