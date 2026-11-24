@@ -9,6 +9,13 @@ internal interface AccountMutationClient {
     suspend fun rate(id:String,liked:Boolean):MutationReply
     suspend fun append(playlist:String,id:String):MutationReply
     suspend fun create(title:String):MutationReply
+    suspend fun dislike(id:String):MutationReply = MutationReply(501, "")
+    suspend fun feedback(tokens:List<String>):MutationReply = MutationReply(501, "")
+    suspend fun nextForFeedback(id:String):MutationReply = MutationReply(501, "")
+    suspend fun renamePlaylist(playlist:String,title:String):MutationReply = MutationReply(501, "")
+    suspend fun deletePlaylist(playlist:String):MutationReply = MutationReply(501, "")
+    suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply = MutationReply(501, "")
+    suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply = MutationReply(501, "")
 }
 internal data class WriteResult(val success:Boolean,val added:Int=0,val alreadyThere:Int=0,val message:String?=null,val unconfirmed:Boolean=false)
 internal class AccountMutationUnconfirmed:IllegalStateException("YouTube Music did not confirm this change. Check your account before trying again.")

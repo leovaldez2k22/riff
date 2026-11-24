@@ -299,6 +299,7 @@ internal data class HostSnapshot(
     val busy: Boolean = false,
     val isCurrentTrackSaved:Boolean=false,
     val accountLikes:Map<String,Boolean> = emptyMap(),
+    val savedAccountAlbums:Map<String,Boolean> = emptyMap(),
     val accountWrite:AccountWriteView=AccountWriteView(),
     val downloadFolder:String="",
     val diagnostics:JsonObject=JsonObject(emptyMap()),

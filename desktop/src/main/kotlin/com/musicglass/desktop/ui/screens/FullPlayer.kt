@@ -633,7 +633,14 @@ private fun PlayerColumn(
                         modifier = Modifier.padding(horizontal = RiffDesktop.microInset))
                 }
                 if (outputs) OutputChooser(outputAnchor, dispatch) { outputs = false }
-                val queueEnabled = state.remoteName == null
+                val remotePeerId = if (state.remoteName != null) LocalDesktopHost.current?.state?.collectAsState()?.value?.remoteTargetPeerId else null
+                val remoteQueue = remotePeerId?.let { id -> LocalDesktopHost.current?.state?.collectAsState()?.value?.wifiSync?.queueForPhone(id) }
+                LaunchedEffect(remotePeerId) {
+                    if (remotePeerId != null) {
+                        dispatch(DesktopCommand.WifiSync(WifiSyncAction.WatchPhoneQueue(remotePeerId, true)))
+                    }
+                }
+                val queueEnabled = state.remoteName == null || remoteQueue != null
                 val queueLabel = if (queueEnabled) "Queue" else "Queue control is off"
                 Box(Modifier.weight(1f).fillMaxHeight().riffClickable(role = Role.Button, label = queueLabel, hover = HoverKind.Icon,
                     enabled = queueEnabled, onClick = onQueue).semantics { contentDescription = queueLabel }, contentAlignment = Alignment.Center) {

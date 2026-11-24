@@ -53,6 +53,19 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenArtistDetail(song.artistId?:"artist:${song.artist}"))})
     if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
     addAll(songLinkActions(song,context.copyText))
+    val ytId = song.accountVideoId()
+    if (ytId != null && !song.isLive) {
+        add(MenuAction("not-interested", "Not interested", RiffIcons.RemoveCircle) {
+            context.dispatch(
+                DesktopCommand.AccountWrite(
+                    AccountWriteAction.NotInterested(
+                        entry = NotInterestedEntry(key = ytId, title = song.title, subtitle = song.artist, artworkUrl = song.artworkUrl, song = true),
+                        expected = context.accountToken,
+                    ),
+                ),
+            )
+        })
+    }
     addAll(neverPlayActions(song,context.neverPlay,context.accountToken,context.dispatch))
     context.queueEntryId?.let {id->add(MenuAction("remove","Remove from queue",RiffIcons.Close,"Delete"){context.dispatch(DesktopCommand.RemoveQueueEntry(id))})}
 }
