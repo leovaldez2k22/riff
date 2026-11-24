@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import com.musicglass.data.*
@@ -135,7 +136,14 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
 @Composable internal fun SleepTimerTools(remote: Boolean = false){
     val host=LocalDesktopHost.current?:return
     val state by host.state.collectAsState()
-    var fade by remember{mutableLongStateOf(state.sleep.fadeMs.takeIf{it>=0L}?:15000L)}
+    var fade by remember{mutableLongStateOf(if(state.sleep.mode==SleepMode.Off)15000L else state.sleep.fadeMs)}
+    var customText by remember{mutableStateOf("")}
+    val customMinutes=customText.toIntOrNull()?.takeIf{it in 1..1440}
+    fun applyCustomMinutes(){
+        val mins=customMinutes?:return
+        host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+mins*60000L,fadeMs=fade)))
+        customText=""
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.item)){
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween){
             Column(Modifier.weight(1f), verticalArrangement=Arrangement.spacedBy(RiffDesktop.microInset)){
@@ -152,6 +160,20 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
             RiffText("By time", style=RiffText.subtitle, color=RiffColors.muted)
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
                 for(minutes in listOf(5,10,15,30,45,60,90))RiffButton("${minutes}m",{host.dispatch(DesktopCommand.SetSleepTimer(SleepPlan(SleepMode.Deadline,System.currentTimeMillis()+minutes*60000L,fadeMs=fade)))})
+            }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+            RiffText("Custom time", style=RiffText.subtitle, color=RiffColors.muted)
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
+                Box(Modifier.weight(1f).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius)).padding(horizontal=RiffDesktop.rowInset,vertical=RiffSpace.tight),contentAlignment=Alignment.CenterStart){
+                    if(customText.isEmpty())RiffText("Minutes (1\u20131440)", style=RiffText.body, color=RiffColors.muted)
+                    BasicTextField(customText,{customText=it.filter(Char::isDigit).take(4)},singleLine=true,
+                        textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(RiffColors.pink),
+                        modifier=Modifier.fillMaxWidth().riffTypingField().semantics{contentDescription="Custom minutes (1 to 1440)"}.onPreviewKeyEvent{event->
+                            if(event.type==KeyEventType.KeyDown&&(event.key==Key.Enter||event.key==Key.NumPadEnter)&&customMinutes!=null){applyCustomMinutes();true}else false
+                        })
+                }
+                RiffButton("Set timer",::applyCustomMinutes,emphasis=ButtonEmphasis.Primary,enabled=customMinutes!=null)
             }
         }
         if (!remote) Column(Modifier.fillMaxWidth(), verticalArrangement=Arrangement.spacedBy(RiffSpace.tight)){
