@@ -70,6 +70,8 @@ sealed class RemoteCommand(val name: String, private val messageType: String = "
     }
     object ToggleShuffle : RemoteCommand("toggle_shuffle", "remote_output")
     object CycleRepeat : RemoteCommand("cycle_repeat", "remote_output")
+    /** Opens live synced lyrics for the sender's current song on the receiver without pausing or transferring control. */
+    object ProjectLyrics : RemoteCommand("project_lyrics", "project_lyrics")
 
     object Play : RemoteCommand("play")
     object Pause : RemoteCommand("pause")
@@ -104,6 +106,7 @@ sealed class RemoteCommand(val name: String, private val messageType: String = "
             "request_handoff" -> RequestHandoff
             "toggle_shuffle" -> ToggleShuffle
             "cycle_repeat" -> CycleRepeat
+            "project_lyrics" -> ProjectLyrics
             "set_volume" -> SetVolume(m.text("volume").toFloatOrNull()?.takeIf { it in 0f..1f }
                 ?: throw SyncFailure.BadMessage("remote volume outside 0..1"))
             "play_on" -> PlayOn(SyncCodec.songs(m.bytes("songs")).also { if (it.isEmpty()) throw SyncFailure.BadMessage("play_on without songs") })

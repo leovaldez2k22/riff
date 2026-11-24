@@ -45,8 +45,15 @@ internal data class RemotePhoneOutput(
 internal fun NowPlaying.phoneTrack() =
     SyncSong(songId, title, artist, artworkUrl, durationMs).toDesktopSong()
 
-internal fun HostSnapshot.remotePhoneOutput(): RemotePhoneOutput? {
-    val id = remoteTargetPeerId ?: return null
+internal fun HostSnapshot.remotePhoneOutput(): RemotePhoneOutput? = peerPhoneOutput(remoteTargetPeerId)
+
+internal fun HostSnapshot.projectedPhoneOutput(): RemotePhoneOutput? = peerPhoneOutput(projectedLyricsPeerId)
+
+internal fun HostSnapshot.lyricsPhoneOutput(): RemotePhoneOutput? =
+    projectedPhoneOutput()?.takeIf { playerPanel == PlayerPanel.Lyrics } ?: remotePhoneOutput()
+
+private fun HostSnapshot.peerPhoneOutput(peerId: String?): RemotePhoneOutput? {
+    val id = peerId ?: return null
     if (id !in wifiSync.connectedPhoneIds) return null
     val now = wifiSync.nowPlayingFor(id) ?: return null
     val track = now.phoneTrack() ?: return null

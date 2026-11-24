@@ -69,11 +69,37 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     val remoteQueue = RemoteQueueState()
     var controllingLaptop by mutableStateOf(false)
         private set
+    /** True while showing lyrics projected from the laptop without pausing phone playback or taking control. */
+    var projectedLyrics by mutableStateOf(false)
+        private set
+    var projectLyricsRequest by mutableIntStateOf(0)
+        private set
     private val audio = context.getSystemService(AudioManager::class.java)
 
     fun controlLaptop(control: Boolean) {
         controllingLaptop = control && connected != null && handler.laptopPlaying != null
+        if (controllingLaptop) projectedLyrics = false
         if (controllingLaptop && playback.state.wantsPlayback) playback.pause()
+    }
+
+    fun clearProjectedLyrics() { projectedLyrics = false }
+
+    fun openProjectedLyrics() {
+        if (connected != null && handler.laptopPlaying != null) {
+            projectedLyrics = true
+            projectLyricsRequest++
+        }
+    }
+
+    fun canProjectToLaptop(): Boolean =
+        session?.open == true && !controllingLaptop && nowPlayingFrom(playback.state, 0L) != null
+
+    /** Opens synced lyrics for this phone's current song on the laptop without pausing or handing off control. */
+    fun projectLyricsToLaptop(): Boolean {
+        if (!canProjectToLaptop()) return false
+        onPlayback(playback.state, force = true)
+        remote(RemoteCommand.ProjectLyrics)
+        return true
     }
 
     private fun localVolume(): Float {
@@ -135,7 +161,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
         onRequestHandoff = { handOff() },
         onSetVolume = ::setLocalVolume,
         onStartLocal = { controlLaptop(false) },
-        onRemoteStopped = { controlLaptop(false) },
+        onRemoteStopped = { controlLaptop(false); clearProjectedLyrics() },
+        onProjectLyrics = { openProjectedLyrics() },
         finishHandoff = if (playback is MusicPlaybackGateway) { id, prior, taken ->
             incomingHandoff?.cancel()
             incomingHandoff = mainScope.launch {
@@ -176,7 +203,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             }
             Thread({
                 s.run()
-                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); remoteQueue.reset() } }
+                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); clearProjectedLyrics(); remoteQueue.reset() } }
             }, "riff-wifi-session").apply { isDaemon = true }.start()
             // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
             // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
@@ -190,7 +217,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
 
     fun close() {
         val s = session; session = null; watchingQueue = false
-        onMain { incomingHandoff?.cancel(); connected = null; controlLaptop(false); remoteQueue.reset() }
+        onMain { incomingHandoff?.cancel(); connected = null; controlLaptop(false); clearProjectedLyrics(); remoteQueue.reset() }
         if (s != null) io.execute { s.close() }
     }
 

@@ -231,5 +231,9 @@ internal fun AudioOutputControls(onLyrics: () -> Unit, onQueue: () -> Unit,
     }
     CastPicker(picking, outputBounds, castName, onPhoneOutputs = phoneOutputs, onDismiss = { picking = false },
         canCast = canCast, link = link, localPlaying = localPlaying, onNotice = onNotice,
-        onProjectLyrics = { link?.controlLaptop(true); onLyrics() })
+        onProjectLyrics = {
+            if (link != null && laptop != null && link.projectLyricsToLaptop()) {
+                onNotice(string(R.string.wifi_sync_projecting_lyrics, laptop.name))
+            }
+        })
 }

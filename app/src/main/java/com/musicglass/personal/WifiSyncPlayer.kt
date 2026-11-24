@@ -34,14 +34,15 @@ import kotlinx.coroutines.delay
 internal fun NowPlaying.toggleCommand() = if (playing) RemoteCommand.Pause else RemoteCommand.Play
 
 /** The presentation consumes the same playback interface as the local player and lyrics. */
-internal class LaptopPlayer(private val link: WifiSyncLink, private val local: PlaybackGateway) : PlaybackGateway by local {
+internal class LaptopPlayer(private val link: WifiSyncLink, private val local: PlaybackGateway,
+    private val allowProjected: Boolean = false) : PlaybackGateway by local {
     private data class PendingSeek(val song: String, val position: Long, val sentAtNanos: Long)
 
     var nowNanos by mutableLongStateOf(System.nanoTime())
     private var seek by mutableStateOf<PendingSeek?>(null)
     private val smoother = RemotePositionSmoother()
-    private val now get() = link.handler.laptopPlaying.takeIf { link.controllingLaptop }
-    private fun send(command: RemoteCommand) { if (now != null) link.remote(command) }
+    private val now get() = link.handler.laptopPlaying.takeIf { link.controllingLaptop || (allowProjected && link.projectedLyrics) }
+    private fun send(command: RemoteCommand) { if (now != null && link.controllingLaptop) link.remote(command) }
 
     override val state: PlaybackUiState get() = now?.let {
         PlaybackUiState(ready = true, mediaId = "yt:" + it.songId, source = "YouTube Music",
@@ -85,6 +86,7 @@ internal class LaptopPlayer(private val link: WifiSyncLink, private val local: P
     override fun toggleShuffle() = send(RemoteCommand.ToggleShuffle)
     override fun cycleRepeat() = send(RemoteCommand.CycleRepeat)
     override fun seekTo(positionMs: Long) {
+        if (!link.controllingLaptop) return
         val playing = now ?: return
         val target = positionMs.coerceIn(0, playing.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
         nowNanos = System.nanoTime()
@@ -115,6 +117,22 @@ internal fun rememberPlayerOutput(local: PlaybackGateway): PlaybackGateway {
         } while (true)
     }
     return remote
+}
+
+@Composable
+internal fun rememberProjectedLyricsOutput(playerOutput: PlaybackGateway, local: PlaybackGateway): PlaybackGateway {
+    val link = wifiSyncLink?.takeIf { it.projectedLyrics && !it.controllingLaptop && it.connected != null && it.handler.laptopPlaying != null }
+        ?: return playerOutput
+    val projected = remember(link, local) { LaptopPlayer(link, local, allowProjected = true) }
+    val playing = link.handler.laptopPlaying?.playing == true
+    LaunchedEffect(projected, playing) {
+        while (true) {
+            projected.nowNanos = System.nanoTime()
+            if (!playing) break
+            delay(200)
+        }
+    }
+    return projected
 }
 
 @Composable

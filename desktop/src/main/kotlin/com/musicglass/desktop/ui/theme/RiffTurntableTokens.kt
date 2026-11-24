@@ -10,9 +10,9 @@ import androidx.compose.ui.unit.sp
  */
 internal object RiffTurntable {
     /** The record's diameter as a share of the deck's height and width (the arm needs room on the right), and its centre. */
-    const val heightShare = .86f
-    const val widthShare = .70f
-    const val centreX = .40f
+    const val heightShare = .80f
+    const val widthShare = .62f
+    const val centreX = .43f
     const val centreY = .5f
 
     // Radii, as shares of R.

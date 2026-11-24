@@ -108,6 +108,7 @@ internal sealed interface WifiSyncAction {
     data class RestoreBackup(val phoneId: String, val date: LocalDate) : WifiSyncAction
     data class CopySettingsToPhone(val phoneId: String, val choices: Set<String> = CopiedSettings.names) : WifiSyncAction
     data class HandOffToPhone(val phoneId: String) : WifiSyncAction
+    data class ProjectLyricsToPhone(val phoneId: String) : WifiSyncAction
     data class SendRemote(val phoneId: String, val command: RemoteCommand) : WifiSyncAction
     data object DismissNotice : WifiSyncAction
 }
@@ -173,6 +174,7 @@ internal class DesktopWifiSyncController(
             is WifiSyncAction.RestoreBackup -> restoreBackup(action.phoneId, action.date)
             is WifiSyncAction.CopySettingsToPhone -> copySettingsToPhone(action.phoneId, action.choices)
             is WifiSyncAction.HandOffToPhone -> handOffToPhone(action.phoneId)
+            is WifiSyncAction.ProjectLyricsToPhone -> sendRemote(action.phoneId, RemoteCommand.ProjectLyrics)
             is WifiSyncAction.SendRemote -> sendRemote(action.phoneId, action.command)
             WifiSyncAction.DismissNotice -> synchronized(lock) {
                 statusNotice = null
@@ -410,6 +412,16 @@ internal class DesktopWifiSyncController(
         for ((_, session) in activeSessions) {
             if (session.open) runCatching { session.nowPlaying(now) }
         }
+    }
+
+    /** Sends desktop's current [NowPlaying] and opens synced lyrics on [phoneId] without pausing or transferring control. */
+    fun projectLyricsToPhone(phoneId: String, now: NowPlaying): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        return runCatching {
+            session.nowPlaying(now)
+            session.remote(RemoteCommand.ProjectLyrics)
+            true
+        }.getOrDefault(false)
     }
 
     /** Broadcasts desktop's [QueueSnapshot] to connected phones watching it (Task 14.12). */

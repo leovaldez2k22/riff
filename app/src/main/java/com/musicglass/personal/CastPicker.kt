@@ -201,7 +201,7 @@ internal fun CastPicker(expanded: Boolean, anchor: androidx.compose.ui.unit.IntR
                     )
                 }
             }
-            if (now != null) {
+            if (link.canProjectToLaptop()) {
                 OutputRow(Icons.Rounded.SpeakerNotes, string(R.string.wifi_sync_project_lyrics), laptop.name, "player_project_lyrics") {
                     onDismiss()
                     onProjectLyrics()

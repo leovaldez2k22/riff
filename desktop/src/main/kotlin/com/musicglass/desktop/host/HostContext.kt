@@ -472,6 +472,7 @@ internal class HostContext(
                         watchers = playbackCoordinator.queueWatchers,
                         onSleepTimerFromPeer = { endsAt -> playbackCoordinator.lastSleepEndsAt = endsAt },
                         onRequestHandoff = { wifiSync.handOffToPhone(peer.id) },
+                        onProjectLyrics = { enqueue { if (snapshot.running) openProjectedLyrics(peer.id) } },
                         applyHandoff = ::applyIncomingHandoff,
                     )
                 }
@@ -509,7 +510,13 @@ internal class HostContext(
                     if (target != null && (target !in view.connectedPhoneIds || view.nowPlayingFor(target) == null)) {
                         setRemoteTarget(null)
                     }
-                    mutableState.value = snapshot.copy(wifiSync = view)
+                    val projected = snapshot.projectedLyricsPeerId
+                    val dropProjected = projected != null && (projected !in view.connectedPhoneIds || view.nowPlayingFor(projected) == null)
+                    mutableState.value = snapshot.copy(
+                        wifiSync = view,
+                        projectedLyricsPeerId = if (dropProjected) null else projected,
+                        playerOpen = if (dropProjected && snapshot.remoteTargetPeerId == null && snapshot.currentTrack.id.isBlank()) false else snapshot.playerOpen,
+                    )
                 }
             } }
         }
@@ -1195,11 +1202,37 @@ internal class HostContext(
                 snapshot.wifiSync.nowPlayingFor(peerId)?.phoneTrack() == null)) return false
         pendingRemoteVolume?.cancel(false)
         if (peerId != null && (snapshot.playWhenReady || snapshot.isPlaying)) setPlaying(false)
-        mutableState.value = snapshot.copy(remoteTargetPeerId = peerId, remoteSeek = null,
+        mutableState.value = snapshot.copy(remoteTargetPeerId = peerId, projectedLyricsPeerId = null, remoteSeek = null,
             playerPanel = if (peerId != null && snapshot.playerPanel in setOf(PlayerPanel.Queue, PlayerPanel.DjOrder))
                 PlayerPanel.Controls else snapshot.playerPanel,
             playerOpen = snapshot.playerOpen && (peerId != null || snapshot.currentTrack.id.isNotBlank()))
         return true
+    }
+
+    /** Opens synced lyrics for [peerId]'s currently playing song without pausing desktop playback or taking control. */
+    internal fun openProjectedLyrics(peerId: String): Boolean {
+        val latestWifi = wifiSync.state.value
+        if (peerId !in latestWifi.connectedPhoneIds ||
+                latestWifi.nowPlayingFor(peerId)?.phoneTrack() == null) return false
+        if (snapshot.windowMode != WindowMode.Main) navigation.restoreAfterMini()
+        mutableState.value = snapshot.copy(
+            wifiSync = latestWifi,
+            projectedLyricsPeerId = peerId,
+            windowMode = WindowMode.Main,
+            playerOpen = true,
+            playerPanel = PlayerPanel.Lyrics,
+        )
+        return true
+    }
+
+    /** Sends desktop's current song state and opens synced lyrics on [phoneId] without pausing or transferring control. */
+    internal fun projectLyricsToPhone(phoneId: String): Boolean {
+        val now = com.musicglass.desktop.sync.nowPlayingFromDesktop(
+            snapshot,
+            mutableClock.value.positionAt(System.nanoTime()),
+            System.currentTimeMillis(),
+        ) ?: return false
+        return wifiSync.projectLyricsToPhone(phoneId, now)
     }
 
     // Returns true when a song selection was sent to the active phone.
