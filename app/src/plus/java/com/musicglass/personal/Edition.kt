@@ -40,6 +40,7 @@ internal object Edition : EditionFeatures {
     override fun onActivityCreate(activity: android.app.Activity) = Appearance.onActivityCreate(activity)
     override fun startupLook(context: Context) = Appearance.choice(context).startupLook()
     override fun widgetAccent(context: Context): Int? = Appearance.widgetAccent(context)
+    override fun onArtworkColor(context: Context, color: androidx.compose.ui.graphics.Color) = Appearance.onArtworkColor(context, color)
     override val appearance = true
     @androidx.compose.runtime.Composable
     override fun AppearanceEntry(model: ShellModel) = AppearanceTile(model)

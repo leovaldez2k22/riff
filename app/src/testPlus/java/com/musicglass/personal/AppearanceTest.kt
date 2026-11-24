@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Feature 21 (Riff+, Q21 and the owner's tint rules of 8 November). */
+/** Feature 21 & Phase 3 (Riff+, 16 colours + Match artwork/Custom + 16 designs = 256 aliases). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AppearanceTest {
@@ -26,6 +26,7 @@ class AppearanceTest {
     private fun contrast(a: Color, b: Color): Double { val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending(); return (hi + .05) / (lo + .05) }
 
     @Test fun everyAccentReadsOnRiffsSurfacesAndUnderInkWords() {
+        assertEquals(16, AccentPreset.entries.size)
         AccentPreset.entries.forEach { p ->
             val c = Color(p.ui)
             assertTrue("${p.key} on Ink", contrast(c, Ink) >= 4.5); assertTrue("${p.key} on Raised", contrast(c, Raised) >= 4.5)
@@ -40,17 +41,58 @@ class AppearanceTest {
             assertEquals("Generated colour for ${p.key}", Color(p.icon).hashCode(), Color(context.getColor(id)).hashCode())
         }
         val partners = AccentPreset.entries.associate { it.key to it.partnerKey }
-        assertEquals(mapOf("rose" to "violet", "violet" to "rose", "blue" to "amber", "teal" to "coral", "green" to "blue", "amber" to "violet",
-            "coral" to "teal", "silver" to null), partners)
+        assertEquals(mapOf(
+            "rose" to "violet", "violet" to "rose", "blue" to "amber", "teal" to "coral",
+            "green" to "blue", "amber" to "violet", "coral" to "teal", "silver" to null,
+            "crimson" to "amber", "orange" to "blue", "lime" to "violet", "mint" to "rose",
+            "sky" to "orange", "indigo" to "mint", "magenta" to "sky", "gold" to "indigo",
+        ), partners)
         assertTrue("Silver's partner is a darker grey", Color(AccentPreset.Silver.partner).luminance() < Color(AccentPreset.Silver.icon).luminance())
     }
 
-    @Test fun twentyFourIconsEachWithItsOwnAliasInTheManifest() {
-        assertEquals(24, launcherIcons.size); assertEquals(24, launcherIcons.values.map { it.alias }.toSet().size)
-        IconStyle.entries.forEach { s -> AccentPreset.entries.forEach { a -> assertNotNull(launcherIcons["${s.key}_${a.key}"]) } }
+    @Test fun twoHundredFiftySixIconsEachWithAliasForegroundThemeAndManifestEntry() {
+        assertEquals(16, IconStyle.entries.size)
+        assertEquals(256, launcherIcons.size)
+        assertEquals(256, launcherIcons.values.map { it.alias }.toSet().size)
         val manifest = File("src/plus/AndroidManifest.xml").readText()
-        launcherIcons.values.forEach { assertTrue(it.alias, manifest.contains("android:name=\".${it.alias.substringAfterLast('.')}\"")) }
+        IconStyle.entries.forEach { s ->
+            AccentPreset.entries.forEach { a ->
+                val key = "${s.key}_${a.key}"
+                val entry = launcherIcons[key]
+                assertNotNull("Missing launcher icon $key", entry)
+                assertTrue("Manifest missing ${entry!!.alias}", manifest.contains("android:name=\".${entry.alias.substringAfterLast('.')}\""))
+                val fgId = context.resources.getIdentifier("ic_launcher_fg_$key", "drawable", context.packageName)
+                assertTrue("Missing foreground drawable for $key", fgId != 0)
+                assertTrue("Missing mipmap for $key", entry.mipmap != 0)
+                assertTrue("Missing splash theme for $key", entry.splashTheme != 0)
+            }
+        }
+        for (mono in listOf("a", "d", "h")) {
+            val id = context.resources.getIdentifier("ic_launcher_mono_$mono", "drawable", context.packageName)
+            assertTrue("Missing shared monochrome drawable ic_launcher_mono_$mono", id != 0)
+        }
         assertEquals("Only A/Rose is on before a choice", 1, Regex("android:enabled=\"true\"").findAll(manifest.substringAfter("appearance aliases")).count())
+    }
+
+    @Test fun okLabNearestPresetMatchesEachPresetAndCustomColours() {
+        AccentPreset.entries.forEach { preset ->
+            assertEquals("Exact icon colour should map to itself", preset, nearestAccentPreset(preset.icon))
+        }
+        assertEquals(AccentPreset.Crimson, nearestAccentPreset(0xFFE03038))
+        assertEquals(AccentPreset.Sky, nearestAccentPreset(0xFF35B8F0))
+        assertEquals(AccentPreset.Lime, nearestAccentPreset(0xFFA0D028))
+        assertEquals(AccentPreset.Indigo, nearestAccentPreset(0xFF5660EE))
+        val customChoice = AppearanceChoice(accent = AccentPreset.Rose, style = IconStyle.Ring, mode = AccentMode.Custom, customColor = 0xFF35B8F0)
+        assertEquals(AccentPreset.Sky, customChoice.iconAccent)
+        assertEquals("ring_sky", customChoice.iconKey)
+    }
+
+    @Test fun matchArtworkUpdatesAppAccentOnlyWithReadableContrast() {
+        Appearance.save(context, AppearanceChoice(accent = AccentPreset.Teal, style = IconStyle.H, tint = true, mode = AccentMode.MatchArtwork))
+        Appearance.onArtworkColor(context, Color(0xFF1A2248)) // dark navy artwork wash
+        assertTrue("Match artwork lifts dark wash to >= 4.5:1 on Raised", contrast(Pink, Raised) >= 4.5)
+        assertTrue("Match artwork reads on Ink", contrast(Pink, Ink) >= 4.5)
+        assertEquals("Launcher icon keeps chosen preset", "h_teal", Appearance.choice(context).iconKey)
     }
 
     @Test fun tintIsOnByDefaultAndRoseNeverTints() {
@@ -76,10 +118,10 @@ class AppearanceTest {
             }
         }.map { it.alias.substringAfterLast('.') }
         assertEquals(listOf("LauncherARose"), on())
-        Appearance.applyLauncher(activity, AppearanceChoice(AccentPreset.Blue, IconStyle.D))
-        assertEquals(listOf("LauncherDBlue"), on())
-        Appearance.applyLauncher(activity, AppearanceChoice(AccentPreset.Blue, IconStyle.D))
-        assertEquals("Idempotent", listOf("LauncherDBlue"), on())
+        Appearance.applyLauncher(activity, AppearanceChoice(AccentPreset.Indigo, IconStyle.Duotone))
+        assertEquals(listOf("LauncherDuotoneIndigo"), on())
+        Appearance.applyLauncher(activity, AppearanceChoice(AccentPreset.Indigo, IconStyle.Duotone))
+        assertEquals("Idempotent", listOf("LauncherDuotoneIndigo"), on())
         Appearance.applyLauncher(activity, AppearanceChoice())
         assertEquals(listOf("LauncherARose"), on())
     }

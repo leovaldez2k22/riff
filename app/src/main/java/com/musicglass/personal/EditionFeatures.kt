@@ -60,6 +60,8 @@ internal interface EditionFeatures {
     fun startupLook(context: Context): StartupLook
     /** Feature 21: the widgets' accent (ARGB) when Riff+ tints the app; null keeps Riff's pink. */
     fun widgetAccent(context: Context): Int?
+    /** Phase 3 (Riff+): updates the app accent from the playing song's cover colour when Match artwork is active. */
+    fun onArtworkColor(context: Context, color: androidx.compose.ui.graphics.Color) = Unit
     /** Feature 21: Riff+'s Appearance page, opened from Look and feel; Riff has none. */
     val appearance: Boolean
     @androidx.compose.runtime.Composable

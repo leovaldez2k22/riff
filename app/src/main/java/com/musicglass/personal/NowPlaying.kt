@@ -227,6 +227,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     val songTransition=rememberSongPresentationTransition(state)
     val artworkColor=rememberArtworkColorState(state.artworkUrl)
     val context = LocalContext.current
+    LaunchedEffect(artworkColor.value) { Edition.onArtworkColor(context, artworkColor.value) }
     val motion = LocalMotionPolicy.current
     val remotePlayer = playback is LaptopPlayer
     val hasQueue by remember(playback) { derivedStateOf { remotePlayer || playback.state.queue.size > 1 } }
