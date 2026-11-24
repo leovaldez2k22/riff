@@ -42,6 +42,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -52,6 +54,7 @@ import com.musicglass.desktop.sync.WifiSyncAction
 import com.musicglass.desktop.sync.desktopRepeatFromSync
 import com.musicglass.desktop.sync.toSyncSong
 import com.musicglass.sync.RemoteCommand
+import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -684,7 +687,12 @@ private fun PlayerColumn(
     }
 }
 
-/** The sound outputs Windows offers, the default first; picking one moves playback there. */
+/**
+ * Option A "Device Bridge" sheet + Windows sound outputs (owner, 24 November 2026):
+ * 1) Sliding device switcher (This PC <-> paired phone) for remote control
+ * 2) Tactile "Slide to move / pull music" transfer slider for explicit handoff
+ * 3) Project lyrics shortcut + local Windows audio output endpoints
+ */
 @Composable
 internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: () -> Unit) {
     val host = LocalDesktopHost.current
@@ -695,38 +703,196 @@ internal fun OutputChooser(anchor: Rect, dispatch: HostCommandSink, onDismiss: (
         width = RiffDesktop.outputMenuWidth, paneTitle = "Devices and sound output") {
         val wifi = snapshot?.wifiSync
         val phones = wifi?.pairedPhones.orEmpty().filter { it.id in wifi?.connectedPhoneIds.orEmpty() }
-        val localPlaying = snapshot?.remoteTargetPeerId == null && (snapshot?.isPlaying == true || snapshot?.playWhenReady == true)
-        if (phones.isNotEmpty()) RiffMenuGroupLabel("Your devices")
-        for (phone in phones) {
-            val now = wifi?.nowPlayingFor(phone.id)
-            val active = snapshot?.remoteTargetPeerId == phone.id
-            val push = localPlaying || now == null
-            val status = if (now?.playing == true) "Playing \u00b7 ${now.title} \u2014 ${now.artist}" else "Linked"
-            RiffGlassMenuRow(phone.name, if (active) RiffIcons.Check else RiffIcons.Phone, detail = status) {
-                onDismiss()
-                dispatch(if (push) DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(phone.id))
-                    else DesktopCommand.OpenRemotePlayer(phone.id))
+        if (phones.isNotEmpty()) {
+            val remoteIndex = snapshot?.remoteTargetPeerId?.let { id -> phones.indexOfFirst { it.id == id } } ?: -1
+            var selectedTab by remember(phones.map { it.id }, remoteIndex) {
+                mutableIntStateOf(if (remoteIndex >= 0) remoteIndex + 1 else 0)
             }
-            if (!push) {
-                if (!active) RiffGlassMenuRow("Control ${phone.name}", RiffIcons.Phone) {
-                    onDismiss(); dispatch(DesktopCommand.OpenRemotePlayer(phone.id))
+            val focusedPhone = if (selectedTab > 0) phones.getOrNull(selectedTab - 1) ?: phones.first() else phones.first()
+            val focusedNow = wifi?.nowPlayingFor(focusedPhone.id)
+            val pcSong = snapshot?.currentTrack?.takeIf { it.id.isNotBlank() }
+            val pcCanMove = pcSong?.toSyncSong() != null
+            val labels = remember(phones) { listOf("This PC") + phones.map { it.name } }
+            RiffMenuGroupLabel("Device bridge", compact = true)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = RiffCompactMenu.edge, vertical = RiffSpace.tight),
+                verticalArrangement = Arrangement.spacedBy(RiffSpace.tight),
+            ) {
+                RiffSegmented(
+                    labels = labels,
+                    selected = selectedTab.coerceIn(labels.indices),
+                    onSelect = { idx ->
+                        selectedTab = idx
+                        if (idx == 0) {
+                            dispatch(DesktopCommand.SetRemoteTarget(null))
+                        } else {
+                            val chosen = phones.getOrNull(idx - 1) ?: return@RiffSegmented
+                            if (wifi?.nowPlayingFor(chosen.id)?.phoneTrack() != null) {
+                                dispatch(DesktopCommand.SetRemoteTarget(chosen.id))
+                            }
+                        }
+                    },
+                    tag = "device-bridge-switcher",
+                )
+                val statusLine = if (selectedTab == 0) {
+                    when {
+                        pcSong == null -> "This PC \u00b7 Idle"
+                        snapshot?.isPlaying == true || snapshot?.playWhenReady == true ->
+                            "Playing \u00b7 ${pcSong.title}" + if (pcSong.artist.isNotBlank()) " \u2014 ${pcSong.artist}" else ""
+                        else -> "Paused \u00b7 ${pcSong.title}"
+                    }
+                } else {
+                    when {
+                        focusedNow == null -> "${focusedPhone.name} \u00b7 Linked"
+                        focusedNow.playing ->
+                            "Playing \u00b7 ${focusedNow.title}" + if (focusedNow.artist.isNotBlank()) " \u2014 ${focusedNow.artist}" else ""
+                        else -> "Paused \u00b7 ${focusedNow.title}"
+                    }
                 }
-                RiffGlassMenuRow("Lyrics screen", RiffIcons.Lyrics) {
-                    onDismiss(); dispatch(DesktopCommand.OpenRemotePlayer(phone.id, PlayerPanel.Lyrics))
-                }
-                RiffGlassMenuRow("Move to this PC", RiffIcons.Computer) {
-                    onDismiss(); dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(phone.id, RemoteCommand.RequestHandoff)))
+                RiffText(statusLine, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                if (selectedTab == 0 && pcCanMove) {
+                    SlideToMoveBar(
+                        label = "Slide to move to ${focusedPhone.name}",
+                        pull = false,
+                        onTrigger = {
+                            onDismiss()
+                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(focusedPhone.id)))
+                        },
+                    )
+                } else if (selectedTab > 0 && focusedNow != null) {
+                    SlideToMoveBar(
+                        label = "Slide to pull to This PC",
+                        pull = true,
+                        onTrigger = {
+                            onDismiss()
+                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.SendRemote(focusedPhone.id, RemoteCommand.RequestHandoff)))
+                        },
+                    )
+                } else if (pcCanMove) {
+                    SlideToMoveBar(
+                        label = "Slide to move to ${focusedPhone.name}",
+                        pull = false,
+                        onTrigger = {
+                            onDismiss()
+                            dispatch(DesktopCommand.WifiSync(WifiSyncAction.HandOffToPhone(focusedPhone.id)))
+                        },
+                    )
                 }
             }
+            if (focusedNow != null) {
+                RiffGlassMenuRow("Project lyrics", RiffIcons.Lyrics, detail = focusedPhone.name, compact = true) {
+                    onDismiss()
+                    dispatch(DesktopCommand.OpenRemotePlayer(focusedPhone.id, PlayerPanel.Lyrics))
+                }
+            }
+            RiffGlassMenuDivider()
         }
-        RiffMenuGroupLabel("Windows sound output")
-        RiffGlassMenuRow("This PC (Windows default)", RiffIcons.Computer) {
-            onDismiss(); dispatch(DesktopCommand.SetOutputDevice(null))
+        RiffMenuGroupLabel("Windows sound output", compact = true)
+        RiffGlassMenuRow("This PC (Windows default)", RiffIcons.Computer,
+            compact = true) {
+            onDismiss()
+            dispatch(DesktopCommand.SetRemoteTarget(null))
+            dispatch(DesktopCommand.SetOutputDevice(null))
         }
         snapshot?.outputDevices?.endpoints.orEmpty().forEach { endpoint ->
-            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId) RiffIcons.Check else null, reserveIcon = true) {
-                onDismiss(); dispatch(DesktopCommand.SetOutputDevice(endpoint.id))
+            RiffGlassMenuRow(endpoint.name, if (endpoint.id == snapshot?.outputDeviceId && snapshot.remoteTargetPeerId == null) RiffIcons.Check else null,
+                reserveIcon = true, compact = true) {
+                onDismiss()
+                dispatch(DesktopCommand.SetRemoteTarget(null))
+                dispatch(DesktopCommand.SetOutputDevice(endpoint.id))
             }
+        }
+    }
+}
+
+/** Tactile horizontal glass transfer slider: drag past the threshold to hand off music to/from the paired device. */
+@Composable
+private fun SlideToMoveBar(
+    label: String,
+    pull: Boolean,
+    onTrigger: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val motion = LocalMotionPolicy.current
+    val fraction = remember { Animatable(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    val latestTrigger by rememberUpdatedState(onTrigger)
+    val trackShape = RoundedCornerShape(RiffRadius.pill)
+    val thumbShape = RoundedCornerShape(RiffRadius.pill)
+    val accent = LocalAccent.current
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(RiffBridgeTokens.trackHeight)
+            .clip(trackShape)
+            .riffGlass(RiffGlassRole.Field, trackShape)
+            .semantics {
+                this.contentDescription = label
+                this.role = Role.Button
+                this.onClick(label = label) { latestTrigger(); true }
+            }
+            .pointerInput(label) {
+                val thumbPx = with(density) { (RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2).toPx() }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val travel = (size.width - thumbPx).coerceAtLeast(1f)
+                    down.consume()
+                    dragging = true
+                    var f = ((down.position.x - thumbPx / 2f) / travel).coerceIn(0f, 1f)
+                    scope.launch { fraction.snapTo(f) }
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        f = ((change.position.x - thumbPx / 2f) / travel).coerceIn(0f, 1f)
+                        scope.launch { fraction.snapTo(f) }
+                        change.consume()
+                    }
+                    dragging = false
+                    if (f >= RiffBridgeTokens.TRIGGER_FRACTION) {
+                        latestTrigger()
+                    } else {
+                        scope.launch {
+                            if (motion.reduced) fraction.snapTo(0f)
+                            else fraction.animateTo(0f, GlassMotion.settle(motion))
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val progress = fraction.value.coerceIn(0f, 1f)
+        val travelDp = (maxWidth - RiffBridgeTokens.thumbWidth - RiffBridgeTokens.thumbInset * 2).coerceAtLeast(RiffDesktop.zero)
+        val ready = progress >= RiffBridgeTokens.TRIGGER_FRACTION
+        // Growing accent wash behind the sliding thumb
+        Box(
+            Modifier.fillMaxHeight()
+                .width(RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2 + travelDp * progress)
+                .clip(trackShape)
+                .background(accent.copy(alpha = if (ready) RiffBridgeTokens.READY_ALPHA else RiffBridgeTokens.FILL_ALPHA)),
+        )
+        // Centered instruction label, fading softly as the thumb approaches it
+        Box(Modifier.fillMaxSize().padding(start = RiffBridgeTokens.thumbWidth + RiffBridgeTokens.thumbInset * 2, end = RiffSpace.item),
+            contentAlignment = Alignment.Center) {
+            RiffText(
+                label,
+                style = RiffText.subtitle,
+                color = RiffColors.white.copy(alpha = (RiffOpacity.opaque - progress).coerceIn(RiffOpacity.disabledIcon, RiffOpacity.opaque)),
+                maxLines = 1,
+            )
+        }
+        // Sliding liquid-glass thumb
+        Box(
+            Modifier.offset(x = RiffBridgeTokens.thumbInset + travelDp * progress)
+                .size(RiffBridgeTokens.thumbWidth, RiffBridgeTokens.thumbHeight)
+                .clip(thumbShape)
+                .riffGlass(RiffGlassRole.Control, thumbShape, tint = if (ready || dragging) accent else null),
+            contentAlignment = Alignment.Center,
+        ) {
+            RiffIcon(
+                if (pull) RiffIcons.Computer else RiffIcons.ChevronRight,
+                tint = if (ready || dragging) RiffColors.ink else RiffColors.white,
+                modifier = Modifier.size(RiffBridgeTokens.thumbIcon),
+            )
         }
     }
 }

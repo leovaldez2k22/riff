@@ -329,6 +329,7 @@ class MusicPlaybackService : MediaLibraryService() {
                 flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         mainPlayer = player
+        liveLocalAudioPositionMs = { player.currentPosition.coerceAtLeast(0L) }
         provider.onAppReturn = {mainPlayer?.let(sources::readySelected)}
         val shown = WaitingSessionPlayer(player) { recovery.masksError }.also {
             sessionPlayer = it
@@ -666,13 +667,16 @@ class MusicPlaybackService : MediaLibraryService() {
             media.player.release()
             media.release()
         }
-        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null
+        provider.onAppReturn = null; session = null; sessionPlayer = null; mainPlayer = null; castPlayer = null; liveLocalAudioPositionMs = null
         offline.playbackBusy=false
         queue.resetForNewQueue(keepQueuedIds=true);serviceScope.cancel()
         sabrHttp.close()
         super.onDestroy()
     }
 }
+
+/** In-process live ExoPlayer clock reader for local playback, avoiding MediaController's 3 s snapshot extrapolation lag. */
+@Volatile internal var liveLocalAudioPositionMs: (() -> Long)? = null
 
 /** Player events that change nothing the service saves, puts on a widget or looks up ahead for (3.1.1). */
 private val INCIDENTAL_EVENTS = intArrayOf(Player.EVENT_VOLUME_CHANGED, Player.EVENT_DEVICE_VOLUME_CHANGED, Player.EVENT_IS_LOADING_CHANGED,
