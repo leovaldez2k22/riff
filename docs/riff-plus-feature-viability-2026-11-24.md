@@ -49,11 +49,13 @@ Raise the singer slightly (a few dB) above the band, for hard-of-hearing listene
 
 ### 20. Ringtone and clip maker
 
-Cut a section of a song to its own file, with the chorus suggested.
+**Corrected 24 November:** Riff already has Set as ringtone (`Ringtone.kt`, both editions): Whole song or A part, a preview, and the ringtone set directly with Android's Modify system settings access. An earlier version of this section treated the feature as new; this one builds on what exists. It also fails for Opus downloads (WebM files), which [the phone plan](phone-plan-after-0.40.0-2026-11-24.md) fixes first in its Phase 0.
 
-- **How:** the trimming follows `M4aExport.kt`. AAC is copied frame for frame with `MediaExtractor` and `MediaMuxer`, so nothing is re-encoded; Opus is converted with the phone's encoder after the same quality warning. Tags and cover are written as in export. The chorus is suggested from the song-structure reader's cues (`SongStructureReader.kt`) or, without them, from the most repeated lines of the synced lyrics. A waveform with two handles sets the exact range, with a preview and a fade in and out.
-- **Setting it as the ringtone:** the file is saved to the phone's Ringtones folder through MediaStore, and Riff opens the system ringtone picker. Setting it directly would need the Modify system settings permission, which Riff avoids.
-- **Limits:** downloads and phone files, the same rule as export.
+- **Chorus first:** the part starts on the chorus, from the song-structure reader's cues (`SongStructureReader.kt`) or else the most repeated lines of the synced lyrics.
+- **Waveform:** two handles on a waveform set the exact range, with the existing preview.
+- **Fade:** an optional fade in and out, re-encoded to AAC as M4A export does.
+- **Save a clip:** saves the part as a file the user chooses, without setting it as the ringtone.
+- **Limits:** downloads and phone files.
 - **Work:** 4–6 days. **Size:** 0.
 
 ### 19. Sleep queue
