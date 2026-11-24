@@ -6,8 +6,10 @@
 
 | Phase | What | Editions | Size added |
 |---|---|---|---|
+| S | Settings in eight sections (**ships in 0.40.0**) | Riff and Riff+ | 0 |
 | 0 | Set as ringtone fails on Opus downloads | Riff and Riff+ | 0 |
 | 1 | Riff opens again after it updates itself | Riff and Riff+ | 0 |
+| 1b | Remove the 1-minute mobile-data loading cap (load whole songs on mobile data too) | Riff and Riff+ | 0 |
 | 2 | Night mode (18), vocal clarity (9), sleep queue (19), ringtone and clip maker (20) | Riff+ | 0 |
 | 3 | More colours, icon styles and tiles; Match artwork and Custom accents | Riff+ | under 1 MiB |
 | 4 | Timing plain English lyrics on the phone (1) | Riff+ | about 90 MiB |
@@ -34,6 +36,60 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 - **Analysis:** only audio already on the phone is analysed (a download, a phone file, or a song the player loaded whole). Nothing is streamed just to be read.
 - **Gates:** new libraries, new hosts, new permissions and models outside MIT, Apache, BSD or MPL licences need the owner's word first.
 - **Plan drift:** if the code or a measurement disagrees with this plan, change the plan in the same commit and say why.
+
+## Phase S: Settings in eight sections (ships in 0.40.0)
+
+**Owner, 24 November 2026: in 0.40.0.** This is the one phase of this plan that ships in 0.40.0 itself; the rest follows it.
+
+**Why.**
+- Wi-Fi sync ships in 0.40.0 and is reached only from About → Diagnostics (`DiagnosticsScreen.kt`), where nobody looks to pair a laptop.
+- Sound already holds about nine controls, and Phases 2 and 6 add five more.
+- The opening page lays out the section tiles two per row (`tiles.chunked(2)`, `SettingsScreen.kt`), so eight tiles make four even rows.
+
+**The eight sections, in this order:**
+
+| Section | Holds | New or changed |
+|---|---|---|
+| Sound | Equalizer, Normalize volume, Volume booster and its level | Changed: keeps only what shapes the sound. Later: night mode, vocal clarity, 3D sound |
+| Playback | Between songs (none, crossfade, Smart, Automix) and its length, Analyse ahead, Skip silence at the end, Skip all silence, Pause on mute | New, from Sound. Later: sleep queue, running mode |
+| Devices | Wi-Fi sync (paired laptops, the switch, the touch remote card), Resume on Bluetooth | New. Wi-Fi sync leaves Diagnostics; Resume on Bluetooth leaves Sound |
+| Look & feel | Unchanged | Riff+ only: the Appearance entry tile at the top shows the current icon and colour. Appearance stays its own page, in `app/src/plus` |
+| Lyrics | Unchanged | |
+| Downloads & data | Unchanged | |
+| Library & privacy | Unchanged; Scrobbling stays here, since it sends listening data to an online service | |
+| About | Unchanged except that Diagnostics no longer links to Wi-Fi sync | |
+
+**Rules.**
+- **Moves only.** No setting changes its key, default or behaviour, so nothing a user set is lost. The tests check the keys.
+- **Cast stays in the player.** It has no saved settings, so Devices does not list it.
+- **Quick switches:** Resume on Bluetooth, on the opening page, stays there.
+- **Search:** each tile's keywords move with its settings (`settings_keywords_*`), so searching "crossfade" finds Playback and "laptop" finds Devices.
+- **While Wi-Fi sync is still hidden** (`wifiSyncShown` is debug-only until the desktop passes its checks), Devices shows only Resume on Bluetooth. The tile ships either way.
+- **Strings:** no apostrophes or contractions.
+
+**Files.**
+- `ShellNavigation.kt`: `SettingsSection.Playback` and `SettingsSection.Devices`. The old routes still land, so a deep link to `settings_sound` that meant crossfade opens Sound, one tap from Playback.
+- `SettingsScreen.kt`: the two new tiles, their icons, colours and keywords.
+- `SettingsSound.kt` / `SettingsSections.kt`: move the Playback rows into a `PlaybackSection`, and Wi-Fi sync and Resume on Bluetooth into a `DevicesSection`. Each file stays under 700 lines, so add a new `SettingsPlayback.kt` if needed.
+- `DiagnosticsScreen.kt`: remove the Wi-Fi sync link.
+- `LookSection`: the Appearance entry tile, through the existing Riff+ seam (a neutral one in `app/src/riff`).
+- `strings.xml`: the titles and keywords.
+
+**Tests.**
+- Settings navigation tests:
+  - eight tiles in four rows;
+  - each tile opens its page;
+  - each moved setting is on its new page and not on its old one;
+  - the keys are unchanged;
+  - search finds the moved settings by their old words.
+- Update screenshots and journey tests that open Sound for crossfade or Diagnostics for Wi-Fi sync.
+- Focused compile and tests on both editions.
+
+**Phone check.** Screenshots of the opening page and the three changed pages, in both editions, on the test package.
+
+**Release notes.** A line under "The look" in [the 0.40.0 notes](release-notes-0.40.0.md) when it is done.
+
+**Work.** 1–2 days.
 
 ## Phase 0: Set as ringtone fails on Opus downloads
 
@@ -94,6 +150,27 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 - Move the release-notes line to the version this ships in, if not 0.40.0.
 
 **Work.** 1 day.
+
+## Phase 1b: Remove the 1-minute mobile-data loading cap
+
+**Why (owner, 24 November).** Cache reduction Stage 4 narrowed whole-song loading to unmetered Wi-Fi, capping mobile data at 1 minute ahead (`RIFF_AHEAD_SAVER_MS`). The owner wants whole-song loading on mobile data too, restoring the 9 November behaviour where only **Data saver** limits loading to 1 minute ahead.
+
+**Changes.**
+1. **Load control (`VolumeBoostProcessor.kt`):**
+   - Remove the `metered` gate from `wholeSongAllowed`, `wholeSongMayLoad`, `WholeSongLoadControl`, and `riffWholeSongLoadControl`: whole-song loading runs whenever Data saver is off, on both Wi-Fi and mobile data.
+2. **Long-song background fetch (`LongSongFetch.kt`, `PlaybackSources.kt`):**
+   - Remove the `metered` gate from `longSongFetchWanted` and `LongSongFetch`, so songs of 14 minutes or more (`LONG_SONG_MS`) also finish loading to disk on mobile data while Data saver is off.
+3. **Keep `MeteredNetwork.kt`:** it is still used by mobile/Wi-Fi audio quality (`ProviderStreamResolver`), next-song preload (`Crossfade`), next-song lyrics preload (`RiffApp`), and updates/downloads (`AppContainer`).
+4. **Docs:** record the reversal in `docs/cache-reduction-plan-2026-11-13.md` (Stage 4 decision #4) in the same commit.
+
+**Tests.**
+- Update `WholeSongLoadingTest` and `LongSongFetchTest` to assert whole-song loading and long-song fetch stay enabled on metered networks when Data saver is off, and stay capped at 1 minute (`RIFF_AHEAD_SAVER_MS`) when Data saver is on.
+- Update or retire the metered 1-minute cap assertion in `CacheChecksInstrumentation` / `CacheStage2And4DeviceTest`.
+- Focused compile and unit tests on both editions (`compileRiffDebugKotlin`, `compilePlusDebugKotlin`, `WholeSongLoadingTest`, `LongSongFetchTest`, `SeekBackBufferTest`).
+
+**Work.** Half a day.
+
+**Release.** Shared change in `app/src/main` (0 bytes), so like Phase 0 it can ship either in 0.40.0 or with this plan (owner's call).
 
 ## Phase 2: Quick wins (Riff+, no size)
 
@@ -235,7 +312,7 @@ The report has the mockup colour values.
 
 ## Open decisions for the owner
 
-1. **Phase 0:** ship the ringtone fix in 0.40.0 as a misc fix, or with this plan?
+1. **Phase 0 and Phase 1b:** ship the ringtone fix and the removal of the 1-minute mobile-data cap in 0.40.0, or with this plan?
 2. **Phase 3:** one design picker for styles and tiles, or two?
 3. **Phase 5:** a small model, or none?
 4. **Phase 6.2:** is the Physical activity permission acceptable?
@@ -245,6 +322,8 @@ The report has the mockup colour values.
 
 | Phase | State | Notes |
 |---|---|---|
+| S | Not started | For 0.40.0, owner 24 November |
 | 0 | Not started | Bug reported 24 November |
 | 1 | Code and unit tests uncommitted | Riff compile, device test and commit left |
+| 1b | Not started | Added 24 November on owner's word |
 | 2–8 | Not started | |
