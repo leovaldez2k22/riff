@@ -2392,8 +2392,8 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/SyncListener.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncLink.kt",
-      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
-      "note": "Task 14.1 Wi-Fi sync WebSocket listener over :riff-sync. Synced at 5e899f66."
+      "portedFrom": "570cdf6f548300dd96b322fa437cbec57dcdac85",
+      "note": "Task 14.1 Wi-Fi sync WebSocket listener over :riff-sync. Synced at 570cdf6f (Android client mDNS fallback; desktop already announces _riff._tcp)."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopPairedPhones.kt",
