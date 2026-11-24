@@ -46,6 +46,19 @@ class SettingsStoreTest {
         assertEquals(listOf(SettingsStore.FILE_NAME), directory.list()!!.toList(), "a write leaves no temporary file")
     }
 
+    /**
+     * DESK-HOST-02: `jsonPrimitive` throws for a JSON object, and the speed-dial pins were the one field decoded
+     * without runCatching, so a forward-compatible settings file aborted start-up instead of taking its default.
+     */
+    @Test fun aNonPrimitiveSpeedDialFieldTakesItsDefaultInsteadOfStoppingTheLoad() {
+        val json = Json.parseToJsonElement("""{"version":1,"speedDialPins":[
+            {"title":"Pinned","browse":"VLpin","kind":"Playlist","musicVideo":{"v":1},"trackNumber":["x"]}]}""").jsonObject
+        val pin = DesktopSettings.fromJson(json).speedDialPins.single()
+        assertEquals("Pinned", pin.title)
+        assertEquals(false, pin.musicVideo)
+        assertEquals(null, pin.trackNumber)
+    }
+
     @Test fun unknownFieldsAreIgnoredAndABadFieldTakesItsDefault() {
         val json = Json.parseToJsonElement("""{"version":9,"someLaterSetting":{"x":1},"glassQuality":"Hologram","reducedMotion":true,
             "sidebarWidthDp":5000,"inspectorWidthDp":"wide","episodeRate":99,"equalizer":"broken"}""").jsonObject
