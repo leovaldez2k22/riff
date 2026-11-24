@@ -48,6 +48,8 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     private val store: SyncStore?, private val handler: SyncPeerHandler, private val batchSize: Int = 400,
     private val idleTimeoutMs: Long = 5 * 60_000L) {
     @Volatile private var inFlight = false
+    /** The highest cursor this device has actually put on the wire; a peer may only acknowledge up to it. */
+    @Volatile private var sentUpto = 0L
     /** Only the reader thread ([run]) touches it. */
     private val queueParts = QueueAssembler()
     @Volatile var open = true; private set
@@ -86,7 +88,7 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 limit = (limit + 1) / 2
                 next = store.changesSince(cursor, limit)
             }
-            next.takeIf { it.records.isNotEmpty() }?.also { inFlight = true } ?: return
+            next.takeIf { it.records.isNotEmpty() }?.also { inFlight = true; sentUpto = it.upto } ?: return
         }
         send(SyncMessage("changes", mapOf("records" to SyncCodec.records(batch.records), "upto" to batch.upto.toString().utf8(),
             "more" to batch.more.toString().utf8())))
@@ -122,7 +124,10 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 send(SyncMessage.of("ack", "upto" to m.long("upto")))
             }
             "ack" -> {
-                store?.setCursor(peer, m.long("upto"))
+                // SHARED-SYNC-02: only what this device actually sent may be acknowledged. Trusting the number let a
+                // stale or hostile peer move the cursor past changes that were never delivered, so they stopped coming.
+                val upto = m.long("upto")
+                if (upto in 1..sentUpto) store?.setCursor(peer, upto)
                 synchronized(this) { inFlight = false }
                 push()
             }
