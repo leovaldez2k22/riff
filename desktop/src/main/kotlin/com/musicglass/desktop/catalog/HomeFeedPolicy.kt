@@ -111,7 +111,12 @@ internal fun decodeSpeedDialPins(value:JsonElement?):List<ProviderHomeCard> =(va
     if(video==null&&browse==null)return@mapNotNull null
     ProviderHomeCard(text("title").take(300),text("subtitle").take(300),text("art").takeIf{it.startsWith("https://")&&it.length<=4096},video,browse,
         CatalogKind.entries.firstOrNull{it.name==text("kind")}?:if(video!=null)CatalogKind.Song else CatalogKind.Playlist,
-        text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300),musicVideo=o["musicVideo"]?.jsonPrimitive?.booleanOrNull?:false,officialMusicVideo=o["officialMusicVideo"]?.jsonPrimitive?.booleanOrNull?:false,trackNumber=o["trackNumber"]?.jsonPrimitive?.intOrNull?.takeIf{it in 1..1000000})
+        text("artist").takeIf{it.isNotBlank()},text("albumId").takeIf{it.isNotBlank()},text("album").take(300),
+        // DESK-HOST-02: `jsonPrimitive` throws for an object or array, and this field was the one decode not wrapped
+        // in runCatching, so a forward-compatible settings file aborted start-up instead of taking its default.
+        musicVideo=(o["musicVideo"] as? JsonPrimitive)?.booleanOrNull?:false,
+        officialMusicVideo=(o["officialMusicVideo"] as? JsonPrimitive)?.booleanOrNull?:false,
+        trackNumber=(o["trackNumber"] as? JsonPrimitive)?.intOrNull?.takeIf{it in 1..1000000})
 }.distinctBy{it.key()}
 
 internal fun mergeHomeSections(previous:List<ProviderHomeSection>,next:List<ProviderHomeSection>):List<ProviderHomeSection> {
