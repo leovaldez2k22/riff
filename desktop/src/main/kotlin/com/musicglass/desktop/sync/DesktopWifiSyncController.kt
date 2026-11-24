@@ -84,10 +84,14 @@ internal data class WifiSyncUiState(
     val listenerError: String? = null,
     val playingByPhone: Map<String, NowPlaying> = emptyMap(),
     val playingReceivedAtNanos: Map<String, Long> = emptyMap(),
+    val phoneQueues: Map<String, QueueSnapshot> = emptyMap(),
+    val phoneQueueUnavailable: Set<String> = emptySet(),
+    val phoneQueueNotice: String? = null,
 ) {
     fun nowPlayingFor(id: String): NowPlaying? =
         playingByPhone[id] ?: phoneNowPlaying.takeIf { phoneNowPlayingPeerId == id }
     fun nowPlayingReceivedAtNanos(id: String): Long = playingReceivedAtNanos[id] ?: 0L
+    fun queueForPhone(id: String): QueueSnapshot? = phoneQueues[id]
     override fun toString(): String =
         "WifiSyncUiState(enabled=$enabled, running=$running, port=$boundPort, announce=$announceState, " +
             "pairingActive=${pairingCode != null}, phones=${pairedPhones.size}, connected=${connectedPhoneIds.size})"
@@ -110,6 +114,8 @@ internal sealed interface WifiSyncAction {
     data class HandOffToPhone(val phoneId: String) : WifiSyncAction
     data class ProjectLyricsToPhone(val phoneId: String) : WifiSyncAction
     data class SendRemote(val phoneId: String, val command: RemoteCommand) : WifiSyncAction
+    data class WatchPhoneQueue(val phoneId: String, val on: Boolean) : WifiSyncAction
+    data class EditPhoneQueue(val phoneId: String, val edit: QueueEdit) : WifiSyncAction
     data object DismissNotice : WifiSyncAction
 }
 
@@ -143,6 +149,9 @@ internal class DesktopWifiSyncController(
     private var listenerError: String? = null
     private val playingByPhone = linkedMapOf<String, NowPlaying>()
     private val playingReceivedNanos = linkedMapOf<String, Long>()
+    private val phoneQueues = linkedMapOf<String, QueueSnapshot>()
+    private val phoneQueueUnavailable = linkedSetOf<String>()
+    private var phoneQueueNotice: String? = null
 
     @Volatile var syncStore: DesktopSyncStore? = null
     @Volatile var settingsCopyProvider: ((Set<String>) -> Map<String, String>)? = null
@@ -176,8 +185,11 @@ internal class DesktopWifiSyncController(
             is WifiSyncAction.HandOffToPhone -> handOffToPhone(action.phoneId)
             is WifiSyncAction.ProjectLyricsToPhone -> sendRemote(action.phoneId, RemoteCommand.ProjectLyrics)
             is WifiSyncAction.SendRemote -> sendRemote(action.phoneId, action.command)
+            is WifiSyncAction.WatchPhoneQueue -> watchPhoneQueue(action.phoneId, action.on)
+            is WifiSyncAction.EditPhoneQueue -> editPhoneQueue(action.phoneId, action.edit)
             WifiSyncAction.DismissNotice -> synchronized(lock) {
                 statusNotice = null
+                phoneQueueNotice = null
                 publishLocked()
             }
         }
@@ -281,6 +293,8 @@ internal class DesktopWifiSyncController(
         synchronized(lock) {
             playingByPhone.remove(phoneId)
             playingReceivedNanos.remove(phoneId)
+            phoneQueues.remove(phoneId)
+            phoneQueueUnavailable.remove(phoneId)
         }
         syncStore?.forgetPeer(phoneId)
         backups.deletePhoneBackups(phoneId)
@@ -424,6 +438,31 @@ internal class DesktopWifiSyncController(
         }.getOrDefault(false)
     }
 
+    /** Asks [phoneId] to start or stop streaming its live queue snapshot (Task 15.10). */
+    fun watchPhoneQueue(phoneId: String, on: Boolean): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        if (!on) {
+            synchronized(lock) {
+                phoneQueues.remove(phoneId)
+                phoneQueueUnavailable.remove(phoneId)
+                publishLocked()
+            }
+        }
+        return runCatching {
+            session.watchQueue(on)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** Sends a remote queue edit (Move, Remove, Jump, PlayNext) to [phoneId] (Task 15.10). */
+    fun editPhoneQueue(phoneId: String, edit: QueueEdit): Boolean {
+        val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
+        return runCatching {
+            session.editQueue(edit)
+            true
+        }.getOrDefault(false)
+    }
+
     /** Broadcasts desktop's [QueueSnapshot] to connected phones watching it (Task 14.12). */
     fun sendQueueToPeer(phoneId: String, snapshot: QueueSnapshot): Boolean {
         val session = activeSessions[phoneId]?.takeIf { it.open } ?: return false
@@ -484,6 +523,9 @@ internal class DesktopWifiSyncController(
         connectedIds.clear()
         playingByPhone.clear()
         playingReceivedNanos.clear()
+        phoneQueues.clear()
+        phoneQueueUnavailable.clear()
+        phoneQueueNotice = null
         runCatching { current?.stop() }
     }
 
@@ -575,10 +617,24 @@ internal class DesktopWifiSyncController(
                     delegate?.onQueueWatch(on) ?: false
 
                 override fun onQueue(snapshot: QueueSnapshot) {
+                    synchronized(lock) {
+                        if (activeSessions[peer.id] === session) {
+                            phoneQueues[peer.id] = snapshot
+                            phoneQueueUnavailable.remove(peer.id)
+                            publishLocked()
+                        }
+                    }
                     delegate?.onQueue(snapshot)
                 }
 
                 override fun onQueueUnavailable() {
+                    synchronized(lock) {
+                        if (activeSessions[peer.id] === session) {
+                            phoneQueues.remove(peer.id)
+                            phoneQueueUnavailable += peer.id
+                            publishLocked()
+                        }
+                    }
                     delegate?.onQueueUnavailable()
                 }
 
@@ -586,6 +642,28 @@ internal class DesktopWifiSyncController(
                     delegate?.onQueueEdit(edit) ?: QueueEditResult.off(edit)
 
                 override fun onQueueEditResult(result: QueueEditResult) {
+                    val notice = when (result.status) {
+                        QueueEditResult.Status.OK -> null
+                        QueueEditResult.Status.GONE -> "That song already left ${peer.name}'s queue — refreshed."
+                        QueueEditResult.Status.REFUSED -> "${peer.name} couldn't edit the queue right now — refreshed."
+                        QueueEditResult.Status.OFF -> "Queue editing is off on ${peer.name}."
+                    }
+                    synchronized(lock) {
+                        if (activeSessions[peer.id] === session) {
+                            if (result.status == QueueEditResult.Status.OFF) {
+                                phoneQueues.remove(peer.id)
+                                phoneQueueUnavailable += peer.id
+                            }
+                            if (notice != null) {
+                                phoneQueueNotice = notice
+                                statusNotice = notice
+                            }
+                            publishLocked()
+                        }
+                    }
+                    if (result.status == QueueEditResult.Status.GONE || result.status == QueueEditResult.Status.REFUSED) {
+                        runCatching { session.watchQueue(true) }
+                    }
                     delegate?.onQueueEditResult(result)
                 }
 
@@ -617,6 +695,8 @@ internal class DesktopWifiSyncController(
             synchronized(lock) {
                 playingByPhone.remove(peer.id)
                 playingReceivedNanos.remove(peer.id)
+                phoneQueues.remove(peer.id)
+                phoneQueueUnavailable.remove(peer.id)
                 publishLocked()
             }
         }
@@ -681,6 +761,9 @@ internal class DesktopWifiSyncController(
             phoneNowPlayingPeerId = playingByPhone.maxByOrNull { it.value.sentAt }?.key,
             playingByPhone = playingByPhone.toMap(),
             playingReceivedAtNanos = playingReceivedNanos.toMap(),
+            phoneQueues = phoneQueues.toMap(),
+            phoneQueueUnavailable = phoneQueueUnavailable.toSet(),
+            phoneQueueNotice = phoneQueueNotice,
             lastConnectionResult = lastConnectionResult,
             lastConnectionAtMs = lastConnectionAt,
             statusNotice = statusNotice,

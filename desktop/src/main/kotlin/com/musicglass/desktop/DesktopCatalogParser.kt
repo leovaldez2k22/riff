@@ -173,7 +173,17 @@ private val BYLINE_TYPES=setOf("song","video","episode","single","ep","album","p
 // Live audit, 21 November 2026: the provider joins a count to its word with a no-break space ("7.1m plays" in en-GB) and
 // writes Indian units as words ("71 lakh plays" in en-IN); (?U) lets \s match that space, and the unit may be a word.
 private val BYLINE_COUNT=Regex("(?iU)(?:[\\d.,]+(?:\\s*\\p{L}{1,5})?\\s+(?:views?|plays?|listeners?|subscribers?|likes?|votes?)|no views|\\d+\\s+(?:seconds?|minutes?|hours?|days?|weeks?|months?|years?)\\s+ago|streamed\\s+.*ago)")
-internal fun notInterestedToken(node:JsonElement?):String?=catalogValue(node,"feedbackToken")
+/** Matches phone `NotInterested.kt`: prefers a menuServiceItemRenderer with NOT_INTERESTED icon/label, else direct feedbackToken. */
+private fun strictNotInterestedToken(node:JsonElement?):String? = when(node) {
+    is JsonObject -> (node["menuServiceItemRenderer"] as? JsonObject)?.let { item ->
+        val token = catalogValue(item["serviceEndpoint"], "feedbackToken")
+        val icon = catalogValue(item["icon"], "iconType")
+        token?.takeIf { icon == "NOT_INTERESTED" || catalogText(item["text"]).contains("not interested", true) }
+    } ?: node.values.firstNotNullOfOrNull(::strictNotInterestedToken)
+    is JsonArray -> node.firstNotNullOfOrNull(::strictNotInterestedToken)
+    else -> null
+}
+internal fun notInterestedToken(node:JsonElement?):String? = strictNotInterestedToken(node) ?: catalogValue(node,"feedbackToken")
 internal fun providerThumbnail(node:JsonElement?):String? {
     val urls=mutableListOf<Pair<String,Int>>()
     fun visit(value:JsonElement?){when(value){is JsonObject->{val url=value["url"]?.textOrNull;if(url?.startsWith("https://")==true)urls+=url to ((value["width"] as? JsonPrimitive)?.intOrNull?:0);value.values.forEach(::visit)};is JsonArray->value.forEach(::visit);else->Unit}}

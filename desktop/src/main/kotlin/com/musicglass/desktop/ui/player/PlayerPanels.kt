@@ -39,6 +39,20 @@ internal fun PlayerQueuePanel(
 ) {
     val host = LocalDesktopHost.current ?: return
     val snapshot by host.state.collectAsState()
+    val remotePeerId = snapshot.remoteTargetPeerId?.takeIf { state.remoteName != null }
+    val remoteQueue = remotePeerId?.let { snapshot.wifiSync.queueForPhone(it) }
+    if (remotePeerId != null && remoteQueue != null) {
+        RemotePhoneQueuePanel(
+            peerId = remotePeerId,
+            phoneName = state.remoteName ?: "Phone",
+            queue = remoteQueue,
+            notice = snapshot.wifiSync.phoneQueueNotice,
+            dispatch = dispatch,
+            onClose = { onPanel(PlayerPanel.Controls) },
+            modifier = modifier,
+        )
+        return
+    }
     // Owner, 21 November 2026 (queue markup): the phone's queue. Four glass buttons on top, "Continue playing" with
     // where it plays from, History on the right, and rows with a remove button and a drag handle.
     var history by remember { mutableStateOf(false) }
@@ -84,6 +98,83 @@ internal fun PlayerQueuePanel(
                 onOpenAlbum = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenAlbumDetail(it)) },
                 onOpenArtist = { dispatch(DesktopCommand.CloseFocusedPlayer); dispatch(DesktopCommand.OpenArtistDetail(it)) },
                 showHistory = history, onShowHistory = { history = true })
+        }
+    }
+}
+
+/** PLAN.md Task 15.10: remote phone queue viewer and editor (Jump, PlayNext, Move, Remove) over Wi-Fi sync. */
+@Composable
+internal fun RemotePhoneQueuePanel(
+    peerId: String,
+    phoneName: String,
+    queue: com.musicglass.sync.QueueSnapshot,
+    notice: String?,
+    dispatch: HostCommandSink,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reqCounter = remember(peerId) { java.util.concurrent.atomic.AtomicLong(1L) }
+    fun sendEdit(build: (String) -> com.musicglass.sync.QueueEdit) {
+        val reqId = "pc-${reqCounter.getAndIncrement()}"
+        dispatch(DesktopCommand.WifiSync(com.musicglass.desktop.sync.WifiSyncAction.EditPhoneQueue(peerId, build(reqId))))
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = RiffImmersive.panelHeader).padding(end = LocalPlayerCornerInset.current),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                RiffText("$phoneName's queue", style = RiffText.headline.copy(fontSize = RiffImmersive.titleSize), color = RiffColors.white, maxLines = 1)
+                RiffText("${queue.entries.size} songs", style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+            }
+            RiffIconButton(RiffIcons.Close, "Back to the controls", onClick = onClose)
+        }
+        if (!notice.isNullOrBlank()) {
+            RiffText(notice, style = RiffText.subtitle, color = LocalAccent.current, maxLines = 2)
+        }
+        Spacer(Modifier.height(RiffSpace.item))
+        RiffLazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+            items(queue.entries.size, key = { queue.entries[it].entryId }) { index ->
+                val entry = queue.entries[index]
+                val current = entry.entryId == queue.currentEntryId
+                Row(
+                    Modifier.fillMaxWidth()
+                        .riffClickable(role = Role.Button, label = "Play ${entry.song.title}") {
+                            sendEdit { com.musicglass.sync.QueueEdit.Jump(it, queue.revision, entry.entryId) }
+                        }
+                        .padding(horizontal = RiffSpace.item, vertical = RiffSpace.tight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        RiffText(entry.song.title, style = RiffText.rowTitle, color = if (current) LocalAccent.current else RiffColors.white, maxLines = 1)
+                        if (entry.song.artist.isNotBlank()) {
+                            RiffText(entry.song.artist, style = RiffText.subtitle, color = RiffColors.muted, maxLines = 1)
+                        }
+                    }
+                    if (!current) {
+                        RiffIconButton(RiffIcons.Queue, "Play next") {
+                            sendEdit { com.musicglass.sync.QueueEdit.PlayNext(it, queue.revision, entry.entryId) }
+                        }
+                    }
+                    if (index > 0) {
+                        RiffIconButton(RiffIcons.ArrowUp, "Move up") {
+                            val afterId = if (index >= 2) queue.entries[index - 2].entryId else null
+                            sendEdit { com.musicglass.sync.QueueEdit.Move(it, queue.revision, entry.entryId, afterId) }
+                        }
+                    }
+                    if (index < queue.entries.lastIndex) {
+                        RiffIconButton(RiffIcons.ArrowDown, "Move down") {
+                            sendEdit { com.musicglass.sync.QueueEdit.Move(it, queue.revision, entry.entryId, queue.entries[index + 1].entryId) }
+                        }
+                    }
+                    if (queue.entries.size > 1) {
+                        RiffIconButton(RiffIcons.Close, "Remove from queue") {
+                            sendEdit { com.musicglass.sync.QueueEdit.Remove(it, queue.revision, entry.entryId) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

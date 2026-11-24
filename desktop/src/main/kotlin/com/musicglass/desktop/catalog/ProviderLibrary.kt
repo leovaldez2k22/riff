@@ -102,6 +102,109 @@ internal class ProviderLibrary(val token:AccountToken,val revision:Long,private 
         }catch(c:CancellationException){throw c}catch(e:MusicSessionRefused){throw e}catch(_:Exception){Result.failure(com.musicglass.data.PlaylistCreateRejected())}
     }
 
+    /** Task 15.7: sends YouTube Music's "Not interested" feedback token when available, else dislikes the song. */
+    suspend fun sendNotInterested(videoId:String?,token:String?):Result<NotInterestedSent> = editGate.withLock {
+        try {
+            checkOwner()
+            val song=videoId?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{11}"))}
+            val feedback=token?.takeIf(String::isNotBlank) ?: song?.let { id ->
+                val reply=writer().nextForFeedback(id)
+                checkOwner()
+                if(reply.status in 200..299) runCatching { notInterestedTokenFor(Json.parseToJsonElement(reply.body), id) }.getOrNull() else null
+            }
+            if(feedback!=null) {
+                val reply=writer().feedback(listOf(feedback))
+                checkOwner()
+                when(likeOutcome(reply)) {
+                    MutationOutcome.Acknowledged -> return@withLock Result.success(NotInterestedSent.Feedback)
+                    MutationOutcome.Rejected -> throw AccountMutationRejected()
+                    MutationOutcome.Unknown -> throw AccountMutationUnconfirmed()
+                }
+            }
+            if(song==null) return@withLock Result.success(NotInterestedSent.None)
+            val outcome=sent{likeOutcome(writer().dislike(song))}
+            checkOwner()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> { cache.clear(); Result.success(NotInterestedSent.Disliked) }
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> throw AccountMutationUnconfirmed()
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){Result.failure(e)}
+    }
+
+    /** Task 15.8: renames an editable YouTube Music playlist; settles unknown replies by reading the title back. */
+    suspend fun renamePlaylist(playlistId:String,title:String):WriteResult = editGate.withLock {
+        try {
+            checkedRemotePlaylist(playlistId); checkOwner()
+            val name=title.trim()
+            require(name.isNotEmpty()&&name.length<=150){"Use a playlist name up to 150 characters"}
+            val outcome=sent{playlistEditOutcome(writer().renamePlaylist(playlistId,name))}
+            checkOwner(); cache.clear()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> WriteResult(true)
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> {
+                    val page=request(DesktopCommand.BrowseProvider(playlistId,accountScope=token.scope))
+                    checkOwner()
+                    if(page.title==name) WriteResult(true) else throw AccountMutationUnconfirmed()
+                }
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
+    }
+
+    /** Task 15.8: deletes an editable YouTube Music playlist (never sent twice). */
+    suspend fun deletePlaylist(playlistId:String):WriteResult = editGate.withLock {
+        try {
+            checkedRemotePlaylist(playlistId); checkOwner()
+            val outcome=sent{likeOutcome(writer().deletePlaylist(playlistId))}
+            checkOwner(); cache.clear()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> WriteResult(true)
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> throw AccountMutationUnconfirmed()
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
+    }
+
+    /** Task 15.8: reorders an item inside an editable YouTube Music playlist by setVideoId. */
+    suspend fun reorderPlaylistSong(playlistId:String,setVideoId:String,successorSetVideoId:String?):WriteResult = editGate.withLock {
+        try {
+            checkedRemotePlaylist(playlistId); checkOwner()
+            require(setVideoId.isNotBlank()){"Missing playlist entry identifier"}
+            val outcome=sent{playlistEditOutcome(writer().movePlaylistSong(playlistId,setVideoId,successorSetVideoId))}
+            checkOwner(); cache.clear()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> WriteResult(true)
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> throw AccountMutationUnconfirmed()
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
+    }
+
+    /** Task 15.8: saves or unsaves an album on YouTube Music (resolves album playlistId from browse if needed). */
+    suspend fun setAlbumSaved(browseId:String,saved:Boolean,knownPlaylistId:String?=null):WriteResult = editGate.withLock {
+        try {
+            checkOwner()
+            require(browseId.matches(Regex("[A-Za-z0-9_-]{2,200}"))){"This album cannot be saved"}
+            val playlistId=knownPlaylistId?.takeIf(String::isNotBlank) ?: if(browseId.startsWith("VL")) {
+                browseId.removePrefix("VL")
+            } else {
+                val page=request(DesktopCommand.BrowseProvider(browseId,accountScope=token.scope))
+                checkOwner()
+                val root=page.raw?.let{Json.parseToJsonElement(it)}
+                val header=catalogRenderer(root,"musicResponsiveHeaderRenderer")?:catalogRenderer(root,"musicDetailHeaderRenderer")
+                catalogValue(header,"playlistId") ?: throw AccountMutationRejected()
+            }
+            val outcome=sent{likeOutcome(writer().saveAlbum(playlistId,saved))}
+            checkOwner(); cache.clear()
+            when(outcome) {
+                MutationOutcome.Acknowledged -> WriteResult(true)
+                MutationOutcome.Rejected -> throw AccountMutationRejected()
+                MutationOutcome.Unknown -> throw AccountMutationUnconfirmed()
+            }
+        } catch(c:CancellationException){throw c} catch(e:MusicSessionRefused){throw e} catch(e:Exception){failed(e)}
+    }
+
 }
 internal fun encodeLibraryCard(card:ProviderHomeCard):String=buildJsonObject{
     encodeSpeedDialPins(listOf(card)).single().jsonObject.forEach{(key,value)->put(key,value)}

@@ -45,6 +45,7 @@ internal data class CollectionPageModel(
     val headerSongCount:Int?=null,
     /** Change 6: the artist's other albums, shown under a short list. */
     val moreTitle:String="",val more:List<LibraryTile> = emptyList(),val onOpenMore:(LibraryTile)->Unit={},
+    val remoteBrowseId:String?=null,val remoteEditable:Boolean=false,
 )
 
 /**
@@ -91,10 +92,21 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
     val details = (if (model.kind == "album") "Album" else "Playlist") + " \u00b7 " +
         (collectionSummary(model.headerSongCount, model.tracks.map { it.durationMs }, model.onLoadMore == null, model.count) ?: counted(model.count, "song"))
     val saved = snapshot?.currentTrack?.id == model.tracks.firstOrNull()?.id && snapshot?.isCurrentTrackSaved == true
+    val accountToken = snapshot?.accountToken?.takeIf { snapshot.accountState is AccountState.SignedIn }
+    val remoteId = model.remoteBrowseId
+    val albumSavedOnAccount = remoteId != null && (snapshot?.savedAccountAlbums?.get(remoteId)
+        ?: (snapshot?.accountLibrary?.pages?.get(AccountLibraryKind.Albums) as? com.musicglass.data.PageState.Ready)
+            ?.items.orEmpty().any { it.browseId == remoteId })
+    val canEditRemotePlaylist = model.kind == "playlist" && model.remoteEditable && remoteId != null && accountToken != null
     val actions = buildList {
-        if (model.ownPlaylist) {
+        if (model.ownPlaylist || canEditRemotePlaylist) {
             add(MenuAction("rename", "Rename", RiffIcons.Refresh) { renaming = true })
             add(MenuAction("delete", "Delete playlist", RiffIcons.Close) { deleting = true })
+        }
+        if (model.kind == "album" && remoteId != null && accountToken != null) {
+            add(MenuAction("save-album", if (albumSavedOnAccount) "Remove album from library" else "Save album to library", RiffIcons.Library) {
+                dispatch(DesktopCommand.AccountWrite(AccountWriteAction.SetAlbumSaved(remoteId, !albumSavedOnAccount, accountToken)))
+            })
         }
         add(MenuAction("shuffle", "Shuffle", RiffIcons.Shuffle) { onPlayCollection(model.tracks.shuffled(), 0) })
         add(MenuAction("back", "Back", RiffIcons.Back, run = onBack))
@@ -154,12 +166,21 @@ internal fun CollectionPage(model: CollectionPageModel, dispatch: HostCommandSin
                 RiffGlassMenuRow("Close") { showDescription = false }
             }
             if (renaming) NameDialog("Rename playlist", model.title, { renaming = false }) { newName ->
-                model.playlistId?.let { dispatch(DesktopCommand.RenamePlaylist(it, newName)) }
+                if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
+                    dispatch(DesktopCommand.AccountWrite(AccountWriteAction.RenameRemotePlaylist(remoteId, newName, accountToken)))
+                } else {
+                    model.playlistId?.let { dispatch(DesktopCommand.RenamePlaylist(it, newName)) }
+                }
                 renaming = false
             }
             if (deleting) DeletePlaylistDialog(model.title, { deleting = false }) {
                 deleting = false
-                model.playlistId?.let { dispatch(DesktopCommand.DeletePlaylist(it)); dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }
+                if (canEditRemotePlaylist && remoteId != null && accountToken != null) {
+                    dispatch(DesktopCommand.AccountWrite(AccountWriteAction.DeleteRemotePlaylist(remoteId, accountToken)))
+                    dispatch(DesktopCommand.NavigateBack)
+                } else {
+                    model.playlistId?.let { dispatch(DesktopCommand.DeletePlaylist(it)); dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Library)) }
+                }
             }
         }
     }

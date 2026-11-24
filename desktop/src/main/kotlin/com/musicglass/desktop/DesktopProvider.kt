@@ -309,6 +309,13 @@ internal class DesktopProvider(
     override suspend fun rate(id:String,liked:Boolean):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{if(liked)tube.likeVideo(YouTubeClient.WEB_REMIX,id)else tube.unlikeVideo(YouTubeClient.WEB_REMIX,id)}}
     override suspend fun append(playlist:String,id:String):MutationReply {checkedRemotePlaylist(playlist);require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.addToPlaylist(YouTubeClient.WEB_REMIX,playlist,id)}}
     override suspend fun create(title:String):MutationReply {require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.createPlaylist(YouTubeClient.WEB_REMIX,title)}}
+    override suspend fun dislike(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.dislikeVideo(YouTubeClient.WEB_REMIX,id)}}
+    override suspend fun feedback(tokens:List<String>):MutationReply {require(tokens.isNotEmpty());return mutationReply{tube.feedback(YouTubeClient.WEB_REMIX,tokens)}}
+    override suspend fun nextForFeedback(id:String):MutationReply {require(id.matches(Regex("[A-Za-z0-9_-]{11}")));return mutationReply{tube.next(YouTubeClient.WEB_REMIX,videoId=id,playlistId="RDAMVM$id")}}
+    override suspend fun renamePlaylist(playlist:String,title:String):MutationReply {checkedRemotePlaylist(playlist);require(title.isNotBlank()&&title.length<=150);return mutationReply{tube.renamePlaylist(YouTubeClient.WEB_REMIX,playlist,title)}}
+    override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
+    override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
+    override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}
     override fun close(){try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }
 

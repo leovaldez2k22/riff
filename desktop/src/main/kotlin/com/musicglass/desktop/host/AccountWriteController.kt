@@ -19,6 +19,12 @@ internal sealed interface AccountWriteAction {
     data class ChooseExisting(val expected:AccountToken):AccountWriteAction
     data class UseExisting(val id:String,val expected:AccountToken):AccountWriteAction
     data class ConfirmCopy(val expected:AccountToken):AccountWriteAction
+    data class NotInterested(val entry:NotInterestedEntry,val feedbackToken:String?=null,val expected:AccountToken?=null):AccountWriteAction
+    data class UndoNotInterested(val key:String,val expected:AccountToken?=null):AccountWriteAction
+    data class RenameRemotePlaylist(val playlistId:String,val title:String,val expected:AccountToken):AccountWriteAction
+    data class DeleteRemotePlaylist(val playlistId:String,val expected:AccountToken):AccountWriteAction
+    data class ReorderRemotePlaylist(val playlistId:String,val setVideoId:String,val successorSetVideoId:String?,val expected:AccountToken):AccountWriteAction
+    data class SetAlbumSaved(val browseId:String,val saved:Boolean,val expected:AccountToken,val playlistId:String?=null):AccountWriteAction
     data object Dismiss:AccountWriteAction
 }
 internal class AccountWriteProblem(message:String):IllegalArgumentException(message)
@@ -73,6 +79,12 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     }
     fun handle(action:AccountWriteAction){
         if(action is AccountWriteAction.Like){like(action);return}
+        if(action is AccountWriteAction.NotInterested){markNotInterested(action);return}
+        if(action is AccountWriteAction.UndoNotInterested){undoNotInterested(action);return}
+        if(action is AccountWriteAction.RenameRemotePlaylist){renameRemotePlaylist(action);return}
+        if(action is AccountWriteAction.DeleteRemotePlaylist){deleteRemotePlaylist(action);return}
+        if(action is AccountWriteAction.ReorderRemotePlaylist){reorderRemotePlaylist(action);return}
+        if(action is AccountWriteAction.SetAlbumSaved){setAlbumSaved(action);return}
         if(action==AccountWriteAction.Dismiss){generation++;job?.cancel();host.mutableState.value=host.snapshot.copy(accountWrite=AccountWriteView());return}
         val expected=when(action){is AccountWriteAction.Playlists->action.expected;is AccountWriteAction.Add->action.expected;is AccountWriteAction.Sources->action.expected;is AccountWriteAction.Copy->action.expected;is AccountWriteAction.ChooseExisting->action.expected;is AccountWriteAction.UseExisting->action.expected;is AccountWriteAction.ConfirmCopy->action.expected;else->return}
         val captured=lease(expected);val previous=host.snapshot.accountWrite
@@ -109,5 +121,179 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
             }catch(c:CancellationException){throw c}catch(e:Exception){if(e is MusicSessionRefused&&still())host.accountRuntime.checkSession(expected, forced = true);show(AccountWriteView(AccountWritePhase.Result,expected,copy=previous.copy,message=if(e is AccountWriteProblem)e.message else "The account operation could not finish. Review the account and try again."))}
         }
     }
+    private fun markNotInterested(action:AccountWriteAction.NotInterested){
+        val entry=action.entry.copy(at=System.currentTimeMillis(),dislikedFor=null)
+        host.notInterested.add(entry)
+        val expected=action.expected
+        if(expected==null || host.snapshot.accountState !is AccountState.SignedIn) {
+            host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            return
+        }
+        val captured=runCatching{lease(expected)}.getOrNull() ?: run {
+            host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
+            return
+        }
+        val work=host.scope.launch(Dispatchers.IO){
+            try {
+                val sent=service(captured).sendNotInterested(entry.key.takeIf{entry.song},action.feedbackToken)
+                if(sent.getOrNull()==NotInterestedSent.Disliked && current(captured)) {
+                    host.notInterested.markDisliked(entry.key,captured.token.scope)
+                }
+                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(sent,entry.song)) }
+            } catch(c:CancellationException){throw c}
+            catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.failure(e),entry.song)) }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun undoNotInterested(action:AccountWriteAction.UndoNotInterested){
+        val existing=host.notInterested.entries().firstOrNull{it.key==action.key}
+        host.notInterested.remove(action.key)
+        val scope=existing?.dislikedFor ?: run {
+            host.mutableState.value=host.snapshot.copy(notificationMessage="Riff can suggest this again.")
+            return
+        }
+        val expected=action.expected
+        val captured=if(expected!=null && expected.scope==scope) runCatching{lease(expected)}.getOrNull() else null
+        if(captured==null) {
+            host.mutableState.value=host.snapshot.copy(notificationMessage="Riff can suggest this again. The dislike stays on that YouTube Music account.")
+            return
+        }
+        val work=host.scope.launch(Dispatchers.IO){
+            val ok=runCatching{service(captured).setLiked(action.key,false).success}.getOrDefault(false)
+            host.enqueue{
+                if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(
+                    notificationMessage=if(ok)"Riff and YouTube Music can suggest this again." else "Riff can suggest this again. YouTube Music kept the dislike.",
+                )
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun renameRemotePlaylist(action:AccountWriteAction.RenameRemotePlaylist){
+        val captured=lease(action.expected)
+        val newTitle=action.title.trim()
+        require(newTitle.isNotEmpty()&&newTitle.length<=150){"Use a playlist name up to 150 characters"}
+        val priorTitle=host.snapshot.catalogTitle
+        val onPage=host.snapshot.catalogRequest.id==action.playlistId
+        if(onPage) host.mutableState.value=host.snapshot.copy(catalogTitle=newTitle)
+        val work=host.scope.launch(Dispatchers.IO){
+            try {
+                val result=service(captured).renamePlaylist(action.playlistId,newTitle)
+                host.enqueue{
+                    if(!current(captured)) return@enqueue
+                    if(result.success) {
+                        host.providerLibrary.mutated()
+                        host.mutableState.value=host.snapshot.copy(notificationMessage="Renamed playlist to $newTitle")
+                    } else {
+                        if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogTitle=priorTitle,notificationMessage=result.message?:"YouTube Music refused the rename.")
+                        else host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music refused the rename.")
+                    }
+                }
+            } catch(c:CancellationException){throw c}
+            catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                host.enqueue{
+                    if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogTitle=priorTitle,notificationMessage="YouTube Music could not rename the playlist.")
+                    else host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not rename the playlist.")
+                }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun deleteRemotePlaylist(action:AccountWriteAction.DeleteRemotePlaylist){
+        val captured=lease(action.expected)
+        val work=host.scope.launch(Dispatchers.IO){
+            try {
+                val result=service(captured).deletePlaylist(action.playlistId)
+                host.enqueue{
+                    if(!current(captured)) return@enqueue
+                    if(result.success) {
+                        host.providerLibrary.mutated()
+                        host.mutableState.value=host.snapshot.copy(notificationMessage="Deleted playlist from YouTube Music")
+                    } else {
+                        host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music could not delete the playlist.")
+                    }
+                }
+            } catch(c:CancellationException){throw c}
+            catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                host.enqueue{ host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not delete the playlist.") }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun reorderRemotePlaylist(action:AccountWriteAction.ReorderRemotePlaylist){
+        val captured=lease(action.expected)
+        val priorPage=host.snapshot.catalogPage
+        val onPage=host.snapshot.catalogRequest.id==action.playlistId && priorPage is PageState.Ready
+        if(onPage) {
+            val items=(priorPage as PageState.Ready).items.toMutableList()
+            val from=items.indexOfFirst{it.setVideoId==action.setVideoId}
+            if(from>=0) {
+                val moved=items.removeAt(from)
+                val target=action.successorSetVideoId?.let{succ->items.indexOfFirst{it.setVideoId==succ}.takeIf{it>=0}} ?: items.size
+                items.add(target.coerceIn(0,items.size),moved)
+                host.mutableState.value=host.snapshot.copy(catalogPage=priorPage.copy(items=items))
+            }
+        }
+        val work=host.scope.launch(Dispatchers.IO){
+            try {
+                val result=service(captured).reorderPlaylistSong(action.playlistId,action.setVideoId,action.successorSetVideoId)
+                host.enqueue{
+                    if(!current(captured)) return@enqueue
+                    if(result.success) {
+                        host.providerLibrary.mutated()
+                    } else {
+                        if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogPage=priorPage,notificationMessage=result.message?:"YouTube Music refused the reorder.")
+                        else host.mutableState.value=host.snapshot.copy(notificationMessage=result.message?:"YouTube Music refused the reorder.")
+                    }
+                }
+            } catch(c:CancellationException){throw c}
+            catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                host.enqueue{
+                    if(onPage && host.snapshot.catalogRequest.id==action.playlistId) host.mutableState.value=host.snapshot.copy(catalogPage=priorPage,notificationMessage="YouTube Music could not reorder the playlist.")
+                    else host.mutableState.value=host.snapshot.copy(notificationMessage="YouTube Music could not reorder the playlist.")
+                }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    private fun setAlbumSaved(action:AccountWriteAction.SetAlbumSaved){
+        val captured=lease(action.expected)
+        val prior=host.snapshot.savedAccountAlbums[action.browseId]
+        host.mutableState.value=host.snapshot.copy(savedAccountAlbums=host.snapshot.savedAccountAlbums+(action.browseId to action.saved))
+        val work=host.scope.launch(Dispatchers.IO){
+            try {
+                val result=service(captured).setAlbumSaved(action.browseId,action.saved,action.playlistId)
+                host.enqueue{
+                    if(!current(captured)) return@enqueue
+                    if(result.success) {
+                        host.providerLibrary.mutated()
+                        host.mutableState.value=host.snapshot.copy(notificationMessage=if(action.saved)"Album saved to YouTube Music" else "Album removed from YouTube Music library")
+                    } else {
+                        val restored=if(prior==null) host.snapshot.savedAccountAlbums-action.browseId else host.snapshot.savedAccountAlbums+(action.browseId to prior)
+                        host.mutableState.value=host.snapshot.copy(savedAccountAlbums=restored,notificationMessage=result.message?:"YouTube Music refused the album change.")
+                    }
+                }
+            } catch(c:CancellationException){throw c}
+            catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                host.enqueue{
+                    val restored=if(prior==null) host.snapshot.savedAccountAlbums-action.browseId else host.snapshot.savedAccountAlbums+(action.browseId to prior)
+                    host.mutableState.value=host.snapshot.copy(savedAccountAlbums=restored,notificationMessage="YouTube Music could not update the saved album.")
+                }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
     @Synchronized override fun close(){generation++;job?.cancel();likeJobs.forEach{it.cancel()};active=null}
 }

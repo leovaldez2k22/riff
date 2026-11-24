@@ -55,6 +55,7 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
     var privacy=snapshot.historyPrivacy
     var searches=snapshot.recentSearches
     var pins=old.speedDialPins
+    val hiddenImports=mutableListOf<NotInterestedEntry>()
     var limited=0
     for(record in records)when(record.type){
         "setting"->{
@@ -85,7 +86,22 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
             if(pins.none{it.key()==pin.key()}){if(pins.size<SPEED_DIAL_SIZE)pins=pins+pin else limited++}
         }
         "search"->{val q=(record.value["q"] as JsonPrimitive).content;val existing=searches[record.scope].orEmpty();if(q !in existing){if(existing.size<20&&(record.scope in searches||searches.size<20))searches=searches+(record.scope to (existing+q)) else limited++}}
+        "hidden"->{
+            val o=record.value
+            val key=(o["key"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if(key.isNotBlank()) {
+                hiddenImports += NotInterestedEntry(
+                    key = key,
+                    title = (o["title"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                    subtitle = (o["subtitle"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
+                    artworkUrl = (o["artwork"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.startsWith("https://") },
+                    song = (o["song"] as? JsonPrimitive)?.booleanOrNull ?: true,
+                    at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                )
+            }
+        }
     }
+    if (hiddenImports.isNotEmpty()) notInterested.addAll(hiddenImports)
     val next=DesktopSettings.fromJson(JsonObject(fields)).copy(equalizer=eq,eqPreset=eq.preset,speedDialPins=pins)
     if(old.reducedMotion!=next.reducedMotion)handle(DesktopCommand.SetReducedMotion(next.reducedMotion))
     if(old.glassQuality!=next.glassQuality)handle(DesktopCommand.SetGlassQuality(next.glassQuality))

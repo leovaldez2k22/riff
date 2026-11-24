@@ -31,7 +31,8 @@ class AndroidBackupImporterTest {
             """{"t":"download","id":"fixture0004","title":"Download"}""",
             """{"t":"encore","plays":9999}""")
         val preview=importer.preview(f);assertTrue(preview.valid,preview.problems.toString());assertEquals(3,preview.owners.size)
-        assertEquals(mapOf("hidden" to 1),preview.notImported)
+        assertEquals(emptyMap(),preview.notImported)
+        assertEquals(1,preview.counts["hidden"])
         val result=importer.import(preview);assertEquals(9,result.added);assertTrue(result.backup!!.isFile)
         val scope=preview.owners.single{it.kind=="provider"}.scope
         assertNotEquals(Scopes.GUEST,scope);assertTrue(scope.startsWith("account_android_"))
@@ -40,7 +41,7 @@ class AndroidBackupImporterTest {
         assertEquals(3,PlaylistRepository(store).list(scope).size)
         assertEquals(DownloadState.Paused,DownloadRepository(store).get(scope,"youtube:fixture0004")!!.state)
         assertEquals(listOf("fixture0002"),NeverPlayRepository(store).entries(Scopes.GUEST).map{it.key})
-        assertEquals(3,result.deviceRecords.size);assertEquals("two words",result.deviceRecords.single{it.type=="search"}.value["q"]!!.toString().trim('"'))
+        assertEquals(4,result.deviceRecords.size);assertEquals("two words",result.deviceRecords.single{it.type=="search"}.value["q"]!!.toString().trim('"'));assertEquals("fixture0002",result.deviceRecords.single{it.type=="hidden"}.value["key"]!!.toString().trim('"'))
         assertEquals("ok",store.integrity())
         val again=importer.import(importer.preview(f));assertEquals(0,again.added);assertEquals(9,again.present)
         EncoreRepository(EncoreReadDatabase(store)).use{encore->

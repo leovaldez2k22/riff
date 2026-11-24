@@ -58,7 +58,7 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
         private val VIDEO=Regex("[A-Za-z0-9_-]{11}")
         private val DIGEST=Regex("s2_[0-9a-f]{64}|[0-9a-f]{32}")
         private val ID=Regex("[A-Za-z0-9_-]{1,128}")
-        private val DEFERRED=setOf("hidden")
+        private val DEFERRED=emptySet<String>()
     }
     private data class Walk(val digest:String,val owners:List<ImportOwner>,val counts:Map<String,Int>,val deferred:Map<String,Int>,val skipped:List<String>)
     suspend fun preview(file:File):ImportPreview=withContext(Dispatchers.IO){
@@ -141,7 +141,13 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                 if(owner.kind!="device")artwork(o.str("artwork",513))?.let{put("artwork",it)}
             }
             "pin"->{requireFile(owner.kind=="device","Pins require device ownership");val video=o.str("id").takeIf{it.matches(VIDEO)};val browse=o.str("browse",200).takeIf{it.matches(ID)};requireFile(video!=null||browse!=null,"Invalid speed-dial pin");video?.let{put("id",it)};browse?.let{put("browse",it)};copy("title");copy("subtitle");copy("kind",16);copy("artistId",64);copy("albumId",64);copy("album");artwork(o.str("artwork",513))?.let{put("artwork",it)}}
-            "hidden"->{requireFile(owner.kind=="device"&&o.str("key",200).matches(ID),"Invalid hidden item")}
+            "hidden"->{
+                val key=o.str("key",200)
+                requireFile(owner.kind=="device"&&key.matches(ID),"Invalid hidden item")
+                put("key",key);copy("title");copy("subtitle");put("song",o.flag("song",key.matches(VIDEO)))
+                put("at",(o.number("at")?:0L).coerceIn(0,now()+86_400_000))
+                artwork(o.str("artwork",513))?.let{put("artwork",it)}
+            }
             "never_play"->{val key=o.str("key",64);requireFile(owner.kind!="device"&&(if(o.flag("artist",false))key.matches(Regex("UC[A-Za-z0-9_-]{10,40}"))else key.matches(VIDEO)),"Invalid never-play record");put("key",key);put("artist",o.flag("artist",false));copy("name");put("at",(o.number("at")?:0).coerceIn(0,now()+86_400_000))}
             "phone_list"->{requireFile(owner.kind!="device"&&o.str("pid",64).matches(Regex("[A-Za-z0-9-]{1,64}")),"Invalid phone playlist");copy("pid",64);copy("name",300);put("at",(o.number("at")?:0).coerceIn(0,now()+86_400_000))}
             else->throw InvalidBackup("Unknown backup record type; nothing imported")
@@ -161,7 +167,7 @@ class AndroidBackupImporter(private val store:SqliteLibraryRepository,private va
                         "phone_list"->{val key=owner.scope to o.str("pid",64);requireFile(phoneLists.put(key,o)==null,"Duplicate phone playlist ID")}
                         "phone_song"->{val key=owner.scope to o.str("pid",64);val songs=phoneSongs.getOrPut(key){mutableListOf()};requireFile(songs.size<5000,"Phone playlist exceeds 5,000 rows");songs+=track(owner,o,"youtube:"+o.str("id"))}
                         "never_play"->{val repo=NeverPlayRepository(copy);val entry=NeverPlayEntry(o.str("key",64),o.flag("artist",false),o.str("name"),o.number("at")?:0);if(repo.contains(owner.scope,entry.key,entry.artist))present++ else if(repo.addAll(owner.scope,listOf(entry))>0)added++ else blockedFull++}
-                        "setting","search","pin"->{device+=BackupDeviceRecord(owner.scope,type,o)}
+                        "setting","search","pin","hidden"->{device+=BackupDeviceRecord(owner.scope,type,o)}
                         "track","download"->{
                             val id="youtube:"+o.str("id");if(copy.get(owner.scope,id)==null)copy.upsert(track(owner,o,id))
                             if(type=="track"){
