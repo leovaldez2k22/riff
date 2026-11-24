@@ -495,8 +495,6 @@ internal class DesktopWifiSyncController(
             lastConnectionAt = clock()
             publishLocked()
         }
-        var session: SyncSession? = null
-        var delegate: SyncPeerHandler? = null
         try {
             val custom = customSessionHandler
             if (custom != null) {
@@ -507,6 +505,8 @@ internal class DesktopWifiSyncController(
             val canSync = phones.canSync(peer.id)
             val activeStore = if (canSync) syncStore?.also { it.refresh(clock()) } else null
             val beforeCursor = activeStore?.cursor(peer.id) ?: 0L
+            lateinit var session: SyncSession
+            var delegate: SyncPeerHandler? = null
             val handler = object : SyncPeerHandler {
                 override fun onSynced(applied: List<SyncRecord>) {
                     val sent = activeStore?.let { s ->
@@ -596,10 +596,9 @@ internal class DesktopWifiSyncController(
                     delegate?.onClosed(failure)
                 }
             }
-            val current = SyncSession(peer.id, channel, link, activeStore, handler)
-            session = current
-            delegate = playbackPeerHandler?.invoke(peer, current)
-            activeSessions[peer.id] = current
+            session = SyncSession(peer.id, channel, link, activeStore, handler)
+            delegate = playbackPeerHandler?.invoke(peer, session)
+            activeSessions[peer.id] = session
             publishConnected()
             if (activeStore != null) {
                 val today = todayProvider()
@@ -611,18 +610,13 @@ internal class DesktopWifiSyncController(
                     }
                 }
             }
-            current.run()
+            session.run()
         } finally {
-            // DESK-SYNC-03: only the session that is still this peer's own may tear it down. A reconnect that installed
-            // its replacement before this `finally` ran had the replacement removed and the phone marked disconnected
-            // while its socket was alive.
-            val mine = session
-            // A custom handler's connection has no session of ours to compare, so it tears down as it always did; ours
-            // goes only if it is still the one registered for this peer.
-            if (mine == null) { activeSessions.remove(peer.id); connectedIds -= peer.id }
-            else if (activeSessions.remove(peer.id, mine)) connectedIds -= peer.id
+            activeSessions.remove(peer.id)
+            connectedIds -= peer.id
             synchronized(lock) {
-                if (activeSessions[peer.id] == null) { playingByPhone.remove(peer.id); playingReceivedNanos.remove(peer.id) }
+                playingByPhone.remove(peer.id)
+                playingReceivedNanos.remove(peer.id)
                 publishLocked()
             }
         }

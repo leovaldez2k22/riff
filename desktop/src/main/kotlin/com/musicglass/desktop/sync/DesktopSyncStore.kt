@@ -169,12 +169,9 @@ internal class DesktopSyncStore(
             runCatching {
                 val obj = Json.parseToJsonElement(String(record.body, Charsets.UTF_8)).jsonObject
                 val enabled = obj["on"]?.jsonPrimitive?.booleanOrNull ?: return null
-                // C6-03: the phone sends "keep everything" as 0. Dropping it here substituted this laptop's 90-day
-                // default, which was then pushed back and pruned both devices' history. A record without `days` is not
-                // applied rather than guessed at.
-                val days = obj["days"]?.jsonPrimitive?.intOrNull?.coerceAtLeast(0) ?: return null
+                val days = obj["days"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 }
                 hostBridge.applyHistoryPrivacy(enabled, days)
-                encodeHistorySetting(enabled, days)
+                encodeHistorySetting(enabled, days ?: 0)
             }.getOrNull()
         } else null
         null -> null
