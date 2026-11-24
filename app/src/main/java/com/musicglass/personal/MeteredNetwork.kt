@@ -13,25 +13,12 @@ import android.net.NetworkCapabilities
 internal object MeteredNetwork {
     @Volatile var metered = true; private set
     @Volatile private var started = false
-    /** The default network whose capabilities are the state below; a loss of any other one says nothing about it. */
-    @Volatile private var current: Network? = null
 
     internal val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            current = network
             metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         }
-
-        /**
-         * A mobile-to-Wi-Fi handover can announce Wi-Fi's capabilities before mobile is lost. Treating every loss as
-         * "no network" left the whole Wi-Fi session on metered quality, cache and prefetch policy, so only losing the
-         * network whose capabilities are current counts.
-         */
-        override fun onLost(network: Network) {
-            if (current != null && network != current) return
-            current = null
-            metered = true
-        }
+        override fun onLost(network: Network) { metered = true }
     }
 
     /** Once per process, off main: one binder call to read the current state, then the callback keeps it. */

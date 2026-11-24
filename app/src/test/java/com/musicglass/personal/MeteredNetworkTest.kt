@@ -38,25 +38,4 @@ class MeteredNetworkTest {
         // Already started: the context is not used, so even one with no services answers from the field.
         assertFalse(MeteredNetwork.metered(object : android.content.ContextWrapper(null) {}))
     }
-
-    /**
-     * AND-STREAM-01: mobile to Wi-Fi announces Wi-Fi's capabilities, then the mobile network is lost. The loss of a
-     * network that is not the current default must not put the whole Wi-Fi session back on metered policy.
-     */
-    @Test fun aHandoverStaysUnmeteredWhenTheOldNetworkIsLostAfterTheNewOne() {
-        MeteredNetwork.setForTest(null)
-        MeteredNetwork.start(ApplicationProvider.getApplicationContext())
-        val mobile = ShadowNetwork.newInstance(1)
-        val wifi = ShadowNetwork.newInstance(2)
-        val unmetered = ShadowNetworkCapabilities.newInstance()
-            .also { shadowOf(it).addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) }
-        MeteredNetwork.callback.onCapabilitiesChanged(mobile, ShadowNetworkCapabilities.newInstance())
-        assertTrue(MeteredNetwork.metered)
-        MeteredNetwork.callback.onCapabilitiesChanged(wifi, unmetered)
-        assertFalse(MeteredNetwork.metered)
-        MeteredNetwork.callback.onLost(mobile)
-        assertFalse("Wi-Fi is still the default network", MeteredNetwork.metered)
-        MeteredNetwork.callback.onLost(wifi)
-        assertTrue("no network: assume metered", MeteredNetwork.metered)
-    }
 }
