@@ -352,13 +352,13 @@
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt",
-      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
-      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
@@ -964,13 +964,13 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/LyricsPanel.kt",
       "android": "app/src/main/java/com/musicglass/personal/LyricsPanel.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity. 0.40.0 audited at 200d1108 (Phase 13/14)."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/kit/RiffContextMenu.kt",
       "android": "app/src/main/java/com/musicglass/personal/LyricsPanel.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.14 / PLAN 12.4, 12 November 2026: translation/source-choice portions ported with raw SQLite compatibility, persistent opt-in display, transient chosen documents and scoped generation ownership. Existing XML/Auto guards retained. R2.31 download/cache-lifecycle gaps remain; this is not whole-repository parity. 0.40.0 audited at 200d1108 (Phase 13/14)."
     },
     {
@@ -1834,13 +1834,13 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/PlaybackController.kt",
       "android": "app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception. 0.40.0 audited at 200d1108 (Phase 13/14)."
     },
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/host/HostContext.kt",
       "android": "app/src/main/java/com/musicglass/personal/MusicPlaybackService.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "R2.20: whole-semitone session-only song pitch, ratio 2^(n/12), episode/live neutral eligibility and one speed/pitch pair per source/deck. Existing desktop SoundTouch/four-hour limit and shared-clock blend adaptation; neutral bypass and all real screen/listening/endpoint checks held under Step 26-only headless exception. 0.40.0 audited at 200d1108 (Phase 13/14)."
     },
     {
@@ -2200,7 +2200,7 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/lyrics/SeekLyric.kt",
       "android": "app/src/main/java/com/musicglass/personal/PlayerLyricLine.kt",
-      "portedFrom": "200d1108ef9fff6ba6a2f1c1f0f130b398491811",
+      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
       "note": "seekLyricLine: the line sung at the drag position, nothing between lines, for a gap or untimed lyrics. Folded from ported-files-pending-0.40.0.json at 200d1108."
     },
     {
