@@ -235,7 +235,7 @@ class WifiSyncEndToEndTest {
         link.onPlayback(phoneState.copy(playing = true))
 
         awaitMain { laptopRemotes.size >= 5 && laptopCopiedSettings.get() != null }
-        assertTrue(laptopOtherPlaying.await(5, TimeUnit.SECONDS))
+        assertFalse(laptopOtherPlaying.await(250, TimeUnit.MILLISECONDS))
         assertTrue(laptopRemotes.any { it is RemoteCommand.PlayOn && it.songs.map(SyncSong::id) == listOf("fxsong00011", "fxsong00012") })
         assertTrue(laptopRemotes.any { it is RemoteCommand.AddToQueue && it.songs.map(SyncSong::id) == listOf("fxsong00011", "fxsong00012") })
         assertTrue(laptopRemotes.any { it is RemoteCommand.Seek && it.positionMs == 12_345L })
@@ -271,10 +271,11 @@ class WifiSyncEndToEndTest {
         assertTrue("seek:33000" in phoneCalls)
         assertTrue("next" in phoneCalls && "previous" in phoneCalls)
 
-        // Latest to play wins (item 28) over real WebSocket
+        // Owner, 24 November 2026: independent simultaneous playback — laptop starting does NOT pause the phone.
         phoneState = phoneState.copy(playing = true); phoneCalls.clear()
         laptopSession.playing()
-        awaitMain { "pause" in phoneCalls }
+        Thread.sleep(200)
+        assertFalse("pause" in phoneCalls)
     }
 
     @Test fun `items 17, 18 and 20 status and errors recorded, Sync off respected, one-time copy works`() = kotlinx.coroutines.runBlocking {

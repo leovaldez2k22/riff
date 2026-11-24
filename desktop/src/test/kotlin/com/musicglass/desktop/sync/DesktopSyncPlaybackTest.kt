@@ -261,10 +261,10 @@ class DesktopSyncPlaybackTest {
             assertTrue(received.any { it is DesktopCommand.AddTracksToQueue })
             assertTrue(received.any { it is DesktopCommand.SetSleepTimer && it.plan.mode == SleepMode.Deadline })
 
-            // Latest-to-play wins: phone starts playing -> desktop pauses.
+            // Owner, 24 November 2026: independent simultaneous playback — phone starting does NOT pause desktop.
             desktopCommands.clear()
             phoneSession.playing()
-            assertEquals(DesktopCommand.SetPlaying(false), desktopCommands.poll(5, TimeUnit.SECONDS))
+            assertEquals(null, desktopCommands.poll(250, TimeUnit.MILLISECONDS), "phone playing must not pause desktop")
 
             // 4. Every RemoteCommand Desktop -> Phone + NowPlaying + Playing
             val allDesktopToPhone = listOf(

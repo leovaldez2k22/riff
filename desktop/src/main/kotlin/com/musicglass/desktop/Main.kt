@@ -270,7 +270,9 @@ fun main(rawArgs: Array<String>) {
                     var chrome: WindowsChrome? = null
                     javax.swing.SwingUtilities.invokeLater {
                         if (!disposed && window.isDisplayable && System.getProperty("os.name").startsWith("Windows")) {
-                            chrome = WindowsChrome(window,osCoordinator::onAppCommand).also {
+                            chrome = WindowsChrome(window,osCoordinator::onAppCommand,onMaximizeClick={
+                                windowState.placement = if (windowState.placement == WindowPlacement.Maximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                            }).also {
                                 it.maximizeBounds = maximizeBounds.get()
                                 it.captionBounds = captionBounds.get()
                             }

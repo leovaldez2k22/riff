@@ -297,10 +297,8 @@ internal class DesktopPlaybackSyncHandler(
     }
 
     override fun onOtherPlaying() {
-        val current = snapshotProvider()
-        if (current.isPlaying || current.playWhenReady) {
-            dispatch(DesktopCommand.SetPlaying(false))
-        }
+        // Owner, 24 November 2026: phone and desktop can play music simultaneously independently;
+        // only explicit handoff (onHandedOff) pauses the source device.
     }
 
     override fun onQueueWatch(on: Boolean): Boolean {
@@ -355,10 +353,8 @@ internal class DesktopSyncPlaybackCoordinator(
         val playing = snapshot.isPlaying && !snapshot.isBuffering
         val recipients = controller.state.value.connectedPhoneIds
 
-        // Latest to press play wins (Task 14.10)
-        if (playing && !lastPlaying) {
-            controller.notifyDesktopPlaying()
-        }
+        // Owner, 24 November 2026: starting local playback no longer auto-pauses the paired phone so both devices
+        // can play music independently unless explicitly handing off or controlling the other device.
 
         // Shared sleep timer with echo guard (Task 14.10)
         val ends = if (snapshot.sleep.mode == SleepMode.Deadline) snapshot.sleep.deadlineMs else 0L
