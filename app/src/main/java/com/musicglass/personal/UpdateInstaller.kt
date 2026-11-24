@@ -1,5 +1,9 @@
 package com.musicglass.personal
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -272,16 +276,26 @@ internal class UpdateInstaller(
         }
     }
 
-    /** What Android's installer said about the committed session ([UpdateInstallReceiver]). */
-    fun sessionResult(status: Int, confirm: Intent?) {
+    /**
+     * What Android's installer said about the committed session ([UpdateInstallReceiver]). True when the install
+     * Riff itself committed ([sessionId], or any pending one when Android gave no id) has just finished, so the new
+     * version, now running this code, may open Riff again. The pending session outlives the update in [prefs].
+     */
+    fun sessionResult(status: Int, confirm: Intent?, sessionId: Int = -1): Boolean {
         val target = currentTarget()
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION ->
                 if (confirm != null && target != null) state = InstallState.AwaitingUser(target, confirm)
-            PackageInstaller.STATUS_SUCCESS -> { clearPending(); state = InstallState.Idle; log(DiagnosticEvent.parse("update_install result=Installed")) }
+            PackageInstaller.STATUS_SUCCESS -> {
+                val pending = prefs.getInt(KEY_SESSION, -1)
+                val ours = pending >= 0 && (sessionId < 0 || sessionId == pending)
+                clearPending(); state = InstallState.Idle; log(DiagnosticEvent.parse("update_install result=Installed"))
+                return ours
+            }
             PackageInstaller.STATUS_FAILURE_ABORTED -> { clearPending(); fail(target, InstallFailure.Declined) }
             else -> { clearPending(); fail(target, InstallFailure.InstallerRefused) }
         }
+        return false
     }
 
     /** The visible app opened Android's confirmation screen. */
@@ -402,6 +416,38 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val confirm = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-        AppContainer.get(context).installer.sessionResult(status, confirm)
+        val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+        if (AppContainer.get(context).installer.sessionResult(status, confirm, session)) reopenAfterUpdate(context)
     }
+}
+
+private const val INSTALLED_CHANNEL = "update-installed"
+private const val INSTALLED_NOTICE = 4103
+
+/**
+ * Riff updated itself (or switched edition) and Android ended the old process: open Riff again. The result is
+ * a broadcast the system sent through Riff's PendingIntent, which lets the app start an activity for a few seconds.
+ * In case a phone still refuses, a notice is posted first; MainActivity removes it as it opens
+ * ([clearUpdateInstalledNotice]), so it stays only when Riff did not open.
+ */
+internal fun reopenAfterUpdate(context: Context) {
+    val open = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val notices = context.getSystemService(NotificationManager::class.java)
+    val mayNotify = Build.VERSION.SDK_INT < 33 ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    if (notices != null && mayNotify) runCatching {
+        notices.createNotificationChannel(NotificationChannel(INSTALLED_CHANNEL,
+            context.getString(R.string.update_installed_channel), NotificationManager.IMPORTANCE_DEFAULT))
+        val tap = PendingIntent.getActivity(context, INSTALLED_NOTICE, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notices.notify(INSTALLED_NOTICE, Notification.Builder(context, INSTALLED_CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(context.getString(R.string.update_installed_title)).setContentText(context.getString(R.string.update_installed_text))
+            .setContentIntent(tap).setAutoCancel(true).build())
+    }
+    runCatching { context.startActivity(open) }
+}
+
+/** Riff is open again: the notice from [reopenAfterUpdate] has done its job. */
+internal fun clearUpdateInstalledNotice(context: Context) {
+    runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(INSTALLED_NOTICE) }
 }

@@ -45,6 +45,10 @@ Blends are planned more carefully and sound smoother:
 - downloads are analysed while the phone is idle (a switch, on by default), and whole songs are read for their structure;
 - blends play through one output, with no level step at the handover.
 
+## Updates
+
+- After Riff installs an update (or switches edition) from inside the app, it opens again by itself. If the phone does not allow that, a notification, **Update installed**, opens Riff with a tap; it disappears once Riff is open.
+
 ## Fixes
 
 - An outside survey of the app's code found 1 critical, 16 high, 27 medium and 18 low problems; each was confirmed and fixed with a test, or marked as not a bug ([misc fixes, M3](misc-fixes-0.40.0-2026-11-20.md)).

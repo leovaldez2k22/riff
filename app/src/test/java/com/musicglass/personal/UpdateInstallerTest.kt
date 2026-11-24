@@ -289,4 +289,42 @@ class UpdateInstallerTest {
         assertFalse(allowedDownloadHop("https://a@objects.githubusercontent.com/x".toHttpUrl()))
         assertFalse(allowedDownloadHop("https://github.com/x".toHttpUrl()))
     }
+    // ---- opening Riff again after it updated itself
+
+    @Test fun onlyRiffsOwnFinishedInstallOpensItAgain() {
+        // The new version starts in a fresh process: only the pending session in prefs says the install was Riff's.
+        prefs.edit().putInt("session", 7).putString("kind", "Update").putString("edition", "Riff").putString("version", "0.31.0").commit()
+        assertTrue(installer().sessionResult(PackageInstaller.STATUS_SUCCESS, null, 7))
+        assertEquals("the pending session is cleared", -1, prefs.getInt("session", -1))
+        // A second report of the same install, or one with nothing pending, opens nothing.
+        assertFalse(installer().sessionResult(PackageInstaller.STATUS_SUCCESS, null, 7))
+        // Another session's success is not Riff's install.
+        prefs.edit().putInt("session", 7).commit()
+        assertFalse(installer().sessionResult(PackageInstaller.STATUS_SUCCESS, null, 8))
+        // Android gave no id: the pending session stands for it.
+        prefs.edit().putInt("session", 7).commit()
+        assertTrue(installer().sessionResult(PackageInstaller.STATUS_SUCCESS, null, -1))
+        // Failures, a cancel and Android asking never open Riff.
+        for (status in listOf(PackageInstaller.STATUS_FAILURE, PackageInstaller.STATUS_FAILURE_ABORTED, PackageInstaller.STATUS_PENDING_USER_ACTION)) {
+            prefs.edit().putInt("session", 7).commit()
+            assertFalse("$status", installer().sessionResult(status, Intent("android.content.pm.action.CONFIRM_INSTALL"), 7))
+        }
+    }
+
+    @Test fun reopeningStartsRiffAndLeavesANoticeThatOpeningRiffRemoves() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val notices = app.getSystemService(android.app.NotificationManager::class.java)
+        reopenAfterUpdate(app)
+        val started = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals(MainActivity::class.java.name, started.component?.className)
+        assertTrue(started.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        val posted = org.robolectric.Shadows.shadowOf(notices).allNotifications
+        assertEquals(1, posted.size)
+        assertEquals("Tap to open Riff again.", posted.single().extras.getCharSequence(android.app.Notification.EXTRA_TEXT).toString())
+        clearUpdateInstalledNotice(app)
+        assertTrue(org.robolectric.Shadows.shadowOf(notices).allNotifications.isEmpty())
+        // MainActivity clears it as it opens.
+        assertTrue("clearUpdateInstalledNotice(this)" in File("src/main/java/com/musicglass/personal/MainActivity.kt").readText())
+    }
 }

@@ -11,6 +11,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         removeRetiredContent(this)
+        clearUpdateInstalledNotice(this)
         Edition.onActivityCreate(this)
         AppContainer.get(this).stateReady // Starts on IO; nothing here waits for it.
         AppContainer.get(this).prefetchHome()
