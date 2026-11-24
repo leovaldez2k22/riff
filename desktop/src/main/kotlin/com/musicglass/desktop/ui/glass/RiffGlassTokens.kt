@@ -179,3 +179,15 @@ internal object RiffToolDialog {
     val singWidth = 400.dp
     val tonePadMax = 260.dp
 }
+
+/** Owner, 24 November 2026: Option A Device Bridge transfer slider tokens. */
+internal object RiffBridgeTokens {
+    val trackHeight = 46.dp
+    val thumbWidth = 46.dp
+    val thumbHeight = 38.dp
+    val thumbInset = 4.dp
+    val thumbIcon = 18.dp
+    const val TRIGGER_FRACTION = 0.72f
+    const val FILL_ALPHA = 0.28f
+    const val READY_ALPHA = 0.85f
+}
