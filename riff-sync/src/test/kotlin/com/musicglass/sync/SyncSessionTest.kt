@@ -116,6 +116,49 @@ class SyncSessionTest {
         } finally { pair.close() }
     }
 
+    @Test fun appLevelPingKeepsIdleSessionAlivePastIdleTimeout() {
+        val me = SyncIdentity("phone-ping", "Phone")
+        val desk = SyncIdentity("laptop-ping", "Desk")
+        val window = PairingWindow()
+        val code = window.open()
+        val phones = Phones()
+        val pairing = Pipe()
+        val pairServer = thread { LaptopSync(desk, window, phones).serve(pairing.laptop, 5_000) }
+        val key = PhoneSync.pair(pairing.phone, me, code)
+        pairServer.join(5_000)
+
+        val pipe = Pipe()
+        val laptopClosed = CountDownLatch(1)
+        val laptopHandler = object : SyncPeerHandler {
+            override fun onClosed(failure: SyncFailure?) { laptopClosed.countDown() }
+        }
+        val laptopReady = CountDownLatch(1)
+        val server = thread {
+            LaptopSync(desk, window, phones) { peer, ch, link ->
+                val s = SyncSession(peer.id, ch, link, null, laptopHandler, idleTimeoutMs = 350L)
+                laptopReady.countDown()
+                s.run()
+            }.serve(pipe.laptop, 5_000)
+        }
+        val (ch, _) = PhoneSync.connect(pipe.phone, me, key)
+        val phoneSession = SyncSession(desk.id, ch, pipe.phone, null, object : SyncPeerHandler {}, idleTimeoutMs = 350L)
+        val reader = thread { phoneSession.run() }
+        assertTrue(laptopReady.await(5, TimeUnit.SECONDS))
+        try {
+            // Keep sending app-level pings past the 350 ms idle timeout: session must stay open on both sides.
+            repeat(5) {
+                Thread.sleep(150)
+                phoneSession.ping()
+            }
+            assertTrue(phoneSession.open)
+            assertEquals(1L, laptopClosed.count)
+        } finally {
+            phoneSession.close()
+            reader.join(3_000)
+            server.join(3_000)
+        }
+    }
+
     private fun record(kind: SyncKind, id: String, at: Long, device: String, body: String = "", deleted: Boolean = false, account: String = "acc-1") =
         SyncRecord(kind.key, account, id, at, device, deleted, body.toByteArray())
 

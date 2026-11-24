@@ -98,6 +98,19 @@ internal class PlayerLyrics private constructor(val timed: Boolean, private val 
     val last = lines.lastOrNull { !it.gap && it.text.isNotBlank() && it.startMs in 0..atMs }
     return PlayerLyricRow.Line(last?.text ?: first, past = true)
     }
+
+    /** Milliseconds until the next line/gap transition after [atMs], bounded for smooth boundary wakeups. */
+    fun nextBoundaryDelayMs(atMs: Long): Long {
+        if (!timed || lines.isEmpty()) return PLAYER_LYRIC_POLL_MS
+        var next = Long.MAX_VALUE
+        for (line in lines) {
+            if (line.startMs > atMs && line.startMs < next) next = line.startMs
+            val end = if (line.gap) line.endMs else line.untilMs
+            if (end > atMs && end < next) next = end
+            if (line.gap && atMs in line.startMs until line.endMs) return 32L
+        }
+        return if (next == Long.MAX_VALUE) PLAYER_LYRIC_POLL_MS else (next - atMs).coerceIn(16L, PLAYER_LYRIC_POLL_MS)
+    }
 }
 
 /**
@@ -150,20 +163,24 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
         repository.observe(track) { provider.lyricsFor(track.mediaId.removePrefix("yt:"), track.durationMs) }
             .collect { document = it.document }
     }
+    // 5.4.2: prepared when the lyrics arrive; wake up right on the next lyric/gap boundary instead of waiting a blind 250 ms.
+    val prepared = remember(document) { PlayerLyrics.of(document) }
+    val displayLeadMs = if (state.playing) lyricDisplayLeadMs(LocalUiRefreshRate.current) else 0L
     var position by remember(state.mediaId) { mutableLongStateOf(playback.currentPositionMs()) }
-    LaunchedEffect(visible, state.mediaId, state.playing) {
+    LaunchedEffect(visible, state.mediaId, state.playing, prepared, displayLeadMs) {
         if (!visible) return@LaunchedEffect
         position = playback.currentPositionMs()
         if (state.playing) {
-            while (visible && state.playing) { delay(PLAYER_LYRIC_POLL_MS); position = playback.currentPositionMs() }
+            while (visible && state.playing) {
+                val waitMs = prepared?.nextBoundaryDelayMs(position + DEFAULT_LYRICS_OFFSET_MS + displayLeadMs) ?: PLAYER_LYRIC_POLL_MS
+                delay(waitMs)
+                position = playback.currentPositionMs()
+            }
         } else {
             snapshotFlow { playback.positionMs }.collect { position = playback.currentPositionMs() }
         }
     }
-    // 5.4.2: prepared when the lyrics arrive; the row is worked out from the 250 ms position, but what shows it is
-    // composed again only when the row itself changes.
-    val prepared = remember(document) { PlayerLyrics.of(document) }
-    val row by remember(prepared, visible) { derivedStateOf { if (visible) prepared?.rowAt(position + DEFAULT_LYRICS_OFFSET_MS) else null } }
+    val row by remember(prepared, visible, displayLeadMs) { derivedStateOf { if (visible) prepared?.rowAt(position + DEFAULT_LYRICS_OFFSET_MS + displayLeadMs) else null } }
     val motion = LocalMotionPolicy.current
     // A word-synced line follows the music each frame while it is shown; only its drawing reads the time.
     val parts = (row as? PlayerLyricRow.Line)?.takeUnless { it.past }?.parts.orEmpty()
@@ -190,7 +207,7 @@ internal fun PlayerLyricLine(playback: PlaybackGateway, provider: YouTubeMusicPr
                     is PlayerLyricRow.Line -> if (current.parts.isEmpty() || current.past) Text(current.text,
                         color = White.copy(alpha = if (current.past) .55f else .92f),
                         fontSize = RiffPlayer.lyricLine, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    else SweptLyricLine(current.text, current.parts) { now + DEFAULT_LYRICS_OFFSET_MS }
+                    else SweptLyricLine(current.text, current.parts) { now + DEFAULT_LYRICS_OFFSET_MS + displayLeadMs }
                     is PlayerLyricRow.Gap -> Canvas(Modifier.width(RiffPlayer.lyricDot * (LYRIC_GAP_DOTS * 2 - 1)).heightIn(min = RiffPlayer.lyricDot)) {
                         val radius = RiffPlayer.lyricDot.toPx() / 2f
                         repeat(LYRIC_GAP_DOTS) { dot ->

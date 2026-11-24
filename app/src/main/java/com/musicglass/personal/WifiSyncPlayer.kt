@@ -28,19 +28,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.RemoteCommand
+import com.musicglass.sync.RemotePositionSmoother
 import kotlinx.coroutines.delay
-import kotlin.math.abs
 
 internal fun NowPlaying.toggleCommand() = if (playing) RemoteCommand.Pause else RemoteCommand.Play
 
 /** The presentation consumes the same playback interface as the local player and lyrics. */
-internal class LaptopPlayer(private val link: WifiSyncLink, private val local: PlaybackGateway) : PlaybackGateway by local {
-    private data class PendingSeek(val song: String, val position: Long, val sentAt: Long)
+internal class LaptopPlayer(private val link: WifiSyncLink, private val local: PlaybackGateway,
+    private val allowProjected: Boolean = false) : PlaybackGateway by local {
+    private data class PendingSeek(val song: String, val position: Long, val sentAtNanos: Long)
 
-    var wallNow by mutableLongStateOf(System.currentTimeMillis())
+    var nowNanos by mutableLongStateOf(System.nanoTime())
     private var seek by mutableStateOf<PendingSeek?>(null)
-    private val now get() = link.handler.laptopPlaying.takeIf { link.controllingLaptop }
-    private fun send(command: RemoteCommand) { if (now != null) link.remote(command) }
+    private val smoother = RemotePositionSmoother()
+    private val now get() = link.handler.laptopPlaying.takeIf { link.controllingLaptop || (allowProjected && link.projectedLyrics) }
+    private fun send(command: RemoteCommand) { if (now != null && link.controllingLaptop) link.remote(command) }
 
     override val state: PlaybackUiState get() = now?.let {
         PlaybackUiState(ready = true, mediaId = "yt:" + it.songId, source = "YouTube Music",
@@ -49,18 +51,31 @@ internal class LaptopPlayer(private val link: WifiSyncLink, private val local: P
             shuffle = it.shuffle, repeat = playerRepeat(it.repeat), sleepDeadlineMs = local.state.sleepDeadlineMs)
     } ?: PlaybackUiState()
 
-    override val positionMs: Long get() = remotePosition(wallNow)
-
-    private fun remotePosition(wallNow: Long): Long {
+    override val positionMs: Long get() {
         val playing = now ?: return 0L
-        val live = playing.positionAt(wallNow)
-        val pending = seek?.takeIf { it.song == playing.songId && wallNow - it.sentAt < 2_000 } ?: return live
-        val elapsed = if (playing.playing) (wallNow - pending.sentAt).coerceAtLeast(0) else 0L
-        val optimistic = (pending.position + elapsed).coerceAtMost(playing.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
-        return if (abs(live - optimistic) < 500) live else optimistic
+        val pending = seek
+        return RemotePositionSmoother.targetPositionMs(
+            now = playing,
+            receivedAtNanos = link.handler.laptopPlayingReceivedAtNanos,
+            nowNanos = nowNanos,
+            pendingSeekSongId = pending?.song,
+            pendingSeekPosMs = pending?.position ?: 0L,
+            pendingSeekAtNanos = pending?.sentAtNanos ?: 0L,
+        )
     }
 
-    override fun currentPositionMs() = remotePosition(System.currentTimeMillis())
+    override fun currentPositionMs(): Long {
+        val playing = now ?: return 0L
+        val pending = seek
+        return smoother.sampleMs(
+            now = playing,
+            receivedAtNanos = link.handler.laptopPlayingReceivedAtNanos,
+            nowNanos = System.nanoTime(),
+            pendingSeekSongId = pending?.song,
+            pendingSeekPosMs = pending?.position ?: 0L,
+            pendingSeekAtNanos = pending?.sentAtNanos ?: 0L,
+        )
+    }
     override val bufferedMs: Long get() = 0
     override fun toggle() { now?.let { send(it.toggleCommand()) } }
     override fun resume() = send(RemoteCommand.Play)
@@ -71,10 +86,11 @@ internal class LaptopPlayer(private val link: WifiSyncLink, private val local: P
     override fun toggleShuffle() = send(RemoteCommand.ToggleShuffle)
     override fun cycleRepeat() = send(RemoteCommand.CycleRepeat)
     override fun seekTo(positionMs: Long) {
+        if (!link.controllingLaptop) return
         val playing = now ?: return
         val target = positionMs.coerceIn(0, playing.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
-        wallNow = System.currentTimeMillis()
-        seek = PendingSeek(playing.songId, target, wallNow)
+        nowNanos = System.nanoTime()
+        seek = PendingSeek(playing.songId, target, nowNanos)
         send(RemoteCommand.Seek(target))
     }
 
@@ -82,7 +98,7 @@ internal class LaptopPlayer(private val link: WifiSyncLink, private val local: P
     override fun setSleepTimer(minutes: Int) = local.setSleepTimer(minutes)
     override fun setSleepTimerSongs(songs: Int) = Unit
 
-    val lastSeekAt get() = seek?.sentAt ?: 0L
+    val lastSeekAtNanos get() = seek?.sentAtNanos ?: 0L
 }
 
 @Composable
@@ -91,16 +107,32 @@ internal fun rememberPlayerOutput(local: PlaybackGateway): PlaybackGateway {
         ?: return local
     val remote = remember(link, local) { LaptopPlayer(link, local) }
     val playing = link.handler.laptopPlaying?.playing == true
-    val lastSeekAt = remote.lastSeekAt
+    val lastSeekAtNanos = remote.lastSeekAtNanos
     // Tick while playing or until a paused seek has time to settle.
-    LaunchedEffect(remote, playing, lastSeekAt) {
+    LaunchedEffect(remote, playing, lastSeekAtNanos) {
         do {
-            remote.wallNow = System.currentTimeMillis()
-            if (!playing && remote.wallNow - lastSeekAt >= 2_000) break
+            remote.nowNanos = System.nanoTime()
+            if (!playing && remote.nowNanos - lastSeekAtNanos >= 2_000_000_000L) break
             delay(200)
         } while (true)
     }
     return remote
+}
+
+@Composable
+internal fun rememberProjectedLyricsOutput(playerOutput: PlaybackGateway, local: PlaybackGateway): PlaybackGateway {
+    val link = wifiSyncLink?.takeIf { it.projectedLyrics && !it.controllingLaptop && it.connected != null && it.handler.laptopPlaying != null }
+        ?: return playerOutput
+    val projected = remember(link, local) { LaptopPlayer(link, local, allowProjected = true) }
+    val playing = link.handler.laptopPlaying?.playing == true
+    LaunchedEffect(projected, playing) {
+        while (true) {
+            projected.nowNanos = System.nanoTime()
+            if (!playing) break
+            delay(200)
+        }
+    }
+    return projected
 }
 
 @Composable
@@ -116,7 +148,7 @@ internal fun LinkedLaptopBanner(local: PlaybackGateway, onOpen: () -> Unit) {
             onOpen()
         }).padding(vertical = RiffShell.linkedPlaybackVerticalPadding), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
-            CatalogArtwork(now.artworkUrl, now.songId, Modifier.size(RiffShell.linkedPlaybackArtwork)
+            CatalogArtwork(now.artworkUrl.ifBlank { null }, "yt:${now.songId}", Modifier.size(RiffShell.linkedPlaybackArtwork)
                 .clip(RoundedCornerShape(RiffShell.linkedPlaybackArtworkCorner)))
             Column(Modifier.weight(1f)) {
                 Text(string(R.string.wifi_sync_continued_on, laptop.name), color = Pink, style = RiffText.subtitle,

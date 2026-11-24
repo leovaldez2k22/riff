@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -31,8 +30,8 @@ import kotlin.math.sin
 
 /**
  * Feature 32: an instrumental stretch, counted out by three dots that light one after another as it passes, the
- * way Apple Music and BitChord show it. The row opens when the stretch starts and closes when singing returns, so
- * a break that is not playing takes no room between the verses. The fill is read in the draw phase from
+ * way Apple Music and BitChord show it. The row keeps a steady height so fading out at the end of a break never
+ * collapses layout above the incoming lyric line or fights auto-scroll. The fill is read in the draw phase from
  * [position], so a running break redraws three circles, never the list.
  */
 @Composable
@@ -48,12 +47,12 @@ internal fun LyricGapRow(line: LyricLine, active: Boolean, position: () -> Long,
     val lit by remember(line) { derivedStateOf { (progress() * LYRIC_GAP_DOTS).toInt().coerceIn(0, LYRIC_GAP_DOTS) } }
     val label = string(R.string.instrumental)
     val state = string(R.string.x_of_x, lit.coerceAtLeast(1), LYRIC_GAP_DOTS)
-    Box(modifier.fillMaxWidth().height((RiffLyrics.gapRow + RiffLyrics.gapRowBelow) * open).clipToBounds(),
+    Box(modifier.fillMaxWidth().height(RiffLyrics.gapRow),
         contentAlignment = Alignment.CenterStart) {
         Box(Modifier.width(RiffLyrics.gapDot * LYRIC_GAP_DOTS + RiffLyrics.gapDotSpace * (LYRIC_GAP_DOTS - 1))
             .height(RiffLyrics.gapDot)
-            .then(if (onSeek != null) Modifier.clickable(onClick = hapticClick(onSeek)) else Modifier)
-            .semantics { contentDescription = label; stateDescription = state }
+            .then(if (active && onSeek != null) Modifier.clickable(onClick = hapticClick(onSeek)) else Modifier)
+            .then(if (active) Modifier.semantics { contentDescription = label; stateDescription = state } else Modifier)
             .graphicsLayer {
                 val untilEnd = line.endMs - position()
                 val leaving = (untilEnd.toFloat() / RiffLyrics.gapExitMs.coerceAtLeast(1L)).coerceIn(0f, 1f)

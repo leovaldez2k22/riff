@@ -1487,4 +1487,9 @@
     <string name="wifi_sync_remote_search_failed">Search failed. Try again.</string>
     <string name="wifi_sync_remote_added_song">Added %1$s to %2$s\'s queue</string>
     <string name="wifi_sync_remote_playing_now">Playing now</string>
+    <string name="wifi_sync_device_bridge">Device bridge</string>
+    <string name="wifi_sync_slide_to_move">Slide to move to %1$s</string>
+    <string name="wifi_sync_slide_to_pull">Slide to pull to this phone</string>
+    <string name="wifi_sync_project_lyrics">Project lyrics</string>
+    <string name="wifi_sync_projecting_lyrics">Projecting lyrics to %1$s</string>
 </resources>

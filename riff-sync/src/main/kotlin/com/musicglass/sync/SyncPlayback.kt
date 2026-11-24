@@ -35,6 +35,19 @@ data class NowPlaying(val songId: String, val title: String, val artist: String,
     /** Where the song is [now], counting the time since it was sent while it plays. */
     fun positionAt(now: Long) = if (playing) (positionMs + (now - sentAt).coerceAtLeast(0)).coerceAtMost(durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE) else positionMs
 
+    /**
+     * Where the song is at receiver monotonic time [nowNanos], anchored to when this snapshot arrived
+     * ([receivedAtNanos]). Avoids comparing sender and receiver wall clocks so cross-device clock skew
+     * never shifts lyrics or progress bars. Falls back to [positionAt] only if [receivedAtNanos] <= 0.
+     */
+    fun positionAtNanos(receivedAtNanos: Long, nowNanos: Long, wallNowMs: Long = System.currentTimeMillis()): Long {
+        if (!playing) return positionMs.coerceAtLeast(0L)
+        if (receivedAtNanos <= 0L) return positionAt(wallNowMs)
+        val elapsedMs = (nowNanos - receivedAtNanos).coerceAtLeast(0L) / 1_000_000L
+        val raw = (positionMs + elapsedMs).coerceAtLeast(0L)
+        return if (durationMs > 0L) raw.coerceAtMost(durationMs) else raw
+    }
+
     fun toMessage() = SyncMessage.of("now_playing", "song" to songId, "title" to title, "artist" to artist, "artwork" to artworkUrl,
         "position" to positionMs, "duration" to durationMs, "playing" to playing, "at" to sentAt,
         "shuffle" to shuffle, "repeat" to repeat, "volume" to volume.toString())
@@ -57,6 +70,8 @@ sealed class RemoteCommand(val name: String, private val messageType: String = "
     }
     object ToggleShuffle : RemoteCommand("toggle_shuffle", "remote_output")
     object CycleRepeat : RemoteCommand("cycle_repeat", "remote_output")
+    /** Opens live synced lyrics for the sender's current song on the receiver without pausing or transferring control. */
+    object ProjectLyrics : RemoteCommand("project_lyrics", "project_lyrics")
 
     object Play : RemoteCommand("play")
     object Pause : RemoteCommand("pause")
@@ -91,6 +106,7 @@ sealed class RemoteCommand(val name: String, private val messageType: String = "
             "request_handoff" -> RequestHandoff
             "toggle_shuffle" -> ToggleShuffle
             "cycle_repeat" -> CycleRepeat
+            "project_lyrics" -> ProjectLyrics
             "set_volume" -> SetVolume(m.text("volume").toFloatOrNull()?.takeIf { it in 0f..1f }
                 ?: throw SyncFailure.BadMessage("remote volume outside 0..1"))
             "play_on" -> PlayOn(SyncCodec.songs(m.bytes("songs")).also { if (it.isEmpty()) throw SyncFailure.BadMessage("play_on without songs") })
@@ -126,3 +142,121 @@ fun backupsToKeep(days: Collection<LocalDate>, today: LocalDate): Set<LocalDate>
 }
 
 internal fun SyncMessage.long(name: String): Long = text(name).toLongOrNull() ?: throw SyncFailure.BadMessage("$type with a bad $name")
+
+/**
+ * Smooths small LAN arrival jitter (< 250 ms) between periodic [NowPlaying] heartbeats by slewing
+ * monotonically at ±5% playback rate (0.95x–1.05x), while snapping immediately on seeks, track
+ * changes, pause/resume, or jumps >= 250 ms. Keeps nanosecond precision so high-refresh displays
+ * (90/120/144 Hz) never accumulate integer-millisecond truncation drift.
+ */
+class RemotePositionSmoother {
+    private var lastSongId: String? = null
+    private var lastPlaying = false
+    private var lastSeekStamp = 0L
+    private var lastNowNanos = 0L
+    private var smoothedNanos = 0L
+
+    fun reset() {
+        lastSongId = null
+        lastPlaying = false
+        lastSeekStamp = 0L
+        lastNowNanos = 0L
+        smoothedNanos = 0L
+    }
+
+    fun sampleMs(
+        now: NowPlaying,
+        receivedAtNanos: Long,
+        nowNanos: Long,
+        pendingSeekSongId: String? = null,
+        pendingSeekPosMs: Long = 0L,
+        pendingSeekAtNanos: Long = 0L,
+        wallNowMs: Long = System.currentTimeMillis(),
+    ): Long {
+        val targetNanos = targetPositionNanos(
+            now = now,
+            receivedAtNanos = receivedAtNanos,
+            nowNanos = nowNanos,
+            pendingSeekSongId = pendingSeekSongId,
+            pendingSeekPosMs = pendingSeekPosMs,
+            pendingSeekAtNanos = pendingSeekAtNanos,
+            wallNowMs = wallNowMs,
+        )
+        val seekChanged = pendingSeekAtNanos != lastSeekStamp
+        val snap = !now.playing || !lastPlaying || lastSongId != now.songId || seekChanged || lastNowNanos == 0L || nowNanos < lastNowNanos
+        val resultNanos = if (snap) {
+            targetNanos
+        } else {
+            val dtNanos = (nowNanos - lastNowNanos).coerceIn(0L, MAX_FRAME_STEP_NANOS)
+            val predictedNanos = smoothedNanos + dtNanos
+            val errorNanos = targetNanos - predictedNanos
+            if (kotlin.math.abs(errorNanos) >= SNAP_THRESHOLD_NANOS) {
+                targetNanos
+            } else {
+                val maxCorrection = dtNanos / SLEW_DIVISOR
+                predictedNanos + errorNanos.coerceIn(-maxCorrection, maxCorrection)
+            }
+        }
+        val maxNanos = now.durationMs.takeIf { it > 0L }?.let { it * 1_000_000L } ?: Long.MAX_VALUE
+        val clampedNanos = resultNanos.coerceIn(0L, maxNanos)
+        lastSongId = now.songId
+        lastPlaying = now.playing
+        lastSeekStamp = pendingSeekAtNanos
+        lastNowNanos = nowNanos
+        smoothedNanos = clampedNanos
+        return clampedNanos / 1_000_000L
+    }
+
+    companion object {
+        private const val SEEK_HOLD_NANOS = 2_000_000_000L
+        private const val SEEK_SETTLE_NANOS = 500_000_000L
+        private const val SNAP_THRESHOLD_NANOS = 250_000_000L
+        private const val MAX_FRAME_STEP_NANOS = 250_000_000L
+        private const val SLEW_DIVISOR = 20L // ±5% rate adjustment, always monotonic forward
+
+        fun targetPositionNanos(
+            now: NowPlaying,
+            receivedAtNanos: Long,
+            nowNanos: Long,
+            pendingSeekSongId: String? = null,
+            pendingSeekPosMs: Long = 0L,
+            pendingSeekAtNanos: Long = 0L,
+            wallNowMs: Long = System.currentTimeMillis(),
+        ): Long {
+            val maxNanos = now.durationMs.takeIf { it > 0L }?.let { it * 1_000_000L } ?: Long.MAX_VALUE
+            val liveNanos = if (!now.playing) {
+                now.positionMs.coerceAtLeast(0L) * 1_000_000L
+            } else if (receivedAtNanos > 0L) {
+                (now.positionMs.coerceAtLeast(0L) * 1_000_000L + (nowNanos - receivedAtNanos).coerceAtLeast(0L))
+                    .coerceAtMost(maxNanos)
+            } else {
+                now.positionAt(wallNowMs).coerceAtLeast(0L) * 1_000_000L
+            }
+            val ageNanos = (nowNanos - pendingSeekAtNanos).coerceAtLeast(0L)
+            if (pendingSeekSongId != now.songId || pendingSeekAtNanos <= 0L || ageNanos >= SEEK_HOLD_NANOS) {
+                return liveNanos
+            }
+            val optimisticNanos = (pendingSeekPosMs.coerceAtLeast(0L) * 1_000_000L + if (now.playing) ageNanos else 0L)
+                .coerceAtMost(maxNanos)
+            return if (kotlin.math.abs(liveNanos - optimisticNanos) < SEEK_SETTLE_NANOS) liveNanos else optimisticNanos
+        }
+
+        fun targetPositionMs(
+            now: NowPlaying,
+            receivedAtNanos: Long,
+            nowNanos: Long,
+            pendingSeekSongId: String? = null,
+            pendingSeekPosMs: Long = 0L,
+            pendingSeekAtNanos: Long = 0L,
+            wallNowMs: Long = System.currentTimeMillis(),
+        ): Long = targetPositionNanos(
+            now = now,
+            receivedAtNanos = receivedAtNanos,
+            nowNanos = nowNanos,
+            pendingSeekSongId = pendingSeekSongId,
+            pendingSeekPosMs = pendingSeekPosMs,
+            pendingSeekAtNanos = pendingSeekAtNanos,
+            wallNowMs = wallNowMs,
+        ) / 1_000_000L
+    }
+}

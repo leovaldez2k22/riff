@@ -151,6 +151,13 @@ internal fun riffAudioRenderers(context: android.content.Context, processor: Vol
                 .setAudioProcessors(arrayOf(*before, processor, *after.toTypedArray()))
                 .setEnableFloatOutput(false)
                 .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                .setAudioTrackBufferSizeProvider(
+                    androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider.Builder()
+                        .setMinPcmBufferDurationUs(80_000)
+                        .setTargetPcmBufferDurationUs(100_000)
+                        .setMaxPcmBufferDurationUs(150_000)
+                        .build()
+                )
                 .apply { provider?.let(::setAudioTrackProvider) }.build()
     }
 

@@ -40,7 +40,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 
-internal const val DEFAULT_LYRICS_OFFSET_MS = 200L
+internal const val DEFAULT_LYRICS_OFFSET_MS = 0L
 
 /**
  * Q18-056: a frame drawn from the position read now reaches the screen about two refreshes later (the frame being
