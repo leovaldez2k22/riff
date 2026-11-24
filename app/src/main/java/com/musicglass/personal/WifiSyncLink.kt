@@ -128,11 +128,28 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     }
     @Volatile private var session: SyncSession? = null
     @Volatile private var watchingQueue = false
+    /** Phase 7: reverse touch remote (laptop edits phone's queue); off by default until desktop Task 15.10 cross-check. */
+    @Volatile var reverseTouchRemoteEnabled: Boolean = false
     private val nextEditId = AtomicLong(0)
     private var data: PhoneSyncStore? = null
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
+    private fun <T> onMainSync(fallback: T, block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var result: T = fallback
+        main.post { try { result = block() } finally { latch.countDown() } }
+        return if (latch.await(1_500, java.util.concurrent.TimeUnit.MILLISECONDS)) result else fallback
+    }
+    internal val phoneQueueServer = PhoneQueueServer(
+        playback = { playback },
+        sendSnapshot = { snap -> send { it.sendQueue(snap) } },
+        runSync = { block -> onMainSync(QueueEditResult("", QueueEditResult.Status.REFUSED, -1L), block) },
+        enabled = { reverseTouchRemoteEnabled },
+        blendLocked = { st, pos -> isBlendLockedForQueueEdit(st, pos, CrossfadeSettings.get(context).enabled) },
+        scheduleFlush = { delayMs, action -> main.postDelayed(action, delayMs) },
+    )
     val handler = PhoneSyncHandler({ playback }, { main.post(it) }, { connected?.name.orEmpty() }, onNotice,
         onBackground = onBackground, onSleepTimer = { sleepEndsAt = it },
         onSyncedRecords = { applied ->
@@ -158,6 +175,8 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
                 }
             }
         },
+        onQueueWatchCallback = { on -> phoneQueueServer.onQueueWatch(on) },
+        onQueueEditCallback = { edit -> phoneQueueServer.onQueueEdit(edit) },
         onRequestHandoff = { handOff() },
         onSetVolume = ::setLocalVolume,
         onStartLocal = { controlLaptop(false) },
@@ -195,7 +214,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             session = s
             main.post {
                 if (session !== s) return@post
-                remoteQueue.reset()
+                remoteQueue.reset(); phoneQueueServer.reset()
                 connected = laptop.copy(name = name)
                 lastSent = null
                 lastPlaying = playback.state.playing
@@ -203,7 +222,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             }
             Thread({
                 s.run()
-                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); clearProjectedLyrics(); remoteQueue.reset() } }
+                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); clearProjectedLyrics(); remoteQueue.reset(); phoneQueueServer.reset() } }
             }, "riff-wifi-session").apply { isDaemon = true }.start()
             // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
             // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
@@ -216,7 +235,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     }
 
     fun close() {
-        val s = session; session = null; watchingQueue = false
+        val s = session; session = null; watchingQueue = false; phoneQueueServer.reset()
         onMain { incomingHandoff?.cancel(); connected = null; controlLaptop(false); clearProjectedLyrics(); remoteQueue.reset() }
         if (s != null) io.execute { s.close() }
     }
@@ -314,6 +333,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             lastSent = playing
             send { it.nowPlaying(playing) }
         }
+        phoneQueueServer.onStateChanged(state)
     }
 
     fun shutdown() { close(); mainScope.cancel(); io.shutdown() }

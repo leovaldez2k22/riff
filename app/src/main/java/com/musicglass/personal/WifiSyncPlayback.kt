@@ -11,6 +11,7 @@ import com.musicglass.sync.FrameLink
 import com.musicglass.sync.HandoffState
 import com.musicglass.sync.NowPlaying
 import com.musicglass.sync.PhoneSync
+import com.musicglass.sync.QueueEdit
 import com.musicglass.sync.QueueEditResult
 import com.musicglass.sync.QueueSnapshot
 import com.musicglass.sync.RemoteCommand
@@ -36,6 +37,8 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val onQueueSnapshot: (QueueSnapshot) -> Unit = {},
     private val onQueueUnavailableCallback: () -> Unit = {},
     private val onQueueEditResultCallback: (QueueEditResult) -> Unit = {},
+    private val onQueueWatchCallback: (Boolean) -> Boolean = { false },
+    private val onQueueEditCallback: (QueueEdit) -> QueueEditResult = { QueueEditResult.off(it) },
     private val onRequestHandoff: () -> Unit = {},
     private val onSetVolume: (Float) -> Unit = {},
     private val onStartLocal: () -> Unit = {},
@@ -128,9 +131,13 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     // Owner, 24 November 2026: phone and laptop can play independently; only explicit handoff pauses the other device.
     override fun onOtherPlaying() = Unit
 
+    override fun onQueueWatch(on: Boolean): Boolean = onQueueWatchCallback(on)
+
     override fun onQueue(snapshot: QueueSnapshot) { onQueueSnapshot(snapshot) }
 
     override fun onQueueUnavailable() { onQueueUnavailableCallback() }
+
+    override fun onQueueEdit(edit: QueueEdit): QueueEditResult = onQueueEditCallback(edit)
 
     override fun onQueueEditResult(result: QueueEditResult) { onQueueEditResultCallback(result) }
 
