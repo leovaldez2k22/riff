@@ -37,7 +37,7 @@ class ShellLookDeviceTest {
     private val shots = ArrayList<String>()
     private val misses = ArrayList<String>()
     private val backgrounds = listOf("glow", "wash", "nightshade", "glacier")
-    private val sections = listOf("sound", "look", "lyrics", "downloads", "library", "about")
+    private val sections = listOf("sound", "playback", "devices", "look", "lyrics", "downloads", "library", "about")
 
     private fun shell(command: String): String {
         val pfd = instrumentation.uiAutomation.executeShellCommand(command)

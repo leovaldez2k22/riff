@@ -21,7 +21,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 
 private const val RIBBONS = "M27,49 C37,57 43,41 51,34 C61,25 71,30 78,41 C66,34 61,43 53,51 C43,61 34,60 27,49 Z " +
     "M29,64 C41,73 47,59 55,52 C66,41 76,46 81,56 C68,49 64,63 56,70 C46,80 36,76 29,64 Z"
@@ -76,13 +79,24 @@ private tailrec fun Context.activity(): Activity? = when (this) { is Activity ->
     }
 }
 
-/** Feature 21 (Riff+): the tile on Look and feel that opens Appearance. */
+/** Feature 21 (Riff+) & Phase S: the tile on Look and feel that previews the current icon and colour and opens Appearance. */
 @Composable internal fun AppearanceTile(model: ShellModel) {
     val context = LocalContext.current
     val choice = remember(RiffAccent.ui) { Appearance.choice(context) }
-    BentoLink(string(R.string.appearance), Icons.Rounded.Palette, "settings_appearance", Modifier.fillMaxWidth(),
-        value = string(R.string.appearance_value, string(choice.style.label), string(choice.accent.label))) {
-        model.push(Route.Settings(SettingsSection.Appearance))
+    val swatch = Color(choice.accent.ui)
+    BentoTile(Modifier.fillMaxWidth(), lit = true, tint = swatch, tag = "settings_appearance",
+        onClick = { model.push(Route.Settings(SettingsSection.Appearance)) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.rowGap)) {
+            LauncherIconPreview(choice.style, choice.accent, Modifier.size(44.dp).testTag("settings_appearance_icon"))
+            Column(Modifier.weight(1f)) {
+                BentoTitle(string(R.string.appearance))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(swatch))
+                    BentoHelp(string(R.string.appearance_value, string(choice.style.label), string(choice.accent.label)))
+                }
+            }
+            Icon(Icons.Rounded.ChevronRight, null, tint = Muted)
+        }
     }
 }
 

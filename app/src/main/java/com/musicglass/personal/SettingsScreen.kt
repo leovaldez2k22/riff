@@ -68,12 +68,26 @@ import kotlinx.coroutines.withContext
     var query by rememberSaveable {mutableStateOf("")}
     val mood=activeMood(builtInMoods+moods.kept,currentMoodValues(crossfade,audio,dataSaver),moods.chosen)
     val automix=crossfade.enabled && (!Edition.plus || crossfade.mode==BlendMode.Automix)
+    val wifiStore = remember(context) { WifiSyncStore.get(context) }
+    val wifiConnected = wifiSyncLink?.connected
+    val wifiCount = remember(wifiConnected) { if (wifiSyncShown) wifiStore.laptops().size else 0 }
+    val soundSummary = if (audio.enabled) string(R.string.summary_boost_x, audio.percent)
+        else string(if (equalizerOn) R.string.settings_eq_on else R.string.summary_no_boost)
+    val playbackSummary = if (!crossfade.enabled) string(R.string.summary_no_crossfade) else when (crossfade.mode) {
+        BlendMode.Crossfade -> string(R.string.summary_crossfade_x, crossfade.seconds)
+        BlendMode.Smart -> string(R.string.smart_crossfade)
+        else -> string(R.string.blend_automix_short)
+    }
+    val devicesSummary = when {
+        wifiSyncShown && wifiConnected != null -> string(R.string.summary_device_linked, wifiConnected.name)
+        wifiSyncShown && wifiCount > 0 -> string(R.string.summary_devices_paired, wifiCount)
+        audio.bluetoothResume -> string(R.string.summary_bluetooth_resume_on)
+        else -> string(R.string.summary_bluetooth_resume_off)
+    }
     val tiles=listOf(
-        SettingsTile(SettingsSection.Sound,"sound",R.string.settings_sound,Icons.Rounded.GraphicEq,Pink,R.string.settings_keywords_sound,
-            listOf(if(!crossfade.enabled) string(R.string.summary_no_crossfade) else when(crossfade.mode) {
-                BlendMode.Crossfade->string(R.string.summary_crossfade_x,crossfade.seconds); BlendMode.Smart->string(R.string.smart_crossfade)
-                else->string(R.string.blend_automix_short)},
-                if(audio.enabled) string(R.string.summary_boost_x,audio.percent) else string(if(equalizerOn) R.string.settings_eq_on else R.string.summary_no_boost)).joinToString(" · ")),
+        SettingsTile(SettingsSection.Sound,"sound",R.string.settings_sound,Icons.Rounded.GraphicEq,Pink,R.string.settings_keywords_sound,soundSummary),
+        SettingsTile(SettingsSection.Playback,"playback",R.string.settings_playback,Icons.Rounded.ShuffleOn,Lavender,R.string.settings_keywords_playback,playbackSummary),
+        SettingsTile(SettingsSection.Devices,"devices",R.string.settings_devices,Icons.Rounded.Devices,Sky,R.string.settings_keywords_devices,devicesSummary),
         SettingsTile(SettingsSection.Look,"look",R.string.settings_look_and_feel,Icons.Rounded.Opacity,Lavender,R.string.settings_keywords_look,
             string(R.string.summary_glass_x,(preferences.glassIntensity*100).toInt())),
         SettingsTile(SettingsSection.Lyrics,"lyrics",R.string.settings_lyrics,Icons.Rounded.Lyrics,Mint,R.string.settings_keywords_lyrics,

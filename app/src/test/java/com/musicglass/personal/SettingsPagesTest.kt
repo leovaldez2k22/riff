@@ -32,7 +32,8 @@ class SettingsPagesTest {
     }
     @After fun close() { world?.close() }
 
-    private val sections = listOf("sound" to SettingsSection.Sound, "look" to SettingsSection.Look, "lyrics" to SettingsSection.Lyrics,
+    private val sections = listOf("sound" to SettingsSection.Sound, "playback" to SettingsSection.Playback,
+        "devices" to SettingsSection.Devices, "look" to SettingsSection.Look, "lyrics" to SettingsSection.Lyrics,
         "downloads" to SettingsSection.Downloads, "library" to SettingsSection.Library, "about" to SettingsSection.About,
         "moods" to SettingsSection.Moods)
 
@@ -82,12 +83,12 @@ class SettingsPagesTest {
         assertFalse(DataSaverSettings(context).enabled)
     }
 
-    @Test fun theSoundPageOffersOnlyTheEditionsBlendModesAndKeepsStoredAutomix() {
+    @Test fun thePlaybackPageOffersOnlyTheEditionsBlendModesAndKeepsStoredAutomix() {
         val prefs = context.getSharedPreferences(CROSSFADE_PREFS, Context.MODE_PRIVATE)
         prefs.edit().putString(BLEND_MODE_KEY, "automix").putBoolean("enabled", true).commit()
         CrossfadeSettings.get(context).reload()
         assertEquals("imported preference read before UI", if (Edition.plus) BlendMode.Automix else BlendMode.Smart, CrossfadeSettings.get(context).mode)
-        show(section = SettingsSection.Sound)
+        show(section = SettingsSection.Playback)
         scrollTo("settings_blend_smart")
         assertTrue(has("settings_blend_crossfade"))
         assertTrue(has("settings_blend_smart"))
@@ -99,25 +100,45 @@ class SettingsPagesTest {
     @Test fun automixSearchIsAvailableOnlyInPlus() {
         show()
         compose.onNodeWithTag("settings_search").performTextInput("automix"); settle()
-        compose.onNodeWithTag("settings_group_sound").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, Edition.plus))
+        compose.onNodeWithTag("settings_group_playback").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, Edition.plus))
         if (!Edition.plus) {
             compose.onNodeWithTag("settings_search").performTextReplacement("beat"); settle()
-            compose.onNodeWithTag("settings_group_sound").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, false))
+            compose.onNodeWithTag("settings_group_playback").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, false))
         }
     }
 
-    @Test fun searchingLeavesTheMatchingSectionsAndClears() {
+    @Test fun searchingFindsMovedSettingsByTheirOldWordsAndClears() {
         show()
         compose.onNodeWithTag("settings_search").performTextInput("crossfade"); compose.waitForIdle()
-        assertTrue(has("settings_group_sound"))
+        compose.onNodeWithTag("settings_group_playback").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, true))
+        compose.onNodeWithTag("settings_group_sound").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, false))
+        compose.onNodeWithTag("settings_search").performTextReplacement("laptop"); compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_devices").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, true))
+        compose.onNodeWithTag("settings_search").performTextReplacement("bluetooth"); compose.waitForIdle()
+        compose.onNodeWithTag("settings_group_devices").assert(SemanticsMatcher.expectValue(SettingsSearchMatch, true))
         compose.onNodeWithContentDescription(string(R.string.settings_search_clear)).performClick(); settle()
         compose.onNodeWithTag("settings_search").assertTextEquals("")
     }
 
-    @Test fun soundHoldsItsRowsAndTheBlendChoiceIsTheTabBarsPill() {
+    @Test fun soundPlaybackAndDevicesHoldOnlyTheirOwnSettings() {
+        // Sound keeps equalizer, normalize, and booster; moved Playback/Devices controls are absent.
         show(section = SettingsSection.Sound)
-        for (tag in listOf("settings_crossfade", "settings_volume_boost", if (Edition.plus) "settings_equalizer" else "settings_phone_equalizer", "settings_normalize_volume",
-            "settings_skip_end_silence", "settings_skip_all_silence", "settings_bluetooth_resume", "settings_pause_on_mute")) { scrollTo(tag); assertTrue(tag, has(tag)) }
+        for (tag in listOf("settings_volume_boost", if (Edition.plus) "settings_equalizer" else "settings_phone_equalizer", "settings_normalize_volume")) {
+            scrollTo(tag); assertTrue(tag, has(tag))
+        }
+        assertFalse(has("settings_crossfade"))
+        assertFalse(has("settings_skip_end_silence"))
+        assertFalse(has("settings_bluetooth_resume"))
+        assertFalse(has("settings_pause_on_mute"))
+    }
+
+    @Test fun playbackHoldsTransitionsSilenceAndPauseOnMute() {
+        show(section = SettingsSection.Playback)
+        for (tag in listOf("settings_crossfade", "settings_skip_end_silence", "settings_skip_all_silence", "settings_pause_on_mute")) {
+            scrollTo(tag); assertTrue(tag, has(tag))
+        }
+        assertFalse(has("settings_volume_boost"))
+        assertFalse(has("settings_bluetooth_resume"))
         val crossfade = CrossfadeSettings.get(context)
         scrollTo("settings_blend_smart")
         compose.onNodeWithTag("settings_blend_smart").performClick(); settle()
@@ -126,6 +147,24 @@ class SettingsPagesTest {
         assertFalse("the length is the plain crossfade's", has("settings_crossfade_length"))
         compose.onNodeWithTag("settings_blend_crossfade").performClick(); settle()
         scrollTo("settings_crossfade_length"); assertTrue(has("settings_crossfade_length"))
+    }
+
+    @Test fun devicesHoldsWifiSyncAndBluetoothResume() {
+        val model = ShellModel()
+        show(model, section = SettingsSection.Devices)
+        scrollTo("settings_bluetooth_resume"); assertTrue(has("settings_bluetooth_resume"))
+        assertEquals(wifiSyncShown, has("settings_wifi_sync"))
+        if (wifiSyncShown) {
+            scrollTo("settings_wifi_sync")
+            compose.onNodeWithTag("settings_wifi_sync").performClick(); settle()
+            assertEquals(Route.Settings(SettingsSection.WifiSync), model.screen.route)
+        }
+        // Preference key for Bluetooth resume is unchanged.
+        val audio = AudioBoostSettings(context)
+        val before = audio.bluetoothResume
+        scrollTo("settings_bluetooth_resume")
+        compose.onNodeWithTag("settings_bluetooth_resume").performClick(); settle()
+        assertEquals(!before, context.getSharedPreferences(AUDIO_BOOST_PREFS, Context.MODE_PRIVATE).getBoolean("bluetooth_resume", before))
     }
 
     @Test fun aRestoredEqualizerRouteShowsOnlyThisEditionsControls() {

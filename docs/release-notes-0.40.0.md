@@ -14,6 +14,8 @@ Sections are added as each part of 0.40.0 is done; the release adds the header, 
 
 ## The look (Kyant glass, Batch F, and misc M2)
 
+**Eight Settings sections.** Settings now groups controls into eight tiles in four even rows (Sound, Playback, Devices, Look & feel, Lyrics, Downloads & data, Library & privacy, and About), moving blends and silence skipping into Playback and Wi-Fi sync and Bluetooth resume into Devices.
+
 **Liquid glass.** Every glass surface now uses Kyant's Backdrop: switches and sliders are liquid glass, the bottom tabs' selection is a glass pill that bends the bar's edges, and menus, dialogs, sheets, the selection bar and notices are glass too. Edges keep a slight colour fringe, and bend and frost follow Look & feel. Heat and battery saver no longer turn the glass down.
 
 **Background.** Settings → Look & feel → Background: **Artwork wash** (the playing song's colours over the whole app), **Dark glow** (as before, and still the default) or **Gradient**, with nine to choose from. The names match Riff for Windows.

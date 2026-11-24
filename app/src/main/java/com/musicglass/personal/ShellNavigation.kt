@@ -17,8 +17,8 @@ internal enum class RootTab {
 internal enum class SettingsSection(val wire: String) {
     Main("settings"), PrivacyData("privacy_data"), NotInterested("not_interested"), EarlierData("earlier_data"),
     Diagnostics("diagnostics"), Equalizer("equalizer"), GlassGallery("glass_gallery"),
-    // Settings' sections, each a page of glass tiles opened from the opening page (owner, 30 Oct).
-    Sound("settings_sound"), Look("settings_look"), Lyrics("settings_lyrics"), Downloads("settings_downloads"),
+    // Settings' sections, each a page of glass tiles opened from the opening page (owner, 30 Oct; expanded to 8 in 0.40.0).
+    Sound("settings_sound"), Playback("settings_playback"), Devices("settings_devices"), Look("settings_look"), Lyrics("settings_lyrics"), Downloads("settings_downloads"),
     Library("settings_library"), About("settings_about"), Moods("settings_moods"),
     /** Feature 2 (0.30.0): ListenBrainz and Last.fm. */
     Scrobbling("scrobbling"),
@@ -31,7 +31,7 @@ internal enum class SettingsSection(val wire: String) {
     /** Touch remote (0.40.0, plan item 34): laptop now playing, queue view/edit, and local search to add. */
     WifiSyncRemote("wifi_sync_remote");
     /** One of the opening page's sections, as opposed to a screen of its own. */
-    val tile get() = this in setOf(Sound, Look, Lyrics, Downloads, Library, About, Moods)
+    val tile get() = this in setOf(Sound, Playback, Devices, Look, Lyrics, Downloads, Library, About, Moods)
 }
 
 /**

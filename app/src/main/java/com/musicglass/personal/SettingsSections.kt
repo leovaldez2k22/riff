@@ -63,6 +63,8 @@ internal val PinkInk = Color(0xFF4B1528)
 @Composable internal fun SettingsSectionScreen(model: ShellModel, section: SettingsSection, bottom: Dp, onNotice: (String) -> Unit) {
     when (section) {
         SettingsSection.Sound -> SoundSection(model, bottom)
+        SettingsSection.Playback -> PlaybackSection(model, bottom)
+        SettingsSection.Devices -> DevicesSection(model, bottom)
         SettingsSection.Look -> LookSection(model, bottom)
         SettingsSection.Lyrics -> LyricsSection(model, bottom)
         SettingsSection.Downloads -> DownloadsSection(model, bottom, onNotice)
