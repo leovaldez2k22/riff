@@ -57,6 +57,13 @@ internal class WifiSyncLog(context: Context, name: String? = "wifi_sync.db") : S
         try { var seq = nextSeq(d); records.forEach { put(d, it, seq++) }; d.setTransactionSuccessful() } finally { d.endTransaction() }
     }
 
+    /** One lock for the read, the decision and the write: two links to this phone cannot undo each other. */
+    @Synchronized override fun merge(incoming: List<SyncRecord>): List<SyncRecord> {
+        val winners = incoming.mapNotNull { mergeRecord(current(it.kind, it.account, it.id), it) }
+        if (winners.isNotEmpty()) apply(winners)
+        return winners
+    }
+
     @Synchronized override fun cursor(peer: String): Long =
         db.rawQuery("SELECT upto FROM cursors WHERE peer=?", arrayOf(peer)).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 

@@ -42,6 +42,7 @@ class SyncSessionTest {
     private open class Recorder : SyncPeerHandler {
         val events = LinkedBlockingQueue<Any>()
         override fun onSynced(applied: List<SyncRecord>) { events.put(applied) }
+        override fun onSyncUnavailable() { events.put("sync_unavailable") }
         override fun onSettingsCopied(values: Map<String, String>) { events.put(values) }
         override fun onHandoff(state: HandoffState): Boolean { events.put(state); return true }
         override fun onHandedOff() { events.put("handed_off") }
@@ -175,6 +176,79 @@ class SyncSessionTest {
         val gone = record(SyncKind.Playlist, "p1", 300, "a", deleted = true)
         assertEquals(gone, mergeRecord(tieLow, gone))
         assertNull("the same record twice changes nothing", mergeRecord(new, record(SyncKind.Playlist, "p1", 200, "laptop-1", "new")))
+    }
+
+    @Test fun `a peer with no store acknowledges nothing, so the same batch is offered again`() {
+        val phone = MemorySyncStore().apply { change(record(SyncKind.Playlist, "p1", 100, "phone-1", "phone's")) }
+        val linked = Linked(phone, null)
+        // The laptop has no store: it says so instead of acknowledging, and the phone keeps its cursor where it was.
+        assertEquals("sync_unavailable", linked.phoneEvents.next())
+        assertEquals(0L, phone.cursor("laptop-1"))
+        linked.close()
+    }
+
+    @Test fun `a batch larger than a frame is split by bytes, so a big playlist does not wedge sync`() {
+        val phone = MemorySyncStore().apply {
+            change(record(SyncKind.Playlist, "p1", 100, "phone-1", "x".repeat(700_000)))
+            change(record(SyncKind.Saved, "fav-1", 110, "phone-1", "fav"))
+            change(record(SyncKind.Search, "q1", 120, "phone-1", "query"))
+        }
+        val laptop = MemorySyncStore()
+        val linked = Linked(phone, laptop)
+        waitFor("all three arrive") { laptop.all().size == 3 }
+        waitFor("the laptop acknowledged everything") { phone.cursor("laptop-1") >= 3 }
+        linked.close()
+    }
+
+    @Test fun `a batch is measured in bytes as well as records`() {
+        val many = List(400) { record(SyncKind.History, "play-$it", it.toLong(), "phone-1", "x") }
+        assertTrue("four hundred plays fit one frame", changesFit(many))
+        val one = listOf(record(SyncKind.Playlist, "p1", 1, "phone-1", "x".repeat(SYNC_MAX_FRAME)))
+        assertFalse("one record over a frame does not", changesFit(one))
+        assertTrue(encodedRecordBytes(one.single()) > SYNC_MAX_FRAME)
+    }
+
+    @Test fun `two records stamped with the same time by the same device still converge on one`() {
+        val a = record(SyncKind.Playlist, "p1", 300, "same-device", "a-body")
+        val b = record(SyncKind.Playlist, "p1", 300, "same-device", "b-body")
+        assertEquals("exactly one side wins, and it wins on both", b, mergeRecord(a, b))
+        assertNull(mergeRecord(b, a))
+        assertTrue(b.bodyComesLaterThan(a))
+    }
+
+    private fun SyncRecord.bodyComesLaterThan(other: SyncRecord) = bodyComesLater(body, other.body)
+
+    @Test fun `merging is one store step, not a read here and a write there`() {
+        val phone = MemorySyncStore()
+        val laptop = MemorySyncStore()
+        val counting = CountingStore(laptop)
+        val linked = Linked(phone, counting)
+        phone.change(record(SyncKind.Saved, "fav-1", 100, "phone-1", "fav"))
+        linked.phone.push()
+        waitFor("the laptop took it") { laptop.current(SyncKind.Saved.key, "acc-1", "fav-1") != null }
+        assertTrue("the session merged through the store: ${counting.calls}", "merge" in counting.calls)
+        assertFalse("no read-then-write: ${counting.calls}", "current" in counting.calls || "apply" in counting.calls)
+        linked.close()
+    }
+
+    /** A store that records which of its methods the session called. */
+    private class CountingStore(private val inner: MemorySyncStore = MemorySyncStore()) : SyncStore by inner {
+        val calls = ConcurrentHashMap.newKeySet<String>()
+        override fun current(kind: String, account: String, id: String) = inner.current(kind, account, id).also { calls += "current" }
+        override fun apply(records: List<SyncRecord>) { calls += "apply"; inner.apply(records) }
+        override fun merge(incoming: List<SyncRecord>) = inner.merge(incoming).also { calls += "merge" }
+    }
+
+    @Test fun `concurrent merges into one store keep the newest record`() {
+        val store = MemorySyncStore()
+        val older = record(SyncKind.Playlist, "p1", 500, "phone-1", "old")
+        val newer = record(SyncKind.Playlist, "p1", 1_000, "laptop-1", "new")
+        val start = CountDownLatch(1)
+        val workers = listOf(older, newer).map { incoming ->
+            thread { start.await(); repeat(300) { store.merge(listOf(incoming)) } }
+        }
+        start.countDown(); workers.forEach { it.join(10_000) }
+        assertEquals("new", String(store.current(SyncKind.Playlist.key, "acc-1", "p1")!!.body))
     }
 
     @Test fun `the first sync merges both devices' data, nothing replaced, accounts kept apart`() {
