@@ -39,6 +39,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -180,11 +181,12 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     /** The shared sleep timer's end as last sent or taken (item 31), so a timer the laptop set is not sent back. */
     @Volatile var sleepEndsAt = 0L
 
-    /** Connects to [laptop] at the address it last answered on; blocking, so call on I/O. False when it is not reached. */
-    fun connect(laptop: PairedLaptop): Boolean {
+    /** Connects to [laptop] at [hostOverride]:[portOverride] or its saved address; blocking, so call on I/O. */
+    fun connect(laptop: PairedLaptop, hostOverride: String? = null, portOverride: Int? = null): Boolean {
         if (!store.canSync(laptop.id)) return false
         if (session?.open == true) return true
-        val host = laptop.host ?: return false; val port = laptop.port ?: return false
+        val host = hostOverride?.takeIf(String::isNotBlank) ?: laptop.host ?: return false
+        val port = portOverride?.takeIf { it in 1..65535 } ?: laptop.port ?: return false
         val peer = store.peer(laptop.id) ?: return false
         val link = runCatching { open(host, port) }.getOrNull() ?: return false
         return try {
@@ -196,7 +198,7 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
             main.post {
                 if (session !== s) return@post
                 remoteQueue.reset()
-                connected = laptop.copy(name = name)
+                connected = laptop.copy(name = name, host = host, port = port)
                 lastSent = null
                 lastPlaying = playback.state.playing
                 onPlayback(playback.state, force = true)
@@ -330,6 +332,46 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
 }.getOrDefault(false)
 
 /**
+ * Connects to [laptop] at its saved address first; when that fails on Wi-Fi (e.g. the laptop's LAN or hotspot IP
+ * changed), runs a short mDNS browse and retries at the freshly announced endpoint.
+ */
+internal suspend fun connectWithMdnsFallback(
+    laptop: PairedLaptop,
+    onWifi: Boolean,
+    tryConnect: suspend (String?, Int?) -> Boolean,
+    discover: suspend (PairedLaptop) -> FoundLaptop?,
+): Boolean {
+    if (tryConnect(null, null)) return true
+    if (!onWifi) return false
+    val found = discover(laptop) ?: return false
+    if (found.host.isBlank() || found.port !in 1..65535) return false
+    if (found.host == laptop.host && found.port == laptop.port) return false
+    return tryConnect(found.host, found.port)
+}
+
+/** Bounded mDNS browse for one paired [laptop]; stops discovery immediately on match or timeout. */
+internal suspend fun discoverLaptopViaMdns(
+    context: Context,
+    laptop: PairedLaptop,
+    timeoutMs: Long = 3_500L,
+): FoundLaptop? {
+    val result = CompletableDeferred<FoundLaptop?>()
+    val discovery = WifiSyncDiscovery(context) { found ->
+        val match = found.firstOrNull {
+            it.host.isNotBlank() && it.port in 1..65535 &&
+                (it.id == laptop.id || (it.id == null && it.name.equals(laptop.name, ignoreCase = true)))
+        }
+        if (match != null) result.complete(match)
+    }
+    return try {
+        val started = withContext(Dispatchers.Main.immediate) { discovery.start() }
+        if (!started) null else withTimeoutOrNull(timeoutMs) { result.await() }
+    } finally {
+        withContext(Dispatchers.Main.immediate) { discovery.stop() }
+    }
+}
+
+/**
  * Keeps the link while Riff is in front or playing (plan, "battery"): it connects to the most recently connected
  * paired laptop when Riff comes to the front or joins Wi-Fi, tries again every minute while it is not reached, sends
  * what changed each minute while linked, and closes when Riff goes to the back with nothing playing or sync is off.
@@ -394,7 +436,13 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
             var retryMs = 3_000L
             while (link.connected == null) {
                 val candidate = store.laptops().filter { it.syncEnabled }.maxByOrNull { it.connectedAt }
-                if (candidate != null && withContext(Dispatchers.IO) { link.connect(candidate) }) break
+                val linkedNow = candidate != null && connectWithMdnsFallback(
+                    laptop = candidate,
+                    onWifi = isOnWifi(context),
+                    tryConnect = { host, port -> withContext(Dispatchers.IO) { link.connect(candidate, host, port) } },
+                    discover = { discoverLaptopViaMdns(context, it) },
+                )
+                if (linkedNow) break
                 delay(retryMs)
                 retryMs = (retryMs * 2).coerceAtMost(30_000L)
             }
