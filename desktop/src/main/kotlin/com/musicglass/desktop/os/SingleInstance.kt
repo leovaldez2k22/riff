@@ -48,6 +48,13 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
             value.length<=32768&&!value.contains('\u0000')&&(parseYouTubeLink(value)!=null||
                 File(value).let { it.isAbsolute&&it.isFile&&it.extension.lowercase() in LibraryScanner.SUPPORTED })
         }
+        /**
+         * DESK-OS-01: what may be forwarded to the running app. A launch argument the app cannot open - a relative path,
+         * a folder, a missing file, a trailing `--data-dir` - used to reach `require(valid(...))` in [encode] and throw
+         * out of `main` before any window existed, so double-clicking a non-audio file silently failed to start Riff.
+         */
+        internal fun forwardable(values:List<String>):List<String> =
+            values.filter { value -> valid(listOf(value)) }.take(128)
         private data class LaunchMessage(val id:String,val values:List<String>)
         internal fun encode(values:List<String>):ByteArray {
             require(valid(values)) { "Only existing absolute audio files and supported YouTube links may be forwarded" }
@@ -66,7 +73,8 @@ internal class SingleInstance private constructor(private val handle:Long) : Aut
         }.getOrNull()
         /** Null means the existing primary acknowledged this launch. No UI or player is constructed. */
         fun acquire(directory:File,values:List<String>):SingleInstance? {
-            val message=encode(values)
+            // DESK-OS-01: drop what cannot be opened instead of failing to start.
+            val message=encode(forwardable(values))
             val hash=MessageDigest.getInstance("SHA-256").digest(directory.canonicalPath.lowercase().toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it)}
             val deadline=System.nanoTime()+10_000_000_000L
             while(System.nanoTime()<deadline) {
