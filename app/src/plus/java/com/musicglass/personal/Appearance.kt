@@ -6,15 +6,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.cbrt
+import kotlin.math.pow
 
 /*
- * Feature 21 (Riff+, owner Q21, 7–8 November): eight accent colours and three icon styles. The icon (launcher entry,
- * Android's launch screen and Riff's startup logo) always follows the choice. "Tint the app to match the icon", on by
- * default, also gives the app's actions, switches and selections and the widgets the accent; off, they stay Riff's
- * pink. Artwork-derived backgrounds never change. With Rose the two are the same, so the switch is shown but greyed.
+ * Feature 21 & Phase 3 (Riff+, owner 7–8 & 24 November): 16 accent colours, 2 special accents (Match artwork and
+ * Custom, app-only), and 16 icon designs (7 styles + 9 tiles = 256 launcher aliases). The launcher icon, Android's
+ * launch screen and Riff's startup logo always follow the chosen design and colour (or OKLab nearest preset for Custom).
  */
 
-/** [ui]: the app's accent (readable on Riff's dark surfaces); [icon]: the launcher colour; [partner]: style D's crossing pair. */
+/** [ui]: the app's accent (readable on Riff's dark surfaces); [icon]: the launcher colour; [partner]: two-colour partner. */
 internal enum class AccentPreset(val key: String, val ui: Long, val icon: Long, val partnerKey: String?, val partnerIcon: Long? = null) {
     Rose("rose", 0xFFFF5EAC, 0xFFF45B9A, "violet"),
     Violet("violet", 0xFFA98BFF, 0xFF8B6CF2, "rose"),
@@ -23,50 +26,169 @@ internal enum class AccentPreset(val key: String, val ui: Long, val icon: Long, 
     Green("green", 0xFF72DD82, 0xFF4CC060, "blue"),
     Amber("amber", 0xFFFFC457, 0xFFF2A93B, "violet"),
     Coral("coral", 0xFFFF8070, 0xFFF2664F, "teal"),
-    Silver("silver", 0xFFCDD1DA, 0xFFB4B9C4, null, partnerIcon = 0xFF6E7380);
+    Silver("silver", 0xFFCDD1DA, 0xFFB4B9C4, null, partnerIcon = 0xFF6E7380),
+    Crimson("crimson", 0xFFFF787D, 0xFFE5484D, "amber"),
+    Orange("orange", 0xFFFF9947, 0xFFF7801F, "blue"),
+    Lime("lime", 0xFFB4E34F, 0xFF9BCB2E, "violet"),
+    Mint("mint", 0xFF52E5B5, 0xFF2FCF9A, "rose"),
+    Sky("sky", 0xFF5CC9F5, 0xFF2FB3E8, "orange"),
+    Indigo("indigo", 0xFF8F9AFF, 0xFF5865F2, "mint"),
+    Magenta("magenta", 0xFFF275E4, 0xFFD946C8, "sky"),
+    Gold("gold", 0xFFE5BE55, 0xFFCFA43A, "indigo");
 
-    /** The colour of style D's crossing pair. */
+    /** The partner colour for two-colour designs (D, H, Duotone). */
     val partner: Long get() = partnerIcon ?: entries.first { it.key == partnerKey }.icon
     val label: Int get() = when (this) {
         Rose -> R.string.accent_rose; Violet -> R.string.accent_violet; Blue -> R.string.accent_blue; Teal -> R.string.accent_teal
         Green -> R.string.accent_green; Amber -> R.string.accent_amber; Coral -> R.string.accent_coral; Silver -> R.string.accent_silver
+        Crimson -> R.string.accent_crimson; Orange -> R.string.accent_orange; Lime -> R.string.accent_lime; Mint -> R.string.accent_mint
+        Sky -> R.string.accent_sky; Indigo -> R.string.accent_indigo; Magenta -> R.string.accent_magenta; Gold -> R.string.accent_gold
     }
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Rose }
 }
 
-/** A: the ribbons with a plus badge. C: a coloured tile with dark ribbons. D: two ribbon pairs crossed into a plus. */
+/** Special accent mode: fixed Preset, Match artwork (app-only), or Custom colour wheel (app-only; icon uses OKLab nearest). */
+internal enum class AccentMode(val key: String) {
+    Preset("preset"),
+    MatchArtwork("artwork"),
+    Custom("custom");
+
+    companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: Preset }
+}
+
+/** 16 launcher icon designs: 7 styles (A, C, D, E, F, H, I) and 9 tiles (Split..Ring). */
 internal enum class IconStyle(val key: String, val label: Int) {
-    A("a", R.string.icon_style_a), C("c", R.string.icon_style_c), D("d", R.string.icon_style_d);
+    A("a", R.string.icon_style_a),
+    C("c", R.string.icon_style_c),
+    D("d", R.string.icon_style_d),
+    E("e", R.string.icon_style_e),
+    F("f", R.string.icon_style_f),
+    H("h", R.string.icon_style_h),
+    I("i", R.string.icon_style_i),
+    Split("split", R.string.icon_tile_split),
+    Horizon("horizon", R.string.icon_tile_horizon),
+    Deep("deep", R.string.icon_tile_deep),
+    Pastel("pastel", R.string.icon_tile_pastel),
+    Stripes("stripes", R.string.icon_tile_stripes),
+    Dots("dots", R.string.icon_tile_dots),
+    Duotone("duotone", R.string.icon_tile_duotone),
+    Corner("corner", R.string.icon_tile_corner),
+    Ring("ring", R.string.icon_tile_ring);
+
     companion object { fun of(key: String?) = entries.firstOrNull { it.key == key } ?: A }
 }
 
 /** One launcher icon: its alias (component class), its picture and its launch-screen theme. */
 internal data class LauncherIcon(val alias: String, val mipmap: Int, val splashTheme: Int)
 
-internal data class AppearanceChoice(val accent: AccentPreset = AccentPreset.Rose, val style: IconStyle = IconStyle.A, val tint: Boolean = true) {
-    val iconKey get() = "${style.key}_${accent.key}"
-    /** The app's accent: the preset's when tinting (Rose is Riff's pink either way). */
-    val appAccent: Long get() = if (tint) accent.ui else AccentPreset.Rose.ui
-    val tints get() = tint && accent != AccentPreset.Rose
-    fun startupLook() = when (style) {
-        IconStyle.A -> StartupLook(accent.icon)
-        IconStyle.C -> StartupLook(0xFF09090B, tile = accent.icon)
-        IconStyle.D -> StartupLook(accent.icon, partner = accent.partner)
+internal data class AppearanceChoice(
+    val accent: AccentPreset = AccentPreset.Rose,
+    val style: IconStyle = IconStyle.A,
+    val tint: Boolean = true,
+    val mode: AccentMode = AccentMode.Preset,
+    val customColor: Long = AccentPreset.Rose.ui,
+) {
+    /** Launcher icon preset: OKLab nearest preset when [mode] is [AccentMode.Custom], else [accent]. */
+    val iconAccent: AccentPreset get() = if (mode == AccentMode.Custom) nearestAccentPreset(customColor) else accent
+    val iconKey get() = "${style.key}_${iconAccent.key}"
+    /** The app's static accent when tinting (MatchArtwork overrides dynamically when a cover loads). */
+    val appAccent: Long get() = when {
+        !tint -> AccentPreset.Rose.ui
+        mode == AccentMode.Custom -> readableAppAccent(Color(customColor)).toArgb().toLong() and 0xFFFFFFFFL
+        else -> accent.ui
     }
+    val tints get() = tint && (mode != AccentMode.Preset || accent != AccentPreset.Rose)
+    fun startupLook() = when (style) {
+        IconStyle.C, IconStyle.Split, IconStyle.Pastel, IconStyle.Duotone -> StartupLook(0xFF09090B, tile = iconAccent.icon)
+        IconStyle.D, IconStyle.H -> StartupLook(iconAccent.icon, partner = iconAccent.partner)
+        IconStyle.F -> StartupLook(iconAccent.icon, tile = 0xFFF5F4F8)
+        else -> StartupLook(iconAccent.icon)
+    }
+}
+
+/** Converts sRGB ARGB [argb] to OKLab `(L, a, b)` per Bjorn Ottosson's specification. */
+internal fun argbToOkLab(argb: Long): Triple<Double, Double, Double> {
+    fun linear(c8: Int): Double {
+        val v = (c8 and 0xFF) / 255.0
+        return if (v <= 0.04045) v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+    }
+    val r = linear((argb shr 16).toInt())
+    val g = linear((argb shr 8).toInt())
+    val b = linear(argb.toInt())
+    val l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return Triple(
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    )
+}
+
+/** Finds the closest of the 16 [AccentPreset] icon colours to [argb] by perceptual OKLab distance. */
+internal fun nearestAccentPreset(argb: Long): AccentPreset {
+    val (l1, a1, b1) = argbToOkLab(argb)
+    return AccentPreset.entries.minBy { preset ->
+        val (l2, a2, b2) = argbToOkLab(preset.icon)
+        val dl = l1 - l2; val da = a1 - a2; val db = b1 - b2
+        dl * dl + da * da + db * db
+    }
+}
+
+/** Lifts a dark artwork or custom colour toward white until it reads at >= 4.5:1 on [Raised] (`#181A22`). */
+internal fun readableAppAccent(source: Color): Color {
+    val minLum = 0.28f // >= 4.7:1 against Raised (#181A22, L≈0.011) and >= 6.6:1 against Ink (#000000)
+    var c = source.copy(alpha = 1f)
+    if (c.luminance() >= minLum) return c
+    var lo = 0f
+    var hi = 1f
+    repeat(12) {
+        val mid = (lo + hi) * 0.5f
+        val trial = Color(c.red + (1f - c.red) * mid, c.green + (1f - c.green) * mid, c.blue + (1f - c.blue) * mid, 1f)
+        if (trial.luminance() < minLum) lo = mid else hi = mid
+    }
+    return Color(c.red + (1f - c.red) * hi, c.green + (1f - c.green) * hi, c.blue + (1f - c.blue) * hi, 1f)
 }
 
 internal object Appearance {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(APPEARANCE_PREFS, Context.MODE_PRIVATE)
+    @Volatile private var lastArtworkAccent: Color? = null
 
     fun choice(context: Context): AppearanceChoice = prefs(context).let {
-        AppearanceChoice(AccentPreset.of(it.getString("accent", null)), IconStyle.of(it.getString("style", null)), it.getBoolean("tint", true))
+        AppearanceChoice(
+            accent = AccentPreset.of(it.getString("accent", null)),
+            style = IconStyle.of(it.getString("style", null)),
+            tint = it.getBoolean("tint", true),
+            mode = AccentMode.of(it.getString("mode", null)),
+            customColor = it.getLong("custom_color", AccentPreset.Rose.ui),
+        )
     }
 
     /** Applies the accent at once; the launcher icon and launch screen are switched by [applyLauncher] from an Activity. */
     fun save(context: Context, choice: AppearanceChoice) {
-        prefs(context).edit().putString("accent", choice.accent.key).putString("style", choice.style.key).putBoolean("tint", choice.tint).apply()
-        RiffAccent.ui = Color(choice.appAccent)
+        prefs(context).edit()
+            .putString("accent", choice.accent.key)
+            .putString("style", choice.style.key)
+            .putBoolean("tint", choice.tint)
+            .putString("mode", choice.mode.key)
+            .putLong("custom_color", choice.customColor)
+            .apply()
+        RiffAccent.ui = if (choice.tint && choice.mode == AccentMode.MatchArtwork) {
+            lastArtworkAccent ?: Color(choice.accent.ui)
+        } else {
+            Color(choice.appAccent)
+        }
         RiffWidgets.refresh(context); EncoreWidgets.refresh(context)
+    }
+
+    /** Phase 3: updates the app accent from the playing song's cover wash when Match artwork is active (app-only). */
+    fun onArtworkColor(context: Context, washColor: Color) {
+        val lifted = readableAppAccent(washColor)
+        lastArtworkAccent = lifted
+        val c = choice(context)
+        if (c.tint && c.mode == AccentMode.MatchArtwork) {
+            RiffAccent.ui = lifted
+        }
     }
 
     /**
@@ -104,9 +226,16 @@ internal object Appearance {
 
     fun onActivityCreate(activity: Activity) {
         val choice = choice(activity)
-        RiffAccent.ui = Color(choice.appAccent)
+        RiffAccent.ui = if (choice.tint && choice.mode == AccentMode.MatchArtwork) {
+            lastArtworkAccent ?: Color(choice.accent.ui)
+        } else {
+            Color(choice.appAccent)
+        }
         applyLauncher(activity, choice)
     }
 
-    fun widgetAccent(context: Context): Int? = choice(context).takeIf { it.tints }?.accent?.ui?.toInt()
+    fun widgetAccent(context: Context): Int? = choice(context).takeIf { it.tints }?.let { c ->
+        if (c.mode == AccentMode.MatchArtwork) (lastArtworkAccent ?: Color(c.accent.ui)).toArgb()
+        else c.appAccent.toInt()
+    }
 }

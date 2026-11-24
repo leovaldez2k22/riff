@@ -327,4 +327,5 @@ The report has the mockup colour values.
 | 1 | Committed (both editions pass `Update*` tests) | Device self-update check left for the phone |
 | 1b | Done (both editions pass `WholeSongLoadingTest`, `LongSongFetchTest`, `SeekBackBufferTest`) | Removed mobile-data 1-minute cap; Data saver remains sole 1-minute cap |
 | 2 | Done (both editions compile; Plus passes `NightModeTest`, `VocalClarityTest`, `SleepQueueTest`, `RingtoneClipMakerTest`, `PlusAudioEffectsTest`, `SettingsPagesTest`; Riff passes `RingtoneTest`, `EditionStatsBoundaryTest`, `SettingsPagesTest`) | Night mode (`NightMode.kt`), Vocal clarity (`VocalClarity.kt` + `Sing.kt`), Sleep queue (`SleepQueue.kt`), Ringtone & clip maker (`RingtoneClipMaker.kt`), all Riff+-only via neutral seams |
-| 3–8 | Not started | |
+| 3 | Done (both editions compile; Plus passes `AppearanceTest` and `SettingsPagesTest`) | 16 colours (>= 4.5:1 contrast), Match artwork & Custom (OKLab nearest preset), 16 designs (7 styles + 9 tiles = 256 generated icons/aliases/themes + 3 shared monochrome drawings); phone visual check at home-screen size & switch timing left for phone |
+| 4–8 | Not started | |
