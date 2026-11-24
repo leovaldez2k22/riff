@@ -103,6 +103,36 @@ class SheetsTest {
         } finally { s.scene.close() }
     }
 
+    @Test fun customMinutesSetsDeadlineAndRejectsOutOfRangeValues() = withOffscreenUi { ui ->
+        val s = sheet(ui) { SleepTimerTools() }
+        try {
+            s.settle(10)
+            val field = assertNotNull(
+                s.nodes().firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Custom minutes (1 to 1440)" }
+                },
+                "custom minutes input field should exist",
+            )
+            val setText = assertNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action, "SetText action expected")
+            setText.invoke(androidx.compose.ui.text.AnnotatedString("0"))
+            s.settle(4)
+            assertTrue(s.named("Set timer")?.config?.contains(SemanticsProperties.Disabled) == true, "0 minutes must be disabled")
+
+            setText.invoke(androidx.compose.ui.text.AnnotatedString("1441"))
+            s.settle(4)
+            assertTrue(s.named("Set timer")?.config?.contains(SemanticsProperties.Disabled) == true, ">1440 minutes must be disabled")
+
+            val before = System.currentTimeMillis()
+            setText.invoke(androidx.compose.ui.text.AnnotatedString("25"))
+            s.settle(4)
+            assertFalse(s.named("Set timer")?.config?.contains(SemanticsProperties.Disabled) == true, "25 minutes must be enabled")
+            s.press("Set timer")
+            s.until("25 minutes is set") { s.host.state.value.sleep.mode == SleepMode.Deadline }
+            val deadline = s.host.state.value.sleep.deadlineMs
+            assertTrue(deadline in before + 25 * 60_000L..System.currentTimeMillis() + 25 * 60_000L, "deadline $deadline")
+        } finally { s.scene.close() }
+    }
+
     @Test fun thePlaybackSpeedSheetOffersFivePresetsAndSafePitchSteps() = withOffscreenUi { ui ->
         val s = sheet(ui) { PlaybackSpeedControls() }
         try {
