@@ -178,7 +178,7 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ArtworkMath.kt",
       "android": "app/src/main/java/com/musicglass/personal/RiffApp.kt",
-      "portedFrom": "5e899f66d18c9520e0bf1dbc55ade1c7eb97d0b9",
+      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
       "note": "R3.21 reviewed e5dee1b and 60786c9: Android app composition, haptics binding and Android sheets only; no artwork rule. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
@@ -352,13 +352,13 @@
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/AudioEndpoints.kt",
-      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
+      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
       "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
       "android": "app/src/main/java/com/musicglass/personal/AudioOutputControls.kt",
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/ui/screens/SettingsStage.kt",
-      "portedFrom": "6d715f920d515bd589e6632839c863495f87742f",
+      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
       "note": "R2.10 full-file behavior review 12 November 2026; exact rules/tests/platform adaptations and explicit R2.29/R2.30/R2.31 gaps in audio-lyrics-source-audit-2026-11-12.md. Reviewed baseline, not full-parity acceptance. 0.40.0 audited at 200d1108 (Phase 13/14). Synced at 5e899f66."
     },
     {
@@ -2392,7 +2392,7 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/SyncListener.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncLink.kt",
-      "portedFrom": "dcd36e24e2629666c654b38caf823c892bc7a644",
+      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
       "note": "Task 14.1 Wi-Fi sync WebSocket listener over :riff-sync. Synced at 5e899f66."
     },
     {
@@ -2416,7 +2416,7 @@
     {
       "desktop": "desktop/src/main/kotlin/com/musicglass/desktop/sync/DesktopSyncPlayback.kt",
       "android": "app/src/main/java/com/musicglass/personal/WifiSyncPlayback.kt",
-      "portedFrom": "dcd36e24e2629666c654b38caf823c892bc7a644",
+      "portedFrom": "27d746b3e7b22e5a5a9db91d669bc4fa8735a1ae",
       "note": "Tasks 14.9-14.12 handoff, remote control, and inactive touch remote. Synced at 5e899f66."
     },
     {
