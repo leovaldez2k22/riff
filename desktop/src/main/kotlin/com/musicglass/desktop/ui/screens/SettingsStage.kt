@@ -187,6 +187,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
+                            RiffSwitchRow("Show stats for nerds",state.showStatsForNerds,{dispatch(DesktopCommand.SetShowStatsForNerds(it))})
                         }}
                     }
                     SettingsSection.Shortcuts->items(ShortcutRegistry.helpRows()){(label,keys)->SettingsCard(label){RiffText(keys,color=RiffColors.muted)}}
@@ -211,6 +212,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                             RiffSwitchRow("Close to tray",state.closeToTray,{dispatch(DesktopCommand.SetCloseToTray(it))})
                             RiffSwitchRow("Always on top",state.alwaysOnTop,{dispatch(DesktopCommand.SetAlwaysOnTop(it))})
                             RiffSwitchRow("Global shortcuts",state.globalShortcutsEnabled,{dispatch(DesktopCommand.SetGlobalShortcuts(it))})
+                            RiffSwitchRow("Show stats for nerds",state.showStatsForNerds,{dispatch(DesktopCommand.SetShowStatsForNerds(it))})
                         }}
                         item{SettingsLinkCard("Keyboard shortcuts",counted(ShortcutRegistry.helpRows().size,"shortcut")){selectSection(SettingsSection.Shortcuts)}}
                         item{SettingsLinkCard("Diagnostics","Audio now and a report"){dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics))}}

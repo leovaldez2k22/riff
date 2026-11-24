@@ -59,13 +59,15 @@ class FullPlayerTest {
     private val song = FixtureTracks.all.first().copy(title = "Cinnamon Girl", artist = "Lana Del Rey", album = "Norman")
 
     private fun withPlayer(width: Int = 1440, height: Int = 900, open: Boolean = true,
-        lyric: String? = "And the sky turned over", track: SongItem = song, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+        lyric: String? = "And the sky turned over", track: SongItem = song,
+        showStatsForNerds: Boolean = true, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val dispatch = mutableListOf<DesktopCommand>()
         val closed = mutableListOf<Boolean>()
         val position = mutableStateOf(42_000L)
         val state = FullPlayerState(track, true, false, .6f, false, RepeatMode.Off, false, true, false,
-            visualizerShown = false, sleepText = null, outputName = "This PC", lyricLine = lyric)
+            visualizerShown = false, sleepText = null, outputName = "This PC", lyricLine = lyric,
+            showStatsForNerds = showStatsForNerds)
         val scene = ImageComposeScene(width, height, Density(1f), ui) {
             RiffTheme(false) {
                 Box(Modifier.fillMaxSize()) {
@@ -202,6 +204,15 @@ class FullPlayerTest {
             assertTrue(downloadNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.action?.invoke() == true)
             r.settle(2)
             assertTrue(r.dispatch.any { it == DesktopCommand.DownloadTrack(signedInTrack) }, "clicking Download song dispatches DownloadTrack")
+        }
+    }
+
+    @Test fun statsForNerdsRowRespectsShowStatsForNerdsSetting() {
+        withPlayer(showStatsForNerds = false) { r ->
+            r.settle()
+            r.click("More song options")
+            r.settle(4)
+            assertFalse("Stats for nerds" in r.text(), "Stats for nerds should hide when disabled in Settings: ${r.text()}")
         }
     }
 }

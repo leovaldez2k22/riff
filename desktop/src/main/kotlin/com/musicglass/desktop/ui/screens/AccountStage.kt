@@ -27,11 +27,12 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
     val owner=LocalDesktopWindow.current
     RiffButton(label,{dispatch(DesktopCommand.BeginMusicSignIn(owner?.let{runCatching{Pointer.nativeValue(Native.getWindowPointer(it))}.getOrDefault(0L)}?:0L))})
 }
-@Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier){
+@Composable internal fun AccountStage(account:AccountState,signIn:MusicSignInView,token:AccountToken,dispatch:HostCommandSink,modifier:Modifier=Modifier,savedAccounts:List<SavedDesktopAccount> = emptyList()){
     var confirm by remember(token){mutableStateOf(false)}
-    // Overnight wireframe, 22 November 2026: the page starts at the left edge like Settings, the title bar's arrow is the
-    // way back, the picture and name lead, and Sign out is a real button. Not built: the phone's list of Google accounts
-    // and "Change picture" (it edits the Google account itself); both need a real sign-in to build and check.
+    val ownerWindow = LocalDesktopWindow.current
+    val ownerHandle = ownerWindow?.let { runCatching { Pointer.nativeValue(Native.getWindowPointer(it)) }.getOrDefault(0L) } ?: 0L
+    val nowMs = remember(savedAccounts) { System.currentTimeMillis() }
+    val busy = signIn.signingOut || signIn.phase == MusicSignInPhase.Checking
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
     RiffLazyColumn(Modifier.widthIn(max = RiffAccount.maxWidth).fillMaxHeight().padding(RiffSpace.screenEdge),verticalArrangement=Arrangement.spacedBy(RiffSignIn.cardGap)){
         item{RiffText("Account",style=RiffPage.title)}
@@ -70,7 +71,70 @@ internal fun sessionProblemText(reason:SessionProblem)=when(reason){
                     onDismiss={confirm=false})
             }
         }}
+        if (savedAccounts.isNotEmpty()) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().riseIn(2)
+                        .riffGlass(RiffGlassRole.Card, androidx.compose.foundation.shape.RoundedCornerShape(RiffRadius.card))
+                        .padding(RiffSignIn.cardPad)
+                        .testTag("saved_accounts_card"),
+                    verticalArrangement = Arrangement.spacedBy(RiffSignIn.cardGap),
+                ) {
+                    RiffText("Saved accounts", style = RiffText.sectionHeading)
+                    savedAccounts.forEach { saved ->
+                        val isCurrent = saved.scope == token.scope && account is AccountState.SignedIn
+                        Row(
+                            Modifier.fillMaxWidth().testTag("saved_account_${saved.scope}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(RiffSpace.item),
+                        ) {
+                            SavedAccountAvatar(saved, Modifier.size(RiffDesktop.iconTarget))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RiffSpace.tight)) {
+                                RiffText(saved.name.ifBlank { "YouTube Music" }, style = RiffText.body, maxLines = 1)
+                                val meta = listOfNotNull(
+                                    saved.handle,
+                                    if (isCurrent) "Current" else desktopAccountLastUsedLabel(nowMs, saved.lastUsedMs),
+                                ).joinToString(" · ")
+                                RiffText(meta, style = RiffText.subtitle, color = if (isCurrent) RiffColors.pink else RiffColors.muted, maxLines = 1)
+                            }
+                            if (!isCurrent) {
+                                RiffButton(
+                                    "Switch",
+                                    { dispatch(DesktopCommand.SwitchSavedAccount(saved.scope, token, ownerHandle)) },
+                                    emphasis = ButtonEmphasis.Secondary,
+                                    enabled = !busy && !signIn.cleanupRequired,
+                                )
+                                RiffButton(
+                                    "Remove",
+                                    { dispatch(DesktopCommand.RemoveSavedAccount(saved.scope)) },
+                                    emphasis = ButtonEmphasis.Quiet,
+                                    enabled = !busy,
+                                )
+                            }
+                        }
+                    }
+                    if (signIn.available && !busy && !signIn.cleanupRequired) {
+                        AccountSignInAction("Add another account", dispatch)
+                    }
+                }
+            }
+        }
     }
+    }
+}
+
+@Composable private fun SavedAccountAvatar(saved: SavedDesktopAccount, modifier: Modifier = Modifier) {
+    val repository = LocalArtworkRepository.current
+    val key = remember(saved.avatarUrl, repository) { saved.avatarUrl?.let { repository?.cachedKeyForUrl(it) } }
+    Box(
+        modifier.clip(CircleShape).background(RiffColors.brandRose)
+            .then(if (key != null) Modifier.trackArtwork(EmptyDesktopTrack.copy(artworkKey = key)) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (key == null) {
+            if (saved.name.isNotBlank()) RiffText(saved.name.take(1).uppercase(), style = RiffText.body)
+            else RiffIcon(RiffIcons.Account)
+        }
     }
 }
 /** Microsoft's WebView2 page, opened in the browser only when the person presses "How to fix". */

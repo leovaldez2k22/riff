@@ -27,6 +27,7 @@ internal class DesktopAccountRuntime(directory:File,private val accounts:Account
             }
         }
     private val mutable=MutableStateFlow(MusicSignInView(available=browser.available));val state:StateFlow<MusicSignInView> = mutable
+    val savedAccounts: StateFlow<List<SavedDesktopAccount>> get() = sessions.savedAccounts
     private val generation=AtomicLong();private var active:MusicBrowserAttempt?=null
     var authenticationJob:Job?=null;private set
     private var signingOut:Job?=null
@@ -64,6 +65,38 @@ internal class DesktopAccountRuntime(directory:File,private val accounts:Account
     }
     fun finish(){active?.capture()}
     fun cancel(){generation.incrementAndGet();sessions.cancelAttempt();authenticationJob?.cancel();if(!mutable.value.cleanupRequired)mutable.value=MusicSignInView(available=browser.available,message="Sign-in stopped")}
+    fun switchAccount(targetScope: String, expected: AccountToken, owner: Long = 0L): Job {
+        if (signingOut?.isActive == true || mutable.value.cleanupRequired) return CompletableDeferred(Unit)
+        val ticket = generation.incrementAndGet()
+        sessions.cancelAttempt()
+        val previous = authenticationJob
+        previous?.cancel()
+        return scope.launch(Dispatchers.IO) {
+            previous?.join()
+            fun current() = generation.get() == ticket
+            if (!current()) return@launch
+            mutable.value = MusicSignInView(MusicSignInPhase.Checking, browser.available, message = "Switching account…")
+            when (sessions.switchTo(targetScope, expected)) {
+                SwitchAccountResult.Switched -> if (current()) {
+                    mutable.value = MusicSignInView(MusicSignInPhase.Connected, browser.available, message = "Switched YouTube Music account")
+                }
+                SwitchAccountResult.AlreadyCurrent -> if (current()) {
+                    mutable.value = MusicSignInView(available = browser.available)
+                }
+                SwitchAccountResult.Stale -> if (current()) {
+                    mutable.value = MusicSignInView(available = browser.available, message = "The account changed. Review it before switching.")
+                }
+                SwitchAccountResult.NeedsSignIn -> if (current()) {
+                    mutable.value = MusicSignInView(MusicSignInPhase.Failed, browser.available, message = "That saved session expired. Sign in to reconnect it.")
+                    if (owner != 0L && browser.available) begin(owner)
+                }
+            }
+        }.also { authenticationJob = it }
+    }
+    fun removeSavedAccount(targetScope: String): Job = scope.launch(Dispatchers.IO) {
+        if (signingOut?.isActive == true) return@launch
+        sessions.removeSavedAccount(targetScope)
+    }
     fun signOut(expected:AccountToken):Job {
         signingOut?.takeIf{it.isActive}?.let{return it}
         generation.incrementAndGet();sessions.cancelAttempt();val previous=authenticationJob;previous?.cancel()

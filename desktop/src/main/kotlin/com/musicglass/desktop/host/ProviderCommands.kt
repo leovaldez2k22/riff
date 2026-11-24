@@ -69,6 +69,21 @@ internal class ProviderCommands(private val host: HostContext) {
                 is DesktopCommand.BeginMusicSignIn -> {navigate(WorkspaceRoute.SignIn);accountRuntime.begin(command.owner)}
                 DesktopCommand.FinishMusicSignIn -> accountRuntime.finish()
                 DesktopCommand.CancelMusicSignIn -> {accountRuntime.cancel();navigate(WorkspaceRoute.Account)}
+                is DesktopCommand.SwitchSavedAccount -> {
+                    if (!accounts.isCurrent(command.expected)) {
+                        mutableState.value = snapshot.copy(notificationMessage = "The account changed. Review it before switching.")
+                        return
+                    }
+                    try { persistPlaybackSnapshot() } catch (_: Exception) {
+                        mutableState.value = snapshot.copy(notificationMessage = "Could not switch accounts safely. Try again.")
+                        return
+                    }
+                    accountRuntime.switchAccount(command.scope, command.expected, command.owner)
+                }
+                is DesktopCommand.RemoveSavedAccount -> {
+                    accountRuntime.removeSavedAccount(command.scope)
+                    scope.launch(Dispatchers.IO) { runCatching { cacheStore.remove(CacheRules.ofScope(cacheStore.entries(), command.scope)) } }
+                }
                 DesktopCommand.DismissSessionBanner -> mutableState.value=snapshot.copy(sessionBannerDismissed=true)
                 is DesktopCommand.ConfirmSignOut -> {
                     if(!accounts.isCurrent(command.expected)){mutableState.value=snapshot.copy(notificationMessage="The account changed. Review it before signing out.");return}

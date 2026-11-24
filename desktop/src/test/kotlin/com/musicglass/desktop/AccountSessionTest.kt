@@ -155,4 +155,78 @@ class AccountSessionTest {
         val parsed=parseAccountProfile(Json.parseToJsonElement("""{"activeAccountHeaderRenderer":{"accountName":{"simpleText":"Fixture listener"},"channelHandle":{"simpleText":"@fixture"},"email":{"simpleText":"private@example.test"}}}"""))!!
         assertEquals(fakeMusicProfile,parsed);assertFalse(parsed.toString().contains("private@example.test"));assertNull(parseAccountProfile(JsonObject(emptyMap())))
     }
+
+    @Test fun savedAccountsPersistAcrossSwitchesRemoveOneAndWipeAllOnSignOut(): Unit = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory("riff-multi-account-").toFile()
+        try {
+            var now = 1_700_000_000_000L
+            val profileA = AccountProfile("Personal", "@personal", null)
+            val profileB = AccountProfile("Work", "@work", null)
+            val probe = MusicSessionProbe { session ->
+                when (session.syncId) {
+                    "acc-a" -> MusicProbeResult.Accepted(profileA)
+                    "acc-b" -> MusicProbeResult.Accepted(profileB)
+                    else -> MusicProbeResult.Refused
+                }
+            }
+            val coord1 = AccountSessionCoordinator()
+            val sessions1 = DesktopMusicSessions(dir, coord1, DpapiMusicSessionVault(dir), probe, wallClock = { now })
+            assertTrue(sessions1.accept(fakeMusicSession("acc-a", "token-a")))
+            val scopeA = musicScopeFor("acc-a")
+            now += 10_000L
+            assertTrue(sessions1.accept(fakeMusicSession("acc-b", "token-b")))
+            val scopeB = musicScopeFor("acc-b")
+            assertEquals(listOf(scopeB, scopeA), sessions1.savedAccounts.value.map { it.scope })
+
+            // Restore into a fresh coordinator: both saved accounts survive restart, B is active.
+            val coord2 = AccountSessionCoordinator()
+            val sessions2 = DesktopMusicSessions(dir, coord2, DpapiMusicSessionVault(dir), probe, wallClock = { now + 20_000L })
+            sessions2.restore()
+            assertEquals(scopeB, coord2.token.value.scope)
+            assertEquals(listOf(scopeB, scopeA), sessions2.savedAccounts.value.map { it.scope })
+
+            // 1-click switch back to A without opening Google.
+            assertEquals(SwitchAccountResult.Switched, sessions2.switchTo(scopeA, coord2.token.value))
+            assertEquals(scopeA, coord2.token.value.scope)
+            assertEquals(AccountState.SignedIn(profileA), coord2.state.value)
+            assertEquals(listOf(scopeA, scopeB), sessions2.savedAccounts.value.map { it.scope })
+
+            // Removing inactive B leaves A signed in and deletes only B's cookies.
+            assertFalse(sessions2.removeSavedAccount(scopeA), "cannot remove active account without sign-out")
+            assertTrue(sessions2.removeSavedAccount(scopeB))
+            assertEquals(listOf(scopeA), sessions2.savedAccounts.value.map { it.scope })
+            assertEquals(AccountState.SignedIn(profileA), coord2.state.value)
+            assertEquals(SwitchAccountResult.NeedsSignIn, sessions2.switchTo(scopeB, coord2.token.value))
+
+            // Full sign-out wipes active session, saved accounts manifest, and all vault files.
+            sessions2.signOut()
+            assertEquals(AccountState.SignedOut, coord2.state.value)
+            assertTrue(sessions2.savedAccounts.value.isEmpty())
+            assertTrue(dir.listFiles().orEmpty().isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun refusedSwitchKeepsCurrentAccountUntouched(): Unit = runBlocking {
+        val vault = FakeMusicVault()
+        val coord = AccountSessionCoordinator()
+        var refuseA = false
+        val probe = MusicSessionProbe { session ->
+            when {
+                session.syncId == "acc-a" && refuseA -> MusicProbeResult.Refused
+                session.syncId == "acc-a" -> MusicProbeResult.Accepted(AccountProfile("A", "@a", null))
+                else -> MusicProbeResult.Accepted(AccountProfile("B", "@b", null))
+            }
+        }
+        val sessions = DesktopMusicSessions(File("unused"), coord, vault, probe)
+        assertTrue(sessions.accept(fakeMusicSession("acc-a", "token-a")))
+        assertTrue(sessions.accept(fakeMusicSession("acc-b", "token-b")))
+        val activeToken = coord.token.value
+        val activeLease = sessions.lease()!!
+        refuseA = true
+        assertEquals(SwitchAccountResult.NeedsSignIn, sessions.switchTo(musicScopeFor("acc-a"), activeToken))
+        assertEquals(activeToken, coord.token.value)
+        assertTrue(sessions.accepts(activeLease))
+    }
 }

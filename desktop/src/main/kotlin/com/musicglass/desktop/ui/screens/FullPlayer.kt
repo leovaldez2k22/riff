@@ -101,6 +101,7 @@ internal data class FullPlayerState(
     val entryId: String? = null,
     val formatLine: String? = null,
     val remoteName: String? = null,
+    val showStatsForNerds: Boolean = true,
 )
 
 internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPlayerState = FullPlayerState(
@@ -111,6 +112,7 @@ internal fun fullPlayerState(snapshot: HostSnapshot, lyricLine: String?): FullPl
     sleepText = sleepRemainingLabel(snapshot.sleep), outputName = outputDeviceName(snapshot), lyricLine = lyricLine,
     replay = snapshot.replayTarget(), entryId = snapshot.currentEntryId,
     formatLine = snapshot.audioFormat?.takeIf { it.entryId == snapshot.currentEntryId }?.text,
+    showStatsForNerds = snapshot.showStatsForNerds,
 ).let { local ->
     val output = snapshot.remotePhoneOutput() ?: return@let local
     local.copy(track = output.track, playing = output.now.playing, buffering = false, volume = output.now.volume,
@@ -339,7 +341,7 @@ internal fun RiffFullPlayer(
                             songShareText(song.title, song.artist, videoId, true)?.let(copyLink)
                         }
                     }
-                    if (state.remoteName == null) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
+                    if (state.remoteName == null && state.showStatsForNerds) RiffGlassMenuRow("Stats for nerds", RiffIcons.Info) {
                         menuOpen = false; sheet = "stats"; dispatch(DesktopCommand.RefreshDiagnostics)
                     }
                     if (pinCard != null) {
