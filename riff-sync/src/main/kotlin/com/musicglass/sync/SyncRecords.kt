@@ -37,10 +37,15 @@ class SyncRecord(val kind: String, val account: String, val id: String, val chan
     val deleted: Boolean = false, val body: ByteArray = ByteArray(0)) {
     val key get() = Triple(kind, account, id)
 
-    /** Newest change wins; on the same millisecond the higher device id wins, so both sides pick the same record. */
+    /**
+     * Newest change wins; on the same millisecond the higher device id wins, so both sides pick the same record. Two
+     * records stamped with the same millisecond by the same device (a clock that does not tick, or a replay onto the
+     * same id) are settled by their bytes, so they still converge instead of each device keeping its own forever.
+     */
     fun beats(other: SyncRecord?): Boolean = other == null || changedAt > other.changedAt ||
         (changedAt == other.changedAt && device > other.device) ||
-        (changedAt == other.changedAt && device == other.device && deleted && !other.deleted)
+        (changedAt == other.changedAt && device == other.device && deleted && !other.deleted) ||
+        (changedAt == other.changedAt && device == other.device && deleted == other.deleted && bodyComesLater(body, other.body))
 
     fun same(other: SyncRecord?) = other != null && key == other.key && changedAt == other.changedAt && device == other.device &&
         deleted == other.deleted && body.contentEquals(other.body)
@@ -51,8 +56,35 @@ class SyncRecord(val kind: String, val account: String, val id: String, val chan
 /** The incoming record when it wins over [local], or null when what is here already is as new or newer. */
 fun mergeRecord(local: SyncRecord?, incoming: SyncRecord): SyncRecord? = if (incoming.beats(local) && !incoming.same(local)) incoming else null
 
+/** Whether [a] sorts after [b] as unsigned bytes: the last tie-break, and the same answer on both devices. */
+internal fun bodyComesLater(a: ByteArray, b: ByteArray): Boolean {
+    val common = minOf(a.size, b.size)
+    for (i in 0 until common) {
+        val x = a[i].toInt() and 0xFF; val y = b[i].toInt() and 0xFF
+        if (x != y) return x > y
+    }
+    return a.size > b.size
+}
+
 /** A batch of local changes after a peer's cursor, and the cursor that acknowledges all of them. */
 class ChangeBatch(val records: List<SyncRecord>, val upto: Long, val more: Boolean)
+
+/**
+ * Bytes a `changes` message spends outside its records: the message's own framing, its two small fields (`upto`,
+ * `more`) and the sealing header [SecureChannel.seal] adds. Kept generous, so a batch that fits here always fits
+ * [SYNC_MAX_FRAME] once encoded.
+ */
+internal const val SYNC_CHANGES_OVERHEAD = 512
+
+/** An upper bound of one record's bytes in [SyncCodec.records]; `writeUTF` spends at most three bytes per character. */
+internal fun encodedRecordBytes(record: SyncRecord): Long =
+    4L + 3L * (record.kind.length + record.account.length + record.id.length + record.device.length) + 8 + 1 + 4 + record.body.size
+
+/** An upper bound of the `records` field's bytes. */
+internal fun changesBodyBytes(records: List<SyncRecord>): Long = 4L + records.sumOf(::encodedRecordBytes)
+
+/** Whether [records] fit one frame. A batch over this is split, not dropped. */
+internal fun changesFit(records: List<SyncRecord>): Boolean = changesBodyBytes(records) <= SYNC_MAX_FRAME - SYNC_CHANGES_OVERHEAD
 
 /**
  * A device's synced data. Each local change, and each record taken from a peer, gets the next sequence number, so a
@@ -64,6 +96,17 @@ interface SyncStore {
     fun current(kind: String, account: String, id: String): SyncRecord?
     /** Keeps records that won the merge, each under a new sequence number. */
     fun apply(records: List<SyncRecord>)
+    /**
+     * Merges [incoming] against what the store holds now and keeps the winners, as one step, and returns them.
+     * Two sessions can share one store (the phone serving one laptop while another links, or a laptop relaying two
+     * phones), so a read-then-write would let an older record land after a newer one. An implementation over storage
+     * that can be locked or transacted should override this to make the pair atomic.
+     */
+    fun merge(incoming: List<SyncRecord>): List<SyncRecord> {
+        val winners = incoming.mapNotNull { mergeRecord(current(it.kind, it.account, it.id), it) }
+        if (winners.isNotEmpty()) apply(winners)
+        return winners
+    }
     /** How far [peer] has acknowledged this device's changes. */
     fun cursor(peer: String): Long
     fun setCursor(peer: String, upto: Long)
@@ -89,6 +132,12 @@ class MemorySyncStore : SyncStore {
     }
     @Synchronized override fun current(kind: String, account: String, id: String) = records[Triple(kind, account, id)]?.second
     @Synchronized override fun apply(records: List<SyncRecord>) { records.forEach(::change) }
+    /** One lock for the read, the decision and the write, so two sessions here cannot undo each other. */
+    @Synchronized override fun merge(incoming: List<SyncRecord>): List<SyncRecord> {
+        val winners = incoming.mapNotNull { mergeRecord(current(it.kind, it.account, it.id), it) }
+        if (winners.isNotEmpty()) apply(winners)
+        return winners
+    }
     @Synchronized override fun cursor(peer: String) = cursors[peer] ?: 0L
     @Synchronized override fun setCursor(peer: String, upto: Long) { cursors[peer] = maxOf(cursors[peer] ?: 0L, upto) }
     @Synchronized override fun pruneDeleted(upto: Long) { records.values.removeAll { it.first <= upto && it.second.deleted } }
