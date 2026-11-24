@@ -125,6 +125,7 @@ private fun Modifier.sleepListHints(list:LazyListState)=graphicsLayer {compositi
                 {Text(if(ms==0L) string(R.string.off) else string(R.string.x_seconds_short,"${ms/1000}"))},modifier=Modifier.testTag("sleep_fade_${ms/1000}"),shape=RoundedCornerShape(RiffSleep.chipCorner))}
         }
         OutlinedTextField(custom,{custom=it.filter(Char::isDigit).take(4)},singleLine=true,shape=RoundedCornerShape(RiffSleep.fieldCorner),label={Text(string(R.string.custom_minutes_1_1440))},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.testTag("sleep_timer_custom"))
+        Edition.SleepQueueAction(playback, onDismiss)
     }},confirmButton={TextButton({set(custom.toIntOrNull()?:0)},enabled=custom.toIntOrNull() in 1..1440) {Text(string(R.string.set_timer))}},
         dismissButton={TextButton({if(timerActive) set(0) else onDismiss()}) {Text(if(timerActive) string(R.string.cancel_timer) else string(R.string.close))}})
 }

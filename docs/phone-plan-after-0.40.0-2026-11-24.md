@@ -179,7 +179,7 @@ Dropped by the owner on 24 November: the stem mixer (2) and lyric translation (1
 - **Processor:** a compressor in `PlusAudioEffects`, next to `EqualizerProcessor`.
   - Three presets: Light, Medium and Strong.
   - Slow attack and release.
-  - Make-up gain capped by the song's ReplayGain peak (`ReplayPeak.kt`), so it never clips.
+  - Make-up gain capped by the song's known peak (note: `ReplayPeak.kt` is YouTube's most-replayed heatmap, not ReplayGain peak; `PcmNightMode` accepts `songPeakDb` with a 0 dBFS default and enforces a `-0.3 dBFS` peak ceiling so full-scale audio never clips).
 - **Setting:** one switch with the preset in Settings → Sound, and one in the player's sound sheet.
 - **Cast:** off while casting, as the equalizer is.
 - **Tests:** JVM tests of gain reduction on a test tone at each preset, no clipping at full scale, and bypass when off.
@@ -326,4 +326,5 @@ The report has the mockup colour values.
 | 0 | Done (both editions pass `RingtoneTest`/`M3Batch4Test`; `RingtoneDeviceTest` PASS on API 33 emulator) | Opus remuxed to `audio/ogg` (`.ogg`) with `.mka` fallback; real phone set/restore check left for phone |
 | 1 | Committed (both editions pass `Update*` tests) | Device self-update check left for the phone |
 | 1b | Done (both editions pass `WholeSongLoadingTest`, `LongSongFetchTest`, `SeekBackBufferTest`) | Removed mobile-data 1-minute cap; Data saver remains sole 1-minute cap |
-| 2–8 | Not started | |
+| 2 | Done (both editions compile; Plus passes `NightModeTest`, `VocalClarityTest`, `SleepQueueTest`, `RingtoneClipMakerTest`, `PlusAudioEffectsTest`, `SettingsPagesTest`; Riff passes `RingtoneTest`, `EditionStatsBoundaryTest`, `SettingsPagesTest`) | Night mode (`NightMode.kt`), Vocal clarity (`VocalClarity.kt` + `Sing.kt`), Sleep queue (`SleepQueue.kt`), Ringtone & clip maker (`RingtoneClipMaker.kt`), all Riff+-only via neutral seams |
+| 3–8 | Not started | |

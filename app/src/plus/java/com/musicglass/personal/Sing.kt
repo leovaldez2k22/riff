@@ -372,6 +372,10 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
     private val loader = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** 0 = the song, 1 = its instrumental; glides toward Sing's switch. */
     private var mix = 0f
+    /** Phase 2.2: 0 = dry, 1 = vocal clarity stem mix; glides smoothly over 30 ms. */
+    private var clarityMix = 0f
+    /** True while this processor is actively using a prepared Sing track (karaoke or stem vocal clarity). */
+    @Volatile var usingStems = false; private set
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) throw AudioProcessor.UnhandledAudioFormatException(inputAudioFormat)
@@ -395,10 +399,11 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         frame = if (rate > 0) (streamMetadata.positionOffsetUs.coerceAtLeast(0) * rate + 500_000) / 1_000_000 else 0
         wanted = ids; prepare()
         mix = if (SingSwitch.on && usable() != null) 1f else 0f
+        clarityMix = if (!SingSwitch.on && VocalClaritySettings.current != VocalClarityLevel.Off && usable() != null) 1f else 0f
     }
 
     override fun onReset() {
-        mediaId = null; wanted = emptyList(); frame = 0; mix = 0f
+        mediaId = null; wanted = emptyList(); frame = 0; mix = 0f; clarityMix = 0f; usingStems = false
         loading.values.forEach { it.cancel() }; loading.clear()
     }
 
@@ -450,25 +455,36 @@ internal class SingProcessor(private val store: () -> SingStore?) : BaseAudioPro
         if (bytes == 0) return
         val frames = bytes / (2 * channels)
         val out = replaceOutputBuffer(bytes)
-        val want = if (SingSwitch.on) 1f else 0f
-        val instrumental = if (want > 0f || mix > 0f) usable() else null
-        if (instrumental == null || (want == 0f && mix == 0f)) {
+        val wantSing = if (SingSwitch.on) 1f else 0f
+        val clarityLevel = if (SingSwitch.on) VocalClarityLevel.Off else VocalClaritySettings.current
+        val wantClarity = if (clarityLevel != VocalClarityLevel.Off) 1f else 0f
+        val needStems = wantSing > 0f || mix > 0f || wantClarity > 0f || clarityMix > 0f
+        val instrumental = if (needStems) usable() else null
+        if (instrumental == null || (wantSing == 0f && mix == 0f && wantClarity == 0f && clarityMix == 0f)) {
+            usingStems = false
             out.put(inputBuffer); out.flip(); frame += frames
-            if (instrumental == null) mix = 0f
+            if (instrumental == null) { mix = 0f; clarityMix = 0f }
             return
         }
+        usingStems = true
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN); out.order(ByteOrder.LITTLE_ENDIAN)
         val step = 1f / (.03f * inputAudioFormat.sampleRate)
         val samples = instrumental.samples
+        val vocalGain = clarityLevel.linearVocalGain
         for (f in 0 until frames) {
-            mix = if (mix < want) minOf(want, mix + step) else maxOf(want, mix - step)
+            mix = if (mix < wantSing) minOf(wantSing, mix + step) else maxOf(wantSing, mix - step)
+            clarityMix = if (clarityMix < wantClarity) minOf(wantClarity, clarityMix + step) else maxOf(wantClarity, clarityMix - step)
             val at = frame + f
             val inside = at < instrumental.frames
             for (c in 0 until channels) {
                 val original = inputBuffer.short
                 val value = if (inside) {
                     val replaced = samples.get((at * channels + c).toInt())
-                    (original + (replaced - original) * mix).roundToInt().coerceIn(-32768, 32767).toShort()
+                    if (mix > 0f) {
+                        (original + (replaced - original) * mix).roundToInt().coerceIn(-32768, 32767).toShort()
+                    } else {
+                        mixStemVocalClarity(original, replaced, vocalGain, clarityMix)
+                    }
                 } else original
                 out.putShort(value)
             }

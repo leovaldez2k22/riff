@@ -200,4 +200,23 @@
     <string name="blend_looking">Looking up your friend\'s songs: %1$d of %2$d</string>
     <string name="blend_playing">Playing your blend</string>
     <string name="appearance_visualizer">Visualizer</string>
+    <string name="sound_effects">Sound effects</string>
+    <string name="night_mode">Night mode</string>
+    <string name="night_mode_detail">Gently levels loud and quiet parts for late-night listening or noisy rooms. Off while casting.</string>
+    <string name="night_mode_light">Light</string>
+    <string name="night_mode_medium">Medium</string>
+    <string name="night_mode_strong">Strong</string>
+    <string name="vocal_clarity">Vocal clarity</string>
+    <string name="vocal_clarity_detail">Lifts the voice above the band. Uses separated vocals on Sing-prepared songs and a presence boost on others.</string>
+    <string name="vocal_clarity_3">+3 dB</string>
+    <string name="vocal_clarity_6">+6 dB</string>
+    <string name="vocal_clarity_9">+9 dB</string>
+    <string name="sleep_queue_title">Sleep queue</string>
+    <string name="sleep_queue_action">Start a calm sleep queue</string>
+    <string name="sleep_queue_building">Finding calm songs…</string>
+    <string name="clip_fade_toggle">Fade in and out</string>
+    <string name="clip_fade_note">Adds a gentle 1.5 s fade at both ends and saves as AAC.</string>
+    <string name="clip_save_button">Save clip</string>
+    <string name="clip_saved">Clip saved.</string>
+    <string name="clip_save_failed">Riff couldn\'t save this clip.</string>
 </resources>

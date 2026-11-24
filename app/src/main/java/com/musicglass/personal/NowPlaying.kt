@@ -252,6 +252,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     var creditsVisible by remember(state.mediaId) { mutableStateOf(false) }
     var backgroundVisible by remember(state.mediaId) { mutableStateOf(false) }
     var singVisible by remember { mutableStateOf(false) }
+    var soundSheetVisible by remember { mutableStateOf(false) }
     var toolsExpanded by remember(state.mediaId) { mutableStateOf(false) }
     var shareVisible by remember(state.mediaId) { mutableStateOf(false) }
     fun providerTrack() = ProviderTrack(state.mediaId.removePrefix("yt:"),
@@ -495,7 +496,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                 PlayerActionMenu(expanded = toolsExpanded, onDismissRequest = { toolsExpanded = false }, anchorBounds = moreAnchor,
                     paneTitle = string(R.string.playback_tools)) {
                     val tools = if (remotePlayer) listOf("Sleep timer")
-                        else listOf("Sleep timer", "Playback speed", singOption(state), "Equalizer")
+                        else listOf("Sleep timer", "Playback speed", singOption(state), if (Edition.plus) "Sound effects" else "", "Equalizer")
                     editionPlayerOptions(tools).forEach { option ->
                         SongActionItem(if(option=="Sleep timer" && playback.state.sleepDeadlineMs>0) string(R.string.sleep_timer_x_min, sleepMinutesRemaining(playback.state.sleepDeadlineMs,android.os.SystemClock.elapsedRealtime())) else option, onClick = {
                             toolsExpanded = false
@@ -503,6 +504,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
                                 "Sleep timer" -> sleepTimerVisible=true
                                 "Playback speed" -> speedVisible=true
                                 "Sing" -> singVisible = true
+                                "Sound effects" -> soundSheetVisible = true
                                 "Equalizer" -> onEqualizer()
                             }
                         })
@@ -522,6 +524,7 @@ internal fun NowPlayingPanel(playback: PlaybackGateway, collections: LocalCollec
     }
     if (backgroundVisible) Edition.SongBackgroundPanel(state.title, state.artist) { backgroundVisible = false }
     if (singVisible) Edition.SingPanel(playback) { singVisible = false }
+    if (soundSheetVisible) Edition.PlayerSoundSheet { soundSheetVisible = false }
     if (shareVisible) ShareSongChoice(state.title, state.artist, videoId, { share(it) }) { shareVisible = false }
     if (creditsVisible) FrostedAlertDialog(onDismissRequest = { creditsVisible = false },
         title = { Text(string(R.string.about_this_song), color = White) },
