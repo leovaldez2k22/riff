@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,5 +94,74 @@ class WifiSyncStoresTest {
         assertEquals(90, historyRetentionDays(context))
         assertEquals(listOf("fxsong00021"), storedCollection(context, owner, "online_playlist").map { it.videoId })
         assertEquals(0, phone.refresh())
+    }
+
+    /**
+     * C5-01: the issuing counter used to be `MAX(seq) + 1`. Pruning a deletion marker removes the highest row, so the
+     * next change reused a number at or below the peer's cursor, and `changesSince` never returned it: an edit the
+     * laptop would never see while both apps reported "up to date".
+     */
+    @Test fun `a change made after a pruned deletion still reaches the laptop`() {
+        log.apply(listOf(SyncRecord(SyncKind.Saved.key, owner, "fav-1", 1, "phone", body = "a".toByteArray())))
+        log.apply(listOf(SyncRecord(SyncKind.Saved.key, owner, "fav-1", 1, "phone", deleted = true)))
+        log.setCursor("laptop", 2)
+        log.pruneDeleted(2)
+        log.apply(listOf(SyncRecord(SyncKind.Saved.key, owner, "fav-2", 2, "phone", body = "b".toByteArray())))
+        assertEquals(listOf("fav-2"), log.changesSince(log.cursor("laptop"), 10).records.map { it.id })
+    }
+
+    /**
+     * AND-WIFI-01: a record the store dropped (a list at its cap, a failed commit) used to be logged as applied. The
+     * next refresh then saw it missing and wrote a deletion tombstone, so every paired device deleted the user's entry.
+     */
+    @Test fun `a record the stores cannot keep is not logged, so it is never tombstoned`() = runBlocking {
+        val cap = COLLECTION_LIMITS.getValue("online_favorites")
+        addToCollections(context, mapOf(owner to mapOf("online_favorites" to
+            List(cap) { ProviderTrack("fxsong%05d".format(it), "Song $it", "Artist") })))
+        phone.refresh()
+        val over = "fxsong99999"
+        val laptop = MemorySyncStore()
+        laptop.change(SyncRecord(SyncKind.Saved.key, owner, syncSavedId("favorites", over), now + 1_000, "laptop",
+            body = encodeRecord(DataRecord.Saved("online_favorites", ProviderTrack(over, "Over", "Artist"))).toByteArray()))
+        take(laptop)
+        assertNull("a full list cannot take it", log.current(SyncKind.Saved.key, owner, syncSavedId("favorites", over)))
+        assertEquals("and nothing is tombstoned for it", 0, phone.refresh())
+    }
+
+    /**
+     * AND-WIFI-02: guards the write path for an account this phone holds but has no data for yet (the scopes the phone
+     * syncs now include the signed-in account, not only those with data). The record must be applied and stay, rather
+     * than pass through and be tombstoned when the account first plays something.
+     */
+    @Test fun `an account signed in with no data yet still takes its records`() = runBlocking {
+        val fresh = "s2_" + "b".repeat(64)
+        val withFresh = WifiSyncStores(context, db, history, { listOf(fresh) }, wallTime = { now })
+        val laptop = MemorySyncStore()
+        val id = syncSavedId("favorites", "fxsong00777")
+        laptop.change(SyncRecord(SyncKind.Saved.key, fresh, id, now, "laptop",
+            body = encodeRecord(DataRecord.Saved("online_favorites", ProviderTrack("fxsong00777", "Fresh", "Artist"))).toByteArray()))
+        val store = PhoneSyncStore(log, withFresh, "phone", { now })
+        store.apply(laptop.changesSince(0, 10_000).records)
+        assertEquals(listOf("fxsong00777"), storedCollection(context, fresh, "online_favorites").map { it.videoId })
+        // The next pass over the stores must find the record there, not treat it as one that went.
+        store.refresh()
+        assertFalse("kept, not tombstoned", log.current(SyncKind.Saved.key, fresh, id)!!.deleted)
+    }
+
+    /**
+     * AND-WIFI-07: the laptop's write went into the preferences, but the shell's `LocalCollections` kept the lists it
+     * read at start-up, so the next ordinary save wrote the stale list back and erased the synced favourite everywhere.
+     */
+    @Test fun `a synced favourite reaches the lists the screens are showing`() = runBlocking {
+        val showing = LocalCollections(context, owner)
+        showing.refresh()
+        assertTrue(showing.onlineFavorites.isEmpty())
+        val syncing = PhoneSyncStore(log, stores, "phone", { now }, onChanged = { LocalCollectionsLive.refreshAll() })
+        val laptop = MemorySyncStore()
+        laptop.change(SyncRecord(SyncKind.Saved.key, owner, syncSavedId("favorites", "fxsong00123"), now, "laptop",
+            body = encodeRecord(DataRecord.Saved("online_favorites", ProviderTrack("fxsong00123", "Synced", "Artist"))).toByteArray()))
+        syncing.apply(laptop.changesSince(0, 10_000).records)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(listOf("fxsong00123"), showing.onlineFavorites.map { it.videoId })
     }
 }
