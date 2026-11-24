@@ -338,11 +338,7 @@ private data class SearchCatalogBody(
         }
         Box(Modifier.size(RiffSearch.widePlay).clip(CircleShape).background(RiffColors.white)
             .riffClickable(focusShape=CircleShape,role=Role.Button,label="Play ${card.title}",hover=HoverKind.None,
-                // DESK-UI-SCREENS-2-01: the top slot only ever holds an Artist or Album, which has a browse id and no
-                // video id. Playing it built a queue entry keyed by the browse id that could never resolve, and the
-                // failed source could abort a queue that was already playing. Browse instead, as the card's own click does.
-                onClick={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song()))
-                    else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it))};Unit})
+                onClick={dispatch(DesktopCommand.PlayTrack(card.song()))})
             .semantics{contentDescription="Play ${card.title}"},contentAlignment=Alignment.Center) {
             RiffIcon(RiffIcons.Play,tint=RiffColors.ink,modifier=Modifier.size(RiffSearch.widePlayGlyph))
         }

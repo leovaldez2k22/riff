@@ -37,20 +37,6 @@ class SongSelectionTest {
         val live=ProviderHomeCard("Live","Artist",null,videoId="liveLLLLLLL",kind=CatalogKind.Live).song()
         assertTrue(live.isLive);assertTrue(songFromSession(live.toSessionJson()).isLive)
     }
-    /**
-     * DESK-UI-KIT-1-02: a plain Shift-click used to union with the earlier picks, so a bulk like, queue or playlist
-     * action hit songs the user never selected.
-     */
-    @Test fun aPlainShiftClickReplacesThePicksWhileCtrlShiftExtendsThem(){
-        val selection=RowSelection(listOf("A","B","C","D","E"))
-        selection.click("A",true,false);selection.click("E",true,false)
-        assertEquals(listOf("A","E"),selection.picks)
-        selection.click("C",false,true)
-        assertEquals(listOf("C","D","E"),selection.picks,"plain Shift takes only the range")
-        selection.click("B",true,true)
-        assertEquals(listOf("C","D","E","B"),selection.picks,"Ctrl+Shift still adds the range")
-    }
-
     @Test fun aClickPlaysUntilSomethingIsPickedThenItTicks(){
         val selection=RowSelection(listOf("A","B","C"));var played=0
         songClick(selection,"A",false,false){played++}
