@@ -10,6 +10,7 @@ from test_check_release_content import manifest, component, launcher_alias, plus
 RUNTIME = ["lib/arm64-v8a/libonnxruntime.so", "lib/arm64-v8a/libonnxruntime4j_jni.so"]
 MODEL = "assets/automix/beat-this-small0-int8.onnx"
 SING = "assets/sing/spleeter-2stems.onnx"
+YAMNET = "assets/audio/yamnet-int8.onnx"
 PROFILES = "assets/autoeq/profiles.tsv"
 BINDINGS = b"fixture Lai/onnxruntime/OrtEnvironment;"
 RIFF_LAUNCHER = component("activity", "com.musicglass.personal.MainActivity", "true", extra=LAUNCHER)
@@ -32,7 +33,7 @@ class EditionPayloadTest(unittest.TestCase):
 
     def test_light_has_no_model_native_code_or_java_bindings(self):
         self.assertTrue(self.passing([], [], "riff"))
-        for names, dex in (([RUNTIME[0]], []), ([RUNTIME[1]], []), ([MODEL], []), ([SING], []), ([], [BINDINGS]), ([PROFILES], [])):
+        for names, dex in (([RUNTIME[0]], []), ([RUNTIME[1]], []), ([MODEL], []), ([SING], []), ([YAMNET], []), ([], [BINDINGS]), ([PROFILES], [])):
             with self.subTest(names=names, dex=dex):
                 self.assertFalse(self.passing(names, dex, "riff"))
 
@@ -40,7 +41,7 @@ class EditionPayloadTest(unittest.TestCase):
         self.assertFalse(self.passing(["lib/x86_64/libonnxruntime4j_jni.so"], [], "riff"))
 
     def test_plus_requires_both_native_parts_the_model_and_the_bindings(self):
-        names = RUNTIME + [MODEL, SING, PROFILES]
+        names = RUNTIME + [MODEL, SING, YAMNET, PROFILES]
         self.assertTrue(self.passing(names, [BINDINGS], "plus"))
         for missing in names:
             with self.subTest(missing=missing):
@@ -51,8 +52,8 @@ class EditionPayloadTest(unittest.TestCase):
     def test_each_edition_enforces_its_own_ceiling(self):
         self.assertFalse(self.passing([], [], "riff", size=30 * 1024 * 1024 + 1))
         self.assertTrue(self.passing([], [], "riff", size=30 * 1024 * 1024), "Riff may reach 30 MiB (owner, 12 November 2026)")
-        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, PROFILES], [BINDINGS], "plus", size=20 * 1024 * 1024))
-        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, PROFILES], [BINDINGS], "plus", size=400 * 1024 * 1024),
+        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, YAMNET, PROFILES], [BINDINGS], "plus", size=20 * 1024 * 1024))
+        self.assertTrue(self.passing(RUNTIME + [MODEL, SING, YAMNET, PROFILES], [BINDINGS], "plus", size=400 * 1024 * 1024),
                         "Riff+ has no size limit (owner, 8 November 2026)")
 
     def test_a_model_cannot_hide_outside_the_automix_directory(self):

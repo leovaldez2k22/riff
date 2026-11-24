@@ -32,6 +32,11 @@ Corporation, under the MIT License. See [licenses/ONNXRUNTIME-MIT.txt](licenses/
 contains third-party components listed in ONNX Runtime's
 [ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/v1.31.1/ThirdPartyNotices.txt).
 
+Riff+ bundles [YAMNet](https://github.com/tensorflow/models/tree/master/research/audioset/yamnet) (Google Research AudioSet),
+exported to ONNX and dynamically quantized to int8 (`assets/audio/yamnet-int8.onnx`), under the Apache License 2.0, for
+on-device audio similarity embeddings and mood tags ("Sounds like this" and Sleep queue). See
+[licenses/YAMNET-APACHE-2.0.txt](licenses/YAMNET-APACHE-2.0.txt).
+
 Riff+ bundles headphone profiles from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (results at commit 7ae0f56,
 20 July 2025), copyright 2018-2022 Jaakko Pasanen, under the MIT License; see [licenses/AUTOEQ-MIT.txt](licenses/AUTOEQ-MIT.txt),
 which is also carried inside the list (`assets/autoeq/profiles.tsv`). Riff fitted each profile to its seven bands

@@ -4,6 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
@@ -172,4 +181,24 @@ internal class SpatialAudioProcessor(private val headphonesConnected: () -> Bool
         for (i in 0 until totalSamples) out.putShort(scratch[i])
         out.flip()
     }
+}
+
+/** Phase 6.1 (Riff+): headphones-only 3D sound toggle (off by default, available for the owner listen check). */
+@Composable
+internal fun SpatialAudioTile(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(SpatialAudioSettings.load(context)) }
+    val headphones = remember(enabled) { isHeadphonesConnected(context) }
+    BentoToggle(
+        title = string(R.string.spatial_audio),
+        checked = enabled,
+        onChange = { on ->
+            enabled = on
+            SpatialAudioSettings.set(context, on)
+        },
+        icon = Icons.Rounded.Headphones,
+        tag = "settings_spatial_audio",
+        modifier = modifier,
+        subtitle = string(if (enabled && !headphones) R.string.spatial_audio_waiting_headphones else R.string.spatial_audio_detail),
+    )
 }

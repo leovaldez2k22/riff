@@ -46,9 +46,8 @@ LAUNCHER_ALIASES = {
                    "Crimson", "Orange", "Lime", "Mint", "Sky", "Indigo", "Magenta", "Gold")
 }
 LAUNCHER_DEFAULT = "com.musicglass.personal.LauncherARose"
-# Feature 24 (Riff+ only): the camera that scans a blend code. check_edition_components requires it in Riff+ and
-# refuses it in Riff; check_manifest leaves it to that check.
-PLUS_PERMISSIONS = {"android.permission.CAMERA"}
+# Feature 24 (Riff+ only): camera for QR blend scanner; Phase 6.2 (owner approved 25 Nov): Physical activity for Running mode.
+PLUS_PERMISSIONS = {"android.permission.CAMERA", "android.permission.ACTIVITY_RECOGNITION"}
 PERMISSIONS = {
     "android.permission.RECORD_AUDIO", "android.permission.FOREGROUND_SERVICE",
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET",
@@ -294,7 +293,11 @@ def run(tool, *arguments):
 
 AUTOEQ_PROFILES = "assets/autoeq/profiles.tsv"
 # Riff+'s models: Automix's beat model and Sing's separation model (feature 20); Riff has none.
-PLUS_MODELS = {"assets/automix/beat-this-small0-int8.onnx", "assets/sing/spleeter-2stems.onnx"}
+PLUS_MODELS = {
+    "assets/automix/beat-this-small0-int8.onnx",
+    "assets/sing/spleeter-2stems.onnx",
+    "assets/audio/yamnet-int8.onnx",
+}
 
 
 def check_edition_payload(names, dex, edition, size):

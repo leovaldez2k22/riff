@@ -248,4 +248,13 @@
     <string name="clip_save_failed">Riff couldn\'t save this clip.</string>
     <string name="similar_songs_title">Sounds like %1$s</string>
     <string name="similar_songs_empty">No analysed songs on this phone match yet.</string>
+    <string name="spatial_audio">3D sound (headphones)</string>
+    <string name="spatial_audio_detail">Places the voice in front and widens the band on headphones. Off on speakers.</string>
+    <string name="spatial_audio_waiting_headphones">On — connect headphones to hear 3D sound.</string>
+    <string name="running_mode">Running mode</string>
+    <string name="running_mode_detail">Matches song tempo to your step cadence (±8 %, half or double) with pitch kept.</string>
+    <string name="running_mode_waiting">Listening for your steps…</string>
+    <string name="running_mode_cadence">Matching %1$d steps per minute</string>
+    <string name="running_mode_permission_needed">Running mode needs Physical activity access to read your step cadence.</string>
+    <string name="running_mode_no_sensor">This phone has no step sensor for Running mode.</string>
 </resources>

@@ -208,6 +208,7 @@ internal class NightModeProcessor : BaseAudioProcessor() {
             Column(verticalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 NightModeTile()
                 VocalClarityTile()
+                SpatialAudioTile()
             }
         },
         confirmButton = {
