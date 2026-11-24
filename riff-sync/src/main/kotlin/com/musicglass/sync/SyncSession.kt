@@ -4,6 +4,11 @@ package com.musicglass.sync
 interface SyncPeerHandler {
     /** Records taken from the other device ([applied] of them won the merge). */
     fun onSynced(applied: List<SyncRecord>) {}
+    /**
+     * The other device sent changes but has no store to keep them in (per-device sync is off there). Nothing was
+     * applied and nothing was acknowledged, so it sends the same batch on the next connection.
+     */
+    fun onSyncUnavailable() {}
     fun onSettingsCopied(values: Map<String, String>) {}
     /** Start playing [state] here; true when this device took it over, which tells the other one to pause. */
     fun onHandoff(state: HandoffState): Boolean = false
@@ -67,7 +72,21 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
         val store = store ?: return
         val batch = synchronized(this) {
             if (inFlight || !open) return
-            store.changesSince(store.cursor(peer), batchSize).takeIf { it.records.isNotEmpty() }?.also { inFlight = true } ?: return
+            val cursor = store.cursor(peer)
+            var limit = batchSize.coerceAtLeast(1)
+            var next = store.changesSince(cursor, limit)
+            // A batch is bounded by bytes as well as by count: one large playlist used to make the frame too big to
+            // encode, which ended the link before the cursor could move, so the same batch failed on every reconnect.
+            while (next.records.isNotEmpty() && !changesFit(next.records)) {
+                if (limit == 1) {
+                    val tooBig = next.records.first()
+                    throw SyncFailure.BadMessage(
+                        "a change is too large to send (${tooBig.kind}/${tooBig.id}, ${tooBig.body.size} bytes)")
+                }
+                limit = (limit + 1) / 2
+                next = store.changesSince(cursor, limit)
+            }
+            next.takeIf { it.records.isNotEmpty() }?.also { inFlight = true } ?: return
         }
         send(SyncMessage("changes", mapOf("records" to SyncCodec.records(batch.records), "upto" to batch.upto.toString().utf8(),
             "more" to batch.more.toString().utf8())))
@@ -90,15 +109,25 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
         when (m.type) {
             "changes" -> {
                 val incoming = SyncCodec.records(m.bytes("records"))
-                val winners = store?.let { s -> incoming.mapNotNull { r -> mergeRecord(s.current(r.kind, r.account, r.id), r) }.also { if (it.isNotEmpty()) s.apply(it) } }.orEmpty()
-                send(SyncMessage.of("ack", "upto" to m.long("upto")))
+                val target = store
+                if (target == null) {
+                    // No store here (a watching or per-device-off peer): acknowledge nothing, so the sender keeps its
+                    // cursor and offers this batch again once a store can take it, rather than counting it as applied.
+                    send(SyncMessage.of("sync_unavailable"))
+                    handler.onSyncUnavailable()
+                    return
+                }
+                val winners = target.merge(incoming)
                 if (winners.isNotEmpty()) handler.onSynced(winners)
+                send(SyncMessage.of("ack", "upto" to m.long("upto")))
             }
             "ack" -> {
                 store?.setCursor(peer, m.long("upto"))
                 synchronized(this) { inFlight = false }
                 push()
             }
+            // The other device has no store to keep our changes in: it acknowledged nothing, so they go again later.
+            "sync_unavailable" -> handler.onSyncUnavailable()
             "settings_copy" -> handler.onSettingsCopied(CopiedSettings.from(m))
             "handoff" -> handler.onHandoff(HandoffState.from(m)) {
                 if (open) runCatching { send(SyncMessage.of("handoff_taken")) }
