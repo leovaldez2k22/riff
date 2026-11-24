@@ -59,12 +59,12 @@ class FullPlayerTest {
     private val song = FixtureTracks.all.first().copy(title = "Cinnamon Girl", artist = "Lana Del Rey", album = "Norman")
 
     private fun withPlayer(width: Int = 1440, height: Int = 900, open: Boolean = true,
-        lyric: String? = "And the sky turned over", block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+        lyric: String? = "And the sky turned over", track: SongItem = song, block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
         val dispatch = mutableListOf<DesktopCommand>()
         val closed = mutableListOf<Boolean>()
         val position = mutableStateOf(42_000L)
-        val state = FullPlayerState(song, true, false, .6f, false, RepeatMode.Off, false, true, false,
+        val state = FullPlayerState(track, true, false, .6f, false, RepeatMode.Off, false, true, false,
             visualizerShown = false, sleepText = null, outputName = "This PC", lyricLine = lyric)
         val scene = ImageComposeScene(width, height, Density(1f), ui) {
             RiffTheme(false) {
@@ -174,6 +174,34 @@ class FullPlayerTest {
             host.dispatch(DesktopCommand.NavigateBack)
             assertFalse(host.state.value.playerOpen, "Back closes the player first")
             assertEquals(before.currentRoute, host.state.value.currentRoute, "and leaves the page where it was")
+        }
+    }
+
+    @Test fun signedInYoutubeSongMenuOffersDownloadSingShareAndPin() {
+        val signedInTrack = song.copy(
+            id = "youtube:AbCdEfGhIjK",
+            sourcePath = "youtube:AbCdEfGhIjK",
+            scope = musicScopeFor("player-menu"),
+        )
+        assertTrue(canDownloadSong(signedInTrack), "signed-in non-live YouTube Music songs can be downloaded")
+        assertFalse(canDownloadSong(signedInTrack.copy(isLive = true)), "live streams cannot be downloaded")
+        withPlayer(track = signedInTrack) { r ->
+            r.settle()
+            r.click("More song options")
+            r.settle(4)
+            val text = r.text()
+            for (expected in listOf("Download song", "Sing", "Copy song.link", "Pin to speed dial")) {
+                assertTrue(expected in text, "expected '$expected' in full player menu: $text")
+            }
+            val downloadNode = r.nodes().first { node ->
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null && (
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Download song" } ||
+                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == "Download song" }
+                    )
+            }
+            assertTrue(downloadNode.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.action?.invoke() == true)
+            r.settle(2)
+            assertTrue(r.dispatch.any { it == DesktopCommand.DownloadTrack(signedInTrack) }, "clicking Download song dispatches DownloadTrack")
         }
     }
 }

@@ -19,3 +19,5 @@ internal inline fun <T> endpointOperation(operation:()->T):T=try{operation()}cat
 internal class AudioSchedulingUnavailableException(cause:Throwable):AudioOperationException("AUDIO_SCHEDULING_UNAVAILABLE","Windows audio scheduling is unavailable; playback is paused",cause)
 
 internal class TempoDurationLimitException:AudioOperationException("TEMPO_DURATION_LIMIT","Pitch-preserving speed supports recordings up to four hours; choose 1x for this recording",IOException("Tempo duration bound"))
+
+internal class AudioStartTimeoutException:AudioOperationException("SOURCE_IO_FAILED","Timed out waiting for audio stream to start",IOException("Audio start timeout"))

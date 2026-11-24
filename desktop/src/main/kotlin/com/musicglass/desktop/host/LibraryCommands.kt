@@ -134,6 +134,10 @@ internal class LibraryCommands(private val host: HostContext) {
                 is DesktopCommand.M4aExport -> m4aExport.handle(command.action)
                 is DesktopCommand.DownloadTrack -> {
                     checkNotNull(downloads) { "Downloads need local storage" }
+                    if (!canDownloadSong(command.track)) {
+                        mutableState.value = snapshot.copy(notificationMessage = "This track cannot be downloaded")
+                        return
+                    }
                     if (snapshot.pendingDownloadRemoval == downloads!!.keyFor(command.track)) {
                         downloadRemovalGeneration++
                         mutableState.value = snapshot.copy(pendingDownloadRemoval = null, notificationMessage = "Download kept")

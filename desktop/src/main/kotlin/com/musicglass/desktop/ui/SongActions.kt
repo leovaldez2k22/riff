@@ -46,7 +46,7 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     })
     if(remote)add(MenuAction("account-playlist","Add to playlist (account)",RiffIcons.Add){context.dispatch(DesktopCommand.AccountWrite(AccountWriteAction.Playlists(listOf(song),checkNotNull(token))))})
     context.onChoosePlaylist?.takeIf{!song.scope.startsWith("account_")||context.accountToken?.scope==song.scope}?.let {choose->add(MenuAction("playlist","Add to playlist",RiffIcons.Add,run=choose))}
-    if(song.available&&song.playbackSource.startsWith("youtube:")&&song.scope in setOf("local","guest"))
+    if(canDownloadSong(song))
         add(MenuAction("download","Download song",RiffIcons.Download){context.dispatch(DesktopCommand.DownloadTrack(song))})
     if(context.downloaded&&!song.isEpisode&&!song.isLive&&song.scope in setOf("local","guest"))add(MenuAction("m4a","Export as M4A",RiffIcons.Download){context.dispatch(DesktopCommand.M4aExport(M4aAction.Begin(song)))})
     if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})

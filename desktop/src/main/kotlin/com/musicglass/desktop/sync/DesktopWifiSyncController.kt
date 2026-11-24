@@ -83,9 +83,11 @@ internal data class WifiSyncUiState(
     val statusNotice: String? = null,
     val listenerError: String? = null,
     val playingByPhone: Map<String, NowPlaying> = emptyMap(),
+    val playingReceivedAtNanos: Map<String, Long> = emptyMap(),
 ) {
     fun nowPlayingFor(id: String): NowPlaying? =
         playingByPhone[id] ?: phoneNowPlaying.takeIf { phoneNowPlayingPeerId == id }
+    fun nowPlayingReceivedAtNanos(id: String): Long = playingReceivedAtNanos[id] ?: 0L
     override fun toString(): String =
         "WifiSyncUiState(enabled=$enabled, running=$running, port=$boundPort, announce=$announceState, " +
             "pairingActive=${pairingCode != null}, phones=${pairedPhones.size}, connected=${connectedPhoneIds.size})"
@@ -138,6 +140,7 @@ internal class DesktopWifiSyncController(
     private var statusNotice: String? = null
     private var listenerError: String? = null
     private val playingByPhone = linkedMapOf<String, NowPlaying>()
+    private val playingReceivedNanos = linkedMapOf<String, Long>()
 
     @Volatile var syncStore: DesktopSyncStore? = null
     @Volatile var settingsCopyProvider: ((Set<String>) -> Map<String, String>)? = null
@@ -245,7 +248,10 @@ internal class DesktopWifiSyncController(
         activeSessions.remove(phoneId)?.let { runCatching { it.close() } }
         listener?.disconnectPeer(phoneId)
         connectedIds.remove(phoneId)
-        synchronized(lock) { playingByPhone.remove(phoneId) }
+        synchronized(lock) {
+            playingByPhone.remove(phoneId)
+            playingReceivedNanos.remove(phoneId)
+        }
         syncStore?.forgetPeer(phoneId)
         backups.deletePhoneBackups(phoneId)
         val name = phones.list().firstOrNull { it.id == phoneId }?.name
@@ -437,6 +443,7 @@ internal class DesktopWifiSyncController(
         activeSessions.clear()
         connectedIds.clear()
         playingByPhone.clear()
+        playingReceivedNanos.clear()
         runCatching { current?.stop() }
     }
 
@@ -504,10 +511,17 @@ internal class DesktopWifiSyncController(
                 }
 
                 override fun onNowPlaying(now: NowPlaying?) {
+                    val receivedNanos = if (now != null) System.nanoTime() else 0L
                     delegate?.onNowPlaying(now)
                     synchronized(lock) {
                         if (activeSessions[peer.id] === session) {
-                            if (now == null) playingByPhone.remove(peer.id) else playingByPhone[peer.id] = now
+                            if (now == null) {
+                                playingByPhone.remove(peer.id)
+                                playingReceivedNanos.remove(peer.id)
+                            } else {
+                                playingByPhone[peer.id] = now
+                                playingReceivedNanos[peer.id] = receivedNanos
+                            }
                             publishLocked()
                         }
                     }
@@ -562,6 +576,7 @@ internal class DesktopWifiSyncController(
             connectedIds -= peer.id
             synchronized(lock) {
                 playingByPhone.remove(peer.id)
+                playingReceivedNanos.remove(peer.id)
                 publishLocked()
             }
         }
@@ -625,6 +640,7 @@ internal class DesktopWifiSyncController(
             phoneNowPlaying = playingByPhone.values.maxByOrNull { it.sentAt },
             phoneNowPlayingPeerId = playingByPhone.maxByOrNull { it.value.sentAt }?.key,
             playingByPhone = playingByPhone.toMap(),
+            playingReceivedAtNanos = playingReceivedNanos.toMap(),
             lastConnectionResult = lastConnectionResult,
             lastConnectionAtMs = lastConnectionAt,
             statusNotice = statusNotice,

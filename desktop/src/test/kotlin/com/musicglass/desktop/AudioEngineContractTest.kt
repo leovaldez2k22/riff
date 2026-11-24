@@ -486,4 +486,18 @@ class AudioEngineContractTest {
         assertTrue(rig.opened.indexOf("track-3") > rig.opened.indexOf("track-2"))
         assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
     }
+
+    @Test(timeout = 10_000)
+    fun playAfterExpiredSleepTimerDoesNotHangOrTimeOutEngine() = BoundaryRig().use { rig ->
+        rig.run(AudioCommand.PrepareSource(rig.id(), "e1", "track-1", 0))
+        rig.run(AudioCommand.LoadQueue(rig.id(), listOf("e1"), 0, 0))
+        // Simulate a sleep timer deadline that expired while paused (e.g. synced from phone or past deadline).
+        rig.run(AudioCommand.SetSleepTimer(rig.id(), SleepPlan(SleepMode.Deadline, deadlineMs = System.currentTimeMillis() - 1_000L)))
+        rig.run(AudioCommand.SetPlaying(rig.id(), true))
+        rig.await("playback running past expired sleep timer") {
+            rig.all<AudioEvent.PlaybackStateChanged>().lastOrNull()?.isPlaying == true &&
+                rig.all<AudioEvent.ClockAnchor>().lastOrNull()?.let { it.currentEntryId == "e1" && it.contentPositionMs > 200 } == true
+        }
+        assertEquals(emptyList(), rig.all<AudioEvent.Fault>())
+    }
 }

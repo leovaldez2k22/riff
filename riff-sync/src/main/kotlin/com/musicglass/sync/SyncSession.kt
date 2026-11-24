@@ -78,6 +78,7 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     fun remote(command: RemoteCommand) = send(command.toMessage())
     fun nowPlaying(now: NowPlaying?) = send(now?.toMessage() ?: SyncMessage.of("now_playing", "stopped" to true))
     fun playing() = send(SyncMessage.of("playing"))
+    fun ping() = send(SyncMessage.of("ping"))
     fun watchQueue(on: Boolean) = send(SyncMessage.of("queue_watch", "on" to on))
     fun sendQueue(snapshot: QueueSnapshot) = snapshot.toMessages().forEach(::send)
     fun editQueue(edit: QueueEdit) = send(edit.toMessage())

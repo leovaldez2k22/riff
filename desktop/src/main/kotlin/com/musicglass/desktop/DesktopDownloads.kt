@@ -15,6 +15,11 @@ internal data class DesktopDownloadItem(val job:DownloadJob,val song:SongItem)
 internal enum class DownloadCheckpoint { BEFORE_VERIFY_RECEIPT,AFTER_VERIFY_RECEIPT,AFTER_RENAME,AFTER_COMPLETE }
 internal class DownloadFailure(val code:String):IOException(code)
 
+/** Non-live YouTube Music tracks can be saved offline (including when browsed while signed in, via public downloadProvider). */
+internal fun canDownloadSong(song:SongItem):Boolean =
+    song.available && !song.isLive && song.playbackSource.startsWith("youtube:") &&
+        (song.scope in setOf(Scopes.LOCAL, Scopes.GUEST) || song.scope.startsWith("account_"))
+
 /** One bounded transfer at a time. Persistent intent, physical bytes and a verified commit are distinct. */
 internal class DesktopDownloads(
     private val store:SqliteLibraryRepository,
@@ -57,13 +62,13 @@ internal class DesktopDownloads(
         }
     }
     fun keyFor(song:SongItem):Pair<String,String>{
-        require(song.scope in setOf(Scopes.LOCAL,Scopes.GUEST)&&song.playbackSource.startsWith("youtube:")){"Only public provider audio can be downloaded"}
+        require(canDownloadSong(song)){"Only public provider audio can be downloaded"}
         return Scopes.GUEST to song.id
     }
     fun request(song:SongItem){val key=keyFor(song);request(song.record().copy(scope=key.first))}
     fun playbackSourceFor(song:SongItem):String?=when{
         song.scope==Scopes.GUEST->playbackSource(song.scope,song.id)
-        song.scope==Scopes.LOCAL&&song.playbackSource.startsWith("youtube:")->playbackSource(Scopes.GUEST,song.id)
+        song.playbackSource.startsWith("youtube:")&&(song.scope==Scopes.LOCAL||song.scope.startsWith("account_"))->playbackSource(Scopes.GUEST,song.id)
         else->null
     }
     fun request(track:TrackRecord){if(repository.get(track.scope,track.id)==null){locations.retain(repository.list().map{it.scope to it.trackId}.toSet());locations.bind(track.scope,track.id)};repository.request(track);wake.trySend(Unit)}

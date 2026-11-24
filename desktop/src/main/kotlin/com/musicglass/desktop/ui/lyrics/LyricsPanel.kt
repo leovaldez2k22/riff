@@ -39,7 +39,7 @@ private fun HostSnapshot.lyricsViewSnapshot()=LyricsViewSnapshot(lyricsState,lyr
 @Composable
 internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (Long) -> Unit,frameSource:LyricsFrameSource=ComposeLyricsFrameSource,surface:LyricsSurface=LyricsSurface.Inspector, remote: Boolean = false) {
     if (remote) {
-        RemotePhoneLyrics(currentTrack, position, onSeek, surface)
+        RemotePhoneLyrics(currentTrack, position, onSeek, frameSource, surface)
         return
     }
     // PLAN.md Task 3.2: only this composable reads the clock, so a tick recomposes it and not the shell.
@@ -64,18 +64,66 @@ internal fun LyricsView(currentTrack: SongItem, position: State<Long>, onSeek: (
     },{host?.dispatch(DesktopCommand.RetryLyrics)},surface,onNudge={delta->if(loaded!=null)host?.dispatch(lyricsNudgeCommand(currentTrack,loaded,delta))},translationEnabled=hostState?.translation,onTranslationEnabled=host?.let {h->{enabled:Boolean->h.dispatch(DesktopCommand.SetLyricsTranslation(enabled))}},blurEnabled=hostState?.blur?:true,sourceSelection=hostState?.selection?:LyricsSourceSelection(),onChooseSource=host?.let { h -> {source:String?->h.dispatch(DesktopCommand.ChooseLyricsSource(source,currentTrack.id,currentTrack.scope))} })}
 }
 @Composable
-private fun RemotePhoneLyrics(track: SongItem, position: State<Long>, onSeek: (Long) -> Unit, surface: LyricsSurface) {
+private fun RemotePhoneLyrics(
+    track: SongItem,
+    position: State<Long>,
+    onSeek: (Long) -> Unit,
+    frameSource: LyricsFrameSource,
+    surface: LyricsSurface,
+) {
     val host = LocalDesktopHost.current
     var attempt by remember(track.id) { mutableIntStateOf(0) }
     var status by remember(track.id, attempt) { mutableStateOf<LyricsLoadState>(LyricsLoadState.Loading) }
-    val blur = host?.state?.collectAsState()?.value?.lyricsBlur ?: true
+    val remoteState = host?.let { h ->
+        remember(h) {
+            h.state.map { s -> Triple(s.remotePhoneOutput(), s.remoteSeek, s.lyricsBlur) }.distinctUntilChanged()
+        }.collectAsState(Triple(h.snapshot.remotePhoneOutput(), h.snapshot.remoteSeek, h.snapshot.lyricsBlur)).value
+    }
+    val output = remoteState?.first
+    val seek = remoteState?.second
+    val blur = remoteState?.third ?: true
     LaunchedEffect(host, track.id, attempt) {
         val document = host?.lookupLyricsForPhone(track)
         status = if (document != null) LyricsLoadState.Loaded(document)
             else LyricsLoadState.Failed("No lyrics found for this song.")
     }
     val loaded = status as? LyricsLoadState.Loaded
-    LyricsPanel(track, loaded, status, { position.value + (loaded?.offsetMs ?: 0) }, onSeek,
+    val playing = output?.now?.playing == true
+    val timed = loaded?.document?.timed ?: track.lyrics.any { it.startMs >= 0 }
+    val visible = LocalLyricsVisible.current
+    val refreshRate = LocalUiRefreshRate.current
+    val latestOutput by rememberUpdatedState(output)
+    val latestSeek by rememberUpdatedState(seek)
+    val smoother = remember(output?.peerId) { com.musicglass.sync.RemotePositionSmoother() }
+    var smoothPositionMs by remember(track.id, output?.peerId) { mutableLongStateOf(position.value) }
+    LaunchedEffect(output?.peerId, playing, timed, visible, frameSource) {
+        if (output == null) return@LaunchedEffect
+        fun tick(nowNanos: Long) {
+            val cur = latestOutput ?: return
+            val pending = latestSeek
+            smoothPositionMs = smoother.sampleMs(
+                now = cur.now,
+                receivedAtNanos = cur.receivedAtNanos,
+                nowNanos = nowNanos,
+                pendingSeekSongId = pending?.songId,
+                pendingSeekPosMs = pending?.positionMs ?: 0L,
+                pendingSeekAtNanos = pending?.sentAtNanos ?: 0L,
+            )
+        }
+        tick(System.nanoTime())
+        if (playing && timed && visible) {
+            while (isActive) {
+                // Keep clock domain identical to receivedAtNanos (System.nanoTime) while frame-pacing with Compose.
+                frameSource.nextFrameNanos()
+                tick(System.nanoTime())
+            }
+        }
+    }
+    val presentedPosition: () -> Long = {
+        val base = if (latestOutput != null && playing && timed && visible) smoothPositionMs else position.value
+        base + (loaded?.offsetMs ?: 0L) + if (playing) lyricDisplayLeadMs(refreshRate) else 0L
+    }
+    LyricsPanel(track, loaded, status, presentedPosition, onSeek,
         { offset, mode -> loaded?.let { status = it.copy(offsetMs = offset, romanMode = mode) } },
         onRetry = { attempt++ }, surface = surface, blurEnabled = blur)
 }
