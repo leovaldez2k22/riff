@@ -69,6 +69,8 @@ class M3Batch4Test {
         val src = File("src/main/java/com/musicglass/personal/LyricGapDots.kt").readText()
         assertFalse("M20: negative untilEnd must not fall through to 1f",
             src.contains("if (untilEnd in 0 until RiffLyrics.gapExitMs) untilEnd.toFloat() / RiffLyrics.gapExitMs else 1f"))
+        assertFalse("Gap row must keep a steady height so fading out never collapses layout above the next lyric line",
+            src.contains("* open)"))
     }
 
     @Test fun m21_playerLyricLineObservesPositionWhilePaused() {
