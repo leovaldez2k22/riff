@@ -99,6 +99,7 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
     fun remote(command: RemoteCommand) = send(command.toMessage())
     fun nowPlaying(now: NowPlaying?) = send(now?.toMessage() ?: SyncMessage.of("now_playing", "stopped" to true))
     fun playing() = send(SyncMessage.of("playing"))
+    fun ping() = send(SyncMessage.of("ping"))
     fun watchQueue(on: Boolean) = send(SyncMessage.of("queue_watch", "on" to on))
     fun sendQueue(snapshot: QueueSnapshot) = snapshot.toMessages().forEach(::send)
     fun editQueue(edit: QueueEdit) = send(edit.toMessage())
@@ -137,7 +138,7 @@ class SyncSession(private val peer: String, private val channel: SecureChannel, 
                 if (open) runCatching { send(SyncMessage.of("handoff_taken")) }
             }
             "handoff_taken" -> handler.onHandedOff()
-            "remote", "remote_output" -> handler.onRemote(RemoteCommand.from(m))
+            "remote", "remote_output", "project_lyrics" -> handler.onRemote(RemoteCommand.from(m))
             "now_playing" -> handler.onNowPlaying(if (m.fields.containsKey("stopped")) null else NowPlaying.from(m))
             "playing" -> handler.onOtherPlaying()
             "queue_watch" -> { val on = m.text("on") == "true"; if (!handler.onQueueWatch(on) && on) send(SyncMessage.of("queue_unavailable")) }

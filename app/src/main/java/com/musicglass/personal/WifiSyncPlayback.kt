@@ -2,6 +2,7 @@ package com.musicglass.personal
 
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.Player
@@ -39,9 +40,12 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     private val onSetVolume: (Float) -> Unit = {},
     private val onStartLocal: () -> Unit = {},
     private val onRemoteStopped: () -> Unit = {},
+    private val onProjectLyrics: () -> Unit = {},
     private val finishHandoff: ((String, String, () -> Unit) -> Unit)? = null) : SyncPeerHandler {
     /** What the laptop plays now, for the Wi-Fi sync screen; null when it plays nothing. */
     var laptopPlaying by mutableStateOf<NowPlaying?>(null); private set
+    /** Receiver monotonic timestamp when [laptopPlaying] arrived, to eliminate cross-device wall-clock skew. */
+    var laptopPlayingReceivedAtNanos by mutableLongStateOf(0L); private set
     @Volatile var closed: SyncFailure? = null; private set
     /** Paused for a call that the laptop said to resume after (item 32). */
     @Volatile private var resumeAfterCall = false
@@ -90,6 +94,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
             is RemoteCommand.SetVolume -> post { onSetVolume(command.volume) }
             RemoteCommand.ToggleShuffle -> player { toggleShuffle() }
             RemoteCommand.CycleRepeat -> player { cycleRepeat() }
+            RemoteCommand.ProjectLyrics -> post(onProjectLyrics)
             RemoteCommand.Play -> player { onStartLocal(); resume() }
             RemoteCommand.Pause -> player { pause() }
             RemoteCommand.Next -> player { next() }
@@ -115,11 +120,13 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
     }
 
     override fun onNowPlaying(now: NowPlaying?) {
+        laptopPlayingReceivedAtNanos = if (now != null) System.nanoTime() else 0L
         laptopPlaying = now
         if (now == null) post { if (laptopPlaying == null) onRemoteStopped() }
     }
 
-    override fun onOtherPlaying() = player { if (state.playing || state.wantsPlayback) pause() }
+    // Owner, 24 November 2026: phone and laptop can play independently; only explicit handoff pauses the other device.
+    override fun onOtherPlaying() = Unit
 
     override fun onQueue(snapshot: QueueSnapshot) { onQueueSnapshot(snapshot) }
 
@@ -127,7 +134,7 @@ internal class PhoneSyncHandler(private val playback: () -> PlaybackGateway?, pr
 
     override fun onQueueEditResult(result: QueueEditResult) { onQueueEditResultCallback(result) }
 
-    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; if (failure != null) onLinkError(failure) }
+    override fun onClosed(failure: SyncFailure?) { closed = failure; laptopPlaying = null; laptopPlayingReceivedAtNanos = 0L; if (failure != null) onLinkError(failure) }
 }
 
 /**

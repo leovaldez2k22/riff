@@ -235,4 +235,50 @@ class SyncProtocolTest {
         assertEquals("fd12::1" to 6000, parseTypedAddress("[fd12::1]:6000"))
         assertNull(parseTypedAddress("http://x/")); assertNull(parseTypedAddress("a:0")); assertNull(parseTypedAddress("a b"))
     }
+
+    @Test fun `positionAtNanos ignores cross-device wall clock skew in either direction`() {
+        val receivedAtNanos = 10_000_000_000L
+        val halfSecondLater = receivedAtNanos + 500_000_000L
+        val senderAhead = NowPlaying("song1234567", "Title", "Artist", "", positionMs = 30_000L, durationMs = 200_000L, playing = true, sentAt = 1_700_000_000_700L)
+        val senderBehind = senderAhead.copy(sentAt = 1_699_999_999_300L)
+        // Receiver wall clock is 1_700_000_000_000L (+700 ms / -700 ms skew); monotonic anchor stays exact.
+        assertEquals(30_500L, senderAhead.positionAtNanos(receivedAtNanos, halfSecondLater, wallNowMs = 1_700_000_000_000L))
+        assertEquals(30_500L, senderBehind.positionAtNanos(receivedAtNanos, halfSecondLater, wallNowMs = 1_700_000_000_000L))
+        assertEquals(30_000L, senderAhead.copy(playing = false).positionAtNanos(receivedAtNanos, halfSecondLater, wallNowMs = 1_700_000_000_000L))
+    }
+
+    @Test fun `RemotePositionSmoother slews small jitter monotonically at 120 Hz and snaps on seeks`() {
+        val smoother = RemotePositionSmoother()
+        val t0 = 1_000_000_000L
+        val frameNanos = 8_333_333L // ~120 Hz
+        val first = NowPlaying("song1234567", "Title", "Artist", "", positionMs = 10_000L, durationMs = 200_000L, playing = true, sentAt = 0L)
+        var prev = smoother.sampleMs(first, receivedAtNanos = t0, nowNanos = t0)
+        assertEquals(10_000L, prev)
+        // Advance 120 frames (~1 second): zero sub-ms truncation drift.
+        var nowNanos = t0
+        repeat(120) {
+            nowNanos += frameNanos
+            val pos = smoother.sampleMs(first, receivedAtNanos = t0, nowNanos = nowNanos)
+            assertTrue("Expected monotonic position $pos >= $prev", pos >= prev)
+            prev = pos
+        }
+        assertTrue("Expected ~11_000 ms after 1 s at 120 Hz, got $prev", kotlin.math.abs(prev - 11_000L) <= 2L)
+
+        // Heartbeat arrives 25 ms behind due to LAN jitter: smoother must NEVER jump backward, and should slew smoothly.
+        val jittered = first.copy(positionMs = prev - 25L)
+        val jitterReceived = nowNanos
+        repeat(120) {
+            nowNanos += frameNanos
+            val pos = smoother.sampleMs(jittered, receivedAtNanos = jitterReceived, nowNanos = nowNanos)
+            assertTrue("Expected no backward jump on 25 ms jitter: $pos < $prev", pos >= prev)
+            prev = pos
+        }
+        val expectedAfterSlew = jittered.positionAtNanos(jitterReceived, nowNanos)
+        assertTrue("Expected slew to converge within 2 ms of $expectedAfterSlew, got $prev", kotlin.math.abs(prev - expectedAfterSlew) <= 2L)
+
+        // Large jump (>= 250 ms seek on peer) snaps immediately.
+        val sought = first.copy(positionMs = 95_000L)
+        nowNanos += frameNanos
+        assertEquals(95_000L, smoother.sampleMs(sought, receivedAtNanos = nowNanos, nowNanos = nowNanos))
+    }
 }

@@ -417,7 +417,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun next() { transport(true); withPlayer { if(it.hasNextMediaItem()) PerfTrace.began("skip"); commandError = null; it.seekToNextMediaItem(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
     override fun previous() { transport(true); withPlayer { commandError = null; it.previousOrRestart(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
     override fun previousSong() { transport(true); withPlayer { commandError = null; it.previousSong(); if(it.playbackState==Player.STATE_IDLE) it.prepare();it.play() } }
-    override fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0) ?: positionMs
+    override fun currentPositionMs(): Long = controller?.let { c -> if (!state.embedded && c.deviceInfo.playbackType == androidx.media3.common.DeviceInfo.PLAYBACK_TYPE_LOCAL) liveLocalAudioPositionMs?.invoke() ?: c.currentPosition.coerceAtLeast(0) else c.currentPosition.coerceAtLeast(0) } ?: positionMs
     override fun seekTo(positionMs: Long) = withPlayer {
         it.seekTo(positionMs.coerceAtLeast(0))
         refresh(readQueue = false)
