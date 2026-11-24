@@ -26,10 +26,7 @@ import com.musicglass.data.PageState
     endLink:String,onEndLink:()->Unit,modifier:Modifier=Modifier,owner:String="guest",
     empty:CatalogEmpty=CatalogEmpty("items","Search"),onAir:Boolean=false) {
     val motion=LocalMotionPolicy.current
-    // DESK-UI-SCREENS-01: keyed on the retry command, not the feed state. An empty answer publishes Loading then Empty,
-    // so a `feed` key re-dispatched the load every time it came back empty - an endless provider-request loop while the
-    // Podcasts or Radio tab was open.
-    LaunchedEffect(retry){if(feed==PageState.Empty)dispatch(retry)}
+    LaunchedEffect(feed){if(feed==PageState.Empty)dispatch(retry)}
     // Owner, 21 November 2026 (Podcasts and Radio markup, change 1): the window's full width, as Home and Search use;
     // shelves run on to the edge and everything else keeps the page's right margin. The subtitle repeated the title.
     val pageEnd=RiffSpace.screenEdge+RiffHome.pageEnd
