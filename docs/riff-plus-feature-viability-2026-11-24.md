@@ -114,6 +114,40 @@ Place the parts of a song around the listener on headphones: the voice in front,
   - **Android's Spatializer** (API 32+) only handles multichannel audio on certain phones, so it is not used.
 - **Work:** 6–8 days. **Size:** about +1 MiB.
 
+## Appearance: more colours, icons and tiles (owner's picks, 24 November 2026)
+
+The owner chose these from two mockups and a checklist. They extend Riff+'s Feature 21 (`Appearance.kt`, `LauncherIcons.kt`, `scripts/appearance/generate_icons.py`).
+
+- **Accent colours (16):** today's Rose, Violet, Blue, Teal, Green, Amber, Coral and Silver, plus Crimson, Orange, Lime, Mint, Sky, Indigo, Magenta and Gold. Each new colour needs a partner colour for the two-colour designs (D, H and Duotone), as today's have. Mockup values (icon colour, partner):
+  - Crimson `#E5484D`, Amber
+  - Orange `#F7801F`, Blue
+  - Lime `#9BCB2E`, Violet
+  - Mint `#2FCF9A`, Rose
+  - Sky `#2FB3E8`, Orange
+  - Indigo `#5865F2`, Mint
+  - Magenta `#D946C8`, Sky
+  - Gold `#CFA43A`, Indigo
+  - Each also needs a lighter app accent readable on Riff's dark surfaces, as `AccentPreset.ui` gives today's.
+- **Special accents (2):**
+  - **Match artwork:** the app's accent follows the playing song's cover, and the launcher icon keeps the colour last chosen.
+  - **Custom:** any colour for the app's accent, and the icon uses the nearest of the 16.
+  - Both change only the app's accent, because a launcher icon must exist in the APK ahead of time.
+- **Icon styles (7):** A ribbons and plus, C coloured tile, D crossed pair (today's three), plus E outline, F light tile, H duo and I ink. G (disc) was not picked.
+- **Tiles (9):** Split, Horizon, Deep, Pastel, Stripes, Dots, Duotone, Corner and Ring. Spotlight, Frame and Waves were not picked.
+
+**Size and count.** 16 designs (7 styles and 9 tiles) in 16 colours make 256 launcher icons, up from 24. Each is a generated vector foreground, an adaptive-icon file, a launcher alias in the manifest and a launch-screen theme. That is about +1 MiB to Riff+ at most, and nothing to Riff.
+
+**Work.** About 6–9 days:
+- **Generator:** extend it with the new designs and colours (2–3 days).
+- **Settings:**
+  - The design picker shows the 16 designs in one grid, beside the colour picker.
+  - Match artwork follows the existing artwork-wash colour.
+  - Custom uses a colour wheel and the nearest-preset match.
+  - About 3–4 days.
+- **Launcher switching and checks:** switching now runs over 256 aliases, checked on the phone for speed. Stripes and Dots are checked at home-screen size (1–2 days).
+
+**Open before building.** Whether styles and tiles share one design picker (the plan above) or stay separate.
+
 ## Suggested order
 
 1. **18, 9, 20, 19:** about three weeks together, nothing added to the APK, little risk.
