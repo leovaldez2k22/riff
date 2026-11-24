@@ -43,7 +43,7 @@ internal sealed interface SingPanelAction {
     RiffText("Separating the vocals… ${(progress*100).toInt()}%",color=RiffColors.white,maxLines=2)
     Box(Modifier.fillMaxWidth().height(SingPanelTokens.barHeight).clip(RoundedCornerShape(SingPanelTokens.barCorner))
         .background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash))) {
-     Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(RiffColors.pink))
+     Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(LocalAccent.current))
     }
     RiffButton("Stop",{send(SingPanelAction.Stop)})
    }

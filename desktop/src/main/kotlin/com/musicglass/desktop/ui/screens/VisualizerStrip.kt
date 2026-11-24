@@ -30,13 +30,14 @@ internal fun visualizerStill()=List(24){i->(.25f+.5f*sin(i/23f*PI.toFloat())*(.6
 
 @Composable internal fun VisualizerBars(levels:List<Float>,still:Boolean,modifier:Modifier=Modifier){
     val description=if(still)"Visualizer · still picture"else"Visualizer · Riff audio"
+    val accent=LocalAccent.current
     Canvas(modifier.fillMaxWidth().height(RiffVisualizer.height).semantics{contentDescription=description}){
         val gap=RiffVisualizer.gap.toPx()
         val width=((size.width-gap*23)/24).coerceAtLeast(1f)
         for(i in 0 until 24){
             val level=levels.getOrElse(i){0f}.coerceIn(0f,1f)
             val height=(size.height*level).coerceAtLeast(RiffVisualizer.leastBar.toPx())
-            drawRoundRect(RiffColors.pink.copy(alpha=(if(still).35f else 1f)*(.45f+.55f*level)),Offset(i*(width+gap),size.height-height),Size(width,height),CornerRadius(width/2))
+            drawRoundRect(accent.copy(alpha=(if(still).35f else 1f)*(.45f+.55f*level)),Offset(i*(width+gap),size.height-height),Size(width,height),CornerRadius(width/2))
         }
     }
 }

@@ -98,7 +98,7 @@ private fun QueuePill(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
         RiffGlassSurface(RiffGlassRole.Chrome, Modifier.fillMaxWidth().height(RiffQueuePanel.pillHeight).clip(shape)
             .riffClickable(focusShape = shape, role = Role.Button, label = label, hover = HoverKind.Row, onClick = onClick)
             .semantics { contentDescription = label }, shape) {
-            RiffIcon(icon, tint = if (on) RiffColors.pink else RiffColors.white,
+            RiffIcon(icon, tint = if (on) LocalAccent.current else RiffColors.white,
                 modifier = Modifier.size(RiffQueuePanel.pillGlyph).align(Alignment.Center))
         }
     } }
@@ -187,7 +187,7 @@ private fun StripButton(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 private fun StripToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, on: Boolean,
     onClick: () -> Unit) {
     val motion = LocalMotionPolicy.current
-    val tint by androidx.compose.animation.animateColorAsState(if (on) RiffColors.pink else RiffColors.white,
+    val tint by androidx.compose.animation.animateColorAsState(if (on) LocalAccent.current else RiffColors.white,
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "strip $label")
     Box(Modifier.size(RiffPlayerStrip.icon).riffClickable(role = Role.Button, label = label, hover = HoverKind.Icon, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
@@ -199,6 +199,7 @@ private fun StripToggle(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 @Composable
 private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     val positionMs by position
+    val accent = LocalAccent.current
     val fraction = (positionMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
     var dragging by remember { mutableStateOf(false) }
     var dragged by remember { mutableFloatStateOf(fraction) }
@@ -221,7 +222,7 @@ private fun SlimSeek(position: State<Long>, durationMs: Long, onSeek: (Long) -> 
         Canvas(Modifier.fillMaxWidth().height(RiffPlayerStrip.seekHeight).align(Alignment.Center)) {
             val corner = CornerRadius(size.height / 2)
             drawRoundRect(RiffColors.white.copy(alpha = RiffOpacity.selected), cornerRadius = corner)
-            drawRoundRect(if (dragging) RiffColors.pink else RiffColors.white,
+            drawRoundRect(if (dragging) accent else RiffColors.white,
                 size = Size(size.width * shown, size.height), cornerRadius = corner)
         }
     }

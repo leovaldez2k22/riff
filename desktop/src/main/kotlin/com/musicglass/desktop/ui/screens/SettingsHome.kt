@@ -39,19 +39,24 @@ internal data class SettingsTerm(val name: String, val tile: SettingsTile)
 /** The terms the search finds, mapped to the tile that holds them. */
 internal val settingsTerms = listOf(
     SettingsTerm("Glass strength", SettingsTile.Look),
-    SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("Reduce motion", SettingsTile.Look),
+    SettingsTerm("Accent colour", SettingsTile.Look), SettingsTerm("App icon", SettingsTile.Look),
+    SettingsTerm("Reduce motion", SettingsTile.Look),
     SettingsTerm("Motion pace", SettingsTile.Look), SettingsTerm("Visualizer", SettingsTile.Look),
     SettingsTerm("Output device", SettingsTile.Sound), SettingsTerm("Crossfade", SettingsTile.Sound),
+    SettingsTerm("Analyse ahead", SettingsTile.Sound),
     SettingsTerm("Playback speed", SettingsTile.Sound), SettingsTerm("Sleep timer", SettingsTile.Sound),
     SettingsTerm("Skip silence", SettingsTile.Sound), SettingsTerm("Equalizer", SettingsTile.Sound),
     SettingsTerm("Volume boost", SettingsTile.Sound), SettingsTerm("Normalization", SettingsTile.Sound),
-    SettingsTerm("Blur other lyric lines", SettingsTile.Lyrics), SettingsTerm("Lyrics translation", SettingsTile.Lyrics),
+    SettingsTerm("Blur other lyric lines", SettingsTile.Lyrics), SettingsTerm("Lyric line in player", SettingsTile.Lyrics),
+    SettingsTerm("Lyrics translation", SettingsTile.Lyrics),
     SettingsTerm("Downloads folder", SettingsTile.Downloads), SettingsTerm("Stream quality", SettingsTile.Downloads),
     SettingsTerm("Data saver", SettingsTile.Downloads), SettingsTerm("Stream cache", SettingsTile.Downloads),
     SettingsTerm("Wi-Fi sync", SettingsTile.Downloads), SettingsTerm("Pair a phone", SettingsTile.Downloads),
     SettingsTerm("Listening history", SettingsTile.Library), SettingsTerm("Blocked songs", SettingsTile.Library),
     SettingsTerm("Search suggestions", SettingsTile.Library), SettingsTerm("Close to tray", SettingsTile.About),
-    SettingsTerm("Always on top", SettingsTile.About), SettingsTerm("Global shortcuts", SettingsTile.About), SettingsTerm("Diagnostics", SettingsTile.About),
+    SettingsTerm("Always on top", SettingsTile.About), SettingsTerm("Global shortcuts", SettingsTile.About),
+    SettingsTerm("Audio format line", SettingsTile.About), SettingsTerm("Stats for nerds", SettingsTile.About),
+    SettingsTerm("Diagnostics", SettingsTile.About),
 )
 
 /**
@@ -141,7 +146,7 @@ private fun SettingsHome(state: DesktopSettings, dispatch: HostCommandSink, acco
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) RiffText("Search settings", style = RiffText.subtitle, color = RiffColors.muted)
                         BasicTextField(query, { query = it }, singleLine = true,
-                            textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(RiffColors.pink),
+                            textStyle = RiffText.subtitle.copy(color = RiffColors.white), cursorBrush = SolidColor(LocalAccent.current),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             modifier = Modifier.fillMaxWidth().testTag("settings_search").semantics { contentDescription = "Search settings" })
                     }

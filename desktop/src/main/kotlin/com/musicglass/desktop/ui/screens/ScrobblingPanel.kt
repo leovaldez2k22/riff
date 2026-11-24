@@ -49,7 +49,7 @@ internal fun ScrobbleService.label()=if(this==ScrobbleService.ListenBrainz)"List
         Column(Modifier.widthIn(max=RiffDesktop.dialogWidth).background(RiffColors.ink).padding(RiffSpace.block),verticalArrangement=Arrangement.spacedBy(RiffSpace.item)) {
             RiffText("Connect ListenBrainz",style=RiffText.sectionHeading)
             RiffText("Paste your ListenBrainz user token.",maxLines=2)
-            BasicTextField(token,{token=it.trim().take(200)},singleLine=true,visualTransformation=PasswordVisualTransformation(),textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(RiffColors.pink),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("scrobble_token").riffTypingField())
+            BasicTextField(token,{token=it.trim().take(200)},singleLine=true,visualTransformation=PasswordVisualTransformation(),textStyle=TextStyle(color=RiffColors.white,fontFamily=InterFamily,fontSize=RiffDesktopType.body),cursorBrush=SolidColor(LocalAccent.current),modifier=Modifier.fillMaxWidth().background(RiffColors.white.copy(alpha=RiffOpacity.card)).padding(RiffSpace.item).testTag("scrobble_token").riffTypingField())
             if(token.isNotBlank())RiffButton("Check and connect",{val chosen=token;token="";askToken=false;act(ScrobbleAction.ConnectListenBrainz(chosen))})
             RiffButton("Cancel",{token="";askToken=false})
         }

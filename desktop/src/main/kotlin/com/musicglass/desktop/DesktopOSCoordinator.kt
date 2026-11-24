@@ -25,6 +25,7 @@ internal class DesktopOSCoordinator(
     private var artJob: Job?=null
     private var shortcutSetting: Boolean?=null
     private var lastPower: Boolean?=null
+    private var lastIconSpec: Pair<IconDesign, AccentPreset>? = null
     private var closed=false
     val commandRouter=MediaCommandRouter(::route)
     init {
@@ -84,6 +85,11 @@ internal class DesktopOSCoordinator(
         tray.updateTrayState(TrayState(if(hasTrack) value.currentTrack.title else "", value.currentTrack.artist,
             playback == OSPlaybackStatus.PLAYING, value.isCurrentTrackSaved, value.isCurrentTrackSaved,
             value.repeatMode == RepeatMode.One, sleepRemainingLabel(value.sleep)))
+        val iconSpec = IconDesign.of(value.iconStyle) to resolvedDesktopIconPreset(value.accent, value.accentMode, value.customAccentColor)
+        if (iconSpec != lastIconSpec) {
+            lastIconSpec = iconSpec
+            tray.updateIcon(AppIcon.renderImage(iconSpec.first, iconSpec.second, 32))
+        }
         if(lastPower!=audible) {
             lastPower=audible
             if(!power.requestPlaybackExecution(audible))sink(DesktopCommand.OsCapabilityNotice("Windows could not update the playback power request"))

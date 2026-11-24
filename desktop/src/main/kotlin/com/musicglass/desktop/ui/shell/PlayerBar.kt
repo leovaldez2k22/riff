@@ -179,7 +179,7 @@ internal fun PlayerBar(
                                             fadeOut(GlassMotion.exit(GlassMotion.selectionMs, motion))
                                     }, label = "bar status") { line ->
                                     RiffText(line, style = RiffText.subtitle,
-                                        color = if (status?.failed == true || remoteName != null) RiffColors.pink else RiffColors.muted, maxLines = 1,
+                                        color = if (status?.failed == true || remoteName != null) LocalAccent.current else RiffColors.muted, maxLines = 1,
                                         modifier = Modifier.semantics { contentDescription = "Playback status" })
                                 }
                             }
@@ -209,7 +209,7 @@ internal fun PlayerBar(
                             devicesOpen = !devicesOpen
                         })
                         if (linkedPlayback) Box(Modifier.align(Alignment.TopEnd).padding(RiffSpace.tight)
-                            .size(RiffImmersive.activeDot).clip(CircleShape).background(RiffColors.pink))
+                            .size(RiffImmersive.activeDot).clip(CircleShape).background(LocalAccent.current))
                     }
                     if (devicesOpen) OutputChooser(deviceAnchor, deviceDispatch) { devicesOpen = false }
                 }
@@ -320,7 +320,7 @@ private fun BarLikeButton(track: SongItem) {
     val accountLike = state?.let { canLikeOnAccount(track, it) } == true
     val reconnect = track.scope.startsWith("account_") && !accountLike
     val motion = LocalMotionPolicy.current
-    val colour by animateColorAsState(if (saved) RiffColors.pink else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
+    val colour by animateColorAsState(if (saved) LocalAccent.current else RiffColors.white.copy(alpha = RiffMotionTokens.iconRestAlpha),
         GlassMotion.timed(GlassMotion.selectionMs, motion), label = "like colour")
     val pop = remember { Animatable(1f) }
     LaunchedEffect(saved) {

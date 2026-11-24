@@ -125,7 +125,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onSubmit: (Str
                     if (changed) { sent.addLast(next.text); while (sent.size > SENT_LIMIT) sent.removeFirst(); onQuery(next.text) }
                 },
                     textStyle = RiffText.subtitle.copy(color = RiffColors.white), singleLine = true,
-                    cursorBrush = SolidColor(RiffColors.pink),
+                    cursorBrush = SolidColor(LocalAccent.current),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onSubmit(field.text) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)

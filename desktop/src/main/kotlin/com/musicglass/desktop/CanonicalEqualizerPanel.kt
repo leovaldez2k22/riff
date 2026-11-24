@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
                 config.manual.forEachIndexed{index,gain->
                     Column(horizontalAlignment=Alignment.CenterHorizontally){
-                        RiffText(eqLabel(gain), style=RiffText.subtitle, color=RiffColors.pink)
+                        RiffText(eqLabel(gain), style=RiffText.subtitle, color=LocalAccent.current)
                         CanonicalEqAxis(gain,-12f,12f,true,"${EqLayout.manualLabels[index]} Hz gain",{manualStep(it)},spoken=::spokenGain){value->
                             val gains=config.manual.toMutableList().apply{set(index,value)}
                             update(config.copy(manual=gains,preset=EQ_PRESETS.entries.firstOrNull{it.value==gains}?.key?:"Custom"))
@@ -63,10 +63,11 @@ import kotlin.math.roundToInt
             }
         }
         val response=remember(config){eqCurve(eqSections(config))}
+        val curveAccent=LocalAccent.current
         Canvas(Modifier.fillMaxWidth().height(RiffDesktop.mediumArtwork).semantics{contentDescription="Equalizer response curve"}){
             drawLine(RiffColors.muted.copy(alpha=RiffOpacity.highlight),Offset(0f,size.height/2),Offset(size.width,size.height/2))
             val path=Path();response.forEachIndexed{i,value->val x=i*size.width/(response.size-1);val y=size.height/2-value.coerceIn(-24f,24f)*size.height/48;if(i==0)path.moveTo(x,y)else path.lineTo(x,y)}
-            drawPath(path,RiffColors.pink,style=Stroke(RiffDesktop.detailGap.toPx()))
+            drawPath(path,curveAccent,style=Stroke(RiffDesktop.detailGap.toPx()))
         }
         RiffText("Balance · ${if(config.balance==0f)"Centre"else if(config.balance<0)"Left"else"Right"}", style=RiffText.subtitle, color=RiffColors.muted)
         CanonicalEqAxis(config.balance,-1f,1f,false,"Left right balance",{if(kotlin.math.abs(it)<.04f)0f else(it*100).roundToInt()/100f},spoken=::spokenBalance){update(config.copy(balance=it))}
@@ -74,6 +75,7 @@ import kotlin.math.roundToInt
 }
 @Composable private fun CanonicalTonePad(x:Int,y:Int,onChange:(Int,Int)->Unit){
     val callback by rememberUpdatedState(onChange)
+    val accent=LocalAccent.current
     val px by animateFloatAsState(x.toFloat(),spring(.7f,600f));val py by animateFloatAsState(y.toFloat(),spring(.7f,600f)) // motion: gesture
     Canvas(Modifier.widthIn(max=RiffToolDialog.tonePadMax).fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(RiffDesktop.panelRadius)).background(RiffColors.white.copy(alpha=RiffOpacity.faint))
         .semantics{contentDescription="Tone pad. Arrow keys adjust tilt and contour";stateDescription="Tilt $x, contour $y"}
@@ -88,11 +90,12 @@ import kotlin.math.roundToInt
         }}){
         val border=RiffDesktop.screenVerticalInset.toPx();val sx=(size.width-2*border)/10;val sy=(size.height-2*border)/10
         for(row in 0..10)for(col in 0..10)drawCircle(RiffColors.white.copy(alpha=if(col==x+5||row==5-y)RiffOpacity.equalizerGridOn else RiffOpacity.equalizerGridOff),RiffDesktop.detailGap.toPx(),Offset(border+col*sx,border+row*sy))
-        drawCircle(RiffColors.pink,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
+        drawCircle(accent,RiffDesktop.rowInset.toPx(),Offset(border+(px+5)*sx,border+(5-py)*sy))
     }
 }
 @Composable internal fun CanonicalEqAxis(value:Float,minimum:Float,maximum:Float,vertical:Boolean,label:String,snap:(Float)->Float,keyboardStep:Float=if(vertical).5f else .05f,spoken:(Float)->String={"%.1f".format(it)},onChange:(Float)->Unit){
     val callback by rememberUpdatedState(onChange);val snapper by rememberUpdatedState(snap)
+    val accent=LocalAccent.current
     val fraction=(value-minimum)/(maximum-minimum)
     Canvas((if(vertical)Modifier.width(RiffDesktop.equalizerControlHeight).height(RiffDesktop.searchMinimum)else Modifier.fillMaxWidth().height(RiffDesktop.desktopRowHeight))
         .semantics{contentDescription=label;stateDescription=spoken(value);progressBarRangeInfo=ProgressBarRangeInfo(value,minimum..maximum);setProgress{callback(snapper(it.coerceIn(minimum,maximum)));true}}
@@ -113,7 +116,7 @@ import kotlin.math.roundToInt
         val f=fraction.coerceIn(0f,1f)
         val centre=if(vertical)Offset(size.width/2,inset+(size.height-2*inset)*(1-f))else Offset(inset+(size.width-2*inset)*f,size.height/2)
         val start=if(vertical)Offset(size.width/2,inset)else Offset(inset,size.height/2);val end=if(vertical)Offset(size.width/2,size.height-inset)else Offset(size.width-inset,size.height/2)
-        drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(RiffColors.pink,RiffDesktop.equalizerThumbRadius.toPx(),centre)
+        drawLine(RiffColors.white.copy(alpha=RiffOpacity.rim),start,end,RiffDesktop.microInset.toPx());drawCircle(accent,RiffDesktop.equalizerThumbRadius.toPx(),centre)
     }
 }
 

@@ -48,7 +48,7 @@ internal enum class CaptionAction { RestoreMain, Minimize, Maximize, Close, Back
     onCaptionBounds: (Rectangle) -> Unit = {}, onMaximizeBounds: (Rectangle) -> Unit = {},
     dragArea: @Composable (Modifier, @Composable () -> Unit) -> Unit = { modifier, body -> Box(modifier){ body() } },
     account: AccountState = AccountState.SignedOut, accountName: String? = null,
-    accountColor: Color = RiffColors.pink, avatarKey: String? = null, onAccount: () -> Unit = {},
+    accountColor: Color = LocalAccent.current, avatarKey: String? = null, onAccount: () -> Unit = {},
     /** Owner, 19 November 2026: the search field sits in the top bar. It is kept out of the native caption rectangle,
      * so a click in it never starts a window drag. */
     search: (@Composable (Modifier) -> Unit)? = null,

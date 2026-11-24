@@ -301,7 +301,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                 if (search.isEmpty()) RiffText(if (model.kind == "album") "Search this album" else "Search this playlist",
                     style = RiffText.subtitle, color = RiffColors.muted)
                 BasicTextField(search, onSearch, singleLine = true, textStyle = RiffText.subtitle.copy(color = RiffColors.white),
-                    cursorBrush = SolidColor(RiffColors.pink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    cursorBrush = SolidColor(LocalAccent.current), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     modifier = Modifier.fillMaxWidth().semantics {
                         contentDescription = if (model.kind == "album") "Search field" else "Search field" })
             }
@@ -372,9 +372,9 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
             horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
             Box(Modifier.size(RiffCollection.mark), contentAlignment = Alignment.Center) {
                 // Change 5: the song that is playing is marked and its name turns pink.
-                if (playing) RiffIcon(RiffIcons.Volume, tint = RiffColors.pink, modifier = Modifier.size(RiffCollection.mark),
+                if (playing) RiffIcon(RiffIcons.Volume, tint = LocalAccent.current, modifier = Modifier.size(RiffCollection.mark),
                     label = "Playing")
-                else if (liked) RiffIcon(RiffIcons.likeFilled, tint = RiffColors.pink,
+                else if (liked) RiffIcon(RiffIcons.likeFilled, tint = LocalAccent.current,
                     modifier = Modifier.size(RiffSearch.playGlyph), label = "Liked")
             }
             if (model.kind == "album") Box(Modifier.size(RiffCollection.artwork), contentAlignment = Alignment.Center) {
@@ -382,7 +382,7 @@ private fun CollectionRow(song: SongItem, model: CollectionPageModel, index: Int
             } else Box(Modifier.size(RiffCollection.artwork).clip(RoundedCornerShape(RiffRadius.artwork))
                 .trackArtwork(song, requestPixels = 96))
             Column(Modifier.weight(1f)) {
-                RiffText(song.title, style = RiffText.body, color = if (playing) RiffColors.pink else RiffColors.white)
+                RiffText(song.title, style = RiffText.body, color = if (playing) LocalAccent.current else RiffColors.white)
                 RiffText(song.artist, style = RiffText.subtitle, color = RiffColors.muted)
             }
             // A playlist mixes albums, so it shows which one each song is from.

@@ -61,7 +61,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
         Column(Modifier.fillMaxWidth().padding(RiffDialog.pad),verticalArrangement=Arrangement.spacedBy(RiffSpace.block)){
             RiffText(title,style=RiffText.sectionHeading,maxLines=2)
             BasicTextField(text,{text=it.filter{c->!c.isISOControl()}.take(300)},singleLine=true,
-                textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(RiffColors.pink),
+                textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
                 modifier=Modifier.fillMaxWidth().focusRequester(focus).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius))
                     .padding(RiffDesktop.rowInset).riffTypingField())
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item,Alignment.End)){
@@ -168,7 +168,7 @@ internal val LocalDesktopHost=staticCompositionLocalOf<DesktopHost?>{null}
                 Box(Modifier.weight(1f).riffGlass(RiffGlassRole.Field,RoundedCornerShape(RiffDesktop.controlRadius)).padding(horizontal=RiffDesktop.rowInset,vertical=RiffSpace.tight),contentAlignment=Alignment.CenterStart){
                     if(customText.isEmpty())RiffText("Minutes (1\u20131440)", style=RiffText.body, color=RiffColors.muted)
                     BasicTextField(customText,{customText=it.filter(Char::isDigit).take(4)},singleLine=true,
-                        textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(RiffColors.pink),
+                        textStyle=RiffText.body.copy(color=RiffColors.white),cursorBrush=SolidColor(LocalAccent.current),
                         modifier=Modifier.fillMaxWidth().riffTypingField().semantics{contentDescription="Custom minutes (1 to 1440)"}.onPreviewKeyEvent{event->
                             if(event.type==KeyEventType.KeyDown&&(event.key==Key.Enter||event.key==Key.NumPadEnter)&&customMinutes!=null){applyCustomMinutes();true}else false
                         })

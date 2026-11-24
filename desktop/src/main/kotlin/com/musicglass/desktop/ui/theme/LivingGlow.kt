@@ -140,6 +140,7 @@ internal object GlowAlpha {
 }
 
 internal fun readableGlow(palette: AmbientPalette, alpha: Float): LivingGlow {
+    // Allowed RiffColors.pink: fixed Rose baseline used to compute minimum ambient-glow readability contrast.
     val texts = listOf(RiffColors.muted, RiffColors.pink)
     fun ratio(a: Float, b: Float) = (maxOf(a, b) + .05f) / (minOf(a, b) + .05f)
     fun passes(scale: Float): Boolean {

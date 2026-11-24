@@ -149,7 +149,16 @@ internal class ShellCommands(private val host: HostContext) {
                 is DesktopCommand.SetGlassIntensity -> mutableState.value = snapshot.copy(glassIntensity = checkedGlassIntensity(command.value))
                 is DesktopCommand.SetFrostedGlass -> mutableState.value = snapshot.copy(frostedGlass = command.enabled)
                 is DesktopCommand.SetFrostIntensity -> mutableState.value = snapshot.copy(frostIntensity = checkedGlassIntensity(command.value))
-                is DesktopCommand.SetAccent -> mutableState.value = snapshot.copy(accent = AccentPreset.of(command.key).key, accentTint = command.tint)
+                is DesktopCommand.SetAccent -> mutableState.value = snapshot.copy(
+                    accent = AccentPreset.of(command.key).key,
+                    accentTint = command.tint,
+                    accentMode = AccentMode.of(command.mode).key,
+                    customAccentColor = checkedCustomAccentColor(command.customColor),
+                )
+                is DesktopCommand.SetIconStyle -> mutableState.value = snapshot.copy(iconStyle = IconDesign.of(command.key).key)
+                is DesktopCommand.SetPlayerLyricLine -> mutableState.value = snapshot.copy(playerLyricLine = command.enabled)
+                is DesktopCommand.SetPlayerStats -> mutableState.value = snapshot.copy(playerStats = command.enabled)
+                is DesktopCommand.SetAnalyseAhead -> mutableState.value = snapshot.copy(analyseAhead = command.enabled)
                 is DesktopCommand.SetShellBackground -> mutableState.value = snapshot.copy(shellBackground = ShellBackground.of(command.key).key)
                 is DesktopCommand.SetAlwaysOnTop -> mutableState.value = snapshot.copy(isAlwaysOnTop = command.enabled)
                 is DesktopCommand.SetSidebarWidth -> mutableState.value = snapshot.copy(sidebarWidthDp = command.widthDp.coerceIn(WorkspaceLayoutCalculator.SIDEBAR_MIN_WIDTH.toFloat(), WorkspaceLayoutCalculator.SIDEBAR_MAX_WIDTH.toFloat()))

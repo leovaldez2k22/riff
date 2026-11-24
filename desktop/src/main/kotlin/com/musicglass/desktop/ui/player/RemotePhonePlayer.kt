@@ -116,7 +116,7 @@ internal fun RemotePhoneBanner(snapshot: HostSnapshot, dispatch: HostCommandSink
             }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
                 Box(Modifier.size(RiffPlayerBar.artwork).clip(RoundedCornerShape(RiffPlayerBar.artworkCorner)).trackArtwork(track))
                 Column {
-                    RiffText("Playing on ${peer.name}", style = RiffText.subtitle, color = RiffColors.pink, maxLines = 1)
+                    RiffText("Playing on ${peer.name}", style = RiffText.subtitle, color = LocalAccent.current, maxLines = 1)
                     RiffText(track.title + track.artist.takeIf(String::isNotBlank)?.let { " \u00b7 $it" }.orEmpty(),
                         modifier = Modifier.widthIn(max = RiffPlayerBar.middleMax), style = RiffText.subtitle, maxLines = 1)
                 }

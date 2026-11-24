@@ -42,7 +42,7 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
     if(rate==1f&&pitch==0&&!state.currentTrack.isEpisode)return
     var open by remember{mutableStateOf(false)}
     Box{
-        Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(if(pitch==0)speedLabel(rate)else "${speedLabel(rate)} · ${pitchLabel(pitch)} st", style=RiffText.subtitle, color=RiffColors.pink)}
+        Box(Modifier.riffClickable{open=true}.padding(vertical=RiffDesktop.detailGap)){RiffText(if(pitch==0)speedLabel(rate)else "${speedLabel(rate)} · ${pitchLabel(pitch)} st", style=RiffText.subtitle, color=LocalAccent.current)}
         if(open)Popup(popupPositionProvider=remember{object:PopupPositionProvider{
             override fun calculatePosition(anchorBounds:IntRect,windowSize:IntSize,layoutDirection:LayoutDirection,popupContentSize:IntSize):IntOffset=IntOffset(
                 anchorBounds.left.coerceIn(8,(windowSize.width-popupContentSize.width-8).coerceAtLeast(8)),
@@ -74,5 +74,5 @@ internal fun speedLabel(value:Float)=java.lang.String.format(java.util.Locale.RO
 }
 
 @Composable private fun PitchAction(text:String,enabled:Boolean,action:()->Unit){
-    Row(Modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)).riffClickable(enabled=enabled,label=text,onClick=action).padding(horizontal=RiffDesktop.rowInset,vertical=RiffDesktop.smallRadius)){RiffText(text,style=RiffText.subtitle,color=if(enabled)RiffColors.pink else RiffColors.muted)}
+    Row(Modifier.clip(RoundedCornerShape(RiffRadius.card)).background(RiffColors.white.copy(alpha=RiffOpacity.selectionWash)).riffClickable(enabled=enabled,label=text,onClick=action).padding(horizontal=RiffDesktop.rowInset,vertical=RiffDesktop.smallRadius)){RiffText(text,style=RiffText.subtitle,color=if(enabled)LocalAccent.current else RiffColors.muted)}
 }

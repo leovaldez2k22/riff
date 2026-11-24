@@ -213,7 +213,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl
                         url?.let { host.artworkRepository?.cachedKeyForUrl(it) ?: it }
                     },
-                    accountColor = RiffColors.pink, playlists = sidebarPlaylists,
+                    accountColor = LocalAccent.current, playlists = sidebarPlaylists,
                     onAccount = { host.dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Settings)) },
                     onOpenPlaylist = { id ->
                         val playlist = sidebarPlaylists.firstOrNull { it.id == id }

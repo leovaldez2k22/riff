@@ -29,6 +29,7 @@ private fun satoshiFamily() = FontFamily(listOf(300, 400, 500, 600, 700, 800).ma
 internal val InterDisplayFamily by lazy { if (RiffUsesSatoshi) satoshiFamily() else interFamily(32f) }
 internal val White = RiffColors.white
 internal val InterFamily by lazy { if (RiffUsesSatoshi) satoshiFamily() else interFamily(14f) }
+// Allowed RiffColors.pink: Rose preset constant alias retained for theme/test compatibility.
 internal val Pink = RiffColors.pink
 internal val Ink = RiffColors.ink
 internal val Raised = RiffColors.raised

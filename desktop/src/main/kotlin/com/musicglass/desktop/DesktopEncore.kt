@@ -79,7 +79,7 @@ import kotlinx.coroutines.flow.*
             val value=detail
             if(value==null)item{RiffText(detailError?:"Reading your history…", style=RiffText.body, color=RiffColors.muted)}
             else{
-                item{RiffText(value.title, style=RiffText.headline, color=White);RiffText("Since ${value.firstDay} · ${counted(value.plays, "play")} · ${encoreTime(value.listenedMs)}", style=RiffText.body, color=RiffColors.muted);value.rankThisYear?.let{RiffText("Rank $it this year", style=RiffText.body, color=RiffColors.pink)}}
+                item{RiffText(value.title, style=RiffText.headline, color=White);RiffText("Since ${value.firstDay} · ${counted(value.plays, "play")} · ${encoreTime(value.listenedMs)}", style=RiffText.body, color=RiffColors.muted);value.rankThisYear?.let{RiffText("Rank $it this year", style=RiffText.body, color=LocalAccent.current)}}
                 item{DesktopEncoreBars(value.bars, EncorePeriod(EncoreRange.All,value.firstDay,today.plusDays(1))){next->requestedDetail=null;open(next)}}
             }
         }
@@ -179,8 +179,8 @@ import kotlinx.coroutines.flow.*
                     current.habits.discovery?.let{RiffText("New artists: ${(it*100).toInt()}% of credited artist time", style=RiffText.body, color=RiffColors.muted)}
                     current.habits.completion?.let{RiffText("Finished ${(it*100).toInt()}% of recorded endings", style=RiffText.body, color=RiffColors.muted)}
                     current.habits.mostRepeatedTitle?.let{RiffText("Most repeated: $it · ${counted(current.habits.mostRepeatedPlays, "play")} in one day", style=RiffText.body, color=RiffColors.muted)}
-                    current.personality?.let{RiffText(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"}, style=RiffText.body, color=RiffColors.pink)}
-                    if(current.milestones.isNotEmpty())RiffText("Milestones: "+current.milestones.joinToString{it.name}, style=RiffText.body, color=RiffColors.pink)
+                    current.personality?.let{RiffText(when(it){EncorePersonality.NightOwl->"Night owl · over 40% between 22:00 and 04:00";EncorePersonality.EarlyBird->"Early bird · over 30% between 05:00 and 09:00";EncorePersonality.Loyal->"Loyal · top artist over 25% of listening";EncorePersonality.Explorer->"Explorer · over 30% new artists"}, style=RiffText.body, color=LocalAccent.current)}
+                    if(current.milestones.isNotEmpty())RiffText("Milestones: "+current.milestones.joinToString{it.name}, style=RiffText.body, color=LocalAccent.current)
                 }}
             }
         }
@@ -199,6 +199,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
     var selected by remember(period){mutableStateOf<Int?>(null)}
     val growth=encoreGrowth(period);val max=bars.maxOf{it.listenedMs}.coerceAtLeast(1).toFloat()
     val shown=selected?.let{bars.getOrNull(it)}?:bars.maxByOrNull{it.listenedMs}
+    val accent=LocalAccent.current
     Column{
         RiffText(shown?.let(::barWords).orEmpty(), style=RiffText.subtitle, color=RiffColors.muted)
         Box(Modifier.fillMaxWidth().height(RiffEncore.chart).pointerInput(bars){detectHorizontalDragGestures(onDragStart={selected=(it.x/size.width*bars.size).toInt().coerceIn(0,bars.lastIndex)}){change,_->selected=(change.position.x/size.width*bars.size).toInt().coerceIn(0,bars.lastIndex)}}){
@@ -208,7 +209,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
                     val width=(slot-gap).coerceAtLeast(.5f);val corner=CornerRadius(minOf(RiffEncore.barCorner.toPx(),width/2))
                     drawRoundRect(RiffColors.white.copy(alpha=RiffOpacity.border),Offset(i*slot+gap/2,0f),Size(width,size.height),corner)
                     val height=(bar.listenedMs/max*size.height*growth).coerceAtLeast(if(bar.listenedMs>0)2f else 0f)
-                    if(height>0)drawRoundRect(if(bar==shown)RiffColors.pink else RiffColors.white.copy(alpha=RiffOpacity.highlight),Offset(i*slot+gap/2,size.height-height),Size(width,height),corner)
+                    if(height>0)drawRoundRect(if(bar==shown)accent else RiffColors.white.copy(alpha=RiffOpacity.highlight),Offset(i*slot+gap/2,size.height-height),Size(width,height),corner)
                 }
             }
             Row(Modifier.fillMaxSize()){bars.forEachIndexed{i,bar->Box(Modifier.weight(1f).fillMaxHeight().semantics{contentDescription=barWords(bar);stateDescription=if(i==selected)"Selected"else""}.riffClickable(role=Role.Button){selected=i;bar.opens?.let(onOpen)})}}
@@ -219,6 +220,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
     var selected by remember{mutableStateOf<Int?>(null)};val top=hours.maxOrNull()?.coerceAtLeast(1)?.toFloat()?:1f
     val shown=selected?:hours.withIndex().filter{it.value>0}.maxByOrNull{it.value}?.index
     val growth=encoreGrowth(Unit)
+    val accent=LocalAccent.current
     Column(horizontalAlignment=Alignment.CenterHorizontally){
         Box(Modifier.size(RiffEncore.clock),contentAlignment=Alignment.Center){
             Canvas(Modifier.fillMaxSize().pointerInput(hours.toList()){detectTapGestures{point->val angle=(kotlin.math.atan2(point.y-size.height/2,point.x-size.width/2)+Math.PI/2+2*Math.PI)%(2*Math.PI);selected=(angle/(2*Math.PI)*24).toInt().coerceIn(0,23)}}){
@@ -227,7 +229,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
                     val length=(outer-inner)*(hours[hour]/top)*growth
                     val base=inner+(outer-inner)/2
                     drawArc(RiffColors.white.copy(alpha=RiffOpacity.border),hour*15f-89.2f,13.4f,false,Offset(center.x-base,center.y-base),Size(base*2,base*2),style=Stroke(outer-inner))
-                    if(length>0){val r=inner+length/2;drawArc(if(hour==shown)RiffColors.pink else RiffColors.white.copy(alpha=RiffOpacity.highlight),hour*15f-89.2f,13.4f,false,Offset(center.x-r,center.y-r),Size(r*2,r*2),style=Stroke(length))}
+                    if(length>0){val r=inner+length/2;drawArc(if(hour==shown)accent else RiffColors.white.copy(alpha=RiffOpacity.highlight),hour*15f-89.2f,13.4f,false,Offset(center.x-r,center.y-r),Size(r*2,r*2),style=Stroke(length))}
                 }
                 for(mark in listOf(0,6,12,18)){
                     val angle=mark/24.0*2*Math.PI-Math.PI/2
@@ -247,7 +249,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         RiffText("Peak hours", style=RiffText.settingsRow, color=RiffColors.white)
         rows.forEachIndexed{r,hours->Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.width(RiffDesktop.compactArtwork)){RiffText(first.plus(r.toLong()).getDisplayName(java.time.format.TextStyle.SHORT,Locale.getDefault()), style=RiffText.subtitle, color=RiffColors.muted)}
-            hours.forEachIndexed{hour,ms->Box(Modifier.weight(1f).aspectRatio(1f).padding(RiffDesktop.hairline).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(chosen==r to hour)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="${first.plus(r.toLong())}, $hour:00 · ${encoreTime(ms)}"}.riffClickable{chosen=r to hour})}
+            hours.forEachIndexed{hour,ms->Box(Modifier.weight(1f).aspectRatio(1f).padding(RiffDesktop.hairline).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(chosen==r to hour)LocalAccent.current else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="${first.plus(r.toLong())}, $hour:00 · ${encoreTime(ms)}"}.riffClickable{chosen=r to hour})}
         }}
         chosen?.let{(r,h)->RiffText("${first.plus(r.toLong())}, %02d:00 · %s".format(h,encoreTime(rows[r][h])), style=RiffText.subtitle, color=RiffColors.muted)}
     }
@@ -261,7 +263,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         Row(Modifier.fillMaxWidth().riffHorizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(RiffDesktop.detailGap)){
             weeks.forEach{week->Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.detailGap)){
                 repeat(7){index->val day=week.plusDays(index.toLong());val ms=days[day]?:0L
-                    Box(Modifier.size(RiffDesktop.compactInset).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(day==chosen)RiffColors.pink else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="$day · ${encoreTime(ms)}"}.riffClickable{chosen=day;onOpen(EncorePeriod(EncoreRange.Day,day,day.plusDays(1)))})
+                    Box(Modifier.size(RiffDesktop.compactInset).clip(RoundedCornerShape(RiffEncore.cellCorner)).background(if(day==chosen)LocalAccent.current else RiffColors.white.copy(alpha=if(ms>0)RiffOpacity.hover+RiffOpacity.strong*ms/top else RiffOpacity.border)).semantics{contentDescription="$day · ${encoreTime(ms)}"}.riffClickable{chosen=day;onOpen(EncorePeriod(EncoreRange.Day,day,day.plusDays(1)))})
                 }
             }}
         }
@@ -272,6 +274,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
 @Composable private fun DesktopEncoreGenreChart(items:List<EncoreItem>, onSelect:(String)->Unit){
     var selected by remember{mutableStateOf<String?>(null)}
     val shown=items.take(6);val total=shown.sumOf{it.listenedMs}.coerceAtLeast(1).toFloat()
+    val accent=LocalAccent.current
     Column(verticalArrangement=Arrangement.spacedBy(RiffDesktop.smallRadius)){
         Canvas(Modifier.size(RiffEncore.donut).semantics{contentDescription="Known genres from ranked artists"}.pointerInput(shown){detectTapGestures{point->
             val angle=((kotlin.math.atan2(point.y-size.height/2,point.x-size.width/2)*180/Math.PI+450)%360).toFloat();var boundary=0f
@@ -279,7 +282,7 @@ private fun barWords(bar:EncoreBar)="${bar.start}${bar.hour?.let{" · %02d:00".f
         }}){
             var start=-90f;val width=RiffEncore.donutStroke.toPx()
             shown.forEachIndexed{index,item->val sweep=item.listenedMs/total*360
-                drawArc(if(item.key==selected)White else Pink.copy(alpha=(1f-index*RiffOpacity.storyRingFade).coerceAtLeast(RiffOpacity.storyRingFloor)),start,(sweep-1).coerceAtLeast(0f),false,Offset(width/2,width/2),Size(size.width-width,size.height-width),style=Stroke(width));start+=sweep
+                drawArc(if(item.key==selected)White else accent.copy(alpha=(1f-index*RiffOpacity.storyRingFade).coerceAtLeast(RiffOpacity.storyRingFloor)),start,(sweep-1).coerceAtLeast(0f),false,Offset(width/2,width/2),Size(size.width-width,size.height-width),style=Stroke(width));start+=sweep
             }
         }
         shown.forEach{item->RiffButton("${item.title} · ${encoreTime(item.listenedMs)}",{selected=item.key;onSelect(item.key)})}

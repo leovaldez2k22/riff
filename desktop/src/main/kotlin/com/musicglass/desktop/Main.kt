@@ -189,15 +189,22 @@ fun main(rawArgs: Array<String>) {
                 if(shouldHideOnClose(hostSnapshot.closeToTray,osCoordinator.tray)){saveWindowState();windowVisible=false}else quit()
             }
             val windowKeyHandler=remember{java.util.concurrent.atomic.AtomicReference<(KeyEvent)->Boolean>({false})}
+            val iconDesign = IconDesign.of(hostSnapshot.iconStyle)
+            val iconPreset = resolvedDesktopIconPreset(hostSnapshot.accent, hostSnapshot.accentMode, hostSnapshot.customAccentColor)
+            val windowIcon = remember(iconDesign, iconPreset) { AppIcon.painter(iconDesign, iconPreset, 256) }
             Window(
                 onCloseRequest = requestClose,
                 visible = windowVisible,
                 onKeyEvent = {windowKeyHandler.get().invoke(it)},
                 state = windowState,
                 title = DesktopBuildIdentity.displayName,
+                icon = windowIcon,
                 alwaysOnTop = hostSnapshot.isAlwaysOnTop,
                 undecorated = true
             ) {
+                LaunchedEffect(iconDesign, iconPreset) {
+                    window.iconImages = AppIcon.windowImages(iconDesign, iconPreset)
+                }
                 LaunchedEffect(restoreGeneration) {
                     if(restoreGeneration>0) {withFrameNanos { };window.toFront();window.requestFocus()}
                 }
@@ -381,6 +388,13 @@ fun main(rawArgs: Array<String>) {
 
 
                 val lyricsRefreshRate=remember(windowState.position){window.graphicsConfiguration?.device?.displayMode?.refreshRate?.toFloat()?.takeIf{it>0}?:60f}
+                val liveAccent = resolvedDesktopAccent(
+                    accent = hostSnapshot.accent,
+                    accentTint = hostSnapshot.accentTint,
+                    accentMode = hostSnapshot.accentMode,
+                    customAccentColor = hostSnapshot.customAccentColor,
+                    artworkColor = hostSnapshot.currentTrack.takeIf { it.id.isNotBlank() }?.dominantColor,
+                )
                 CompositionLocalProvider(
                     LocalLyricsVisible provides (windowVisible&&!windowState.isMinimized),
                     LocalUiRefreshRate provides lyricsRefreshRate,
@@ -390,7 +404,7 @@ fun main(rawArgs: Array<String>) {
                     LocalArtworkRepository provides host.artworkRepository,
                     LocalDesktopCatalog provides desktopCatalog,
                     LocalGlassStyle provides desktopGlassStyle(ShownGlassQuality,hostSnapshot.glassIntensity,frosted=false,frost=ShownFrost),
-                    LocalAccent provides androidx.compose.ui.graphics.Color(if(hostSnapshot.accentTint)AccentPreset.of(hostSnapshot.accent).ui else AccentPreset.Rose.ui),
+                    LocalAccent provides liveAccent,
                     LocalTopBarTone provides topBarTone
                 ) {
                     RiffTheme(hostSnapshot.reducedMotion || windowState.isMinimized, motionPaceFrom(hostSnapshot.motionPace)) {
@@ -453,7 +467,7 @@ fun main(rawArgs: Array<String>) {
                             account = hostSnapshot.accountState,
                             accountName = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                 ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
-                            accountColor = RiffColors.pink,
+                            accountColor = LocalAccent.current,
                             avatarKey = remember(hostSnapshot.accountState) {
                                 val url = (hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.avatarUrl
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.avatarUrl

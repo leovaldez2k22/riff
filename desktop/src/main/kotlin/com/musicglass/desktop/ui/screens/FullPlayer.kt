@@ -491,7 +491,7 @@ private fun PlayerColumn(
                 val header = if (remoteName != null) "Playing on $remoteName"
                     else state.formatLine ?: if (state.track.sourcePath != null) "Local file" else "YouTube Music"
                 RiffText(header, style = RiffText.subtitle, maxLines = 1,
-                    color = if (remoteName != null) RiffColors.pink else RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
+                    color = if (remoteName != null) LocalAccent.current else RiffColors.white.copy(alpha = RiffImmersive.secondaryAlpha),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = if (remoteName == null) "Audio format" else header })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -507,7 +507,7 @@ private fun PlayerColumn(
                                 dispatch(DesktopCommand.OpenArtistDetail(state.track.artistId ?: "artist:${state.track.artist}"))
                             }.semantics { contentDescription = "Player artist" })
                     }
-                     PlayerFlatIcon("Like", if (state.saved || state.accountLike) RiffColors.pink else RiffColors.white, target,
+                     PlayerFlatIcon("Like", if (state.saved || state.accountLike) LocalAccent.current else RiffColors.white, target,
                         onClick = onLike) { tint ->
                         // Owner, 16 November: like is a heart everywhere on the desktop.
                         RiffLikeIcon(state.saved || state.accountLike, tint, Modifier.size(accessory))
@@ -614,10 +614,10 @@ private fun PlayerColumn(
                     .semantics { contentDescription = state.outputName },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     val remote = state.remoteName != null
-                    RiffIcon(if (remote) RiffIcons.Phone else RiffIcons.Computer, tint = if (remote) RiffColors.pink else RiffColors.white,
+                    RiffIcon(if (remote) RiffIcons.Phone else RiffIcons.Computer, tint = if (remote) LocalAccent.current else RiffColors.white,
                         modifier = Modifier.size(icon))
                     RiffText(state.outputName, style = RiffText.subtitle.copy(fontSize = RiffImmersive.deviceName * transportZoom),
-                        color = if (remote) RiffColors.pink else RiffColors.white.copy(alpha = RiffImmersive.timeAlpha),
+                        color = if (remote) LocalAccent.current else RiffColors.white.copy(alpha = RiffImmersive.timeAlpha),
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = RiffDesktop.microInset))
                 }

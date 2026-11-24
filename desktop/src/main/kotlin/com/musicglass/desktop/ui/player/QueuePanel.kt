@@ -99,7 +99,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                     .fillMaxWidth()
                     .padding(bottom = RiffDesktop.cardInset)
                     .background(RiffSurfaceColors.storyRose, RoundedCornerShape(RiffDesktop.smallRadius))
-                    .border(RiffDesktop.hairline, RiffColors.pink.copy(alpha = RiffOpacity.half), RoundedCornerShape(RiffDesktop.smallRadius))
+                    .border(RiffDesktop.hairline, LocalAccent.current.copy(alpha = RiffOpacity.half), RoundedCornerShape(RiffDesktop.smallRadius))
                     .padding(horizontal = RiffDesktop.rowInset, vertical = RiffDesktop.smallRadius),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -110,7 +110,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                         .riffClickable(role = Role.Button, onClick = onUndoRemove)
                         .padding(horizontal = RiffDesktop.smallRadius, vertical = RiffDesktop.detailGap)
                 ) {
-                    RiffText("Undo", style=RiffText.subtitle, color=RiffColors.pink)
+                    RiffText("Undo", style=RiffText.subtitle, color=LocalAccent.current)
                 }
             }
         }
@@ -178,7 +178,7 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                         )
                         .border(
                             width = if (isCurrentlyDragged) RiffDesktop.focusStroke else RiffDesktop.zero,
-                            color = if (isCurrentlyDragged) RiffColors.pink else Color.Transparent,
+                            color = if (isCurrentlyDragged) LocalAccent.current else Color.Transparent,
                             shape = RoundedCornerShape(RiffDesktop.cardInset)
                         )
                         .riffHover(HoverKind.Row).riffFocusRing().pointerHoverIcon(PointerIcon.Hand)
@@ -315,8 +315,9 @@ internal fun QueueView(currentTrack: SongItem, queueEntries: List<QueueEntry>, q
                                 .semantics { contentDescription = "Drag to reorder" },
                             contentAlignment = Alignment.Center
                         ) {
+                            val accent = LocalAccent.current
                             Canvas(Modifier.size(RiffQueuePanel.handleWidth, RiffQueuePanel.handleGap + RiffQueuePanel.handleBar * 2)) {
-                                val color = if (isCurrentlyDragged) RiffColors.pink else RiffColors.white.copy(alpha = RiffOpacity.secondary)
+                                val color = if (isCurrentlyDragged) accent else RiffColors.white.copy(alpha = RiffOpacity.secondary)
                                 val bar = RiffQueuePanel.handleBar.toPx()
                                 val corner = androidx.compose.ui.geometry.CornerRadius(bar / 2)
                                 drawRoundRect(color, size = androidx.compose.ui.geometry.Size(size.width, bar), cornerRadius = corner)
