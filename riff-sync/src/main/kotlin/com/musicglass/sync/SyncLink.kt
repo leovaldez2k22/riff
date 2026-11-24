@@ -13,17 +13,39 @@ interface FrameLink {
     fun close()
 }
 
-/** A [FrameLink] fed from another thread (a WebSocket listener): [deliver] each frame, [closed] once. */
-open class QueuedFrameLink(private val sender: (ByteArray) -> Unit, private val closer: () -> Unit) : FrameLink {
+/**
+ * How many bytes of received frames may wait for the session to read them. Before the handshake finishes the other
+ * side is not authenticated, so a host on the same network can send as fast as it likes; without a bound the queue
+ * grew until the phone or laptop ran out of memory.
+ */
+const val SYNC_MAX_QUEUED_BYTES = 8 shl 20
+
+/**
+ * A [FrameLink] fed from another thread (a WebSocket listener): [deliver] each frame, [closed] once. Frames beyond
+ * [maxQueuedBytes] are not queued: the link closes instead, which ends the session with [SyncFailure.Closed].
+ */
+open class QueuedFrameLink(private val sender: (ByteArray) -> Unit, private val closer: () -> Unit,
+    private val maxQueuedBytes: Long = SYNC_MAX_QUEUED_BYTES.toLong()) : FrameLink {
     private val frames = LinkedBlockingQueue<Any>()
+    private val queuedBytes = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var dropped = false
     private object End
-    fun deliver(frame: ByteArray) { frames.put(frame) }
+    fun deliver(frame: ByteArray) {
+        if (dropped) return
+        if (queuedBytes.addAndGet(frame.size.toLong()) > maxQueuedBytes) {
+            // Stop accepting, and let the reader finish what already arrived before the link ends.
+            dropped = true
+            frames.put(End)
+            return
+        }
+        frames.put(frame)
+    }
     fun closed() { frames.put(End) }
     override fun send(frame: ByteArray) = sender(frame)
     override fun receive(timeoutMs: Long): ByteArray = when (val next = frames.poll(timeoutMs, TimeUnit.MILLISECONDS)) {
         null -> throw SyncFailure.Timeout()
         End -> { frames.put(End); throw SyncFailure.Closed() }
-        else -> next as ByteArray
+        else -> (next as ByteArray).also { queuedBytes.addAndGet(-it.size.toLong()) }
     }
     override fun close() = closer()
 }
