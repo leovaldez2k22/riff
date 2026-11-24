@@ -122,10 +122,31 @@ internal fun clearCollectionScope(context: Context, owner: String): Int? {
     return if (editor.commit()) count else null
 }
 
+/**
+ * The `LocalCollections` a screen is showing, weakly held. Wi-Fi sync writes the same preferences from its own thread;
+ * without this, the shell's instance kept the lists it read at start-up and the next ordinary save wrote the stale list
+ * back, erasing the synced favourite on both devices (AND-WIFI-07).
+ */
+internal object LocalCollectionsLive {
+    private val live = java.util.Collections.newSetFromMap(java.util.WeakHashMap<LocalCollections, Boolean>())
+
+    fun add(collections: LocalCollections) { synchronized(live) { live.add(collections) } }
+    fun remove(collections: LocalCollections) { synchronized(live) { live.remove(collections) } }
+
+    /** Re-reads the lists every live instance is showing, on the main thread. */
+    fun refreshAll() {
+        val all = synchronized(live) { live.toList() }
+        val run = { all.forEach { runCatching { it.refresh() } } }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) run()
+        else android.os.Handler(android.os.Looper.getMainLooper()).post(run)
+    }
+}
+
 /** Account-scoped saves for real YouTube Music tracks. */
 internal class LocalCollections(context: Context, initialAccountScope: String? = null) {
     private val prefs = context.applicationContext.getSharedPreferences("music_collections", Context.MODE_PRIVATE)
     private var accountScope: String? = initialAccountScope
+    init { LocalCollectionsLive.add(this) }
     val canSave: Boolean get() = accountScope != null
     var historyEnabled by mutableStateOf(prefs.getBoolean("history_enabled", true))
         private set

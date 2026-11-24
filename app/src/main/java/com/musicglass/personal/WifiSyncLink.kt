@@ -102,6 +102,10 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     }
     @Volatile private var session: SyncSession? = null
     @Volatile private var watchingQueue = false
+    /** One connect at a time: a second one opened a duplicate authenticated session over the first (AND-WIFI-04). */
+    private val connecting = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Bumped by [close]; work that started under an older generation must not install its session. */
+    private val generation = AtomicLong(0)
     private val nextEditId = AtomicLong(0)
     private var data: PhoneSyncStore? = null
     private fun onMain(block: () -> Unit) {
@@ -157,38 +161,50 @@ internal class WifiSyncLink(private val context: Context, private val playback: 
     fun connect(laptop: PairedLaptop): Boolean {
         if (!store.canSync(laptop.id)) return false
         if (session?.open == true) return true
-        val host = laptop.host ?: return false; val port = laptop.port ?: return false
-        val peer = store.peer(laptop.id) ?: return false
-        val link = runCatching { open(host, port) }.getOrNull() ?: return false
-        return try {
-            val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
-            store.connected(laptop.id, name, host, port)
-            val syncData = dataStore()?.also { it.refresh(); this.data = it }
-            val s = SyncSession(laptop.id, channel, link, syncData, handler)
-            session = s
-            main.post {
-                if (session !== s) return@post
-                remoteQueue.reset()
-                connected = laptop.copy(name = name)
-                lastSent = null
-                lastPlaying = playback.state.playing
-                onPlayback(playback.state, force = true)
-            }
-            Thread({
-                s.run()
-                main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); remoteQueue.reset() } }
-            }, "riff-wifi-session").apply { isDaemon = true }.start()
-            // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
-            // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
-            send { it.watchQueue(true) }
-            true
-        } catch (cancelled: CancellationException) {
-            link.close()
-            throw cancelled
-        } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); link.close(); false }
+        // Single-flight: the caller runs on I/O and is not interrupted by a cancelled coroutine, so two of them could
+        // authenticate over each other and leave the loser's reader running (AND-WIFI-04).
+        if (!connecting.compareAndSet(false, true)) return false
+        val ticket = generation.get()
+        fun superseded() = generation.get() != ticket
+        try {
+            val host = laptop.host ?: return false; val port = laptop.port ?: return false
+            val peer = store.peer(laptop.id) ?: return false
+            val link = runCatching { open(host, port) }.getOrNull() ?: return false
+            if (superseded()) { link.close(); return false }
+            return try {
+                val (channel, name) = PhoneSync.connect(link, store.identity(), peer)
+                val syncData = dataStore()?.also { it.refresh(); this.data = it }
+                val s = SyncSession(laptop.id, channel, link, syncData, handler)
+                // Closing the link while this was blocked must not leave an orphan session behind.
+                if (superseded()) { link.close(); return false }
+                // The session is installed before the store is told, so the recomposition that follows sees it.
+                session = s
+                store.connected(laptop.id, name, host, port)
+                main.post {
+                    if (session !== s) return@post
+                    remoteQueue.reset()
+                    connected = laptop.copy(name = name)
+                    lastSent = null
+                    lastPlaying = playback.state.playing
+                    onPlayback(playback.state, force = true)
+                }
+                Thread({
+                    s.run()
+                    main.post { if (session === s) { session = null; incomingHandoff?.cancel(); connected = null; watchingQueue = false; controlLaptop(false); remoteQueue.reset() } }
+                }, "riff-wifi-session").apply { isDaemon = true }.start()
+                // Probe touch-remote support once on connect: if the laptop accepts, onQueueSnapshot marks acceptedOnce and
+                // unsubscribes right away unless the remote screen is open; if off, queue_unavailable keeps the entry hidden.
+                send { it.watchQueue(true) }
+                true
+            } catch (cancelled: CancellationException) {
+                link.close()
+                throw cancelled
+            } catch (e: Exception) { store.recordError(laptop.id, wifiSyncProblem(e)); link.close(); false }
+        } finally { connecting.set(false) }
     }
 
     fun close() {
+        generation.incrementAndGet()
         val s = session; session = null; watchingQueue = false
         onMain { incomingHandoff?.cancel(); connected = null; controlLaptop(false); remoteQueue.reset() }
         if (s != null) io.execute { s.close() }
@@ -348,10 +364,15 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
         onDispose { if (registered) runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
     val wanted = syncEnabled && (front || playback.state.playing)
-    LaunchedEffect(wanted, link, storeRev, wifiJoinTick) {
-        if (!wanted) { link.close(); return@LaunchedEffect }
+    // A failed connect records an error, which changes the store's revision. Keying the retry loop on it restarted the
+    // loop at once, before the delay below, and a forgotten phone or a version mismatch spun handshakes continuously
+    // (AND-WIFI-05). The revision now only reacts to the on/off switches.
+    LaunchedEffect(storeRev) {
         val active = link.connected
-        if (active != null && !store.canSync(active.id)) link.close()
+        if (!syncEnabled || (active != null && !store.canSync(active.id))) link.close()
+    }
+    LaunchedEffect(wanted, link, wifiJoinTick) {
+        if (!wanted) { link.close(); return@LaunchedEffect }
         while (true) {
             // Changes made here go across each minute while linked (item 15); a dropped link is tried again.
             val current = link.connected
