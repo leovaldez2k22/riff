@@ -300,7 +300,7 @@ def main():
         for colour in COLOURS:
             default = "true" if (style, colour) == ("a", "rose") else "false"
             aliases.append(f'        <activity-alias android:name=".{alias_name(style_camel, colour)}" android:targetActivity=".MainActivity"\n'
-                           f'            android:enabled="{default}" android:exported="true" android:label="@string/app_name"\n'
+                           f'            android:enabled="{default}" android:exported="true"\n'
                            f'            android:icon="@mipmap/ic_launcher_{style}_{colour}" android:roundIcon="@mipmap/ic_launcher_{style}_{colour}">\n'
                            '            <intent-filter>\n                <action android:name="android.intent.action.MAIN" />\n'
                            '                <category android:name="android.intent.category.LAUNCHER" />\n            </intent-filter>\n'

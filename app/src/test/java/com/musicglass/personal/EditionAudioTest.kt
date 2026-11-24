@@ -25,16 +25,17 @@ class EditionAudioTest {
         val audio = Edition.audioEffects(context)
         audio.start()
         val tail = audio.createTail()
-        // Riff+: Sing, the blend's stem lanes (Automix 4.4) and the equalizer; its blend tail adds the echo (features 20, 10).
-        assertEquals(if (Edition.plus) 3 else 0, audio.beforeBoost.size)
-        assertEquals(if (Edition.plus) 4 else 0, tail.processors.size)
+        // Riff+: Sing, vocal clarity, blend stem lanes, equalizer, spatial audio (off by default), night mode; tail adds echo.
+        assertEquals(if (Edition.plus) 6 else 0, audio.beforeBoost.size)
+        assertEquals(if (Edition.plus) 7 else 0, tail.processors.size)
         assertEquals(Edition.plus, audio.shelfLanes != null)
         assertEquals(Edition.plus, audio.echo != null)
         tail.release(); audio.release()
         assertEquals(stored, EqualizerSettings.read(prefs))
         assertEquals(before, prefs.all)
         if (!Edition.plus) {
-            for (name in listOf("EqualizerProcessor", "PcmEqualizer", "EqualizerScreenKt", "PcmEcho", "SingProcessor", "SingDspKt", "BlendStems", "StemLaneProcessor"))
+            for (name in listOf("EqualizerProcessor", "PcmEqualizer", "EqualizerScreenKt", "PcmEcho", "SingProcessor",
+                "SingDspKt", "BlendStems", "StemLaneProcessor", "NightModeProcessor", "VocalClarityProcessor", "SpatialAudioProcessor"))
                 assertTrue(name, runCatching { Class.forName("com.musicglass.personal.$name") }.isFailure)
         }
     }
