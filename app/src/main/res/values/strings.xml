@@ -1364,6 +1364,7 @@
     <string name="ringtone_set">“%1$s” is your ringtone.</string>
     <string name="ringtone_not_set">The ringtone didn\'t change.</string>
     <string name="ringtone_not_copied">Riff couldn\'t copy the song to Ringtones. Check the free space, then try again.</string>
+    <string name="ringtone_save_failed">Riff could not save this song as a ringtone.</string>
     <string name="never_play_all_blocked">Paused: the rest of the queue is on your never-play list.</string>
     <string name="playback_tools">Playback tools</string>
     <string name="share_youtube_music_link">Share YouTube Music link</string>
