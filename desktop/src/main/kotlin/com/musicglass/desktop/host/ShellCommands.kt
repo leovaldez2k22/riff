@@ -80,6 +80,7 @@ internal class ShellCommands(private val host: HostContext) {
                 }
                 DesktopCommand.ShowMain -> showMain()
                 is DesktopCommand.SetCloseToTray -> mutableState.value=snapshot.copy(closeToTray=command.enabled)
+                is DesktopCommand.SetShowStatsForNerds -> mutableState.value=snapshot.copy(showStatsForNerds=command.enabled)
                 is DesktopCommand.SetGlobalShortcuts -> mutableState.value=snapshot.copy(globalShortcutsEnabled=command.enabled)
                 is DesktopCommand.OsCapabilityNotice -> mutableState.value=snapshot.copy(notificationMessage=command.message.take(250))
                 is DesktopCommand.SetWindowMode -> setWindowMode(command.mode)

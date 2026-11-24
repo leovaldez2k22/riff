@@ -2,6 +2,8 @@ package com.musicglass.desktop
 
 import com.musicglass.data.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
@@ -70,7 +72,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private val vault:MusicSessionVault=DpapiMusicSessionVault(File(directory,"music-credentials")),
     private val probe:MusicSessionProbe=DesktopMusicSessionProbe(),private val clearBrowser:suspend()->Unit={},
     private val healthClock: () -> Long = { System.nanoTime() / 1_000_000 },
-    private val healthWait: suspend (Long) -> Unit = { delay(it) }) :AutoCloseable {
+    private val healthWait: suspend (Long) -> Unit = { delay(it) },
+    private val wallClock: () -> Long = System::currentTimeMillis) :AutoCloseable {
     @Volatile internal var quiesce:suspend()->Unit={}
     @Volatile private var retiring=false
     private val gate=Mutex();private val operation=AtomicLong()
@@ -79,6 +82,30 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
     private var profile:AccountProfile?=null
     private var lastCheck: Long? = null
     private val healthProbeGate = Mutex()
+    private val mutableSavedAccounts = MutableStateFlow<List<SavedDesktopAccount>>(emptyList())
+    val savedAccounts: StateFlow<List<SavedDesktopAccount>> = mutableSavedAccounts
+
+    private fun loadSavedAccountsLocked(): List<SavedDesktopAccount> {
+        val bytes = runCatching { vault.load(Scopes.GUEST, "saved_accounts") }.getOrNull() ?: return emptyList()
+        return try { DesktopSavedAccountsCodec.decode(bytes) } finally { bytes.fill(0) }
+    }
+
+    private fun saveSavedAccountsLocked(list: List<SavedDesktopAccount>) {
+        val merged = DesktopSavedAccountsCodec.merge(list).take(DESKTOP_SAVED_ACCOUNTS_LIMIT)
+        if (merged.isEmpty()) {
+            runCatching { vault.delete(Scopes.GUEST, "saved_accounts") }
+        } else {
+            val bytes = DesktopSavedAccountsCodec.encode(merged)
+            try { vault.store(Scopes.GUEST, "saved_accounts", bytes) } finally { bytes.fill(0) }
+        }
+        mutableSavedAccounts.value = merged
+    }
+
+    private fun recordSavedAccountLocked(scope: String, accountProfile: AccountProfile, accountIndex: String? = null) {
+        val existing = if (mutableSavedAccounts.value.isNotEmpty()) mutableSavedAccounts.value else loadSavedAccountsLocked()
+        val updated = DesktopSavedAccountsCodec.recordUsed(existing, scope, accountProfile, wallClock(), accountIndex)
+        runCatching { saveSavedAccountsLocked(updated) }.onFailure { mutableSavedAccounts.value = updated }
+    }
 
     private suspend fun verify(session: MusicSession, rotated: (MusicCookieRotation) -> Unit = {}): MusicProbeResult =
         try { probe.verify(session, rotated) }
@@ -112,7 +139,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 val pointer=buildJsonObject{put("scope",owner);put("profile",result.profile.toSessionJson())}.toString().toByteArray()
                 try{vault.store(Scopes.GUEST,"music_active",pointer)}catch(e:Exception){if(owner!=old)vault.delete(owner,"cookies");throw e}finally{pointer.fill(0)}
                 credential=checkedCandidate;activeScope=owner;profile=result.profile;lastCheck=healthClock()
-            }.also{ok->if(ok&&old!=null&&old!=owner)runCatching{vault.delete(old,"cookies")}}
+                recordSavedAccountLocked(owner, result.profile, checkedCandidate.accountIndex)
+            }
         }
     }
     suspend fun restore() {
@@ -127,7 +155,16 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                 if(index["signedOut"]?.jsonPrimitive?.booleanOrNull==true){
                     gate.withLock{if(ticket==operation.get()&&accounts.isCurrent(expected)){
                         credential=null;activeScope=owner;accounts.finishWithoutSession(expected)
-                        runCatching{clearBrowser();vault.delete(owner,"cookies");vault.delete(Scopes.GUEST,"music_active");activeScope=null}
+                        val remaining = loadSavedAccountsLocked()
+                        runCatching{
+                            clearBrowser()
+                            remaining.forEach { runCatching { vault.delete(it.scope, "cookies") } }
+                            vault.delete(owner,"cookies")
+                            vault.delete(Scopes.GUEST, "saved_accounts")
+                            vault.delete(Scopes.GUEST,"music_active")
+                            activeScope=null
+                            mutableSavedAccounts.value = emptyList()
+                        }
                     }}
                     return
                 }
@@ -142,10 +179,13 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             }
             gate.withLock {
                 if(ticket!=operation.get()||!accounts.isCurrent(expected))return@withLock
+                val loadedList = loadSavedAccountsLocked()
                 if (result == MusicProbeResult.Refused) {
                     credential = null
                     activeScope = owner
                     profile = display
+                    mutableSavedAccounts.value = if (loadedList.any { it.scope == owner } || display == null) loadedList
+                        else DesktopSavedAccountsCodec.recordUsed(loadedList, owner, display, wallClock(), stored.accountIndex)
                     accounts.expireMusic(expected, owner, display, SessionProblem.Refused)
                 } else {
                     val restoredProfile = (result as? MusicProbeResult.Accepted)?.profile ?: checkNotNull(display)
@@ -155,6 +195,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
                         activeScope = owner
                         profile = restoredProfile
                         lastCheck = healthClock()
+                        mutableSavedAccounts.value = loadedList
+                        recordSavedAccountLocked(owner, restoredProfile, stored.accountIndex)
                     }
                 }
             }
@@ -223,6 +265,81 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             retiring = false
         }
     }
+    /**
+     * 6d (Q18-087 / Q18-110): switches directly to a previously saved account using its DPAPI-sealed session.
+     * Verifies scope identity before committing; never alters the current account if verification is refused or corrupt.
+     */
+    suspend fun switchTo(targetScope: String, expected: AccountToken = accounts.token.value): SwitchAccountResult {
+        if (!targetScope.startsWith("account_") || runCatching { Scopes.validate(targetScope); true }.getOrDefault(false).not()) {
+            return SwitchAccountResult.NeedsSignIn
+        }
+        if (accounts.isCurrent(expected) && expected.scope == targetScope && accounts.state.value is AccountState.SignedIn) {
+            return SwitchAccountResult.AlreadyCurrent
+        }
+        val ticket = operation.incrementAndGet()
+        val savedList = gate.withLock {
+            if (mutableSavedAccounts.value.isNotEmpty()) mutableSavedAccounts.value else loadSavedAccountsLocked()
+        }
+        val savedMeta = savedList.firstOrNull { it.scope == targetScope }
+        val stored = try {
+            val bytes = vault.load(targetScope, "cookies") ?: return SwitchAccountResult.NeedsSignIn
+            try { musicSessionFromBytes(bytes) } finally { bytes.fill(0) }
+        } catch (_: Exception) {
+            runCatching { vault.delete(targetScope, "cookies") }
+            return SwitchAccountResult.NeedsSignIn
+        }
+        // Strict scope verification (Q18-087 / Q18-110): never commit a session whose syncId hashes to another scope.
+        if (musicScopeFor(stored.syncId) != targetScope) {
+            runCatching { vault.delete(targetScope, "cookies") }
+            return SwitchAccountResult.NeedsSignIn
+        }
+        var checkedSession = stored
+        val result = verify(stored) { rotation ->
+            checkedSession = checkedSession.rotated(rotation) ?: checkedSession
+        }
+        if (result == MusicProbeResult.Refused) {
+            runCatching { vault.delete(targetScope, "cookies") }
+            return SwitchAccountResult.NeedsSignIn
+        }
+        val targetProfile = when (result) {
+            is MusicProbeResult.Accepted -> result.profile
+            MusicProbeResult.Unverified -> savedMeta?.toProfile() ?: return SwitchAccountResult.NeedsSignIn
+            MusicProbeResult.Refused -> return SwitchAccountResult.NeedsSignIn
+        }
+        return gate.withLock {
+            if (ticket != operation.get() || !accounts.isCurrent(expected)) return@withLock SwitchAccountResult.Stale
+            retiring = true
+            try { quiesce() } finally { retiring = false }
+            currentCoroutineContext().ensureActive()
+            if (ticket != operation.get() || !accounts.isCurrent(expected)) return@withLock SwitchAccountResult.Stale
+            val committed = accounts.commitMusic(expected, targetScope, targetProfile) {
+                if (checkedSession !== stored) sealRotation(targetScope, stored, checkedSession)
+                val pointer = buildJsonObject {
+                    put("scope", targetScope)
+                    put("profile", targetProfile.toSessionJson())
+                }.toString().toByteArray()
+                try { vault.store(Scopes.GUEST, "music_active", pointer) } finally { pointer.fill(0) }
+                credential = stored
+                activeScope = targetScope
+                profile = targetProfile
+                lastCheck = healthClock()
+                recordSavedAccountLocked(targetScope, targetProfile, stored.accountIndex)
+            }
+            if (committed) SwitchAccountResult.Switched else SwitchAccountResult.Stale
+        }
+    }
+
+    /** Removes a non-active saved account and its DPAPI-sealed cookies without touching the active session or Google. */
+    suspend fun removeSavedAccount(targetScope: String): Boolean = gate.withLock {
+        if (targetScope == activeScope) return@withLock false
+        val existing = if (mutableSavedAccounts.value.isNotEmpty()) mutableSavedAccounts.value else loadSavedAccountsLocked()
+        if (existing.none { it.scope == targetScope }) return@withLock false
+        runCatching { vault.delete(targetScope, "cookies") }
+        val updated = DesktopSavedAccountsCodec.remove(existing, targetScope)
+        saveSavedAccountsLocked(updated)
+        true
+    }
+
     suspend fun signOut() {
         operation.incrementAndGet()
         gate.withLock {
@@ -230,6 +347,8 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             try {
             quiesce()
             val owner=activeScope?:accounts.token.value.scope.takeIf{it.startsWith("account_")}
+            val savedScopes = (if (mutableSavedAccounts.value.isNotEmpty()) mutableSavedAccounts.value else loadSavedAccountsLocked())
+                .map { it.scope }.toSet()
             if(owner!=null){
                 val intent=buildJsonObject{put("scope",owner);put("signedOut",true)}.toString().toByteArray()
                 try{vault.store(Scopes.GUEST,"music_active",intent)}finally{intent.fill(0)}
@@ -238,8 +357,13 @@ internal class DesktopMusicSessions(directory:File,private val accounts:AccountS
             accounts.signOut()
             // An interrupted/failed cleanup leaves the sealed logout intent, never a reusable active pointer.
             clearBrowser()
-            owner?.let{vault.delete(it,"cookies")}
+            val allScopes = (savedScopes + listOfNotNull(owner))
+            for (scope in allScopes) {
+                vault.delete(scope, "cookies")
+            }
+            vault.delete(Scopes.GUEST, "saved_accounts")
             vault.delete(Scopes.GUEST,"music_active");activeScope=null;profile=null
+            mutableSavedAccounts.value = emptyList()
             }finally{retiring=false}
         }
     }

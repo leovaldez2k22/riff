@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 internal sealed interface DesktopCommand {
     data object ShowMain : Shell
     data class SetCloseToTray(val enabled: Boolean) : Shell
+    data class SetShowStatsForNerds(val enabled: Boolean) : Shell
     data class SetGlobalShortcuts(val enabled: Boolean) : Shell
     data class OsCapabilityNotice(val message: String) : Shell
     data object Quit : DesktopCommand
@@ -147,6 +148,8 @@ internal sealed interface DesktopCommand {
     data class BeginMusicSignIn(val owner:Long):Provider
     data object FinishMusicSignIn:Provider
     data object CancelMusicSignIn:Provider
+    data class SwitchSavedAccount(val scope:String,val expected:AccountToken,val owner:Long=0L):Provider
+    data class RemoveSavedAccount(val scope:String):Provider
     data class ConfirmSignOut(val expected:AccountToken):Provider
     data object DismissSessionBanner:Provider
     data object SignIn: Provider
@@ -205,6 +208,7 @@ internal data class HostSnapshot(
     val protocolMajor: Int = 2,
     val running: Boolean = true,
     val closeToTray: Boolean = false,
+    val showStatsForNerds: Boolean = true,
     val globalShortcutsEnabled: Boolean = false,
     val singEnabled:Boolean=false,
     val sing:SingView=SingView(),
@@ -232,6 +236,7 @@ internal data class HostSnapshot(
     val accountState:AccountState=AccountState.SignedOut,
     val accountToken:AccountToken?=null,
     val musicSignIn:MusicSignInView=MusicSignInView(),
+    val savedAccounts:List<SavedDesktopAccount> = emptyList(),
     val sessionBannerDismissed:Boolean=false,
     val playlistImport:PlaylistImportState=PlaylistImportState(),
     val dataTransfer:DataTransferState=DataTransferState(),

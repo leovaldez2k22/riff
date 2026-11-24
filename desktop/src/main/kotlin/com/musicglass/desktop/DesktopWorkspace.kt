@@ -170,7 +170,7 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                             WorkspaceRoute.PlaylistDetail -> PlaylistDetailStage(catalog.playlists.firstOrNull{it.id==shownEntry.args.playlistId},host::dispatch)
                             WorkspaceRoute.FocusedPlayer -> NowPlayingStage(nowPlayingState(hostSnapshot),playbackPosition,host::dispatch)
                             WorkspaceRoute.ImportPlaylist -> ImportStage(hostSnapshot.playlistImport,host::dispatch)
-                            WorkspaceRoute.Account -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch)
+                            WorkspaceRoute.Account -> AccountStage(hostSnapshot.accountState,hostSnapshot.musicSignIn,hostSnapshot.accountToken?:host.accounts.token.value,host::dispatch,savedAccounts=hostSnapshot.savedAccounts)
                             WorkspaceRoute.SignIn -> SignInStage(hostSnapshot.musicSignIn,host::dispatch)
                             WorkspaceRoute.Settings -> SettingsPage(DesktopSettings.from(hostSnapshot),host::dispatch,
                                 account=hostSnapshot.accountState,moods=hostSnapshot.homeMoods,mood=hostSnapshot.homeMood,

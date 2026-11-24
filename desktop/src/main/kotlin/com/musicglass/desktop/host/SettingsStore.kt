@@ -81,9 +81,10 @@ internal data class DesktopSettings(
     val moodFiltersEnabled:Boolean=true,
     val savedSoundMoods:List<DesktopSoundMood> = emptyList(),
     val chosenSoundMood:String?=null,
+    val showStatsForNerds:Boolean=true,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
-        put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood)
+        put("savedSoundMoods",encodeSoundMoods(savedSoundMoods));put("chosenSoundMood",chosenSoundMood);put("showStatsForNerds",showStatsForNerds)
         put("resumeOutput",resumeOutput);put("pauseOnMute",pauseOnMute);put("djMode",djMode.key);put("version", VERSION);put("outputDeviceId",outputDeviceId);put("homeMood",encodeHomeMood(homeMood));put("speedDialPins",encodeSpeedDialPins(speedDialPins));put("moodFilters",moodFiltersEnabled)
         put("singEnabled",singEnabled);put("visualizerShown",visualizerShown);put("lyricsTranslation",lyricsTranslation);put("lyricsBlur",lyricsBlur);put("glassQuality", glassQuality.name); put("reducedMotion", reducedMotion); put("motionPace", motionPace); put("sidebarPlaylistSort", sidebarPlaylistSort); put("closeToTray", closeToTray); put("globalShortcuts",globalShortcutsEnabled)
         put("glassIntensity",glassIntensity);put("frostedGlass",frostedGlass);put("frostIntensity",frostIntensity);put("accent",accent);put("accentTint",accentTint);put("shellBackground",shellBackground)
@@ -104,6 +105,7 @@ internal data class DesktopSettings(
                 field(key) { it.floatOrNull }?.takeIf { it.isFinite() }?.coerceIn(min.toFloat(), max.toFloat()) ?: default
             return DesktopSettings(
                 savedSoundMoods=decodeSoundMoods(json["savedSoundMoods"]),chosenSoundMood=field("chosenSoundMood"){it.contentOrNull?.take(80)},
+                showStatsForNerds=field("showStatsForNerds"){it.booleanOrNull}?:d.showStatsForNerds,
                 resumeOutput=field("resumeOutput"){it.booleanOrNull}?:false,pauseOnMute=field("pauseOnMute"){it.booleanOrNull}?:false,
                 djMode=field("djMode"){p->com.musicglass.desktop.automix.DjMode.entries.firstOrNull{it.key==p.contentOrNull}}?:d.djMode,
                 homeMood=decodeHomeMood(json["homeMood"]),speedDialPins=decodeSpeedDialPins(json["speedDialPins"]),moodFiltersEnabled=field("moodFilters"){it.booleanOrNull}?:true,
@@ -150,6 +152,7 @@ internal data class DesktopSettings(
         /** The durable settings held by the actor snapshot. */
         fun from(snapshot: HostSnapshot) = DesktopSettings(
             savedSoundMoods=snapshot.savedSoundMoods,chosenSoundMood=snapshot.chosenSoundMood,
+            showStatsForNerds=snapshot.showStatsForNerds,
             resumeOutput=snapshot.resumeOutput,pauseOnMute=snapshot.pauseOnMute,
             djMode=snapshot.djMode,
             outputDeviceId=snapshot.outputDeviceId,homeMood=snapshot.homeMood,speedDialPins=snapshot.speedDialPins,moodFiltersEnabled=snapshot.moodFiltersEnabled,
@@ -167,6 +170,7 @@ internal data class DesktopSettings(
 /** [this] snapshot with [settings] applied. */
 internal fun HostSnapshot.withSettings(settings: DesktopSettings) = copy(
     savedSoundMoods=settings.savedSoundMoods,chosenSoundMood=settings.chosenSoundMood,
+    showStatsForNerds=settings.showStatsForNerds,
     resumeOutput=settings.resumeOutput,pauseOnMute=settings.pauseOnMute,
     djMode=settings.djMode,
     outputDeviceId=settings.outputDeviceId,homeMood=settings.homeMood,speedDialPins=settings.speedDialPins,moodFiltersEnabled=settings.moodFiltersEnabled,

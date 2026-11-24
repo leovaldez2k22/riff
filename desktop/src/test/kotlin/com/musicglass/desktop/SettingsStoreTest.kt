@@ -29,12 +29,13 @@ class SettingsStoreTest {
         searchSuggestionsEnabled = false, lyricsRomanMode = LyricsRomanMode.Both,
         chosenSoundMood="Work",savedSoundMoods=listOf(desktopSoundMoods.first().copy(name="Work")),
         homeMood=HomeMood("Focus","FEmusic_home","focus-params"),speedDialPins=listOf(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist)),moodFiltersEnabled=false,
+        showStatsForNerds=false,
     )
 
     @Test fun roundTripKeepsEveryField() {
         val fields = DesktopSettings::class.java.declaredFields.filterNot { java.lang.reflect.Modifier.isStatic(it.modifiers) }
         fields.forEach { it.isAccessible = true }
-        assertEquals(45, fields.size, "a new setting needs a value here")
+        assertEquals(46, fields.size, "a new setting needs a value here")
         assertTrue(fields.none { it.get(DesktopSettings()) == it.get(changed) }, "the test value must change every field")
         assertEquals(changed, DesktopSettings.fromJson(changed.toJson()))
         val directory = folder.newFolder()
@@ -83,6 +84,7 @@ class SettingsStoreTest {
             host.dispatch(DesktopCommand.SetNormalization(true))
             host.dispatch(DesktopCommand.SetSearchSuggestions(true))
             host.dispatch(DesktopCommand.SetMoodFilters(false))
+            host.dispatch(DesktopCommand.SetShowStatsForNerds(false))
             host.dispatch(DesktopCommand.PinHomeCard(ProviderHomeCard("Pinned","",null,browseId="VLpin",kind=CatalogKind.Playlist),true))
         }
         hosts.create(directory).use { host ->
@@ -93,6 +95,7 @@ class SettingsStoreTest {
             assertEquals(StreamQuality.High,s.unmeteredQuality);assertEquals(StreamQuality.Low,s.meteredQuality);assertTrue(s.dataSaver);assertEquals(512L*1024*1024,s.cacheSizeBytes);assertTrue(s.skipAllSilence);assertTrue(s.skipEndSilence);assertTrue(s.volumeBoost);assertEquals(250,s.boostPercent); assertTrue(s.normalizationEnabled)
             assertTrue(s.searchSuggestionsEnabled, "the fixture starts with suggestions off; the saved setting wins")
             assertEquals(false,s.moodFiltersEnabled);assertEquals(listOf("VLpin"),s.speedDialPins.map{it.browseId})
+            assertEquals(false,s.showStatsForNerds)
             assertEquals(null, s.notificationMessage)
             assertEquals("quick", s.motionPace, "the motion pace survives a restart")
         }

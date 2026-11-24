@@ -507,11 +507,14 @@ internal class HostContext(
         }
         sing.observe()
         replayPeaks?.let(::observeReplayPeaks)
-        scope.launch{combine(accounts.state,accounts.token,accountRuntime.state){a,t,s->Triple(a,t,s)}.collect{(account,token,signIn)->enqueue{
+        scope.launch{combine(accounts.state,accounts.token,accountRuntime.state,accountRuntime.savedAccounts){a,t,s,saved->listOf(a,t,s,saved)}.collect{items->
+            val account=items[0] as AccountState;val token=items[1] as AccountToken;val signIn=items[2] as MusicSignInView
+            @Suppress("UNCHECKED_CAST") val saved=items[3] as List<SavedDesktopAccount>
+            enqueue{
             if(snapshot.running){val changed=snapshot.accountState!=account||snapshot.accountToken!=token
                 if(account==AccountState.SignedOut||snapshot.accountState is AccountState.Expired&&account is AccountState.SignedIn)accountStreamRetries.clear()
                 if(account==AccountState.SignedOut&&snapshot.accountToken?.scope?.startsWith("account_")==true)streamRecoveryPlayIntent=false
-                mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
+                mutableState.value=snapshot.copy(accountState=account,accountToken=token,musicSignIn=signIn,savedAccounts=saved,sessionBannerDismissed=if(snapshot.accountState!=account||snapshot.accountToken!=token)false else snapshot.sessionBannerDismissed)
                 val feedReady=when(account){AccountState.SignedOut->token.scope==Scopes.GUEST;AccountState.Restoring->false;is AccountState.SignedIn->musicSessions.lease(token)!=null;is AccountState.Expired->true}
                 if(changed&&snapshot.initialized&&feedReady){onLane{syncWorkerMusic()};musicCatalog.close();accountWrites.accountChanged();encoreMixes.accountChanged();if(snapshot.currentRoute==WorkspaceRoute.Home)encoreMixes.load();homeFeed.accountChanged();publicFeeds.accountChanged();providerLibrary.accountChanged()}
                 if(signIn.phase==MusicSignInPhase.Connected&&snapshot.currentRoute==WorkspaceRoute.SignIn){

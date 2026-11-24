@@ -142,4 +142,52 @@ class AccountScreenTest {
             assertEquals(1,opened,"the top bar's account picture opens the account path")
         }finally{bar.close()};assertTrue(java.awt.Window.getWindows().isEmpty())
     }
+
+    @Test fun savedAccountsCardShowsCurrentAndDispatchesSwitchAndRemove() = withOffscreenUi { ui ->
+        val scopeA = musicScopeFor("saved-a")
+        val scopeB = musicScopeFor("saved-b")
+        val token = AccountToken(scopeA, 2, "nonce-a")
+        val saved = listOf(
+            SavedDesktopAccount(scopeA, "Personal", "@personal", null, System.currentTimeMillis()),
+            SavedDesktopAccount(scopeB, "Work", "@work", null, System.currentTimeMillis() - 86_400_000L),
+        )
+        val commands = mutableListOf<DesktopCommand>()
+        val scene = ImageComposeScene(1000, 1000, Density(1f), ui) {
+            RiffTheme(true) {
+                AccountStage(
+                    account = AccountState.SignedIn(AccountProfile("Personal", "@personal", null)),
+                    signIn = MusicSignInView(available = true),
+                    token = token,
+                    dispatch = { commands += it },
+                    savedAccounts = saved,
+                )
+            }
+        }
+        var tick = 0L
+        suspend fun frames() { repeat(6) { Snapshot.sendApplyNotifications(); scene.render(tick++ * 16_000_000).close(); delay(10) } }
+        fun nodes(): List<SemanticsNode> {
+            fun walk(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::walk)
+            return scene.semanticsOwners.flatMap { walk(it.rootSemanticsNode) }
+        }
+        suspend fun click(label: String) {
+            val n = nodes().first { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            scene.sendPointerEvent(PointerEventType.Press, n.boundsInRoot.center, buttons = PointerButtons(isPrimaryPressed = true))
+            scene.sendPointerEvent(PointerEventType.Release, n.boundsInRoot.center, buttons = PointerButtons())
+            frames()
+        }
+        try {
+            frames()
+            val text = scene.renderedText()
+            assertTrue("Saved accounts" in text, "expected Saved accounts card: $text")
+            assertTrue(text.any { it.contains("Current") }, "expected Current badge: $text")
+            assertTrue("Work" in text, "expected Work saved account: $text")
+            click("Switch")
+            assertEquals(DesktopCommand.SwitchSavedAccount(scopeB, token, 0L), commands.single())
+            commands.clear()
+            click("Remove")
+            assertEquals(DesktopCommand.RemoveSavedAccount(scopeB), commands.single())
+        } finally {
+            scene.close()
+        }
+    }
 }
