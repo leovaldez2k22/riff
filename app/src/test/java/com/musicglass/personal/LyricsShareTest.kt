@@ -80,6 +80,17 @@ class LyricsShareTest {
         assertTrue(long.height > long.width)
     }
 
+    /**
+     * AND-LYRICS-01: a provider line is not bounded. A multi-thousand-character line used to build a card whose height
+     * came straight from the layout, allocating hundreds of megabytes during Share and killing the process.
+     */
+    @Test fun aPathologicalLineMakesACappedCardInsteadOfExhaustingTheHeap() {
+        val card = renderLyricCard(listOf("holding on ".repeat(20_000)), "A song", "An artist", LyricCardLook.Dark, 0)
+        assertEquals(1080, card.width)
+        assertTrue("height ${card.height} stays within the cap", card.height <= 1080 * LYRIC_CARD_MAX_HEIGHT_RATIO)
+        assertTrue("and is still taller than it is wide", card.height > card.width)
+    }
+
     /** Q18-036: the owner's blue-to-pink card (sampled from the mockup): blue top left, pink bottom right, navy between. */
     @Test fun theAuroraLookGoesFromBlueTopLeftToPinkBottomRightOverNavy() {
         val card = renderLyricCard(listOf("Hold this moment"), "Song", "Artist", LyricCardLook.Aurora, 0)
