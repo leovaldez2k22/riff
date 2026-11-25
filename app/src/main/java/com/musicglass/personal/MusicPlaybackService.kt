@@ -440,22 +440,19 @@ class MusicPlaybackService : MediaLibraryService() {
                     }
                 }
                 if(customCommand.customAction==PLAY_CATALOG_QUEUE) {
-                    // 4.6.4: a small queue comes inline; a large one as a file. The same decoder checks both.
-                    val inline=args.getString("queueInline")?.takeIf {it.length<=INLINE_QUEUE_CHARS}
-                    val name=if(inline!=null) "" else args.getString("queueFile").orEmpty()
-                    if(inline==null && !name.matches(QUEUE_FILE)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
-                    // Queue files reach ~6 MB for 2,000 tracks, so read and decode them off the main thread.
-                    // A single decoding lane keeps rapid successive requests in the order they were sent.
+                    // Phase 1: in-process queue key avoids JSON/disk I/O; queueInline and queueFile stay as fallback.
+                    val key=args.getString("queueKey")?.takeIf {it.isNotEmpty()}
+                    val inline=if(key!=null) null else args.getString("queueInline")?.takeIf {it.length<=INLINE_QUEUE_CHARS}
+                    val name=if(key!=null || inline!=null) "" else args.getString("queueFile").orEmpty()
+                    if(key==null && inline==null && !name.matches(QUEUE_FILE)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                     val replaces=!args.containsKey("enqueueNext") && !args.containsKey("replacePosition") && !args.containsKey("appendTo")
-                    // Read on main, once: an account switch while the queue is built cannot mix two accounts' artwork.
                     val scope=if(replaces) offline.currentScope else null
                     return queueCommand(replaces=replaces,
-                        onSuperseded={if(inline==null) java.io.File(cacheDir,name).delete()},prepare={
-                        withContext(queueDecoder) {val file=if(inline==null) java.io.File(cacheDir,name) else null
+                        onSuperseded={key?.let(CatalogQueueRegistry::remove);if(key==null && inline==null) java.io.File(cacheDir,name).delete()},prepare={
+                        withContext(queueDecoder) {val file=if(key==null && inline==null) java.io.File(cacheDir,name) else null
                             val saved=try {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueDecode, StartupDiagnostics.Kind.Source) { PerfTrace.block("queue_io_decode") {
-                                readQueueRequest(inline,file)}}}
+                                resolveQueueRequest(key,inline,file)}}}
                             catch(_:Exception) {null}
-                            // A whole new queue is also built here (2.1); main is left only the checks and the player's changes.
                             saved to scope?.let {s->saved?.let {PerfTrace.block("queue_prepare") {queue.prepareCatalogQueue(it,args,s)}}}}
                     }) {ticket,(saved,prepared)->PerfTrace.block("queue_main") {StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueApply, StartupDiagnostics.Kind.Source) {
                         if(prepared!=null) queue.install(player,prepared,ticket) {staleSession(args)}

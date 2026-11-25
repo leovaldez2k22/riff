@@ -253,7 +253,8 @@ internal class MusicPlaybackGateway(context: Context,
                 disconnect()
                 // The user is told this failed, so it must not start by surprise when a later return reconnects.
                 pending.clear()
-                queueRequests.toList().forEach(::deleteQueueRequest)
+                queueKeys.toList().forEach(::evictQueueKey)
+                cancelTapPreResolve()
                 fail(PlaybackFailure(PlaybackFailureKind.Connection, error.message.orEmpty()))
             }
         }, appContext.mainExecutor)
@@ -502,47 +503,45 @@ internal class MusicPlaybackGateway(context: Context,
     // replacement is made is dropped; requests that only add to the queue do not drop one another.
     private var replaceSequence=0L
     private val catalogScope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()+dependencies.dispatchers.main)
-    private val queueRequests = mutableSetOf<java.io.File>()
-    private fun deleteQueueRequest(file: java.io.File) { file.delete(); queueRequests.remove(file) }
-    // One lane, so requests reach the service in the order the user made them.
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val requestLane=dependencies.dispatchers.io.limitedParallelism(1)
+    private val queueKeys = mutableSetOf<String>()
+    private var tapPreResolveJob: kotlinx.coroutines.Job? = null
+    private fun evictQueueKey(key: String) { CatalogQueueRegistry.remove(key); queueKeys.remove(key) }
+    private fun cancelTapPreResolve() { tapPreResolveJob?.cancel(); tapPreResolveJob = null }
     private fun sendCatalogQueue(tracks:List<ProviderTrack>,index:Int,autoplay:Boolean,title:String="",shuffle:Boolean=false,automatic:Boolean=false,replacePosition:Long?=null,enqueueNext:Boolean?=null,insertAt:Int?=null,growing:String?=null,appendTo:String?=null,start:Pair<Long,Int>?=null) {
         if(tracks.isEmpty() || index !in tracks.indices || tracks.size>2000) {commandError=PlaybackFailure(PlaybackFailureKind.CollectionInvalid);return}
         val replaces=replacePosition==null && enqueueNext==null && appendTo==null
         val generation=if(replaces) ++replaceSequence else replaceSequence
-        val owner=YouTubeMusicProvider.shared(appContext).session.value
+        if(replaces) cancelTapPreResolve()
+        val provider = YouTubeMusicProvider.shared(appContext)
+        val owner = provider.session.value
         val pressed=transportSequence
         // A stream swap is meant for the entry selected now, not for whichever is selected when it lands.
         val entry=state.playback.queueItemId.takeIf {replacePosition!=null}
-        if(replaces) {PerfTrace.began("queue_prepare");if(autoplay) PerfTrace.began("first_audio")}
-        catalogScope.launch {
-            val file=java.io.File(appContext.cacheDir,"queue-request-${java.util.UUID.randomUUID()}.json").also { queueRequests.add(it) }
-            // 4.6.4: a small queue (a one-song tap, an album) travels in the command itself; only a large one is a file.
-            var inline:String?=null
-            try {
-                kotlinx.coroutines.withContext(requestLane) { StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueEncode, StartupDiagnostics.Kind.Ui) { PerfTrace.block("queue_io_encode") {
-                    val items=tracks.map {t->SavedQueueItem("yt:${t.videoId}",t.title.take(180),t.artist.take(180),t.artworkUrl,t.album.take(180),t.artistId,t.albumId,t.isLive,music=t.isMusic,durationMs=t.durationMs?:0)}
-                    // Checked before anything is sent: the service refuses a larger request.
-                    val payload=encodePlaybackSnapshotBounded(PlaybackSnapshot(items,index,0,shuffle,collectionTitle=title.take(180)))?:return@block false
-                    if(payload.length<=INLINE_QUEUE_CHARS) inline=payload else file.writeText(payload);true
-                } } }.let {fits->if(!fits) {deleteQueueRequest(file);commandError=PlaybackFailure(PlaybackFailureKind.CollectionTooLarge);refresh();return@launch}}
-                if(inline!=null) queueRequests.remove(file)
-                if(generation!=replaceSequence) {deleteQueueRequest(file);return@launch}
-                // Pause pressed while the queue was being prepared: load it, but do not start it.
-                withPlayer {player->
-                    if (generation != replaceSequence) { deleteQueueRequest(file); return@withPlayer }
-                    val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
-                    commandError=null
-                    val args=Bundle().apply {inline?.let {putString("queueInline",it)}?:putString("queueFile",file.name);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)};growing?.let {putString("growing",it)};start?.let {putLong("startPosition",it.first);putInt("repeat",it.second)};appendTo?.let {putString("appendTo",it);putBoolean("last",true)}}
-                    val command=player.sendCustomCommand(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY),args)
-                    queueRequests.remove(file) // Service owns this request until its acknowledgement.
-                    command.addListener({if(replaces) PerfTrace.ended("queue_prepare");try {if(command.get().resultCode !in setOf(SessionResult.RESULT_SUCCESS,SessionError.INFO_CANCELLED)) commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
-                        catch(_:Exception){commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
-                        finally {deleteQueueRequest(file)}},appContext.mainExecutor)
+        if(replaces) {
+            PerfTrace.began("queue_prepare")
+            if(autoplay) {
+                PerfTrace.began("first_audio")
+                val selected = tracks[index]
+                if (!selected.isLive && selected.isMusic) {
+                    tapPreResolveJob = catalogScope.launch(dependencies.dispatchers.io) {
+                        tapOverlapResolve(appContext, selected, provider)
+                    }
                 }
-            } catch(e:kotlinx.coroutines.CancellationException) {deleteQueueRequest(file);throw e}
-            catch(_:Exception) {deleteQueueRequest(file);commandError=PlaybackFailure(PlaybackFailureKind.CollectionPrepare);refresh()}
+            }
+        }
+        val key = StartupDiagnostics.measure(StartupDiagnostics.Stage.QueueEncode, StartupDiagnostics.Kind.Ui) {
+            CatalogQueueRegistry.register(buildCatalogSnapshot(tracks, index, shuffle, title))
+        }.also { queueKeys.add(it) }
+        withPlayer { player ->
+            if (generation != replaceSequence) { evictQueueKey(key); return@withPlayer }
+            val play=if(transportSequence!=pressed) autoplay && transportPlay else autoplay
+            commandError=null
+            val args=Bundle().apply {putString("queueKey",key);insertAt?.let {putInt("insertAt",it)};putBoolean("autoplay",play);entry?.takeIf {it.isNotEmpty()}?.let {putString("expectedEntry",it)};putBoolean("automatic",automatic);putLong("sessionGeneration",owner.generation);putString("sessionNonce",owner.nonce);replacePosition?.let {putLong("replacePosition",it)};enqueueNext?.let {putBoolean("enqueueNext",it)};growing?.let {putString("growing",it)};start?.let {putLong("startPosition",it.first);putInt("repeat",it.second)};appendTo?.let {putString("appendTo",it);putBoolean("last",true)}}
+            val command=player.sendCustomCommand(SessionCommand(PLAY_CATALOG_QUEUE,Bundle.EMPTY),args)
+            queueKeys.remove(key) // Service owns this key until consumed or superseded.
+            command.addListener({if(replaces) PerfTrace.ended("queue_prepare");try {if(command.get().resultCode !in setOf(SessionResult.RESULT_SUCCESS,SessionError.INFO_CANCELLED)) commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
+                catch(_:Exception){commandError=PlaybackFailure(PlaybackFailureKind.CollectionRejected);refresh()}
+                finally {CatalogQueueRegistry.remove(key)}},appContext.mainExecutor)
         }
     }
     override fun enqueueProvider(track: ProviderTrack, stream: ProviderStream) =
@@ -550,7 +549,7 @@ internal class MusicPlaybackGateway(context: Context,
     override fun playProvider(track: ProviderTrack, stream: ProviderStream, startPositionMs: Long) {
         if (startPositionMs == 0L && wifiSyncLink?.playSelectionOnLaptop(listOf(track), 0) == true) return
         embeddedControl?.invoke(false);embeddedId=null;embeddedPlaying=false
-        replaceSequence++
+        replaceSequence++; cancelTapPreResolve()
         sendProvider(track,stream,startPositionMs,false)
     }
     override fun replaceProvider(track:ProviderTrack,stream:ProviderStream,position:Long)=sendProvider(track,stream,position,false,true)
@@ -637,9 +636,10 @@ internal class MusicPlaybackGateway(context: Context,
     }
     override fun close() {
         closed = true
+        cancelTapPreResolve()
         catalogScope.cancel()
         pending.clear()
-        queueRequests.toList().forEach(::deleteQueueRequest)
+        queueKeys.toList().forEach(::evictQueueKey)
         videoSurface = null
         disconnect()
     }

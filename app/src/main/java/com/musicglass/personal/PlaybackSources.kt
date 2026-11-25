@@ -153,11 +153,17 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 try {
                     val track = queue.trackFromItem(item)
                     val scopeKey = offline.currentScope
-                    // 4.1.3: every file read in one hop to I/O. This lambda runs on the playback looper, which is feeding the
-                    // song already playing; the Media3 calls below stay there.
-                    val (bundle, quality) = withContext(Dispatchers.IO) { localBundle(scopeKey, track) to provider.streamQualityName() }
-                    // The account changed while the files were read: that owner's download is not used.
-                    val local = bundle?.takeIf { offline.currentScope == scopeKey }
+                    val fromDisk = !track.isLive && item.mediaMetadata.extras?.getBoolean("video") != true
+                    // Phase 1.3: combine local download check, quality lookup, and disk-cache check into a single I/O hop.
+                    val (bundle, quality, cachedHit) = withContext(Dispatchers.IO) {
+                        val b = localBundle(scopeKey, track)
+                        val q = provider.streamQualityName()
+                        val c = if (b == null && fromDisk) MusicDiskCache.playable(context, scopeKey, track.videoId, q) else null
+                        Triple(b, q, c)
+                    }
+                    // The account changed while the files were read: that owner's download/cache is not used.
+                    val scopeValid = offline.currentScope == scopeKey
+                    val local = bundle?.takeIf { scopeValid }
                     if (local != null) {
                         queue.servedFromDownload(entry, true)
                         audio.learnLoudness(item, local.loudness)
@@ -166,8 +172,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                         return@DeferredProviderSource createMediaSource(resolved)
                     }
                     queue.servedFromDownload(entry, false)
-                    val fromDisk = !track.isLive && item.mediaMetadata.extras?.getBoolean("video") != true
-                    val cached = if (fromDisk) withContext(Dispatchers.IO) { MusicDiskCache.playable(context, offline.currentScope, track.videoId, quality) } else null
+                    val cached = cachedHit?.takeIf { scopeValid }
                     if (cached != null) {
                         events.append("stream_from_cache part=${cached.second.word}")
                         val standIn = cachedStreamStandIn(cached.first, track.videoId)
