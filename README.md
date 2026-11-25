@@ -31,7 +31,7 @@ Riff 0.30.0 comes as **Riff** and **Riff+**, both free. They share one package, 
 
 If you used Automix or the app equalizer in 0.21.0, choose **Riff+**. Riff keeps those saved choices and uses Smart for stored Automix; moving back to Riff+ restores the choices. Riff can open the phone's equalizer when one is available. Settings → About offers the other edition at the same version and installs it in the app.
 
-The source and both published 0.30.0 APKs require Android 12 (API 31) or later. The signed 0.30.0 APKs are 10,257,274 bytes (Riff, 9.8 MiB) and 128,974,021 bytes (Riff+, 123.0 MiB); Riff+ bundles its models, so nothing is downloaded later. The [split log](docs/riff-plus-split-plan-2026-11-07.md#implementation-log) records how the editions were separated and verified.
+Both published 0.30.0 APKs require Android 12 (API 31) or later; the source now builds for Android 11 (API 30) or later, from 0.40.0. The signed 0.30.0 APKs are 10,257,274 bytes (Riff, 9.8 MiB) and 128,974,021 bytes (Riff+, 123.0 MiB); Riff+ bundles its models, so nothing is downloaded later. The [split log](docs/riff-plus-split-plan-2026-11-07.md#implementation-log) records how the editions were separated and verified.
 
 ## Features
 
@@ -104,7 +104,7 @@ Taken on a phone from the current source (30 October 2026). The account name and
 
 ## Phones
 
-Android 12 (API 31) or later; target API 36. The release APK contains native code for 64-bit ARM (`arm64-v8a`) only. x86 emulators run the debug build.
+Android 11 (API 30) or later; target API 36. On Android 11 the glass is drawn solid, since it cannot blur there. The release APK contains native code for 64-bit ARM (`arm64-v8a`) only. x86 emulators run the debug build.
 
 ## Build
 

@@ -82,7 +82,8 @@ internal fun Modifier.frostedBackdropSource(backdrop:FrostedBackdrop):Modifier =
     return onGloballyPositioned {origin=it.positionOnScreen()}.drawWithContent {
         appFrame // read so that the app's next frame draws this again
         if(intensity<0f) drawRect(Color(0xFF2A2B32)) else {
-            if(backdrop!=null) {
+            // Android 11 cannot blur (RenderEffect is API 31): it draws the opaque tint, never the page unblurred.
+            if(backdrop!=null && android.os.Build.VERSION.SDK_INT>=31) {
                 // The owner's frosted-glass blur, bent at the rim by the Menu lens.
                 val blur=RiffMenu.blur.value*density*intensity.coerceAtLeast(0f)
                 val reach=glassReach(blur)

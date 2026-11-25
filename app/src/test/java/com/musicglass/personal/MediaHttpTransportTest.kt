@@ -89,6 +89,8 @@ class MediaHttpTransportTest {
         assertTrue(MediaHttpTransport.isHttpEngineSupported(sdkInt = Build.VERSION_CODES.TIRAMISU, extS = { 12 }))
         assertFalse(MediaHttpTransport.isHttpEngineSupported(sdkInt = Build.VERSION_CODES.S, extS = { 6 }))
         assertFalse(MediaHttpTransport.isHttpEngineSupported(sdkInt = Build.VERSION_CODES.TIRAMISU, extS = { 0 }))
+        // Android 11 has no HttpEngine even with a new Connectivity module, and its extension is never read there.
+        assertFalse(MediaHttpTransport.isHttpEngineSupported(sdkInt = Build.VERSION_CODES.R, extS = { error("not read on Android 11") }))
         assertFalse(MediaHttpTransport.isHttpEngineSupported(sdkInt = Build.VERSION_CODES.R, extS = { 10 }))
     }
 

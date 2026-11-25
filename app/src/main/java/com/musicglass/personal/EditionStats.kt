@@ -44,7 +44,8 @@ internal const val APPEARANCE_PREFS = "appearance"
 internal fun clearPlusLaunchScreen(activity: android.app.Activity) {
     val prefs = activity.getSharedPreferences(APPEARANCE_PREFS, android.content.Context.MODE_PRIVATE)
     if (!prefs.getBoolean("launch_screen_set", false)) return
-    runCatching { activity.splashScreen.setSplashScreenTheme(android.content.res.Resources.ID_NULL) }
+    // Android 11 has no SplashScreen API, and no launch-screen theme to clear.
+    if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { activity.splashScreen.setSplashScreenTheme(android.content.res.Resources.ID_NULL) }
     prefs.edit().putBoolean("launch_screen_set", false).apply()
 }
 

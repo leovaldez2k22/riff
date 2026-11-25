@@ -144,3 +144,21 @@ and in the rerun, so read as flaky. Second run: PASS_LOCAL, release certificate 
 - Android 8 (API 26) was discussed and judged a much larger job (about 1–2 weeks: backup via `MediaStore`
   `RELATIVE_PATH` needs a pre-Android 10 path, exit diagnostics need API 30, plus testing three more versions). Not
   started.
+
+## Back in scope for 0.40.0 (25 November 2026)
+
+The owner reopened Android 11 (API 30) as a target and put it in 0.40.0. `minSdk` is 30 again in the app and benchmark. Each fallback checks the version, so Android 12 and up behave as before. Release lint at minSdk 30 found ten API 31 calls, all now guarded:
+
+- **Glass:** `glassQuality` gives `Solid` below 31. Kyant skips its blur there but would still draw the page beneath unblurred. Riff's own blur (`glassEffect`, now `@RequiresApi(31)`) and the pop-outs' blur are not used on 30; pop-outs take the opaque tint.
+- **Launch screen:** `setSplashScreenTheme` is skipped below 31 in `EditionStats` and `Appearance`. The 624 splash attributes are marked `tools:targetApi="31"` by `generate_icons.py`.
+- **Call detection:** `OnModeChangedListener` is registered only on 31 and up (`RouteWatch`, `WifiSyncLink`, through `modeListener`). On 30 a call is still caught when a route comes back.
+- **Other calls:**
+  - `VibratorManager` falls back to the `Vibrator` service.
+  - `setRequireUserAction` is set only on 31 and up; Android 11 always asks.
+  - Widget progress tint (`RemoteViews.setColorStateList`) is set only on 31 and up.
+- **Cast:** the 6 November `CastContext` main-thread fix is re-applied in `MusicPlaybackService.castable`.
+- **Already safe:**
+  - `openLinkSettings` kept its Android 11 path.
+  - `HttpEngine` is never used below 31; there is a new test.
+
+PR lane `pr-20261125T131303Z`: `PASS_LOCAL`, all nine gates on both editions. Unsigned release APKs: Riff 10,751,084 bytes, Riff+ 134,934,370 bytes. Emulator lanes on API 30, 31, 33 and 36 come next. Nothing has run on Android 11 yet.

@@ -128,7 +128,8 @@ internal class RouteWatch(context: Context, private val player: Player, private 
             }
         }
     }
-    private val modes = AudioManager.OnModeChangedListener { mode -> if (inCall(mode)) cancel() }
+    // Android 11 has no mode listener (API 31): a call there is still caught when a route comes back (inCall above).
+    private val modes: Any? = if (android.os.Build.VERSION.SDK_INT >= 31) modeListener { mode -> if (inCall(mode)) cancel() } else null
     private val volume = object : ContentObserver(handler) {
         override fun onChange(selfChange: Boolean) {
             val local = isLocal()
@@ -148,7 +149,7 @@ internal class RouteWatch(context: Context, private val player: Player, private 
 
     init {
         audioManager.registerAudioDeviceCallback(devices, handler)
-        audioManager.addOnModeChangedListener(app.mainExecutor, modes)
+        if (android.os.Build.VERSION.SDK_INT >= 31) audioManager.addOnModeChangedListener(app.mainExecutor, modes as AudioManager.OnModeChangedListener)
         app.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, volume)
     }
 
@@ -165,7 +166,11 @@ internal class RouteWatch(context: Context, private val player: Player, private 
     fun release() {
         cancel()
         runCatching { audioManager.unregisterAudioDeviceCallback(devices) }
-        runCatching { audioManager.removeOnModeChangedListener(modes) }
+        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { audioManager.removeOnModeChangedListener(modes as AudioManager.OnModeChangedListener) }
         runCatching { app.contentResolver.unregisterContentObserver(volume) }
     }
 }
+
+/** The audio mode listener, built only on Android 12+ so Android 11 never loads its interface. */
+@androidx.annotation.RequiresApi(31)
+internal fun modeListener(changed: (Int) -> Unit): AudioManager.OnModeChangedListener = AudioManager.OnModeChangedListener { changed(it) }

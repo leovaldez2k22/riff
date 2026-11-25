@@ -453,9 +453,11 @@ internal fun isOnWifi(context: Context): Boolean = runCatching {
     }
     // Item 32: a call on the phone pauses the laptop, which plays on after it. Android's audio mode says so without a permission.
     DisposableEffect(link) {
+        // Android 11 has no mode listener (API 31): there a call on the phone does not pause the laptop.
+        if (android.os.Build.VERSION.SDK_INT < 31) return@DisposableEffect onDispose { }
         val audio = context.getSystemService(android.media.AudioManager::class.java)
         var inCall = false
-        val listener = android.media.AudioManager.OnModeChangedListener { mode ->
+        val listener = modeListener { mode ->
             val now = mode == android.media.AudioManager.MODE_RINGTONE || mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
             if (now != inCall) { inCall = now; link.remote(if (now) RemoteCommand.CallStarted(resumeAfter = true) else RemoteCommand.CallEnded) }
         }
