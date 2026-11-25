@@ -188,4 +188,6 @@ Emulator state, not the app:
 
 Riff+ (same lane, `--edition plus`): Android 11 (API 30) 66/66 (`emulator-plus-api30-20261126T0316`), Android 16 (API 36) 73/73 (`emulator-plus-api36-20261126T0302`). Its first run failed `EditionJourneysDeviceTest`'s processor count on both levels: the test was older than Riff+ Phases 2 and 6, which put vocal clarity, spatial audio and night mode in the chain (6 before the boost, 7 on a blend's outgoing song); it is updated. That run's other failures did not come back: API 30's seek timing (median ready 552 ms) and, on API 36, a 10 s wait for the outgoing copy's release after a select during a blend; the crossfade class then passed 13/13 there with every copy released (13 created, 13 released).
 
+By eye on API 30 (26 November, Riff debug build, network off): Riff starts with no crash, the restore prompt and Tips sheet show, and the bottom bar and search button draw a solid tint over the backdrop, with no unblurred copy of the page beneath.
+
 Not covered by the emulator: casting to a device (the image has Play services, so Cast's start-up, where the 6 November crash was, runs on every start; there is no receiver to cast to), Bluetooth call detection, and Riff+ on Android 12 and 13.
