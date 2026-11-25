@@ -30,7 +30,7 @@ internal interface UpdateFreshnessStore {
 /** Atomic publisher seam supports deterministic failure injection without changing decision policy. */
 internal fun interface UpdateStatePublisher { fun replace(temporary: Path, destination: Path) }
 
-/** Windows 11 local NTFS only. Never falls back to a copy/delete or non-durable replacement. */
+/** Windows 10 (22H2) or 11, local NTFS only. Never falls back to a copy/delete or non-durable replacement. */
 internal object WindowsUpdateStatePublisher : UpdateStatePublisher {
     private interface Kernel : StdCallLibrary {
         fun MoveFileExW(source: WString, destination: WString, flags: Int): Boolean

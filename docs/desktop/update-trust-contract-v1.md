@@ -4,7 +4,7 @@ UPDATE-01 · 2 November 2026 · Revision 2: review findings R1-R4 resolved; Modu
 
 ## 1. Scope and current observations
 
-Authenticate desktop update metadata before interpreting it as an update offer. Initial target: Windows 11 x64. Downloads, installer execution, Authenticode and recovery are later tasks. No phone is required.
+Authenticate desktop update metadata before interpreting it as an update offer. Target: Windows 10 (22H2) or 11, x64 (Windows 10 added by the owner, 25 November 2026). Downloads, installer execution, Authenticode and recovery are later tasks. No phone is required.
 
 Current DesktopUpdateClient accepts unsigned JSON via parseSimpleJson, defaults missing URL/hash to empty strings, and converts malformed version components to zero. Tests accept short hashes and string-valued mandatory. Code defaults to version 0.20.0 while desktop/build.gradle.kts packages 0.1.0. manifest-inventory.md describes another schema and Windows 10. These are migration problems, not authoritative protocol decisions. Existing SHA-256 file comparison is useful only after authenticating the metadata that supplies the expected hash.
 
@@ -102,7 +102,7 @@ Exactly 14 required root fields; no mandatory flag in v1 because mandatory-updat
 | publishedAt | Integer Unix UTC seconds 0..253402300799 |
 | expiresAt | Integer same range; publishedAt < expiresAt <= publishedAt+2592000 (30 days) |
 | target | ASCII `os-arch`, each component `[a-z][a-z0-9]{0,15}`; policy supports windows-x64 |
-| minWindowsBuild | Integer 22000..2147483647; runtime build meets it, Windows 10 not eligible |
+| minWindowsBuild | Integer 19045..2147483647; runtime build meets it. Windows 10 22H2 (19045) is the floor; earlier Windows 10 builds are not eligible |
 | minInstalledVersion | Strict version; oldest supported direct-upgrade source, <= version |
 | workerProtocolMajor | Integer 1..65535, supported by trusted upgrade capability policy |
 | databaseSchemaVersion | Integer 1..2147483647, target schema requiring a locally supported migration path |
@@ -140,7 +140,7 @@ Complete schema example below is illustrative, not a deployed release. The all-z
   "publishedAt": 1793577600,
   "expiresAt": 1794182400,
   "target": "windows-x64",
-  "minWindowsBuild": 22000,
+  "minWindowsBuild": 19045,
   "minInstalledVersion": "0.1.0",
   "workerProtocolMajor": 1,
   "databaseSchemaVersion": 1,

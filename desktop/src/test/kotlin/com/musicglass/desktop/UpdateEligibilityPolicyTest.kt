@@ -130,8 +130,12 @@ class UpdateEligibilityPolicyTest {
         assertIs<EligibleUpdate>(UpdateEligibilityPolicy.evaluate(f.manifest(),f.config(),MemoryUpdateFreshnessStore(),clock));assertEquals(1,calls)
         denied(UpdatePolicyError.CLOCK_INVALID,evaluate(time=-1))
     }
+    /** Owner, 25 November 2026 (D40): Windows 10 22H2, build 19045, is the floor. */
+    @Test fun windows10TwentyTwoH2IsEligible() = runBlocking<Unit> {
+        assertIs<EligibleUpdate>(evaluate(c=f.config(windowsBuild=19045)))
+    }
     @Test fun incompatibilityCommitsMetadataKnowledgeBeforeRejection() = runBlocking<Unit> {
-        for(c in listOf(f.config(installed="0.0.1"),f.config(windowsBuild=21999),f.config(workers=setOf(2)),
+        for(c in listOf(f.config(installed="0.0.1"),f.config(windowsBuild=19044),f.config(workers=setOf(2)),
             f.config(migrations=setOf(1 to 2)),f.config(isWindows=false))) {
             val s=MemoryUpdateFreshnessStore();denied(UpdatePolicyError.INCOMPATIBLE,evaluate(c=c,s=s))
             assertEquals(2,s.record!!.sequence)

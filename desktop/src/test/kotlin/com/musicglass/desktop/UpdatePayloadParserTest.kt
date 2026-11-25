@@ -14,7 +14,7 @@ class UpdatePayloadParserTest {
         assertEquals("com.musicglass.desktop",m.appId);assertEquals("preview",m.channel)
         assertEquals("0.2.0",m.version.toString());assertEquals(2L,m.releaseSequence)
         assertEquals(1793577600L,m.publishedAt);assertEquals(1794182400L,m.expiresAt)
-        assertEquals("windows-x64",m.target);assertEquals(22000,m.minWindowsBuild)
+        assertEquals("windows-x64",m.target);assertEquals(19045,m.minWindowsBuild)
         assertEquals("0.1.0",m.minInstalledVersion.toString());assertEquals(1,m.workerProtocolMajor)
         assertEquals(1,m.databaseSchemaVersion);assertEquals("Fixture notes",m.releaseNotes)
         assertEquals(123456L,m.artifact.sizeBytes);assertEquals("0".repeat(64),m.artifact.sha256)
@@ -54,7 +54,7 @@ class UpdatePayloadParserTest {
     }
     @Test fun numericFieldRangesAndVersionOrderingAreChecked() {
         for(pair in listOf("\"releaseSequence\":2" to "9007199254740992", "\"sizeBytes\":123456" to "2147483649",
-            "\"minWindowsBuild\":22000" to "21999", "\"workerProtocolMajor\":1" to "65536",
+            "\"minWindowsBuild\":19045" to "19044", "\"workerProtocolMajor\":1" to "65536",
             "\"databaseSchemaVersion\":1" to "0", "\"publishedAt\":1793577600" to "253402300800")) {
             bad(good().replace(pair.first,pair.first.substringBefore(':')+":"+pair.second))
         }

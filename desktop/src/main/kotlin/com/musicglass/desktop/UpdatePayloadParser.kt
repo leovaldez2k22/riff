@@ -49,7 +49,7 @@ internal class ValidatedUpdateManifest private constructor(
             if (expires <= published || expires - published > 2592000L) invalidPayload()
             val target = root.string("target")
             if (!Regex("[a-z][a-z0-9]{0,15}-[a-z][a-z0-9]{0,15}").matches(target)) invalidPayload()
-            val build = root.integer("minWindowsBuild",22000,2147483647L).toInt()
+            val build = root.integer("minWindowsBuild",19045,2147483647L).toInt()
             val worker = root.integer("workerProtocolMajor",1,65535).toInt()
             val database = root.integer("databaseSchemaVersion",1,2147483647L).toInt()
             val notes = root.string("releaseNotes")

@@ -35,7 +35,7 @@ internal object SignedUpdatePayloadFixture {
     fun validJson(notes: String="Fixture notes"): String = """{
       "schemaVersion":1,"appId":"com.musicglass.desktop","channel":"preview","version":"0.2.0",
       "releaseSequence":2,"publishedAt":1793577600,"expiresAt":1794182400,"target":"windows-x64",
-      "minWindowsBuild":22000,"minInstalledVersion":"0.1.0","workerProtocolMajor":1,"databaseSchemaVersion":1,
+      "minWindowsBuild":19045,"minInstalledVersion":"0.1.0","workerProtocolMajor":1,"databaseSchemaVersion":1,
       "releaseNotes":"$notes","artifacts":[{"type":"msi","os":"windows","arch":"x64",
       "url":"https://releases.example.invalid/a.msi?opaque=keep%20this","sizeBytes":123456,
       "sha256":"${"0".repeat(64)}"}]}"""
