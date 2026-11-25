@@ -24,6 +24,7 @@ internal sealed interface AccountWriteAction {
     data class RenameRemotePlaylist(val playlistId:String,val title:String,val expected:AccountToken):AccountWriteAction
     data class DeleteRemotePlaylist(val playlistId:String,val expected:AccountToken):AccountWriteAction
     data class ReorderRemotePlaylist(val playlistId:String,val setVideoId:String,val successorSetVideoId:String?,val expected:AccountToken):AccountWriteAction
+    data class AddBackToRemotePlaylist(val playlistId:String,val videoId:String,val expected:AccountToken):AccountWriteAction
     data class RemoveFromRemotePlaylist(val playlistId:String,val setVideoId:String,val videoId:String,val expected:AccountToken):AccountWriteAction
     data class SetAlbumSaved(val browseId:String,val saved:Boolean,val expected:AccountToken,val playlistId:String?=null):AccountWriteAction
     data object Dismiss:AccountWriteAction
@@ -86,6 +87,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
         if(action is AccountWriteAction.DeleteRemotePlaylist){deleteRemotePlaylist(action);return}
         if(action is AccountWriteAction.ReorderRemotePlaylist){reorderRemotePlaylist(action);return}
         if(action is AccountWriteAction.RemoveFromRemotePlaylist){removeFromRemotePlaylist(action);return}
+        if(action is AccountWriteAction.AddBackToRemotePlaylist){addBackToRemotePlaylist(action);return}
         if(action is AccountWriteAction.SetAlbumSaved){setAlbumSaved(action);return}
         if(action==AccountWriteAction.Dismiss){generation++;job?.cancel();host.mutableState.value=host.snapshot.copy(accountWrite=AccountWriteView());return}
         val expected=when(action){is AccountWriteAction.Playlists->action.expected;is AccountWriteAction.Add->action.expected;is AccountWriteAction.Sources->action.expected;is AccountWriteAction.Copy->action.expected;is AccountWriteAction.ChooseExisting->action.expected;is AccountWriteAction.UseExisting->action.expected;is AccountWriteAction.ConfirmCopy->action.expected;else->return}
@@ -253,13 +255,36 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 val result=service(captured).removePlaylistSong(action.playlistId,action.setVideoId,action.videoId)
                 host.enqueue{
                     if(!current(captured)) return@enqueue
-                    if(result.success) { host.providerLibrary.mutated(); host.mutableState.value=host.snapshot.copy(notificationMessage="Removed from the playlist.") }
+                    if(result.success) { host.providerLibrary.mutated(); host.mutableState.value=host.snapshot.copy(notificationMessage=REMOVED_FROM_PLAYLIST,
+                        undoMessage=REMOVED_FROM_PLAYLIST,removedRemoteEntry=RemovedRemoteEntry(action.playlistId,action.videoId,action.expected)) }
                     else undo(result.message?:"YouTube Music could not update this playlist. It may be read-only.")
                 }
             } catch(c:CancellationException){throw c}
             catch(e:Exception){
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
                 host.enqueue{ if(current(captured)) undo("YouTube Music could not update this playlist.") }
+            }
+        }
+        likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}
+    }
+
+    /** Android's Undo for a removal: the song goes back, at the end of the playlist (one occurrence, read back if unknown). */
+    private fun addBackToRemotePlaylist(action:AccountWriteAction.AddBackToRemotePlaylist){
+        host.mutableState.value=host.snapshot.copy(removedRemoteEntry=null,undoMessage=null)
+        val captured=runCatching{lease(action.expected)}.getOrNull() ?: run {
+            host.mutableState.value=host.snapshot.copy(notificationMessage="Reconnect the account to edit this playlist.")
+            return
+        }
+        val work=host.scope.launch(Dispatchers.IO){
+            val result=try{service(captured).appendOccurrence(action.playlistId,action.videoId)}catch(c:CancellationException){throw c}catch(e:Exception){
+                if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
+                Result.failure(e)
+            }
+            host.enqueue{
+                if(!current(captured)) return@enqueue
+                if(result.isSuccess) host.providerLibrary.mutated()
+                host.mutableState.value=host.snapshot.copy(notificationMessage=if(result.isSuccess)ADDED_BACK_AT_THE_END
+                    else result.exceptionOrNull()?.message?:"Collection is unavailable")
             }
         }
         likeJobs+=work; work.invokeOnCompletion{likeJobs-=work}

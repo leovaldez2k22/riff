@@ -60,6 +60,10 @@ import kotlinx.coroutines.delay
 
 internal const val REMOVED_FROM_QUEUE="Removed from queue"
 internal const val SEARCHES_CLEARED="Recent searches cleared"
+/** Android's removed_from_playlist and added_back_at_the_end, word for word. */
+internal const val REMOVED_FROM_PLAYLIST="Removed from playlist"
+internal const val ADDED_BACK_AT_THE_END="Added back, at the end of the playlist"
+internal data class RemovedRemoteEntry(val playlistId:String,val videoId:String,val token:AccountToken)
 
 /**
  * Which undo a notice offers, if any (Feature 26). Only the notice the offer was made with carries it: a later notice
@@ -68,6 +72,9 @@ internal const val SEARCHES_CLEARED="Recent searches cleared"
 internal fun noticeUndo(snapshot:HostSnapshot, dispatch:HostCommandSink):(() -> Unit)? {
     if(snapshot.notificationMessage==null||snapshot.notificationMessage!=snapshot.undoMessage)return null
     return when {
+        // First and keyed to its own words: an older undo state left behind must not answer this notice.
+        snapshot.removedRemoteEntry != null && snapshot.undoMessage == REMOVED_FROM_PLAYLIST -> snapshot.removedRemoteEntry.let { entry ->
+            { dispatch(DesktopCommand.AccountWrite(AccountWriteAction.AddBackToRemotePlaylist(entry.playlistId, entry.videoId, entry.token))) } }
         snapshot.djUndoAvailable -> ({ dispatch(DesktopCommand.Dj(DjAction.Undo)) })
         snapshot.playlistUndoAvailable -> ({ dispatch(DesktopCommand.UndoPlaylistEdit) })
         snapshot.pendingDownloadRemoval != null -> ({ dispatch(DesktopCommand.UndoDownloadRemoval) })
