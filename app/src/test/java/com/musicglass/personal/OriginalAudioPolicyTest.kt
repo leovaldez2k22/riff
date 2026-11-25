@@ -57,4 +57,17 @@ class OriginalAudioPolicyTest {
         assertEquals(listOf("audio_drc present=1 removed=1","audio_drc present=1 removed=0"),seen)
         for(event in seen) assertEquals("kept whole by the diagnostic log",event,DiagnosticEvent.parse(event).text)
     }
+
+    /** Phase 1.4: combined DRC + dubbed tracks filtered in one JSON parse/serialize pass. */
+    @Test fun combinedDrcAndDubbedTracksAreFilteredInOnePass() {
+        val drcOrig = """{"itag":251,"mimeType":"audio/webm","url":"drc-orig","bitrate":150000,"isDrc":true,"audioTrack":{"id":"en.0","displayName":"English (original)","audioIsDefault":false}}"""
+        val cleanOrig = """{"itag":251,"mimeType":"audio/webm","url":"clean-orig","bitrate":128000,"audioTrack":{"id":"en.0","displayName":"English (original)","audioIsDefault":false}}"""
+        val dub = """{"itag":251,"mimeType":"audio/webm","url":"dub","bitrate":256000,"audioTrack":{"id":"hi.1","displayName":"Hindi (dubbed)","audioIsDefault":true}}"""
+        val counts = mutableListOf<Pair<Int, Int>>()
+        val out = Json.parseToJsonElement(originalAudioPlayerResponse(response("$drcOrig,$cleanOrig,$dub")) { p, r -> counts += p to r }).jsonObject
+        val data = out["streamingData"]!!.jsonObject
+        assertEquals(listOf("clean-orig"), data["adaptiveFormats"]!!.jsonArray.map { it.jsonObject["url"]!!.jsonPrimitive.content })
+        assertEquals(listOf(1 to 1), counts)
+        assertFalse(data.containsKey("hlsManifestUrl"))
+    }
 }
