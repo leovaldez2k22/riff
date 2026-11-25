@@ -2567,6 +2567,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Implementation Details:** Each edit shows at once and rolls back if YouTube Music refuses it. Delete asks first. The same gate as Task 15.7.
   - **Verification Step:** Tests against recorded responses, including a refusal and its rollback.
   - **Progress (25 November 2026 — done offline; real-account call held for owner's word, commit `5d1de423`):** Extended `AccountMutationClient`, `DesktopProvider`, `ProviderLibrary`, `AccountWriteController`, `CollectionPage.kt`, and `CatalogBrowserStage.kt` with remote playlist rename, delete (behind confirmation dialog), reorder, and album save/unsave with optimistic updates and refusal rollback. Verified strictly offline in `Phase15WaveCTest` and `AccountWriteHostTest`.
+  - **Note (26 November 2026, parity audit):** the phone does not reorder YouTube Music playlists (no `movePlaylistSong` in app/), so "reorder ... as the phone does" in the Goal is wrong. The reorder write exists and is tested but no control sends it; it stays unwired unless the owner wants it. The phone's Remove from playlist, which this task did not cover, was ported on 26 November (2d9c1c03, 7cccd624).
 
 - **[ ] Task 15.9: Turn on Check for updates** *(gated on Task 11.9)*
   - **Goal:** The update pipeline from Tasks 11.4 and 11.5 reaches the user.
