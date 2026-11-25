@@ -233,8 +233,8 @@ These figures come from the Android plan. The Phase 0 probe gives the desktop's 
 
 | Phase | State | Commit | Checks | Windows measurement |
 |---|---|---|---|---|
-| 0 | Pending | — | — | — |
-| 1 | Pending | — | — | — |
+| 0 | Done | 3aa0f961 | `PlaybackStartupSpeedTest` 2/2, `StreamingPolicyTest` 4/4, `OriginalAudioPolicyTest` 6/6 | Baseline, `probeDesktopStartup`, 5 runs, medians of runs 2–5 (run 1 warms the JVM): cold lookup 1,640 ms + open 260 ms; mid-session lookup 465 ms + open 420 ms; replay (song on disk) lookup 457 ms + open 112 ms |
+| 1 | Done | a7733d96 | `PlaybackStartupSpeedTest` 3/3 (one connection for two songs), `OriginalAudioPolicyTest` 7/7 (one pass equals the two passes), `OriginalAudioEngineTest` 3/3, `PhaseOneStorageAndRangeTest` 6/6, `StorageAndCacheContractTest` 4/4 | Same probe: cold open 130 ms (was 260; the worker process keeps the connection, so a new provider reuses it too), mid-session open 96 ms (was 420), replay open 87 ms (was 112). Lookups unchanged within noise (cold 1,450, mid 428, replay 377 ms): the lookup goes through Ktor, not the media client |
 | 2 | Pending | — | — | — |
 | 3 | Pending | — | — | — |
 | 4 | Pending | — | — | — |
