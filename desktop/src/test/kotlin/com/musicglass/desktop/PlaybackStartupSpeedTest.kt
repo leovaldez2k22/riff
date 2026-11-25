@@ -65,11 +65,14 @@ class PlaybackStartupSpeedTest {
         }
     }
 
+    /** All of block 0; since Phase 4 a read returns the bytes that have arrived, so this reads until it has them all. */
+    private fun readBlockZero(source: CachedByteSource): Int { val target = ByteArray(262144); var got = 0; while (got < target.size) { val n = source.readAt(got.toLong(), target, got, target.size - got); if (n <= 0) break; got += n }; return got }
+
     /** Phase 1: two songs opened one after the other reuse one pooled media connection. */
     @Test fun songsShareOneMediaConnection() = runBlocking {
         provider().use { provider ->
-            provider.openAudio("abcdefghijk", download = true).use { assertEquals(262144, it.readAt(0, ByteArray(262144), 0, 262144)) }
-            provider.openAudio("bcdefghijkl", download = true).use { assertEquals(262144, it.readAt(0, ByteArray(262144), 0, 262144)) }
+            provider.openAudio("abcdefghijk", download = true).use { assertEquals(262144, readBlockZero(it)) }
+            provider.openAudio("bcdefghijkl", download = true).use { assertEquals(262144, readBlockZero(it)) }
         }
         assertEquals(2, mediaRequests.get())
         assertEquals(1, connections.size, "the second song opened a new connection")
@@ -174,7 +177,7 @@ class PlaybackStartupSpeedTest {
             lookups.set(0)
             provider.openAudio("abcdefghijk").use { source ->
                 assertEquals("network", source.startupTiming?.source)
-                assertEquals(262144, source.readAt(0, ByteArray(262144), 0, 262144))
+                assertEquals(262144, readBlockZero(source))
             }
             assertEquals(1, lookups.get())
         }

@@ -49,7 +49,9 @@ class PhaseOneStorageAndRangeTest {
                 assertEquals(-1,source.readAt(bytes.size.toLong(),target,0,target.size))
             }
             truncate=true
-            assertFailsWith<java.io.EOFException>{HttpRangeByteSource(uri,emptyMap(),directory)}
+            // Startup plan Phase 4: block 0 opens on its first bytes, so a short block fails at the read that needs the
+            // missing byte (after one fresh request), never as sparse zeroes.
+            HttpRangeByteSource(uri,emptyMap(),directory).use{source->assertFailsWith<java.io.EOFException>{source.readAt(262_143,ByteArray(4096),0,4096)}}
             assertTrue(directory.walk().none{it.isFile},"Failed source leaked its temporary media file") // audit W9: in its worker's scratch folder
         } finally {server.stop(0);directory.deleteRecursively()}
     }
@@ -92,6 +94,9 @@ class PhaseOneStorageAndRangeTest {
                 val target=ByteArray(1024)
                 // Only block 0 has arrived: the layer ends where the hole starts.
                 source.readAt(0,target,0,target.size)
+                // Block 0 may still be arriving (startup plan Phase 4); the layer reaches its end once it has.
+                val deadline=System.nanoTime()+10_000_000_000L
+                while(source.loadedThroughByte()!=262_144L&&System.nanoTime()<deadline)Thread.sleep(5)
                 assertEquals(262_144L,source.loadedThroughByte())
                 // Blocks 1 and 2 arrive; the run from the read position ends after block 2, not at the file's end.
                 source.readAt(300_000,target,0,target.size)
@@ -101,6 +106,91 @@ class PhaseOneStorageAndRangeTest {
                 assertEquals(bytes.size.toLong(),source.byteLength())
             }
         } finally {server.stop(0);directory.deleteRecursively()}
+    }
+    /** Startup plan Phase 4: a server that sends block 0 in 16 KB pieces, [pauseMs] apart; [cut] ends it early. */
+    private class TrickleServer(val bytes:ByteArray,val pauseMs:Long,var cut:Int?=null):AutoCloseable {
+        val requests=java.util.concurrent.atomic.AtomicInteger()
+        val server:HttpServer=HttpServer.create(InetSocketAddress("127.0.0.1",0),0).apply{
+            executor=java.util.concurrent.Executors.newCachedThreadPool()
+            createContext("/audio"){request->
+                try{
+                    requests.incrementAndGet()
+                    val range=Regex("bytes=(\\d+)-(\\d+)").matchEntire(request.requestHeaders.getFirst("Range"))!!
+                    val start=range.groupValues[1].toInt();val end=minOf(range.groupValues[2].toInt(),bytes.lastIndex)
+                    val body=bytes.copyOfRange(start,cut?.takeIf{start==0}?.let{minOf(it,end+1)}?:(end+1))
+                    request.responseHeaders.add("Content-Range","bytes $start-$end/${bytes.size}")
+                    request.responseHeaders.add("ETag","\"trickle-v1\"")
+                    request.sendResponseHeaders(206,body.size.toLong())
+                    request.responseBody.use{out->for(at in body.indices step 16384){out.write(body,at,minOf(16384,body.size-at));out.flush();if(start==0)Thread.sleep(pauseMs)}}
+                }catch(_:java.io.IOException){}finally{request.close()}
+            }
+            start()
+        }
+        val uri get()=URI("http://127.0.0.1:${server.address.port}/audio")
+        override fun close(){server.stop(0);(server.executor as java.util.concurrent.ExecutorService).shutdownNow()}
+    }
+    @Test fun blockZeroOpensOnItsFirstBytesAndIsPersistedWhole() {
+        val bytes=ByteArray(600_000){(it*13).toByte()}
+        val directory=kotlin.io.path.createTempDirectory("riff-first-block").toFile()
+        try{
+            TrickleServer(bytes,pauseMs=100).use{server->
+                val started=System.nanoTime()
+                HttpRangeByteSource(server.uri,emptyMap(),directory,representationKey="trickle-rep").use{source->
+                    val opened=(System.nanoTime()-started)/1_000_000
+                    // All of block 0 takes 16 pieces x 100 ms; the source opens after the first two.
+                    assertTrue(opened<1_000,"The source waited for the whole first block: $opened ms")
+                    val head=ByteArray(4096);assertEquals(4096,source.readAt(0,head,0,head.size));assertContentEquals(bytes.copyOfRange(0,4096),head)
+                    // A read near the block's end waits for those bytes, then returns them exactly.
+                    val tail=ByteArray(1000);var got=0
+                    while(got<tail.size){val n=source.readAt(261_000L+got,tail,got,tail.size-got);assertTrue(n>0);got+=n}
+                    assertContentEquals(bytes.copyOfRange(261_000,262_000),tail)
+                    val deadline=System.nanoTime()+10_000_000_000L
+                    while(source.loadedThroughByte()!=262_144L&&System.nanoTime()<deadline)Thread.sleep(5)
+                    assertEquals(262_144L,source.loadedThroughByte())
+                }
+                // The whole block was verified and kept: a new source opens from disk with no request for block 0.
+                val before=server.requests.get()
+                HttpRangeByteSource(server.uri,emptyMap(),directory,representationKey="trickle-rep").use{source->
+                    val head=ByteArray(262_144);var got=0
+                    while(got<head.size){val n=source.readAt(got.toLong(),head,got,head.size-got);assertTrue(n>0);got+=n}
+                    assertContentEquals(bytes.copyOfRange(0,262_144),head)
+                }
+                assertEquals(before,server.requests.get(),"Block 0 was asked for again instead of read from disk")
+            }
+        }finally{directory.deleteRecursively()}
+    }
+    @Test fun blockZeroThatEndsEarlyFailsTheReadAndIsNeverPersisted() {
+        val bytes=ByteArray(600_000){(it*17).toByte()}
+        val directory=kotlin.io.path.createTempDirectory("riff-first-block-eof").toFile()
+        try{
+            TrickleServer(bytes,pauseMs=5,cut=100_000).use{server->
+                HttpRangeByteSource(server.uri,emptyMap(),directory,representationKey="cut-rep").use{source->
+                    val head=ByteArray(4096);assertEquals(4096,source.readAt(0,head,0,head.size))
+                    assertFailsWith<java.io.EOFException>{source.readAt(150_000,ByteArray(4096),0,4096)}
+                }
+                server.cut=null
+                val before=server.requests.get()
+                HttpRangeByteSource(server.uri,emptyMap(),directory,representationKey="cut-rep").use{source->
+                    val target=ByteArray(4096);assertEquals(4096,source.readAt(150_000,target,0,target.size))
+                    assertContentEquals(bytes.copyOfRange(150_000,154_096),target)
+                }
+                assertTrue(server.requests.get()>before,"A partial block 0 was persisted and served from disk")
+            }
+        }finally{directory.deleteRecursively()}
+    }
+    @Test fun closingWhileBlockZeroArrivesStopsItAndLeavesNoFiles() {
+        val bytes=ByteArray(400_000){(it*19).toByte()}
+        val directory=kotlin.io.path.createTempDirectory("riff-first-block-close").toFile()
+        try{
+            TrickleServer(bytes,pauseMs=200).use{server->
+                HttpRangeByteSource(server.uri,emptyMap(),directory,representationKey="close-rep").close()
+                val deadline=System.nanoTime()+5_000_000_000L
+                while(Thread.getAllStackTraces().keys.any{it.name=="RiffFirstBlock"&&it.isAlive}&&System.nanoTime()<deadline)Thread.sleep(20)
+                assertFalse(Thread.getAllStackTraces().keys.any{it.name=="RiffFirstBlock"&&it.isAlive},"Block 0's receiver outlived close")
+                assertTrue(directory.walk().none{it.isFile&&it.name.startsWith("riff-range-")},"Closed source left its scratch file")
+                assertTrue(directory.walk().none{it.isFile&&it.extension=="block"},"A partial block 0 was persisted")
+            }
+        }finally{directory.deleteRecursively()}
     }
     @Test fun stalledHttpBodyIsCancelledWithinItsBudget() {
         val server=HttpServer.create(InetSocketAddress("127.0.0.1",0),0)

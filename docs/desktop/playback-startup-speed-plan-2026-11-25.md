@@ -224,7 +224,9 @@ These figures come from the Android plan. The Phase 0 probe gives the desktop's 
 | Skipping `evict()` in `PersistentAudioBlocks.init` lets cache exceed budget briefly | `knownUsed()` triggers `evict()` whenever within 4 MB of budget/free-space floor, and `write()` enforces the same check before writing any new block. |
 | Look-ahead resolve wastes requests on rapid skips | Single-flight dedup + cancel previous look-ahead when the current track changes; skipped automatically for downloads, cached songs, and when Data Saver is on. |
 
-## 6. Open decisions for the owner
+## 6. Decisions for the owner
+
+Answered by the owner on 25 November 2026 ("Phase 4 option A, and look-ahead even on metered"): Phase 4 uses incremental block-0 streaming (Option A); Phase 5 look-ahead and DNS pre-warm run whenever Data Saver is off, metered connections included. The questions as asked:
 
 1. **Phase 4 (`HttpRangeByteSource` block-0 streaming):** confirm implementing incremental block-0 streaming (Option A, ~32–64 KB initial ready threshold, 256 KB on-disk block format unchanged) vs. keeping the simpler 256 KB blocking `init` and taking Phases 1–3 + 5 first.
 2. **Phase 5 (look-ahead scope):** confirm enabling next-song URL look-ahead + DNS pre-warm whenever Data Saver is off (including metered Windows hotspots, matching Android Phase 1b), or unmetered Wi-Fi/Ethernet only.

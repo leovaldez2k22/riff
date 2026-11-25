@@ -72,6 +72,7 @@ class EncodedTransportRecoveryTest {
         try{
             HttpRangeByteSource(uri,emptyMap(),root,representationKey="protected-v1").use{source->
                 val target=ByteArray(1000);assertEquals(1000,source.readAt(530000,target,0,1000));assertContentEquals(bytes.copyOfRange(530000,531000),target)
+                source.readAt(262143,ByteArray(1),0,1) // block 0 may still be arriving (startup plan Phase 4); a played song has all of it
             }
             server.stop(0);val before=calls.get()
             HttpRangeByteSource(uri,emptyMap(),root,representationKey="protected-v1").use{source->
