@@ -94,7 +94,8 @@ internal class DesktopAudioRuntime(
                     "meteredQuality" to JsonPrimitive(policy.meteredQuality.key),"dataSaver" to JsonPrimitive(policy.dataSaver),"streamCacheSizeBytes" to JsonPrimitive(policy.cacheSizeBytes),
                     "lastRequestedQuality" to (selected?.quality?.name?.let(::JsonPrimitive)?:JsonNull),
                     "lastNetworkCostFlags" to (selected?.costFlags?.let(::JsonPrimitive)?:JsonNull),
-                    "lastResolutionPurpose" to (selected?.let{JsonPrimitive(if(it.download)"download"else"stream")}?:JsonNull))).toString()
+                    "lastResolutionPurpose" to (selected?.let{JsonPrimitive(if(it.download)"download"else"stream")}?:JsonNull),
+                    "startupTimings" to DesktopStartupTimings.json())).toString()
             }
             is AudioCommand.ProbeMedia -> {
                 require(!command.source.startsWith("youtube:")){"Probe requires a local file"}
