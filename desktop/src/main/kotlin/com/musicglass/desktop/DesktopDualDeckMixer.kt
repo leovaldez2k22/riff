@@ -806,6 +806,8 @@ put("primarySeekPath",kotlinx.serialization.json.JsonPrimitive(deckA?.seekPath?:
     }
     private fun prepareNext() = control { if(replaceNext())analysePair() }
     fun setPlaying(value: Boolean) = finishPlaying(requestPlaying(value))
+    /** The last event sequence number used; a play answer carries it so the host can drop events older than the answer. */
+    fun eventSequence(): Long = sequence.get()
     /**
      * Audit W3 (22 November 2026): applies the intent at once and returns the wait for sound separately, so the worker can
      * read a Pause while a Play still waits. A newer intent retires the earlier wait instead of queueing behind it.

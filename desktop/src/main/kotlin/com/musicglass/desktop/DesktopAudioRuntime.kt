@@ -155,6 +155,8 @@ internal class DesktopAudioRuntime(
             buildJsonObject{put("errorCode",code);put("retryable",code in setOf("AUDIO_DEVICE_LOST","SOURCE_IO_FAILED"))}.toString())
     }
     private fun playingDetails():String=buildJsonObject{
+                    // Read before the state below: every event at or under it is older than this answer (25 November 2026).
+                    put("eventSequence",mixer.eventSequence())
                     put("isPlaying",mixer.isPlaying());put("positionMs",mixer.getCurrentPositionMs())
                     val anchor=mixer.checkpoint()
                     anchor?.presentation?.let{p->put("presentation",buildJsonObject{put("entryId",p.entryId);put("positionMs",p.positionMs);put("rate",p.playbackRate);put("cycle",p.cycle);put("startedAtFrame",p.startedAtFrame);put("secondary",p.secondary)})}

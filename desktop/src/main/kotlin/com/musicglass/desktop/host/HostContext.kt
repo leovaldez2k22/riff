@@ -63,6 +63,18 @@ internal class HostContext(
     private var outputRouteSequence=0L
     private var playRequestSerial=0L
     private var playRequestPending=false
+    /**
+     * A select the engine has applied, whose follow-up Play has not been sent yet ([reconcile] sets it on the audio
+     * executor; the actor clears it when it sends that Play). 25 November 2026: a paused event in that gap was taken
+     * for the end of a one-time never-play override, which dropped the override and the Play with it.
+     */
+    @Volatile private var selectAwaitingStart=false
+    /**
+     * The engine's event sequence number a play answer carried. Events and answers travel apart, so a paused event the
+     * engine sent before it started could arrive after the answer and undo it; events at or under this are dropped.
+     * Reset with [lastEpoch] when a worker starts, since its numbering starts again.
+     */
+    private var playbackEventFloor=-1L
     private var outputAuthority:AccountToken?=null
     private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value}}
     internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute)
@@ -598,15 +610,17 @@ internal class HostContext(
             }
         } } }
         scope.launch { audioBridge.playbackState.collect { event -> if(event!=null) enqueue {
-            if(event.timelineEpoch>=lastEpoch && snapshot.running) {
+            if(event.timelineEpoch>=lastEpoch && event.sequenceNumber>playbackEventFloor && snapshot.running) {
                 val buffering=audioBridge.bufferingState.value?.let{it.timelineEpoch>=lastEpoch && it.isBuffering}?:false
-                val autoStopped=!event.isPlaying&&snapshot.playWhenReady&&!audioOperationPending&&!playRequestPending&&!buffering&&snapshot.neverPlayEntries.isNotEmpty()
+                // A select in flight, or one applied whose Play is not yet sent, carries its own play intent.
+                val startPending=playRequestPending||selectAwaitingStart||selectIntent.get()!=null
+                val autoStopped=!event.isPlaying&&snapshot.playWhenReady&&!audioOperationPending&&!startPending&&!buffering&&snapshot.neverPlayEntries.isNotEmpty()
                 if(autoStopped){
                     val plan=neverPlayPlan()
                     if(snapshot.repeatMode==RepeatMode.All){advanceNeverPlay(true);return@enqueue}
                     if(plan.stopReason!=null||neverPlayBlocks(snapshot.currentTrack,snapshot.neverPlayEntries))mutableState.value=snapshot.copy(notificationMessage=plan.stopReason?:"Never play: one-time play finished",neverPlayOverride=null)
                 }
-                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||playRequestPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
+                mutableState.value=snapshot.copy(isPlaying=event.isPlaying,playWhenReady=if(buffering||audioOperationPending||startPending)snapshot.playWhenReady else event.isPlaying,isBuffering=buffering,busy=buffering||audioOperationPending||(playRequestPending&&snapshot.playWhenReady),playbackFailure=if(event.isPlaying)null else snapshot.playbackFailure)
                 if(event.isPlaying)loadLyrics()
                 if(!event.isPlaying){library?.stopped();persistPlaybackSnapshot()}
             }
@@ -675,7 +689,7 @@ internal class HostContext(
     /** Actor: automatic retries stay bounded, but an explicit Play may rebuild a failed worker once. */
     private fun restartFailedAudioWorker(play:Boolean){
         manualAudioRecoveryRequired=false
-        invalidateOutputWatch();workerStartedNanos=System.nanoTime();lastEpoch=0
+        invalidateOutputWatch();workerStartedNanos=System.nanoTime();lastEpoch=0;playbackEventFloor=-1
         engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
         onLane{
             try{audioBridge.restartWorker()}
@@ -744,7 +758,7 @@ internal class HostContext(
                     if(generation!=outputChoiceGeneration)return@enqueue
                     manualAudioRecoveryRequired=false
                     refreshCheckpoint()
-                    workerStartedNanos=System.nanoTime();lastEpoch=0
+                    workerStartedNanos=System.nanoTime();lastEpoch=0;playbackEventFloor=-1
                     engineView=QueueView(emptyList(),null,engine=EngineQueue.Restarted);engineEpoch=0;sentSources=emptyMap();anchorRevisionFloor=0;selectIntent.set(null)
                     audioOperationPending=false
                     if(snapshot.sleep.mode==SleepMode.Deadline&&snapshot.sleep.deadlineMs<=System.currentTimeMillis())mutableState.value=snapshot.copy(playWhenReady=false,sleep=SleepPlan())
@@ -1056,11 +1070,19 @@ internal class HostContext(
                 engineView=engineView.copy(currentEntryId=select.id);engineEpoch=result.appliedStateRevision;anchorRevisionFloor=revision
                 selectEpoch=result.appliedStateRevision
             }
+            if(select!=null)selectAwaitingStart=true
             selectIntent.compareAndSet(intent,null)
             enqueue{
+                selectAwaitingStart=false
                 if(!snapshot.running)return@enqueue
                 lastEpoch=maxOf(lastEpoch,selectEpoch)
-                if(select!=null&&snapshot.playWhenReady&&!snapshot.isPlaying&&!snapshot.isBuffering)positionOwner.get().let{owner->audio(AudioCommand.SetPlaying(audioBridge.nextId(),true)){applyPlaybackResult(it,true,owner);checkQueue()}}
+                if(select!=null&&snapshot.playWhenReady&&!snapshot.isPlaying&&!snapshot.isBuffering){
+                    // The follow-up Play is a play request like setPlaying's, so a paused event before its answer is not a stop.
+                    val request=++playRequestSerial;playRequestPending=true
+                    positionOwner.get().let{owner->audio(AudioCommand.SetPlaying(audioBridge.nextId(),true),{message->
+                        if(request==playRequestSerial){playRequestPending=false;mutableState.value=snapshot.copy(playWhenReady=false,isBuffering=false,busy=false,notificationMessage=message)}
+                    }){if(request==playRequestSerial)playRequestPending=false;applyPlaybackResult(it,true,owner);checkQueue()}}
+                }
                 else checkQueue()
             }
         }catch(error:Exception){
@@ -1418,6 +1440,7 @@ internal class HostContext(
     /** Actor. Takes the engine's answer to a play or pause; [owner] is [positionOwner] when it was sent (null: current). */
     internal fun applyPlaybackResult(result:AudioResult,fallback:Boolean,owner:Long?=null) {
         val details=result.details?.let{Json.parseToJsonElement(it).jsonObject}
+        details?.get("eventSequence")?.jsonPrimitive?.longOrNull?.let{playbackEventFloor=maxOf(playbackEventFloor,it)}
         if(owner!=null&&owner!=positionOwner.get()){
             mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback)
             return
