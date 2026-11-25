@@ -36,6 +36,7 @@ internal class LyricsRepository(private val directory: File,
     private val clock: () -> Long = { System.nanoTime()/1_000_000 }
     private constructor(context: Context): this(File(context.cacheDir,"timed-lyrics-v1")) {
         offlineReader={track->if(track.mediaId.startsWith("yt:")) OfflineMusicStore.get(context).let {it.lyrics(it.currentScope,track.mediaId.removePrefix("yt:"))} else null}
+        plainTimer={track,doc->Edition.timePlainLyrics(context,track.mediaId,track.durationMs,doc)}
     }
     companion object {
         internal const val WORD_RETRY_MS = 12*3600_000L
@@ -66,6 +67,8 @@ internal class LyricsRepository(private val directory: File,
     private data class Entry(val state: kotlinx.coroutines.flow.MutableStateFlow<LyricsLoadState>, var job: Job? = null, var choice: String? = null)
     private val loads = linkedMapOf<String,Entry>()
     private var offlineReader:((LyricsTrack)->LyricsDocument?)?=null
+    /** Phone plan Phase 4: times plain lyrics on the phone (Riff+), after the sources have answered; null in tests. */
+    internal var plainTimer:(suspend (LyricsTrack,LyricsDocument)->LyricsDocument?)?=null
     fun observe(track: LyricsTrack, force: Boolean = false, youtube: suspend () -> LyricsDocument?): kotlinx.coroutines.flow.StateFlow<LyricsLoadState> = synchronized(loads) {
         val key = cacheKey(track)
         val entry = loads.getOrPut(key) { Entry(kotlinx.coroutines.flow.MutableStateFlow(LyricsLoadState())) }
@@ -110,6 +113,13 @@ internal class LyricsRepository(private val directory: File,
                     update { it.copy(document=doc) }
                 }
                 update { it.copy(loading=false) }
+                // Plain lyrics only: timing them can take a minute, so it runs after loading has ended.
+                val plain = entry.state.value.takeIf { it.generation == generation }?.document?.takeIf { !it.timed && !it.instrumental }
+                val timer = plainTimer
+                if (plain != null && timer != null) {
+                    val timed = try { timer(track, plain) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+                    if (timed != null) { hear(track.mediaId, timed); update { it.copy(document=timed) } }
+                }
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { update { it.copy(loading=false,failed=true) } }
         }

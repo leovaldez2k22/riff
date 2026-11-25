@@ -85,4 +85,12 @@ class EnglishLyricAlignerTest {
         assertEquals(1100L, reloaded.lines[1].startMs)
         assertEquals(480L, reloaded.lines[0].parts[1].startMs)
     }
+
+    /** The table must match facebook/wav2vec2-base-960h's vocab.json, or every letter is scored as another. */
+    @Test fun vocabularyMatchesTheModelsVocabJson() {
+        val model = mapOf('|' to 4, 'E' to 5, 'T' to 6, 'A' to 7, 'O' to 8, 'N' to 9, 'I' to 10, 'H' to 11, 'S' to 12, 'R' to 13,
+            'D' to 14, 'L' to 15, 'U' to 16, 'M' to 17, 'W' to 18, 'C' to 19, 'F' to 20, 'G' to 21, 'Y' to 22, 'P' to 23, 'B' to 24,
+            'V' to 25, 'K' to 26, '\'' to 27, 'X' to 28, 'J' to 29, 'Q' to 30, 'Z' to 31)
+        assertEquals(model, WAV2VEC_CTC_VOCAB)
+    }
 }

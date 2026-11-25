@@ -101,6 +101,8 @@ internal interface EditionFeatures {
         RingtoneDialog(track, scopeKey, durationMs, onDismiss, onNotice)
     /** Phase 5 (Riff+): starts a "Sounds like this" queue from analysed songs on the phone; no-op in Riff. */
     fun playSimilarSongs(context: Context, track: ProviderTrack, playback: PlaybackGateway, onNotice: (String) -> Unit) = Unit
+    /** Phase 4 (Riff+): [doc] (plain lyrics) with times worked out on the phone, or null; Riff times none. */
+    suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument): LyricsDocument? = null
     fun hasBeatModel(context: Context): Boolean
     fun beatAnalysis(context: Context): BeatAnalysis?
 }
