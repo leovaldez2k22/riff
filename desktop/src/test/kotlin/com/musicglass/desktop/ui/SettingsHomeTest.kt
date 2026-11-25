@@ -45,16 +45,23 @@ class SettingsHomeTest {
         }
     }
 
-    private fun withPage(block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
+    private fun withPage(width: Int = 1200, height: Int = 900, state: DesktopSettings = DesktopSettings(),
+        wifiSync: com.musicglass.desktop.sync.WifiSyncUiState = com.musicglass.desktop.sync.WifiSyncUiState(),
+        surface: Boolean = false,
+        block: suspend (Rig) -> Unit) = withOffscreenUi { ui ->
         assertTrue(java.awt.Window.getWindows().isEmpty())
-        val scene = ImageComposeScene(1200, 900, Density(1f), ui) {
+        val scene = ImageComposeScene(width, height, Density(1f), ui) {
             RiffTheme(true) {
                 CompositionLocalProvider(LocalDesktopHost provides null, LocalArtworkRepository provides null,
                     LocalGlassStyle provides desktopGlassStyle(GlassQuality.Full)) {
-                    val section = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SettingsSection?>(null) }
-                    SettingsPage(DesktopSettings(), { command ->
-                        if (command is DesktopCommand.SetSettingsSection) section.value = command.section
-                    }, AccountState.SignedOut, moods, moods.first(), Modifier.fillMaxSize(), section = section.value)
+                    val content: @androidx.compose.runtime.Composable () -> Unit = {
+                        val section = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<SettingsSection?>(null) }
+                        SettingsPage(state, { command ->
+                            if (command is DesktopCommand.SetSettingsSection) section.value = command.section
+                        }, AccountState.SignedOut, moods, moods.first(), Modifier.fillMaxSize(), wifiSync = wifiSync, section = section.value)
+                    }
+                    if (surface) RiffShellSurface({ FixtureTracks.all.first() }, GlassQuality.Full) { content() }
+                    else content()
                 }
             }
         }
@@ -62,7 +69,7 @@ class SettingsHomeTest {
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }
 
-    @Test fun theHomeRunsSearchAccountMoodsThenSixTiles() = withPage { r ->
+    @Test fun theHomeRunsSearchAccountMoodsThenEightTiles() = withPage { r ->
         r.settle()
         val title = r.text("Settings") ?: error("the title")
         val account = r.tagged("settings_account_row") ?: error("the account row")
@@ -77,11 +84,11 @@ class SettingsHomeTest {
         assertTrue(abs(moodsRow.boundsInRoot.height - 52f) <= 1f, "the moods row is 52 dp: ${moodsRow.boundsInRoot}")
     }
 
-    @Test fun thereAreSixTilesAndNoDevices() = withPage { r ->
+    @Test fun thereAreEightTilesInPhoneOrder() = withPage { r ->
         r.settle()
-        val labels = listOf("Sound", "Look & feel", "Lyrics", "Downloads & data", "Library & privacy", "About")
-        labels.forEach { assertTrue(r.tagged("settings_tile:$it") != null, "tile $it: ${r.scene.renderedText()}") }
-        assertTrue(r.text("Devices") == null, "no Devices tile in this phase")
+        val expected = listOf("Sound", "Playback", "Devices", "Look & feel", "Lyrics", "Downloads & data", "Library & privacy", "About")
+        assertEquals(expected, SettingsTile.entries.map { it.label }, "exact phone Phase S order")
+        expected.forEach { assertTrue(r.tagged("settings_tile:$it") != null, "tile $it: ${r.scene.renderedText()}") }
     }
 
     @Test fun theSoundMoodsShowInlineWithKeepCurrent() = withPage { r ->
@@ -94,20 +101,100 @@ class SettingsHomeTest {
     }
 
     @Test fun eachTileHasItsOwnIcon() {
-        assertEquals(SettingsTile.entries.size, SettingsTile.entries.map(::settingsTileIcon).toSet().size, "six different icons")
+        assertEquals(8, SettingsTile.entries.size)
+        assertEquals(SettingsTile.entries.size, SettingsTile.entries.map(::settingsTileIcon).toSet().size, "eight different icons")
     }
 
-    @Test fun searchingListsTheMatchingSettings() = withPage { r ->
-        r.settle()
-        val field=r.tagged("settings_search")?:error("settings search")
-        val action=field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action?:error("editable search")
-        assertTrue(action.invoke(androidx.compose.ui.text.AnnotatedString("cross")))
-        r.settle()
-        val result = r.tagged("settings_result:Crossfade") ?: error("Crossfade in the results: ${r.scene.renderedText()}")
-        assertTrue(r.tagged("settings_tile:About")==null, "the tiles give way to the results")
-        r.click(result)
-        r.settle(100)
-        assertTrue(r.described("Back to Settings") != null, "the result opens its section")
+    @Test fun everyTileOpensItsOwnSectionPage() {
+        for (tile in SettingsTile.entries) {
+            withPage { r ->
+                r.settle()
+                val node = r.tagged("settings_tile:${tile.label}") ?: error("missing tile ${tile.label}")
+                r.click(node)
+                r.settle(60)
+                assertTrue(r.described("Back to Settings") != null, "${tile.label} opened with Back button")
+                assertTrue(r.text(tile.label) != null, "${tile.label} header shown: ${r.scene.renderedText()}")
+            }
+        }
+    }
+
+    @Test fun movedSettingsLiveOnPlaybackAndDevicesAndNotOnOldPages() {
+        // Sound keeps output, equalizer and volume; transitions/silence/speed/sleep/output-resume are gone.
+        withPage(height = 1800) { r ->
+            r.settle(); r.click(r.tagged("settings_tile:Sound")!!); r.settle(60)
+            val text = r.scene.renderedText()
+            assertTrue("Audio output" in text && "Equalizer" in text && "Volume boost" in text, "Sound controls: $text")
+            listOf("Between songs", "All silence", "End silence", "Playback speed", "Sleep timer", "Pause on mute", "Resume when the output comes back").forEach {
+                assertTrue(it !in text, "$it should have moved out of Sound: $text")
+            }
+        }
+        // Playback holds transitions, analyse ahead (when smart blend on), silence, speed, sleep timer and mute behaviour.
+        withPage(height = 1800, state = DesktopSettings(crossfadeEnabled = true, blendMode = com.musicglass.desktop.automix.BlendMode.Smart)) { r ->
+            r.settle(); r.click(r.tagged("settings_tile:Playback")!!); r.settle(60)
+            val text = r.scene.renderedText()
+            listOf("Transitions", "Between songs", "Analyse ahead", "All silence", "End silence", "Playback speed", "Sleep timer", "Pause on mute").forEach {
+                assertTrue(it in text, "$it should live in Playback: $text")
+            }
+            assertTrue("Audio output" !in text && "Equalizer" !in text, "Sound controls not in Playback: $text")
+        }
+        // Devices holds Wi-Fi sync, Pair a phone (when running) and output reconnection.
+        val runningSync = com.musicglass.desktop.sync.WifiSyncUiState(enabled = true, running = true, boundPort = 47120, boundAddresses = listOf("127.0.0.1"))
+        withPage(height = 1800, wifiSync = runningSync) { r ->
+            r.settle(); r.click(r.tagged("settings_tile:Devices")!!); r.settle(60)
+            val text = r.scene.renderedText()
+            listOf("Wi-Fi sync", "Sync over Wi-Fi", "Pair a phone", "Output reconnection", "Resume when the output comes back").forEach {
+                assertTrue(it in text, "$it should live in Devices: $text")
+            }
+        }
+        // Downloads & data no longer holds Wi-Fi sync.
+        withPage(height = 1800) { r ->
+            r.settle(); r.click(r.tagged("settings_tile:Downloads & data")!!); r.settle(60)
+            val text = r.scene.renderedText()
+            assertTrue("Data saver" in text && "Import & export backup" in text, "Downloads controls kept: $text")
+            assertTrue("Wi-Fi sync" !in text && "Pair a phone" !in text, "Wi-Fi sync moved to Devices: $text")
+        }
+    }
+
+    @Test fun searchingListsTheMatchingSettings() {
+        val cases = listOf(
+            Triple("cross", "Crossfade", "Playback"),
+            Triple("sleep timer", "Sleep timer", "Playback"),
+            Triple("pair", "Pair a phone", "Devices"),
+            Triple("wi-fi", "Wi-Fi sync", "Devices"),
+        )
+        for ((query, resultName, expectedSection) in cases) {
+            withPage { r ->
+                r.settle()
+                val field = r.tagged("settings_search") ?: error("settings search")
+                val action = field.config[androidx.compose.ui.semantics.SemanticsActions.SetText].action ?: error("editable search")
+                assertTrue(action.invoke(androidx.compose.ui.text.AnnotatedString(query)))
+                r.settle()
+                val result = r.tagged("settings_result:$resultName") ?: error("$resultName in results for '$query': ${r.scene.renderedText()}")
+                assertTrue(r.tagged("settings_tile:About") == null, "the tiles give way to the results")
+                r.click(result)
+                r.settle(60)
+                assertTrue(r.described("Back to Settings") != null, "$resultName opens its section")
+                assertTrue(r.text(expectedSection) != null, "$resultName should open $expectedSection: ${r.scene.renderedText()}")
+            }
+        }
+    }
+
+    @Test fun eightTilesFillGridEvenlyAtMinAndWideWidthsAndRenderOffscreen() {
+        val shotDir = java.io.File("../artifacts/desktop/phase13-settings-eight").apply { mkdirs() }
+        fun verifyGrid(width: Int, height: Int, expectedRows: Int, expectedCols: Int, shotName: String) = withPage(width, height, surface = true) { r ->
+            r.settle(15)
+            val boxes = SettingsTile.entries.map { r.tagged("settings_tile:${it.label}")?.boundsInRoot ?: error("missing ${it.label}") }
+            val rows = boxes.groupBy { kotlin.math.round(it.top / 10f).toInt() }
+            assertEquals(expectedRows, rows.size, "${width}px should have $expectedRows even rows, got $rows")
+            rows.values.forEach { row ->
+                assertEquals(expectedCols, row.size, "every row at ${width}px must have $expectedCols tiles (zero orphan slots)")
+            }
+            val file = java.io.File(shotDir, shotName)
+            r.scene.render(999_000_000L).use { image -> image.encodeToData()!!.use { file.writeBytes(it.bytes) } }
+            assertTrue(file.isFile && file.length() > 1_000L, "rendered $shotName")
+        }
+        verifyGrid(1280, 900, expectedRows = 2, expectedCols = 4, shotName = "settings-home-wide.png")
+        verifyGrid(720, 1200, expectedRows = 4, expectedCols = 2, shotName = "settings-home-narrow.png")
     }
 
     @Test fun aSectionHasBackItsTitleAndChipsToTheOthers() = withPage { r ->

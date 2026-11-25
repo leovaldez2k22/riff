@@ -2347,9 +2347,9 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Verification Step:** `KeyboardAndMotionAuditTest`: the first focused node at start is the first sidebar entry.
   - **Progress (23 November 2026 — done):** Added a one-shot `FocusRequester` (`LaunchedEffect(Unit)`) on the first `SidebarDestination` (`Home`) in `NavigationSidebar.kt`. Verified `KeyboardAndMotionAuditTest.firstSidebarEntryTakesFocusAtStart` confirms the first focused node at window start is `"Home"` with zero AWT windows.
 
-- **[ ] Task 13.17: Settings in eight sections (phone Phase S)**
+- **[x] Task 13.17: Settings in eight sections (phone Phase S)**
   - **Goal:** The phone's 0.40.0 Settings layout (owner, 24 November 2026): Sound, Playback, Devices, Look & feel, Lyrics, Downloads & data, Library & privacy and About, in that order.
-  - **Files to Create / Modify / Delete:** Modify `$D/ui/screens/SettingsHome.kt` (tiles and `settingsTerms`), `$D/ui/screens/SettingsStage.kt`, and the settings UI tests.
+  - **Files to Create / Modify / Delete:** Modify `$D/ui/screens/SettingsHome.kt` (tiles and `settingsTerms`), `$D/ui/screens/SettingsStage.kt`, `$D/ui/screens/WifiSyncStage.kt`, `$D/ui/theme/RiffCollectionTokens.kt`, and the settings UI tests (`SettingsHomeTest.kt`, `WireframeBuildTest.kt`, `MockupRevampGallery.kt`).
   - **Key Classes, Interfaces & Signatures:** `SettingsTile` gains `Playback` and `Devices`. `SettingsSection` already has `Playback` and `WifiSync`; Devices opens a page holding Wi-Fi sync.
   - **Implementation Details:**
     - **Sound:** output, equalizer and volume.
@@ -2359,6 +2359,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
     - **Moves only:** no setting key or default changes.
     - **Sizes:** eight tiles fill the opening grid evenly at the window's minimum and maximum widths.
   - **Verification Step:** UI tests for each tile opening its page, each moved setting on its new page and not its old one, and search finding the moved settings. Offscreen render of the opening page next to the phone's.
+  - **Progress (25 November 2026 — done):** Reorganized `SettingsTile` to the exact eight phone Phase S sections (`Sound`, `Playback`, `Devices`, `Look & feel`, `Lyrics`, `Downloads & data`, `Library & privacy`, `About`), each with its own icon and tint (`RiffSettingsHome.playback`, `RiffSettingsHome.devices`), and switched the home tile grid to even divisors of 8 (`4×2` wide `>= 960 dp`, `2×4` medium/min `>= 380 dp`, `1×8` narrow). Moved Transitions/Analyse ahead, All/End silence, Playback speed, Sleep timer, and Pause on mute out of Sound into Playback; moved Wi-Fi sync, Pair a phone, and Output reconnection (`Resume when the output comes back`) out of Downloads & data / Sound into Devices (`WifiSyncStage`); updated `settingsTerms` search mapping with zero setting key or default changes. Verified `SettingsHomeTest`, `SettingsRowsTest`, `SettingsStoreTest`, `StreamingSettingsTest`, `WireframeBuildTest`, `WifiSyncUiTest`, `NavigationControllerTest`, `DesignLintTest`, `AccentUseTest`, `MotionLintTest`, `static_checks.py` (0 findings), `drift-report.py --strict` (0 drifted), and offscreen PNG renders (`artifacts/desktop/phase13-settings-eight/settings-home-wide.png`, `settings-home-narrow.png`) with zero AWT windows.
 
 - **[ ] Task 13.16: Phase exit**
   - **Goal:** Phase 13 is ready for the 0.40.0 release.

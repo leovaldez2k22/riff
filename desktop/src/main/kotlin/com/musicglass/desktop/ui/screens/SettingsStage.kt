@@ -23,9 +23,11 @@ internal enum class SettingsSection(val label:String) { Appearance("Look & feel"
 
 internal val LocalSettingsTint=compositionLocalOf{RiffSettingsHome.look}
 internal fun settingsSectionTint(section:SettingsSection)=when(section) {
-    SettingsSection.Sound,SettingsSection.Playback->RiffSettingsHome.sound
+    SettingsSection.Sound->RiffSettingsHome.sound
+    SettingsSection.Playback->RiffSettingsHome.playback
+    SettingsSection.WifiSync->RiffSettingsHome.devices
     SettingsSection.Lyrics->RiffSettingsHome.lyrics
-    SettingsSection.Downloads,SettingsSection.DataTransfer,SettingsSection.WifiSync->RiffSettingsHome.downloads
+    SettingsSection.Downloads,SettingsSection.DataTransfer->RiffSettingsHome.downloads
     SettingsSection.Privacy,SettingsSection.Library,SettingsSection.Scrobbling->RiffSettingsHome.library
     SettingsSection.About,SettingsSection.Desktop,SettingsSection.Shortcuts->RiffSettingsHome.about
     else->RiffSettingsHome.look
@@ -48,7 +50,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
         @Composable fun Detail(contentModifier:Modifier) {
             if(section==SettingsSection.Scrobbling){ScrobblingPanel(scrobbling,dispatch,contentModifier);return}
             if(section==SettingsSection.DataTransfer){DataTransferStage(transfer,dispatch,contentModifier);return}
-            if(section==SettingsSection.WifiSync){WifiSyncStage(wifiSync,dispatch,contentModifier);return}
+            if(section==SettingsSection.WifiSync){WifiSyncStage(wifiSync,dispatch,contentModifier,resumeOutput=state.resumeOutput,pauseOnMute=state.pauseOnMute);return}
             // Owner, 22 November 2026: compact, as on the phone: cards beside and under each other, not one per row.
             RiffStaggeredGrid(RiffRevamp.settingsColumn,contentModifier) {
                 if(!embedded)wideItem{RiffText(section.label,style=RiffPage.title,modifier=Modifier.riseIn(0))}
@@ -166,32 +168,20 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                         item{SettingsCard("Backup") {
                             RiffLink("Import & export backup",{selectSection(SettingsSection.DataTransfer)})
                         }}
-                        item{
-                            val syncSummary=when {
-                                !wifiSync.enabled->"Off"
-                                wifiSync.pairedPhones.isEmpty()->"On · No phones paired"
-                                else->"On · ${counted(wifiSync.pairedPhones.size,"phone")}"
-                            }
-                            SettingsLinkCard("Wi-Fi sync",syncSummary){selectSection(SettingsSection.WifiSync)}
-                        }
                     }
                     SettingsSection.Sound->{
-                        // Overnight wireframe, 22 November 2026: the blend's choices show only while it is on, and the link to
-                        // the Playback page became cards that say what each setting is now.
-                        wideItem{SettingsCard(null) {
-                            TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
-                            if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
-                                RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
-                            }
-                        }}
-                        // Owner, 22 November 2026: Silence's switches are on this page, not behind a link to Playback.
-                        item{AllSilenceCard(state.skipAllSilence,dispatch)}
-                        item{EndSilenceCard(state.skipEndSilence,dispatch)}
-                        item{SettingsLinkCard("Streaming","${state.unmeteredQuality.name} quality"+if(state.dataSaver)" · Data saver" else ""){selectSection(SettingsSection.Playback)}}
-                        item{SettingsLinkCard("Speed and sleep timer","On the Playback page"){selectSection(SettingsSection.Playback)}}
-                        item{RouteOptions(state.resumeOutput,state.pauseOnMute,dispatch)}
+                        // Task 13.17 (phone Phase S): Sound holds audio output, equalizer, volume and sound-shaping extras.
+                        // Transitions, silence, speed, sleep timer and pause-on-mute moved to Playback; output resume moved to Devices.
                         item{OutputDeviceControls(state.outputDeviceId,outputDevices,dispatch)}
                         wideItem{SettingsCard("Equalizer") {CanonicalEqualizerPanel()}}
+                        item{SettingsCard("Volume") {
+                            RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
+                            if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
+                                Modifier.width(RiffDesktop.sliderWidth),step=10f,valueText={"${it.roundToInt()}%"})
+                            RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
+                                RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
+                            }
+                        }}
                         item{SettingsCard("Night mode") {
                             val presets = com.musicglass.desktop.audio.NightModePreset.entries
                             val activePreset = com.musicglass.desktop.audio.NightModePreset.of(state.nightMode)
@@ -214,22 +204,25 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                                 maxLines = 2,
                             )
                         }}
-                        item{SettingsCard("Volume") {
-                            RiffSwitchRow("Volume boost",state.volumeBoost,{dispatch(DesktopCommand.SetVolumeBoost(it))})
-                            if(state.volumeBoost)RiffSlider("Boost level",state.boostPercent.toFloat(),100f..300f,{dispatch(DesktopCommand.SetBoostPercent(it.roundToInt()))},
-                                Modifier.width(RiffDesktop.sliderWidth),step=10f,valueText={"${it.roundToInt()}%"})
-                            RiffTooltip("Turns down songs YouTube Music marks as loud. Local files keep their level.") {
-                                RiffSwitchRow("Normalize provider volume",state.normalizationEnabled,{dispatch(DesktopCommand.SetNormalization(it))})
-                            }
-                        }}
                     }
                     SettingsSection.Playback->{
-                        wideItem{SettingsCard("Transitions") {TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}}}
-                        item{StreamingSettingsCard(state,dispatch)}
+                        // Task 13.17 (phone Phase S): Playback holds transitions, analyse ahead, silence skipping, speed, sleep timer and mute behaviour.
+                        wideItem{SettingsCard("Transitions") {
+                            TransitionTile(state.crossfadeEnabled,state.blendMode,state.blendLengthMs){enabled,mode,length->dispatch(DesktopCommand.SetBlend(mode,length,enabled))}
+                            if (state.crossfadeEnabled && state.blendMode != com.musicglass.desktop.automix.BlendMode.Crossfade) {
+                                RiffSwitchRow("Analyse ahead", state.analyseAhead, { dispatch(DesktopCommand.SetAnalyseAhead(it)) })
+                            }
+                        }}
                         item{AllSilenceCard(state.skipAllSilence,dispatch)}
                         item{EndSilenceCard(state.skipEndSilence,dispatch)}
                         item{SettingsCard("Playback speed") {PlaybackSpeedControls()}}
                         item{SettingsCard("Sleep timer") {SleepTimerTools()}}
+                        item{SettingsCard("Mute behavior") {
+                            RiffTooltip("Muting Windows pauses; unmuting resumes") {
+                                RiffSwitchRow("Pause on mute",state.pauseOnMute,{dispatch(DesktopCommand.SetRouteOptions(state.resumeOutput,it))})
+                            }
+                        }}
+                        item{StreamingSettingsCard(state,dispatch)}
                     }
                     SettingsSection.Library->{
                         item{SettingsCard("Sing") {RiffButton("Clear Sing instrumentals",{dispatch(DesktopCommand.OpenSing)},emphasis=ButtonEmphasis.Secondary)}}

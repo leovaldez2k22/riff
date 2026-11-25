@@ -57,9 +57,8 @@ internal fun formatSyncTimestamp(epochMs: Long, nowMs: Long = System.currentTime
 }
 
 /**
- * PLAN.md Tasks 14.3–14.4: Wi-Fi sync screen inside Settings → Downloads & data.
- * Shows the firewall notice under the switch until the first enable, listener addresses & mDNS fallback,
- * "Pair a phone" with large 8-digit code and 5-minute countdown, and paired phones with Forget.
+ * PLAN.md Tasks 14.3–14.4 & 13.17 (Devices): Wi-Fi sync, Pair a phone, paired phones with Forget, and
+ * output reconnection behaviour (desktop match for phone Resume on Bluetooth) inside Settings → Devices.
  */
 @Composable
 internal fun WifiSyncStage(
@@ -67,6 +66,8 @@ internal fun WifiSyncStage(
     dispatch: HostCommandSink,
     modifier: Modifier = Modifier,
     nowProvider: () -> Long = System::currentTimeMillis,
+    resumeOutput: Boolean? = null,
+    pauseOnMute: Boolean = false,
 ) {
     var confirmingForget by remember { mutableStateOf<PairedPhoneRecord?>(null) }
     var confirmingCopyPhoneId by remember { mutableStateOf<String?>(null) }
@@ -96,7 +97,7 @@ internal fun WifiSyncStage(
         verticalArrangement = Arrangement.spacedBy(RiffSpace.block),
     ) {
         item(key = "wifi-sync-toggle") {
-            RiffSectionCard("Wi-Fi sync", Modifier.testTag("wifi_sync_controls"), tint = RiffSettingsHome.downloads) {
+            RiffSectionCard("Wi-Fi sync", Modifier.testTag("wifi_sync_controls"), tint = RiffSettingsHome.devices) {
                 RiffSwitchRow(
                     label = "Sync over Wi-Fi",
                     checked = state.enabled,
@@ -119,7 +120,7 @@ internal fun WifiSyncStage(
 
         if (state.running && state.boundPort != null) {
             item(key = "wifi-sync-address") {
-                RiffSectionCard("Connection", Modifier.testTag("wifi_sync_connection"), tint = RiffSettingsHome.downloads) {
+                RiffSectionCard("Connection", Modifier.testTag("wifi_sync_connection"), tint = RiffSettingsHome.devices) {
                     val addresses = state.connectAddresses.ifEmpty { state.boundAddresses }
                     val formatted = addresses.joinToString(", ") { "$it:${state.boundPort}" }
                     RiffText("Address: $formatted", maxLines = 3, modifier = Modifier.testTag("wifi_sync_addresses"))
@@ -141,7 +142,7 @@ internal fun WifiSyncStage(
             }
 
             item(key = "wifi-sync-pair") {
-                RiffSectionCard("Pair a phone", Modifier.testTag("wifi_sync_pairing_card"), tint = RiffSettingsHome.downloads) {
+                RiffSectionCard("Pair a phone", Modifier.testTag("wifi_sync_pairing_card"), tint = RiffSettingsHome.devices) {
                     val code = state.pairingCode
                     val expires = state.pairingExpiresAtMs
                     if (code != null && expires != null) {
@@ -187,7 +188,7 @@ internal fun WifiSyncStage(
             val (peer, phoneNow) = playingPhone
             val peerName = peer.name
             item(key = "wifi-sync-phone-now-playing") {
-                RiffSectionCard("Playing on $peerName", Modifier.testTag("wifi_sync_phone_now_playing"), tint = RiffSettingsHome.downloads) {
+                RiffSectionCard("Playing on $peerName", Modifier.testTag("wifi_sync_phone_now_playing"), tint = RiffSettingsHome.devices) {
                     RiffText(phoneNow.title, style = RiffText.rowTitle, maxLines = 1)
                     if (phoneNow.artist.isNotBlank()) RiffText(phoneNow.artist, color = RiffColors.muted, maxLines = 1)
                     Row(horizontalArrangement = Arrangement.spacedBy(RiffSpace.item)) {
@@ -200,13 +201,23 @@ internal fun WifiSyncStage(
             }
         }
 
+        if (resumeOutput != null) {
+            item(key = "devices-output-resume") {
+                RiffSectionCard("Output reconnection", Modifier.testTag("devices_output_resume"), tint = RiffSettingsHome.devices) {
+                    RiffTooltip("The same device, within ten minutes, after Riff paused it") {
+                        RiffSwitchRow("Resume when the output comes back", resumeOutput, { dispatch(DesktopCommand.SetRouteOptions(it, pauseOnMute)) })
+                    }
+                }
+            }
+        }
+
         item(key = "wifi-sync-diagnostics") {
             RiffButton("Diagnostics", { dispatch(DesktopCommand.SetRoute(WorkspaceRoute.Diagnostics)) },
                 emphasis = ButtonEmphasis.Quiet, modifier = Modifier.testTag("wifi_sync_diagnostics"))
         }
 
         item(key = "wifi-sync-phones") {
-            RiffSectionCard("Paired phones", Modifier.testTag("wifi_sync_paired_phones"), tint = RiffSettingsHome.downloads) {
+            RiffSectionCard("Paired phones", Modifier.testTag("wifi_sync_paired_phones"), tint = RiffSettingsHome.devices) {
                 if (state.pairedPhones.isEmpty()) {
                     RiffText("None yet.", color = RiffColors.muted, modifier = Modifier.testTag("wifi_sync_no_phones"))
                 } else {
