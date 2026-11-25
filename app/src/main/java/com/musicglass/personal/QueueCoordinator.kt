@@ -214,6 +214,12 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         if (!keepQueuedIds) queuedIds.clear()
     }
 
+    /** Releases outgoing stream slots after [Player.setMediaItems] has detached the previous media sources. */
+    private fun releaseOldSlots(slots: List<String>) {
+        slots.forEach(::release)
+        if (held.isEmpty()) { sabrSelections.clear(); streamHeaders.clear(); headerUses.clear(); SabrAcquisitions.closeAll() }
+    }
+
     /** Loads an owner's saved queue paused. Never starts playback. */
     fun restore(player: Player, stored: StoredSnapshot) {
         val saved = stored.snapshot
@@ -327,7 +333,15 @@ internal class QueueCoordinator(private val context: Context, private val scope:
     fun install(player: Player, prepared: PreparedQueue, ticket: PlaybackCommandOrder.Ticket, stale: () -> Boolean): SessionResult {
         if (stale() || order.superseded(ticket)) return SessionResult(SessionError.INFO_CANCELLED)
         val items = prepared.items; val tracks = prepared.tracks
-        player.stop(); resetForNewQueue()
+        val shouldPlay = order.autoplay(ticket, prepared.autoplay)
+        audio.cancelBlend()
+        val oldSlots = if (shouldPlay) held.keys.toList() else emptyList()
+        if (shouldPlay) {
+            // Keep MediaCodec and AudioTrack warm across song switches; detach outgoing SABR/header slots right after setMediaItems().
+            growingCollection = null; reset(); queuedIds.clear()
+        } else {
+            player.stop(); resetForNewQueue()
+        }
         // Shuffled once, here: the list is the play order from now on, with the chosen song first.
         queueOrder.loaded(prepared.shuffle, if (prepared.shuffle) items.map { it.entryId() } else null)
         player.shuffleModeEnabled = prepared.shuffle; player.repeatMode = prepared.repeat
@@ -335,12 +349,13 @@ internal class QueueCoordinator(private val context: Context, private val scope:
         // Media3's own share of the main thread, recorded apart from the app's.
         PerfTrace.block("queue_set_items") {
             if (prepared.shuffle) player.setMediaItems(shuffledAround(items, prepared.index), 0, prepared.startPositionMs) else player.setMediaItems(items, prepared.index, prepared.startPositionMs) }
+        if (shouldPlay) releaseOldSlots(oldSlots)
         chosenEntry = player.currentMediaItem?.entryId()
         growingCollection = prepared.growing
         if (prepared.automatic) tracks.firstOrNull()?.takeIf { !it.isLive }?.let { radioSeed = it.videoId }
         player.setPlaylistMetadata(MediaMetadata.Builder().setTitle(prepared.title).setSubtitle(if (prepared.title.isBlank()) "Album order" else "Collection order").build())
         // A pause made after this was asked for wins: the queue loads, silent.
-        if (order.autoplay(ticket, prepared.autoplay)) { player.prepare(); player.play() } else player.playWhenReady = false
+        if (shouldPlay) { player.prepare(); player.play() } else player.playWhenReady = false
         persistence().save(player); events.append("album_queue_selected count=${tracks.size}")
         return SessionResult(SessionResult.RESULT_SUCCESS)
     }
