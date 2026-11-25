@@ -539,4 +539,52 @@ class QueueCoordinatorTest {
             assertEquals(context.getString(R.string.never_play_all_blocked), player.playlistMetadata.subtitle?.toString())
         } finally { (blocked + "fxsong00003").forEach { never.remove(owner, it, false) } }
     }
+
+    @Test fun autoplayInstallSkipsStopAndReleasesOldStreamSlotsCleanly() {
+        var stops = 0; var plays = 0
+        val spy = object : ForwardingPlayer(player) {
+            override fun stop() { stops++; super.stop() }
+            override fun play() { plays++; super.play() }
+        }
+        val request = providerStreamRequest(streamArgs("headers" to Bundle().apply { putString("User-Agent", "fixture-agent") }))!!
+        assertEquals(SessionResult.RESULT_SUCCESS, code(queue.playProviderStream(spy, streamArgs(), request, ticket()) { false }))
+        val oldUri = player.getMediaItemAt(0).localConfiguration!!.uri.toString()
+        assertEquals(Triple(1, 0, 1), queue.heldCounts())
+        assertEquals(mapOf("User-Agent" to "fixture-agent"), queue.headersFor(oldUri))
+        plays = 0
+
+        // Rapid successive autoplay installs keep the audio pipeline warm (no stop()) and leak zero held slots.
+        for (i in 1..3) {
+            val id = "yt:fxsong0001$i"
+            val prepared = queue.prepareCatalogQueue(saved(id), Bundle().apply { putBoolean("autoplay", true) }, "owner-a")!!
+            assertEquals(SessionResult.RESULT_SUCCESS, code(queue.install(spy, prepared, ticket()) { false }))
+            assertEquals(0, stops)
+            assertEquals(i, plays)
+            assertTrue(player.playWhenReady)
+            assertEquals(Triple(0, 0, 0), queue.heldCounts())
+            assertTrue(queue.headersFor(oldUri).isEmpty())
+            assertEquals(listOf(id), ids())
+            // Seed another held slot before the next switch to verify cleanup on every successive install.
+            if (i < 3) queue.providerItem(ProviderTrack("fxsong0001$i", "Song", "Artist"), request.stream, entries()[0])
+        }
+        assertEquals(Triple(0, 0, 0), queue.heldCounts())
+    }
+
+    @Test fun nonAutoplayInstallAndPauseAfterTapStillStopPlayer() {
+        var stops = 0
+        val spy = object : ForwardingPlayer(player) {
+            override fun stop() { stops++; super.stop() }
+        }
+        val silent = queue.prepareCatalogQueue(saved("yt:fxsong00001"), Bundle().apply { putBoolean("autoplay", false) }, "owner-a")!!
+        assertEquals(SessionResult.RESULT_SUCCESS, code(queue.install(spy, silent, ticket()) { false }))
+        assertEquals(1, stops)
+        assertFalse(player.playWhenReady)
+
+        val asked = ticket()
+        order.userIntent(false)
+        val pausedAfterTap = queue.prepareCatalogQueue(saved("yt:fxsong00002"), Bundle().apply { putBoolean("autoplay", true) }, "owner-a")!!
+        assertEquals(SessionResult.RESULT_SUCCESS, code(queue.install(spy, pausedAfterTap, asked) { false }))
+        assertEquals(2, stops)
+        assertFalse(player.playWhenReady)
+    }
 }

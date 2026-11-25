@@ -253,8 +253,8 @@ In `ProviderStreamResolver.kt:113–116`, `init` sets `warmedAtMs = now` and lau
 
 | Phase | State | Commit | Checks | Phone result |
 |---|---|---|---|---|
-| 1 | Done | Pending commit | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Pending phone check |
-| 2 | Pending | — | — | — |
+| 1 | Done | `477bb3c1` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Pending phone check |
+| 2 | Done | Pending commit | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Pending phone check |
 | 3 | Pending | — | — | — |
 | 4 | Pending | — | — | — |
 | 5 | Pending | — | — | — |
