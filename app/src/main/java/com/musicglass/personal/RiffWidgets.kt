@@ -153,7 +153,8 @@ internal object RiffWidgets {
         // Feature 21: Riff+'s accent, when it tints the app, on what is pink: the bar, a filled heart, shuffle on.
         // Always reset tints on unliked/unshuffled/unaccented updates so reapply() never keeps a stale filter.
         val accent = Edition.widgetAccent(context)
-        if(riffWidgetPresets[preset].progress) views.setColorStateList(R.id.widget_progress,"setProgressTintList",accent?.let(android.content.res.ColorStateList::valueOf))
+        // Android 11 cannot tint a widget's progress bar (RemoteViews.setColorStateList is API 31): it keeps the default.
+        if(riffWidgetPresets[preset].progress && android.os.Build.VERSION.SDK_INT >= 31) views.setColorStateList(R.id.widget_progress,"setProgressTintList",accent?.let(android.content.res.ColorStateList::valueOf))
         if(liking) views.setInt(R.id.widget_like,"setColorFilter",if(accent!=null && state.liked==true) accent else 0)
         if(shuffling) views.setInt(R.id.widget_shuffle,"setColorFilter",if(accent!=null && state.shuffle) accent else 0)
         val open=PendingIntent.getActivity(context,id,Intent(context,MainActivity::class.java).apply {flags=Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP},PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

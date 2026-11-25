@@ -388,7 +388,8 @@ internal class AndroidInstallSink(private val context: Context) : InstallSink {
             setAppPackageName(context.packageName)
             setSize(apk.length())
             setInstallReason(PackageManager.INSTALL_REASON_USER)
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
+            // Android 11 always asks the user (setRequireUserAction is API 31), which is what Riff asks for here.
+            if (android.os.Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
         }
         val id = installer.createSession(params)
         try {

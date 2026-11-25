@@ -218,7 +218,8 @@ internal object Appearance {
         }
         val p = prefs(activity)
         val themeKey = choice.iconKey
-        if (p.getString("launch_screen", null) != themeKey) runCatching {
+        // Android 11 has no SplashScreen API: its launch screen stays the app's own.
+        if (android.os.Build.VERSION.SDK_INT >= 31 && p.getString("launch_screen", null) != themeKey) runCatching {
             activity.splashScreen.setSplashScreenTheme(wanted.splashTheme)
             p.edit().putString("launch_screen", themeKey).putBoolean("launch_screen_set", true).apply()
         }

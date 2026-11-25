@@ -142,6 +142,9 @@ class MusicPlaybackService : MediaLibraryService() {
      */
     @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
     private fun castable(shown: Player, local: ExoPlayer): Player = try {
+        // Android 11 (6 Nov): old Play services throw when Media3 builds the CastContext on a background thread, outside
+        // this catch, and the process dies; built here on the main thread first, Media3 finds it ready. 12+ is unchanged.
+        if (android.os.Build.VERSION.SDK_INT < 31) runCatching { com.google.android.gms.cast.framework.CastContext.getSharedInstance(this) }
         androidx.media3.cast.Cast.getSingletonInstance(this).initialize()
         val sync = CastSync(serviceScope, {mainPlayer}, {item->provider.resolve(item.mediaId.removePrefix("yt:")).getOrNull()}, events::append) {item->
             android.widget.Toast.makeText(this, getString(R.string.cast_song_refused, item.mediaMetadata.title ?: ""), android.widget.Toast.LENGTH_SHORT).show()

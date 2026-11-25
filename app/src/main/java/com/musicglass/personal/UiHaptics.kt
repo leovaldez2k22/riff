@@ -78,7 +78,9 @@ internal fun interface HapticPlayer { fun play(cue: HapticCue, strength: HapticS
 /** The phone's vibrator, used only for the touch moments above; needs VIBRATE (granted at install, no prompt). */
 internal class SystemHapticPlayer(context: Context) : HapticPlayer {
     private val app = context.applicationContext
-    private val vibrator: Vibrator? = app.getSystemService(VibratorManager::class.java)?.defaultVibrator?.takeIf { it.hasVibrator() }
+    private val vibrator: Vibrator? = (if (android.os.Build.VERSION.SDK_INT >= 31) app.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        // Android 11 has no VibratorManager (API 31): the Vibrator service is the same vibrator.
+        else @Suppress("DEPRECATION") app.getSystemService(Vibrator::class.java))?.takeIf { it.hasVibrator() }
     private val supported = HashMap<HapticCue, Boolean>()
     // MissingPermission: declared in the manifest. WrongConstant: every HapticStep.primitive comes from hapticRecipe, which
     // uses only VibrationEffect.Composition.PRIMITIVE_* (lint cannot follow them through the data class).

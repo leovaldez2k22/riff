@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.musicglass.personal"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
         versionCode = 37
         versionName = "0.40.0"
@@ -327,7 +327,7 @@ androidComponents {
             "versionCode" to variant.outputs.first().versionCode.get(),
             "toolchain" to mapOf("gradle" to gradle.gradleVersion, "jdk" to System.getProperty("java.version"),
                 "agp" to libs.versions.agp.get(), "kotlin" to libs.versions.kotlin.get(),
-                "compileSdk" to 37, "targetSdk" to 36, "minSdk" to 31),
+                "compileSdk" to 37, "targetSdk" to 36, "minSdk" to 30),
         ))
         mapOf("SOURCE_REVISION" to qualityRevision, "SOURCE_STATE" to qualityState,
             "SOURCE_DIGEST" to qualityDigest).forEach { (name, value) ->

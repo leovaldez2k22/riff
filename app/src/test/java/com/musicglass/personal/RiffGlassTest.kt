@@ -36,6 +36,7 @@ class RiffGlassTest {
         assertEquals("the drag lens stays clear", 0f, glassSpec(GlassRole.Lens, GlassStyle(quality = GlassQuality.Frost)).blur)
         assertEquals(GlassQuality.Solid, glassQuality(36, solid = true))
         assertEquals(GlassQuality.Frost, glassQuality(31, solid = false))
+        assertEquals("Android 11 cannot blur", GlassQuality.Solid, glassQuality(30, solid = false))
         // Heat and battery saver no longer change the glass (owner, 13 Nov): only Solid controls and Android 12 do.
         assertEquals(GlassQuality.Full, glassQuality(36, solid = false))
         assertEquals(GlassQuality.Full, glassQuality(33, solid = false))

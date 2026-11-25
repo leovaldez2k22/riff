@@ -18,7 +18,7 @@ android {
         val edition = providers.gradleProperty("riffBenchmarkEdition").orNull ?: "riff"
         require(edition in setOf("riff", "plus")) { "riffBenchmarkEdition must be riff or plus" }
         missingDimensionStrategy("edition", edition)
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // An emulator is good for checking that the journeys run and for generating the profile. Its timings are

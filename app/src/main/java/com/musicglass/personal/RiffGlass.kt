@@ -141,10 +141,11 @@ internal fun glassReach(blurPx: Float): Float = if (blurPx <= 0f) 2f else ceil(3
 
 /**
  * The quality for the settings and the platform: Solid controls draw opaque; Android 12 has no lens and draws the frost.
+ * Android 11 has no RenderEffect, so it cannot blur: Kyant would draw the page beneath unblurred, so its glass is solid.
  * Heat and battery saver no longer turn the glass down (owner, 13 Nov).
  */
 internal fun glassQuality(sdk: Int, solid: Boolean): GlassQuality = when {
-    solid -> GlassQuality.Solid
+    solid || sdk < 31 -> GlassQuality.Solid
     sdk < 33 -> GlassQuality.Frost
     else -> GlassQuality.Full
 }
@@ -250,7 +251,8 @@ internal class GlassPiece {
                 // A rim that reads outward reads as far out as it bends.
                 val reach = glassReach(blur) + if (spec.outward) ceil(spec.bend * density) else 0f
                 piece.area = IntSize(ceil(size.width + 2 * reach).toInt(), ceil(size.height + 2 * reach).toInt())
-                layer.renderEffect = glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, key.zoom)
+                // Android 11 has no RenderEffect; its glass is Solid (glassQuality) and never reaches here, but stays safe if it does.
+                layer.renderEffect = if (Build.VERSION.SDK_INT >= 31) glassEffect(piece, spec, blur, reach, size.width, size.height, radius, density, key.zoom) else null
                 piece.reach = reach; piece.density = Density(density, fontScale)
             }
             piece.read(layer, page)
@@ -265,6 +267,7 @@ internal class GlassPiece {
 /** Everything a piece of glass's path, rim and effect depend on. */
 internal data class GlassKey(val size: Size, val radius: Float, val spec: GlassSpec, val density: Float, val fontScale: Float, val zoom: Float)
 
+@androidx.annotation.RequiresApi(31)
 internal fun glassEffect(piece: GlassPiece, spec: GlassSpec, blur: Float, reach: Float, width: Float, height: Float,
     radius: Float, density: Float, zoom: Float): androidx.compose.ui.graphics.RenderEffect? {
     val blurEffect = if (blur > 0f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null

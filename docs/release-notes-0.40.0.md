@@ -1,6 +1,6 @@
 # Riff 0.40.0 (version code 37)
 
-Android 12 or later, 64-bit ARM phones. Both editions use the same certificate as 0.20.0 to 0.30.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.30.0 in place**: downloads, the queue, history and settings are kept. As in 0.30.0, Riff is the lighter everyday player and Riff+ adds Automix, the equalizer, Sing and the features under **New in Riff+**; installing one replaces the other, and Settings → About offers the other edition at the same version.
+**Android 11 or later** (new: 0.30.0 needed Android 12), 64-bit ARM phones. Both editions use the same certificate as 0.20.0 to 0.30.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.30.0 in place**: downloads, the queue, history and settings are kept. As in 0.30.0, Riff is the lighter everyday player and Riff+ adds Automix, the equalizer, Sing and the features under **New in Riff+**; installing one replaces the other, and Settings → About offers the other edition at the same version.
 
 ## Storage and cache (cache reduction plan, 22 November 2026)
 
@@ -21,6 +21,10 @@ Android 12 or later, 64-bit ARM phones. Both editions use the same certificate a
 **Background.** Settings → Look & feel → Background: **Artwork wash** (the playing song's colours over the whole app), **Dark glow** (as before, and still the default) or **Gradient**, with nine to choose from. The names match Riff for Windows.
 
 **Fewer words.** Long explanations under settings and on pages are gone; a screen says what a thing is and what happened. Privacy notices stay, as one short line each.
+
+## Android 11
+
+Riff and Riff+ now install on Android 11. A few things are simpler there, because Android 11 lacks what they need: the glass is drawn solid (it cannot blur), the launch screen does not take the icon you picked, widgets' progress bars keep their default colour, and Bluetooth resume notices a phone call only when the headphones come back. HTTP/3 streaming needs Android 12 or later; Android 11 uses the usual connection.
 
 ## Playing and the queue
 
