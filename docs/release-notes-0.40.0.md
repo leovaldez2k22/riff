@@ -30,8 +30,9 @@ Sections are added as each part of 0.40.0 is done; the release adds the header, 
 - The player no longer shows a "NOW PLAYING" heading.
 - Pull down at the top of Home to refresh. Offline, Home offers **Go to Downloads**.
 - Playing from a long list starts the song you tapped first, then adds the rest.
-- With crossfade off, the next song's start is loaded ahead, so songs follow on without a gap.
+- With crossfade off, the next song's start is loaded ahead on Wi-Fi and mobile data (when Data saver is off), so songs follow on without a gap.
 - A stream server that refuses is avoided for 30 minutes.
+- **Faster playback start.** Tapping a song passes the queue in memory without a JSON/file round-trip, overlaps stream lookup with queue switching, keeps the audio pipeline warm between songs, pre-warms resolved media hosts, defers heavy solver warm-up on signed-in launches until needed, and streams over HTTP/3 (QUIC) via Android's platform `HttpEngine` when available (with automatic OkHttp fallback).
 
 ## Automix (Riff+)
 
