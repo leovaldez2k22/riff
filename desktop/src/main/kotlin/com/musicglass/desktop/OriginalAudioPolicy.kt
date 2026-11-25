@@ -4,8 +4,20 @@ import kotlinx.serialization.json.*
 import java.net.URLDecoder
 
 /** Preserve source-language audio before codec/bitrate ranking; a locale default can be a dub. */
-internal fun originalAudioPlayerResponse(raw:String,onCompressed:(present:Int,removed:Int)->Unit={_,_->}):String =
-    sourceLanguageAudio(withoutCompressedAudio(raw,onCompressed))
+internal fun originalAudioPlayerResponse(raw:String,onCompressed:(present:Int,removed:Int)->Unit={_,_->}):String {
+    // Startup speed plan Phase 1 (25 November 2026): one parse and at most one serialization per player answer; both
+    // filters work on the same streaming data.
+    val compressedHint=raw.contains("isDrc") || raw.contains("drc")
+    val languageHint=raw.contains("audioTrack") || raw.contains("acont")
+    if(!compressedHint && !languageHint) return raw
+    val root=Json.parseToJsonElement(raw) as? JsonObject ?: return raw
+    val data=root["streamingData"] as? JsonObject ?: return raw
+    var edited=data
+    if(compressedHint) compressedFiltered(edited,onCompressed)?.let {edited=it}
+    if(languageHint) sourceLanguageFiltered(edited)?.let {edited=it}
+    if(edited===data) return raw
+    return JsonObject(root.toMutableMap().apply {put("streamingData",edited)}).toString()
+}
 
 /** Q18-091: how many compressed audio copies a player answer offered and how many were dropped. Counts only. */
 internal fun compressedAudioEvent(present:Int,removed:Int)="audio_drc present=$present removed=$removed"
@@ -26,24 +38,28 @@ internal fun withoutCompressedAudio(raw:String,onCompressed:(present:Int,removed
     if(!raw.contains("isDrc") && !raw.contains("drc")) return raw
     val root=Json.parseToJsonElement(raw) as? JsonObject ?: return raw
     val data=root["streamingData"] as? JsonObject ?: return raw
+    val edited=compressedFiltered(data,onCompressed) ?: return raw
+    return JsonObject(root.toMutableMap().apply {put("streamingData",edited)}).toString()
+}
+
+/** The streaming data without compressed copies, or null when nothing is dropped. */
+private fun compressedFiltered(data:JsonObject,onCompressed:(present:Int,removed:Int)->Unit):JsonObject? {
     val arrays=listOf("adaptiveFormats","formats")
     fun compressed(f:JsonObject)=(f["isDrc"] as? JsonPrimitive)?.booleanOrNull==true || Regex("(?:^|[:;&])drc=1(?:$|[:;&])").containsMatchIn(formatTags(f))
     val audios=arrays.flatMap {(data[it] as? JsonArray).orEmpty()}.filterIsInstance<JsonObject>().filter(::audioFormat)
     val present=audios.count(::compressed)
-    if(present==0) return raw
-    if(present==audios.size) {onCompressed(present,0);return raw}
+    if(present==0) return null
+    if(present==audios.size) {onCompressed(present,0);return null}
     onCompressed(present,present)
     val edited=data.toMutableMap()
     for(key in arrays) (data[key] as? JsonArray)?.let {array->
         edited[key]=JsonArray(array.filter {node->(node as? JsonObject)?.let {!audioFormat(it) || !compressed(it)}?:true})
     }
-    return JsonObject(root.toMutableMap().apply {put("streamingData",JsonObject(edited))}).toString()
+    return JsonObject(edited)
 }
 
-private fun sourceLanguageAudio(raw:String):String {
-    if(!raw.contains("audioTrack") && !raw.contains("acont")) return raw
-    val root=Json.parseToJsonElement(raw) as? JsonObject ?: return raw
-    val data=root["streamingData"] as? JsonObject ?: return raw
+/** The streaming data keeping only source-language audio, or null when nothing changes. */
+private fun sourceLanguageFiltered(data:JsonObject):JsonObject? {
     val arrays=listOf("adaptiveFormats","formats")
     val formats=arrays.flatMap {(data[it] as? JsonArray).orEmpty()}.filterIsInstance<JsonObject>()
     fun audio(f:JsonObject)=audioFormat(f)
@@ -57,7 +73,7 @@ private fun sourceLanguageAudio(raw:String):String {
     val originalIds=originals.mapNotNull(::id).toSet()
     val trackIds=audios.mapNotNull(::id).toSet()
     val multi=trackIds.size>1 || audios.any(::alternate)
-    if(originals.isEmpty() && !multi) return raw
+    if(originals.isEmpty() && !multi) return null
     val edited=data.toMutableMap()
     for(key in arrays) (data[key] as? JsonArray)?.let {array->
         edited[key]=JsonArray(array.filter {node->
@@ -68,5 +84,5 @@ private fun sourceLanguageAudio(raw:String):String {
     // A manifest default could reintroduce the removed dub; resolve one selected original format.
     edited.remove("hlsManifestUrl");edited.remove("dashManifestUrl")
     if(originals.isEmpty()) edited.remove("serverAbrStreamingUrl")
-    return JsonObject(root.toMutableMap().apply {put("streamingData",JsonObject(edited))}).toString()
+    return JsonObject(edited)
 }

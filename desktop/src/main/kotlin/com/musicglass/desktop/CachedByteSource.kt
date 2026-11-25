@@ -16,6 +16,17 @@ import kotlinx.coroutines.flow.Flow
 /** The range source's block size; a loaded layer steps in these units. */
 private const val RANGE_BLOCK_BYTES=262144L
 
+/**
+ * Startup speed plan Phase 1 (25 November 2026): one media client per process, so a song after the first reuses the
+ * pooled connection instead of a new DNS, TCP and TLS handshake. It has no cookie handler: each request carries only
+ * its own lease's headers, and signed media addresses carry no cookies, so no account state is shared through it.
+ */
+internal object DesktopMediaHttp {
+    val client: HttpClient by lazy {
+        HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build()
+    }
+}
+
 internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     var loudnessDb:Double?=null;internal set
     /** Startup speed plan Phase 0: how this source opened; labels and numbers only. */
@@ -45,7 +56,7 @@ internal class HttpRangeByteSource(
     @Volatile private var url: URI, @Volatile private var headers: Map<String, String>, directory: File,
     durationMs: Long = 0,
     private val requestBudget: Duration = Duration.ofSeconds(25),
-    private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build(),
+    private val client: HttpClient = DesktopMediaHttp.client,
     private val representationKey:String?=null,
     private val refreshLease:(()->MediaLease)?=null,
     private val cacheBudgetBytes:()->Long={256L*1024*1024},
