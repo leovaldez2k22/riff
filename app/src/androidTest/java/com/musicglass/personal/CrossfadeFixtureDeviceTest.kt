@@ -19,10 +19,8 @@ import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.sin
 
 /**
  * Q08: blends between generated tones through the real playback service, its second player and its effects.
@@ -131,21 +129,18 @@ class CrossfadeFixtureDeviceTest {
         val visual=blend()!!
         assertEquals(ids[0],visual.outgoing.mediaId);assertEquals(ids[1],visual.incomingId)
         val duration=seconds*1_000L
-        // The overlap is the setting, or what the song had left once the two decoders were aligned; never more.
-        assertTrue("Declared length ${visual.durationMs}",visual.durationMs in 500..duration)
+        // The overlap is the setting, or what the song had left once the two decoders were aligned; never more. Since
+        // Automix 4.2 the blend's clock also covers the handover, up to DECK_HANDOVER_MS before the blend's start.
+        assertTrue("Declared length ${visual.durationMs}",visual.durationMs in 500..duration+DECK_HANDOVER_MS)
         val samples=follow()
         device.await("the copy of the outgoing song to be released",10_000) {tailsLeft()==0}
         assertTrue("Sampled the ramp: ${samples.size}",samples.size>=max(10,(visual.durationMs/50).toInt()))
         assertTrue("Progress never decreases",samples.zipWithNext().all {(a,b)->b.progress>=a.progress})
+        // Since Automix 3.1 the equal-power curve is drawn by each player's lane in its audio processors (BlendLanesTest,
+        // CrossfadeDeviceTest); the blend loop writes no volume, so the player's own level holds through the blend.
         samples.forEach {
-            assertTrue(it.level.isFinite() && it.level in 0f..base+.001f)
-            // The controller's level arrives a moment after the service set it.
-            assertEquals("Level follows the equal-power curve at ${it.progress}",base*sin(it.progress*PI/2).toFloat(),it.level,.12f*base+.02f)
-        }
-        // Between two reads the level may rise by what the curve allows for the time that passed, and no more.
-        samples.zipWithNext().forEach {(a,b)->
-            val allowed=base*(PI/2).toFloat()*(b.at-a.at+50)/visual.durationMs+.03f
-            assertTrue("The level rose by ${b.level-a.level} in ${b.at-a.at} ms",b.level-a.level in -.03f..allowed)
+            assertTrue(it.level.isFinite())
+            assertEquals("The player's level holds at ${it.progress}",base,it.level,.02f)
         }
         // The first read comes a moment after the blend began, so time is measured against the progress read with it.
         val first=samples.first();val last=samples.last()

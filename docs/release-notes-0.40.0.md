@@ -81,5 +81,6 @@ Blends are planned more carefully and sound smoother:
 
 - **Running mode has not been tried on a real run.** It was built and tested on the PC, and needs the Physical activity permission.
 - **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
+- **Android 11 has been tested on emulators only** (Android 11, 12, 13 and 16, Riff edition); no Android 11 phone was available. Cast and Bluetooth call detection on Android 11 are untried.
 - **Riff+ is much larger than Riff** (about 129 MiB against 10 MiB), because it bundles Sing's, Automix's and the sound-tagging models and the headphone profiles.
 - The limits listed for [0.30.0](release-notes-0.30.0.md) still apply; what was Settings → Downloads is now **Downloads and data**.

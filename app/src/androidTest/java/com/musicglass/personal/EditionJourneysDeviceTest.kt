@@ -86,7 +86,7 @@ class EditionJourneysDeviceTest {
         // This opens the real ONNX session in Plus; it does not claim beat accuracy or timing evidence.
         assertEquals(Edition.plus, Edition.beatAnalysis(app) != null)
         val model = ShellModel()
-        show { SoundSection(model, 0.dp) }
+        show { PlaybackSection(model, 0.dp) }
         scrollTo("settings_blend_smart")
         compose.onNodeWithTag("settings_blend_crossfade").assertExists()
         compose.onNodeWithTag("settings_blend_smart").assertExists()

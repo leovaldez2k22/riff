@@ -64,6 +64,7 @@ class PlayerFixesDeviceTest {
                 "getState" -> state
                 "getPositionMs", "currentPositionMs" -> 2_000L
                 "hasProviderItems" -> false
+                "getBufferedMs" -> 0L
                 "equals" -> self === args[0]; "hashCode" -> System.identityHashCode(self); "toString" -> "fixture gateway"
                 else -> null
             }
