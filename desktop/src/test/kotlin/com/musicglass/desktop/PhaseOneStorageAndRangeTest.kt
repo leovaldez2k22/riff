@@ -44,7 +44,9 @@ class PhaseOneStorageAndRangeTest {
             HttpRangeByteSource(uri,emptyMap(),directory).use { source ->
                 val target=ByteArray(4096);assertEquals(4096,source.readAt(530000,target,0,target.size))
                 assertContentEquals(bytes.copyOfRange(530000,534096),target)
-                assertTrue(524288L in requests);val fetched=source.networkBytes
+                assertTrue(524288L in requests)
+                source.readAt(262_143,ByteArray(1),0,1) // let block 0 finish arriving (startup plan Phase 4) before counting
+                val fetched=source.networkBytes
                 source.readAt(530000,target,0,target.size);assertEquals(fetched,source.networkBytes);assertTrue(source.cacheHits>0)
                 assertEquals(-1,source.readAt(bytes.size.toLong(),target,0,target.size))
             }

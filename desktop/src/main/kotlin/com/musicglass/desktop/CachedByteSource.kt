@@ -95,7 +95,9 @@ internal class HttpRangeByteSource(
     @Volatile private var validator: String? = null
     @Volatile private var closed = false
     private var released = false
-    var networkBytes = 0L; private set
+    /** Counted from two threads (block 0's receiver and the source's own fetches), so it is atomic. */
+    private val networkCount = java.util.concurrent.atomic.AtomicLong()
+    val networkBytes: Long get() = networkCount.get()
     var cacheHits = 0L; private set
     /**
      * Startup plan Phase 4: block 0 while it is still arriving. Its bytes land in the scratch file in order and [ready]
@@ -109,8 +111,15 @@ internal class HttpRangeByteSource(
         fun cancel(){runCatching{body.close()}}
     }
     @Volatile private var firstBlock:FirstBlock?=null
-    private fun wake()=(this as java.lang.Object).notifyAll()
-    private fun pause(ms:Long)=(this as java.lang.Object).wait(ms)
+    /**
+     * Block 0's receiver never takes this source's lock: a read holds that lock while it fetches another block (a seek
+     * during startup), and a receiver waiting on it stopped reading block 0, which held up the server's answer to the
+     * read itself until the request budget ran out (25 November 2026, found under a loaded lane). It uses its own lock;
+     * waiters check in short steps, so a wake between their check and their wait costs at most one step.
+     */
+    private val firstGuard=Object()
+    private fun wake()=synchronized(firstGuard){(firstGuard as java.lang.Object).notifyAll()}
+    private fun pause(ms:Long)=synchronized(firstGuard){(firstGuard as java.lang.Object).wait(ms.coerceIn(1,20))}
     init {
         url?.let { require(it.scheme in setOf("http", "https") && it.host != null && it.userInfo == null) }
             ?: require(refreshLease != null && representationKey != null) { "A source opened from disk needs a lease and a representation" }
@@ -184,21 +193,19 @@ internal class HttpRangeByteSource(
         Thread({receiveFirstBlock(first)},"RiffFirstBlock").apply{isDaemon=true;start()}
         val wanted=minOf(expected,FIRST_BLOCK_READY_BYTES)
         val deadline=System.nanoTime()+requestBudget.toNanos()
-        synchronized(this){
-            while(first.ready<wanted&&first.failure==null&&!closed){
-                val left=(deadline-System.nanoTime())/1_000_000
-                if(left<=0)break
-                pause(left)
-            }
-            if(first.ready>=wanted)return true
+        while(first.ready<wanted&&first.failure==null&&!closed){
+            val left=(deadline-System.nanoTime())/1_000_000
+            if(left<=0)break
+            pause(left)
         }
+        if(first.ready>=wanted)return true
         first.cancel()
         throw first.failure?.let{it as? IOException?:IOException("Media request failed",it)}?:IOException("Media request did not complete within its bounded budget")
     }
     /**
      * The rest of block 0, on its own thread; the scratch file gets each piece as it lands. The last piece and the
-     * block's commit (persisted, marked complete) happen under one lock, so a reader that saw every byte also finds the
-     * block complete and a close right after it cannot drop the persisted copy.
+     * block's commit (persisted, marked complete) happen in one step, before [FirstBlock.ready] shows the last byte, so a
+     * reader that saw every byte also finds the block complete. [PersistentAudioBlocks] has its own lock.
      */
     private fun receiveFirstBlock(first:FirstBlock){
         val bytes=ByteArray(first.expected)
@@ -214,23 +221,25 @@ internal class HttpRangeByteSource(
                     received+=n
                     val last=received==first.expected
                     if(last&&input.read()>=0)throw IOException("Media response exceeds its bounded byte limit")
-                    synchronized(this){
+                    synchronized(firstGuard){
                         if(closed||firstBlock!==first)return
-                        networkBytes+=n
+                        networkCount.addAndGet(n.toLong())
                         if(last){
-                            try{persistent?.write(0,size,bytes)}catch(error:IOException){persistenceWarning="Persistent audio cache write failed: ${error.javaClass.simpleName}"}
+                            // A close racing this write may have closed the store; the block is then simply not kept.
+                            try{persistent?.write(0,size,bytes)}catch(error:Exception){persistenceWarning="Persistent audio cache write failed: ${error.javaClass.simpleName}"}
                             complete+=0L;firstBlock=null
                         }
-                        first.ready=received;first.progressNanos=System.nanoTime();wake()
+                        first.ready=received;first.progressNanos=System.nanoTime()
+                        (firstGuard as java.lang.Object).notifyAll()
                     }
                 }
             }
         }catch(error:Throwable){
-            synchronized(this){first.failure=error;wake()}
+            first.failure=error;wake()
         }
     }
     /**
-     * Under the lock: waits until block 0's stream holds the byte at [position] and returns how many bytes it holds, or
+     * Waits until block 0's stream holds the byte at [position] and returns how many bytes it holds, or
      * -1 when the stream failed or stalled past the request budget; it is then dropped and the simple path asks again.
      */
     private fun awaitFirstBlock(first:FirstBlock,position:Long):Long {
@@ -298,7 +307,7 @@ internal class HttpRangeByteSource(
                 if(response.statusCode()==206)persistent?.write(block,size,bytes)
                 else if(persistent!=null)for(start in bytes.indices step 262144)persistent.write(start/262144L,size,bytes.copyOfRange(start,minOf(start+262144,bytes.size)))
             }catch(error:IOException){persistenceWarning="Persistent audio cache write failed: ${error.javaClass.simpleName}"}
-            networkBytes += bytes.size
+            networkCount.addAndGet(bytes.size.toLong())
             if(response.statusCode()==200) for(b in 0..((size-1)/262144))complete+=b else complete+=block
         }
     }
@@ -393,7 +402,8 @@ internal class HttpRangeByteSource(
         closed=true
         fillRequest?.cancel(true)
         firstBlock?.cancel()
-        synchronized(this){wake();if(released)return;released=true;try{channel.close()}finally{if(copies==0)file.delete();persistent?.close()}}
+        wake()
+        synchronized(this){if(released)return;released=true;try{channel.close()}finally{if(copies==0)file.delete();persistent?.close()}}
     }
 
     /** The next block the fill should fetch: after the play position first, then before it; null when none is due. */
