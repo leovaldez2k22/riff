@@ -53,15 +53,26 @@ class RemovePlaylistSongTest {
         assertTrue(writer.calls.isEmpty())
     }
 
+    @Test fun theRemovalNoticeOffersUndoThatAddsTheSongBack() {
+        val entry = RemovedRemoteEntry("VLPLabc123", "bbbbbbbbbbb", token)
+        val sent = mutableListOf<DesktopCommand>()
+        noticeUndo(HostSnapshot(notificationMessage = REMOVED_FROM_PLAYLIST, undoMessage = REMOVED_FROM_PLAYLIST, removedRemoteEntry = entry)) { sent += it }!!.invoke()
+        assertEquals(DesktopCommand.AccountWrite(AccountWriteAction.AddBackToRemotePlaylist("VLPLabc123", "bbbbbbbbbbb", token)), sent.single())
+        assertNull(noticeUndo(HostSnapshot(notificationMessage = "Something else", undoMessage = REMOVED_FROM_PLAYLIST, removedRemoteEntry = entry)) {})
+        val stale = HostSnapshot(notificationMessage = REMOVED_FROM_PLAYLIST, undoMessage = REMOVED_FROM_PLAYLIST, removedRemoteEntry = entry, djUndoAvailable = true)
+        sent.clear(); noticeUndo(stale) { sent += it }!!.invoke()
+        assertIs<DesktopCommand.AccountWrite>(sent.single(), "a stale undo state does not answer this notice")
+    }
+
     @Test fun theRowOffersRemoveOnlyOnAnEditableSignedInPlaylist() {
         val song = card("bbbbbbbbbbb", "set-2").song("account_test")
         val model = CollectionPageModel("playlist", "Mix", "", listOf(song), "", RiffColors.raised, 1, false,
             remoteBrowseId = "VLPLabc123", remoteEditable = true, remoteEntries = listOf("set-2"))
         val signedIn = HostSnapshot(accountState = AccountState.SignedIn(AccountProfile("Test")), accountToken = token)
-        val sent = mutableListOf<DesktopCommand>()
-        val action = removeFromRemotePlaylistAction(song, model, 0, signedIn) { sent += it }.single()
+        val asked = mutableListOf<AccountWriteAction.RemoveFromRemotePlaylist>()
+        val action = removeFromRemotePlaylistAction(song, model, 0, signedIn) { asked += it }.single()
         action.run()
-        assertEquals(DesktopCommand.AccountWrite(AccountWriteAction.RemoveFromRemotePlaylist("VLPLabc123", "set-2", "bbbbbbbbbbb", token)), sent.single())
+        assertEquals(AccountWriteAction.RemoveFromRemotePlaylist("VLPLabc123", "set-2", "bbbbbbbbbbb", token), asked.single(), "asks first, sends nothing")
         assertTrue(removeFromRemotePlaylistAction(song, model.copy(remoteEditable = false), 0, signedIn) {}.isEmpty())
         assertTrue(removeFromRemotePlaylistAction(song, model, 0, HostSnapshot()) {}.isEmpty())
         assertTrue(removeFromRemotePlaylistAction(song, model.copy(remoteEntries = listOf(null)), 0, signedIn) {}.isEmpty())

@@ -337,6 +337,8 @@ internal data class HostSnapshot(
      * notice never carries an earlier removal's Undo; when the notice goes, the removal stands.
      */
     val undoMessage:String?=null,
+    /** The YouTube Music playlist entry just removed, for the notice's Undo (Android adds it back at the end). */
+    val removedRemoteEntry:RemovedRemoteEntry?=null,
     /** Feature 26: the recent searches Clear removed, kept while its notice offers Undo. */
     val clearedSearches:List<String>?=null,
     val libraryTracks: List<SongItem> = emptyList(),
