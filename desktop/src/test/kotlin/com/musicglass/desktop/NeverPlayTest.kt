@@ -57,7 +57,8 @@ class NeverPlayTest {
         host.dispatch(DesktopCommand.NextTrack);host.idle();assertEquals(start,host.snapshot.currentEntryId);assertFalse(host.snapshot.playWhenReady);assertTrue(host.snapshot.notificationMessage!!.contains("50"))
         val occurrence=host.snapshot.queueEntries[1]
         host.dispatch(DesktopCommand.PlayQueueEntry(occurrence.queueId,host.snapshot.queueRevision));host.idle()
-        assertEquals(occurrence.queueId,host.snapshot.currentEntryId);assertEquals(occurrence.queueId,host.snapshot.neverPlayOverride)
+        host.snapshot.let{s->val state="current=${s.currentEntryId==occurrence.queueId} playing=${s.isPlaying} playWhenReady=${s.playWhenReady} message=${s.notificationMessage}"
+            assertEquals(occurrence.queueId,s.currentEntryId,state);assertEquals(occurrence.queueId,s.neverPlayOverride,state)}
         assertTrue(occurrence.queueId in context(host).engineView.entryIds)
         host.dispatch(DesktopCommand.NextTrack);host.idle()
         assertEquals("youtube:zzzzzzzzzzz",host.snapshot.currentTrack.id);assertNull(host.snapshot.neverPlayOverride)
