@@ -40,4 +40,4 @@ No pushes, publishing or PRs. No sign-in, credentials, or writes to YouTube Musi
 
 ## Morning
 
-Write `docs/desktop/night-report-2026-11-25.md`: each step's result, fixes and their commits, the startup numbers, and what is still the owner's. That covers the 13.11 signed-in check, the Wi-Fi sync cross-device checks, the loopback and stems listens, the 5B screen approval, a Windows 10 22H2 install, and Release Tasks 11.1–11.9 (signing, hosts). NVDA ships untested (D38, D40).
+Write [the night report](night-report-2026-11-25.md) (written 26 November, 03:15): each step's result, fixes and their commits, the startup numbers, and what is still the owner's. That covers the 13.11 signed-in check, the Wi-Fi sync cross-device checks, the loopback and stems listens, the 5B screen approval, a Windows 10 22H2 install, and Release Tasks 11.1–11.9 (signing, hosts). NVDA ships untested (D38, D40).
