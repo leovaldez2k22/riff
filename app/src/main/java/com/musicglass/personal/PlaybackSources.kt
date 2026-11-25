@@ -50,11 +50,11 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
     /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
     val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append, ::isDataSaverOn)
-    /** Phase 3: warm DNS and transport connection for a resolved direct googlevideo stream without fetching audio bytes. */
+    /** Phase 3/5: warm DNS and active transport (HttpEngine QUIC or OkHttp) for a resolved direct googlevideo stream. */
     private fun prewarmDirectStream(stream: ProviderStream) {
         val host = MediaHostPrewarm.eligibleHost(stream, dataSaver = isDataSaverOn(), online = online()) ?: return
         if (!MediaHostPrewarm.claimHost(host, android.os.SystemClock.elapsedRealtime())) return
-        scope.launch(Dispatchers.IO) { MediaHostPrewarm.warmHost(host, preconnect = { h -> MediaHostPrewarm.okHttpPreconnect(h, streamHttp) }) }
+        scope.launch(Dispatchers.IO) { MediaHostPrewarm.warmHost(host, preconnect = { h -> MediaHttpTransport.preconnect(context, h, streamHttp) }) }
     }
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
@@ -221,7 +221,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         }
         val headers = queue.headersFor(item.localConfiguration?.uri.toString())
         val source = DataSource.Factory {
-            ProviderMediaDataSource(OkHttpStreamDataSource(streamHttp, headers),
+            ProviderMediaDataSource(MediaHttpTransport.createDataSource(context, streamHttp, headers, events),
                 sabrHttp, findBootstrap = { key -> queue.sabrSelection(key) }, onSabrResponse = { response ->
                     if (response.requestNumber == 0 || response.failureCategory != null)
                         events.append("sabr_response http=${response.httpStatus ?: 0} failure=${response.failureCategory ?: "none"} init=${response.initializationReceived} media=${response.selectedMediaBytes}")
@@ -232,7 +232,7 @@ internal class PlaybackSources(private val context: Context, private val scope: 
         val upstream = if (directAudio) {
             val owner = provider.session.value
             val pinned = checkNotNull(stream)
-            val addressed = streamUrlFactory(DataSource.Factory { OkHttpStreamDataSource(streamHttp, emptyMap()) }, pinned,
+            val addressed = streamUrlFactory(MediaHttpTransport.factory(context, streamHttp, emptyMap(), events), pinned,
                 System::currentTimeMillis) {
                 if (provider.session.value != owner) throw java.io.IOException("Playback owner changed")
                 val fresh = provider.resolve(pinned.sourceVideoId ?: item.mediaId.removePrefix("yt:")).getOrThrow()
