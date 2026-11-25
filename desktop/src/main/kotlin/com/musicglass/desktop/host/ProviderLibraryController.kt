@@ -8,7 +8,11 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
     @Volatile private var generation=0L
     private var requested=false
     @Volatile var reader:ProviderLibrary?=null;private set
-    fun accountChanged()=with(host){job?.cancel();generation++;reader=null;mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView());if(requested)load(false)}
+    /**
+     * Publishes one state, not an empty view followed by a reload: another thread reading between the two saw the library
+     * empty and not refreshing (25 November 2026). A forced load sets the whole view on every path, as a cleared view would.
+     */
+    fun accountChanged()=with(host){job?.cancel();generation++;reader=null;if(requested)load(true)else mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView())}
     fun mutated(){if(requested)load(true)}
     fun load(force:Boolean=false):Unit=with(host){
         requested=true
@@ -16,7 +20,7 @@ internal class ProviderLibraryController(private val host:HostContext):AutoClose
         val retained=token.scope.startsWith("account_")&&accounts.state.value is AccountState.Expired
         if(lease==null&&!retained){job?.cancel();generation++;reader=null;mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView());return}
         if(!force&&snapshot.accountLibrary.owner==token.scope&&(job?.isActive==true||snapshot.accountLibrary.pages.isNotEmpty()))return
-        val storage=library?.accountCache?:return
+        val storage=library?.accountCache?:run{mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView());return}
         job?.cancel();val ticket=++generation
         mutableState.value=snapshot.copy(accountLibrary=AccountLibraryView(token.scope,AccountLibraryKind.entries.associateWith{PageState.Loading},true,connected=lease!=null))
         job=scope.launch(Dispatchers.IO){

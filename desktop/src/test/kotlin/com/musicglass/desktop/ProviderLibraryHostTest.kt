@@ -47,7 +47,7 @@ class ProviderLibraryHostTest {
     Fixture{request->val k=kind(request);if(request.accountScope==a&&k==AccountLibraryKind.Favorites){
         if(request.cursor==null)DesktopCatalogPage(listOf(libraryCard(k,"A first")),"next")else{entered.complete(Unit);withContext(NonCancellable){release.await()};DesktopCatalogPage(listOf(libraryCard(k,"A late").copy(videoId="fx000000002")),null)}
     }else DesktopCatalogPage(listOf(libraryCard(k,"${request.accountScope} item")),null)}.use{f->
-        f.signIn("A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);entered.await();waitFor{f.page(AccountLibraryKind.Favorites)?.items?.singleOrNull()?.title=="A first"};assertTrue(f.host.snapshot.accountLibrary.refreshing)
+        f.signIn("A");f.host.dispatch(DesktopCommand.LoadAccountLibrary);entered.await();waitFor{f.page(AccountLibraryKind.Favorites)?.items?.singleOrNull()?.title=="A first"};f.host.snapshot.accountLibrary.let{assertTrue(it.refreshing,"refreshing ended early: message=${it.message} pages=${it.pages}")}
         f.signIn("B");val b=musicScopeFor("B");f.complete(b);release.complete(Unit);delay(100);assertEquals(b,f.host.snapshot.accountLibrary.owner);assertNull(f.saved(a));assertEquals(4,f.saved(b)!!.rows.size)
     }
  }
