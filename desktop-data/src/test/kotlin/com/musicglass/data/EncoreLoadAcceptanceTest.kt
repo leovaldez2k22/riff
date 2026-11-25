@@ -14,7 +14,7 @@ class EncoreLoadAcceptanceTest {
             store.transaction{
                 repeat(100){i->upsert(TrackRecord(Scopes.LOCAL,"track-$i","Load recording $i","Artist ${i%10}","Album ${i%10}"))}
                 execute("""WITH RECURSIVE numbers(n) AS(SELECT 0 UNION ALL SELECT n+1 FROM numbers WHERE n<99999)
-                    INSERT INTO history_occurrence SELECT 'local','play-'||n,'track-'||(n%100),1609491600000+(n/100)*86400000+(n%100)*6000,
+                    INSERT INTO history_occurrence(scope,occurrence,track_id,started_ms,updated_ms,listened_ms,completed) SELECT 'local','play-'||n,'track-'||(n%100),1609491600000+(n/100)*86400000+(n%100)*6000,
                     1609491605000+(n/100)*86400000+(n%100)*6000,5000,0 FROM numbers""")
                 execute("""INSERT INTO encore_daily SELECT h.scope,date(h.started_ms/1000,'unixepoch'),'song',t.id,t.title,t.artist,NULL,count(*),sum(h.listened_ms)
                     FROM history_occurrence h JOIN track t ON t.scope=h.scope AND t.id=h.track_id GROUP BY h.scope,date(h.started_ms/1000,'unixepoch'),t.id""")
