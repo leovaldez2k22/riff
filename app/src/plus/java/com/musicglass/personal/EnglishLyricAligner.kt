@@ -25,10 +25,13 @@ private val ENGLISH_COMMON_WORDS = setOf(
     "i'm", "you're", "we", "me", "my", "in", "to", "of", "on", "is", "it",
 )
 
-/** Standard wav2vec 2.0 English CTC vocabulary (blank=0, word delimiter `|`=4, A..Z, `'`). */
+/**
+ * The vocabulary of facebook/wav2vec2-base-960h (its `vocab.json`): `<pad>`=0 is the CTC blank, `<s>` `</s>` `<unk>` are 1 to 3,
+ * the word delimiter `|` is 4, and letters follow in the model's own order from 5. `EnglishLyricAlignerTest` checks it.
+ */
 internal val WAV2VEC_CTC_VOCAB: Map<Char, Int> = buildMap {
     put('|', 4)
-    val letters = "ETAOINSHRDLCUMWFGYPBVKJXQZ'"
+    val letters = "ETAONIHSRDLUMWCFGYPBVK'XJQZ"
     letters.forEachIndexed { idx, c -> put(c, 5 + idx) }
 }
 
@@ -95,7 +98,8 @@ internal fun viterbiAlignCtc(
 
     val negInf = -1e30f
     var prev = FloatArray(sCount) { negInf }
-    val back = Array(tCount) { IntArray(sCount) { -1 } }
+    // Backpointers as the step taken (0, 1 or 2 states back; -1 none): a byte each keeps a four-minute song near 40 MB.
+    val back = Array(tCount) { ByteArray(sCount) { -1 } }
     prev[0] = logProbs[0].getOrElse(states[0]) { -20f }
     if (sCount > 1) prev[1] = logProbs[0].getOrElse(states[1]) { -20f }
 
@@ -116,7 +120,7 @@ internal fun viterbiAlignCtc(
             }
             if (bestScore > negInf / 2f) {
                 cur[s] = bestScore + emit
-                back[t][s] = bestPrev
+                back[t][s] = (s - bestPrev).toByte()
             }
         }
         prev = cur
@@ -128,8 +132,8 @@ internal fun viterbiAlignCtc(
     val path = IntArray(tCount)
     for (t in tCount - 1 downTo 0) {
         path[t] = state
-        val p = back[t][state]
-        if (t > 0) state = if (p >= 0) p else state
+        val step = back[t][state]
+        if (t > 0 && step >= 0) state -= step
     }
 
     // Extract start/end frame for every token index 0 until k (expanded state index = 2*tok + 1).

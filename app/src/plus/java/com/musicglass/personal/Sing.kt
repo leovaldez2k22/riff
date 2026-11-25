@@ -261,7 +261,7 @@ internal fun streamedWhole(context: Context, mediaId: String): Boolean =
         AppContainer.get(context).provider.streamQualityName())?.second == CachedPart.Whole
 
 /** A streamed song copied whole out of the music cache for one preparation, or null when it is not all there yet. */
-private fun wholeStreamedSong(context: Context, mediaId: String): File? {
+internal fun wholeStreamedSong(context: Context, mediaId: String): File? {
     if (!mediaId.startsWith("yt:")) return null
     val into = File(context.cacheDir, "sing-source-${System.nanoTime()}")
     val ok = MusicDiskCache.copyWhole(context, OfflineMusicStore.get(context).currentScope, mediaId.removePrefix("yt:"),

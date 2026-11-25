@@ -95,6 +95,8 @@ internal object Edition : EditionFeatures {
         if (tracks.isEmpty()) onNotice(context.getString(R.string.similar_songs_empty))
         else playback.playCollection(tracks, 0, context.getString(R.string.similar_songs_title, track.title))
     }
+    override suspend fun timePlainLyrics(context: Context, mediaId: String, durationMs: Long, doc: LyricsDocument) =
+        LyricTimer.timed(context, mediaId, durationMs, doc)
     override fun hasBeatModel(context: Context) = BeatModel.present(context)
     override fun beatAnalysis(context: Context): BeatAnalysis? = BeatModel.get(context)?.let { model ->
         BeatAnalysis { mono, rate, startMs -> modelBeats(mono, rate, startMs, model) }
