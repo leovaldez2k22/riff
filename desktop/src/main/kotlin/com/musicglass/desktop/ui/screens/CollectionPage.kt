@@ -46,6 +46,8 @@ internal data class CollectionPageModel(
     /** Change 6: the artist's other albums, shown under a short list. */
     val moreTitle:String="",val more:List<LibraryTile> = emptyList(),val onOpenMore:(LibraryTile)->Unit={},
     val remoteBrowseId:String?=null,val remoteEditable:Boolean=false,
+    /** Android CollectionTruncation's label: the list stops short of the whole collection, and says why. */
+    val notice:String?=null,
 )
 
 /**
@@ -339,6 +341,7 @@ private fun CollectionList(model: CollectionPageModel, rows: List<IndexedValue<S
                 CollectionRow(row.value, model, index = row.index, snapshot = snapshot,
                     onPlay = onPlay, dispatch = dispatch)
             }
+            model.notice?.let{notice->item{RiffText(notice,color=RiffColors.muted,modifier=Modifier.padding(RiffCollection.overPad))}}
             model.onLoadMore?.let{load->item{RiffButton("Load more",load,modifier=Modifier.padding(RiffCollection.overPad))}}
             // Change 6: under the songs, the artist's other albums, so a short album does not leave the side empty.
             if (model.more.isNotEmpty() && search.isBlank()) item(key = "more-by") {

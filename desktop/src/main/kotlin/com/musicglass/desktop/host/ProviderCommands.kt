@@ -221,18 +221,19 @@ internal class ProviderCommands(private val host: HostContext) {
         if (navigation.current.route != WorkspaceRoute.Discover || navigation.current.args.catalogRequest != rootRequest) {
             navigation.push(WorkspaceRoute.Discover, RouteArgs(catalogRequest = rootRequest))
         }
-        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
+        mutableState.value = snapshot.copy(catalogPage = PageState.Loading, catalogRequest = command,catalogTruncation=if(command.cursor==null)null else snapshot.catalogTruncation,catalogSections=if(command.cursor==null)emptyList()else snapshot.catalogSections,catalogArtwork=if(command.cursor==null)null else snapshot.catalogArtwork)
         publishNavigation()
         val entryKey = navigation.current.scrollKey
         catalogJob = scope.launch(Dispatchers.IO) {
             val cache = library?.store?.let(::CatalogCacheRepository)
             val key = "${command.id}:${command.params.orEmpty()}:${command.radioVideoId.orEmpty()}:${command.query.orEmpty()}"
+            suspend fun load(request: DesktopCommand.BrowseProvider) = catalogGateway?.invoke(request) ?: if(lease!=null)musicCatalog.client(lease).readLibrary(request)else publicCatalogProvider.value.let { provider ->
+                request.query?.let { provider.searchPage(it, request.cursor) }
+                    ?: request.radioVideoId?.let { provider.recommendations(it, request.cursor) }
+                    ?: provider.catalog(request.id, request.cursor, request.params)
+            }
             try {
-                val page = catalogGateway?.invoke(command) ?: if(lease!=null)musicCatalog.client(lease).readLibrary(command)else publicCatalogProvider.value.let { provider ->
-                    command.query?.let { provider.searchPage(it, command.cursor) }
-                        ?: command.radioVideoId?.let { provider.recommendations(it, command.cursor) }
-                        ?: provider.catalog(command.id, command.cursor, command.params)
-                }
+                val page = load(command)
                 if (!accounts.isCurrent(token)) return@launch
                 page.raw?.let { runCatching{cache?.put(cacheOwner, key, command.cursor, it, page.next)} }
                 enqueue {
@@ -242,6 +243,9 @@ internal class ProviderCommands(private val host: HostContext) {
                             if (page.cards.isEmpty() && existing.isEmpty()) PageState.Empty else PageState.Ready(existing + page.cards, page.next))
                     }
                 }
+                if (command.cursor == null && page.next != null && providerDetailKind(command) in setOf("album", "playlist"))
+                    completeCollection(command, entryKey, token, page) { request -> load(request).also { more ->
+                        more.raw?.let { runCatching { cache?.put(cacheOwner, key, request.cursor, it, more.next) } } } }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -260,6 +264,42 @@ internal class ProviderCommands(private val host: HostContext) {
             }
         }
     }
+    /**
+     * Android ProviderCatalogRepository.completeCollection: an album or playlist follows its continuations to the end,
+     * showing each page as it lands, up to [COLLECTION_TRACK_LIMIT] tracks and [COLLECTION_PAGE_LIMIT] pages. A token seen
+     * before, or two pages in a row that add nothing, is the provider going round. A list that stops short says why. A
+     * later page that fails keeps what has loaded and leaves its cursor for Load more (Android fails the whole list).
+     */
+    private suspend fun HostContext.completeCollection(command: DesktopCommand.BrowseProvider, entryKey: Any, token: AccountToken,
+            first: DesktopCatalogPage, load: suspend (DesktopCommand.BrowseProvider) -> DesktopCatalogPage) {
+        fun identity(card: ProviderHomeCard) = card.setVideoId ?: card.key()
+        fun tracks(cards: List<ProviderHomeCard>) = cards.count { it.videoId != null }
+        fun current() = accounts.isCurrent(token) && snapshot.catalogRequest == command && navigation.current.scrollKey == entryKey
+        var cards = first.cards; var next = first.next; val seen = HashSet<String>(); var pages = 1; var barren = 0
+        var truncation: String? = null
+        while (next != null) {
+            if (tracks(cards) >= COLLECTION_TRACK_LIMIT) { truncation = COLLECTION_LIMIT_NOTICE; break }
+            if (!seen.add(next) || barren >= 2 || pages >= COLLECTION_PAGE_LIMIT) { truncation = COLLECTION_REPEATED_NOTICE; break }
+            val more = try { load(command.copy(cursor = next)) } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel } catch (_: Exception) { break }
+            pages++
+            if (!accounts.isCurrent(token)) return
+            val known = cards.mapTo(HashSet(), ::identity)
+            barren = if (more.cards.any { identity(it) !in known }) 0 else barren + 1
+            cards = cards + more.cards; next = more.next
+            val shown = cards; val cursor = next
+            enqueue { if (current()) showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(shown, cursor)) }
+        }
+        if (tracks(cards) > COLLECTION_TRACK_LIMIT) truncation = COLLECTION_LIMIT_NOTICE
+        var kept = 0
+        val final = if (tracks(cards) <= COLLECTION_TRACK_LIMIT) cards
+            else cards.takeWhile { card -> if (card.videoId != null) kept++; kept <= COLLECTION_TRACK_LIMIT }
+        val cursor = if (truncation != null) null else next
+        val notice = truncation
+        enqueue { if (current()) {
+            mutableState.value = snapshot.copy(catalogTruncation = notice)
+            showCatalogNavigation(token, snapshot.catalogTitle, PageState.Ready(final, cursor))
+        } }
+    }
     private fun HostContext.showCatalogNavigation(token: AccountToken, title: String, page: PageState<ProviderHomeCard>) {
         val saved = CatalogRouteState(token, title, page, snapshot.catalogRequest,snapshot.catalogArtwork,snapshot.catalogSubtitle,snapshot.catalogSections)
         navigation.updateArgs { it.copy(catalogState = saved) }
@@ -272,3 +312,10 @@ internal suspend fun HostContext.playlistImportSearch(query:String):Result<List<
     val songs=searchProvider?.invoke(query)?:publicCatalogProvider.value.searchResults(query).tracks
     Result.success(songs.filter{!it.isLive&&!it.isEpisode&&publicSongId(it)!=null}.take(8).map{ImportCandidate(ImportTrack(publicSongId(it)!!,it.title,it.artist,it.artistId,it.durationMs),it.durationMs.takeIf{v->v>0})})
 }catch(c:kotlinx.coroutines.CancellationException){throw c}catch(e:Exception){Result.failure(e)}
+
+/** Android ProviderContracts: a collection is never longer than this, and no collection needs more requests than this. */
+internal const val COLLECTION_TRACK_LIMIT = 2000
+internal const val COLLECTION_PAGE_LIMIT = 64
+/** Android CollectionTruncation's two labels, word for word. */
+internal const val COLLECTION_LIMIT_NOTICE = "Showing the first 2,000 songs. This collection has more than Riff can load."
+internal const val COLLECTION_REPEATED_NOTICE = "YouTube Music stopped sending new songs. This list may be incomplete."
