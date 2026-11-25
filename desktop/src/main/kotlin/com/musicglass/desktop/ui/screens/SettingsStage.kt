@@ -37,6 +37,7 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
 @Composable internal fun SettingsStage(state:DesktopSettings,dispatch:HostCommandSink,modifier:Modifier=Modifier,outputDevices:OutputDeviceState=OutputDeviceState(),transfer:DataTransferState=DataTransferState(),neverPlay:List<com.musicglass.data.NeverPlayEntry> = emptyList(),neverPlayToken:AccountToken?=null,scrobbling:ScrobblingState=ScrobblingState(),initialSection:SettingsSection=SettingsSection.Appearance,embedded:Boolean=false,wifiSync:com.musicglass.desktop.sync.WifiSyncUiState=com.musicglass.desktop.sync.WifiSyncUiState(),onSection:((SettingsSection)->Unit)?=null) {
     val host=LocalDesktopHost.current
     val token=host?.accounts?.token?.collectAsState()?.value?:neverPlayToken
+    val hidden=host?.state?.collectAsState()?.value?.notInterestedEntries.orEmpty()
     val reducedMotion=state.reducedMotion
     var standaloneSection by remember(initialSection) { mutableStateOf(initialSection) }
     val section = if (onSection == null) standaloneSection else initialSection
@@ -227,6 +228,17 @@ internal fun settingsSectionTint(section:SettingsSection)=when(section) {
                     SettingsSection.Library->{
                         item{SettingsCard("Sing") {RiffButton("Clear Sing instrumentals",{dispatch(DesktopCommand.OpenSing)},emphasis=ButtonEmphasis.Secondary)}}
                         wideItem{RiffText("Not interested",style=RiffText.sectionHeading)}
+                        // Android's Not interested screen: what "Not interested" hid, each with Undo (account scope checked there).
+                        if(hidden.isEmpty())wideItem{RiffText("Nothing hidden. Use \u201cNot interested\u201d in a song's options to hide it.",color=RiffColors.muted,maxLines=2)}
+                        items(hidden.asReversed(),key={"hidden:${it.key}"},span={androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine}){entry->
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f)){
+                                    RiffText(entry.title.ifBlank{if(entry.song)"Song" else "Collection"},maxLines=1)
+                                    RiffText(listOf(if(entry.song)"Song" else "Album or playlist",entry.subtitle).filter(String::isNotBlank).joinToString(" \u00b7 "),color=RiffColors.muted,maxLines=1)
+                                }
+                                RiffButton("Undo",{dispatch(DesktopCommand.AccountWrite(AccountWriteAction.UndoNotInterested(entry.key,token)))},emphasis=ButtonEmphasis.Quiet)
+                            }
+                        }
                         if(neverPlay.isEmpty())wideItem{RiffText("No songs or artists blocked")}
                         items(neverPlay.asReversed(),key={"never:${it.artist}:${it.key}"},span={androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan.FullLine}){entry->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(RiffSpace.item),verticalAlignment=Alignment.CenterVertically){

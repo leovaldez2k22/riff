@@ -154,3 +154,13 @@ internal class NotInterestedStore(private val file: File) {
         }
     }
 }
+
+/** Android withoutNotInterested: cards whose key is hidden leave Home, the speed dial and the pins. */
+internal fun List<ProviderHomeCard>.withoutNotInterested(keys: Set<String>): List<ProviderHomeCard> =
+    if (keys.isEmpty()) this else filterNot { it.key() in keys }
+
+/** Android withoutNotInterestedCards: a shelf emptied by hiding goes too, except the "forgotten favourites" shelf. */
+internal fun com.musicglass.data.PageState<ProviderHomeSection>.withoutNotInterested(keys: Set<String>): com.musicglass.data.PageState<ProviderHomeSection> =
+    if (keys.isEmpty() || this !is com.musicglass.data.PageState.Ready) this
+    else copy(items = items.map { it.copy(cards = it.cards.withoutNotInterested(keys)) }
+        .filter { it.cards.isNotEmpty() || it.title.contains("forgotten fav", true) })

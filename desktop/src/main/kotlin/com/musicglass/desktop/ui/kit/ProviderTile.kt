@@ -38,7 +38,13 @@ internal fun tileShapeFor(kind: CatalogKind) = if (kind == CatalogKind.Artist) "
  */
 @Composable internal fun ProviderTile(card:ProviderHomeCard,pinned:Boolean,dispatch:HostCommandSink,compact:Boolean=false,owner:String=com.musicglass.data.Scopes.GUEST,forcedHover:Boolean=false,
     size: Dp = RiffDesktop.providerTileWidth, nameSize: TextUnit = RiffHome.shelfName, pick: Boolean = false) {
-    val extra=listOf(MenuAction("pin",if(pinned)"Unpin from speed dial"else"Pin to speed dial",RiffIcons.Add){dispatch(DesktopCommand.PinHomeCard(card,!pinned))})
+    val host=LocalDesktopHost.current
+    // Android CardPeek: a song's "Not interested" lives in its song menu; an album or playlist keeps it here, when
+    // YouTube Music gave the card its feedback token.
+    val extra=listOfNotNull(MenuAction("pin",if(pinned)"Unpin from speed dial"else"Pin to speed dial",RiffIcons.Add){dispatch(DesktopCommand.PinHomeCard(card,!pinned))},
+        card.notInterestedToken?.takeIf{card.videoId==null}?.let{token->MenuAction("not-interested","Not interested",RiffIcons.RemoveCircle){
+            dispatch(DesktopCommand.AccountWrite(AccountWriteAction.NotInterested(NotInterestedEntry(card.key(),card.title,card.subtitle,card.artworkUrl,song=false),
+                token,host?.snapshot?.accountToken)))}})
     RiffProviderCardContextMenu(card,extraActions=extra,owner=owner) {
         val action={if(card.videoId!=null)dispatch(DesktopCommand.PlayTrack(card.song(owner)))else card.browseId?.let{dispatch(DesktopCommand.BrowseProvider(it,accountScope=owner.takeIf{scope->scope.startsWith("account_")}))};Unit}
         // Owner, 21 November 2026 (Home markup, change 6): Quick picks as the phone's rows, artwork beside two lines.

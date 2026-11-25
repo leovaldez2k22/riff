@@ -124,6 +124,9 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private fun markNotInterested(action:AccountWriteAction.NotInterested){
         val entry=action.entry.copy(at=System.currentTimeMillis(),dislikedFor=null)
         host.notInterested.add(entry)
+        host.mutableState.value=host.snapshot.copy(notInterestedEntries=host.notInterested.entries())
+        // Android markNotInterested: a song is also skipped and taken out of the queue.
+        if(entry.song) host.dropTrack(entry.key)
         val expected=action.expected
         if(expected==null || host.snapshot.accountState !is AccountState.SignedIn) {
             host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(Result.success(NotInterestedSent.None),entry.song))
@@ -139,7 +142,8 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
                 if(sent.getOrNull()==NotInterestedSent.Disliked && current(captured)) {
                     host.notInterested.markDisliked(entry.key,captured.token.scope)
                 }
-                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(sent,entry.song)) }
+                host.enqueue{ if(host.snapshot.running) host.mutableState.value=host.snapshot.copy(notificationMessage=notInterestedNotice(sent,entry.song),
+                    notInterestedEntries=host.notInterested.entries()) }
             } catch(c:CancellationException){throw c}
             catch(e:Exception){
                 if(e is MusicSessionRefused && current(captured)) host.accountRuntime.checkSession(captured.token,forced=true)
@@ -152,6 +156,7 @@ internal class AccountWriteController(private val host:HostContext):AutoCloseabl
     private fun undoNotInterested(action:AccountWriteAction.UndoNotInterested){
         val existing=host.notInterested.entries().firstOrNull{it.key==action.key}
         host.notInterested.remove(action.key)
+        host.mutableState.value=host.snapshot.copy(notInterestedEntries=host.notInterested.entries())
         val scope=existing?.dislikedFor ?: run {
             host.mutableState.value=host.snapshot.copy(notificationMessage="Riff can suggest this again.")
             return

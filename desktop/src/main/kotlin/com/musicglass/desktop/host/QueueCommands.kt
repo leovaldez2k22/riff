@@ -154,6 +154,24 @@ internal class QueueCommands(private val host: HostContext) {
         commitQueue(list)
     }
 
+    /**
+     * Android PlaybackGateway.dropTrack: every occurrence of a song marked Not interested leaves the queue. When the one
+     * playing goes, the next survivor after it takes its place (the last one when none follows); an emptied queue stops.
+     */
+    fun dropTrack(videoId: String) { with(host) {
+        val entries = snapshot.queueEntries
+        val gone = entries.filter { it.song.accountVideoId() == videoId }.mapTo(HashSet()) { it.queueId }
+        if (gone.isEmpty()) return
+        gone.forEach(queueOrder::removed)
+        val list = entries.filterNot { it.queueId in gone }
+        val shown = snapshot.asPresented().currentEntryId
+        if (shown in gone || snapshot.currentEntryId in gone) {
+            val at = entries.indexOfFirst { it.queueId == shown }.coerceAtLeast(0)
+            val next = entries.drop(at + 1).firstOrNull { it.queueId !in gone } ?: list.lastOrNull()
+            commitQueue(list, next?.queueId, 0)
+        } else commitQueue(list)
+    } }
+
     private fun HostContext.remove(index: Int) {
         if (index !in snapshot.queueEntries.indices) return
         val list = snapshot.queueEntries.toMutableList()

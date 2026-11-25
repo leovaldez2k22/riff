@@ -101,7 +101,7 @@ internal fun HostContext.applyBackupDeviceRecords(records:List<BackupDeviceRecor
             }
         }
     }
-    if (hiddenImports.isNotEmpty()) notInterested.addAll(hiddenImports)
+    if (hiddenImports.isNotEmpty()) { notInterested.addAll(hiddenImports); mutableState.value = snapshot.copy(notInterestedEntries = notInterested.entries()) }
     val next=DesktopSettings.fromJson(JsonObject(fields)).copy(equalizer=eq,eqPreset=eq.preset,speedDialPins=pins)
     if(old.reducedMotion!=next.reducedMotion)handle(DesktopCommand.SetReducedMotion(next.reducedMotion))
     if(old.glassQuality!=next.glassQuality)handle(DesktopCommand.SetGlassQuality(next.glassQuality))

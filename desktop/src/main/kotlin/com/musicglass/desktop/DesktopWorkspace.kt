@@ -147,7 +147,8 @@ internal fun ColumnScope.DesktopWorkspace(host: DesktopHost, hostSnapshot: HostS
                         if(shownEntry.route in FULL_WIDTH_ROUTES)androidx.compose.ui.unit.Dp.Unspecified else resizedConstraints.mainContentMaxWidth,
                         top=if(bannerShown)RiffDesktop.zero else RiffDesktop.titleBarHeight) {
                         when (shownEntry.route) {
-                            WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed,hostSnapshot.homeMoods,hostSnapshot.homeMood,hostSnapshot.speedDialPins,hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
+                            WorkspaceRoute.Home -> HomeStage(HomeScreenState(hostSnapshot.homeFeed.withoutNotInterested(hostSnapshot.notInterestedEntries.mapTo(HashSet()){it.key}),hostSnapshot.homeMoods,hostSnapshot.homeMood,
+                                hostSnapshot.speedDialPins.withoutNotInterested(hostSnapshot.notInterestedEntries.mapTo(HashSet()){it.key}),hostSnapshot.moodFiltersEnabled,hostSnapshot.libraryTracks,hostSnapshot.homeFeedScope,hostSnapshot.encoreMixes,hostSnapshot.accountToken?.scope?:"guest",hostSnapshot.initialized,hostSnapshot.homeOffline,
                                 picksRefill=hostSnapshot.homePicksRefill,mixesRefill=hostSnapshot.homeMixesRefill,
                                 accountName=(hostSnapshot.accountState as? AccountState.SignedIn)?.profile?.name
                                     ?: (hostSnapshot.accountState as? AccountState.Expired)?.profile?.name,
