@@ -162,3 +162,28 @@ The owner reopened Android 11 (API 30) as a target and put it in 0.40.0. `minSdk
   - `HttpEngine` is never used below 31; there is a new test.
 
 PR lane `pr-20261125T131303Z`: `PASS_LOCAL`, all nine gates on both editions. Unsigned release APKs: Riff 10,751,084 bytes, Riff+ 134,934,370 bytes. Emulator lanes on API 30, 31, 33 and 36 come next. Nothing has run on Android 11 yet.
+
+### Emulator lanes (26 November 2026)
+
+The emulator lane (Riff edition, network off during install) passes on all four levels:
+
+| Level | Tests | Evidence (`artifacts/quality/lanes/`) |
+|---|---|---|
+| Android 11 (API 30) | 66/66 | `emulator-riff-api30-20261126T0122` |
+| Android 12 (API 31) | 72/72 | `emulator-riff-api31-20261126T0133` |
+| Android 13 (API 33) | 72/72 | `emulator-riff-api33-20261126T0211` |
+| Android 16 (API 36) | 73/73 | `emulator-riff-api36-20261126T0149` |
+
+The first runs failed the same ten tests on every level, Android 12 and up included. None was an Android 11 defect; four device tests were older than 0.40.0's changes and are updated:
+
+- The fake players in `PlayerFixesDeviceTest` and `OwnerFeaturesDeviceTest` now answer `bufferedMs` (the seek bar's loaded part, from the cache work).
+- `EditionJourneysDeviceTest` opens the blend picker on the Playback page (Phase S moved it from Sound).
+- `CrossfadeFixtureDeviceTest`: since Automix 4.2 the blend's clock also covers the deck handover, up to `DECK_HANDOVER_MS` (3 s) before the blend, so the declared length may exceed the setting by that much. Since 3.1 the equal-power curve is drawn by each player's lane in the audio processors and the blend loop writes no volume, so the test now checks that the player's own level holds (the curve stays covered by `BlendLanesTest` and `CrossfadeDeviceTest`).
+
+Emulator state, not the app:
+
+- The API 36 AVD carried a display override (320 x 640 at 160 dpi), which put the speed dial in two columns and failed the pins test; it is reset. Screenshots left there by an older install could not be overwritten (EACCES); the debug app's external files are cleared before each run.
+- On API 33 the lane stopped twice in `PlayerFixesDeviceTest` with no result, both times on an emulator that had just booted; the class passed alone (4/4) and the full lane passed on the same emulator a few minutes later.
+- API 30's `SeekTimingDeviceTest` passed this time; in the two earlier runs it was over its limit (median ready 504 to 598 ms against 500 ms), as on 8 November. The emulator draws in software; there is no Android 11 phone to measure on.
+
+Not covered by the emulator: Cast (no Play services Cast on the image), Bluetooth call detection, and Riff+ (the lanes ran the Riff edition).

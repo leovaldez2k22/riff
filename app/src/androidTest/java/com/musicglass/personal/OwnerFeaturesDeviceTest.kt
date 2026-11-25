@@ -45,6 +45,7 @@ class OwnerFeaturesDeviceTest {
                 "getState" -> state
                 "getPositionMs", "currentPositionMs" -> positionMs
                 "hasProviderItems" -> false
+                "getBufferedMs" -> 0L
                 "equals" -> self === args[0]; "hashCode" -> System.identityHashCode(self); "toString" -> "fixture gateway"
                 else -> null
             }
