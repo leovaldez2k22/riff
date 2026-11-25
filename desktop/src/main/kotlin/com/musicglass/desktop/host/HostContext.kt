@@ -75,6 +75,12 @@ internal class HostContext(
      * Reset with [lastEpoch] when a worker starts, since its numbering starts again.
      */
     private var playbackEventFloor=-1L
+    /**
+     * The bridge connection [playbackEventFloor] belongs to. A restarted worker numbers its events from zero again, and
+     * not every restart path resets the floor (or resets it before an answer from the old worker lands), so the floor
+     * only applies while that connection is still the current one.
+     */
+    private var playbackEventFloorConnection=-1L
     private var outputAuthority:AccountToken?=null
     private fun updateOutputAuthority(){if(outputAuthority!=accounts.token.value){outputResume.reset();outputAuthority=accounts.token.value}}
     internal fun outputWatchCommand(value:HostSnapshot=snapshot)=AudioCommand.WatchOutput(audioBridge.nextId(),outputWatchGeneration.get(),value.resumeOutput||value.pauseOnMute)
@@ -610,7 +616,7 @@ internal class HostContext(
             }
         } } }
         scope.launch { audioBridge.playbackState.collect { event -> if(event!=null) enqueue {
-            if(event.timelineEpoch>=lastEpoch && event.sequenceNumber>playbackEventFloor && snapshot.running) {
+            if(event.timelineEpoch>=lastEpoch && (event.sequenceNumber>playbackEventFloor||playbackEventFloorConnection!=audioBridge.liveGeneration) && snapshot.running) {
                 val buffering=audioBridge.bufferingState.value?.let{it.timelineEpoch>=lastEpoch && it.isBuffering}?:false
                 // A select in flight, or one applied whose Play is not yet sent, carries its own play intent.
                 val startPending=playRequestPending||selectAwaitingStart||selectIntent.get()!=null
@@ -1440,7 +1446,10 @@ internal class HostContext(
     /** Actor. Takes the engine's answer to a play or pause; [owner] is [positionOwner] when it was sent (null: current). */
     internal fun applyPlaybackResult(result:AudioResult,fallback:Boolean,owner:Long?=null) {
         val details=result.details?.let{Json.parseToJsonElement(it).jsonObject}
-        details?.get("eventSequence")?.jsonPrimitive?.longOrNull?.let{playbackEventFloor=maxOf(playbackEventFloor,it)}
+        details?.get("eventSequence")?.jsonPrimitive?.longOrNull?.let{sequence->
+            if(result.connection>playbackEventFloorConnection){playbackEventFloorConnection=result.connection;playbackEventFloor=sequence}
+            else if(result.connection==playbackEventFloorConnection)playbackEventFloor=maxOf(playbackEventFloor,sequence)
+        }
         if(owner!=null&&owner!=positionOwner.get()){
             mutableState.value=snapshot.copy(isPlaying=details?.get("isPlaying")?.jsonPrimitive?.boolean?:fallback)
             return

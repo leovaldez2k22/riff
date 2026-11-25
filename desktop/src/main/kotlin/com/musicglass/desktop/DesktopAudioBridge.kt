@@ -155,7 +155,7 @@ internal class DesktopAudioBridge(
     fun sendCommand(command: AudioCommand, timeoutSeconds: Long? = null): AudioResult = try {
         onCommand(command)
         ensureWorker()
-        local?.let { return afterCommand(command,it.execute(command)) }
+        local?.let { val on=connectionGeneration; return afterCommand(command,it.execute(command).copy(connection=on)) }
         if (command is AudioCommand.Handshake || command is AudioCommand.Shutdown)
             return afterCommand(command, checkNotNull(exchange(command, timeoutSeconds, needsHandshake = false)))
         // Owner, 21 November 2026 ("Handshake required"): the host restarts the worker from more than one thread (the
@@ -205,7 +205,7 @@ internal class DesktopAudioBridge(
                 throw e
             }
             if (command is AudioCommand.Handshake && result.success) handshakeGeneration = sentOn
-            return result
+            return result.copy(connection = sentOn)
         } finally { pending.remove(command.requestId); pendingOn.remove(command.requestId) }
     }
 
