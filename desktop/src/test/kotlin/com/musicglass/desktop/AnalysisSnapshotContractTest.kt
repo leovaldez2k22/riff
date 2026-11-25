@@ -58,6 +58,7 @@ class AnalysisSnapshotContractTest {
             val tail=try{
                 assertNull(source.cachedTailSnapshot());assertEquals(1,requests.get())
                 source.readAt(3L*262144,ByteArray(1),0,1);assertEquals(2,requests.get())
+                source.readAt(262143,ByteArray(1),0,1) // block 0 may still be arriving (startup plan Phase 4)
                 assertFalse(source.cachedEncodedSnapshot(File(root,"full.media")))
                 val snapshot=assertNotNull(source.cachedTailSnapshot());assertEquals(27000,snapshot.tailWindowMs)
                 val data=ByteArray(64)
