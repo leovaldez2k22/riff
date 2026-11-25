@@ -69,7 +69,7 @@ internal class WindowsChrome(
             if(msg==WM_APPCOMMAND && onAppCommand(((Pointer.nativeValue(lp) ushr 16) and 0xfff).toInt()))return Pointer.createConstant(1)
             val hit=Pointer.nativeValue(wp).toInt()
             if(msg==0x210 && hit and 0xffff==1) javax.swing.SwingUtilities.invokeLater { refreshChildren() }
-            // On a custom WM_NCCALCSIZE=0 frame, HTMAXBUTTON hover still lets Windows 11 show Snap Layouts, while
+            // On a custom WM_NCCALCSIZE=0 frame, HTMAXBUTTON hover still lets Windows 11 show Snap Layouts (Windows 10 has none), while
             // button down/up must toggle maximize/restore directly instead of letting DefWindowProcW swallow clicks.
             if(hit==9) {
                 if(msg==0xA0) return api.DefWindowProcW(hwnd,msg,wp,lp)

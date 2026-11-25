@@ -88,6 +88,7 @@ The work stops at each of these and asks. The recommendation is what the plan as
 | D37 | Focus when the window opens (question 7) | Task 13.15 | **Owner, 23 November 2026:** the first sidebar entry takes focus |
 | D38 | NVDA journey (question 8, Task 11.6) | Task 11.6 | **Owner, 23 November 2026:** later, and only if the owner chooses to run it. It no longer blocks the release; the automated semantics, keyboard and motion audits stay |
 | D39 | Touch remote, Wi-Fi plan item 34 | Task 14.12 | **Owner, 23 November 2026:** built into 0.40.0, inactive. The messages are in `:riff-sync` protocol 1 (`SyncQueue.kt`, `fa7ddfee`); the desktop builds its side behind a switch that is off and not shown; the phone's screen waits. Plan: `docs/touch-remote-plan-2026-11-23.md` |
+| D40 | Supported Windows versions | Tasks 11.1–11.9 | **Owner, 25 November 2026:** Windows 10 is supported, not only Windows 11. Floor: Windows 10 22H2 (build 19045), x64; the update manifest's `minWindowsBuild` floor is 19045 and About says "Windows 10 (22H2) or 11, x64". Rounded corners and Snap Layouts are Windows 11 only and skipped silently. The clean-machine install runs on both (`docs/desktop/release-checklist.md`); with no Windows 10 machine here, it waits for the owner or ships untested. NVDA (D38) ships untested: the owner will not run it |
 
 ---
 
@@ -1268,7 +1269,7 @@ Final automated receipts: desktop lane `desktop-20261108T064332Z` PASS_LOCAL (68
   - **Goal:** The app stops calling itself a feasibility build.
   - **Files to Create / Modify / Delete:** Modify `$D/Main.kt:168`, `$D/WorkspaceStages.kt:943-945`, `$D/DesktopBuildIdentity.kt`.
   - **Key Classes, Interfaces & Signatures:** `DesktopBuildIdentity.displayName`.
-  - **Implementation Details:** Title and About read one value. Package name itself waits for D11, at Task 11.1. Say "Windows 11 x64" only as a fact on the About page.
+  - **Implementation Details:** Title and About read one value. Package name itself waits for D11, at Task 11.1. Say "Windows 11 x64" only as a fact on the About page (now "Windows 10 (22H2) or 11, x64", D40).
   - **Verification Step:** A grep test finds no "Milestone", "Feasibility" or "Preview" in main.
   - **Implementation / evidence, 8 November 2026:** Title and About share DesktopBuildIdentity.displayName (Riff); About has the Windows 11 x64 platform fact. Feasibility identity strings are gone. Encore milestones and Compose onPreviewKeyEvent are legitimate grep matches, not branding. Package/install/update identity remains deferred to D11/Phase 11.
 

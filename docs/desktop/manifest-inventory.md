@@ -10,7 +10,7 @@ Updated 2 November 2026 for UPDATE-05. Current protocol: [update trust contract 
 |---|---|
 | Application | Riff Desktop Preview |
 | Declared desktop version | 0.1.0, preserved; riffDesktopVersion in desktop/build.gradle.kts generates both packageVersion and META-INF/riff-desktop.properties |
-| Supported initial target | Windows 11 x64; update schema minimum build 22000, actual release compatibility configured explicitly |
+| Supported initial target | Windows 10 (22H2, build 19045) or 11, x64 (owner, 25 November 2026); update schema minimum build 19045, actual release compatibility configured explicitly |
 | Executable | Riff Desktop Preview.exe |
 | Runtime | Bundled JDK 21; includes jdk.accessibility, jdk.crypto.ec and desktop runtime dependencies |
 | Graphics / native interop | Skiko / Skia; JNA 5.19.1 |
@@ -39,7 +39,7 @@ Decoded schema-v1 payload example below is **not an envelope or an update offer*
   "publishedAt": 1793577600,
   "expiresAt": 1794182400,
   "target": "windows-x64",
-  "minWindowsBuild": 22000,
+  "minWindowsBuild": 19045,
   "minInstalledVersion": "0.1.0",
   "workerProtocolMajor": 1,
   "databaseSchemaVersion": 1,

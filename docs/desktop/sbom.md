@@ -3,7 +3,7 @@
 ## Release Metadata
 - **Package Name**: Riff (D11; installed as `Riff.exe`, Start menu group "Riff", per-user)
 - **Version**: 0.40.0 (D19, the same as the phone; the generated runtime identity matches the native package)
-- **Target OS**: Windows 11 x64 initially
+- **Target OS**: Windows 10 (22H2, build 19045) or 11, x64 (owner, 25 November 2026)
 - **Generated**: November 2026
 - **Architecture**: Modular Compose Multiplatform JVM with isolated Audio Worker runtime
 
@@ -188,7 +188,7 @@ No new artifact, native change, runtime library or network host. Existing SQLite
 Task 11.3, 20 November 2026: written from `artifacts/desktop/phase1/package-audit.json`, which
 `scripts/desktop/audit-phase1-package.py` produces from the packaged image. It lists every native library and jar
 the image runs, with its SHA-256. The audit also checks each native library's imports: every one is a DLL shipped
-beside it or part of Windows 11 itself (Win32 or the Universal C Runtime API sets), so no compiler runtime or
+beside it or part of Windows itself, 10 (22H2) and 11 alike (Win32 or the Universal C Runtime API sets), so no compiler runtime or
 developer tool is needed on the user's machine. Run the script after any dependency change and paste its output here.
 
 Worker protocol: `riff-audio/2.25`.

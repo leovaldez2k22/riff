@@ -29,7 +29,10 @@ PLAN.md Task 11.9. Drafted 20 November 2026 (overnight). Claude does not publish
 - [ ] Update host(s) for the allow-list, and the update-manifest signing key (kept off this laptop's repo).
 - [ ] Revocation policy for installs: `Online` is the default.
 
-## Clean-VM install (Windows 11 x64)
+## Clean-VM install (Windows 10 22H2 x64 and Windows 11 x64)
+
+Run the list on both. Windows 10 (owner, 25 November 2026) needs a Windows 10 22H2 machine or VM; this laptop runs Windows 11 and has no Hyper-V or Sandbox. On Windows 10 also check: square window corners and no Snap Layouts (expected), media keys and the lock-screen media card (SMTC), sign-in with and without the WebView2 runtime, and Wi-Fi sync discovery (DNS-SD).
+
 
 - [ ] Install the MSI as a standard user; no admin prompt beyond what MSI requires.
 - [ ] Profile with a non-ASCII user name: data lands in `%LOCALAPPDATA%\Riff\stable\`.

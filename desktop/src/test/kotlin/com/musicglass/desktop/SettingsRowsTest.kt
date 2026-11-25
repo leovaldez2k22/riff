@@ -59,7 +59,7 @@ class SettingsRowsTest {
         val version=checkNotNull(DesktopBuildIdentity.version()){"the build's version resource"}
         val text=r.scene.renderedText()
         // Overnight wireframe, 22 November 2026: the name and version lead the Riff card, the platform under them.
-        assertTrue("${DesktopBuildIdentity.displayName} $version" in text&&"Windows 11 x64" in text,"the version and the platform: $text")
+        assertTrue("${DesktopBuildIdentity.displayName} $version" in text&&DesktopBuildIdentity.platformName in text,"the version and the platform: $text")
     }
 
     /** Owner, 19 November 2026: no cache-size slider; Task 13.7 (M1, 23 Nov) removed explanatory paragraphs. */

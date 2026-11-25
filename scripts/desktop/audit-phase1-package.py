@@ -50,8 +50,8 @@ for path in (app/'native').glob('*.dll'):
 required={'riff_audio.dll','riff_windows.dll','riff_webview.dll','WebView2Loader.dll',
           'avcodec-62.dll','avformat-62.dll','avutil-60.dll','swresample-6.dll'}
 assert set(report['native'])==required,f"native set changed: {sorted(set(report['native'])^required)}"
-# Runtime needs on a machine with no developer tools: each import is a DLL shipped beside it or one every Windows 11
-# x64 install has. A compiler runtime (MSVC, MinGW) would need a redistributable the installer does not carry.
+# Runtime needs on a machine with no developer tools: each import is a DLL shipped beside it or one every Windows 10
+# (22H2) and 11 x64 install has. A compiler runtime (MSVC, MinGW) would need a redistributable the installer does not carry.
 system=re.compile(r'^(api-ms-win-.*|ext-ms-win-.*|kernel32|kernelbase|user32|gdi32|advapi32|ole32|oleaut32|shell32|shlwapi|'
                   r'ws2_32|bcrypt|crypt32|secur32|winmm|mfplat|mf|mfreadwrite|mfuuid|avrt|propsys|combase|ntdll|dwmapi|'
                   r'uxtheme|version|ucrtbase|msvcrt|winhttp|iphlpapi|ncrypt|userenv|powrprof|dnsapi|windowscodecs|'
