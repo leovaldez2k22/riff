@@ -189,6 +189,8 @@ internal class HostContext(
     internal var lyricsJob:kotlinx.coroutines.Job?=null
     val artworkRepository get()=library?.artwork
     val accounts=AccountSessionCoordinator()
+    /** SongLinks.kt: a song's album and artist ids from YouTube Music; tests replace it by reflection. */
+    internal var songLinkLookup:suspend (String,String)->Pair<String?,String?> = {id,artist->publicCatalogProvider.value.songLinks(id,artist)}
     internal val publicCatalogProvider=lazy{DesktopProvider(File(directory,"provider"),policy={DesktopStreamingPolicy.from(snapshot)})}
     internal val authentication by lazy{DesktopAuthenticationCoordinator(directory,accounts)}
     internal val accountRuntime=accountRuntimeFactory?.invoke(directory,accounts,scope)?:DesktopAccountRuntime(directory,accounts,scope)

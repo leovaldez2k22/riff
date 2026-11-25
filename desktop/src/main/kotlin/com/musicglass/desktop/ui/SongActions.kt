@@ -67,8 +67,8 @@ internal fun songActions(song:SongItem,context:ActionContext):List<MenuAction> =
     if(!song.isEpisode&&!song.isLive&&(context.downloaded||song.sourcePath!=null)){
         add(MenuAction("sounds-like","Sounds like this",RiffIcons.GraphicEq){context.dispatch(DesktopCommand.SoundsLikeThis(song))})
     }
-    if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenAlbumDetail(song.albumId?:"album:${song.album}:${song.artist}"))})
-    if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenArtistDetail(song.artistId?:"artist:${song.artist}"))})
+    if(song.album.isNotBlank())add(MenuAction("album","View album",RiffIcons.Library){context.dispatch(DesktopCommand.OpenSongAlbum(song))})
+    if(song.artist.isNotBlank())add(MenuAction("artist","View artist",RiffIcons.Podcasts){context.dispatch(DesktopCommand.OpenSongArtist(song))})
     if(song.title.isNotBlank() && song.artist.isNotBlank())add(MenuAction("background","About this song",RiffIcons.Open){context.dispatch(DesktopCommand.OpenSongBackground(song))})
     addAll(songLinkActions(song,context.copyText))
     val ytId = song.accountVideoId()

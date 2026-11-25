@@ -108,6 +108,8 @@ internal class ShellCommands(private val host: HostContext) {
                 DesktopCommand.NavigateForward -> if (navigation.forward()) publishNavigation(loadContent = true)
                 is DesktopCommand.OpenAlbumDetail -> if(command.albumId.startsWith("MPRE")||command.albumId.startsWith("VL"))handle(DesktopCommand.BrowseProvider(command.albumId))else navigate(WorkspaceRoute.AlbumDetail, RouteArgs(albumId = command.albumId))
                 is DesktopCommand.OpenArtistDetail -> if(command.artistId.startsWith("UC"))handle(DesktopCommand.BrowseProvider(command.artistId))else navigate(WorkspaceRoute.ArtistDetail, RouteArgs(artistId = command.artistId))
+                is DesktopCommand.OpenSongAlbum -> openSongLink(command.song, album = true)
+                is DesktopCommand.OpenSongArtist -> openSongLink(command.song, album = false)
                 is DesktopCommand.OpenPlaylistDetail -> navigate(WorkspaceRoute.PlaylistDetail, RouteArgs(playlistId = command.playlistId))
                 DesktopCommand.OpenFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = true)
                 DesktopCommand.CloseFocusedPlayer -> mutableState.value = snapshot.copy(playerOpen = false, projectedLyricsPeerId = null)
