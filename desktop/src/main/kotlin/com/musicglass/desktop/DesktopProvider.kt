@@ -245,12 +245,13 @@ internal class DesktopProvider(
     }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
         val selectedQuality=quality(download)
+        val directory = File(DesktopPaths.root, "audio-cache")
+        val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
+        if(!download)openFromDisk(videoId,selectedQuality,directory,scopeTag)?.let{return it}
         val started=System.nanoTime()
         val stream=resolveAtQuality(videoId,selectedQuality,download)
         val resolved=System.nanoTime()
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
-        val directory = File(DesktopPaths.root, "audio-cache")
-        val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
         return (stream.sabrBootstrap?.let { bootstrap ->
             GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
                 val renewed=resolveAtQuality(videoId,selectedQuality,download)
@@ -266,7 +267,44 @@ internal class DesktopProvider(
             val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality,download)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
-        })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb);it.startupTiming=StartupTiming("network",elapsedMs(started,resolved),elapsedMs(resolved))}
+        })).also{
+            it.loudnessDb=validLoudnessDb(stream.loudnessDb);it.startupTiming=StartupTiming("network",elapsedMs(started,resolved),elapsedMs(resolved))
+            val key=representation(stream,selectedQuality)
+            val length=stream.contentLengthBytes
+            if(!download&&it is HttpRangeByteSource&&key!=null&&length!=null&&key.matches(DesktopCachedStreamEntry.KEY)&&length in 1..134_217_728L)
+                streamIndex(directory).put(scopeTag,videoId,selectedQuality.name,DesktopCachedStreamEntry(key,length,duration.coerceAtLeast(0),it.loudnessDb))
+        }
+    }
+    private fun streamIndex(directory:File)=DesktopCachedStreamIndex.at(File(directory,"stream-index-v1.tsv"))
+    /**
+     * Startup speed plan Phase 3 (25 November 2026): a song whose first verified block is on disk opens from disk, before
+     * any network lookup (offline too, when the whole song is there). The address is asked for only when a block is
+     * missing, and must name the same representation; anything else drops the index entry and the song is looked up.
+     */
+    private fun openFromDisk(videoId:String,quality:AudioQuality,directory:File,scopeTag:String):CachedByteSource? {
+        val index=streamIndex(directory)
+        val entry=index.get(scopeTag,videoId,quality.name)?:return null
+        val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
+        if(!File(folder,"0.block").isFile){index.remove(scopeTag,videoId,quality.name);return null}
+        val whole=(0..(entry.contentLength-1)/262144).all{File(folder,"$it.block").isFile}
+        val started=System.nanoTime()
+        return try{
+            HttpRangeByteSource(null,emptyMap(),directory,entry.durationMs,representationKey=entry.representationKey,cacheBudgetBytes={policy().checked().cacheSizeBytes},
+                cacheKeepFreeBytes=CACHE_KEEP_FREE_BYTES,loadWholeSong=true,
+                aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
+                entryTag=CacheEntryTag(scopeTag,videoId,quality.name),
+                refreshLease={
+                    val renewed=runBlocking{resolveAtQuality(videoId,quality,false)}
+                    check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
+                    val representation=representation(renewed,quality)
+                    if(representation!=entry.representationKey)index.remove(scopeTag,videoId,quality.name)
+                    MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation)
+                }).also{source->
+                if(source.length()!=entry.contentLength){source.close();throw java.io.IOException("Cached representation size changed")}
+                source.loudnessDb=entry.loudnessDb
+                source.startupTiming=StartupTiming(if(whole)"cache_whole" else "cache_start",0,elapsedMs(started))
+            }
+        }catch(c:CancellationException){throw c}catch(_:Exception){index.remove(scopeTag,videoId,quality.name);null}
     }
     internal fun representation(stream:ExtractedStream,quality:AudioQuality):String? {
         val uri=java.net.URI(stream.audioUrl)

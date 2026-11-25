@@ -53,7 +53,8 @@ internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
  * means the whole song.
  */
 internal class HttpRangeByteSource(
-    @Volatile private var url: URI, @Volatile private var headers: Map<String, String>, directory: File,
+    /** Null for a song opened from disk (startup plan Phase 3): [address] asks [refreshLease] when it first needs the network. */
+    @Volatile private var url: URI?, @Volatile private var headers: Map<String, String>, directory: File,
     durationMs: Long = 0,
     private val requestBudget: Duration = Duration.ofSeconds(25),
     private val client: HttpClient = DesktopMediaHttp.client,
@@ -92,7 +93,8 @@ internal class HttpRangeByteSource(
     var networkBytes = 0L; private set
     var cacheHits = 0L; private set
     init {
-        require(url.scheme in setOf("http", "https") && url.host != null && url.userInfo == null)
+        url?.let { require(it.scheme in setOf("http", "https") && it.host != null && it.userInfo == null) }
+            ?: require(refreshLease != null && representationKey != null) { "A source opened from disk needs a lease and a representation" }
         check(directory.mkdirs() || directory.isDirectory)
         file = File.createTempFile("riff-range-", ".media", AudioScratch.directory(directory))
         channel = FileChannel.open(file.toPath(), READ, WRITE)
@@ -112,12 +114,29 @@ internal class HttpRangeByteSource(
         complete+=block;cacheHits++
         return true
     }
+    private val leaseGuard = Any()
+    /**
+     * The media address. A song opened from disk has none until its first network read: the lease is asked for then,
+     * once, and must name the same representation as the blocks on disk.
+     */
+    private fun address(): URI {
+        url?.let { return it }
+        synchronized(leaseGuard) {
+            url?.let { return it }
+            check(!closed) { "Media source closed" }
+            val fresh = checkNotNull(refreshLease).invoke()
+            if (fresh.representation != representationKey) throw IOException("Media representation changed; reopen at content time")
+            require(fresh.url.scheme == "https" || (fresh.url.host in setOf("127.0.0.1", "localhost") && fresh.url.scheme == "http"))
+            headers = fresh.headers; url = fresh.url
+            return fresh.url
+        }
+    }
     /** One block's request, made with the current address; [background] lets [close] cancel it. */
     private fun request(block: Long, background: Boolean = false): HttpResponse<ByteArray> {
         val start = block * 262144L
         val known = size
         val end = if (known >= 0) minOf(start + 262143, known - 1) else start + 262143
-        val request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
+        val request = HttpRequest.newBuilder(address()).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
         validator?.let { request.header("If-Range", it) }
         headers.filterKeys { it.lowercase() !in setOf("range", "accept-encoding", "if-range", "host", "content-length") }.forEach { (k,v) -> request.header(k,v) }
         val handler=HttpResponse.BodyHandler<ByteArray> { info ->
