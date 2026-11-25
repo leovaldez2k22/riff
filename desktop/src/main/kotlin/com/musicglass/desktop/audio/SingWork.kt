@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 internal class SingInput(val file:File,private val release:()->Unit={}):AutoCloseable{override fun close()=release()}
 internal data class SingJob(val key:String,val progress:Float?=null,val running:Boolean=true,val failure:String?=null,val generation:Long=0)
 /** One preparation at a time, even when a cancelled native inference is still unwinding. */
-internal class DesktopSingWork(private val storeFor:(String)->SingStore,private val openModel:()->SingInference,private val decoder:PcmDecoderFactory=PcmDecoderFactory{FfmpegPcmDecoder(it)}):AutoCloseable {
+internal class DesktopSingWork(private val storeFor:(String)->SingStore,private val openModel:()->SingInference,private val decoder:PcmDecoderFactory=PcmDecoderFactory{FfmpegPcmDecoder(it)},
+    /** Lowest by default, so preparation never competes with playback (host tests raise it; 25 November 2026). */
+    priority:Int=Thread.MIN_PRIORITY):AutoCloseable {
     constructor(store:SingStore,openModel:()->SingInference,decoder:PcmDecoderFactory=PcmDecoderFactory{FfmpegPcmDecoder(it)}):this({store},openModel,decoder)
-    private val worker=Executors.newSingleThreadExecutor{r->Thread(r,"RiffSingPreparation").apply{isDaemon=true;priority=Thread.MIN_PRIORITY}}
+    private val worker=Executors.newSingleThreadExecutor{r->Thread(r,"RiffSingPreparation").apply{isDaemon=true;this.priority=priority}}
     private val mutable=MutableStateFlow<SingJob?>(null)
     val state:StateFlow<SingJob?> = mutable
     private var job:Future<*>?=null

@@ -10,14 +10,18 @@ import kotlin.test.*
 
 class SingHostTest {
  @get:Rule val folder=TemporaryFolder()
- private fun waitFor(condition:()->Boolean){val until=System.nanoTime()+8_000_000_000L;while(!condition()){check(System.nanoTime()<until){"Sing host did not settle"};Thread.sleep(5)}}
+ @Volatile private var lastHost:DesktopHost?=null
+ /** Liveness bounds, not speed checks: 25 November 2026, 8 s and 5 s ran out on a loaded lane machine. */
+ private fun waitFor(condition:()->Boolean){val until=System.nanoTime()+30_000_000_000L;while(!condition()){check(System.nanoTime()<until){"Sing host did not settle: ${lastHost?.snapshot?.sing}"};Thread.sleep(5)}}
  private fun host(directory:File,source:(SongItem)->SingInput?,model:()->SingInference={object:SingInference{override fun mask(magnitudes:FloatArray)=FloatArray(magnitudes.size){1f};override fun close(){}}},selected:SongItem?=null):DesktopHost{
   val song=selected?:FixtureTracks.all.first().copy(id="youtube:sing0000001",sourcePath="youtube:sing0000001",scope="guest",durationMs=5000)
   val bridge=DesktopAudioBridge(runtimeFactory={emit->DesktopAudioRuntime(emit,{TestPcmOutput()},singFixtureDecoder(),analysisDirectory=File(directory,"automix"),routeMonitorFactory=OutputRouteMonitorFactory{_,_,_,_->AutoCloseable{}})})
   return DesktopHost(bridge,directory,java.util.concurrent.Executor{it.run()},HostSnapshot(currentTrack=song,currentEntryId="entry",queueEntries=listOf(QueueEntry("entry",song))),describeSource={key,_->DurableAudioSource.Provider(key)},audioExecutor=java.util.concurrent.Executor{it.run()},enableDataLayer=false,lyricsLookup=LocalOnlyTestLyricsLookup,singModelFactory={model()},singDecoder=PcmDecoderFactory{object:PcmDecoder{
    override val durationMs=1000L;var at=0
    override fun read(target:FloatArray,frames:Int):Int{val n=minOf(frames,48000-at);repeat(n*2){target[it]=.1f};at+=n;return n};override fun seek(frame:Long):Long{at=frame.toInt();return frame};override fun close(){}
-  }},singSource=source,singPollMs=20)
+  }},singSource=source,singPollMs=20,
+   // The controller's rules are tested here, not scheduling: at the lowest priority a loaded machine starved the job.
+   singWorkPriority=Thread.NORM_PRIORITY).also{lastHost=it}
  }
  @Test fun actualHostPreparesReadyCacheAppliesPolicyAndClearsAllVisibleOwners(){
   val directory=folder.newFolder();val source=folder.newFile().apply{writeText("complete-fake-encoded-song")};val active=AtomicInteger()
@@ -59,7 +63,7 @@ class SingHostTest {
  @Test fun closingDuringSourceAcquisitionDropsTheLateResultAndReleasesItsLease(){
   val entered=CountDownLatch(1);val release=CountDownLatch(1);val released=CountDownLatch(1);val source=folder.newFile().apply{writeText("fake")}
   host(folder.newFolder(),{entered.countDown();release.await();SingInput(source){released.countDown()}}).use{h->
-   try{h.dispatch(DesktopCommand.OpenSing);assertTrue(entered.await(5,TimeUnit.SECONDS));h.dispatch(DesktopCommand.Sing(SingPanelAction.Close));release.countDown();assertTrue(released.await(5,TimeUnit.SECONDS));assertFalse(h.snapshot.sing.open)}finally{release.countDown()}
+   try{h.dispatch(DesktopCommand.OpenSing);assertTrue(entered.await(30,TimeUnit.SECONDS),"the model was not reached: ${lastHost?.snapshot?.sing}");h.dispatch(DesktopCommand.Sing(SingPanelAction.Close));release.countDown();assertTrue(released.await(30,TimeUnit.SECONDS));assertFalse(h.snapshot.sing.open)}finally{release.countDown()}
   }
  }
  @Test fun queuedPreparationCancellationReleasesItsAlreadyAcquiredInput(){
@@ -69,7 +73,7 @@ class SingHostTest {
    override fun close(){}
   }}).use{h->
    try{
-    h.dispatch(DesktopCommand.OpenSing);waitFor{h.snapshot.sing.status==SingSongStatus.CanPrepare};h.dispatch(DesktopCommand.Sing(SingPanelAction.Prepare));assertTrue(entered.await(5,TimeUnit.SECONDS))
+    h.dispatch(DesktopCommand.OpenSing);waitFor{h.snapshot.sing.status==SingSongStatus.CanPrepare};h.dispatch(DesktopCommand.Sing(SingPanelAction.Prepare));assertTrue(entered.await(30,TimeUnit.SECONDS),"the model was not reached: ${lastHost?.snapshot?.sing}")
     h.dispatch(DesktopCommand.Sing(SingPanelAction.Stop));waitFor{h.snapshot.sing.status==SingSongStatus.CanPrepare&&active.get()>=2};h.dispatch(DesktopCommand.Sing(SingPanelAction.Prepare))
     h.dispatch(DesktopCommand.Sing(SingPanelAction.Stop));h.dispatch(DesktopCommand.Sing(SingPanelAction.Close));waitFor{active.get()==1}
     release.countDown();waitFor{active.get()==0}
@@ -79,8 +83,8 @@ class SingHostTest {
  @Test fun ownerChangeCancelsPreparationAndRejectsOldPanelActions(){
   val entered=CountDownLatch(1);val source=folder.newFile().apply{writeText("fake")};val closed=CountDownLatch(1)
   host(folder.newFolder(),{SingInput(source)}, {object:SingInference{override fun mask(magnitudes:FloatArray):FloatArray{entered.countDown();try{CountDownLatch(1).await()}catch(_:InterruptedException){};return FloatArray(magnitudes.size){1f}};override fun close(){closed.countDown()}}}).use{h->
-   val old=h.accounts.token.value;h.dispatch(DesktopCommand.OpenSing);waitFor{h.snapshot.sing.status==SingSongStatus.CanPrepare};val key=h.snapshot.sing.key;h.dispatch(DesktopCommand.Sing(SingPanelAction.Prepare));assertTrue(entered.await(5,TimeUnit.SECONDS))
-   runBlocking{h.accounts.transitionVerified("UC"+"A".repeat(22))};waitFor{!h.snapshot.sing.open};assertTrue(closed.await(5,TimeUnit.SECONDS))
+   val old=h.accounts.token.value;h.dispatch(DesktopCommand.OpenSing);waitFor{h.snapshot.sing.status==SingSongStatus.CanPrepare};val key=h.snapshot.sing.key;h.dispatch(DesktopCommand.Sing(SingPanelAction.Prepare));assertTrue(entered.await(30,TimeUnit.SECONDS),"the model was not reached: ${lastHost?.snapshot?.sing}")
+   runBlocking{h.accounts.transitionVerified("UC"+"A".repeat(22))};waitFor{!h.snapshot.sing.open};assertTrue(closed.await(30,TimeUnit.SECONDS))
    h.dispatch(DesktopCommand.Sing(SingPanelAction.Enabled(true),old,key));assertFalse(h.snapshot.singEnabled)
   }
  }

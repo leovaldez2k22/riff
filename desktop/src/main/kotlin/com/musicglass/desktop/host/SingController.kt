@@ -6,12 +6,12 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 /** Actor-owned panel/authority; all model/file/pipe work runs off that actor. */
-internal class SingController(private val host:HostContext,modelFactory:((File)->SingInference)?,decoder:PcmDecoderFactory?,private val sourceOverride:((SongItem)->SingInput?)?,private val pollMs:Long){
+internal class SingController(private val host:HostContext,modelFactory:((File)->SingInference)?,decoder:PcmDecoderFactory?,private val sourceOverride:((SongItem)->SingInput?)?,private val pollMs:Long,workPriority:Int=Thread.MIN_PRIORITY){
     private val root=File(host.directory,"sing")
     private val staging=File(root,"staging")
     private val stores=File(root,"instrumentals")
     private val modelAvailable=modelFactory!=null||SingModel::class.java.getResource("/sing/spleeter-2stems.onnx")!=null
-    private val work=DesktopSingWork({ref->singStoreFor(stores,ref)}, {modelFactory?.invoke(File(root,"model"))?:SingModel(bundledSingModel(File(root,"model")))},decoder?:PcmDecoderFactory{FfmpegPcmDecoder(it)})
+    private val work=DesktopSingWork({ref->singStoreFor(stores,ref)}, {modelFactory?.invoke(File(root,"model"))?:SingModel(bundledSingModel(File(root,"model")))},decoder?:PcmDecoderFactory{FfmpegPcmDecoder(it)},workPriority)
     private val transfers=ConcurrentHashMap<String,SingTransfer>()
     private var authority=host.accounts.token.value
     private var serial=0L

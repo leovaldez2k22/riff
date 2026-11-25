@@ -69,7 +69,8 @@ class SingStoreTest {
  @Test fun onlyOnePreparationOwnsTheModelAndCancelReleasesTheSource(){
   val source=folder.newFile().apply{writeText("fake-encoded-test-input")};val entered=CountDownLatch(1);val released=CountDownLatch(1);val modelClosed=CountDownLatch(1)
   val store=SingStore(folder.newFolder(),keepFree=0)
-  DesktopSingWork(store,{object:SingInference{override fun mask(magnitudes:FloatArray):FloatArray{entered.countDown();CountDownLatch(1).await();return magnitudes};override fun close(){modelClosed.countDown()}}},decoder()).use{work->
+  // Normal priority: the lowest one was starved on a loaded machine (25 November 2026); this tests ownership, not scheduling.
+  DesktopSingWork({store},{object:SingInference{override fun mask(magnitudes:FloatArray):FloatArray{entered.countDown();CountDownLatch(1).await();return magnitudes};override fun close(){modelClosed.countDown()}}},decoder(),Thread.NORM_PRIORITY).use{work->
    assertTrue(work.start("first"){SingInput(source){released.countDown()}});assertTrue(entered.await(5,TimeUnit.SECONDS));assertFalse(work.start("second"){SingInput(source)});work.cancel();assertTrue(released.await(5,TimeUnit.SECONDS));assertTrue(modelClosed.await(5,TimeUnit.SECONDS));assertNull(work.state.value);assertFalse(store.has("first"))
   }
  }
