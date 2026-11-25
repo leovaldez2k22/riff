@@ -48,11 +48,11 @@ internal fun timedDecoder(source: CachedByteSource): FfmpegPcmDecoder {
  * and `replay` (same provider, the song now on disk). Prints labels and numbers only.
  */
 internal object DesktopStartupTimingProbe {
-    @JvmStatic fun main(args: Array<String>) = kotlinx.coroutines.runBlocking {
+    @JvmStatic fun main(args: Array<String>) = kotlinx.coroutines.runBlocking probe@{
         require(args.size in 2..3) { "Arguments: video ID, runs, [basic|phase6]" }
         val root = checkNotNull(System.getProperty("riff.data.dir")) { "Set riff.data.dir to an isolated folder" }.let { java.io.File(it) }
         val blocks = java.io.File(root, "audio-cache/verified-blocks")
-        if (args.getOrNull(2) == "phase6") return@runBlocking phaseSix(args[0], args[1].toInt(), root, blocks)
+        if (args.getOrNull(2) == "phase6") return@probe phaseSix(args[0], args[1].toInt(), root, blocks)
         repeat(args[1].toInt()) { run ->
             blocks.deleteRecursively()
             DesktopProvider(java.io.File(root, "provider")).use { provider ->
