@@ -253,10 +253,10 @@ In `ProviderStreamResolver.kt:113–116`, `init` sets `warmedAtMs = now` and lau
 
 | Phase | State | Commit | Checks | Phone result |
 |---|---|---|---|---|
-| 1 | Done | `477bb3c1` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Pending phone check |
-| 2 | Done | `cba89b55` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Pending phone check |
-| 3 | Done | `f1142736` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Pending phone check |
-| 4 | Done | `5bd8edec` | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Pending phone check |
-| 5 | Done | `61a3fcb4` | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Pending phone check |
+| 1 | Done | `477bb3c1` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 2 | Done | `cba89b55` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 3 | Done | `f1142736` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 4 | Done | `5bd8edec` | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
+| 5 | Done | `61a3fcb4` | `MediaHttpTransportTest`, `ChunkedStreamDataSourceTest`, `StreamUrlDataSourceTest`, `OkHttpStreamDataSourceTest`, `PlaybackHttpTest`, `DiagnosticEventSourceTest` (Riff + Riff+ PASS) | Owner: start-up improved on the phone (25 November) |
 | 6 | Skipped (optional) | — | Kept `bufferForPlaybackMs = 500` ms pending separate cellular stall trial | — |
-| 7 | Done (PR lane & docs; phone trial pending) | Pending commit | `verify.py --lane pr --offline`: Riff+ 9/9 PASS; Riff lint/static/apk/release-content/solver-seam/artifactIdentity PASS, 1989/1990 JVM + `HistoryScreensTest` & `ExitDiagnosticsTest` PASS on re-run. Release APKs: Riff 10.19 MiB (10,685,544 B), Riff+ 128.62 MiB (134,862,858 B). | Pending phone check on `I2217` |
+| 7 | Done | `24fc4006` | `verify.py --lane pr --offline`: Riff+ 9/9 PASS; Riff lint/static/apk/release-content/solver-seam/artifactIdentity PASS, 1989/1990 JVM + `HistoryScreensTest` & `ExitDiagnosticsTest` PASS on re-run. Release APKs: Riff 10.19 MiB (10,685,544 B), Riff+ 128.62 MiB (134,862,858 B). | Owner: start-up improved on the phone (25 November); no timed trial run |

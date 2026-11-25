@@ -8,7 +8,7 @@ Sections are added as each part of 0.40.0 is done; the release adds the header, 
 
 **The cache keeps what you play.** Cached songs not played for 30 days are removed once a day (14, 60 or 90 days, or Never, on the Storage page). A song skipped before you heard it loses what it loaded, and audio loaded but never heard goes after three days. A song you download, block or no longer stream at that quality leaves the cache, and signing out or Delete local data removes that account's cached songs. When space is short, the songs you play most go last.
 
-**Mobile data.** Songs load whole ahead only on Wi-Fi or another unmetered network; on mobile data, as under Data saver, Riff loads one minute ahead. Long mixes and episodes no longer stop loading at 15 minutes: on Wi-Fi the rest is saved to the cache on disk as they play, so jumping near the end is instant.
+**Mobile data.** Songs load whole ahead on Wi-Fi and on mobile data alike; only **Data saver** keeps Riff to one minute ahead. Long mixes and episodes no longer stop loading at 15 minutes: the rest is saved to the cache on disk as they play, so jumping near the end is instant.
 
 **Artwork** is kept up to 100 MB.
 
@@ -32,7 +32,18 @@ Sections are added as each part of 0.40.0 is done; the release adds the header, 
 - Playing from a long list starts the song you tapped first, then adds the rest.
 - With crossfade off, the next song's start is loaded ahead on Wi-Fi and mobile data (when Data saver is off), so songs follow on without a gap.
 - A stream server that refuses is avoided for 30 minutes.
-- **Faster playback start.** Tapping a song passes the queue in memory without a JSON/file round-trip, overlaps stream lookup with queue switching, keeps the audio pipeline warm between songs, pre-warms resolved media hosts, defers heavy solver warm-up on signed-in launches until needed, and streams over HTTP/3 (QUIC) via Android's platform `HttpEngine` when available (with automatic OkHttp fallback).
+- **Songs start sooner.** A tapped song starts playing with less waiting: the queue is handed over directly, the stream is looked up while the queue switches, the audio path stays ready between songs, the stream servers are contacted early, and slower start-up work waits until it is needed. Where the phone supports it, songs stream over HTTP/3, falling back to the usual connection otherwise.
+
+## New in Riff+
+
+- **Night mode** (Settings → Sound, and the player's sound sheet): evens out loud and quiet parts for late listening or noisy rooms, at Light, Medium or Strong. Off while casting.
+- **Vocal clarity:** lifts the voice above the band, from Sing's separated vocals on songs prepared for Sing and with a presence boost on others.
+- **Sleep queue** (in the sleep timer): starts a queue of calm songs and fades out at a natural break.
+- **Ringtones and clips:** Set as ringtone starts the part on the chorus, picks it on a waveform, can fade it in and out, and **Save clip** keeps the part as a file without setting it.
+- **16 colours and 16 icon designs.** Eight new colours (Crimson, Orange, Lime, Mint, Sky, Indigo, Magenta and Gold), **Match artwork** (the app takes the playing song's colour) and **Custom** (any colour; the icon takes the nearest of the 16). Four new icon styles (Outline, Light tile, Duo and Ink) and nine tiles (Split, Horizon, Deep, Pastel, Stripes, Dots, Duotone, Corner and Ring).
+- **Sounds like this** (song menu): a queue of songs on the phone that sound like this one, from a small sound model that also tags each song's mood and energy for the sleep queue.
+- **3D sound** (headphones): places the voice in front and widens the band around it. Off on speakers.
+- **Running mode** (Settings → Playback): matches songs to your running pace from the phone's step counter, nudging their speed without changing the pitch. It asks for the Physical activity permission when first turned on.
 
 ## Automix (Riff+)
 
@@ -54,9 +65,11 @@ Blends are planned more carefully and sound smoother:
 
 ## Fixes
 
+- **Set as ringtone** works for every download again. Most downloads are Opus, which Android would not accept as a ringtone in its WebM wrapper; Riff now saves them as Ogg, with no change in quality, and says why when it cannot set a ringtone instead of always blaming the free space.
 - An outside survey of the app's code found 1 critical, 16 high, 27 medium and 18 low problems; each was confirmed and fixed with a test, or marked as not a bug ([misc fixes, M3](misc-fixes-0.40.0-2026-11-20.md)).
 - Lyric offsets, partly loaded collections, Sing and Cast, and several stalls in queues and the offline store (Batches A to E).
 
 ## Not in this draft yet
 
-- **Wi-Fi sync and remote control with Riff for Windows.** The phone's side is built and hidden until the laptop's side passes its checks together with it; its section is written then.
+- **Wi-Fi sync and remote control with Riff for Windows**, including the laptop watching and editing the phone's queue. The phone's side is built and hidden until the laptop's side passes its checks together with it; its section is written then.
+- **Timing plain English lyrics (Riff+).** Songs with only plain English lyrics get line and word timings worked out on the phone from Sing's vocals. Its section is written once it is in the build.
