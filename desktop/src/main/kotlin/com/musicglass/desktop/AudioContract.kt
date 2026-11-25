@@ -151,7 +151,9 @@ internal data class AudioResult(
     val success: Boolean,
     val appliedStateRevision: Long,
     val error: String? = null,
-    val details: String? = null
+    val details: String? = null,
+    /** The bridge connection the command ran on (-1 when unknown); stamped by the bridge, never sent over the wire. */
+    val connection: Long = -1
 )
 
 /** Hardware-presented ownership, separate from the decoder that still owns an outgoing tail. */
