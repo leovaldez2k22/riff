@@ -424,6 +424,8 @@ internal class DesktopDualDeckMixer(
 
     private var repeatMode = RepeatMode.Off
     private fun nextIndex(): Int? = window.nextIndex(repeatMode)
+    /** Startup plan Phase 5: the source the queue plays after the current entry, for a look-ahead; null when none. */
+    fun nextSource(): String? = nextIndex()?.let { window.entries.getOrNull(it) }?.takeIf { it != window.current }?.let { sources[it] }
     // Started plan parameters stay immutable; repeat-one/sleep can cancel an ineligible overlap smoothly.
     private var pendingRepeat:RepeatMode?=null
     private var pendingCrossfade:Pair<Boolean,Int>?=null

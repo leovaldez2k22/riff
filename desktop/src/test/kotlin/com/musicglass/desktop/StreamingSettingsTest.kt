@@ -43,7 +43,11 @@ class StreamingSettingsTest {
         }finally{
             // Apply lazy-content disposal on the scene's UI thread before closing its owner. Closing the owner
             // directly can race pending subcomposition/RectManager cleanup after the last policy update.
-            try { scene.setContent {}; frames() } finally { scene.close() }
+            // 25 November 2026: under a loaded lane Compose itself still lost a node in that cleanup ("LayoutNode ... not
+            // found in RectList") after every check above had passed. Only that teardown error is tolerated.
+            try { scene.setContent {}; frames() }
+            catch (error: IllegalArgumentException) { if ("not found in RectList" !in error.message.orEmpty()) throw error }
+            finally { scene.close() }
         }
         assertTrue(java.awt.Window.getWindows().isEmpty())
     }

@@ -16,7 +16,9 @@ internal class DesktopAudioRuntime(
     private val routeMonitorFactory:OutputRouteMonitorFactory?=null,
     private val musicSessions:WorkerMusicSessions=WorkerMusicSessions({ _, _ -> throw IllegalStateException("Account audio client unavailable") }),
     pitchProcessor:(PcmDecoder,Float,Int)->PcmDecoder={decoder,rate,steps->if(steps==0)tempo(decoder,rate)else TempoDecoder(decoder,rate,steps)},
-    songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null
+    songShapes:com.musicglass.desktop.automix.SongShapeRecorder?=null,
+    /** Startup plan Phase 5: given the next entry's source when an entry starts playing; it must not block. */
+    private val lookAhead:(String)->Unit={},
 ) : AutoCloseable {
     private val injectedOutput=outputFactory!=null||deviceOutputFactory!=null
     private val decoderFactory = decoderFactory
@@ -49,9 +51,17 @@ internal class DesktopAudioRuntime(
      */
     private fun effectiveOutputId():String?=outputDeviceId?.takeIf{id->runCatching{endpointEnumerator().any{it.id==id}}.getOrDefault(false)}
     private val mixer = DesktopDualDeckMixer({deviceOutputFactory?.invoke(outputDeviceId)?:outputFactory?.invoke()?:effectiveOutputId().let{id->if(id==null)windowsDefaultFollowingOutput()else windowsPinnedOutput(id)}}, decoderFactory,
-        onClockAnchor = emit, onTrackTransition = emit,
-        onBufferingState = emit, onFault = emit, onPlaybackState = emit, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
+        onClockAnchor = emit, onTrackTransition = {emit(it);lookAheadNext()},
+        onBufferingState = emit, onFault = emit, onPlaybackState = {emit(it);if(it.isPlaying)lookAheadNext()}, onNeedSource = emit, tempo = tempo, analysisDirectory=analysisDirectory,pitchProcessor=pitchProcessor,singDecoder={entry,decoder->singKeys[entry]?.let{ref->SingPcmDecoder(decoder,singStoreFor(singRoot,ref),singStoreId(ref),{singEnabled},{singRevision.get()})}?:decoder},songShapes=songShapes)
     private val visualizer=DesktopVisualizer(emit,{mixer.getTimelineEpoch()},mixer.visualizerTap)
+    @Volatile private var lookedAhead:String?=null
+    /** Once per next source: a look-ahead failing or being skipped never affects playback. */
+    private fun lookAheadNext(){
+        val next=runCatching{mixer.nextSource()}.getOrNull()?:return
+        if(next==lookedAhead)return
+        lookedAhead=next
+        runCatching{lookAhead(next)}
+    }
     fun execute(command: AudioCommand): AudioResult = try {
         var details: String? = null
         when (command) {
