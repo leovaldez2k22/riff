@@ -46,6 +46,7 @@ internal object AudioWorkerMain {
                 val privateProvider=DesktopProvider(File(DesktopPaths.root,"provider/"+musicScopeFor(secret.syncId)),policy={streamingPolicy.value},onSelection=streamingPolicy::recordSelection,musicSession=secret,onRotatedCookies=rotate)
                 object:WorkerMusicSessions.AccountAudioClient {
                     override fun open(id:String)=kotlinx.coroutines.runBlocking { privateProvider.openAudio(id) }
+                    override fun lookAhead(id:String)=privateProvider.lookAhead(id)
                     override fun close()=privateProvider.close()
                 }
             }, { owner, sequence ->
@@ -62,7 +63,12 @@ internal object AudioWorkerMain {
                 if(account!=null) timedDecoder(sessions.open(account.first,account.second))
                 else if(source.startsWith("youtube:")) timedDecoder(kotlinx.coroutines.runBlocking { provider.openAudio(source.removePrefix("youtube:")) })
                 else FfmpegPcmDecoder(source)
-            },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes).use { runtime ->
+            },streamingPolicy=streamingPolicy,musicSessions=sessions,songShapes=shapes,lookAhead={ source ->
+                // Startup plan Phase 5: the provider runs the lookup on its own threads.
+                val account=accountAudioTicket(source)
+                if(account!=null) sessions.lookAhead(account.first,account.second)
+                else if(source.startsWith("youtube:")) provider.lookAhead(source.removePrefix("youtube:"))
+            }).use { runtime ->
                 try {
                 val input = DataInputStream(BufferedInputStream(System.`in`))
                 var handshake = false

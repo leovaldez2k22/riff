@@ -7,7 +7,13 @@ internal class WorkerMusicSessions(
     private val refused: (String, Long) -> Unit = { _, _ -> },
     private val rotated: (AudioEvent.MusicCookiesRotated) -> Unit = {}
 ):AutoCloseable {
-    internal interface AccountAudioClient:AutoCloseable { fun open(id:String):CachedByteSource }
+    internal interface AccountAudioClient:AutoCloseable { fun open(id:String):CachedByteSource; fun lookAhead(id:String){} }
+    /** Startup plan Phase 5: a look-ahead for the signed-in account's song; nothing when that account is not installed. */
+    fun lookAhead(scope:String,id:String){
+        val (secret,client)=synchronized(guard){session to client}
+        if(secret==null||client==null||musicScopeFor(secret.syncId)!=scope)return
+        client.lookAhead(id)
+    }
     private val guard=Any()
     private var session:MusicSession?=null
     private var client:AccountAudioClient?=null

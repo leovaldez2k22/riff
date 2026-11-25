@@ -3,6 +3,7 @@ package com.musicglass.desktop
 import com.metrolist.innertubex.extraction.ExtractedStream
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -165,16 +166,18 @@ class PlaybackStartupSpeedTest {
             }
             lookups.set(0)
             provider.openAudio("abcdefghijk").use { source -> assertEquals("network", source.startupTiming?.source) }
-            assertEquals(1, lookups.get(), "the changed representation is looked up")
+            // Phase 5: the renewal that found the change looked the song up; the open uses that fresh address.
+            assertEquals(0, lookups.get(), "the renewed address was looked up again")
         }
     }
 
     /** Phase 3: an index entry whose blocks were removed is dropped, and the song is looked up as before. */
     @Test fun removedBlocksFallBackToALookup() = runBlocking {
+        provider().use { provider -> provider.openAudio("abcdefghijk").use { readBlockZero(it) } }
+        File(root, "audio-cache/verified-blocks").listFiles().orEmpty().filter { it.isDirectory }.forEach { it.deleteRecursively() }
+        lookups.set(0)
+        // A new provider (as after a restart): the address looked up before is not in memory any more (Phase 5).
         provider().use { provider ->
-            provider.openAudio("abcdefghijk").close()
-            File(root, "audio-cache/verified-blocks").listFiles().orEmpty().filter { it.isDirectory }.forEach { it.deleteRecursively() }
-            lookups.set(0)
             provider.openAudio("abcdefghijk").use { source ->
                 assertEquals("network", source.startupTiming?.source)
                 assertEquals(262144, readBlockZero(source))
@@ -190,5 +193,97 @@ class PlaybackStartupSpeedTest {
         assertEquals(4L, kept.first().resolveMs); assertEquals(19L, kept.last().resolveMs)
         assertEquals(16, DesktopStartupTimings.json().size)
         assertFailsWith<IllegalArgumentException> { StartupTiming("somewhere", 0, 0) }
+    }
+
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 10_000_000_000L
+        while (!condition()) { check(System.nanoTime() < deadline) { "timed out waiting for $what" }; Thread.sleep(5) }
+    }
+
+    /** Phase 5: a look-ahead and an open of the same song share one lookup, even while the lookup is still running. */
+    @Test fun lookAheadAndOpenShareOneLookup() = runBlocking {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        DesktopProvider(File(root, "provider"), policy = { DesktopStreamingPolicy() }, networkCost = { WindowsNetworkCost.Result(1) },
+            extractOverride = { id, _ -> lookups.incrementAndGet(); kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) }; stream(id) }).use { provider ->
+            provider.lookAhead("abcdefghijk")
+            waitUntil("the look-ahead to start its lookup") { lookups.get() == 1 }
+            val open = this@runBlocking.async(kotlinx.coroutines.Dispatchers.IO) { provider.openAudio("abcdefghijk") }
+            kotlinx.coroutines.delay(100); gate.countDown()
+            open.await().use { source -> assertEquals(262144, readBlockZero(source)); assertEquals("network", source.startupTiming?.source) }
+            assertEquals(1, lookups.get(), "the open asked again instead of sharing the look-ahead's lookup")
+        }
+    }
+
+    /** Phase 5: an address looked up ahead is used by the open without another lookup. */
+    @Test fun anOpenAfterALookAheadNeedsNoLookup() = runBlocking {
+        provider().use { provider ->
+            provider.lookAhead("abcdefghijk")
+            waitUntil("the look-ahead") { lookups.get() == 1 }
+            Thread.sleep(50)
+            provider.openAudio("abcdefghijk").use { assertEquals(262144, readBlockZero(it)) }
+            assertEquals(1, lookups.get())
+        }
+    }
+
+    /** Phase 5: Data Saver stops look-ahead; a song on disk needs none. Metered connections still look ahead (owner). */
+    @Test fun dataSaverAndCachedSongsSkipTheLookAheadButMeteredDoesNot() = runBlocking {
+        DesktopProvider(File(root, "provider-saver"), policy = { DesktopStreamingPolicy(dataSaver = true) }, networkCost = { WindowsNetworkCost.Result(1) },
+            extractOverride = { id, _ -> lookups.incrementAndGet(); stream(id) }).use { saver ->
+            saver.lookAhead("abcdefghijk"); Thread.sleep(300)
+            assertEquals(0, lookups.get(), "Data Saver looked ahead")
+        }
+        DesktopProvider(File(root, "provider-metered"), policy = { DesktopStreamingPolicy() }, networkCost = { WindowsNetworkCost.Result(2) },
+            extractOverride = { id, _ -> lookups.incrementAndGet(); stream(id) }).use { metered ->
+            metered.lookAhead("bcdefghijkl")
+            waitUntil("the metered look-ahead") { lookups.get() == 1 }
+        }
+        provider().use { provider ->
+            provider.openAudio("cdefghijklm").use { assertEquals(262144, readBlockZero(it)) }
+            val before = lookups.get()
+            provider.lookAhead("cdefghijklm"); Thread.sleep(300)
+            assertEquals(before, lookups.get(), "a song that opens from disk was looked up ahead")
+        }
+    }
+
+    /** Phase 5: an address the server rejects is looked up again, not served from memory. */
+    @Test fun aRejectedAddressIsLookedUpAgain() = runBlocking {
+        val forbid = java.util.concurrent.atomic.AtomicBoolean()
+        server.removeContext("/media")
+        server.createContext("/media") { exchange ->
+            mediaRequests.incrementAndGet()
+            if (forbid.getAndSet(false)) { exchange.sendResponseHeaders(403, -1); exchange.close(); return@createContext }
+            val range = Regex("bytes=(\\d+)-(\\d+)").matchEntire(exchange.requestHeaders.getFirst("Range"))!!
+            val first = range.groupValues[1].toInt(); val last = minOf(range.groupValues[2].toInt(), bytes.lastIndex)
+            val body = bytes.copyOfRange(first, last + 1)
+            exchange.responseHeaders.add("Content-Range", "bytes $first-$last/${bytes.size}")
+            exchange.sendResponseHeaders(206, body.size.toLong()); exchange.responseBody.use { it.write(body) }
+        }
+        provider().use { provider ->
+            provider.openAudio("abcdefghijk", download = true).use { source ->
+                assertEquals(262144, readBlockZero(source)); assertEquals(1, lookups.get())
+                forbid.set(true)
+                val target = ByteArray(1000); assertEquals(1000, source.readAt(300_000, target, 0, target.size))
+                assertContentEquals(bytes.copyOfRange(300_000, 301_000), target)
+            }
+            assertEquals(2, lookups.get(), "the renewal reused the rejected address")
+        }
+    }
+
+    /** Phase 5: when an entry starts playing, the runtime hands the next entry's source to the look-ahead, once. */
+    @Test fun theRuntimeLooksAheadToTheNextEntryOnce() {
+        val seen = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val output = TestPcmOutput()
+        val first = FixtureTracks.all[0].id; val second = FixtureTracks.all[1].id
+        DesktopAudioRuntime({}, { output }, PcmDecoderFactory { TestDecoderFactory.open(it) }, analysisDirectory = File(root, "automix"), lookAhead = { seen += it }).use { runtime ->
+            var ids = 0L
+            fun run(command: AudioCommand) = check(runtime.execute(command).success) { "${command::class.simpleName} failed" }
+            run(AudioCommand.PrepareSource(++ids, "e1", first, 0)); run(AudioCommand.PrepareSource(++ids, "e2", second, 0))
+            run(AudioCommand.LoadQueue(++ids, listOf("e1", "e2"), 0, 0, 0, false))
+            run(AudioCommand.SetPlaying(++ids, true))
+            waitUntil("the look-ahead for the next entry") { seen.isNotEmpty() }
+            run(AudioCommand.SetPlaying(++ids, false)); run(AudioCommand.SetPlaying(++ids, true))
+            Thread.sleep(200)
+            assertEquals(listOf(second), seen.toList())
+        }
     }
 }

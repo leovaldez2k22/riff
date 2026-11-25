@@ -82,6 +82,72 @@ internal class DesktopProvider(
         return policy().checked().quality(cost,download).also{onSelection?.invoke(it,cost,download)}
     }
     suspend fun resolve(videoId:String,download:Boolean=false):ExtractedStream = resolveAtQuality(videoId,quality(download),download)
+    /*
+     * Startup speed plan Phase 5 (owner, 25 November 2026: look-ahead even on metered connections; only Data Saver stops
+     * it). Looked-up addresses stay in memory, never on disk, for this provider, which serves one account and is closed
+     * when the account changes. One lookup serves every caller asking for the same song while it runs, so a look-ahead
+     * and a skip to that song share it. An address is used until 60 s before it expires; a refused session forgets them
+     * all, and a renewal (an address the server rejected) replaces that song's.
+     */
+    private data class LookupKey(val videoId:String,val quality:AudioQuality,val download:Boolean)
+    private class Lookup(val generation:Long,val result:Deferred<ExtractedStream>){@Volatile var completedAtMs=0L}
+    private val lookups=java.util.concurrent.ConcurrentHashMap<LookupKey,Lookup>()
+    private val lookupScope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    @Volatile private var lookupGeneration=0L
+    /** Lookups started, for tests. */
+    internal val lookupCount=java.util.concurrent.atomic.AtomicInteger()
+    private fun forgetLookups(){lookupGeneration++;lookups.clear()}
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun reusable(entry:Lookup?):Boolean{
+        if(entry==null||entry.generation!=lookupGeneration||entry.result.isCancelled)return false
+        if(!entry.result.isCompleted)return true
+        val stream=runCatching{entry.result.getCompleted()}.getOrNull()?:return false
+        val expire=runCatching{java.net.URI(stream.audioUrl).rawQuery?.split('&')?.firstOrNull{it.startsWith("expire=")}?.substringAfter('=')?.toLong()}.getOrNull()
+        val expiresAtMs=stream.expiresAt?.toEpochMilliseconds()?:expire?.times(1000)?:(entry.completedAtMs+LOOKUP_UNDATED_REUSE_MS)
+        return expiresAtMs-System.currentTimeMillis()>60_000L
+    }
+    private suspend fun lookUp(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
+        val key=LookupKey(videoId,quality,download)
+        var created:Lookup?=null
+        val entry=lookups.compute(key){_,old->
+            if(reusable(old))old
+            else Lookup(lookupGeneration,lookupScope.async(start=CoroutineStart.LAZY){lookupCount.incrementAndGet();resolveAtQuality(videoId,quality,download)}).also{created=it}
+        }!!
+        // Registered and started outside compute: a handler that runs at once must not touch the map inside it.
+        created?.let{fresh->fresh.result.invokeOnCompletion{failure->if(failure!=null)lookups.remove(key,fresh)else fresh.completedAtMs=System.currentTimeMillis()};fresh.result.start()}
+        val stream=try{entry.result.await()}catch(refused:MusicSessionRefused){forgetLookups();throw refused}
+        // A SABR bootstrap starts one session; it is not handed out twice.
+        if(stream.sabrBootstrap!=null)lookups.remove(key,entry)
+        return stream
+    }
+    /** A renewal asks again; the song's remembered address was rejected and is replaced. */
+    private suspend fun renewLookup(videoId:String,quality:AudioQuality,download:Boolean):ExtractedStream{
+        lookups.remove(LookupKey(videoId,quality,download))
+        return lookUp(videoId,quality,download)
+    }
+    /**
+     * Phase 5: looks up the next song while this one plays and resolves its media host's name, so a skip or the next
+     * song starts without either. Nothing for a song that opens from disk; nothing with Data Saver on.
+     */
+    fun lookAhead(videoId:String){
+        if(!videoId.matches(Regex("[A-Za-z0-9_-]{11}")))return
+        // Called from the mixer: everything, the network cost check included, runs on the provider's threads.
+        lookupScope.launch{
+            try{
+                val policy=policy().checked()
+                if(policy.dataSaver)return@launch
+                val quality=policy.quality(networkCost(),false)
+                val directory=File(DesktopPaths.root,"audio-cache")
+                val scopeTag=musicSession?.let{musicScopeFor(it.syncId)}?:"guest"
+                streamIndex(directory).get(scopeTag,videoId,quality.name)?.let{entry->
+                    val folder=File(directory,"verified-blocks/"+com.musicglass.data.SqliteLibraryRepository.digest(entry.representationKey))
+                    if(File(folder,"0.block").isFile)return@launch
+                }
+                val stream=lookUp(videoId,quality,false)
+                if(stream.sabrBootstrap==null)java.net.URI(stream.audioUrl).host?.let{java.net.InetAddress.getAllByName(it)}
+            }catch(c:CancellationException){throw c}catch(_:Exception){}
+        }
+    }
     @Volatile private var preparedPlayersAttached=false
     /** PreprocessedPlayerCache parity: the prepared player script is read from disk instead of prepared again. */
     private suspend fun prepareCipher() {
@@ -249,12 +315,12 @@ internal class DesktopProvider(
         val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
         if(!download)openFromDisk(videoId,selectedQuality,directory,scopeTag)?.let{return it}
         val started=System.nanoTime()
-        val stream=resolveAtQuality(videoId,selectedQuality,download)
+        val stream=lookUp(videoId,selectedQuality,download)
         val resolved=System.nanoTime()
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
         return (stream.sabrBootstrap?.let { bootstrap ->
             GrowingMediaByteSource(directory, duration, com.metrolist.innertubex.sabr.SabrAudioStream(client, bootstrap).bytes(),reconnect={
-                val renewed=resolveAtQuality(videoId,selectedQuality,download)
+                val renewed=renewLookup(videoId,selectedQuality,download)
                 check(renewed.itag==stream.itag&&renewed.codecs==stream.codecs&&renewed.mimeType==stream.mimeType){"Media representation changed during reconnect"}
                 com.metrolist.innertubex.sabr.SabrAudioStream(client,checkNotNull(renewed.sabrBootstrap){"Media transport changed during reconnect"}).bytes()
             })
@@ -264,7 +330,7 @@ internal class DesktopProvider(
             entryTag=CacheEntryTag(scopeTag,videoId,selectedQuality.name),
             refreshLease={
             // Audit W5 (22 November 2026): renewed at the quality it opened with, not one picked again under today's network.
-            val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality,download)}
+            val renewed=runBlocking{renewLookup(videoId,selectedQuality,download)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
         })).also{
@@ -294,7 +360,7 @@ internal class DesktopProvider(
                 aheadLimitMs={desktopAheadLimitMs(policy().dataSaver,!networkCost().unmetered)},
                 entryTag=CacheEntryTag(scopeTag,videoId,quality.name),
                 refreshLease={
-                    val renewed=runBlocking{resolveAtQuality(videoId,quality,false)}
+                    val renewed=runBlocking{renewLookup(videoId,quality,false)}
                     check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
                     val representation=representation(renewed,quality)
                     if(representation!=entry.representationKey)index.remove(scopeTag,videoId,quality.name)
@@ -355,7 +421,7 @@ internal class DesktopProvider(
     override suspend fun deletePlaylist(playlist:String):MutationReply {checkedRemotePlaylist(playlist);return mutationReply{tube.deletePlaylist(YouTubeClient.WEB_REMIX,playlist)}}
     override suspend fun movePlaylistSong(playlist:String,setVideoId:String,successorSetVideoId:String?):MutationReply {checkedRemotePlaylist(playlist);require(setVideoId.isNotBlank());return mutationReply{tube.movePlaylistSong(YouTubeClient.WEB_REMIX,playlist,setVideoId,successorSetVideoId.orEmpty())}}
     override suspend fun saveAlbum(playlistId:String,saved:Boolean):MutationReply {require(playlistId.matches(Regex("[A-Za-z0-9_-]{2,200}")));return mutationReply{if(saved)tube.likePlaylist(YouTubeClient.WEB_REMIX,playlistId)else tube.unlikePlaylist(YouTubeClient.WEB_REMIX,playlistId)}}
-    override fun close(){try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
+    override fun close(){lookupScope.cancel();try{tube.close()}finally{try{client.close()}finally{originalAudioTransport.close()}}}
 }
 
 /** Explicit read-only diagnostic; prints capabilities, never signed URLs or credentials. */
@@ -378,6 +444,8 @@ internal const val CACHE_KEEP_FREE_BYTES = 2L * 1024 * 1024 * 1024
 internal const val DATA_SAVER_AHEAD_MS = 60_000L
 
 internal const val STREAM_LOOKUP_DEADLINE_MS=90_000L
+/** Startup plan Phase 5: how long a looked-up address with no expiry in it is used again. */
+internal const val LOOKUP_UNDATED_REUSE_MS=5*60_000L
 /**
  * Parity with Android's ProviderStreamResolver (Q18-103, audited 22 November 2026): a lookup past its deadline is a
  * network failure. withTimeout ends in a CancellationException, which every caller takes for its own release and
