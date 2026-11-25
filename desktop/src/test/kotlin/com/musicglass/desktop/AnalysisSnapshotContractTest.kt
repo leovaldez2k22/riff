@@ -23,6 +23,7 @@ class AnalysisSnapshotContractTest {
             HttpRangeByteSource(java.net.URI("http://127.0.0.1:${server.address.port}/media"),emptyMap(),root).use{source->
                 val target=File(root,"analysis.media");assertEquals(1,requests.get());assertFalse(source.cachedEncodedSnapshot(target));assertFalse(target.exists());assertEquals(1,requests.get())
                 assertTrue(source.readAt(262144,ByteArray(1024),0,1024)>0);assertEquals(2,requests.get())
+                source.readAt(262143,ByteArray(1),0,1) // block 0 may still be arriving (startup plan Phase 4)
                 assertTrue(source.cachedEncodedSnapshot(target));assertContentEquals(bytes,target.readBytes());assertEquals(2,requests.get())
                 val original=target.readBytes();assertFails{source.cachedEncodedSnapshot(target)};assertContentEquals(original,target.readBytes())
             }
@@ -89,6 +90,7 @@ class AnalysisSnapshotContractTest {
             source().use{input->
                 assertNull(input.cachedHeadSnapshot());assertEquals(1,requests.get())
                 for(block in listOf(1,2,3,4,5,12,13,14,15))input.readAt(block*262144L,ByteArray(1),0,1)
+                input.readAt(262143,ByteArray(1),0,1) // block 0 may still be arriving (startup plan Phase 4)
                 assertNotNull(input.cachedHeadSnapshot()).close();assertEquals(10,requests.get())
                 assertFalse(input.cachedEncodedSnapshot(File(root,"full.media")))
             }

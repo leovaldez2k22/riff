@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.Flow
 
 /** The range source's block size; a loaded layer steps in these units. */
 private const val RANGE_BLOCK_BYTES=262144L
+/**
+ * Startup speed plan Phase 4 (owner, 25 November 2026: Option A): the first block's bytes the source waits for before it
+ * opens. FFmpeg needs only the container's opening bytes to start; it waits on the rest of the block as it reads.
+ */
+internal const val FIRST_BLOCK_READY_BYTES=32768
 
 /**
  * Startup speed plan Phase 1 (25 November 2026): one media client per process, so a song after the first reuses the
@@ -92,13 +97,27 @@ internal class HttpRangeByteSource(
     private var released = false
     var networkBytes = 0L; private set
     var cacheHits = 0L; private set
+    /**
+     * Startup plan Phase 4: block 0 while it is still arriving. Its bytes land in the scratch file in order and [ready]
+     * counts them; reads below [ready] are served at once and reads past it wait. The whole block is persisted only once
+     * every byte has arrived. Null when block 0 came whole (from disk or the simple path) or once it is complete.
+     */
+    private class FirstBlock(val expected:Int,val body:java.io.InputStream) {
+        @Volatile var ready=0
+        @Volatile var progressNanos=System.nanoTime()
+        @Volatile var failure:Throwable?=null
+        fun cancel(){runCatching{body.close()}}
+    }
+    @Volatile private var firstBlock:FirstBlock?=null
+    private fun wake()=(this as java.lang.Object).notifyAll()
+    private fun pause(ms:Long)=(this as java.lang.Object).wait(ms)
     init {
         url?.let { require(it.scheme in setOf("http", "https") && it.host != null && it.userInfo == null) }
             ?: require(refreshLease != null && representationKey != null) { "A source opened from disk needs a lease and a representation" }
         check(directory.mkdirs() || directory.isDirectory)
         file = File.createTempFile("riff-range-", ".media", AudioScratch.directory(directory))
         channel = FileChannel.open(file.toPath(), READ, WRITE)
-        try { fetch(0) } catch (t: Exception) { close(); throw t }
+        try { if (!streamFirstBlock()) fetch(0) } catch (t: Exception) { close(); throw t }
         if (loadWholeSong) filler = Thread(::fillLoop, "RiffWholeSong").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
     /** Disk-only hydration; unlike fetch, this method cannot resolve or request a provider range. */
@@ -131,14 +150,104 @@ internal class HttpRangeByteSource(
             return fresh.url
         }
     }
+    private fun rangeRequest(start:Long,end:Long):HttpRequest.Builder {
+        val request = HttpRequest.newBuilder(address()).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
+        validator?.let { request.header("If-Range", it) }
+        headers.filterKeys { it.lowercase() !in setOf("range", "accept-encoding", "if-range", "host", "content-length") }.forEach { (k,v) -> request.header(k,v) }
+        return request
+    }
+    /**
+     * Startup plan Phase 4: asks for block 0 as a stream and returns once its headers check out and its first
+     * [FIRST_BLOCK_READY_BYTES] are on disk, leaving a thread to receive the rest. False when the answer is not a
+     * plain 206 (an expired address, a whole-file 200, an error): the simple path then asks again and handles it.
+     */
+    private fun streamFirstBlock():Boolean {
+        if(acquiredBlock(0))return true
+        val exchange=client.sendAsync(rangeRequest(0,262143).GET().build(),HttpResponse.BodyHandlers.ofInputStream())
+        val response=try{exchange.get(requestBudget.toMillis(),java.util.concurrent.TimeUnit.MILLISECONDS)}
+            catch(error:Exception){exchange.cancel(true);throw IOException("Media request did not complete within its bounded budget",error)}
+        val body=response.body()
+        if(response.statusCode()!=206){body.close();return false}
+        val expected=try{
+            check(response.headers().firstValue("Content-Encoding").orElse("identity")=="identity"){"Encoded byte ranges are unsupported"}
+            val tag=response.headers().firstValue("ETag").orElse(null)
+            if(tag!=null&&!tag.startsWith("W/"))validator=tag
+            val range=Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(response.headers().firstValue("Content-Range").orElse(""))
+                ?: throw IOException("Invalid media Content-Range")
+            val actualStart=range.groupValues[1].toLong();val actualEnd=range.groupValues[2].toLong();val total=range.groupValues[3].toLong()
+            require(actualStart==0L&&actualEnd==minOf(262143L,total-1)&&total in 1..134217728L)
+            size=total
+            (actualEnd+1).toInt()
+        }catch(error:Exception){body.close();throw error}
+        val first=FirstBlock(expected,body)
+        firstBlock=first
+        Thread({receiveFirstBlock(first)},"RiffFirstBlock").apply{isDaemon=true;start()}
+        val wanted=minOf(expected,FIRST_BLOCK_READY_BYTES)
+        val deadline=System.nanoTime()+requestBudget.toNanos()
+        synchronized(this){
+            while(first.ready<wanted&&first.failure==null&&!closed){
+                val left=(deadline-System.nanoTime())/1_000_000
+                if(left<=0)break
+                pause(left)
+            }
+            if(first.ready>=wanted)return true
+        }
+        first.cancel()
+        throw first.failure?.let{it as? IOException?:IOException("Media request failed",it)}?:IOException("Media request did not complete within its bounded budget")
+    }
+    /**
+     * The rest of block 0, on its own thread; the scratch file gets each piece as it lands. The last piece and the
+     * block's commit (persisted, marked complete) happen under one lock, so a reader that saw every byte also finds the
+     * block complete and a close right after it cannot drop the persisted copy.
+     */
+    private fun receiveFirstBlock(first:FirstBlock){
+        val bytes=ByteArray(first.expected)
+        try{
+            first.body.use{input->
+                var received=0
+                while(received<first.expected){
+                    val n=input.read(bytes,received,minOf(16384,first.expected-received))
+                    // A range that ends early is a broken stream, not the song's end; nothing partial is persisted.
+                    if(n<0)throw java.io.EOFException("Stream ended ${first.expected-received} bytes early at 0")
+                    val piece=ByteBuffer.wrap(bytes,received,n);var at=received.toLong()
+                    while(piece.hasRemaining())at+=channel.write(piece,at)
+                    received+=n
+                    val last=received==first.expected
+                    if(last&&input.read()>=0)throw IOException("Media response exceeds its bounded byte limit")
+                    synchronized(this){
+                        if(closed||firstBlock!==first)return
+                        networkBytes+=n
+                        if(last){
+                            try{persistent?.write(0,size,bytes)}catch(error:IOException){persistenceWarning="Persistent audio cache write failed: ${error.javaClass.simpleName}"}
+                            complete+=0L;firstBlock=null
+                        }
+                        first.ready=received;first.progressNanos=System.nanoTime();wake()
+                    }
+                }
+            }
+        }catch(error:Throwable){
+            synchronized(this){first.failure=error;wake()}
+        }
+    }
+    /**
+     * Under the lock: waits until block 0's stream holds the byte at [position] and returns how many bytes it holds, or
+     * -1 when the stream failed or stalled past the request budget; it is then dropped and the simple path asks again.
+     */
+    private fun awaitFirstBlock(first:FirstBlock,position:Long):Long {
+        while(first.ready<=position&&first.failure==null&&firstBlock===first&&!closed){
+            if(System.nanoTime()-first.progressNanos>requestBudget.toNanos())break
+            pause(20)
+        }
+        if(first.ready>position)return first.ready.toLong()
+        if(firstBlock===first){firstBlock=null;first.cancel()}
+        return -1
+    }
     /** One block's request, made with the current address; [background] lets [close] cancel it. */
     private fun request(block: Long, background: Boolean = false): HttpResponse<ByteArray> {
         val start = block * 262144L
         val known = size
         val end = if (known >= 0) minOf(start + 262143, known - 1) else start + 262143
-        val request = HttpRequest.newBuilder(address()).timeout(Duration.ofSeconds(20)).header("Range", "bytes=$start-$end").header("Accept-Encoding", "identity")
-        validator?.let { request.header("If-Range", it) }
-        headers.filterKeys { it.lowercase() !in setOf("range", "accept-encoding", "if-range", "host", "content-length") }.forEach { (k,v) -> request.header(k,v) }
+        val request = rangeRequest(start, end)
         val handler=HttpResponse.BodyHandler<ByteArray> { info ->
             val limit=if(info.statusCode()==200 && start==0L)8388608L else 262144L
             BoundedMediaBody(limit)
@@ -243,6 +352,7 @@ internal class HttpRangeByteSource(
     override fun loadedThroughByte():Long? {
         val total=size
         if(total<0)return null
+        firstBlock?.let{first->if(lastRead<RANGE_BLOCK_BYTES)return minOf(first.ready.toLong(),total)}
         var block=lastRead/RANGE_BLOCK_BYTES
         while(block*RANGE_BLOCK_BYTES<total&&block in complete)block++
         return minOf(block*RANGE_BLOCK_BYTES,total)
@@ -255,6 +365,18 @@ internal class HttpRangeByteSource(
         if(position>=size)return -1
         lastRead=position
         val block=position/262144
+        val first=firstBlock
+        if(block==0L&&first!=null&&0L !in complete){
+            foregroundFetches++
+            val ready=try{awaitFirstBlock(first,position)}finally{foregroundFetches--;lastForegroundNanos=System.nanoTime()}
+            if(ready>position){
+                val amount=minOf(count.toLong(),ready-position).toInt()
+                val buffer=ByteBuffer.wrap(target,offset,amount);var at=position
+                while(buffer.hasRemaining()){val n=channel.read(buffer,at);if(n<=0)throw IOException("Validated cache range is unavailable");at+=n}
+                return amount
+            }
+            check(!closed){"Media source closed"}
+        }
         if(block !in complete){
             foregroundFetches++
             try{fetch(block)}finally{foregroundFetches--;lastForegroundNanos=System.nanoTime()}
@@ -270,7 +392,8 @@ internal class HttpRangeByteSource(
         // never interrupted, because an interrupt during a write would close the playback channel.
         closed=true
         fillRequest?.cancel(true)
-        synchronized(this){if(released)return;released=true;try{channel.close()}finally{if(copies==0)file.delete();persistent?.close()}}
+        firstBlock?.cancel()
+        synchronized(this){wake();if(released)return;released=true;try{channel.close()}finally{if(copies==0)file.delete();persistent?.close()}}
     }
 
     /** The next block the fill should fetch: after the play position first, then before it; null when none is due. */
@@ -293,7 +416,8 @@ internal class HttpRangeByteSource(
         while (!closed) {
             try {
                 // Playback first: no request while a read waits on the network, nor just after one.
-                if (foregroundFetches > 0 || System.nanoTime() - lastForegroundNanos < FILL_QUIET_MS * 1_000_000) {
+                // Startup plan Phase 4: nor while block 0 is still arriving; it has the connection to itself.
+                if (foregroundFetches > 0 || firstBlock != null || System.nanoTime() - lastForegroundNanos < FILL_QUIET_MS * 1_000_000) {
                     Thread.sleep(FILL_IDLE_MS); continue
                 }
                 val block = synchronized(this) { if (closed) null else nextFillBlock()?.takeUnless { acquiredBlock(it) } }
