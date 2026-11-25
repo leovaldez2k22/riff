@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -186,5 +187,57 @@ internal class QuietConnections(private val now: () -> Long, private val quietMs
         val at = now()
         val before = lastRequest.getAndSet(at)
         return before >= 0 && at - before >= quietMs
+    }
+}
+
+/**
+ * Phase 3: zero-audio-byte DNS and TLS/HTTP connection warm-up for a resolved direct googlevideo CDN host.
+ * Sends no signed URL, cookies, or audio bytes; never throws, never blocks resolution, and never logs host names.
+ */
+internal object MediaHostPrewarm {
+    internal const val COOLDOWN_MS = 60_000L
+    private const val MAX_HOSTS = 16
+    private val lock = Any()
+    private val warmed = LinkedHashMap<String, Long>()
+
+    /** Returns the validated googlevideo host eligible for pre-warming, or null when gated off. */
+    fun eligibleHost(stream: ProviderStream?, dataSaver: Boolean, online: Boolean): String? {
+        if (!online || dataSaver || stream == null) return null
+        val url = stream.url.toHttpUrlOrNull() ?: return null
+        if (!isDirectAudio(stream, url.scheme, live = false)) return null
+        val host = url.host.lowercase()
+        if (host != "googlevideo.com" && !host.endsWith(".googlevideo.com")) return null
+        return host
+    }
+
+    /** Atomically claims a cooldown window for [host] so repeated resolutions do not re-probe the same CDN node. */
+    fun claimHost(host: String, nowMs: Long): Boolean = synchronized(lock) {
+        val last = warmed[host]
+        if (last != null && nowMs - last < COOLDOWN_MS) return false
+        warmed.remove(host)
+        warmed[host] = nowMs
+        while (warmed.size > MAX_HOSTS) warmed.remove(warmed.keys.first())
+        true
+    }
+
+    fun clearForTests() = synchronized(lock) { warmed.clear() }
+
+    /** Resolves DNS and warms the transport connection to [host] on an I/O thread; all errors are swallowed. */
+    fun warmHost(
+        host: String,
+        dns: (String) -> Unit = { java.net.InetAddress.getAllByName(it) },
+        preconnect: (String) -> Unit = { okHttpPreconnect(it) },
+    ) {
+        runCatching { dns(host) }
+        runCatching { preconnect(host) }
+    }
+
+    /** Warms the shared OkHttp HTTP/2 pool via a zero-body `/generate_204` request (no signed path or cookies). */
+    fun okHttpPreconnect(host: String, client: OkHttpClient = OkHttpStreamDataSource.client()) {
+        val request = Request.Builder()
+            .url("https://$host/generate_204")
+            .header("Accept-Encoding", "identity")
+            .build()
+        client.newCall(request).execute().use { /* zero-byte 204 returns socket to shared pool */ }
     }
 }

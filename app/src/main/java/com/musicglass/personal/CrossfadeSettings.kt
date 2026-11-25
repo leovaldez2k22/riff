@@ -76,13 +76,13 @@ internal const val SMART_PRELOAD_US = 30_000_000L
 
 /**
  * How much of the next song the player loads ahead, in microseconds; 0 is Media3's default (nothing ahead).
- * Crossfade needs 12 s as before; Smart and Automix 30 s on free data on a phone not short of RAM ([SMART_PRELOAD_US]). Without it a small 4 s start, so a song change does not wait for a connection,
- * but none on paid data (Data Saver or a metered network) and none on a low-RAM phone. D8 (13 Nov): playback holds
- * 65-67 MB of native heap; 4 s of a 160 kbit/s stream is about 80 kB, read through the same cache as the song itself.
+ * Crossfade needs 12 s as before; Smart and Automix 30 s on unmetered data on a phone not short of RAM ([SMART_PRELOAD_US]).
+ * Without crossfade, a 4 s head (~80 kB at 160 kbit/s) is opened on Wi-Fi and mobile data whenever Data Saver is off
+ * and the phone is not low-RAM, aligned with Phase 1b whole-song loading so mobile-data skips stay instant.
  */
 internal fun nextSongPreloadUs(crossfade: Boolean, dataSaver: Boolean, metered: Boolean, lowRam: Boolean, smart: Boolean = false): Long = when {
     crossfade && smart && !dataSaver && !metered && !lowRam -> SMART_PRELOAD_US
     crossfade -> CROSSFADE_PRELOAD_US
-    dataSaver || metered || lowRam -> 0L
+    dataSaver || lowRam -> 0L
     else -> NEXT_SONG_PRELOAD_US
 }
