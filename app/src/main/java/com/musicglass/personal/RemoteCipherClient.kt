@@ -51,16 +51,22 @@ internal class RemoteCipherClient(context: Context, private val onEvent: (String
 
     override suspend fun processFormats(playerUrl: String, formats: List<Format>): List<Format> {
         if (formats.isEmpty()) return formats
+        solveCount++
         val encoded = SolverProtocol.encodeFormats(formats)
         val result = call(SolverProtocol.PROCESS_FORMATS) { it.writeString(playerUrl); it.writeString(encoded) }
         return SolverProtocol.decodeFormats(checkNotNull(result) { "Solver returned no formats" })
     }
 
-    override suspend fun processNParameter(playerUrl: String, url: String): String? =
-        call(SolverProtocol.PROCESS_N) { it.writeString(playerUrl); it.writeString(url) }
+    override suspend fun processNParameter(playerUrl: String, url: String): String? {
+        solveCount++
+        return call(SolverProtocol.PROCESS_N) { it.writeString(playerUrl); it.writeString(url) }
+    }
 
     /** How many requests have ended as [SolverUnavailableException]; the resolver reads it around a lookup (Q18-022). */
     @Volatile internal var unavailableCount = 0L
+        private set
+    /** How many lookups actually required a cipher solve in :solver (Phase 4: gates eager foreground solver prewarm). */
+    @Volatile internal var solveCount = 0L
         private set
 
     private suspend fun call(code: Int, write: (Parcel) -> Unit): String? =

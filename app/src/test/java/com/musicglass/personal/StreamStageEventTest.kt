@@ -81,4 +81,55 @@ class StreamStageEventTest {
         assertFalse(settleVisitor("Cgt2aXNpdG9y") { fetched++; null })
         assertEquals(2, fetched)
     }
+
+    /** Phase 4: signed-in cold starts stay lightweight until a lookup actually invokes :solver; signed-out stays full. */
+    @Test fun signedInColdStartStaysLightweightUntilSolverNeededAndSignedOutStaysFull() {
+        assertEquals(StreamWarmupMode.Lightweight, streamWarmupMode(signedIn = true, solverPreviouslyUsed = false))
+        assertEquals(StreamWarmupMode.Full, streamWarmupMode(signedIn = true, solverPreviouslyUsed = true))
+        assertEquals(StreamWarmupMode.Full, streamWarmupMode(signedIn = false, solverPreviouslyUsed = false))
+        assertEquals("stream_prewarm reason=start phase=light ms=12",
+            DiagnosticEvent.parse("stream_prewarm reason=start phase=light ms=12").text)
+        assertEquals("stream_prewarm reason=foreground phase=full ms=420",
+            DiagnosticEvent.parse("stream_prewarm reason=foreground phase=full ms=420").text)
+    }
+
+    /** Phase 4: warm-up completion timestamp is set only on success, so failed runs retry on the next foreground return. */
+    @Test fun warmupTrackerMarksCompletionOnlyOnSuccessAndDeduplicatesInFlight() = kotlinx.coroutines.runBlocking {
+        var clock = 10_000L
+        val tracker = StreamWarmupTracker({ clock }, intervalMs = 60_000L)
+        val gate = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        var runs = 0
+        assertTrue(tracker.launchIfDue(this) { runs++; gate.await() })
+        assertNull("Not marked complete while still running", tracker.lastCompletedAtMs())
+        assertFalse("In-flight warm-up deduplicates concurrent call", tracker.launchIfDue(this) { runs++; true })
+        gate.complete(false)
+        kotlinx.coroutines.yield()
+        // Wait for launched coroutine to record failure.
+        while (runs == 0 || tracker.lastCompletedAtMs() != null) kotlinx.coroutines.yield()
+        assertNull("Failed warm-up leaves timestamp cleared", tracker.lastCompletedAtMs())
+
+        clock = 11_000L
+        val okGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        assertTrue("Retries immediately after failure", tracker.launchIfDue(this) { runs++; okGate.complete(Unit); true })
+        okGate.await()
+        // Allow completion handler to commit completedAtMs.
+        repeat(20) { if (tracker.lastCompletedAtMs() == null) kotlinx.coroutines.delay(5) }
+        assertEquals(11_000L, tracker.lastCompletedAtMs())
+        assertFalse("Within interval after success", tracker.launchIfDue(this) { runs++; true })
+        clock = 71_000L
+        val secondDone = kotlinx.coroutines.CompletableDeferred<Unit>()
+        assertTrue("Runs again once interval elapses", tracker.launchIfDue(this) { runs++; secondDone.complete(Unit); true })
+        secondDone.await()
+        assertEquals(3, runs)
+    }
+
+    /** Phase 4: lightweight API host warming resolves both provider hosts and swallows DNS errors cleanly. */
+    @Test fun lightweightApiHostWarmupResolvesHostsAndSwallowsErrors() = kotlinx.coroutines.runBlocking {
+        val seen = mutableListOf<String>()
+        warmProviderApiHosts { host ->
+            seen += host
+            if (host == PROVIDER_API_HOSTS.first()) throw java.net.UnknownHostException("offline")
+        }
+        assertEquals(PROVIDER_API_HOSTS, seen)
+    }
 }

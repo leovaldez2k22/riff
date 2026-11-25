@@ -255,8 +255,8 @@ In `ProviderStreamResolver.kt:113–116`, `init` sets `warmedAtMs = now` and lau
 |---|---|---|---|---|
 | 1 | Done | `477bb3c1` | `QueueRequestTest`, `OriginalAudioPolicyTest`, `OriginalAudioEngineTest`, `StreamInvalidationTest` (Riff + Riff+ PASS) | Pending phone check |
 | 2 | Done | `cba89b55` | `QueueCoordinatorTest`, `PlaybackToggleTest` (Riff + Riff+ PASS) | Pending phone check |
-| 3 | Done | Pending commit | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Pending phone check |
-| 4 | Pending | — | — | — |
+| 3 | Done | `f1142736` | `NextSongPreloadTest`, `OkHttpStreamDataSourceTest` (Riff + Riff+ PASS) | Pending phone check |
+| 4 | Done | Pending commit | `StreamStageEventTest`, `SolverGateTest`, `PlayerFixesTest` (Riff + Riff+ PASS) | Pending phone check |
 | 5 | Pending | — | — | — |
 | 6 | Pending (optional) | — | — | — |
 | 7 | Pending | — | — | — |

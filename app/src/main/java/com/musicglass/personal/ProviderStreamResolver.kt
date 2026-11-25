@@ -102,17 +102,18 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         tokenProvider = streamTokens,
         logger = { event -> streamStageEvent(event)?.let(playbackEvents::append); StartupDiagnostics.extractorStep(event) },
     )
-    // When the streams were last made ready (at start and by warmUp); declared before init, which sets it.
-    private val warmLock=Any()
-    private var warmedAtMs:Long?=null
-    private var bootstrapCacheSet=false
-    private var warming:Job?=null
+    // When the streams were last made ready (at start and by warmUp); completion-tracked so failures retry cleanly.
+    private val warmupTracker = StreamWarmupTracker(dependencies.clocks::monotonicMillis)
+    private var bootstrapCacheSet = false
     init {
         cipherIsolated=runCatching {dependencies.installSolverBridge(extractor,remoteCipher)}
             .onFailure {playbackEvents.append("solver_bridge_unavailable ${it.javaClass.simpleName}")}.isSuccess
         if (cipherIsolated && dependencies.startProviderBackgroundWork) {
-            warmedAtMs=dependencies.clocks.monotonicMillis()
-            runtimeScope.launch {dependencies.wait(2000);prewarm("start")}
+            warmupTracker.launchIfDue(runtimeScope, force = true) {
+                val mode = streamWarmupMode(session.signedIn, remoteCipher.solveCount > 0L)
+                if (mode == StreamWarmupMode.Full) dependencies.wait(2000)
+                prewarm("start", mode)
+            }
         }
         // 4.6.2 and 4.6.3, at once rather than after the prewarm's two seconds: a widget or notification tap can ask
         // for a song straight away. The metered state starts following the system, and the disk cache loads its index
@@ -131,22 +132,21 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
                     runCatching {sweepCache(appContext) {playbackEvents.append(it)}}}
                 .onFailure {playbackEvents.append("disk_cache_warm_failed type=${it.javaClass.simpleName}")}
         }
-        session.onReset { synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()} }
+        session.onReset {
+            warmupTracker.reset()
+            synchronized(cacheLock) {streamCache.clear();streamFlights.values.forEach {it.job.cancel()};streamFlights.clear()}
+        }
     }
 
     /**
-     * Gets the next song ready to start quickly when the app comes back to the screen: the solver is started with
-     * its player script, and an expired attestation is made again, before a song is asked for. Both are lost while
-     * the app is away (the solver stops after ten idle minutes, Android may stop the app), and the first song
-     * after a long break used to wait for all of it. At most once in [STREAM_REWARM_INTERVAL_MS].
+     * Gets the next song ready to start quickly when the app comes back to the screen. Signed-in sessions that have not
+     * needed :solver stay lightweight (visitor + API DNS only, zero solver/WebView contention); signed-out sessions and
+     * sessions that fell back to :solver warm the full extractor and token path. At most once in [STREAM_REWARM_INTERVAL_MS].
      */
     fun warmUp() {
-        if(!cipherIsolated || !dependencies.startProviderBackgroundWork) return
-        synchronized(warmLock) {
-            val now=dependencies.clocks.monotonicMillis()
-            if(warming?.isActive==true || !streamRewarmDue(warmedAtMs,now)) return
-            warmedAtMs=now
-            warming=runtimeScope.launch {prewarm("foreground")}
+        if (!cipherIsolated || !dependencies.startProviderBackgroundWork) return
+        warmupTracker.launchIfDue(runtimeScope) {
+            prewarm("foreground", streamWarmupMode(session.signedIn, remoteCipher.solveCount > 0L))
         }
     }
 
@@ -157,31 +157,49 @@ internal class ProviderStreamResolver(context: Context, private val session: Pro
         playbackEvents.append("stream_prewarm_player ms=${dependencies.clocks.monotonicMillis()-second} phase=${if(early) "early" else "late"}")
     }
 
-    private suspend fun prewarm(reason:String) = StartupDiagnostics.await(StartupDiagnostics.Stage.Warmup, StartupDiagnostics.Kind.Provider) {
-        // The public player address and versions survive a restart; nothing here belongs to a session or account.
-        if(!bootstrapCacheSet) {bootstrapCacheSet=true;extractor.setPlayerBootstrapCache({qualityPrefs.getString("player_bootstrap",null)},{qualityPrefs.edit().putString("player_bootstrap",it).apply()})}
-        val started=dependencies.clocks.monotonicMillis()
-        suspendCatching {
-            val premiumHigh=premiumConfirmed() && chosenQuality(false)==AudioQuality.HIGH
-            // Q18-098: the players YouTube named last time; when they differ, the second is fetched beside the first
-            // instead of after it, so a song tapped during the start-up prewarm does not wait for both in turn.
-            val early=secondPlayerToPreload(session.signedIn,premiumHigh,qualityPrefs.getString(playerKey(false),null),qualityPrefs.getString(playerKey(true),null))
-            coroutineScope {
-                val beside=early?.let {player->async {suspendCatching {preloadSecondPlayer(player,early=true)}}}
-                settleVisitor(innerTube.sessionSnapshot().visitorData) {innerTube.fetchFreshVisitorData(innerTube.sessionSnapshot())}
-                extractor.prewarm()
-                beside?.await()
-            }
-            laterPlayerToPreload(early,secondPlayerToPreload(session.signedIn,premiumHigh,configPlayers[false],configPlayers[true]))
-                ?.let {preloadSecondPlayer(it,early=false)}
-        }.fold(
-            onSuccess={playbackEvents.append("stream_prewarm reason=$reason ms=${dependencies.clocks.monotonicMillis()-started}")},
-            onFailure={
-                playbackEvents.append("stream_prewarm_failed reason=$reason type=${it::class.simpleName}")
-                // Often the network is not back yet as the phone wakes. Nothing was made ready, so the next return tries again.
-                synchronized(warmLock) {warmedAtMs=null}
-            })
-    }
+    private suspend fun prewarm(reason: String, mode: StreamWarmupMode): Boolean =
+        StartupDiagnostics.await(StartupDiagnostics.Stage.Warmup, StartupDiagnostics.Kind.Provider) {
+            val started = dependencies.clocks.monotonicMillis()
+            val phase = if (mode == StreamWarmupMode.Lightweight) "light" else "full"
+            suspendCatching {
+                if (mode == StreamWarmupMode.Lightweight) {
+                    coroutineScope {
+                        val dns = async { warmProviderApiHosts() }
+                        settleVisitor(innerTube.sessionSnapshot().visitorData) { innerTube.fetchFreshVisitorData(innerTube.sessionSnapshot()) }
+                        dns.await()
+                    }
+                } else {
+                    // The public player address and versions survive a restart; nothing here belongs to a session or account.
+                    if (!bootstrapCacheSet) {
+                        bootstrapCacheSet = true
+                        extractor.setPlayerBootstrapCache({ qualityPrefs.getString("player_bootstrap", null) }, { qualityPrefs.edit().putString("player_bootstrap", it).apply() })
+                    }
+                    val premiumHigh = premiumConfirmed() && chosenQuality(false) == AudioQuality.HIGH
+                    // Q18-098: the players YouTube named last time; when they differ, the second is fetched beside the first
+                    // instead of after it, so a song tapped during the start-up prewarm does not wait for both in turn.
+                    val early = secondPlayerToPreload(session.signedIn, premiumHigh, qualityPrefs.getString(playerKey(false), null), qualityPrefs.getString(playerKey(true), null))
+                    coroutineScope {
+                        val dns = async { warmProviderApiHosts() }
+                        val beside = early?.let { player -> async { suspendCatching { preloadSecondPlayer(player, early = true) } } }
+                        settleVisitor(innerTube.sessionSnapshot().visitorData) { innerTube.fetchFreshVisitorData(innerTube.sessionSnapshot()) }
+                        extractor.prewarm()
+                        beside?.await()
+                        dns.await()
+                    }
+                    laterPlayerToPreload(early, secondPlayerToPreload(session.signedIn, premiumHigh, configPlayers[false], configPlayers[true]))
+                        ?.let { preloadSecondPlayer(it, early = false) }
+                }
+            }.fold(
+                onSuccess = {
+                    playbackEvents.append("stream_prewarm reason=$reason phase=$phase ms=${dependencies.clocks.monotonicMillis() - started}")
+                    true
+                },
+                onFailure = {
+                    playbackEvents.append("stream_prewarm_failed reason=$reason type=${it::class.simpleName}")
+                    false
+                },
+            )
+        }
 
     suspend fun resolve(videoId:String,live:Boolean=false,excludedProfiles:Set<String> = emptySet(),video:Boolean=false,download:Boolean=false):Result<ProviderStream> =
         resolve(StreamRequest(videoId,live,excludedProfiles,video,download,chosenQuality(download)))
@@ -342,6 +360,39 @@ internal const val STREAM_REWARM_INTERVAL_MS = 5 * 60_000L
 
 internal fun streamRewarmDue(lastMs: Long?, nowMs: Long, intervalMs: Long = STREAM_REWARM_INTERVAL_MS) =
     lastMs == null || nowMs - lastMs >= intervalMs
+
+/** Phase 4: lightweight API warm-up avoids :solver/WebView contention on signed-in cold starts until a fallback actually needs :solver. */
+internal enum class StreamWarmupMode { Lightweight, Full }
+
+internal fun streamWarmupMode(signedIn: Boolean, solverPreviouslyUsed: Boolean): StreamWarmupMode =
+    if (!signedIn || solverPreviouslyUsed) StreamWarmupMode.Full else StreamWarmupMode.Lightweight
+
+internal val PROVIDER_API_HOSTS = listOf("music.youtube.com", "youtubei.googleapis.com")
+
+internal suspend fun warmProviderApiHosts(dns: (String) -> Unit = { java.net.InetAddress.getAllByName(it) }) =
+    withContext(Dispatchers.IO) { PROVIDER_API_HOSTS.forEach { host -> runCatching { dns(host) } } }
+
+/** Tracks warm-up completion time so failed or cancelled runs never suppress the next foreground retry. */
+internal class StreamWarmupTracker(private val nowMs: () -> Long, private val intervalMs: Long = STREAM_REWARM_INTERVAL_MS) {
+    private val lock = Any()
+    private var completedAtMs: Long? = null
+    private var active: Job? = null
+
+    fun lastCompletedAtMs(): Long? = synchronized(lock) { completedAtMs }
+    fun reset() = synchronized(lock) { completedAtMs = null }
+
+    fun launchIfDue(scope: CoroutineScope, force: Boolean = false, work: suspend () -> Boolean): Boolean {
+        synchronized(lock) {
+            if (active?.isActive == true) return false
+            if (!force && !streamRewarmDue(completedAtMs, nowMs(), intervalMs)) return false
+            active = scope.launch {
+                val ok = try { work() } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
+                synchronized(lock) { completedAtMs = if (ok) nowMs() else null }
+            }
+            return true
+        }
+    }
+}
 
 /**
  * The extraction library catches a solver failure inside its own steps and reports a generic one, so recovery
