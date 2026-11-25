@@ -245,7 +245,9 @@ internal class DesktopProvider(
     }
     suspend fun openAudio(videoId:String,download:Boolean=false):CachedByteSource {
         val selectedQuality=quality(download)
+        val started=System.nanoTime()
         val stream=resolveAtQuality(videoId,selectedQuality,download)
+        val resolved=System.nanoTime()
         val duration = (stream.mediaMetadata?.durationSeconds ?: 0) * 1000L
         val directory = File(DesktopPaths.root, "audio-cache")
         val scopeTag = musicSession?.let { musicScopeFor(it.syncId) } ?: "guest"
@@ -264,7 +266,7 @@ internal class DesktopProvider(
             val renewed=runBlocking{resolveAtQuality(videoId,selectedQuality,download)}
             check(renewed.sabrBootstrap==null){"Provider transport changed; reopen at content time"}
             MediaLease(java.net.URI(renewed.audioUrl),renewed.headers,representation(renewed,selectedQuality))
-        })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb)}
+        })).also{it.loudnessDb=validLoudnessDb(stream.loudnessDb);it.startupTiming=StartupTiming("network",elapsedMs(started,resolved),elapsedMs(resolved))}
     }
     internal fun representation(stream:ExtractedStream,quality:AudioQuality):String? {
         val uri=java.net.URI(stream.audioUrl)

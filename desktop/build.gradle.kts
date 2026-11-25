@@ -333,6 +333,15 @@ tasks.register<JavaExec>("probeDesktopProvider") {
     mainClass.set("com.musicglass.desktop.DesktopProviderProbe")
     args(rootProject.file("artifacts/desktop/phase1/provider-probe").absolutePath, "dQw4w9WgXcQ")
 }
+// Playback startup speed plan, Phase 0 (25 November 2026): paired timing runs, read-only and signed out, in an
+// isolated data folder. -PstartupProbeRuns=N sets the run count.
+tasks.register<JavaExec>("probeDesktopStartup") {
+    classpath = acceptance.runtimeClasspath
+    dependsOn("buildDesktopNative")
+    mainClass.set("com.musicglass.desktop.DesktopStartupTimingProbe")
+    systemProperty("riff.data.dir", layout.buildDirectory.dir("startup-probe").get().asFile.absolutePath)
+    args("dQw4w9WgXcQ", (findProperty("startupProbeRuns") as String?) ?: "5")
+}
 
 
 val buildDesktopNative = tasks.register<Exec>("buildDesktopNative") {

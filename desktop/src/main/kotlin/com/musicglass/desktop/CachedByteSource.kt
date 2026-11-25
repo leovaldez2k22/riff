@@ -18,6 +18,8 @@ private const val RANGE_BLOCK_BYTES=262144L
 
 internal abstract class CachedByteSource(val durationMs: Long) : AutoCloseable {
     var loudnessDb:Double?=null;internal set
+    /** Startup speed plan Phase 0: how this source opened; labels and numbers only. */
+    var startupTiming:StartupTiming?=null;internal set
     abstract fun readAt(position: Long, target: ByteArray, offset: Int, count: Int): Int
     abstract fun length(): Long
     /** Copy only already-acquired complete bytes. This API must never fetch a missing range. */
