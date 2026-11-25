@@ -1,30 +1,30 @@
 {
-  "version": 36,
+  "version": 37,
   "cards": [
     {
-      "title": "Meet Riff+",
-      "body": "Everything in Riff, plus Automix, the app equalizer and Stats for nerds. Both editions are free.",
+      "title": "Night mode and vocal clarity",
+      "body": "Even out loud and quiet parts for late listening, or lift the voice above the band. Both are in Settings, Sound and the sound sheet in the player.",
+      "action": "settings"
+    },
+    {
+      "title": "16 colours, 16 icons",
+      "body": "Eight new colours, Match artwork and Custom, and new icon styles and tiles, in Look and feel.",
+      "action": "settings"
+    },
+    {
+      "title": "Sounds like this",
+      "body": "From the menu of a song, a queue of songs on the phone that sound like it. The sleep timer can also start a calm sleep queue.",
       "action": "player"
     },
     {
-      "title": "Sing",
-      "body": "Remove the vocals from a song, right on the phone. Find it under Playback tools in the player's menu.",
+      "title": "Smoother blends",
+      "body": "Automix follows the tempo and downbeats of each song, matches loudness across the blend, and turns both songs down together where their sum would clip.",
       "action": "player"
     },
     {
-      "title": "Blend with a friend",
-      "body": "Scan each other's QR code and both get one playlist from your 100 most-played songs. Library → Phone playlists.",
-      "action": ""
-    },
-    {
-      "title": "Your headphones, tuned",
-      "body": "Pick your headphones from thousands of AutoEq profiles, and change a song's key, on the Equalizer screen.",
-      "action": "equalizer"
-    },
-    {
-      "title": "Mixes made from Encore",
-      "body": "On repeat, Time of day, Heating up and more on Home, built on the phone from what you play.",
-      "action": ""
+      "title": "Songs start sooner",
+      "body": "A tapped song starts playing with less waiting, and the app is liquid glass throughout, with a Storage page in Downloads and data.",
+      "action": "player"
     }
   ]
 }
