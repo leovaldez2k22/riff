@@ -1,6 +1,6 @@
-# Riff 0.40.0 (draft, unreleased)
+# Riff 0.40.0 (version code 37)
 
-Sections are added as each part of 0.40.0 is done; the release adds the header, the editions and the install notes.
+Android 12 or later, 64-bit ARM phones. Both editions use the same certificate as 0.20.0 to 0.30.0 (SHA-256 `e45ac43b9d1c658c03ace002abb4c482cc3d63214a5f8509c801e404c91ff798`), so either **updates 0.30.0 in place**: downloads, the queue, history and settings are kept. As in 0.30.0, Riff is the lighter everyday player and Riff+ adds Automix, the equalizer, Sing and the features under **New in Riff+**; installing one replaces the other, and Settings → About offers the other edition at the same version.
 
 ## Storage and cache (cache reduction plan, 22 November 2026)
 
@@ -8,7 +8,7 @@ Sections are added as each part of 0.40.0 is done; the release adds the header, 
 
 **The cache keeps what you play.** Cached songs not played for 30 days are removed once a day (14, 60 or 90 days, or Never, on the Storage page). A song skipped before you heard it loses what it loaded, and audio loaded but never heard goes after three days. A song you download, block or no longer stream at that quality leaves the cache, and signing out or Delete local data removes that account's cached songs. When space is short, the songs you play most go last.
 
-**Mobile data.** Songs load whole ahead on Wi-Fi and on mobile data alike; only **Data saver** keeps Riff to one minute ahead. Long mixes and episodes no longer stop loading at 15 minutes: the rest is saved to the cache on disk as they play, so jumping near the end is instant.
+**Mobile data.** As in 0.30.0, songs load whole ahead on Wi-Fi and on mobile data alike, and **Data saver** keeps Riff to one minute ahead. Long mixes and episodes no longer stop loading at 15 minutes: the rest is saved to the cache on disk as they play, so jumping near the end is instant.
 
 **Artwork** is kept up to 100 MB.
 
@@ -69,6 +69,13 @@ Blends are planned more carefully and sound smoother:
 - An outside survey of the app's code found 1 critical, 16 high, 27 medium and 18 low problems; each was confirmed and fixed with a test, or marked as not a bug ([misc fixes, M3](misc-fixes-0.40.0-2026-11-20.md)).
 - Lyric offsets, partly loaded collections, Sing and Cast, and several stalls in queues and the offline store (Batches A to E).
 
-## Not in this draft yet
+## Coming later
 
-- **Wi-Fi sync and remote control with Riff for Windows**, including the laptop watching and editing the phone's queue. The phone's side is built and hidden until the laptop's side passes its checks together with it; its section is written then.
+- **Wi-Fi sync and remote control with Riff for Windows**, including the laptop watching and editing the phone's queue. The phone's side is in this build but hidden; it is turned on in an update once Riff for Windows is released and the two have been checked together.
+
+## Known limits
+
+- **Running mode has not been tried on a real run.** It was built and tested on the PC, and needs the Physical activity permission.
+- **Not yet tried on a phone:** Riff opening again by itself after an in-app update. If Android does not allow it, the **Update installed** notification opens Riff.
+- **Riff+ is much larger than Riff** (about 129 MiB against 10 MiB), because it bundles Sing's, Automix's and the sound-tagging models and the headphone profiles.
+- The limits listed for [0.30.0](release-notes-0.30.0.md) still apply; what was Settings → Downloads is now **Downloads and data**.
