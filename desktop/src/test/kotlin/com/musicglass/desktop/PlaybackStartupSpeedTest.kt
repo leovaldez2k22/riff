@@ -65,6 +65,16 @@ class PlaybackStartupSpeedTest {
         }
     }
 
+    /** Phase 1: two songs opened one after the other reuse one pooled media connection. */
+    @Test fun songsShareOneMediaConnection() = runBlocking {
+        provider().use { provider ->
+            provider.openAudio("abcdefghijk", download = true).use { assertEquals(262144, it.readAt(0, ByteArray(262144), 0, 262144)) }
+            provider.openAudio("bcdefghijkl", download = true).use { assertEquals(262144, it.readAt(0, ByteArray(262144), 0, 262144)) }
+        }
+        assertEquals(2, mediaRequests.get())
+        assertEquals(1, connections.size, "the second song opened a new connection")
+    }
+
     @Test fun theWorkerKeepsOnlyTheLastSixteenTimings() {
         repeat(20) { DesktopStartupTimings.record(StartupTiming("network", it.toLong(), 1, 2)) }
         val kept = DesktopStartupTimings.snapshot()

@@ -289,8 +289,7 @@ internal class DesktopProvider(
             } else withContext(Dispatchers.IO) {
                 val request = java.net.http.HttpRequest.newBuilder(java.net.URI(stream.audioUrl)).timeout(java.time.Duration.ofSeconds(120))
                 stream.headers.forEach { (k,v) -> request.header(k,v) }
-                val response = java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build()
-                    .send(request.GET().build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream())
+                val response = DesktopMediaHttp.client.send(request.GET().build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream())
                 check(response.statusCode() in 200..299) { "Provider media HTTP ${response.statusCode()}" }
                 response.body().use { input -> val buffer=ByteArray(65536); while(true) { val n=input.read(buffer); if(n<0) break; bytes+=n; check(bytes<=64L*1024*1024); output.write(buffer,0,n) } }
             }

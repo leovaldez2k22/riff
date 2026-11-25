@@ -56,4 +56,15 @@ class OriginalAudioPolicyTest {
         originalAudioPlayerResponse(plain) {p,r->seen+=compressedAudioEvent(p,r)}
         assertEquals(listOf("audio_drc present=1 removed=1","audio_drc present=1 removed=0"),seen)
     }
+    /** Startup speed plan Phase 1: a compressed copy and a dub in one answer are filtered in one pass, as the two passes did. */
+    @Test fun compressedCopiesAndDubsAreFilteredInOnePassAsTheTwoPassesDid() {
+        val raw=response(listOf(format("ja.0","Japanese (original)",tags="acont=original"),
+            format("ja.0","Japanese (original)",tags="acont=original:drc=1"),format("en.1","English",default=true,tags="acont=dubbed")).joinToString(","))
+        val seen=mutableListOf<String>()
+        val once=originalAudioPlayerResponse(raw) {p,r->seen+=compressedAudioEvent(p,r)}
+        assertEquals(originalAudioPlayerResponse(withoutCompressedAudio(raw)),once)
+        val audio=Json.parseToJsonElement(once).jsonObject["streamingData"]!!.jsonObject["adaptiveFormats"]!!.jsonArray
+        assertEquals(listOf("acont=original"),audio.map {it.jsonObject["xtags"]!!.jsonPrimitive.content})
+        assertEquals(listOf("audio_drc present=1 removed=1"),seen)
+    }
 }
