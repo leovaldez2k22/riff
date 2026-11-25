@@ -46,9 +46,15 @@ internal class PlaybackSources(private val context: Context, private val scope: 
     private val preparationGate = SourcePreparationGate()
     fun selected(entry: String?) { selectedForDiagnostics = entry; preparationGate.update(entry, false) }
     fun isResolving(entry: String) = entry in resolving
-    /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
-    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append) {
+    private fun isDataSaverOn() =
         context.getSharedPreferences(DATA_SAVER_PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
+    /** Cache reduction stage 4b: long songs read in pieces, and their rest fetched to disk once memory is full. */
+    val longSongs = LongSongFetch(scope, { MusicDiskCache.get(context) }, events::append, ::isDataSaverOn)
+    /** Phase 3: warm DNS and transport connection for a resolved direct googlevideo stream without fetching audio bytes. */
+    private fun prewarmDirectStream(stream: ProviderStream) {
+        val host = MediaHostPrewarm.eligibleHost(stream, dataSaver = isDataSaverOn(), online = online()) ?: return
+        if (!MediaHostPrewarm.claimHost(host, android.os.SystemClock.elapsedRealtime())) return
+        scope.launch(Dispatchers.IO) { MediaHostPrewarm.warmHost(host, preconnect = { h -> MediaHostPrewarm.okHttpPreconnect(h, streamHttp) }) }
     }
     /** The last entries looked up, numbered in the order first seen, so the log can tell a repeat from a new one. */
     private val lookups = LinkedHashMap<String, Int>()
@@ -84,7 +90,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
             if (withContext(Dispatchers.IO) { offline.audio(offline.currentScope, videoId) } != null) return@launch
             val start = android.os.SystemClock.elapsedRealtime()
             provider.resolve(videoId).fold(
-                onSuccess = { events.append("stream_ahead_ready ms=${android.os.SystemClock.elapsedRealtime() - start}") },
+                onSuccess = { stream ->
+                    events.append("stream_ahead_ready ms=${android.os.SystemClock.elapsedRealtime() - start}")
+                    prewarmDirectStream(stream)
+                },
                 onFailure = { events.append("stream_ahead_failed type=${it::class.simpleName}") })
         }
     }
@@ -120,7 +129,10 @@ internal class PlaybackSources(private val context: Context, private val scope: 
                 return@launch
             }
             val start = android.os.SystemClock.elapsedRealtime()
-            provider.resolve(videoId).onSuccess { events.append("stream_ready_on_return ms=${android.os.SystemClock.elapsedRealtime() - start}") }
+            provider.resolve(videoId).onSuccess { stream ->
+                events.append("stream_ready_on_return ms=${android.os.SystemClock.elapsedRealtime() - start}")
+                prewarmDirectStream(stream)
+            }
         }
     }
 
